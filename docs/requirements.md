@@ -78,7 +78,7 @@ Every build derives what its image needs of a machine from the machine's configu
 | ZFS | The ARC's floor and each pool's metadata, by its size: to be measured on a pool of the configurations `atomos test` builds | built, not measured yet: roadmap M3.14 |
 | the journal, the vault and the updater | journald's, the keyring's and `atomos-update`'s memory: to be measured as each one's peak in the acceptance runs | built, not measured yet: roadmap M3.14 |
 | the IDS | Suricata's memory and processors, per network it watches: measured on the router's hardware when it is built | not built yet: roadmap M5.58 |
-| containers | k3s's memory and processors: measured when the module is built | not built yet: roadmap M5.1 |
+| containers | k3s's memory and processors on a member of a site's cluster, its control plane and etcd beside the system's gibibyte: the highest peak of k3s's unit -- the founder's, at its first start -- in a cluster of three `atomos test` boots, each member asked every claim and one of them taken away and back, and a quarter of a gibibyte beside it, in quarters of a gibibyte, and two processors, k3s's own least for a server (measurement 0136); twice that recommended, for the workloads a cluster runs | yes |
 | virtual machines | VT-x or AMD-V and an IOMMU the kernel uses at the minimum, and each guest's memory and processors: KubeVirt in k3s | not built yet: roadmap M11.1 |
 | monitoring | VictoriaMetrics', VictoriaLogs' and Grafana's memory, by what they keep: measured when they are built | not built yet: roadmap M7.6 |
 

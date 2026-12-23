@@ -87,6 +87,7 @@ fn countries(published: &Published, most: u64) -> Wanted {
         name: "dbip-country-lite",
         template: String::leak(published.url("/free/dbip-country-lite-{month}.csv.gz")),
         most,
+        sha256: None,
     }
 }
 
@@ -599,6 +600,7 @@ fn a_download_whose_address_names_no_month_is_fetched_at_that_address_alone() {
         name: "asn-lite",
         template: String::leak(published.url("/asn.csv")),
         most: 16,
+        sha256: None,
     };
     let (_, plan) = planned(wanted, wanted.name);
     let fetch = from(&published);
@@ -625,6 +627,108 @@ fn a_download_whose_address_names_no_month_is_fetched_at_that_address_alone() {
         "{}",
         atomos_error::said(&refused)
     );
+}
+
+#[test]
+fn a_release_its_module_pins_is_fetched_and_locked_at_that_sha_256_alone() {
+    // A module that names a release by its address pins its SHA-256 itself
+    // (decision 0148): another file at the address is refused as it is
+    // fetched, and a lock list that pins another is fetched again, or,
+    // held to it, refused.
+    let published = Published::start();
+    let path = "/v1/release";
+    let serve = |body: &[u8]| {
+        published.publish(
+            path,
+            Document {
+                body: body.to_vec(),
+                ..Document::default()
+            },
+        );
+    };
+    let reviewed: &'static str = String::leak(common::sha256(b"reviewed"));
+    let wanted = Wanted {
+        name: "dbip-country-lite",
+        template: String::leak(published.url(path)),
+        most: 16,
+        sha256: Some(reviewed),
+    };
+    let (_, plan) = planned(wanted, wanted.name);
+    let fetch = from(&published);
+    let fetching = Fetching {
+        cache: &Cache::none(),
+        fetch: &fetch,
+        files: &fetch,
+    };
+    serve(b"reviewed");
+    let pins = download::resolved(&plan, None, &fetching, december()).expect("fetched");
+    assert_eq!(pins["dbip-country-lite"].sha256, reviewed);
+    serve(b"replaced");
+    let refused = download::resolved(&plan, None, &fetching, december())
+        .map(|_| ())
+        .map_err(|error| atomos_error::said(&error));
+    assert_eq!(
+        refused,
+        Err(format!(
+            "the download dbip-country-lite of geography, at {}, has the SHA-256 {}, where its \
+             module pins the release it names there as {reviewed}: the publisher serves another \
+             file at that address than the one reviewed",
+            wanted.template,
+            common::sha256(b"replaced")
+        ))
+    );
+    // A lock list that pins the replaced file at the address: a build that
+    // keeps it fetches again, and is refused the same; one held to it is
+    // refused for the pin.
+    let replaced = Pin {
+        url: wanted.template.to_owned(),
+        sha256: common::sha256(b"replaced"),
+        size: 8,
+    };
+    let kept = download::resolved(
+        &plan,
+        Some(&locking(pinning(&replaced, &["gw"]), Mode::Kept)),
+        &fetching,
+        december(),
+    )
+    .map(|_| ())
+    .expect_err("fetched again, and refused");
+    assert!(
+        atomos_error::said(&kept).contains("where its module pins the release"),
+        "{}",
+        atomos_error::said(&kept)
+    );
+    let held = download::resolved(
+        &plan,
+        Some(&locking(pinning(&replaced, &["gw"]), Mode::Held)),
+        &fetching,
+        december(),
+    )
+    .map(|_| ())
+    .map_err(|error| atomos_error::said(&error));
+    assert_eq!(
+        held,
+        Err(format!(
+            "not as locked: step \"Place the countries\" of geography downloads \
+             dbip-country-lite, which the lock list pins with the SHA-256 {}, which is not the \
+             release its module pins: a build held to it (--locked) fetches nothing it does not \
+             pin for the image. `atomos build` without --locked, or `atomos lock update`, pins it",
+            replaced.sha256
+        ))
+    );
+    // The reviewed file, pinned, is taken as it is.
+    let pin = Pin {
+        sha256: reviewed.to_owned(),
+        ..replaced
+    };
+    let taken = download::resolved(
+        &plan,
+        Some(&locking(pinning(&pin, &["gw"]), Mode::Held)),
+        &fetching,
+        december(),
+    )
+    .expect("taken");
+    assert_eq!(taken["dbip-country-lite"], pin);
 }
 
 #[test]
@@ -690,6 +794,7 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
         name: "dbip-country-lite",
         template: String::leak(format!("https://{at}/dbip-country-lite-{{month}}.csv.gz")),
         most: 1 << 20,
+        sha256: None,
     };
     let registry = common::registry(
         vec![Box::new(Geography {
@@ -1010,6 +1115,7 @@ fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_t
         name: "dbip-country-lite",
         template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
         most: 1 << 20,
+        sha256: None,
     };
     assert_eq!(
         refused(vec![countries, countries]),

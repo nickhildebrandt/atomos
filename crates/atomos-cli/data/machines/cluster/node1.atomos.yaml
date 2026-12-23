@@ -1,0 +1,37 @@
+# A server of the site's cluster (decision 0148): etcd's data on its pool,
+# the cluster's authorities and token given by the keyring from a vault the
+# hypervisor opens.
+
+target: vm
+
+networks:
+  - network: lab
+    address: 10.9.1.11
+    socket: pci-0000:00:10.0
+    tagged: false
+
+pools:
+  - name: data
+    capacity: 8GiB
+    disks: 1
+    mirrored: false
+    encrypted: true
+
+vault:
+  unlock: hypervisor
+
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [lab]
+
+acknowledge:
+  - warning: data-without-backup
+    because: a test's cluster, whose disks are thrown away with the test
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: never  # a server of the cluster works through the night
+file_cache: 25%  # of the memory left once what the machine runs has its share

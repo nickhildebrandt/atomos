@@ -518,6 +518,7 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "reputation",
         "blocked",
         "floor",
+        "pods",
     ] {
         step = step.with(slot, "");
     }

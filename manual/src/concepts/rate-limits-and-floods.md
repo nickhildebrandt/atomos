@@ -46,6 +46,8 @@ firewall writes its rules from:
 | An operator's service over TCP | address, every new connection | 300 a second, 50 at once | far beyond a browser's six connections to a host, or a page of a hundred files |
 | An operator's service over UDP | address, every packet | 300 a second, 50 at once | the operator's service is not known to atomos: the ceiling of one that ordinary use cannot reach |
 | The reflector of multicast DNS and SSDP | address, every packet | 100 a second, 100 at once | five times the reflector's own budget for one sender, so that the reflector's budget is what a chatty device meets and this one a flood |
+| Another member of the cluster over TCP | address, every new connection | 600 a minute, 200 at once | a member that started again connects anew at once many times over, and one taken over is held to a rate no flood is |
+| The pods' tunnel from another member | address, every new connection | 600 a minute, 200 at once | a member that started again connects anew at once many times over, and one taken over is held to a rate no flood is |
 | Echo (ping) | address, every packet | 10 a second, 20 at once | ping's one a second and a monitor's few untouched; no use as a reflector |
 
 A client may keep 8192 connections through a router at once, and open 256 new
