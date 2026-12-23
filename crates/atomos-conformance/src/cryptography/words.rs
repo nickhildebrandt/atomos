@@ -693,7 +693,7 @@ mod tests {
         let found = exposures(&words, &[false; 9], &named(&["openssl"]));
         assert_eq!(found, [4]);
         let words = unclosed(&["pub", "struct", "S", ")", "openssl", "::", "X"]);
-        assert_eq!(exposures(&words, &[false; 7], &named(&["openssl"])), []);
+        assert!(exposures(&words, &[false; 7], &named(&["openssl"])).is_empty());
         // A crate's name as the very first word, and `::` at the very
         // start: no word before either.
         assert_eq!(
@@ -708,13 +708,13 @@ mod tests {
             [1]
         );
         // A `use` at the end and a `pub` alone.
-        assert_eq!(
+        assert!(
             exposures(
                 &unclosed(&["use", "pub"]),
                 &[false; 2],
                 &named(&["openssl"])
-            ),
-            []
+            )
+            .is_empty()
         );
     }
 

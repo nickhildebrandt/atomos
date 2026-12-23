@@ -147,6 +147,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-forecasts | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
+| atomos-netlink | yes | yes | yes | yes |
 | atomos-location | yes | yes | yes | yes |
 | atomos-peer | yes | yes | yes | yes |
 | atomos-permissions | yes | yes | yes | yes |

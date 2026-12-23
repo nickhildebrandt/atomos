@@ -18,6 +18,7 @@ const INSIDE: &str = "ATOMOS_FEEDS_CONNTRACK_INSIDE";
 /// The test's name, which it runs itself by inside the namespace.
 const NAME: &str = "the_connections_to_a_set_s_networks_are_forgotten_and_the_rest_kept";
 
+/// Verifies: REQ-NETLINK-7. Technique: scenario. Oracle: observation.
 #[test]
 fn the_connections_to_a_set_s_networks_are_forgotten_and_the_rest_kept() {
     if std::env::var_os(INSIDE).is_some() {

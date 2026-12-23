@@ -22,7 +22,6 @@ use atomos_mdns::browse::{
 };
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall_process::Errno;
-use atomos_testkit::held;
 use atomos_testkit::listening::Transport;
 use atomos_testkit::sockets;
 use atomos_testkit::timeout::Timeout;
@@ -52,7 +51,7 @@ fn browsed(responder: &Responder, window: Duration) -> (Found, Duration) {
 /// and waits for datagrams, as the kernel's socket diagnostics and the
 /// process's descriptors say it.
 fn socket_on(port: u16) -> u64 {
-    let held = held::descriptors()
+    let held = sockets::descriptors()
         .unwrap_or_else(|error| panic!("the descriptors could not be read: {}", said(&error)));
     let bound = sockets::bound(Transport::Udp, port)
         .unwrap_or_else(|error| panic!("the sockets could not be read: {}", said(&error)));
@@ -168,7 +167,7 @@ fn a_browse_asks_again_for_what_the_first_answer_leaves_out_and_ends_once_all_is
         .lock()
         .expect("the inode's place")
         .expect("the browse's socket found while it waited");
-    let held = held::descriptors()
+    let held = sockets::descriptors()
         .unwrap_or_else(|error| panic!("the descriptors could not be read: {}", said(&error)));
     assert!(!held.contains(&inode), "the browse's socket is still held");
 }

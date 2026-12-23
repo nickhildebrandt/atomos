@@ -41,6 +41,10 @@ atomos-image = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the directory the harness serves a guest over HTTP.
 atomos-journal = { workspace = true }
+# The kernel's socket diagnostics asked over netlink: each request framed
+# and its answer read by the one netlink layer, `inet_diag`'s messages
+# written and read by netlink-packet-sock-diag (decision 0312).
+atomos-netlink = { workspace = true }
 # The machine the harness boots an image on: QEMU and its firmware where
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).
@@ -75,6 +79,9 @@ libtest-mimic = { workspace = true }
 # the atomos Network Manager writes its own with (decision 0121).
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
+# The sockets' diagnostics family, a port's proof asked through the one
+# netlink layer (decision 0312).
+netlink-packet-sock-diag = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of

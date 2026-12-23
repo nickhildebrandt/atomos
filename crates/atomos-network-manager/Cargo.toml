@@ -21,6 +21,10 @@ atomos-cryptography = { workspace = true }
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
+# Netlink framed and read once, and the route family's objects as the
+# kernel says them: the one reading of netlink every program shares
+# (decision 0312).
+atomos-netlink = { workspace = true }
 # The plan the reconciler drives the kernel towards: one definition, read
 # by one reader, beside its writer in atomos-settings.
 atomos-network-plan = { workspace = true }
@@ -43,8 +47,8 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
 hex = { workspace = true }
-# The route netlink family's messages, built and read without unsafe code
-# (decision 0121); the socket is atomos-syscall's.
+# The route netlink family's messages, the reconciler's writes built in
+# them (decision 0121); the socket is atomos-syscall's.
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
 # The model's objects, as the interface carries them and the

@@ -15,10 +15,9 @@ mod common;
 use std::collections::{BTreeMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_netlink::route::{KernelAddress, KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::intended::{Facts, Hardware, LeaseRoute, Served, intended};
-use atomos_network_manager::kernel::{
-    Kernel, KernelAddress, KernelKind, KernelLink, KernelRoute, MAIN, Observed, UNICAST,
-};
+use atomos_network_manager::kernel::{Kernel, MAIN, UNICAST};
 use atomos_network_manager::model::{
     CAUSES, Cause, CauseKind, Change, Delta, Enforced, Enforcement, EnforcementObject, Entry,
     HISTORY, Key, Kind, LearntRouteObject, LeaseObject, LeaseRouteObject, LinkObject, LinkState,

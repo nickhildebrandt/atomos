@@ -26,11 +26,13 @@ buf_reader	std::io::BufReader
 buf_writer	std::io::BufWriter
 fill_buf	std::io::BufRead::fill_buf, which an implementation of BufRead names
 canonicalize	std::fs::canonicalize
-serialize	serde's Serialize
-deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_any
+serialize	serde's Serialize, and netlink-packet-core's NetlinkSerializable::serialize and NetlinkMessage::serialize
+deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_any, and netlink-packet-core's NetlinkDeserializable::deserialize and NetlinkMessage::deserialize
 deserializer	serde's Deserializer, and the parameter a deserialize function takes by that name
 serializer	serde's Serializer, and the parameter a serialize function takes by that name
 byte_buf	serde's Deserializer::deserialize_byte_buf, which every deserializer writes
+serializable	netlink-packet-core's NetlinkSerializable, which a netlink payload implements to be framed
+deserializable	netlink-packet-core's NetlinkDeserializable, which a netlink payload implements to be read
 zeroize	the zeroize crate's Zeroize
 authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)
 qemu_img	the program qemu-img

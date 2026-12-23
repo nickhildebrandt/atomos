@@ -40,13 +40,13 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use atomos_netlink::route::{
+    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule,
+};
 use atomos_network_plan::{Family, InterfaceName, LinkKind};
 
 use crate::intended::{Intended, IntendedLink, IntendedRoute, IntendedRule};
-use crate::kernel::{
-    Action, Kernel, KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Made, Observed,
-    PROTOCOL, Subject, UNICAST,
-};
+use crate::kernel::{Action, Kernel, Made, PROTOCOL, Subject, UNICAST};
 use crate::netlink::Error;
 
 /// The phases a round's writes are ordered by: what goes, in the order
@@ -611,13 +611,9 @@ impl<'a> Round<'a> {
     /// The rules to add, those of atomos's own to take away when pruning,
     /// and those another made like an intended one.
     fn rules(&mut self, intended: &Intended) {
+        let observed = self.observed;
         for rule in &intended.rules {
-            match self
-                .observed
-                .rules
-                .iter()
-                .find(|found| is_rule(found, rule))
-            {
+            match marked(observed).find(|found| is_rule(found, rule)) {
                 Some(found) if found.protocol == PROTOCOL => {}
                 Some(found) => self.conflicts.push(Conflict::Rule(*found)),
                 None => self.plan(
@@ -634,7 +630,7 @@ impl<'a> Round<'a> {
             }
         }
         if self.prune {
-            for found in &self.observed.rules {
+            for found in marked(observed) {
                 if found.protocol == PROTOCOL
                     && !intended.rules.iter().any(|rule| is_rule(found, rule))
                 {
@@ -659,6 +655,18 @@ fn is_route(found: &KernelRoute, route: &IntendedRoute, link: &KernelLink) -> bo
         && found.gateway == route.gateway
         && found.link == Some(link.index)
         && found.kind == UNICAST
+}
+
+/// The rules the kernel holds of the kind the Network Manager writes: those
+/// that ask a table by a whole mark at most. A rule that selects by more,
+/// or does other than ask a table, is none the Network Manager makes, takes
+/// away or is in conflict with; the kernel holds it beside one of atomos's
+/// at the same priority.
+fn marked(observed: &Observed) -> impl Iterator<Item = &KernelRule> {
+    observed.rules.iter().filter_map(|rule| match rule {
+        ObservedRule::Marked(rule) => Some(rule),
+        ObservedRule::Wider(_) => None,
+    })
 }
 
 /// Whether a rule the kernel has is the one intended.

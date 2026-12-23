@@ -399,13 +399,13 @@ mod tests {
     #[test]
     fn an_empty_buffer_may_be_null_and_any_other_is_its_bytes() {
         // SAFETY: OS-6: a length of 0, for which null is allowed.
-        assert_eq!(unsafe { from_raw_parts::<u8>(ptr::null(), 0) }, &[]);
+        assert_eq!(unsafe { from_raw_parts::<u8>(ptr::null(), 0) }, [0_u8; 0]);
         // SAFETY: OS-6: a length of 0, for which null is allowed.
         let empty = unsafe { from_raw_parts_mut::<u8>(ptr::null_mut(), 0) };
-        assert_eq!(empty, &mut []);
+        assert_eq!(empty, [0_u8; 0]);
         // SAFETY: OS-6: a length of 0, for which null is allowed.
         let zeroed = unsafe { zeroed_slice_from_raw_parts_mut(ptr::null_mut(), 0) };
-        assert_eq!(zeroed, &mut []);
+        assert_eq!(zeroed, [0_u8; 0]);
         let bytes = [1_u8, 2, 3];
         // SAFETY: OS-6: the array holds the 3 bytes read.
         assert_eq!(unsafe { from_raw_parts(bytes.as_ptr(), 3) }, &bytes);

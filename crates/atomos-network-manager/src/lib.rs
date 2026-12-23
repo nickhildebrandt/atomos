@@ -4,10 +4,13 @@
 //! of a machine's links, their addresses, routes and rules, driving the
 //! kernel towards the network plan the image holds.
 //!
-//! - [`kernel`]: what the kernel has, the writes made to it, and the one
-//!   interface both go through, [`kernel::Kernel`].
+//! - [`kernel`]: the writes made to the kernel, and the one interface they
+//!   and the reading of what it has go through, [`kernel::Kernel`]; what
+//!   the kernel has is said in `atomos_netlink::route`'s objects (decision
+//!   0312).
 //! - [`netlink`]: the kernel over route netlink -- requests, dumps and
-//!   announcements, on atomos-syscall's socket.
+//!   announcements, on atomos-syscall's socket, framed and read by
+//!   atomos-netlink.
 //! - [`intended`]: the intended state, a pure function of the plan and of
 //!   what the machine learnt.
 //! - [`reconciler`]: the comparison of the two, pure, and the passes that
@@ -36,10 +39,9 @@
 //!   and the kernel's radio switches.
 //!
 //! The program itself is `src/main.rs`; what is here is what its tests and
-//! the fuzz targets `read_plan`, `read_route_netlink`,
-//! `read_control_messages`, `read_model_snapshot`, `read_bss_ies`,
-//! `read_supplicant_properties`, `read_rfkill_event` and `read_profile`
-//! reach.
+//! the fuzz targets `read_plan`, `read_control_messages`,
+//! `read_model_snapshot`, `read_bss_ies`, `read_supplicant_properties`,
+//! `read_rfkill_event` and `read_profile` reach.
 
 #![forbid(unsafe_code)]
 

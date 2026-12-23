@@ -17,11 +17,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_netlink::route::{KernelKind, KernelRoute};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{
-    Action, Kernel, KernelKind, KernelRoute, MAIN, Made, PROTOCOL, Subject, UNICAST,
-};
+use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
 use atomos_network_manager::model::Model;
 use atomos_network_manager::netlink::{Error, GROUPS, Rtnetlink, Socket};
 use atomos_network_manager::program::{Places, serve};
@@ -318,6 +317,7 @@ fn a_card_is_given_an_address_down_and_up_again_and_left_down_where_it_was() {
     );
 }
 
+/// Verifies: REQ-NETLINK-6. Technique: scenario. Oracle: reference.
 #[test]
 fn the_gateway_s_plan_is_made_as_ip_reads_it() {
     namespaced("the_gateway_s_plan_is_made_as_ip_reads_it", || {
@@ -365,6 +365,7 @@ fn addressed(link: &str) -> Vec<Value> {
         .clone()
 }
 
+/// Verifies: REQ-NETLINK-6. Technique: scenario. Oracle: reference.
 #[test]
 fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
     namespaced(
@@ -464,7 +465,7 @@ fn refused(kernel: &mut Rtnetlink, action: &Action, errno: i32) {
 
 /// A rule added and taken away, and refused twice: once there, once gone.
 fn rules_refused(kernel: &mut Rtnetlink) {
-    let rule = atomos_network_manager::kernel::KernelRule {
+    let rule = atomos_netlink::route::KernelRule {
         family: Family::Ipv6,
         priority: 1500,
         table: 1500,
@@ -474,7 +475,10 @@ fn rules_refused(kernel: &mut Rtnetlink) {
     };
     kernel.apply(&Action::AddRule(rule)).expect("a rule");
     let rules = kernel.observe().expect("the kernel read").rules;
-    assert!(rules.contains(&rule), "{rules:?}");
+    assert!(
+        rules.contains(&atomos_netlink::route::ObservedRule::Marked(rule)),
+        "{rules:?}"
+    );
     refused(kernel, &Action::AddRule(rule), 17);
     kernel.apply(&Action::DeleteRule(rule)).expect("taken away");
     refused(kernel, &Action::DeleteRule(rule), 2);
@@ -504,6 +508,7 @@ fn carded() -> (Rtnetlink, Subject) {
     (kernel, subject)
 }
 
+/// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: observation.
 #[test]
 fn the_kernel_refuses_links_as_the_tests_own_kernel_does() {
     namespaced(
@@ -569,6 +574,7 @@ fn the_kernel_refuses_links_as_the_tests_own_kernel_does() {
     );
 }
 
+/// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: observation.
 #[test]
 fn the_kernel_refuses_addresses_routes_and_rules_as_the_tests_own_kernel_does() {
     namespaced(

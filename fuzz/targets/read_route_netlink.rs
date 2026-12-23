@@ -1,35 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the Network Manager reads of the kernel's route netlink answers
-//! (§7: every parser boundary, decision 0121): a datagram of a dump of
-//! links, addresses, routes or rules, as `atomos_network_manager::netlink`
-//! reads it -- the messages of the dump's sequence, a refusal, an end --
-//! and what the objects it hands on say together.
+//! Verifies: REQ-NETLINK-4, REQ-NETLINK-6. Technique: property. Oracle: invariant.
+//!
+//! What every reader of the kernel's network reads of its route netlink
+//! answers (§7: every parser boundary, decisions 0121 and 0312): a datagram
+//! of a dump of links, addresses, routes, rules or neighbours, as
+//! `atomos_netlink` reads it -- the messages of the dump's sequence, a
+//! refusal, an end -- and what the objects it hands on say, as
+//! `atomos_netlink::route` reads them for the Network Manager and every
+//! other reader.
 //!
 //! What reads is objects whose every byte came from the input; a message of
 //! the answer that cannot be read refuses the datagram whole, and the
 //! objects read say no more than the input held.
 
-use atomos_network_manager::netlink::{observed, read};
+use atomos_netlink::Requests;
+use atomos_netlink::route::{neighbour, observed};
+use netlink_packet_route::RouteNetlinkMessage;
+use netlink_packet_route::link::LinkMessage;
 
-/// The sequence the seeds' messages carry: their dump's.
-const SEQUENCE: u32 = 1;
-
-/// One run: read the input as a datagram of the dump's answer.
+/// One run: read the input as a datagram of the answer to a socket's first
+/// request, the one the seeds' messages answer.
 fn exercise(data: &[u8]) {
+    let mut answer = Requests::default()
+        .framed(RouteNetlinkMessage::GetLink(LinkMessage::default()), 0)
+        .answer();
     let mut messages = Vec::new();
-    let mut interrupted = false;
-    let read = read(data, SEQUENCE, "a dump", &mut interrupted, &mut |message| {
-        messages.push(message);
-    });
-    if read.is_err() {
+    if answer.read(data, |message| messages.push(message)).is_err() {
         return;
     }
     // Each message is a netlink header at least.
     assert!(messages.len() * 16 <= data.len());
     let kernel = observed(messages.iter());
-    let objects =
-        kernel.links.len() + kernel.addresses.len() + kernel.routes.len() + kernel.rules.len();
+    let neighbours = messages
+        .iter()
+        .filter_map(|message| match message {
+            RouteNetlinkMessage::NewNeighbour(message) => neighbour(message),
+            _ => None,
+        })
+        .count();
+    let objects = kernel.links.len()
+        + kernel.addresses.len()
+        + kernel.routes.len()
+        + kernel.rules.len()
+        + neighbours;
     assert!(objects <= messages.len());
     for address in &kernel.addresses {
         assert!(address.local.length() <= 128);

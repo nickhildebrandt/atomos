@@ -18,6 +18,16 @@
 //! exactly, whatever its fields. No program is started: the unit's one
 //! capability, `CAP_NET_ADMIN`, is what the tracker asks of both.
 //!
+//! Each request is framed, and its answer read, by atomos-netlink, the one
+//! reading of netlink (decision 0312): an answer of the request's own
+//! sequence, read whole or refused, a dump asked again where the kernel
+//! changed its table while it was read. The tracker's own messages are
+//! atomos's ([`Asked`], [`Reply`]): no maintained crate reads them but one
+//! whose dependencies the workspace does not carry, and an entry is named
+//! back by the bytes the kernel wrote, which only a reader that keeps them
+//! does (decision 0312). Their attributes are walked by
+//! `netlink-packet-core`'s iterator.
+//!
 //! An entry is deleted only where a set holds one of its ends: those a list
 //! held before could not have been made, as the sets stopped them, so this
 //! is the same as deleting those of the networks newly added -- without
@@ -28,19 +38,16 @@
 
 use std::net::Ipv4Addr;
 
+use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
+use netlink_packet_core::{
+    DecodeError, NLM_F_ACK, NLM_F_DUMP, NetlinkDeserializable, NetlinkHeader, NetlinkSerializable,
+    NlaBuffer, NlasIterator,
+};
 
 use crate::networks::{self, Network};
 
-/// `NLMSG_ERROR` and `NLMSG_DONE`: a request's failure or acknowledgement,
-/// and the end of a dump.
-const FAILED: u16 = 2;
-const DONE: u16 = 3;
-/// `NLM_F_REQUEST`, `NLM_F_ACK` and `NLM_F_DUMP`.
-const REQUEST: u16 = 0x0001;
-const ACKNOWLEDGED: u16 = 0x0004;
-const DUMP: u16 = 0x0300;
 /// The tracker's messages: `NFNL_SUBSYS_CTNETLINK` with `IPCTNL_MSG_CT_NEW`
 /// -- an entry of a dump -- `IPCTNL_MSG_CT_GET` and `IPCTNL_MSG_CT_DELETE`.
 const ENTRY: u16 = 1 << 8;
@@ -56,19 +63,10 @@ const ZONE: u16 = 18;
 const ADDRESSES: u16 = 1;
 const SOURCE: u16 = 1;
 const DESTINATION: u16 = 2;
-/// The bits of an attribute's type that are flags (`NLA_F_NESTED`,
-/// `NLA_F_NET_BYTEORDER`), not its type.
-const FLAGS: u16 = 0xc000;
-/// The length of a netlink message's header, and of netfilter's after it.
-const HEADER: usize = 16;
+/// The length of netfilter's header (`nfgenmsg`), after netlink's.
 const NETFILTER: usize = 4;
 /// `ENOENT`: an entry gone before it was deleted.
 const GONE: i32 = 2;
-/// `MAX_ERRNO` (`include/linux/err.h`): the highest error number the
-/// kernel has, so that the error of an `NLMSG_ERROR` -- `0` or an error
-/// number negated (`include/uapi/linux/netlink.h`) -- is in
-/// `-MAX_ERRNO..=0`.
-const MAX_ERRNO: i32 = 4095;
 /// The most one read of a dump holds: the kernel's dump never fills more
 /// than 32 KiB for one read.
 const READ: usize = 64 * 1024;
@@ -85,137 +83,175 @@ pub struct Tracked {
     pub named: Vec<u8>,
 }
 
-/// Why a read of the tracker's answer is not one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A message shorter than it says it is.
-    #[error("a netlink message cut short")]
-    Cut,
-    /// The kernel refused the request, with this error number.
-    #[error("the kernel refused to list its connections: error {0}")]
-    Refused(i32),
-    /// An error message whose error is neither `0` nor an error number
-    /// negated: no answer the kernel gives.
-    #[error("a netlink error message carrying {0}, which is no error number")]
-    Unnumbered(i32),
+/// A request to the tracker: its message type, netfilter's header for
+/// IPv4, and its attributes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    kind: u16,
+    attributes: Vec<u8>,
 }
 
-/// The entries of one read of the tracker's dump, `messages`, added to
-/// `found`: each IPv4 entry with both ends of its original direction.
-/// Whether the dump is done.
+impl Asked {
+    /// The dump of every IPv4 entry.
+    #[must_use]
+    pub fn dump() -> Self {
+        Self {
+            kind: GET,
+            attributes: Vec::new(),
+        }
+    }
+
+    /// The deletion of `entry`, named by the attributes the dump gave it.
+    #[must_use]
+    pub fn deletion(entry: &Tracked) -> Self {
+        Self {
+            kind: DELETE,
+            attributes: entry.named.clone(),
+        }
+    }
+}
+
+impl NetlinkSerializable for Asked {
+    fn message_type(&self) -> u16 {
+        self.kind
+    }
+
+    fn buffer_len(&self) -> usize {
+        NETFILTER + self.attributes.len()
+    }
+
+    fn serialize(&self, buffer: &mut [u8]) {
+        // nfgenmsg: the family, NFNETLINK_V0, and no resource.
+        buffer[..NETFILTER].copy_from_slice(&[INET, 0, 0, 0]);
+        buffer[NETFILTER..].copy_from_slice(&self.attributes);
+    }
+}
+
+/// A message of the tracker's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reply {
+    /// An entry of a dump of IPv4: both ends of its original direction,
+    /// where it says them.
+    Entry(Option<Tracked>),
+    /// Any other message of the tracker's: an entry of another family, or
+    /// of another kind.
+    Other,
+}
+
+impl NetlinkDeserializable for Reply {
+    type Error = DecodeError;
+
+    /// The message whose type `header` says: netfilter's header, then its
+    /// attributes, each within the message -- one that says it is shorter
+    /// than an attribute's header or longer than what is left is no
+    /// message of the tracker's.
+    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, DecodeError> {
+        let (netfilter, attributes) = payload
+            .split_at_checked(NETFILTER)
+            .ok_or_else(|| DecodeError::from("a netfilter message without its header"))?;
+        if header.message_type != ENTRY || netfilter[0] != INET {
+            return Ok(Self::Other);
+        }
+        entry(attributes).map(Self::Entry)
+    }
+}
+
+/// The entries of one datagram of the tracker's dump, `datagram`, as its
+/// `answer` reads them, added to `found`: each IPv4 entry with both ends of
+/// its original direction. Whether the dump is done.
 ///
 /// # Errors
 ///
-/// [`Unread`]: a message cut short, the kernel's refusal, or an error
-/// message that names no error number.
-pub fn read(messages: &[u8], found: &mut Vec<Tracked>) -> Result<bool, Unread> {
-    let mut at = 0;
-    while at + HEADER <= messages.len() {
-        let length = usize::try_from(u32::from_ne_bytes(four(&messages[at..]))).unwrap_or(0);
-        let kind = u16::from_ne_bytes([messages[at + 4], messages[at + 5]]);
-        if length < HEADER || length > messages.len() - at {
-            return Err(Unread::Cut);
+/// What the kernel answered instead of its entries
+/// ([`atomos_netlink::Error`]): a refusal, or an answer that cannot be
+/// read.
+pub fn read(
+    answer: &mut Answer,
+    datagram: &[u8],
+    found: &mut Vec<Tracked>,
+) -> Result<bool, atomos_netlink::Error> {
+    let heard = answer.read(datagram, |reply| {
+        if let Reply::Entry(Some(entry)) = reply {
+            found.push(entry);
         }
-        let message = &messages[at + HEADER..at + length];
-        match kind {
-            DONE => return Ok(true),
-            FAILED => {
-                let error = (message.len() >= 4)
-                    .then(|| i32::from_ne_bytes(four(message)))
-                    .ok_or(Unread::Cut)?;
-                if !(-MAX_ERRNO..=0).contains(&error) {
-                    return Err(Unread::Unnumbered(error));
-                }
-                return Err(Unread::Refused(-error));
-            }
-            ENTRY if message.len() >= NETFILTER && message[0] == INET => {
-                found.extend(entry(&message[NETFILTER..]));
-            }
-            _ => {}
-        }
-        at += length.next_multiple_of(4);
-    }
-    Ok(false)
+    })?;
+    Ok(heard != Heard::Continues)
 }
 
 /// An entry's attributes, `attributes`, read for its original tuple: none
 /// where it holds no IPv4 sender and receiver.
-fn entry(attributes: &[u8]) -> Option<Tracked> {
+fn entry(attributes: &[u8]) -> Result<Option<Tracked>, DecodeError> {
     let mut named = Vec::new();
     let mut ends = None;
-    for (kind, whole, value) in attributes_of(attributes) {
-        match kind {
+    for attribute in attributes_of(attributes)? {
+        match attribute.kind {
             ORIGINAL => {
-                ends = addresses_of(value);
-                named.extend_from_slice(whole);
+                ends = addresses_of(attribute.value)?;
+                named.extend_from_slice(attribute.whole);
             }
-            ZONE => named.extend_from_slice(whole),
+            ZONE => named.extend_from_slice(attribute.whole),
             _ => {}
         }
     }
-    let (source, destination) = ends?;
-    Some(Tracked {
+    Ok(ends.map(|(source, destination)| Tracked {
         source,
         destination,
         named,
-    })
+    }))
 }
 
 /// The sender and receiver a tuple's attributes, `tuple`, name.
-fn addresses_of(tuple: &[u8]) -> Option<(Ipv4Addr, Ipv4Addr)> {
-    let (_, _, addresses) = attributes_of(tuple).find(|(kind, ..)| *kind == ADDRESSES)?;
+fn addresses_of(tuple: &[u8]) -> Result<Option<(Ipv4Addr, Ipv4Addr)>, DecodeError> {
+    let Some(addresses) = attributes_of(tuple)?
+        .into_iter()
+        .find(|attribute| attribute.kind == ADDRESSES)
+    else {
+        return Ok(None);
+    };
     let (mut source, mut destination) = (None, None);
-    for (kind, _, value) in attributes_of(addresses) {
-        let address = (value.len() == 4).then(|| Ipv4Addr::from(four(value)));
-        match kind {
+    for attribute in attributes_of(addresses.value)? {
+        let address = <[u8; 4]>::try_from(attribute.value)
+            .ok()
+            .map(Ipv4Addr::from);
+        match attribute.kind {
             SOURCE => source = address,
             DESTINATION => destination = address,
             _ => {}
         }
     }
-    Some((source?, destination?))
+    Ok(source.zip(destination))
 }
 
-/// Each attribute of `attributes`, in order: its type without its flags,
-/// the attribute whole, padded as the kernel padded it, and its value.
-/// One that says it is longer than what is left ends them.
-fn attributes_of(mut attributes: &[u8]) -> impl Iterator<Item = (u16, &[u8], &[u8])> {
-    std::iter::from_fn(move || {
-        if attributes.len() < 4 {
-            return None;
-        }
-        let length = usize::from(u16::from_ne_bytes([attributes[0], attributes[1]]));
-        let kind = u16::from_ne_bytes([attributes[2], attributes[3]]) & !FLAGS;
-        if length < 4 || length > attributes.len() {
-            return None;
-        }
-        let padded = length.next_multiple_of(4).min(attributes.len());
-        let (whole, rest) = attributes.split_at(padded);
-        attributes = rest;
-        Some((kind, whole, &whole[4..length]))
-    })
+/// An attribute of a message of the tracker's, as the kernel wrote it.
+struct Attribute<'a> {
+    /// Its type, without its flags (`NLA_F_NESTED`, `NLA_F_NET_BYTEORDER`).
+    kind: u16,
+    /// The attribute whole, padded as the kernel padded it.
+    whole: &'a [u8],
+    /// Its value.
+    value: &'a [u8],
 }
 
-/// The first four bytes of `bytes`, which holds at least four.
-fn four(bytes: &[u8]) -> [u8; 4] {
-    [bytes[0], bytes[1], bytes[2], bytes[3]]
+/// Each attribute of `attributes`, in order.
+fn attributes_of(attributes: &[u8]) -> Result<Vec<Attribute<'_>>, DecodeError> {
+    NlasIterator::new(attributes)
+        .map(|attribute| attribute.map(parts))
+        .collect()
 }
 
-/// A request to the tracker: a netlink header of `kind` and `flags`,
-/// netfilter's for IPv4, and `attributes`.
-#[must_use]
-pub fn request(kind: u16, flags: u16, attributes: &[u8]) -> Vec<u8> {
-    let length = HEADER + NETFILTER + attributes.len();
-    let mut out = Vec::with_capacity(length);
-    out.extend_from_slice(&u32::try_from(length).unwrap_or(u32::MAX).to_ne_bytes());
-    out.extend_from_slice(&kind.to_ne_bytes());
-    out.extend_from_slice(&flags.to_ne_bytes());
-    // The sequence and the port: the kernel answers whichever is asked.
-    out.extend_from_slice(&[0; 8]);
-    // nfgenmsg: the family, NFNETLINK_V0, and no resource.
-    out.extend_from_slice(&[INET, 0, 0, 0]);
-    out.extend_from_slice(attributes);
-    out
+/// An attribute's type, its bytes whole and padded, and its value.
+fn parts(attribute: NlaBuffer<&[u8]>) -> Attribute<'_> {
+    let kind = attribute.kind();
+    let length = usize::from(attribute.length());
+    // From the attribute's start to the end of the attributes: its own
+    // bytes are its length, padded to four where the bytes go on.
+    let rest = attribute.into_inner();
+    let whole = &rest[..length.next_multiple_of(4).min(rest.len())];
+    Attribute {
+        kind,
+        whole,
+        value: &whole[4..length],
+    }
 }
 
 /// The entries of `tracked` whose sender or receiver `cover` -- disjoint
@@ -248,38 +284,65 @@ pub fn forget(cover: &[Network]) -> Result<usize, std::io::Error> {
     )?;
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     let kernel = SocketAddrNetlink::new(0, 0);
+    let mut requests = Requests::default();
     let mut buffer = vec![0u8; READ];
-    atomos_syscall::net::sendto(&socket, &request(GET, REQUEST | DUMP, &[]), &kernel)?;
-    let mut tracked = Vec::new();
-    loop {
-        let received = received(&socket, &mut buffer)?;
-        if read(&buffer[..received], &mut tracked).map_err(std::io::Error::other)? {
-            break;
+    let tracked = atomos_netlink::redumped(|| {
+        let request = requests.framed(Asked::dump(), NLM_F_DUMP);
+        atomos_syscall::net::sendto(&socket, request.bytes(), &kernel)?;
+        let mut answer = request.answer();
+        let mut tracked = Vec::new();
+        loop {
+            let received = received(&socket, &mut buffer)?;
+            if read(&mut answer, &buffer[..received], &mut tracked)
+                .map_err(std::io::Error::other)?
+            {
+                return Ok::<_, std::io::Error>((tracked, answer));
+            }
         }
-    }
+    })?;
     let mut forgotten = 0;
     for entry in chosen(&tracked, cover) {
-        atomos_syscall::net::sendto(
-            &socket,
-            &request(DELETE, REQUEST | ACKNOWLEDGED, &entry.named),
-            &kernel,
-        )?;
-        let received = received(&socket, &mut buffer)?;
-        forgotten += deleted(&buffer[..received])?;
+        let request = requests.framed(Asked::deletion(entry), NLM_F_ACK);
+        atomos_syscall::net::sendto(&socket, request.bytes(), &kernel)?;
+        forgotten += answered(&socket, &mut buffer, request.answer())?;
     }
     Ok(forgotten)
 }
 
-/// What the kernel's answer to one deletion, `answer`, counts: one entry
-/// forgotten, or none where it was gone already.
+/// How many entries the kernel's `answer` to one deletion says it deleted,
+/// read from `socket` into `buffer` datagram by datagram until it ends.
+fn answered(
+    socket: &std::os::fd::OwnedFd,
+    buffer: &mut [u8],
+    mut answer: Answer,
+) -> Result<usize, std::io::Error> {
+    loop {
+        let received = received(socket, buffer)?;
+        if let Some(count) = deleted(&mut answer, &buffer[..received])? {
+            return Ok(count);
+        }
+    }
+}
+
+/// The kernel's answer to a deletion that is no acknowledgement: the end
+/// of a dump, which no deletion is answered with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the kernel answered the deletion of a tracked connection with the end of a dump")]
+pub struct Unacknowledged;
+
+/// What one datagram of the kernel's answer to a deletion counts: one
+/// entry forgotten, none where it was gone already, or nothing yet.
 ///
 /// # Errors
 ///
-/// The deletion refused for another reason, or no acknowledgement at all.
-fn deleted(answer: &[u8]) -> Result<usize, std::io::Error> {
-    match acknowledged(answer) {
-        Ok(()) => Ok(1),
-        Err(Unread::Refused(GONE)) => Ok(0),
+/// The deletion refused for another reason, an answer that cannot be
+/// read, or one that is no acknowledgement ([`Unacknowledged`]).
+fn deleted(answer: &mut Answer, datagram: &[u8]) -> Result<Option<usize>, std::io::Error> {
+    match answer.read(datagram, |_: Reply| {}) {
+        Ok(Heard::Acknowledged) => Ok(Some(1)),
+        Ok(Heard::Continues) => Ok(None),
+        Ok(Heard::Dumped) => Err(std::io::Error::other(Unacknowledged)),
+        Err(error) if error.errno() == Some(GONE) => Ok(Some(0)),
         Err(error) => Err(std::io::Error::other(error)),
     }
 }
@@ -305,32 +368,24 @@ fn retried<T>(
     }
 }
 
-/// Whether the kernel's answer to a request, `messages`, acknowledges it.
-///
-/// # Errors
-///
-/// [`Unread::Refused`] with the error it names; [`Unread::Unnumbered`]
-/// where it names none; [`Unread::Cut`] where it is no acknowledgement at
-/// all.
-pub fn acknowledged(messages: &[u8]) -> Result<(), Unread> {
-    match read(messages, &mut Vec::new()) {
-        Err(Unread::Refused(0)) => Ok(()),
-        Err(error) => Err(error),
-        Ok(_) => Err(Unread::Cut),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_netlink::{Answer, Requests};
+    use atomos_syscall::net::RecvFlags;
+    use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP, NLM_F_REQUEST};
     use proptest::prelude::{any, proptest};
 
     use super::{
-        DELETE, ENTRY, FAILED, GET, GONE, MAX_ERRNO, REQUEST, Tracked, Unread, acknowledged,
-        chosen, deleted, forget, read, request, retried,
+        Asked, DELETE, ENTRY, GET, GONE, READ, Tracked, Unacknowledged, answered, chosen, deleted,
+        forget, read, retried,
     };
     use crate::networks::{Network, cover};
+
+    /// `NLMSG_ERROR` and `NLMSG_DONE`.
+    const FAILED: u16 = 2;
+    const DONE: u16 = 3;
 
     /// An attribute of `kind` holding `value`, padded.
     fn attribute(kind: u16, value: &[u8]) -> Vec<u8> {
@@ -342,15 +397,24 @@ mod tests {
         out
     }
 
-    /// A netlink message of `kind` holding `body`.
+    /// A netlink message of `kind` holding `body`, answering request 1.
     fn message(kind: u16, body: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(&u32::try_from(16 + body.len()).expect("small").to_ne_bytes());
         out.extend_from_slice(&kind.to_ne_bytes());
-        out.extend_from_slice(&[0; 10]);
+        out.extend_from_slice(&[0, 0]);
+        out.extend_from_slice(&1u32.to_ne_bytes());
+        out.extend_from_slice(&[0; 4]);
         out.extend_from_slice(body);
         out.resize(out.len().next_multiple_of(4), 0);
         out
+    }
+
+    /// The answer to a socket's first request, the one `message` answers.
+    fn answer() -> Answer {
+        Requests::default()
+            .framed(Asked::dump(), NLM_F_DUMP)
+            .answer()
     }
 
     /// An entry of a dump: family `family`, its original tuple from `source`
@@ -378,13 +442,24 @@ mod tests {
     }
 
     fn done() -> Vec<u8> {
-        message(3, &[0; 4])
+        message(DONE, &[0; 4])
     }
 
+    /// The kernel's answer `error` to request 1: nought acknowledges it.
     fn failed(error: i32) -> Vec<u8> {
-        message(FAILED, &(-error).to_ne_bytes())
+        let mut body = (-error).to_ne_bytes().to_vec();
+        // The request it answers, its header at least.
+        body.extend_from_slice(&[0; 16]);
+        message(FAILED, &body)
     }
 
+    fn entries(messages: &[u8]) -> (Result<bool, atomos_netlink::Error>, Vec<Tracked>) {
+        let mut found = Vec::new();
+        let outcome = read(&mut answer(), messages, &mut found);
+        (outcome, found)
+    }
+
+    /// Verifies: REQ-NETLINK-7, REQ-NETLINK-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_dump_is_read_for_both_ends_of_each_entry_and_its_name() {
         let messages = [
@@ -394,8 +469,8 @@ mod tests {
             entry(2, [198, 51, 100, 7], [192, 0, 2, 10]),
         ]
         .concat();
-        let mut found = Vec::new();
-        assert_eq!(read(&messages, &mut found), Ok(false));
+        let (outcome, found) = entries(&messages);
+        assert!(!outcome.expect("read"), "no end yet");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].source, Ipv4Addr::new(192, 0, 2, 10));
         assert_eq!(found[0].destination, Ipv4Addr::new(1, 10, 16, 5));
@@ -409,24 +484,19 @@ mod tests {
             found[0].named,
             [&whole[20..20 + tuple_length], zone].concat()
         );
-        assert_eq!(
-            read(&[messages, done()].concat(), &mut Vec::new()),
-            Ok(true)
-        );
+        assert!(entries(&[messages, done()].concat()).0.expect("read"));
     }
 
+    /// Verifies: REQ-NETLINK-7. Technique: partition. Oracle: specification.
     #[test]
-    fn an_entry_without_both_ends_or_cut_short_is_no_entry() {
+    fn an_entry_without_both_ends_is_no_entry() {
         let addresses = attribute(1, &[192, 0, 2, 10]);
         let mut body = vec![2, 0, 0, 0];
         body.extend(attribute(0x8000 | 1, &attribute(0x8000 | 1, &addresses)));
-        let mut found = Vec::new();
-        assert_eq!(read(&message(ENTRY, &body), &mut found), Ok(false));
         // A tuple with no addresses, an address of the wrong length, and an
         // entry with no tuple at all.
         let mut odd = vec![2, 0, 0, 0];
         odd.extend(attribute(0x8000 | 1, &attribute(2, &[17])));
-        assert_eq!(read(&message(ENTRY, &odd), &mut found), Ok(false));
         let mut short = vec![2, 0, 0, 0];
         short.extend(attribute(
             0x8000 | 1,
@@ -435,68 +505,83 @@ mod tests {
                 &[attribute(1, &[1, 2, 3]), attribute(2, &[1, 2, 3, 4])].concat(),
             ),
         ));
-        assert_eq!(read(&message(ENTRY, &short), &mut found), Ok(false));
-        assert_eq!(read(&message(ENTRY, &[2, 0, 0, 0]), &mut found), Ok(false));
-        assert_eq!(read(&message(ENTRY, &[2]), &mut found), Ok(false));
-        // An attribute that says it is longer than what is left ends them.
+        for body in [body, odd, short, vec![2, 0, 0, 0]] {
+            let (outcome, found) = entries(&message(ENTRY, &body));
+            assert!(!outcome.expect("read"));
+            assert_eq!(found, Vec::new(), "{body:?}");
+        }
+    }
+
+    /// Verifies: REQ-NETLINK-4. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_message_that_is_no_entry_of_the_tracker_s_refuses_the_dump() {
+        // Netfilter's header cut short, and an attribute -- of the entry,
+        // of its tuple, of its addresses -- that says it is longer than
+        // what is left: the dump is read whole or not at all.
         let mut long = vec![2, 0, 0, 0];
         long.extend_from_slice(&64u16.to_ne_bytes());
         long.extend_from_slice(&1u16.to_ne_bytes());
-        assert_eq!(read(&message(ENTRY, &long), &mut found), Ok(false));
-        assert_eq!(found, Vec::new());
-        let mut cut = entry(2, [192, 0, 2, 10], [1, 10, 16, 5]);
-        cut.truncate(30);
-        assert_eq!(read(&cut, &mut found), Err(Unread::Cut));
-        let mut liar = done();
-        liar[0..4].copy_from_slice(&8u32.to_ne_bytes());
-        assert_eq!(read(&liar, &mut found), Err(Unread::Cut));
-        assert_eq!(read(&message(FAILED, &[1]), &mut found), Err(Unread::Cut));
-        assert_eq!(read(&[0; 8], &mut found), Ok(false));
-        // An error that is no error number negated: `i32::MIN`, which has
-        // no negation (found by the fuzz target `read_conntrack_dump`), one
-        // past the highest error number, and any above nought.
-        for unnumbered in [i32::MIN, -MAX_ERRNO - 1, 1, i32::MAX] {
-            assert_eq!(
-                read(&message(FAILED, &unnumbered.to_ne_bytes()), &mut found),
-                Err(Unread::Unnumbered(unnumbered))
+        let mut tuple = vec![2, 0, 0, 0];
+        tuple.extend(attribute(0x8000 | 1, &[64, 0, 1, 0]));
+        let mut addresses = vec![2, 0, 0, 0];
+        addresses.extend(attribute(0x8000 | 1, &attribute(1, &[64, 0, 1, 0])));
+        for body in [vec![2], long, tuple, addresses] {
+            assert!(
+                matches!(
+                    entries(&message(ENTRY, &body)).0,
+                    Err(atomos_netlink::Error::Undecodable)
+                ),
+                "{body:?}"
             );
         }
-        assert_eq!(
-            read(&failed(MAX_ERRNO), &mut found),
-            Err(Unread::Refused(MAX_ERRNO))
-        );
-        assert_eq!(found, Vec::new());
+        let mut cut = entry(2, [192, 0, 2, 10], [1, 10, 16, 5]);
+        cut.truncate(30);
+        assert!(matches!(
+            entries(&cut).0,
+            Err(atomos_netlink::Error::Undecodable)
+        ));
     }
 
+    /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: specification.
     #[test]
-    fn the_kernel_s_answer_to_a_request_is_its_acknowledgement_or_refusal() {
-        assert_eq!(acknowledged(&failed(0)), Ok(()));
-        assert_eq!(acknowledged(&failed(2)), Err(Unread::Refused(2)));
-        assert_eq!(acknowledged(&done()), Err(Unread::Cut));
-        assert_eq!(acknowledged(&[]), Err(Unread::Cut));
-        assert_eq!(
-            Unread::Refused(1).to_string(),
-            "the kernel refused to list its connections: error 1"
-        );
-        assert_eq!(Unread::Cut.to_string(), "a netlink message cut short");
-        assert_eq!(acknowledged(&failed(-1)), Err(Unread::Unnumbered(1)));
-        assert_eq!(
-            Unread::Unnumbered(1).to_string(),
-            "a netlink error message carrying 1, which is no error number"
-        );
+    fn a_dump_the_kernel_refused_or_ended_with_an_errno_is_said_with_it() {
+        // EPERM, as the tracker refuses a socket without CAP_NET_ADMIN.
+        let (outcome, _) = entries(&failed(1));
+        assert_eq!(outcome.expect_err("refused").errno(), Some(1));
+        // ENOMEM at the dump's end, after an entry: the entries read are
+        // no whole list of what the tracker holds.
+        let ended = [
+            entry(2, [192, 0, 2, 10], [1, 10, 16, 5]),
+            message(DONE, &(-12i32).to_ne_bytes()),
+        ]
+        .concat();
+        let (outcome, _) = entries(&ended);
+        assert_eq!(outcome.expect_err("ended early").errno(), Some(12));
     }
 
+    /// Verifies: REQ-NETLINK-1, REQ-NETLINK-7. Technique: partition. Oracle: specification.
     #[test]
-    fn a_request_says_its_length_kind_and_flags_then_the_family() {
-        let asked = request(DELETE, REQUEST, &[9, 9, 9, 9]);
-        assert_eq!(asked.len(), 24);
+    fn a_request_is_netfilter_s_header_for_ipv4_and_its_attributes() {
+        let entry = Tracked {
+            source: Ipv4Addr::new(192, 0, 2, 10),
+            destination: Ipv4Addr::new(1, 10, 16, 5),
+            named: vec![9, 9, 9, 9],
+        };
+        let mut requests = Requests::default();
+        let dump = requests.framed(Asked::dump(), NLM_F_DUMP);
+        let asked = requests.framed(Asked::deletion(&entry), NLM_F_ACK);
+        assert_eq!(asked.bytes().len(), 24);
         assert_eq!(
-            u32::from_ne_bytes([asked[0], asked[1], asked[2], asked[3]]),
-            24
+            u16::from_ne_bytes([asked.bytes()[4], asked.bytes()[5]]),
+            DELETE
         );
-        assert_eq!(u16::from_ne_bytes([asked[4], asked[5]]), 0x0102);
-        assert_eq!(u16::from_ne_bytes([asked[6], asked[7]]), 1);
-        assert_eq!(&asked[16..], &[2, 0, 0, 0, 9, 9, 9, 9]);
+        assert_eq!(
+            u16::from_ne_bytes([asked.bytes()[6], asked.bytes()[7]]),
+            NLM_F_REQUEST | NLM_F_ACK
+        );
+        assert_eq!(&asked.bytes()[16..], &[2, 0, 0, 0, 9, 9, 9, 9]);
+        assert_eq!(u16::from_ne_bytes([dump.bytes()[4], dump.bytes()[5]]), GET);
+        assert_eq!(&dump.bytes()[16..], &[2, 0, 0, 0]);
         assert_eq!(GET, 0x0101);
     }
 
@@ -523,13 +608,68 @@ mod tests {
         assert_eq!(forget(&[]).expect("nothing asked"), 0);
     }
 
+    /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_deletion_counts_one_or_none_where_the_entry_was_gone() {
-        assert_eq!(deleted(&failed(0)).expect("acknowledged"), 1);
-        assert_eq!(deleted(&failed(GONE)).expect("gone already"), 0);
+        assert_eq!(
+            deleted(&mut answer(), &failed(0)).expect("acknowledged"),
+            Some(1)
+        );
+        assert_eq!(
+            deleted(&mut answer(), &failed(GONE)).expect("gone already"),
+            Some(0)
+        );
+        assert_eq!(
+            deleted(&mut answer(), &[]).expect("nothing yet"),
+            None,
+            "no answer yet"
+        );
         // Refused otherwise, or answered with no acknowledgement.
-        assert!(deleted(&failed(1)).is_err());
-        assert!(deleted(&done()).is_err());
+        let refused = deleted(&mut answer(), &failed(1)).expect_err("EPERM");
+        assert_eq!(
+            refused.to_string(),
+            atomos_netlink::Error::Refused(std::io::Error::from_raw_os_error(1)).to_string()
+        );
+        let ended = deleted(&mut answer(), &done()).expect_err("no acknowledgement");
+        assert_eq!(
+            ended
+                .into_inner()
+                .and_then(|error| error.downcast::<Unacknowledged>().ok())
+                .map(|unacknowledged| *unacknowledged),
+            Some(Unacknowledged)
+        );
+        assert_eq!(
+            Unacknowledged.to_string(),
+            "the kernel answered the deletion of a tracked connection with the end of a dump"
+        );
+    }
+
+    /// Verifies: REQ-NETLINK-2, REQ-NETLINK-3. Technique: scenario. Oracle: specification.
+    /// A deletion's answer is read datagram by datagram until it ends: a
+    /// refusal of another request, left on the socket, is passed over --
+    /// read as this one's, it would refuse the deletion -- and the
+    /// acknowledgement after it counts the entry forgotten, with nothing
+    /// left unread. The socket never waits: a read past the two datagrams
+    /// fails at once.
+    #[test]
+    fn a_deletion_s_answer_is_read_past_a_datagram_of_another_request() {
+        let (ours, kernel) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+        ours.set_nonblocking(true).expect("never waiting");
+        let mut foreign = failed(1);
+        foreign[8..12].copy_from_slice(&9u32.to_ne_bytes());
+        kernel.send(&foreign).expect("sent");
+        kernel.send(&failed(0)).expect("sent");
+        let mut buffer = vec![0u8; READ];
+        let socket = std::os::fd::OwnedFd::from(ours);
+        assert_eq!(
+            answered(&socket, &mut buffer, answer()).expect("acknowledged"),
+            1
+        );
+        assert_eq!(
+            atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::DONTWAIT).map(|_| ()),
+            Err(atomos_syscall_process::Errno::AGAIN),
+            "both datagrams read"
+        );
     }
 
     #[test]
@@ -552,6 +692,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-NETLINK-7. Technique: partition. Oracle: specification.
     #[test]
     fn an_attribute_of_another_kind_among_the_addresses_is_read_past() {
         let addresses = [
@@ -562,20 +703,38 @@ mod tests {
         .concat();
         let mut body = vec![2, 0, 0, 0];
         body.extend(attribute(0x8000 | 1, &attribute(0x8000 | 1, &addresses)));
-        let mut found = Vec::new();
-        assert_eq!(read(&message(ENTRY, &body), &mut found), Ok(false));
+        let (outcome, found) = entries(&message(ENTRY, &body));
+        assert!(!outcome.expect("read"));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].destination, Ipv4Addr::new(1, 10, 16, 5));
     }
 
     proptest! {
+        /// Verifies: REQ-NETLINK-4. Technique: property. Oracle: invariant.
         #[test]
         fn a_dump_of_any_bytes_is_read_or_refused_without_a_panic(
             bytes in proptest::collection::vec(any::<u8>(), 0..512),
         ) {
             let mut found = Vec::new();
-            let _ = read(&bytes, &mut found);
-            let _ = acknowledged(&bytes);
+            let _ = read(&mut answer(), &bytes, &mut found);
+            let _ = deleted(&mut answer(), &bytes);
+        }
+
+        /// Verifies: REQ-NETLINK-7. Technique: property. Oracle: relation.
+        /// Property: an entry read names itself as the dump gave it -- its
+        /// deletion carries those bytes after its headers, whatever they
+        /// are.
+        #[test]
+        fn an_entry_s_deletion_carries_the_bytes_that_named_it(
+            source in any::<[u8; 4]>(),
+            destination in any::<[u8; 4]>(),
+        ) {
+            let (outcome, found) = entries(&entry(2, source, destination));
+            proptest::prop_assert!(!outcome.expect("read"));
+            let asked = Requests::default().framed(Asked::deletion(&found[0]), NLM_F_ACK);
+            proptest::prop_assert_eq!(&asked.bytes()[20..], found[0].named.as_slice());
+            proptest::prop_assert_eq!(found[0].source, Ipv4Addr::from(source));
+            proptest::prop_assert_eq!(found[0].destination, Ipv4Addr::from(destination));
         }
     }
 }

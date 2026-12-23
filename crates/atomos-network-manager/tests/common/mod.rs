@@ -27,12 +27,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_journal::notify::Supervisor;
+use atomos_netlink::route::{
+    KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
+};
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::intended::{Facts, Lease};
-use atomos_network_manager::kernel::{
-    Action, Kernel, KernelAddress, KernelKind, KernelLink, KernelRoute, MAIN, Made, Observed,
-    UNICAST,
-};
+use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, UNICAST};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::program::{Keeper, Waiting};
@@ -314,15 +314,18 @@ impl Fake {
                 Ok(())
             }
             Action::AddRule(rule) => {
-                if self.held.rules.contains(rule) {
+                let rule = ObservedRule::Marked(*rule);
+                if self.held.rules.contains(&rule) {
                     return Err(refused(action, EEXIST));
                 }
-                self.held.rules.push(*rule);
+                self.held.rules.push(rule);
                 Ok(())
             }
             Action::DeleteRule(rule) => {
                 let before = self.held.rules.len();
-                self.held.rules.retain(|found| found != rule);
+                self.held
+                    .rules
+                    .retain(|found| *found != ObservedRule::Marked(*rule));
                 if self.held.rules.len() == before {
                     return Err(refused(action, ENOENT));
                 }

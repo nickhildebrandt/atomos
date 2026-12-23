@@ -11,6 +11,7 @@
 
 use std::net::IpAddr;
 
+use atomos_netlink::route::{KernelRoute, KernelRule};
 use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
 use netlink_packet_route::address::{
@@ -26,7 +27,7 @@ use netlink_packet_route::route::{
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
-use crate::kernel::{Action, KernelRoute, KernelRule, Made, PROTOCOL};
+use crate::kernel::{Action, Made, PROTOCOL};
 
 /// How often a bond checks that each of its members has a link, in
 /// milliseconds: what Q-116 settled, for every mode.
@@ -304,6 +305,9 @@ mod tests {
     use std::iter;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+    use atomos_netlink::route::{
+        KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
+    };
     use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
     use netlink_packet_core::{
         NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NetlinkHeader, NetlinkMessage, NetlinkPayload,
@@ -318,11 +322,7 @@ mod tests {
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::of;
-    use crate::kernel::{
-        Action, KernelAddress, KernelKind, KernelRoute, KernelRule, Made, Observed, PROTOCOL,
-        Subject, UNICAST,
-    };
-    use crate::netlink::decode;
+    use crate::kernel::{Action, Made, PROTOCOL, Subject, UNICAST};
 
     /// `message`, which reads back from its bytes as it is: what the kernel
     /// is sent is what was built.
@@ -348,7 +348,7 @@ mod tests {
             RouteNetlinkMessage::DelRule(message) => RouteNetlinkMessage::NewRule(message),
             other => other,
         };
-        decode::observed(iter::once(&as_dumped))
+        atomos_netlink::route::observed(iter::once(&as_dumped))
     }
 
     fn subject(index: u32, name: &str) -> Subject {
@@ -696,11 +696,11 @@ mod tests {
             let (message, flags) = of(&Action::AddRule(rule));
             assert_eq!(flags, NLM_F_CREATE | NLM_F_EXCL);
             assert!(matches!(message, RouteNetlinkMessage::NewRule(_)));
-            assert_eq!(read(wire(message)).rules, [rule]);
+            assert_eq!(read(wire(message)).rules, [ObservedRule::Marked(rule)]);
             let (message, flags) = of(&Action::DeleteRule(rule));
             assert_eq!(flags, 0);
             assert!(matches!(message, RouteNetlinkMessage::DelRule(_)));
-            assert_eq!(read(wire(message)).rules, [rule]);
+            assert_eq!(read(wire(message)).rules, [ObservedRule::Marked(rule)]);
         }
     }
 }
