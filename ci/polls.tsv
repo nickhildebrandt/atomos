@@ -2,7 +2,8 @@
 # A program's own polls of a state the kernel or a peer says when it
 # changes, kept as debt (CONTRIBUTING.md §5d rule 44): any code but a
 # test's (ci/pauses.tsv holds those). clippy's disallowed-methods refuses
-# std::thread::sleep in every crate (clippy.toml); a poll kept as a debt
+# std::thread::sleep in every crate (ci/owners.tsv, whose row of it takes
+# this list's path column for its grant, §7a rule 17); a poll kept as a debt
 # says so in its expectation, its reason beginning "debt (ci/polls.tsv): ",
 # and has its function's row here, named as ci/pauses.tsv names them.
 # atomos-conformance's rule C-CODE-44 holds the list and the code to each

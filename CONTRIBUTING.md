@@ -2927,7 +2927,8 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
     statement: a product's backoff or pacing, a window or a slow start that
     is the case's subject, the test kit's own timed wait where the kernel
-    says nothing (a socket starting to listen). A pause that waits for a
+    says nothing (a socket starting to listen); its file is named in
+    `std::thread::sleep`'s row of the owner table (§7a rule 17). A pause that waits for a
     while where an event exists, and is not converted yet, is a debt with
     a row of its function -- named by its inline modules, its type
     (`<Type as Trait>` in a trait's implementation) and, inside another
@@ -2940,7 +2941,9 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     with its owner (C-CODE-44): the work that converts it is the owner's
     roadmap row, and its last day that row's, so that no poll fails the
     gates on a day its owner does not keep. atomos-conformance holds each
-    list and its marks to each other, both ways.
+    list and its marks to each other, both ways, and a debt's row is its
+    file's grant in the owner table, which names both lists as ledgers
+    (§7a rule 17): the grant ends with the row.
 45. **A performance budget in a gate is counted in what the code
     controls, never on the wall clock alone.** A gate shares its machine
     with other gates, and the wall clock counts every wait in their run
@@ -4552,14 +4555,18 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     `wrappers` and `[[bans.features]]`). A text scan is neither.
     Every such refusal is a row of **one owner table**, `ci/owners.tsv`:
     what is refused -- a method, a type, a macro or a crate --, the files
-    granted to lift it (or the crates that may wrap the crate), whether
+    granted to lift it (or the crates that may wrap the crate) -- named, or
+    by a ledger, `ci/<list>.tsv:<column>`, every file that column of the
+    list names for as long as its row stands, as a pause kept as a debt is
+    granted by its row of `ci/pauses.tsv` or `ci/polls.tsv` (§5d rule 44)
+    --, whether
     every crate can name its path, and why. `clippy.toml`'s three lists and
     `deny.toml`'s `deny` list are generated from it between their `BEGIN`
     and `END` lines by `cargo xtask ci --fix`, never written by hand; the
     `lint` stage's rule of this paragraph (`atomos_conformance::owners`)
     fails a file that is not what the table generates, a lift of
     `clippy::disallowed_*` in a file no row of its kind grants, a grant
-    whose file lifts nothing, and a path inside an item that lifts
+    whose file lifts nothing -- a ledger's at the ledger's row --, and a path inside an item that lifts
     `disallowed_methods` that names a row's function the row does not grant
     the file (Clippy lifts a lint for all an attribute stands on, not for
     one path: the path is read through the file's imports, and the tester's

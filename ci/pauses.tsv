@@ -3,7 +3,8 @@
 # (CONTRIBUTING.md §5d rule 44; roadmap M0.170): a test's, in a crate's
 # tests/, under #[cfg(test)] or #[test], or in a test kit (a crate named
 # *testkit). clippy's disallowed-methods refuses std::thread::sleep in every
-# crate (clippy.toml); a pause kept as a debt says so in its expectation, its
+# crate (ci/owners.tsv, whose row of it takes this list's path column for its
+# grant, §7a rule 17); a pause kept as a debt says so in its expectation, its
 # reason beginning "debt (ci/pauses.tsv): ", and has its function's row
 # here, the function named by its place in its file: its inline modules, its
 # type (<Type as Trait> in a trait's implementation), and for a function

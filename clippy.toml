@@ -80,6 +80,11 @@ disallowed-methods = [
     { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)" },
+    # A test and a program wait for an event, never for a while (§5d rule 44).
+    # A pause kept as a debt is granted by its function's row of ci/pauses.tsv
+    # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
+    # as long as the row stands; a pause that is a test's subject, or a backoff
+    # no event can end, by its file named in its row of ci/owners.tsv.
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
