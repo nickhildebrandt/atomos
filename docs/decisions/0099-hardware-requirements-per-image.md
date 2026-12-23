@@ -9,7 +9,20 @@ built by the builder; amended 2026-12-20: Debian's kernel enables Intel's
 IOMMU by default, the integrated GPU excepted; the owner's order ·
 **Paragraphs:** §3, §7, §12, §13, §15 · **Amended by:** reconciliation R-38
 and R-44 (2026-12-20: the Ceph contributor gone; the disk rule by the disk's
-role)
+role) · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed:
+`doctor` folded into `atomos status`)
+
+> **Amended 2026-12-23** by [decision 0302](0302-what-a-machine-says-of-itself.md)
+> (proposed; the owner, voice, 2026-12-23 03:43, D-20261223-0343, decided
+> that the doctor is a part of `atomos status`; where its parts go is
+> the record 0299's (corecommands') and the study statusview's proposal, which 0302
+> records): `doctor` is no command any more. A machine is held to
+> an image by `lshardware requirements [--image]` (the record 0299), with the
+> same one comparison as the installer and the updater; the build host's
+> own checks are `atomos status build` on the administrator's computer; the
+> unit that reads on every image says its alarm in the journal and in
+> `atomos status`. Where the text below names the doctor, read those
+> (roadmap M3.21, M3.127, M17.53).
 
 > **Amended 2026-12-20** (reconciliation R-38, R-44): **Ceph is gone**
 > (owner, 2026-12-18, confirmed by voice 2026-12-20): the contributor
