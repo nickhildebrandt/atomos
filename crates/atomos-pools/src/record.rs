@@ -9,7 +9,7 @@
 //! and is open before any pool is imported -- the root is the image's and
 //! forgets, `/etc/hostid` is made from the ID at every boot, and the pool
 //! cannot keep what says which pool it is. `atomos-init` mounts the ESP at
-//! `/efi` for the running machine once the ID is kept, root's alone.
+//! `/efi` for the running machine, root's alone, and keeps the ID there.
 //!
 //! A line per pool, `<pool> <guid>`, the GUID as `zpool get guid` and
 //! `zpool import` say it, in decimal. A pool is recorded once and never
