@@ -59,6 +59,18 @@ make a directory or a file, named once in the root's
   tests' workspaces under `/var/tmp` (§10), kept where a test fails, and the
   prober and the downloads every acceptance test of a run shares, under
   `CARGO_TARGET_TMPDIR` by name and kept from run to run.
+  *Amended 2026-12-23:* GIO puts a file in the home trash only from the
+  home's file system, and one from elsewhere in its mount's trash or in
+  none, as the machine and its user decide: the Sound Recorder's deletion
+  for good was reached on a gate tree, under a bind mount GIO keeps no
+  trash on, and not where the build machine's owner could make a
+  `.Trash-$uid` at the mount's top. A target of window tests whose app
+  puts files in the trash therefore makes its tests' directories under the
+  harness's home, which is in the system's temporary directory, memory on
+  a build machine: its recordings are tenths of a second long, a few
+  kilobytes each. A test of a deletion where no trash is kept makes its
+  directory under `/dev/shm`, a mount GIO counts as the system's own, and
+  asserts GIO's answer there first (CONTRIBUTING.md §5d rule 31).
 - **The guard**: `disallowed-methods` in `clippy.toml` refuses
   `std::env::temp_dir` everywhere. Code outside the tests that needs the
   system's temporary directory says why in an `expect`: the testkit's

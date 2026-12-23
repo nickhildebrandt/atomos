@@ -2,7 +2,10 @@
 
 //! A row's commands: play, pause and seek, the waveform by keyboard and by
 //! drag, rename and its refusals, a row used while it is renamed, export,
-//! and delete with its undo.
+//! and delete with its undo: into the trash, or for good where GIO keeps
+//! none.
+
+use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
@@ -11,6 +14,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::messages::{self, translated};
+use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::waveform::Waveform;
 use atomos_sound_recorder::window::Window;
@@ -45,7 +49,14 @@ pub(crate) fn rows_tests() -> Vec<Test> {
             "a_cache_that_cannot_move_stays_and_the_rename_goes_on",
             renamed_uncached,
         ),
-        Test::new("a_deletion_is_carried_out_when_its_toast_goes", deleted),
+        Test::new(
+            "a_deletion_moves_the_recording_to_the_trash_when_its_toast_goes",
+            deleted,
+        ),
+        Test::new(
+            "a_recording_where_no_trash_is_kept_is_deleted_for_good",
+            deleted_for_good,
+        ),
         Test::new(
             "the_deletions_pending_are_carried_out_as_the_window_closes",
             closed_with_deletions,
@@ -91,7 +102,11 @@ fn renamed_uncached() {
 /// The window with the three recordings, the row named `name` open and its
 /// waveform read.
 pub(crate) fn opened(name: &str) -> (tempfile::TempDir, Window, Row) {
-    let root = scratch("rows-");
+    opened_in(scratch("rows-"), name)
+}
+
+/// [`opened`], with the recordings and their caches in `root`.
+fn opened_in(root: tempfile::TempDir, name: &str) -> (tempfile::TempDir, Window, Row) {
     let places = places(root.path());
     three(&places);
     let window = window(&places);
@@ -410,24 +425,99 @@ fn undone() {
     window.destroy();
 }
 
-/// A deletion's toast dismissed deletes the file and its cache.
+/// A deletion's toast dismissed moves the file to the person's trash, with
+/// the information file that says where it was, and deletes its cache.
 fn deleted() {
     let (root, window, row) = opened("Lecture");
     let places = places(root.path());
-    until("the cache is written", || {
-        places.cache_of("Lecture.ogg").exists()
+    let original = file(&places, "Lecture");
+    let sound = std::fs::read(&original).unwrap_or_else(|error| panic!("{}", said(&error)));
+    carried_out(&window, &row, &places);
+    let trashed = in_the_trash(&original).unwrap_or_else(|| {
+        panic!(
+            "no information file in the trash names {}",
+            original.display()
+        )
     });
-    act(&row, "recording.delete", None);
+    assert_eq!(
+        std::fs::read(&trashed).unwrap_or_else(|error| panic!("{}", said(&error))),
+        sound,
+        "the trash holds the recording itself"
+    );
+    window.destroy();
+}
+
+/// Where GIO keeps no trash -- it answers `NOT_SUPPORTED` there -- a
+/// deletion's toast dismissed deletes the file for good, and its cache.
+fn deleted_for_good() {
+    let root = without_a_trash("untrashable-");
+    // GIO itself says it keeps no trash here.
+    let probe = root.path().join("probe");
+    std::fs::write(&probe, b"").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let answer = gio::File::for_path(&probe).trash(gio::Cancellable::NONE);
+    assert!(
+        answer
+            .as_ref()
+            .is_err_and(|error| error.matches(gio::IOErrorEnum::NotSupported)),
+        "GIO keeps a trash for {}: {answer:?}",
+        root.path().display()
+    );
+    std::fs::remove_file(&probe).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (root, window, row) = opened_in(root, "Lecture");
+    carried_out(&window, &row, &places(root.path()));
+    window.destroy();
+}
+
+/// Deletes `row`'s recording, its cache written first, and dismisses the
+/// toast, which carries the deletion out: until the file and its cache in
+/// `places` are gone.
+fn carried_out(window: &Window, row: &Row, places: &Places) {
+    let name = row.recording().file_name();
+    until("the cache is written", || places.cache_of(&name).exists());
+    act(row, "recording.delete", None);
     let toasts = window.toasts();
-    toasted(&window, "deleted");
+    toasted(window, "deleted");
     // The overlay dismisses its toasts as it goes.
     window.set_content(None::<&gtk::Widget>);
     drop(toasts);
-    until("the file is deleted", || !file(&places, "Lecture").exists());
-    until("its cache is deleted", || {
-        !places.cache_of("Lecture.ogg").exists()
-    });
-    window.destroy();
+    let path = places.recordings().join(&name);
+    until("the file is deleted", || !path.exists());
+    until("its cache is deleted", || !places.cache_of(&name).exists());
+}
+
+/// A directory of the test's own where GIO keeps no trash: in the
+/// system's shared memory, a mount GIO counts as the system's own on every
+/// Linux machine (CONTRIBUTING.md section 5d, rule 31) -- unless the
+/// system's temporary directory, and with it the harness's home, lies
+/// there too: then GIO takes the home trash, and the test's first
+/// assertion says so.
+fn without_a_trash(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in("/dev/shm")
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// The file the person's trash holds for what was at `original`: the one
+/// whose information file names that path (the freedesktop.org Trash
+/// Specification 1.0), escaped as a URI's path is.
+fn in_the_trash(original: &Path) -> Option<PathBuf> {
+    let trash = glib::user_data_dir().join("Trash");
+    let named = format!(
+        "Path={}",
+        glib::Uri::escape_string(original.to_str()?, Some("/"), false)
+    );
+    std::fs::read_dir(trash.join("info"))
+        .ok()?
+        .flatten()
+        .find_map(|entry| {
+            let information = entry.path();
+            let text = std::fs::read_to_string(&information).ok()?;
+            let name = information.file_stem()?;
+            text.lines()
+                .any(|line| line == named)
+                .then(|| trash.join("files").join(name))
+        })
 }
 
 /// Deletions still pending when the window closes are carried out.

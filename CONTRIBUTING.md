@@ -2525,9 +2525,16 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     is `atomos_testkit::shallow::directory` instead -- in the system's
     temporary directory, with room for a socket's name, which every party
     reaches by its path -- and a comment says why ([decision
-    0052](docs/decisions/0052-tempfile.md)). Where the code reaches a socket
-    in a directory deeper than an address holds, rule 40's way, the test
-    makes it deep on purpose (`atomos_testkit::qemu::deeper_than_an_address`).
+    0052](docs/decisions/0052-tempfile.md)). A target of window tests whose
+    app puts files in the person's trash through GIO makes its tests'
+    directories under the harness's home, `glib::home_dir()`, instead: GIO
+    takes the home trash only for a file on the home's file system, and for
+    one under `target/tmp` the trash of that mount, or none, as the machine
+    and its user decide. A test of a deletion where no trash is kept makes
+    its directory under `/dev/shm`, a mount GIO counts as the system's own,
+    and asserts GIO's answer there, `NOT_SUPPORTED`, first. Where the code
+    reaches a socket in a directory deeper than an address holds, rule 40's
+    way, the test makes it deep on purpose (`atomos_testkit::qemu::deeper_than_an_address`).
     No socket's address depends on where the checkout lies: the coverage
     stage builds its tests -- all of them but the property tests, the
     oracles and the QEMU tests -- in a directory deeper than an address
