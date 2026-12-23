@@ -1,50 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The shell's own windows in a headless session: each component's client
-//! told apart by the function the session is given, its window placed by
-//! the part it plays -- the top bar along the top, its height taken from
-//! the work area; the overview's component over the whole output, shown
-//! and given the keyboard only while the overview is; the switcher's popup
-//! and a notification's banner, never focused -- and none of them in the
-//! focus, the switcher, moving or the overview's windows.
+//! The shell's own windows in a headless session: each component's window
+//! placed by the part it plays -- the top bar along the top, its height
+//! taken from the work area; the overview's component over the whole
+//! output, shown and given the keyboard only while the overview is; the
+//! switcher's list, drawn only while a switch shows it and faded out with
+//! it, and a notification's banner, never focused -- and none of them in
+//! the focus, the switcher, moving or the overview's windows.
 //!
-//! The components are guests of the test's world, each told apart by the
-//! order they make their first window in: one test alone, so that the
-//! function's record is the test's own.
+//! The components are guests of the test's world, each served in its role
+//! as the compositor serves a component: its part is its role's, read from
+//! how its connection was inserted.
 
 mod common;
 
-use std::sync::Mutex;
-
-use atomos_compositor::desktop::{Mode, ShellChange, ShellSurface};
+use atomos_compositor::desktop::{Drawn, Mode, ShellChange, ShellSurface};
+use atomos_compositor::time::now_us;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
+use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
-use wayland_server::Client;
-use wayland_server::backend::ClientId;
 
 use common::desktop::{active, held};
 use common::world::{Guest, Window, World};
-
-/// The part the next client to make a window plays, and those told apart.
-static PARTS: Mutex<Parts> = Mutex::new((None, Vec::new()));
-
-/// The part the next client to make a window takes, and each client's.
-type Parts = (Option<ShellSurface>, Vec<(ClientId, ShellSurface)>);
-
-/// The session's way of telling the components apart: the client armed
-/// for a part takes it with its first window, and keeps it.
-fn classify(client: &Client) -> Option<ShellSurface> {
-    let mut parts = PARTS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let id = client.id();
-    if let Some((_, part)) = parts.1.iter().find(|(held, _)| *held == id) {
-        return Some(*part);
-    }
-    let part = parts.0.take()?;
-    parts.1.push((id, part));
-    Some(part)
-}
 
 /// The kernel's key numbers the test presses.
 const KEY_ESC: u32 = 1;
@@ -53,19 +31,15 @@ const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTMETA: u32 = 125;
 const BTN_LEFT: u32 = 0x110;
 
-/// A guest playing `part`, with a window of `width` x `height` shown.
+/// A component in `role`, with a window of `width` x `height` shown.
 fn component(
     world: &mut World,
-    part: ShellSurface,
+    role: ShellRole,
     width: i32,
     height: i32,
     pixel: u32,
 ) -> (Guest, Window) {
-    let mut guest = world.guest();
-    PARTS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .0 = Some(part);
+    let mut guest = world.shell(role);
     let window = world.as_guest(&mut guest, |world| {
         let _seat = world.seat();
         world.shown(width, height, pixel)
@@ -92,7 +66,6 @@ fn rect(x: i32, y: i32, width: i32, height: i32) -> Rectangle<Logical> {
 #[test]
 fn the_shell_s_windows_are_placed_by_their_part_and_never_managed_as_applications() {
     let mut world = World::new(60_000);
-    world.session.desktop_mut().classify_with(classify);
     world.session.desktop_mut().record_shell_changes(true);
     let (_seat, _keyboard, _pointer) = world.seat();
     let application = world.shown(100, 80, 0xffff_0000);
@@ -110,7 +83,7 @@ fn the_shell_s_windows_are_placed_by_their_part_and_never_managed_as_application
 fn a_workspace_left_empty(world: &mut World) {
     // A bar again, drawn taller: kept at the top, the work area shrinks; a
     // banner drawn narrower is centred anew.
-    let (mut bar_guest, bar) = component(world, ShellSurface::Panel, 320, 24, 0xff00_0000);
+    let (mut bar_guest, bar) = component(world, ShellRole::Panel, 320, 24, 0xff00_0000);
     assert_eq!(world.session.desktop().work_area(), rect(0, 24, 320, 216));
     world.as_guest(&mut bar_guest, |world| {
         world.show(&bar.surface, 320, 30, 0xff00_0000);
@@ -130,7 +103,7 @@ fn a_workspace_left_empty(world: &mut World) {
         Some(Point::new(0, 0))
     );
     let (mut banner_guest, banner) =
-        component(world, ShellSurface::Notifications, 200, 40, 0xff00_00ff);
+        component(world, ShellRole::Notifications, 200, 40, 0xff00_00ff);
     assert_eq!(
         part(world, ShellSurface::Notifications).location,
         Some(Point::new(60, 30))
@@ -174,7 +147,7 @@ fn the_top_bar(world: &mut World, application: &Window) -> (Guest, Window) {
     let application_id = application.surface.id().protocol_id();
     // The top bar: told the output's width, shown along its top, its
     // height taken from the work area.
-    let (mut panel_guest, panel) = component(world, ShellSurface::Panel, 320, 32, 0xff00_0000);
+    let (mut panel_guest, panel) = component(world, ShellRole::Panel, 320, 32, 0xff00_0000);
     let told = world.as_guest(&mut panel_guest, |world| {
         world.told.toplevel.first().cloned()
     });
@@ -226,7 +199,7 @@ fn the_top_bar(world: &mut World, application: &Window) -> (Guest, Window) {
 fn a_banner_and_the_overview(world: &mut World, application_id: u32) {
     // A notification's banner: centred below the bar, never focused.
     let (_notifications_guest, _banner) =
-        component(world, ShellSurface::Notifications, 200, 40, 0xff00_00ff);
+        component(world, ShellRole::Notifications, 200, 40, 0xff00_00ff);
     assert_eq!(
         part(world, ShellSurface::Notifications).location,
         Some(Point::new(60, 32))
@@ -236,7 +209,7 @@ fn a_banner_and_the_overview(world: &mut World, application_id: u32) {
     // The overview's component: the whole output, shown with the
     // overview alone, and given the keyboard while it is.
     let (mut overview_guest, overview) =
-        component(world, ShellSurface::Overview, 320, 240, 0x0000_0000);
+        component(world, ShellRole::Overview, 320, 240, 0x0000_0000);
     let told = world.as_guest(&mut overview_guest, |world| {
         world.told.toplevel.first().cloned()
     });
@@ -291,10 +264,10 @@ fn a_banner_and_the_overview(world: &mut World, application_id: u32) {
 /// The switcher's component shown and told the switch.
 fn the_switcher(world: &mut World, application: &Window) {
     let application_id = application.surface.id().protocol_id();
-    // The switcher's popup: its own size, centred, never focused; while it
+    // The switcher's list: its own size, centred, never focused; while it
     // is shown it is told the entries, and the compositor draws none of
     // its own.
-    let (_switcher_guest, _popup) = component(world, ShellSurface::Switcher, 160, 60, 0xff80_8080);
+    let (_switcher_guest, _popup) = component(world, ShellRole::Switcher, 160, 60, 0xff80_8080);
     assert_eq!(
         part(world, ShellSurface::Switcher).location,
         Some(Point::new(80, 90))
@@ -304,7 +277,7 @@ fn the_switcher(world: &mut World, application: &Window) {
     world.key(KEY_LEFTALT, true);
     world.key(KEY_TAB, true);
     world.key(KEY_TAB, false);
-    // Nothing is told until the popup shows, 150 ms on.
+    // Nothing is told until the list shows, 150 ms on.
     let early = world.session.desktop_mut().take_shell_changes();
     assert!(
         !early
@@ -314,7 +287,7 @@ fn the_switcher(world: &mut World, application: &Window) {
     );
     world.until_session(
         |session| session.desktop().is_switcher_shown(),
-        "the switcher's popup",
+        "the switcher's list",
     );
     let changes = world.session.desktop_mut().take_shell_changes();
     let entries = changes.iter().find_map(|change| match change {
@@ -324,6 +297,38 @@ fn the_switcher(world: &mut World, application: &Window) {
     let numbers = (held(world, &second).number, held(world, application).number);
     assert_eq!(entries, Some((vec![numbers.0, numbers.1], 1)));
     world.key(KEY_LEFTALT, false);
+    assert_eq!(active(world), Some(application_id));
+    // The list fades out on the component's surface, as gnome-shell's
+    // `fadeAndDestroy` fades the popup's actor, the component told nothing
+    // meanwhile, so that what fades is its list as it was; then it is told
+    // the switch is over.
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        !changes
+            .iter()
+            .any(|change| matches!(change, ShellChange::Switcher { .. })),
+        "{changes:?}"
+    );
+    assert!(world.session.desktop().is_animating());
+    let fade = switcher_fade(world, Point::new(80, 90));
+    println!("the switcher's component fading, each frame's opacity: {fade:?}");
+    // Partway in some frame, never brighter than the frame before, and
+    // drawn at nothing once the switch is over -- not whole again while
+    // the component has still to hear it.
+    let opacities: Vec<f32> = fade.iter().map(|alpha| alpha.unwrap_or(0.0)).collect();
+    assert!(
+        opacities.iter().any(|alpha| *alpha > 0.0 && *alpha < 1.0),
+        "{fade:?}"
+    );
+    assert!(
+        opacities.windows(2).all(|pair| pair[1] <= pair[0]),
+        "{fade:?}"
+    );
+    assert_eq!(opacities.last(), Some(&0.0), "{fade:?}");
+    world.until_session(
+        |session| !session.desktop().is_switcher_shown(),
+        "the list faded out",
+    );
     let changes = world.session.desktop_mut().take_shell_changes();
     assert!(
         changes.contains(&ShellChange::Switcher {
@@ -332,14 +337,200 @@ fn the_switcher(world: &mut World, application: &Window) {
         }),
         "{changes:?}"
     );
-    assert_eq!(active(world), Some(application_id));
     // The shell's windows are in no list of the shell's own, nor laid out.
-    let state = world.session.desktop().shell_state();
+    let state = world.session.desktop().whole_shell_state();
     let windows = state
         .iter()
         .filter(|change| matches!(change, ShellChange::Window { .. }))
         .count();
     assert_eq!(windows, 2, "{state:?}");
+}
+
+/// Drives the session at the deadlines it names while the switcher's list
+/// shows or fades, for at most 60 frames; answers, for each frame drawn,
+/// how opaque the switcher's component -- its surface placed at `at` -- is
+/// drawn, none where it is not.
+fn switcher_fade(world: &mut World, at: Point<Logical>) -> Vec<Option<f32>> {
+    let mut frames = Vec::new();
+    let mut last = world.session.desktop().frame_time_us();
+    while frames.len() < 60 && world.session.desktop().is_switcher_shown() {
+        let Some(deadline) = world.session.deadline() else {
+            break;
+        };
+        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
+        std::thread::sleep(std::time::Duration::from_micros(wait));
+        world
+            .session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
+        let desktop = world.session.desktop();
+        if desktop.frame_time_us() == last {
+            continue;
+        }
+        last = desktop.frame_time_us();
+        frames.push(
+            desktop
+                .visible(desktop.areas()[0])
+                .find_map(|drawn| match drawn {
+                    Drawn::Texture { place, alpha, .. } if place.location == at => Some(alpha),
+                    Drawn::Texture { .. } | Drawn::Fill { .. } => None,
+                }),
+        );
+    }
+    frames
+}
+
+/// A session with a seat, two applications' windows, and the switcher's
+/// component shown: the first window, the component's guest and window.
+fn with_a_switcher(world: &mut World) -> (Window, Guest, Window) {
+    world.session.desktop_mut().record_shell_changes(true);
+    let first = world.shown(100, 80, 0xffff_0000);
+    let _second = world.shown(100, 80, 0xff00_ff00);
+    let (guest, popup) = component(world, ShellRole::Switcher, 160, 60, 0xff80_8080);
+    (first, guest, popup)
+}
+
+/// Alt+Tab held until the switcher's list shows, and Alt let go: the
+/// switch made, its list fading.
+fn switched_and_fading(world: &mut World) {
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_TAB, true);
+    world.key(KEY_TAB, false);
+    world.until_session(
+        |session| session.desktop().is_switcher_shown(),
+        "the switcher's list",
+    );
+    world.key(KEY_LEFTALT, false);
+    assert!(world.session.desktop().is_animating());
+    world.session.desktop_mut().take_shell_changes();
+}
+
+/// Whether the switch's end was told the shell in `changes`.
+fn told_over(changes: &[ShellChange]) -> bool {
+    changes.contains(&ShellChange::Switcher {
+        windows: Vec::new(),
+        chosen: 0,
+    })
+}
+
+/// How opaque the switcher's component, placed at `at`, is drawn in the
+/// next frame; none where it is not drawn.
+fn component_drawn(world: &mut World, at: Point<Logical>) -> Option<f32> {
+    world.until_session(|session| !session.desktop().is_damaged(), "a frame drawn");
+    let desktop = world.session.desktop();
+    desktop
+        .visible(desktop.areas()[0])
+        .find_map(|drawn| match drawn {
+            Drawn::Texture { place, alpha, .. } if place.location == at => Some(alpha),
+            Drawn::Texture { .. } | Drawn::Fill { .. } => None,
+        })
+}
+
+#[test]
+fn a_switch_started_while_the_last_fades_tells_the_component_the_last_is_over() {
+    // Requirement: the switcher's component shows the list of the switch
+    // that runs, and none of one over (the coordinator's switcher decision
+    // of 2026-12-22, points 2 and 4). Technique: state transition -- a
+    // quick Alt+Tab, let go before its own list is due, while the last
+    // one's list still fades; oracle: the shell told the last is over, and
+    // the component drawn at nothing.
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let (_first, _guest, _popup) = with_a_switcher(&mut world);
+    let at = part(&world, ShellSurface::Switcher)
+        .location
+        .expect("the component shown");
+    switched_and_fading(&mut world);
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_TAB, true);
+    world.key(KEY_TAB, false);
+    world.key(KEY_LEFTALT, false);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(told_over(&changes), "{changes:?}");
+    assert!(!world.session.desktop().is_switcher_shown());
+    assert_eq!(component_drawn(&mut world, at).unwrap_or(0.0), 0.0);
+}
+
+#[test]
+fn a_switch_is_over_at_once_where_the_session_is_not_in_front() {
+    // Requirement: the component is told a switch is over without waiting
+    // for a frame that does not come while the session is away from the
+    // front (another session on the seat). Technique: state transition --
+    // the session leaving the front while a list fades, and a switch ended
+    // while away; oracle: the shell told the switch is over at once, and
+    // nothing left fading.
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let (_first, _guest, _popup) = with_a_switcher(&mut world);
+    switched_and_fading(&mut world);
+    world.session.desktop_mut().set_in_front(false, 0);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(told_over(&changes), "{changes:?}");
+    assert!(!world.session.desktop().is_switcher_shown());
+    assert!(!world.session.desktop().is_animating());
+    // Back in front, a switch whose list showed, ended while away.
+    world.session.desktop_mut().set_in_front(true, 0);
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_TAB, true);
+    world.key(KEY_TAB, false);
+    world.until_session(
+        |session| session.desktop().is_switcher_shown(),
+        "the switcher's list",
+    );
+    world.session.desktop_mut().take_shell_changes();
+    world.session.desktop_mut().set_in_front(false, 0);
+    let chosen = world.session.desktop_mut().end_switcher();
+    assert!(chosen.is_some());
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(told_over(&changes), "{changes:?}");
+    assert!(!world.session.desktop().is_animating());
+    world.key(KEY_LEFTALT, false);
+}
+
+#[test]
+fn the_switcher_s_component_ended_while_it_chooses_leaves_alt_tab_switching_with_no_list() {
+    // Requirement: without its component -- ended, not installed, or still
+    // starting -- Alt+Tab switches all the same, with no list (the
+    // coordinator's switcher decision of 2026-12-22, point 5). Technique:
+    // fault injection, the component's connection ended in the middle of a
+    // switch; oracle: the window chosen focused once Alt is let go, nothing
+    // drawn where the component was, and no fade waited for.
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let (first, guest, popup) = with_a_switcher(&mut world);
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_TAB, true);
+    world.key(KEY_TAB, false);
+    world.until_session(
+        |session| session.desktop().is_switcher_shown(),
+        "the switcher's list",
+    );
+    let at = part(&world, ShellSurface::Switcher)
+        .location
+        .expect("the component shown");
+    drop(popup);
+    drop(guest);
+    world.until_session(
+        |session| {
+            !session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|window| window.part == Some(ShellSurface::Switcher))
+        },
+        "the component's window gone",
+    );
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(first.surface.id().protocol_id()));
+    assert!(!world.session.desktop().is_switcher_shown());
+    assert!(!world.session.desktop().is_animating());
+    let desktop = world.session.desktop();
+    assert!(
+        !desktop
+            .visible(desktop.areas()[0])
+            .any(|drawn| matches!(drawn, Drawn::Texture { place, .. } if place.location == at)),
+        "something drawn where the component was"
+    );
 }
 
 /// The application made full screen, and the bar gone.
@@ -389,5 +580,432 @@ fn full_screen_and_the_bar_gone(
                 .is_some_and(|(width, height, _)| (*width, *height) == (320, 240))
         },
         "the maximised window laid out anew",
+    );
+}
+
+/// The globals every client is shown, whatever role it was inserted in:
+/// the compositor's public ones.
+const PUBLIC_GLOBALS: [&str; 12] = [
+    "wl_compositor",
+    "wl_data_device_manager",
+    "wl_output",
+    "wl_seat",
+    "wl_shm",
+    "wl_subcompositor",
+    "wp_fractional_scale_manager_v1",
+    "wp_presentation",
+    "wp_viewporter",
+    "xdg_activation_v1",
+    "xdg_wm_base",
+    "zwp_text_input_manager_v3",
+];
+
+/// The interfaces of the globals `told` was shown, sorted.
+fn interfaces(told: &common::world::Told) -> Vec<String> {
+    let mut seen: Vec<String> = told
+        .globals
+        .iter()
+        .map(|(_, interface, _)| interface.clone())
+        .collect();
+    seen.sort();
+    seen
+}
+
+#[test]
+fn a_connection_not_inserted_as_a_component_of_the_shell_is_never_served_atomos_shell_v1() {
+    // Security invariant, class S (the rulebook's R22.34, desktop-quality
+    // SE-16 and SE-17): the shell's protocol tells every window's
+    // application and title and lets its client raise, close and move any
+    // window, so only a connection the compositor inserted in a role the
+    // access table gives `Privilege::Shell` -- the top bar, the overview,
+    // the switcher -- is shown it. Technique: partition of every access a
+    // connection can have; oracle: the public globals and each role's
+    // privileged ones named here, independently of the access table.
+    let mut world = World::new(60_000);
+    let named = |names: &[&str]| -> Vec<String> {
+        let mut names: Vec<String> = PUBLIC_GLOBALS
+            .iter()
+            .chain(names)
+            .map(|name| (*name).to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(
+        interfaces(&world.told),
+        named(&[]),
+        "a public client sees exactly the public globals"
+    );
+    for role in ShellRole::ALL {
+        let privileged: &[&str] = match role {
+            ShellRole::Panel | ShellRole::Overview => &["zwlr_layer_shell_v1", "atomos_shell_v1"],
+            ShellRole::Switcher => &["atomos_shell_v1"],
+            ShellRole::Notifications => &["zwlr_layer_shell_v1"],
+            ShellRole::Lock => &["ext_session_lock_manager_v1"],
+            ShellRole::Greeter => &[],
+            ShellRole::Launcher => &["wp_security_context_manager_v1"],
+            ShellRole::InputMethod => &[
+                "zwp_input_method_manager_v2",
+                "zwp_virtual_keyboard_manager_v1",
+            ],
+        };
+        let component = world.shell(role);
+        assert_eq!(interfaces(&component.told), named(privileged), "{role:?}");
+    }
+    let panel = world.shell(ShellRole::Panel);
+    // A public client that binds it by its name, guessed, is ended as for
+    // a global that does not exist.
+    let (name, _, _) = panel
+        .told
+        .globals
+        .iter()
+        .find(|(_, interface, _)| interface == "atomos_shell_v1")
+        .cloned()
+        .expect("the panel shown the global");
+    let _guessed: atomos_shell_v1::AtomosShellV1 = world.bind_name(name, 1);
+    world.until(|told| told.ended, "the public client ended");
+    let error = world
+        .connection
+        .protocol_error()
+        .expect("ended by a protocol error");
+    assert_eq!(error.object_interface, "wl_display");
+    assert_eq!(error.code, 0, "wl_display.error.invalid_object");
+}
+
+/// The lines `guest` heard of the shell's protocol since it was last
+/// asked, `shell ` taken off.
+fn told_shell(world: &mut World, guest: &mut Guest) -> Vec<String> {
+    world.as_guest(guest, |world| {
+        world.pump();
+        world.pump();
+        world
+            .told
+            .take_heard()
+            .into_iter()
+            .filter_map(|line| line.strip_prefix("shell ").map(str::to_owned))
+            .collect()
+    })
+}
+
+/// A component in `role` that bound `atomos_shell_v1`, and what it was
+/// told on binding.
+fn bound_component(
+    world: &mut World,
+    role: ShellRole,
+) -> (Guest, atomos_shell_v1::AtomosShellV1, Vec<String>) {
+    let mut guest = world.shell(role);
+    let shell = world.as_guest(&mut guest, |world| {
+        world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1)
+    });
+    let told = told_shell(world, &mut guest);
+    (guest, shell, told)
+}
+
+/// What a component knows of the desktop: the lines it was told, applied
+/// in order -- the protocol's own meaning of each event.
+#[derive(Debug, PartialEq, Eq, Default)]
+struct View {
+    /// Each window told and not told closed: its application, title and
+    /// workspace.
+    windows: std::collections::BTreeMap<u32, String>,
+    /// How many workspaces, and the active one.
+    workspaces: Option<(u32, u32)>,
+    /// The window with the focus, 0 for none.
+    focus: Option<u32>,
+    /// Whether the overview is shown.
+    overview: Option<bool>,
+    /// The windows that have a slot.
+    slotted: std::collections::BTreeSet<u32>,
+}
+
+/// The view `lines` leave a component that started knowing nothing.
+fn fold(lines: &[String]) -> View {
+    let mut view = View::default();
+    for line in lines {
+        let words: Vec<&str> = line.splitn(3, ' ').collect();
+        let number = |at: usize| words.get(at).and_then(|word| word.parse::<u32>().ok());
+        match words[0] {
+            "window" => {
+                let window = number(1).expect("a window's number");
+                view.windows.insert(window, words[2].to_owned());
+            }
+            "closed" => {
+                let window = number(1).expect("a window's number");
+                view.windows.remove(&window);
+                view.slotted.remove(&window);
+            }
+            "workspaces" => {
+                let rest: Vec<u32> = words[1..]
+                    .join(" ")
+                    .split(' ')
+                    .map(|word| word.parse().expect("a number"))
+                    .collect();
+                view.workspaces = Some((rest[0], rest[1]));
+            }
+            "focus" => view.focus = number(1),
+            "overview" => view.overview = Some(number(1) == Some(1)),
+            "slot" => {
+                let window = number(1).expect("a window's number");
+                if words[2].ends_with(" 0x0") {
+                    view.slotted.remove(&window);
+                } else {
+                    view.slotted.insert(window);
+                }
+            }
+            _ => {}
+        }
+    }
+    view
+}
+
+/// The desktop as it is, read through its own interface, as a component
+/// should know it: the oracle a component's lines are held to.
+fn view(world: &World) -> View {
+    let desktop = world.session.desktop();
+    let workspaces = desktop.workspaces();
+    let shown = |window: &&atomos_compositor::desktop::Window| {
+        window.location.is_some() && window.part.is_none()
+    };
+    let overview = desktop.is_overview_shown();
+    View {
+        windows: desktop
+            .windows()
+            .iter()
+            .filter(shown)
+            .map(|window| {
+                (
+                    window.number.0,
+                    format!(
+                        "{:?} {:?} {}",
+                        window.toplevel.app_id().unwrap_or_default(),
+                        window.toplevel.title().unwrap_or_default(),
+                        window.workspace
+                    ),
+                )
+            })
+            .collect(),
+        workspaces: Some((
+            u32::try_from(workspaces.count()).expect("a count"),
+            u32::try_from(workspaces.active()).expect("an index"),
+        )),
+        focus: Some(desktop.active_window().map_or(0, |window| window.number.0)),
+        overview: Some(overview),
+        // While the overview is shown, each application's window on the
+        // workspace shown has its slot.
+        slotted: desktop
+            .windows()
+            .iter()
+            .filter(|window| overview && shown(window) && window.workspace == workspaces.active())
+            .map(|window| window.number.0)
+            .collect(),
+    }
+}
+
+/// The slot told last of `window` among `lines`: its rectangle.
+fn slot_of(lines: &[String], window: u32) -> Option<(i32, i32, i32, i32)> {
+    lines.iter().rev().find_map(|line| {
+        let rest = line.strip_prefix(&format!("slot {window} "))?;
+        let (at, size) = rest.split_once(' ')?;
+        let (x, y) = at.split_once(',')?;
+        let (width, height) = size.split_once('x')?;
+        Some((
+            x.parse().ok()?,
+            y.parse().ok()?,
+            width.parse().ok()?,
+            height.parse().ok()?,
+        ))
+    })
+}
+
+#[test]
+fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
+    // State transitions of the protocol (atomos-shell-v1.xml): bound, a
+    // component is told the whole state closed by one `done`; each change
+    // after is told and closed by `done`; each request is the window
+    // manager's own act; a value out of range is `invalid_value`.
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let application = world.window();
+    application
+        .toplevel
+        .set_app_id("org.example.First".to_owned());
+    application.toplevel.set_title("One".to_owned());
+    world.show(&application.surface, 100, 80, 0xffff_0000);
+    let (mut panel, shell, told) = bound_component(&mut world, ShellRole::Panel);
+    assert_eq!(fold(&told), view(&world));
+    assert_eq!(told.last().map(String::as_str), Some("done"));
+    assert_eq!(told.iter().filter(|line| *line == "done").count(), 1);
+    assert!(
+        told.contains(&"window 1 \"org.example.First\" \"One\" 0".to_owned()),
+        "{told:?}"
+    );
+
+    // A change: told, and closed.
+    application.toplevel.set_title("Two".to_owned());
+    application.surface.commit();
+    world.pump();
+    assert_eq!(
+        told_shell(&mut world, &mut panel),
+        ["window 1 \"org.example.First\" \"Two\" 0", "done"]
+    );
+    // A second window shown, then gone: told, then told closed.
+    let second = world.shown(60, 40, 0xff00_ff00);
+    assert!(told_shell(&mut world, &mut panel).contains(&"window 2 \"\" \"\" 0".to_owned()));
+    second.toplevel.destroy();
+    second.surface.destroy();
+    world.pump();
+    assert!(told_shell(&mut world, &mut panel).contains(&"closed 2".to_owned()));
+
+    // The overview, asked: the desktop's, told back with the window's slot,
+    // laid out in the area the component asks for.
+    world.as_guest(&mut panel, |_| shell.set_overview(1));
+    let mut told = told_shell(&mut world, &mut panel);
+    assert!(told.contains(&"overview 1".to_owned()), "{told:?}");
+    assert!(world.session.desktop().is_overview_shown());
+    world.as_guest(&mut panel, |_| {
+        shell.set_overview_areas(0, 40, 320, 160, 0, 0, 0, 0);
+    });
+    told.extend(told_shell(&mut world, &mut panel));
+    let (x, y, width, height) = slot_of(&told, 1).expect("a slot told");
+    assert!(
+        x >= 0 && y >= 40 && x + width <= 320 && y + height <= 200,
+        "{told:?}"
+    );
+    // The window carried to the last workspace leaves the one shown, and
+    // its slot with it.
+    let last = world.session.desktop().workspaces().count() - 1;
+    let last = u32::try_from(last).expect("a workspace's index");
+    world.as_guest(&mut panel, |_| shell.move_window_to_workspace(1, last));
+    let told = told_shell(&mut world, &mut panel);
+    assert_eq!(slot_of(&told, 1), Some((0, 0, 0, 0)), "{told:?}");
+    world.as_guest(&mut panel, |_| shell.switch_workspace(last));
+    world.as_guest(&mut panel, |_| {
+        shell.activate_application("org.example.First".to_owned());
+    });
+    let _ = told_shell(&mut world, &mut panel);
+    assert!(
+        !world.session.desktop().is_overview_shown(),
+        "an application raised leaves the overview"
+    );
+
+    // Raising by number, and closing, which asks the window's client.
+    world.as_guest(&mut panel, |_| shell.set_overview(1));
+    world.as_guest(&mut panel, |_| shell.activate_window(1));
+    let _ = told_shell(&mut world, &mut panel);
+    assert!(
+        !world.session.desktop().is_overview_shown(),
+        "a window raised leaves the overview"
+    );
+    let closed = world.told.closed;
+    world.as_guest(&mut panel, |_| shell.close_window(1));
+    let _ = told_shell(&mut world, &mut panel);
+    world.until(
+        |told| told.closed > closed,
+        "the application asked to close",
+    );
+
+    // A workspace past the last -- one gone since it was told, as far as
+    // the component knows -- is ignored, and the component kept.
+    let count = world.session.desktop().workspaces().count();
+    let active = world.session.desktop().workspaces().active();
+    world.as_guest(&mut panel, |_| {
+        shell.switch_workspace(u32::try_from(count).expect("a count"));
+        shell.move_window_to_workspace(1, u32::try_from(count + 3).expect("an index"));
+    });
+    let _ = told_shell(&mut world, &mut panel);
+    assert_eq!(world.session.desktop().workspaces().active(), active);
+    assert!(!world.as_guest(&mut panel, |world| world.told.ended));
+
+    // A value outside a request's range ends the component.
+    world.as_guest(&mut panel, |_| shell.set_overview(2));
+    world.as_guest(&mut panel, |world| {
+        world.until(|told| told.ended, "the component ended");
+    });
+    let error = world.as_guest(&mut panel, |world| {
+        world
+            .connection
+            .protocol_error()
+            .expect("ended by a protocol error")
+    });
+    assert_eq!(error.object_interface, "atomos_shell_v1");
+    assert_eq!(error.code, atomos_shell_v1::Error::InvalidValue as u32);
+}
+
+#[test]
+fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
+    // State transitions over the bindings: one bound; a second bound in the
+    // turn a change is made, the change recorded and not yet told; the
+    // first lost with its connection, no `destroy` sent; the last lost;
+    // changes while none is bound, which nothing records; a third bound
+    // while the overview is shown. Oracle: the desktop as its own interface
+    // reads it, against what each component's lines leave it knowing.
+    let mut world = World::new(60_000);
+    let application = world.window();
+    application
+        .toplevel
+        .set_app_id("org.example.First".to_owned());
+    application.toplevel.set_title("Before".to_owned());
+    world.show(&application.surface, 100, 80, 0xffff_0000);
+    let (mut first, _first_shell, mut first_told) =
+        bound_component(&mut world, ShellRole::Overview);
+    let mut second = world.shell(ShellRole::Switcher);
+    // The change and the second binding sent, and read in one turn.
+    application.toplevel.set_title("Queued".to_owned());
+    application.surface.commit();
+    world.connection.flush().expect("the change sent");
+    let _second_shell = world.as_guest(&mut second, |world| {
+        let shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        world.connection.flush().expect("the binding sent");
+        shell
+    });
+    world.pump();
+    first_told.extend(told_shell(&mut world, &mut first));
+    let mut second_told = told_shell(&mut world, &mut second);
+    assert_eq!(fold(&first_told), view(&world));
+    assert_eq!(fold(&second_told), view(&world));
+    assert_eq!(
+        first_told
+            .iter()
+            .filter(|line| line.contains("\"Queued\""))
+            .count(),
+        1,
+        "the change told the first once: {first_told:?}"
+    );
+
+    // The first lost with its connection: the second is told on.
+    drop(first);
+    world.pump();
+    application.toplevel.set_title("Second only".to_owned());
+    application.surface.commit();
+    world.pump();
+    second_told.extend(told_shell(&mut world, &mut second));
+    assert_eq!(fold(&second_told), view(&world));
+
+    // The last lost; then a title changed, a window shown and the first
+    // closed, and the overview opened, while none is bound.
+    drop(second);
+    world.pump();
+    application.toplevel.set_title("Unseen".to_owned());
+    application.surface.commit();
+    let other = world.window();
+    other.toplevel.set_app_id("org.example.Second".to_owned());
+    world.show(&other.surface, 60, 40, 0xff00_ff00);
+    application.toplevel.destroy();
+    application.surface.destroy();
+    world.pump();
+    world.session.desktop_mut().set_overview(true);
+    world.pump();
+    let (_third, _third_shell, third_told) = bound_component(&mut world, ShellRole::Panel);
+    let known = fold(&third_told);
+    assert_eq!(known, view(&world));
+    assert!(
+        !known.slotted.is_empty(),
+        "the overview's slots told: {third_told:?}"
+    );
+    assert!(
+        !third_told
+            .iter()
+            .any(|line| line.contains("org.example.First")),
+        "{third_told:?}"
     );
 }

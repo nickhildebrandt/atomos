@@ -48,7 +48,7 @@ use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, Signals};
 use atomos_graphics::{Rect, Renderer};
 use atomos_journal::Priority;
 use atomos_syscall_process::process::Signal;
-use atomos_wayland::access::{ClientAccess, SandboxIdentity, ShellRole};
+use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
@@ -60,6 +60,7 @@ use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
     Kind, WpPresentationFeedback,
 };
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::Display;
 
@@ -398,7 +399,7 @@ pub struct Session<S> {
     stopping: bool,
     in_front: bool,
     leds: Leds,
-    shell: Option<Supervisor<ShellRole>>,
+    shell: Option<Supervisor>,
     /// The pidfds of the shell's components started since the loop last
     /// took them ([`turn`]), each to be watched until it becomes readable.
     started_components: Vec<Rc<OwnedFd>>,
@@ -572,7 +573,7 @@ impl<S: Screen> Session<S> {
 
     /// Serves the sockets of the components `started`, each as a client of
     /// its component's role, and keeps their pidfds for the loop to watch.
-    fn serve_components(&mut self, started: Vec<Started<ShellRole>>) {
+    fn serve_components(&mut self, started: Vec<Started>) {
         for component in started {
             self.started_components.push(component.process);
             let role = component.role;
@@ -957,8 +958,10 @@ impl<S: Screen> Session<S> {
         Ok(picture)
     }
 
-    /// Sends every client what was queued for it.
+    /// Tells the shell's components what changed, and sends every client
+    /// what was queued for it.
     pub fn flush(&mut self) {
+        self.desktop.tell_shell();
         // A client whose socket is full or gone is disconnected by the
         // display; the others are not held up.
         let _flushed = self.display.flush_clients();
@@ -966,7 +969,7 @@ impl<S: Screen> Session<S> {
 
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
-    /// global gone, the switcher's popup shown, or a shell's component
+    /// global gone, the switcher's list shown, or a shell's component
     /// started again --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
@@ -990,7 +993,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// Does what is due at `now_us`: the desktop's own -- the switcher's
-    /// popup shown --, then presents the frames whose time has come,
+    /// list shown --, then presents the frames whose time has come,
     /// dispatches the frames the clocks ask for, head by head, reaps the
     /// shell's components that ended and starts again those whose time has
     /// come.
@@ -1002,8 +1005,8 @@ impl<S: Screen> Session<S> {
         self.desktop.advance(now_us);
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
-        // What the desktop's own changed -- the switcher's popup shown --
-        // is drawn in this turn.
+        // What the desktop's own changed -- the switcher's list shown, told
+        // its component -- is drawn in this turn.
         self.want_frames(now_us);
         loop {
             let mut progressed = false;
@@ -1265,7 +1268,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// What moves on the head of `index` at its last frame -- the
-    /// overview on its way, a window lifting, the switcher's popup fading
+    /// overview on its way, a window lifting, the switcher's component fading
     /// ([`Desktop::moving_areas`]) -- asks that head alone for its next
     /// frame, drawn anew: an animation asks for frames only where it is
     /// shown, as a Clutter timeline ticks its own stage's clock. A frame

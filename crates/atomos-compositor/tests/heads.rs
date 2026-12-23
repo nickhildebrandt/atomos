@@ -27,8 +27,8 @@ use atomos_compositor::session::{Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::access::ShellRole;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_output;
 
 use common::devices::{FakeDevices, Queued};

@@ -206,7 +206,8 @@ pub enum Request {
     ///
     /// ```text
     /// Makes the workspace numbered index, counted from 0, the active one.
-    /// An index past the last workspace is the error invalid_value.
+    /// An index past the last workspace is ignored: the workspace may have
+    /// gone since the component was told of it, as a window may.
     /// ```
     SwitchWorkspace {
         /// the workspace's index
@@ -216,8 +217,8 @@ pub enum Request {
     ///
     /// ```text
     /// Moves the window numbered window to the workspace numbered index. A
-    /// number of no window shown is ignored; an index past the last
-    /// workspace is the error invalid_value.
+    /// number of no window shown, or an index past the last workspace, is
+    /// ignored: either may have gone since the component was told of it.
     /// ```
     MoveWindowToWorkspace {
         /// the window's number

@@ -55,7 +55,9 @@ crate::delegate_layer_shell!(Harness);
 
 #[cfg(test)]
 mod tests {
-    use crate::access::{Access, ShellRole};
+    use atomos_wayland_protocols::role::ShellRole;
+
+    use crate::access::Access;
     use crate::geometry::Size;
     use crate::harness::wire::{ACT_BASE, Driver, Ending};
 
