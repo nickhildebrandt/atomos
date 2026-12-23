@@ -17,7 +17,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod accessible;
 pub mod application;
 pub mod document;
 pub mod encoding_dialog;

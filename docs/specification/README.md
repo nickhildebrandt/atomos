@@ -1719,7 +1719,6 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor-model/src/statistics/ | major | M22.3 | a document's counts |
 | crates/atomos-text-editor-model/src/title.rs | major | M22.3 | an unsaved document's title |
 | crates/atomos-text-editor/ | major | M22.3 | the Text Editor; its saves and drafts are critical and named below |
-| crates/atomos-text-editor/src/accessible.rs | major | M22.3 | what a screen reader is told |
 | crates/atomos-text-editor/src/application/ | major | M22.3 | the application, its command line and windows |
 | crates/atomos-text-editor/src/document/ | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md), amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md); [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | reads and saves the person's file and writes its draft readable by its owner alone, so an error silently loses or corrupts text |
 | crates/atomos-text-editor/src/encoding_dialog/ | major | M22.3 | chooses the character set a document is read in |

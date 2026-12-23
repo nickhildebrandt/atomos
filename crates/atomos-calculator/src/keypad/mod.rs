@@ -38,7 +38,9 @@ impl Keypad {
 }
 
 /// Labels a radix key with the language's radix, and gives the variables and
-/// functions keys their popovers, as each upstream panel did.
+/// functions keys their popovers, as each upstream panel did. The toggle a
+/// screen reader reaches in each is named by its key, whose name says what
+/// its "x" and "f(x)" only show.
 pub fn equip(
     equation: &Equation,
     point: &gtk::Button,
@@ -48,4 +50,7 @@ pub fn equip(
     point.set_label(&equation.radix());
     memory.set_popover(Some(&VariablePopover::new(equation)));
     function.set_popover(Some(&FunctionPopover::new(equation)));
+    for key in [memory, function] {
+        atomos_desktop_kit::accessible::name_toggle(key);
+    }
 }

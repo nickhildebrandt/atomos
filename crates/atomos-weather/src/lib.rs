@@ -28,7 +28,6 @@ pub mod forecasts;
 pub mod hourly_graph;
 pub mod keys;
 pub mod locale;
-pub mod menu_button;
 pub mod messages;
 pub mod place_item;
 pub mod place_row;

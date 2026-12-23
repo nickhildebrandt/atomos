@@ -78,6 +78,14 @@ fn main() -> ExitCode {
         Test::new("blessing_writes_the_reference", blessing),
         Test::new("the_tree_names_each_accessible_and_what_it_shows", tree),
         Test::new("a_control_without_a_name_is_found", unnamed),
+        Test::new(
+            "a_composite_control_s_part_its_control_does_not_name_is_found",
+            unnamed_parts,
+        ),
+        Test::new(
+            "a_split_button_s_arrow_and_its_toggle_are_named_by_the_kit",
+            split_arrows,
+        ),
         Test::new("a_tree_is_held_to_its_golden", tree_golden),
         Test::new("a_language_is_compiled_for_the_test_s_locale", compiled),
         Test::new("a_catalogue_that_cannot_be_compiled_is_said", uncompiled),
@@ -685,6 +693,140 @@ fn unnamed() {
     let found = accessibility::unnamed(&row);
     window.destroy();
     assert_eq!(found, ["Button GtkButton \"clear\""]);
+}
+
+fn unnamed_parts() {
+    let builder = gtk::Builder::from_string(
+        "<interface><object class=\"GtkBox\" id=\"row\">\
+         <child><object class=\"GtkMenuButton\" id=\"bare\">\
+           <property name=\"icon-name\">open-menu-symbolic</property>\
+           <accessibility><property name=\"label\">Main Menu</property></accessibility>\
+         </object></child>\
+         <child><object class=\"GtkMenuButton\" id=\"named\">\
+           <property name=\"icon-name\">view-more-symbolic</property>\
+           <accessibility><property name=\"label\">More</property></accessibility>\
+         </object></child>\
+         <child><object class=\"GtkMenuButton\" id=\"nameless\">\
+           <property name=\"icon-name\">view-more-symbolic</property>\
+         </object></child>\
+         <child><object class=\"GtkMenuButton\" id=\"texted\">\
+           <property name=\"label\">Open</property>\
+         </object></child>\
+         <child><object class=\"GtkMenuButton\" id=\"worded\">\
+           <property name=\"label\">x</property>\
+           <accessibility><property name=\"label\">Variables</property></accessibility>\
+         </object></child>\
+         <child><object class=\"GtkMenuButton\" id=\"placed\">\
+           <property name=\"child\"><object class=\"GtkLabel\" id=\"place\">\
+             <property name=\"label\">Oslo</property>\
+           </object></property>\
+           <accessibility><relation name=\"labelled-by\">place</relation></accessibility>\
+         </object></child>\
+         <child><object class=\"GtkColorDialogButton\" id=\"swatch\">\
+           <accessibility><property name=\"label\">Colour</property></accessibility>\
+         </object></child>\
+         <child><object class=\"GtkColorDialogButton\" id=\"chosen\">\
+           <accessibility><property name=\"label\">Colour</property></accessibility>\
+         </object></child>\
+         <child><object class=\"GtkToggleButton\" id=\"alone\">\
+           <property name=\"icon-name\">edit-find-symbolic</property>\
+         </object></child>\
+         <child><object class=\"GtkStack\"><child><object class=\"GtkStackPage\">\
+           <property name=\"title\">Basic</property>\
+           <property name=\"child\"><object class=\"GtkLabel\"/></property>\
+         </object></child></object></child>\
+         </object></interface>",
+    );
+    let object = |id: &str| {
+        builder
+            .object::<gtk::Widget>(id)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    for id in ["named", "nameless"] {
+        atomos_desktop_kit::accessible::name_toggle(
+            &object(id)
+                .downcast()
+                .unwrap_or_else(|_| panic!("{id} is no menu button")),
+        );
+    }
+    atomos_desktop_kit::accessible::name_colour_button(
+        &object("chosen")
+            .downcast()
+            .unwrap_or_else(|_| panic!("chosen is no colour button")),
+    );
+    let row = object("row");
+    let window = shown(&row);
+    let found = accessibility::unnamed(&row);
+    window.destroy();
+    // The part of a named control the helper labels, a part showing text
+    // of its own where its control has no label of its own -- none, or a
+    // relation to that very text -- and a stack's page, an accessible that
+    // is no widget, pass; a part whose control has a label of its own the
+    // helper did not give it -- with no text, or a text the label replaces
+    // -- is said, as are a control without a name and a toggle of no
+    // control's that has no name.
+    assert_eq!(
+        found,
+        [
+            "ToggleButton GtkToggleButton \"GtkToggleButton\" of GtkMenuButton \"bare\": \
+             not labelled by it",
+            "Button GtkMenuButton \"GtkMenuButton\"",
+            "ToggleButton GtkToggleButton \"GtkToggleButton\" of GtkMenuButton \"nameless\": \
+             labelled by it, which has no name",
+            "ToggleButton GtkToggleButton \"GtkToggleButton\" of GtkMenuButton \"worded\": \
+             not labelled by it",
+            "Button GtkButton \"GtkButton\" of GtkColorDialogButton \"swatch\": not labelled by it",
+            "ToggleButton GtkToggleButton \"GtkToggleButton\"",
+        ]
+    );
+}
+
+fn split_arrows() {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let split = |tooltip: Option<&str>, named: bool| {
+        let button = adw::SplitButton::builder().label("Scan").build();
+        if let Some(tooltip) = tooltip {
+            button.set_dropdown_tooltip(tooltip);
+        }
+        if named {
+            atomos_desktop_kit::accessible::name_split_button(&button);
+        }
+        row.append(&button);
+    };
+    split(Some("Scan Options"), true);
+    split(Some("Scan Options"), false);
+    split(None, true);
+    split(None, false);
+    // An arrow whose tooltip is taken away gives the helper no words.
+    let silent = adw::SplitButton::builder().label("Scan").build();
+    std::iter::successors(silent.first_child(), WidgetExt::next_sibling)
+        .find_map(|child| child.downcast::<gtk::MenuButton>().ok())
+        .unwrap_or_else(|| panic!("the split button holds no arrow"))
+        .set_tooltip_text(None);
+    atomos_desktop_kit::accessible::name_split_button(&silent);
+    row.append(&silent);
+    let window = shown(&row);
+    let found = accessibility::unnamed(&row);
+    window.destroy();
+    // An arrow the helper names by its tooltip -- the app's, or
+    // libadwaita's own where the app gives none -- passes with its toggle;
+    // an arrow the helper did not reach is said with its toggle, whatever
+    // tooltip it shows; an arrow without a tooltip stays unnamed, and its
+    // toggle is said as labelled by it.
+    assert_eq!(
+        found,
+        [
+            "Button GtkMenuButton \"GtkMenuButton\"",
+            "ToggleButton GtkToggleButton \"GtkToggleButton\" of GtkMenuButton \"\": \
+             not labelled by it",
+            "Button GtkMenuButton \"GtkMenuButton\"",
+            "ToggleButton GtkToggleButton \"GtkToggleButton\" of GtkMenuButton \"\": \
+             not labelled by it",
+            "Button GtkMenuButton \"GtkMenuButton\"",
+            "ToggleButton GtkToggleButton \"GtkToggleButton\" of GtkMenuButton \"\": \
+             labelled by it, which has no name",
+        ]
+    );
 }
 
 fn compiled() {

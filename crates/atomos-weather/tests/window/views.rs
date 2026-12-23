@@ -505,7 +505,8 @@ fn high_contrast() {
     window.destroy();
 }
 
-/// Every main view in German: its picture and its tree.
+/// Every main view in German: its picture, its tree, and every control
+/// named, a menu button's toggle by its button.
 fn german() {
     let compiled = translations::compiled(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
@@ -521,11 +522,13 @@ fn german() {
             topic,
             picture::rendered(&window),
             accessibility::tree(&window),
+            accessibility::unnamed(&window),
         ));
         window.destroy();
     }
     application::translate_from(Path::new(program::LOCALE_DIRECTORY));
-    for (topic, drawn, tree) in seen {
+    for (topic, drawn, tree, unnamed) in seen {
+        assert_eq!(unnamed, Vec::<String>::new(), "german-{topic}");
         let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
         let topic = format!("german-{topic}");
         picture::compare(&drawn, &golden(&topic, "window.png"))
