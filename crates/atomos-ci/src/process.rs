@@ -937,11 +937,25 @@ mod tests {
 
     #[test]
     fn a_program_past_its_deadline_is_ended_with_its_group() {
+        // It sleeps as long as a test waits for an answer at the most: a
+        // wait that held no deadline ends there, and the test fails at
+        // once, saying so, and leaves nothing running.
+        let hang = format!(
+            "sleep {0} & sleep {0}",
+            Timeout::Answer.duration().as_secs()
+        );
         let started = std::time::Instant::now();
-        let error = Program::new("/bin/sh")
-            .args(["-c", "sleep 600 & sleep 600"])
+        let error = match Program::new("/bin/sh")
+            .args(["-c", &hang])
             .output(Duration::from_millis(300))
-            .expect_err("overran");
+        {
+            Ok(said) => panic!(
+                "it was not ended at its deadline: it ran to its own end, {:?}, after {:?}",
+                said.exit,
+                started.elapsed()
+            ),
+            Err(error) => error,
+        };
         assert!(
             matches!(error, Error::Overran { .. }),
             "{}",
@@ -949,7 +963,7 @@ mod tests {
         );
         assert_eq!(
             error.to_string(),
-            "/bin/sh -c sleep 600 & sleep 600 ran past its deadline of 0 s and was ended"
+            format!("/bin/sh -c {hang} ran past its deadline of 0 s and was ended")
         );
         assert!(
             started.elapsed() < super::GRACE,
