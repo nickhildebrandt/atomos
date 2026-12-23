@@ -61,15 +61,6 @@ pub const USER: &str = "org.freedesktop.login1.User";
 /// A session's interface.
 pub const SESSION: &str = "org.freedesktop.login1.Session";
 
-/// systemd's name on the system bus.
-pub const SYSTEMD: &str = "org.freedesktop.systemd1";
-
-/// systemd's manager.
-pub const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
-
-/// systemd's manager's interface.
-pub const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
-
 /// The path logind names where there is no session.
 pub const NO_SESSION: &str = "/";
 

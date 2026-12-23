@@ -16,6 +16,7 @@ use atomos_console_model::status::{MAX_ARGUMENTS, MAX_STATUS, Process, Status};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_systemd_client::service;
 
 use crate::manager;
 
@@ -135,16 +136,14 @@ pub fn inspect(
     let Some(path) = manager::unit(connection, unit)? else {
         return Ok(Inspection::default());
     };
-    let group = manager::property(connection, &path, manager::SERVICE, "ControlGroup")?;
-    let main = manager::property(connection, &path, manager::SERVICE, "MainPID")?.uint32();
-    let processes = group
-        .string()
-        .map_or_default(|group| kernel.processes(group));
+    let group = manager::property(connection, &path, &service::CONTROL_GROUP)?;
+    let main = manager::property(connection, &path, &service::MAIN_PID)?;
+    let processes = kernel.processes(&group);
     Ok(Inspection {
         status: Status::of(processes.iter().map(|(_, process)| process)),
         running: processes
             .iter()
-            .filter(|(pid, _)| Some(*pid) != main)
+            .filter(|(pid, _)| *pid != main)
             .filter_map(|(_, process)| process.title())
             .collect(),
     })

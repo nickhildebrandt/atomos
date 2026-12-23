@@ -40,11 +40,10 @@
 use std::path::{Path, PathBuf};
 
 use atomos_console_model::interface;
-use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-
-use crate::manager;
+use atomos_systemd_client::manager::{self, Job, Mode};
+use atomos_systemd_client::{Call, Error};
 
 /// The shell where the service manager names none, or one that is no
 /// absolute path.
@@ -185,13 +184,10 @@ pub fn arguments(request: &Request, shell: &Path) -> (String, Vec<String>) {
     }
 }
 
-/// The manager's method that starts a unit of a program the caller names,
-/// which CONTRIBUTING §3's clause on the host-spawn service grants this
-/// one file alone.
-pub const START: &str = "StartTransientUnit";
-
-/// The [`START`] call that starts `request`'s shell -- `shell`,
-/// the person's -- as the unit `unit`, on the terminal at `terminal`.
+/// The call that starts `request`'s shell -- `shell`, the person's -- as
+/// the transient unit `unit`, on the terminal at `terminal`: the one call
+/// of the client's `start_transient_unit`, which CONTRIBUTING §3's clause
+/// on the host-spawn service grants this file alone.
 ///
 /// # Errors
 ///
@@ -202,7 +198,7 @@ pub fn start_unit(
     unit: &str,
     terminal: &Path,
     shell: &Path,
-) -> Result<Message, manager::Error> {
+) -> Result<Call<Job>, Error> {
     let (program, arguments) = arguments(request, shell);
     let directory = request.directory.as_ref().map_or_else(
         || "~".to_owned(),
@@ -216,50 +212,29 @@ pub fn start_unit(
     );
     let exec = Value::Struct(vec![program.into(), strings(arguments)?, false.into()]);
     let properties = vec![
-        property("Description", "Shell of Console".into()),
-        property("Type", "exec".into()),
-        property("ExitType", "cgroup".into()),
-        property("Slice", "app.slice".into()),
-        property("CollectMode", "inactive-or-failed".into()),
-        property("IgnoreSIGPIPE", false.into()),
-        property("SendSIGHUP", true.into()),
-        property("TTYPath", terminal.to_string_lossy().into_owned().into()),
-        property("StandardInput", "tty".into()),
-        property("StandardOutput", "tty".into()),
-        property("StandardError", "tty".into()),
-        property("WorkingDirectory", directory.into()),
-        property("Environment", strings(environment)?),
-        property(
+        ("Description", "Shell of Console".into()),
+        ("Type", "exec".into()),
+        ("ExitType", "cgroup".into()),
+        ("Slice", "app.slice".into()),
+        ("CollectMode", "inactive-or-failed".into()),
+        ("IgnoreSIGPIPE", false.into()),
+        ("SendSIGHUP", true.into()),
+        ("TTYPath", terminal.to_string_lossy().into_owned().into()),
+        ("StandardInput", "tty".into()),
+        ("StandardOutput", "tty".into()),
+        ("StandardError", "tty".into()),
+        ("WorkingDirectory", directory.into()),
+        ("Environment", strings(environment)?),
+        (
             "ExecStart",
             Value::Array(Array::new(exec.type_of(), vec![exec])?),
         ),
     ];
-    let properties = Array::new(Type::Struct(vec![Type::String, Type::Variant]), properties)?;
-    let auxiliary = Array::new(
-        Type::Struct(vec![
-            Type::String,
-            Type::Array(Box::new(Type::Struct(vec![Type::String, Type::Variant]))),
-        ]),
-        Vec::new(),
-    )?;
-    manager::call(
-        START,
-        vec![
-            unit.into(),
-            "fail".into(),
-            Value::Array(properties),
-            Value::Array(auxiliary),
-        ],
-    )
-}
-
-/// A property of a transient unit: `(sv)`.
-fn property(name: &str, value: Value) -> Value {
-    Value::Struct(vec![name.into(), Value::Variant(Box::new(value))])
+    manager::start_transient_unit(unit, Mode::Fail, properties)
 }
 
 /// `strings` as an `as`.
-fn strings(strings: Vec<String>) -> Result<Value, manager::Error> {
+fn strings(strings: Vec<String>) -> Result<Value, Error> {
     Ok(Value::Array(Array::new(
         Type::String,
         strings.into_iter().map(Value::from).collect(),

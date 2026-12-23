@@ -152,6 +152,10 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// systemd's manager asked through atomos's one client of it, each answer
+// held to systemd's own tools (D-20261223-0653).
+#[path = "qemu/service_manager.rs"]
+mod service_manager;
 
 use std::path::Path;
 use std::time::Duration;
