@@ -160,6 +160,15 @@ machine. Writing Debian's
 `/etc/pam.d/common-session` itself would be a second writer of a file
 `pam-auth-update` owns.
 
+**Root's login into an account is every login's.** No image carries `su`
+([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)),
+so root opens a login of another account with `runuser -l`, as the claims
+below do. Debian's stack for it, `/etc/pam.d/runuser-l`, opens the session
+through `pam_systemd` alone, without Debian's sessions, and so without the
+profile above; the module writes it as a login's: root authenticates as
+Debian's `runuser` lets it, `pam_keyinit` and `pam_limits` as Debian's, and
+the session `@include common-session`.
+
 ## Parameters
 
 None ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)):
@@ -200,7 +209,7 @@ machines that runs what somebody types.
 | `memory:zram/zstd` | L3 | `/sys/block/zram0/comp_algorithm` brackets `zstd` | The device was made with zstd, as the kernel says — not as the file asks. Not broken: only making the device again changes it, which neither the generator's service nor the kernel's reset did on a running machine, and all that was swapped to it would have to come back first |
 | `memory:zram/half` | L3 | `/sys/block/zram0/disksize` is half of `MemTotal`, within a percent either way | The device is half the memory the kernel says the machine has. Not broken, for the same reason |
 | `memory:upper` | L3 | The root is an overlay whose size, as the kernel answers for it, is 49 or 50 percent of `MemTotal` | The writable layer is bounded at half the memory, below what the machine needs to run. Not broken: `atomos-init` mounted its file system before the root it lies under, and no path on the running machine reaches it |
-| `memory:logins/session` | L3 | Inside a login `su` opens for `nobody`, through Debian's own session: `/proc/self/cgroup` is a session's scope under `user.slice` | Each login is a cgroup of its own, which the kernel counts it in. Broken by moving `pam_systemd.so` aside — PAM's `optional` goes on without it — and mended by moving it back |
+| `memory:logins/session` | L3 | Inside a login `runuser -l` opens for `nobody`, through Debian's sessions as every login's ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md): `su` is on no image, and the module writes `runuser -l`'s stack, below): `/proc/self/cgroup` is a session's scope under `user.slice` | Each login is a cgroup of its own, which the kernel counts it in. Broken by moving `pam_systemd.so` aside — PAM's `optional` goes on without it — and mended by moving it back |
 | `memory:logins/tmp`, `…/var_tmp`, `…/dev_shm` | L3 | Inside such a login: the directory is a tmpfs of nine or ten percent of `MemTotal` — the machine's own `/tmp` and `/dev/shm` are tmpfs too, of half of it | Each login has its own, bounded. Broken by taking the directory's line out of `/etc/security/namespace.conf`, mended by putting it back |
 | `memory:logins/each` | L3 | Inside such a login: its own scope's `memory.max` is 19 or 20 percent of `MemTotal`, and its `memory.swap.max` is `0` | Each login holds a fifth. Broken by taking the scope's drop-in away and reloading systemd — the next login's scope is made without it — and mended by putting it back |
 | `memory:logins/bounded` | L3 | Inside such a login: `user.slice`'s `memory.max` is the logins' share of `MemTotal` or the percent below — 25, or 60 with a seat session | Every login together holds what the machine leaves its logins. Broken by `systemctl set-property --runtime user.slice MemoryMax=infinity`, mended with the share |

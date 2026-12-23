@@ -1650,8 +1650,9 @@ mod tests {
     #[test]
     fn what_stays_keeps_the_owner_and_mode_scripts_and_overrides_gave_it() {
         // What a maintainer script set -- ssl-cert's `chgrp ssl-cert` and
-        // `chmod 710` -- and what dpkg-statoverride recorded -- D-Bus's
-        // helper, set-user-ID for messagebus -- and the groups they name:
+        // `chmod 710` -- and what dpkg-statoverride recorded -- Postfix's
+        // `postdrop`, given to its group, laid without the set-group-ID bit
+        // the override names (decision 0325) -- and the groups they name:
         // dpkg's record of the overrides goes with dpkg, and every file it
         // set holds as it was set.
         use atomos_modulekit::rootfs::Entry;
@@ -1666,12 +1667,12 @@ mod tests {
                 Entry::file("key", 0o640).owned_by(Owner { uid: 0, gid: 111 }),
             ),
             (
-                "/usr/lib/dbus-1.0/dbus-daemon-launch-helper",
-                Entry::file("helper", 0o4754).owned_by(Owner { uid: 0, gid: 101 }),
+                "/usr/sbin/postdrop",
+                Entry::file("postdrop", 0o555).owned_by(Owner { uid: 0, gid: 112 }),
             ),
             (
                 "/etc/group",
-                Entry::file("root:x:0:\nmessagebus:x:101:\nssl-cert:x:111:\n", 0o644),
+                Entry::file("root:x:0:\nssl-cert:x:111:\npostdrop:x:112:\n", 0o644),
             ),
         ];
         for (path, entry) in &given {
@@ -1680,7 +1681,7 @@ mod tests {
         image
             .write(
                 "/var/lib/dpkg/statoverride",
-                b"root messagebus 4754 /usr/lib/dbus-1.0/dbus-daemon-launch-helper\n",
+                b"root postdrop 2555 /usr/sbin/postdrop\n",
                 0o644,
             )
             .expect("written");

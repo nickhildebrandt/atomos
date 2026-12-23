@@ -273,7 +273,9 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
 }
 
 /// What every login has (Q-229), each asked from inside one: a session that
-/// `su` opens, through Debian's own session, as every login's is.
+/// `runuser -l` opens -- root's way into an account, which needs no
+/// set-user-ID program (decision 0325) -- through Debian's sessions, as
+/// every login's is.
 /// `from` is what the logins' bounds follow from: the seat session, where
 /// there is one.
 fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
@@ -287,14 +289,7 @@ fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
             Origin::defaulted("memory")
         },
         check: Check::CommandSucceeds {
-            argv: vec![
-                "su".to_owned(),
-                "-s".to_owned(),
-                "/bin/sh".to_owned(),
-                "-c".to_owned(),
-                script,
-                LOGIN.to_owned(),
-            ],
+            argv: in_a_login(LOGIN, script),
         },
     };
     // A tmpfs of the login's own on it, a tenth of the memory: the machine's
@@ -444,6 +439,22 @@ const MADE_AT_BOOT: &str = "what the device was made with at boot, which only ma
                             changes: neither the generator's own service nor the kernel's \
                             reset made it again on a running machine, and all that was \
                             swapped to it would have to come back first";
+
+/// `script`, run by `/bin/sh` in a login of `account` that `runuser -l`
+/// opens: the memory module's stack for it opens the session through
+/// Debian's sessions, every login's -- `pam_systemd` and what every login
+/// has (Q-229) -- where `runuser` alone opens none.
+pub(crate) fn in_a_login(account: &str, script: String) -> Vec<String> {
+    vec![
+        "runuser".to_owned(),
+        "-l".to_owned(),
+        "-s".to_owned(),
+        "/bin/sh".to_owned(),
+        "-c".to_owned(),
+        script,
+        account.to_owned(),
+    ]
+}
 
 fn shell(script: &str) -> Vec<String> {
     vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]

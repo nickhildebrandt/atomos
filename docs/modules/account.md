@@ -88,8 +88,8 @@ the [`ssh`](ssh.md) block's decision, and the port it needs is opened by
 Decided here, and no caller can change it:
 
 - **No account has a password.** The shadow entry is `!` — not a hash nobody
-  knows, but a value no hash can produce, so `passwd -S` says `L` and every tool
-  that reads the file agrees. The group's `gshadow` entry is `!` too, and every
+  knows, but a value no hash can produce, so every tool that reads the file
+  calls it locked. The group's `gshadow` entry is `!` too, and every
   ageing field is empty, because an account with no password has nothing to
   age. Authentication is by key pair.
 - **Every account gets a group of its own**, with the same number as its user id
@@ -160,7 +160,7 @@ the `users` block and answered on the booted machine:
 | `users:exists/<name>` | L2 | `getent passwd` knows the account |
 | `users:shell/<name>` | L2 | `getent passwd` shows the declared shell — or, for a service user, `/usr/sbin/nologin` |
 | `users:service_id/<name>`, `users:service_home/<name>` | L2 | A service user's id is below 1000 and its home is `/nonexistent` |
-| `users:no_password/<name>` | L2 | `passwd -S` reports the account locked. The negative claim, and the one that matters |
+| `users:no_password/<name>` | L2 | The account's entry in `/etc/shadow` is locked, as the test daemon reads it. The negative claim, and the one that matters |
 | `users:group/<name>/<group>` | L3 | A process running as the account has the group, as a whole word |
 
 The acceptance boot of the office gateway example answers these for its one

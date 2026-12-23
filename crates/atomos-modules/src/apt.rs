@@ -383,7 +383,70 @@ const DPKG_REPLACED_BUS_POLICIES: &str = "\
 # what drives the radio alone call it (decision 0243, point 9).
 ";
 
-/// What follows the bus policies, before [`NOT_UNPACKED`].
+/// What [`DPKG_SETTINGS`] says next: the programs Debian ships set-user-ID,
+/// set-group-ID or with file capabilities that nothing on an atomos machine
+/// calls are not unpacked, with their manual pages and shell completions
+/// ([`NO_CALLER`]).
+const DPKG_NO_CALLER: &str = "\
+# Programs Debian ships set-user-ID, set-group-ID or with file capabilities
+# that nothing on an atomos machine calls are not shipped either (decision
+# 0325): changing one's own name, shell, group, password or its ageing,
+# host-based SSH authentication, D-Bus's activation helper for services
+# systemd does not start, GStreamer's PTP clock. No file an image keeps
+# raises a privilege; the build lays every other without the bits.
+";
+
+/// The programs with no caller on an atomos machine that a Debian package
+/// ships set-user-ID, set-group-ID or with file capabilities (decision 0325,
+/// roadmap M4.127), each with the paths that go with it: its other name,
+/// its manual pages in every language (dpkg's `*` takes a `/` as well), its
+/// shell completion and its PAM service, a configuration file dpkg leaves
+/// out as any other.
+///
+/// - `su` (util-linux): root's claims open a login through `runuser`, and
+///   no account has a password another could give;
+/// - `passwd`, `chfn`, `chsh`, `gpasswd`, `chage`, `expiry` (passwd): no
+///   account has a password or an expiry to change or read, and an
+///   account's name, shell and groups are the project's to declare;
+/// - `newgrp` and `sg` (login): no group has a password;
+/// - `ssh-keysign` (openssh-client): host-based authentication is off;
+/// - `dbus-daemon-launch-helper` (dbus): every service of the system bus is
+///   started by systemd, which the image's audit holds;
+/// - `gst-ptp-helper` (libgstreamer1.0-0): nothing asks for GStreamer's PTP
+///   clock; its package's script gives it capabilities only where it is.
+const NO_CALLER: &[&str] = &[
+    "/usr/bin/su",
+    "/usr/share/man/*/su.1.gz",
+    "/usr/share/bash-completion/completions/su",
+    "/etc/pam.d/su",
+    "/etc/pam.d/su-l",
+    "/usr/bin/passwd",
+    "/usr/share/man/*/passwd.1.gz",
+    "/etc/pam.d/passwd",
+    "/usr/bin/chfn",
+    "/usr/share/man/*/chfn.1.gz",
+    "/etc/pam.d/chfn",
+    "/usr/bin/chsh",
+    "/usr/share/man/*/chsh.1.gz",
+    "/etc/pam.d/chsh",
+    "/usr/bin/gpasswd",
+    "/usr/share/man/*/gpasswd.1.gz",
+    "/usr/bin/chage",
+    "/usr/share/man/*/chage.1.gz",
+    "/usr/bin/expiry",
+    "/usr/share/man/*/expiry.1.gz",
+    "/usr/bin/newgrp",
+    "/usr/share/man/*/newgrp.1.gz",
+    "/usr/share/bash-completion/completions/newgrp",
+    "/usr/bin/sg",
+    "/usr/share/man/*/sg.1.gz",
+    "/usr/lib/openssh/ssh-keysign",
+    "/usr/share/man/*/ssh-keysign.8.gz",
+    "/usr/lib/dbus-1.0/dbus-daemon-launch-helper",
+    "/usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper",
+];
+
+/// What follows the set-user-ID programs with no caller, before [`NOT_UNPACKED`].
 const DPKG_REPLACED_UNITS: &str = "\
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
@@ -403,8 +466,9 @@ const NOT_UNPACKED: [&str; 5] = atomos_config::expectations::RESOLVER_NOT_UNPACK
 
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module, one for each package's bus policy that
-/// atomos's own replaces, and one for each path of a package a module's own
-/// unit takes the place of ([`NOT_UNPACKED`]).
+/// atomos's own replaces, one for each of [`NO_CALLER`], and one for each
+/// path of a package a module's own unit takes the place of
+/// ([`NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -415,6 +479,10 @@ fn dpkg_settings() -> String {
         "\n{DPKG_REPLACED_BUS_POLICIES}path-exclude {}\n",
         crate::drivers::DEBIAN_S_SUPPLICANT_POLICY
     );
+    let _ = write!(settings, "\n{DPKG_NO_CALLER}");
+    for path in NO_CALLER {
+        let _ = writeln!(settings, "path-exclude {path}");
+    }
     settings.push('\n');
     settings.push_str(DPKG_REPLACED_UNITS);
     for path in NOT_UNPACKED {
@@ -1549,6 +1617,65 @@ mod tests {
             ("/etc/X11/Xresources/x11-common", false),
             ("/etc/X11/xkb", false),
             ("/usr/share/X11/xkb/symbols/de", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_set_id_program_without_a_caller_is_left_out_and_one_with_a_caller_is_kept() {
+        // Every file the images' packages ship set-user-ID, set-group-ID or
+        // with capabilities (dialogbriefs' inventory of 2026-12-23, trixie):
+        // left out where nothing calls it, kept where something does -- and
+        // laid without the bits by the build (decision 0325). Beside them,
+        // what only shares a name.
+        for (path, out) in [
+            ("/usr/bin/su", true),
+            ("/usr/share/man/man1/su.1.gz", true),
+            ("/usr/share/man/de/man1/su.1.gz", true),
+            ("/usr/share/bash-completion/completions/su", true),
+            ("/etc/pam.d/su", true),
+            ("/etc/pam.d/su-l", true),
+            ("/etc/pam.d/passwd", true),
+            ("/etc/pam.d/chfn", true),
+            ("/etc/pam.d/chsh", true),
+            ("/usr/bin/passwd", true),
+            ("/usr/share/man/man1/passwd.1.gz", true),
+            ("/usr/bin/chfn", true),
+            ("/usr/bin/chsh", true),
+            ("/usr/bin/gpasswd", true),
+            ("/usr/bin/chage", true),
+            ("/usr/bin/expiry", true),
+            ("/usr/bin/newgrp", true),
+            ("/usr/share/bash-completion/completions/newgrp", true),
+            ("/usr/bin/sg", true),
+            ("/usr/share/man/fr/man1/sg.1.gz", true),
+            ("/usr/lib/openssh/ssh-keysign", true),
+            ("/usr/share/man/man8/ssh-keysign.8.gz", true),
+            ("/usr/lib/dbus-1.0/dbus-daemon-launch-helper", true),
+            (
+                "/usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-ptp-helper",
+                true,
+            ),
+            // Kept, each with a caller: pam_unix's helper, systemd's mounts,
+            // the host key agent, NetworkManager's PPPoE.
+            ("/usr/sbin/unix_chkpwd", false),
+            ("/usr/bin/mount", false),
+            ("/usr/bin/umount", false),
+            ("/usr/bin/ssh-agent", false),
+            ("/usr/sbin/pppd", false),
+            ("/usr/sbin/runuser", false),
+            ("/etc/pam.d/runuser", false),
+            ("/etc/pam.d/runuser-l", false),
+            ("/etc/pam.d/chpasswd", false),
+            ("/etc/pam.d/login", false),
+            // Another file of the same name.
+            ("/usr/share/man/man5/passwd.5.gz", false),
+            ("/usr/share/man/man1/passwd.1ssl.gz", false),
+            ("/usr/bin/sum", false),
+            ("/usr/bin/sgdisk", false),
+            ("/etc/passwd", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

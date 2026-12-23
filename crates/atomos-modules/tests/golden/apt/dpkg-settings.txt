@@ -167,6 +167,42 @@ path-exclude /usr/lib/modules/*/vivid.ko*
 # what drives the radio alone call it (decision 0243, point 9).
 path-exclude /usr/share/dbus-1/system.d/wpa_supplicant.conf
 
+# Programs Debian ships set-user-ID, set-group-ID or with file capabilities
+# that nothing on an atomos machine calls are not shipped either (decision
+# 0325): changing one's own name, shell, group, password or its ageing,
+# host-based SSH authentication, D-Bus's activation helper for services
+# systemd does not start, GStreamer's PTP clock. No file an image keeps
+# raises a privilege; the build lays every other without the bits.
+path-exclude /usr/bin/su
+path-exclude /usr/share/man/*/su.1.gz
+path-exclude /usr/share/bash-completion/completions/su
+path-exclude /etc/pam.d/su
+path-exclude /etc/pam.d/su-l
+path-exclude /usr/bin/passwd
+path-exclude /usr/share/man/*/passwd.1.gz
+path-exclude /etc/pam.d/passwd
+path-exclude /usr/bin/chfn
+path-exclude /usr/share/man/*/chfn.1.gz
+path-exclude /etc/pam.d/chfn
+path-exclude /usr/bin/chsh
+path-exclude /usr/share/man/*/chsh.1.gz
+path-exclude /etc/pam.d/chsh
+path-exclude /usr/bin/gpasswd
+path-exclude /usr/share/man/*/gpasswd.1.gz
+path-exclude /usr/bin/chage
+path-exclude /usr/share/man/*/chage.1.gz
+path-exclude /usr/bin/expiry
+path-exclude /usr/share/man/*/expiry.1.gz
+path-exclude /usr/bin/newgrp
+path-exclude /usr/share/man/*/newgrp.1.gz
+path-exclude /usr/share/bash-completion/completions/newgrp
+path-exclude /usr/bin/sg
+path-exclude /usr/share/man/*/sg.1.gz
+path-exclude /usr/lib/openssh/ssh-keysign
+path-exclude /usr/share/man/*/ssh-keysign.8.gz
+path-exclude /usr/lib/dbus-1.0/dbus-daemon-launch-helper
+path-exclude /usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper
+
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
 # program, and one unit of it in an image (the owner, 2026-12-23 07:20).

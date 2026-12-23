@@ -410,6 +410,16 @@ pub enum Check {
         /// Owning group name.
         group: String,
     },
+    /// No password opens the account: its entry in `/etc/shadow` holds a
+    /// password field that begins with `!` or `*`, which no hash `crypt(3)`
+    /// writes -- what `passwd -S` called locked, read from the file by the
+    /// test daemon itself, since no image carries `passwd` (decision 0325).
+    /// An empty field, which lets a login with no password in, a hash and
+    /// an account the file has no entry for fail it.
+    PasswordLocked {
+        /// The account's name.
+        account: String,
+    },
     /// A directory's contents match the tree it was declared to be copied
     /// from, with the dot-file answer that was given.
     ///

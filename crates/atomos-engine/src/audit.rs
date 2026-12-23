@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Twelve rules
+//! ## Sixteen rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -141,6 +141,27 @@
 //! refused ([`crate::makeshift`]). It reads the tree once the package
 //! tooling is out ([`every_makeshift_is_listed`]), where the others read it
 //! before the inventory.
+//!
+//! **A file that raises a privilege** (decision 0325). A set-user-ID or
+//! set-group-ID file runs as its owner or its group, whoever starts it, and
+//! a file with capabilities with those: a way from an account to more than
+//! the account, which nothing on an atomos machine needs -- elevation is
+//! `run0` for the project's administrators (Q-364), and a password is
+//! verified by the login daemon alone (decision 0270). The build lays no
+//! component's file with either (the engine's `unprivileged` rule), and the files
+//! module refuses a mode with the bits at its line; this is where a file
+//! that has one anyway is refused, whoever put it there. A security
+//! invariant of class S (decision 0279), with no exception: one would be a
+//! decision of the owner's, recorded with its reason. A directory's
+//! set-group-ID bit, which hands its group to what is made in it, raises
+//! nothing.
+//!
+//! **A system-bus service systemd does not start** (decision 0325). D-Bus
+//! starts a service of the system bus by its unit, through systemd, where
+//! its file names one (`SystemdService=`), and otherwise through a
+//! set-user-ID helper -- which no image carries. So every such file names
+//! its unit, but systemd's own: the bus waits for systemd to connect rather
+//! than starting it.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -477,6 +498,35 @@ pub enum Carries {
         /// itself is not to point it at itself.
         remedy: &'static str,
     },
+
+    /// A file that raises the privilege of whoever runs it.
+    #[error(
+        "{path:?} in the finished image {raises}, and no file of an atomos image raises a \
+         privilege: whoever runs it would be more than their account (decision 0325). A \
+         package's or a recipe's file is laid without it; take it out of whatever wrote it \
+         -- a `files` copy, a module -- and give the program what it needs as a service, by \
+         its unit"
+    )]
+    RaisesPrivilege {
+        /// The path, as the image keys it.
+        path: String,
+        /// What it carries: its mode's bits, or its capabilities.
+        raises: String,
+    },
+
+    /// A service of the system bus that systemd does not start.
+    #[error(
+        "{path:?} in the finished image names no unit (`SystemdService=`), so the system bus \
+         could start {name} only through D-Bus's set-user-ID activation helper, which no image \
+         carries (decision 0325). Name the service's unit, as every packaged service of the \
+         bus does"
+    )]
+    Unactivatable {
+        /// The service file, as the image keys it.
+        path: String,
+        /// The name it would own on the bus.
+        name: String,
+    },
 }
 
 /// Look through the finished tree for what must not be in it -- but for the
@@ -507,7 +557,6 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
                 mode: entry.mode,
             });
         }
-
         let Content::File(contents) = &entry.content else {
             continue;
         };
@@ -529,7 +578,9 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
             });
         }
     }
+    no_file_raises_a_privilege(image)?;
     every_owner_is_defined(image)?;
+    every_bus_service_is_systemd_s(image)?;
     no_unit_in_a_packaged_ones_place(image)?;
     no_log_of_its_own(image)?;
     every_service_starts_what_the_image_has(image)?;
@@ -646,6 +697,93 @@ pub fn the_kiosk_logs_in_alone(image: &Rootfs) -> Result<(), Carries> {
             other: other.path.clone(),
         }),
     }
+}
+
+/// The rule of a file that raises a privilege, alone: no file of `image`
+/// that is not a directory is set-user-ID or set-group-ID, and none carries
+/// file capabilities (decision 0325) -- a security invariant of class S,
+/// with no exception. What [`fit_to_ship`] asks of the finished image, and
+/// what the modules' test asks of the examples they build, so that a module
+/// that writes such a file is caught before an image is.
+///
+/// # Errors
+///
+/// [`Carries::RaisesPrivilege`], naming the first such file in the order of
+/// their names.
+pub fn no_file_raises_a_privilege(image: &Rootfs) -> Result<(), Carries> {
+    for (path, entry) in image.entries() {
+        if let Some(raises) = raises_a_privilege(entry) {
+            return Err(Carries::RaisesPrivilege {
+                path: format!("/{path}"),
+                raises,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// What `entry` carries that raises the privilege of whoever runs it, as a
+/// refusal says it: a file's set-user-ID or set-group-ID bit, or its
+/// capabilities. A directory's set-group-ID bit hands down its group and
+/// raises nothing.
+fn raises_a_privilege(entry: &atomos_modulekit::rootfs::Entry) -> Option<String> {
+    if matches!(entry.content, Content::Directory) {
+        return None;
+    }
+    if entry.mode & crate::unprivileged::SET_ID != 0 {
+        return Some(format!(
+            "is set-user-ID or set-group-ID ({:04o})",
+            entry.mode & 0o7777
+        ));
+    }
+    entry
+        .xattrs
+        .contains_key(crate::unprivileged::CAPABILITY)
+        .then(|| "carries file capabilities (security.capability)".to_owned())
+}
+
+/// Where the system bus reads the services it may start, under any of its
+/// prefixes: `/usr/share`, `/usr/local/share`, `/lib`.
+const BUS_SERVICES: &str = "dbus-1/system-services/";
+
+/// systemd's own name on the bus, which the bus never starts: it waits for
+/// systemd to connect.
+const SYSTEMD_ON_THE_BUS: &str = "org.freedesktop.systemd1";
+
+/// Every service file of the system bus names its systemd unit
+/// (`SystemdService=`), but systemd's own -- read through a link as the bus
+/// reads it; a link to nothing is a file the bus never reads.
+fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
+    for (path, entry) in image.entries() {
+        if !path.contains(BUS_SERVICES) || !path.ends_with(".service") {
+            continue;
+        }
+        let contents = match &entry.content {
+            Content::File(contents) => Some(contents.as_slice()),
+            Content::HardLink(_) | Content::Symlink(_) => {
+                crate::deliver::followed(image.entries(), path).map(|(_, contents, _)| contents)
+            }
+            Content::Directory => None,
+        };
+        let Some(contents) = contents else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(contents);
+        let value = |key: &str| {
+            text.lines()
+                .find_map(|line| line.trim().strip_prefix(key))
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        };
+        let name = value("Name=").unwrap_or_default();
+        if value("SystemdService=").is_none() && name != SYSTEMD_ON_THE_BUS {
+            return Err(Carries::Unactivatable {
+                path: format!("/{path}"),
+                name: name.to_owned(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The eleventh rule, alone: every state directory a service unit of `image`

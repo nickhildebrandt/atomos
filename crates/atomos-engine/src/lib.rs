@@ -63,6 +63,7 @@ mod threads;
 pub mod tooling;
 mod tree;
 mod units;
+mod unprivileged;
 pub mod upstream;
 pub mod variables;
 pub mod watchdog;

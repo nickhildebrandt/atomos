@@ -119,6 +119,13 @@ had it exactly backwards.
 
 **Resolution:** the follow-up wins on all four. The implementation changes.
 
+**Amended 2026-12-23** ([decision
+0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md), block
+setidclear): the explicit setuid or setgid mode is refused again, now for
+every source of a file, not because a file copy is the wrong place: no file
+of an image raises a privilege (the owner, 2026-12-22). The inherited bit
+stays never carried.
+
 ---
 
 ## C-5 — The socket interface is a thirteenth crate, and §5 fixes twelve

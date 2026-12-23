@@ -63,8 +63,13 @@ pub const BUILD_DIRECTORY: &str = "/build";
 pub const OUTPUT_DIRECTORY: &str = "/out";
 
 /// Who owns a path of a recipe's output, and its mode, as the recipe says
-/// it: the one way an owner other than root, a set-user-ID or set-group-ID
-/// bit, enters a result (roadmap M24.6).
+/// it: the one way an owner other than root enters a result (roadmap M24.6).
+/// No file is declared set-user-ID or set-group-ID, and no file
+/// capability is declared at all -- there is no field for one: no file of
+/// an image raises a privilege (decision 0325), and what needs the
+/// privilege is given a service of its own whose manifest grants the
+/// capability it needs. A directory may be declared set-group-ID, which
+/// hands its group on to what is made in it and raises nothing.
 ///
 /// A recipe's programs cannot give a file away themselves: the user
 /// namespace they run in maps the person building, as root, and no other id,
@@ -316,9 +321,9 @@ impl dyn Facility + '_ {
     /// # Errors
     ///
     /// [`Refusal`], saying whether the sandbox could not be made, a program
-    /// refused, or the result holds what an image takes only by declaration:
-    /// a set-ID bit or a file capability nobody declared, or a declaration
-    /// for a path the programs did not make.
+    /// refused, or a declaration cannot hold: a file declared set-ID, or a
+    /// path the programs did not make. A set-ID bit or a file capability a
+    /// program set is taken off the result, said path by path.
     pub fn build(
         &self,
         recipe: &Recipe<'_>,

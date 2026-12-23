@@ -321,9 +321,12 @@ own threshold there.
 ## The daemon's unit, at the baseline
 
 The daemon runs as a **service account of its own**, `atomos-login`
-(CONTRIBUTING §12b), a member of `shadow` so that `pam_unix` reads the
-hashes itself: no root, no capability, and no set-group-id helper
-(`unix_chkpwd`, which `NoNewPrivileges` would void anyway). It reaches only
+(CONTRIBUTING §12b), a member of `shadow` so that `pam_unix`'s helper,
+`unix_chkpwd`, which it starts for the account asked, reads the hashes
+through the daemon's own group: no root, no capability, and no
+set-group-ID bit, which no file of an image carries ([decision
+0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)) and
+`NoNewPrivileges` would void anyway. It reaches only
 Unix sockets (`RestrictAddressFamilies=AF_UNIX`, no network), keeps its
 attempts in its state directory and its socket in its runtime directory,
 and starts a session only where polkit allows it:

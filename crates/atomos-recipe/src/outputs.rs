@@ -174,6 +174,13 @@ pub enum Misdeclared {
     /// An owner without its group, or a group without its owner.
     #[error("{0}: an owner is said with its group, or neither for root's")]
     HalfOwned(String),
+    /// File capabilities, which no file of an image carries.
+    #[error(
+        "the recipe declares capabilities for {0}, and no file of an image raises a privilege \
+         (decision 0325): give what needs the privilege a service of its own whose manifest \
+         grants the capability it needs"
+    )]
+    Capabilities(String),
 }
 
 impl TryFrom<String> for Mode {
@@ -215,6 +222,10 @@ struct RawOutput {
     group: Option<Name>,
     #[serde(default)]
     licence: Option<Licence>,
+    /// Read only to be refused by its own reason, rather than as a field
+    /// no output has.
+    #[serde(default)]
+    capabilities: Option<serde::de::IgnoredAny>,
 }
 
 impl TryFrom<RawOutput> for Output {
@@ -257,6 +268,9 @@ impl TryFrom<RawOutput> for Output {
                 return Err(Misdeclared::NotOneKind);
             }
         };
+        if raw.capabilities.is_some() {
+            return Err(Misdeclared::Capabilities(path.to_string()));
+        }
         let owner = match (raw.owner, raw.group) {
             (None, None) => None,
             (Some(owner), Some(group)) => Some((owner, group)),
@@ -327,6 +341,12 @@ mod tests {
             ("file: /a\nlink: /b\nmode: \"0644\"\n", "exactly one"),
             ("mode: \"0644\"\n", "exactly one"),
             ("file: /a\nmode: \"0644\"\nowner: root\n", "with its group"),
+            (
+                "file: /usr/bin/ping\nmode: \"0755\"\ncapabilities: cap_net_raw+ep\n",
+                "the recipe declares capabilities for /usr/bin/ping, and no file of an image \
+                 raises a privilege (decision 0325): give what needs the privilege a service of \
+                 its own whose manifest grants the capability it needs",
+            ),
         ] {
             let refused = output(text).expect_err(text);
             assert!(

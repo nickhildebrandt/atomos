@@ -1,3 +1,10 @@
+== /etc/pam.d/runuser-l  file, 0644, 0:0
+# Written by atomos: a login root opens for an account is every login's: through Debian's sessions (Q-229; decision 0325).
+# Changes here are replaced on the next build; change the configuration instead.
+auth	include	runuser
+session	optional	pam_keyinit.so force revoke
+session	required	pam_limits.so
+@include common-session
 == /etc/security/namespace.conf  file, 0644, 0:0
 # Written by atomos: each login's /tmp, /var/tmp and /dev/shm, 10% of the memory each (Q-229).
 # Changes here are replaced on the next build; change the configuration instead.

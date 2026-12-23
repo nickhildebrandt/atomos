@@ -15,6 +15,13 @@ decision of 2026-12-23 02:48), decision point 3 and the amendment below ·
 [0216](0216-a-peer-s-identity-by-its-pidfd.md) · **Amends:**
 [0060](0060-the-administrators-keys.md)'s passphrase rule
 
+**Amended 2026-12-23** ([decision
+0325](0325-no-file-of-an-image-raises-a-privilege.md), block setidclear):
+`passwd`, `su` and every other set-user-ID program are on no image, so the
+table's `passwd` row has nothing left to refuse; `chpasswd`, which is not
+set-ID and only root runs, is the one Debian program left for the password
+stack to refuse (M6.29).
+
 ## Context
 
 The owner decided on 2026-12-22:

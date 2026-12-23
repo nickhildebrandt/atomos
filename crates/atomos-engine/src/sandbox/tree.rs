@@ -22,13 +22,9 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What the builder could not put on the files it wrote.
 ///
-/// Ownership and extended attributes, by path — and the mode, which the builder
-/// *did* apply and which has to be applied again afterwards. `chown(2)` clears
-/// the set-user-ID and set-group-ID bits of every file it touches, whatever
-/// privilege the caller has, so a tree written and then given away comes back
-/// with `su`, `mount` and `passwd` no longer setuid. That is silent, it happened
-/// on every build that installed anything, and it is the reason the mode is in
-/// here.
+/// Ownership and extended attributes, by path -- and the mode, which the
+/// builder does not set: a directory the image keeps read-only would refuse
+/// what goes into it ([`materialise`]). The inside sets each after the owner.
 #[derive(Debug, PartialEq, Eq, Default)]
 pub struct Manifest {
     /// One entry per path, in path order.
@@ -42,10 +38,11 @@ pub struct Belongs {
     pub path: String,
     /// Who it belongs to.
     pub owner: Owner,
-    /// The mode to set again after the ownership, or `None` for a symbolic
-    /// link — whose mode means nothing and whose `chmod` would follow it.
+    /// The mode to set after the ownership, or `None` for a symbolic link —
+    /// whose mode means nothing and whose `chmod` would follow it.
     pub mode: Option<u32>,
-    /// What the builder could not set, above all a binary's capabilities.
+    /// The attributes of the `user.` namespace the image carries, but
+    /// overlayfs's own.
     pub xattrs: BTreeMap<String, Vec<u8>>,
 }
 
@@ -357,20 +354,12 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
     std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))
         .map_err(&at)?;
 
-    // And the mode *after* it. `chown(2)` clears set-user-ID and
-    // set-group-ID on every file it touches -- the kernel asks for it
-    // unconditionally for anything that is not a directory -- so a tree
-    // written and then given away loses every setuid bit the root had. `su`, `mount` and `passwd` came back as 0755 on every build that
-    // installed a package, and nothing said so.
+    // And the mode after it, which the builder did not set.
     if let Some(mode) = belongs.mode {
         fs::set_permissions(&target, fs::Permissions::from_mode(mode)).map_err(&at)?;
     }
 
     for (name, value) in &belongs.xattrs {
-        // A capability on a binary is the case that matters, and setting
-        // one needs CAP_SETFCAP -- which is exactly what being root inside
-        // this namespace is for. After the mode, because a mode is a thing
-        // the kernel may take a privilege away for and an attribute is not.
         // On the path itself, like the owner: this runs before the root
         // is changed, and followed, an absolute link would put the
         // attribute on the build machine's file.
@@ -662,6 +651,7 @@ fn read_entry(path: &Path, relative: &str) -> Result<(Entry, Option<(u64, u64)>)
     }
 
     let xattrs = attributes(path, relative)?;
+    let mode = laid(mode, metadata.is_dir(), relative);
     if metadata.is_dir() {
         return Ok((
             Entry {
@@ -689,9 +679,10 @@ fn read_entry(path: &Path, relative: &str) -> Result<(Entry, Option<(u64, u64)>)
     ))
 }
 
-/// The extended attributes an image carries: a file's capabilities, which a
-/// maintainer script sets with `setcap`, and the `user.` namespace, which is
-/// anybody's to set.
+/// The extended attributes an image carries: the `user.` namespace, which
+/// is anybody's to set. Not a file's capabilities, which a maintainer
+/// script sets with `setcap`: no file of an image raises a privilege
+/// (decision 0325), and the build is told, path by path ([`attributes`]).
 ///
 /// Everything else on a path out here is the build machine's rather than the
 /// image's — an `SELinux` label the host's policy gave every file it saw made,
@@ -703,8 +694,41 @@ fn read_entry(path: &Path, relative: &str) -> Result<(Entry, Option<(u64, u64)>)
 /// how it reads them, and carried into the tree it would be read as marks on
 /// the next run's lower layer.
 pub(super) fn carried(name: &str) -> bool {
-    name == "security.capability"
-        || (name.starts_with("user.") && !name.starts_with("user.overlay."))
+    name.starts_with("user.") && !name.starts_with("user.overlay.")
+}
+
+/// The mode a file a program left is read back with: its own, less what
+/// raises a privilege, which no image carries (decision 0325) -- said, path
+/// by path, where a program set it.
+fn laid(mode: u32, directory: bool, relative: &str) -> u32 {
+    let laid = crate::unprivileged::laid(mode, directory);
+    if laid != mode {
+        super::notice(&set_id_dropped(mode, relative));
+    }
+    laid
+}
+
+/// What is said of the set-user-ID or set-group-ID bit of a file a program
+/// left, which the image does not carry.
+fn set_id_dropped(mode: u32, relative: &str) -> String {
+    let bits = match mode & crate::unprivileged::SET_ID {
+        0o4000 => "its set-user-ID bit",
+        0o2000 => "its set-group-ID bit",
+        _ => "its set-user-ID and set-group-ID bits",
+    };
+    format!(
+        "/{relative} is in the image without {bits}, as no file of an image raises a privilege \
+         (decision 0325)"
+    )
+}
+
+/// What is said of the capabilities a program set on a file, which the
+/// image does not carry.
+fn capability_dropped(relative: &str) -> String {
+    format!(
+        "/{relative} is in the image without the capabilities a program set on it, as no file \
+         of an image raises a privilege (decision 0325)"
+    )
 }
 
 /// POSIX ACLs, as the kernel keeps them. The image's filesystem, squashfs,
@@ -713,6 +737,26 @@ pub(super) fn carried(name: &str) -> bool {
 /// one as on any filesystem, and what it set is not in the image (Q-305).
 /// The build is told, path by path ([`attributes`]).
 pub(super) const ACLS: [&str; 2] = ["system.posix_acl_access", "system.posix_acl_default"];
+
+/// A path a layer of a container image puts into a tree, held as a step's
+/// file is read back ([`read_entry`]): its mode less what raises a
+/// privilege, the attributes an image carries, and what is said of each bit
+/// and attribute it does not carry, path by path.
+pub(crate) fn held(
+    mode: u32,
+    directory: bool,
+    xattrs: &BTreeMap<String, Vec<u8>>,
+    relative: &str,
+) -> (u32, BTreeMap<String, Vec<u8>>, Vec<String>) {
+    let laid = crate::unprivileged::laid(mode, directory);
+    let mut said = Vec::new();
+    if laid != mode {
+        said.push(set_id_dropped(mode, relative));
+    }
+    let listed: Vec<String> = xattrs.keys().cloned().collect();
+    said.extend(not_carried(&listed, relative));
+    (laid, kept(xattrs), said)
+}
 
 /// Of these attributes, the ones an image carries.
 pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
@@ -725,7 +769,8 @@ pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u
 
 /// The extended attributes on a path, by name, the ones an image carries --
 /// and a notice for each access control list it does not carry, which the
-/// kernel keeps only where it says more than the file's mode (acl(5)).
+/// kernel keeps only where it says more than the file's mode (acl(5)), and
+/// for a file's capabilities.
 ///
 /// Each list and value is read whole by atomos-syscall, which asks how long
 /// it is before it reads it (decision 0125).
@@ -735,11 +780,8 @@ fn attributes(path: &Path, relative: &str) -> Result<BTreeMap<String, Vec<u8>>, 
         .into_iter()
         .map(|name| String::from_utf8_lossy(&name).into_owned())
         .collect();
-    for acl in ACLS
-        .iter()
-        .filter(|acl| listed.iter().any(|name| name == *acl))
-    {
-        super::notice(&acl_dropped(acl, relative));
+    for said in not_carried(&listed, relative) {
+        super::notice(&said);
     }
     let kept = listed.into_iter().filter(|name| carried(name));
     for name in kept {
@@ -747,6 +789,23 @@ fn attributes(path: &Path, relative: &str) -> Result<BTreeMap<String, Vec<u8>>, 
         out.insert(name, value);
     }
     Ok(out)
+}
+
+/// What is said of the attributes `listed` on `relative` that the image
+/// does not carry: each access control list, and a file's capabilities.
+fn not_carried(listed: &[String], relative: &str) -> Vec<String> {
+    listed
+        .iter()
+        .filter_map(|name| {
+            if ACLS.contains(&name.as_str()) {
+                Some(acl_dropped(name, relative))
+            } else if name == crate::unprivileged::CAPABILITY {
+                Some(capability_dropped(relative))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// What is said of an access control list a program set, which the image
@@ -765,7 +824,10 @@ fn acl_dropped(attribute: &str, relative: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{acl_dropped, at_shipped_times, attributes, carried};
+    use super::{
+        acl_dropped, at_shipped_times, attributes, capability_dropped, carried, held, not_carried,
+        read_entry, set_id_dropped,
+    };
 
     /// Verifies: a tree that cannot be read for the times it ships with is
     /// refused naming the path. Technique: error guessing, the tree gone.
@@ -817,14 +879,158 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
-    fn an_image_carries_capabilities_and_user_attributes_and_nothing_of_the_host() {
+    fn a_file_a_program_made_set_id_is_read_back_without_the_bits_and_said() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-set-id-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = |name: &str, mode: u32| {
+            let path = temporary.path().join(name);
+            if name.ends_with('/') {
+                std::fs::create_dir(&path).expect("a directory");
+            } else {
+                std::fs::write(&path, b"ELF").expect("a file");
+            }
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+                .expect("the owner may set it");
+            read_entry(&path, name).expect("read").0.mode
+        };
+        assert_eq!(at("mount", 0o4755), 0o755);
+        assert_eq!(at("chage", 0o2755), 0o755);
+        assert_eq!(at("both", 0o6750), 0o750);
+        assert_eq!(at("plain", 0o640), 0o640);
+        assert_eq!(
+            at("mail/", 0o2775),
+            0o2775,
+            "a directory hands down its group"
+        );
+        assert_eq!(
+            set_id_dropped(0o4755, "usr/bin/mount"),
+            "/usr/bin/mount is in the image without its set-user-ID bit, as no file of an image \
+             raises a privilege (decision 0325)"
+        );
+        assert!(set_id_dropped(0o2755, "x").contains("without its set-group-ID bit,"));
+        assert!(
+            set_id_dropped(0o6755, "x").contains("without its set-user-ID and set-group-ID bits,")
+        );
+        assert_eq!(
+            capability_dropped("usr/bin/fping"),
+            "/usr/bin/fping is in the image without the capabilities a program set on it, as no \
+             file of an image raises a privilege (decision 0325)"
+        );
+    }
+
+    proptest::proptest! {
+        // Fewer than the tier's count: each case makes files on disk and
+        // sets their modes there, where the rule itself is asked of every
+        // mode in memory (`unprivileged`).
+        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+
+        /// Verifies: REQ-SEC-3. Technique: property-based, over any mode a
+        /// program can leave on a file, a second name of it and a
+        /// directory. Oracle: specification, against the mode on disk -- a
+        /// file and its second name are read back without a bit of 6000 and
+        /// with every other bit, a directory with its mode whole.
+        #[test]
+        fn any_mode_a_program_leaves_is_read_back_by_the_one_rule(
+            file in 0u32..=0o7777,
+            directory in 0u32..=0o7777,
+        ) {
+            use std::os::unix::fs::PermissionsExt as _;
+            let temporary = tempfile::Builder::new()
+                .prefix("atomos-any-mode-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let (program, again, made) = (
+                temporary.path().join("program"),
+                temporary.path().join("again"),
+                temporary.path().join("made"),
+            );
+            std::fs::write(&program, b"ELF").expect("a file");
+            std::fs::hard_link(&program, &again).expect("a second name");
+            std::fs::create_dir(&made).expect("a directory");
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(file))
+                .expect("the owner may set it");
+            // Its owner keeps reading it, so that it can be taken away.
+            std::fs::set_permissions(&made, std::fs::Permissions::from_mode(directory | 0o700))
+                .expect("the owner may set it");
+            // What the kernel kept: it takes set-group-ID off a file of a
+            // group its owner is not in.
+            let on_disk = |path: &std::path::Path| {
+                std::fs::symlink_metadata(path).expect("there").permissions().mode() & 0o7777
+            };
+            let read = |path: &std::path::Path, name: &str| {
+                read_entry(path, name).expect("read").0.mode
+            };
+            proptest::prop_assert_eq!(read(&program, "program"), on_disk(&program) & 0o1777);
+            proptest::prop_assert_eq!(read(&again, "again"), on_disk(&again) & 0o1777);
+            proptest::prop_assert_eq!(read(&made, "made"), on_disk(&made));
+        }
+    }
+
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification --
+    /// what [`read_entry`] says of a step's file.
+    #[test]
+    fn a_layer_s_path_is_held_as_a_step_s_file_and_what_it_loses_is_said() {
+        let xattrs: std::collections::BTreeMap<String, Vec<u8>> = [
+            ("security.capability", b"\x01".to_vec()),
+            ("system.posix_acl_access", b"\x02".to_vec()),
+            ("user.atomos", b"kept".to_vec()),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+        let (mode, kept, said) = held(0o4755, false, &xattrs, "usr/bin/ping");
+        assert_eq!(mode, 0o755);
+        assert_eq!(
+            kept.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["user.atomos"]
+        );
+        assert_eq!(
+            said,
+            [
+                set_id_dropped(0o4755, "usr/bin/ping"),
+                capability_dropped("usr/bin/ping"),
+                acl_dropped("system.posix_acl_access", "usr/bin/ping"),
+            ]
+        );
+        let (mode, kept, said) = held(0o2775, true, &std::collections::BTreeMap::new(), "var/mail");
+        assert_eq!((mode, kept.len(), said), (0o2775, 0, Vec::<String>::new()));
+    }
+
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn what_a_path_carries_that_the_image_does_not_is_said_each_once() {
+        let listed = [
+            "user.atomos",
+            "security.capability",
+            "system.posix_acl_access",
+            "security.selinux",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            not_carried(&listed, "usr/bin/fping"),
+            [
+                capability_dropped("usr/bin/fping"),
+                acl_dropped("system.posix_acl_access", "usr/bin/fping"),
+            ]
+        );
+        assert_eq!(not_carried(&listed[..1], "x"), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_image_carries_user_attributes_and_no_capability_and_nothing_of_the_host() {
         // The host's are not settable without privileges, so this is where
         // the choice itself is held: a label or an ACL the build machine gave
-        // a file it saw made is not the image's.
-        assert!(carried("security.capability"));
+        // a file it saw made is not the image's, and a capability raises a
+        // privilege (decision 0325).
         assert!(carried("user.atomos"));
         for host in [
+            "security.capability",
             "security.selinux",
             "security.ima",
             "system.posix_acl_access",

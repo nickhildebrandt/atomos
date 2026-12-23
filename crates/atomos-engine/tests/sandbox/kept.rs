@@ -58,7 +58,7 @@ pub(super) fn kept_is_the_image(work: &Path) {
                  rm -rf /srv/replaced && echo now a file > /srv/replaced
                  chmod 0600 /etc/owned-by-somebody
                  chown 42:42 /usr/bin/labelled
-                 mkdir -p /var/lib/made && ln /usr/bin/elevates /var/lib/made/again
+                 mkdir -p /var/lib/made && ln /usr/bin/restricted /var/lib/made/again
                  ln -s ../../../usr/bin/busybox /var/lib/made/link",
             ),
             &path_only(),
@@ -89,10 +89,13 @@ pub(super) fn kept_is_the_image(work: &Path) {
     let labelled = tree.entry("/usr/bin/labelled").expect("there");
     assert_eq!(labelled.owner, Owner::user(42, 42));
     assert_eq!(labelled.xattrs["user.atomos"], [1, 2, 3]);
-    assert_eq!(tree.entry("/usr/bin/elevates").expect("there").mode, 0o4755);
+    assert_eq!(
+        tree.entry("/usr/bin/restricted").expect("there").mode,
+        0o750
+    );
     assert_eq!(
         tree.entry("/var/lib/made/again").expect("there").content,
-        Content::HardLink("usr/bin/elevates".to_owned())
+        Content::HardLink("usr/bin/restricted".to_owned())
     );
 
     // Between the two runs, as modules do.
