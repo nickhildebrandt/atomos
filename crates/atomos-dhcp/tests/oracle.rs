@@ -31,7 +31,7 @@ use atomos_dhcp::lease::{Lease, Link, Route};
 use atomos_dhcp::message::{self, CLIENT_PORT, HardwareAddress, Kind, Message, SERVER_PORT};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
-use atomos_dhcp::suffixes::{self, SuffixList};
+use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{self, AddressFamily, SocketType, eth, sockopt};
 use atomos_testkit::timeout::Timeout;
 
@@ -345,8 +345,9 @@ impl<'a> Driven<'a> {
 /// Debian's Public Suffix List, read once.
 static SUFFIXES: LazyLock<Arc<SuffixList>> = LazyLock::new(|| {
     Arc::new(
-        suffixes::read(
-            &std::fs::read_to_string(suffixes::DEBIAN).expect("Debian's Public Suffix List"),
+        atomos_publicsuffix::read(
+            &std::fs::read_to_string(atomos_publicsuffix::DEBIAN)
+                .expect("Debian's Public Suffix List"),
         )
         .expect("Debian's list read"),
     )
