@@ -858,6 +858,7 @@ const SYSTEM_PATHS: &[&str] = &[
     "/var/lib/dpkg",
     "/var/lib/kea",
     "/var/lib/systemd/timesync",
+    "/var/lib/systemd/timers",
     "/var/log/journal",
 ];
 
@@ -1137,10 +1138,10 @@ mod tests {
             assert!(reservable(least, devices) >= kept.reserved_on(least));
         }
         // The size `zpool` says is every device's: the tenth with it, and
-        // the clock's saved time's 16 MiB.
+        // the 16 MiB each of the clock's saved time and the timers' records.
         assert_eq!(
             pooled((2, false), false).reserved_on(512 * MIB),
-            992 * MIB / 10 + 16 * MIB
+            992 * MIB / 10 + 2 * 16 * MIB
         );
     }
 
@@ -1152,19 +1153,22 @@ mod tests {
             crate::schema::vm::MINIMUM_POOL
         );
         // A journal sized by the pool -- a tenth, at most 4 GiB -- fits in
-        // the least partition a pool is, and with it the runtime vault's
-        // and the 16 MiB of the clock's saved time, which every machine
-        // keeps.
+        // the least partition a pool is, and with it the runtime vault's,
+        // and the 16 MiB each of the clock's saved time and the timers'
+        // records, which every machine keeps.
         let tenth = config(true);
         assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
         assert_eq!(
             tenth.reserved_on(512 * MIB),
-            496 * MIB / 10 + 64 * MIB + 16 * MIB
+            496 * MIB / 10 + 64 * MIB + 2 * 16 * MIB
         );
-        assert_eq!(tenth.reserved_on(1 << 50), 4 * GIB + 64 * MIB + 16 * MIB);
+        assert_eq!(
+            tenth.reserved_on(1 << 50),
+            4 * GIB + 64 * MIB + 2 * 16 * MIB
+        );
         assert_eq!(
             config(false).reserved_on(512 * MIB),
-            496 * MIB / 10 + 16 * MIB
+            496 * MIB / 10 + 2 * 16 * MIB
         );
         // Without a pool, nothing is reserved and any pool is the least.
         let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");

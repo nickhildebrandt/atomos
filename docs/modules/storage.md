@@ -119,8 +119,32 @@ service makes again at its next start is kept nowhere, and the image's audit
 refuses a unit whose state
 directory the model does not name, and a kept place's unit whose owner or
 mode is not the model's. A machine without a pool keeps every place in
-memory: said as a decision and as the required warning
-[`state-in-memory`](../warnings/state-in-memory.md).
+memory: said as a decision, and as the required warning
+[`state-in-memory`](../warnings/state-in-memory.md) where a place's loss
+leaves somebody unprotected.
+
+**The timers' records** (roadmap M24.61). systemd keeps when each persistent
+calendar timer last fired as a file of its own in `/var/lib/systemd/timers`,
+`stamp-<timer>`, whose time is the moment; a timer that finds its moment
+passed since then fires once as it starts -- never once for each moment
+missed -- under its own random delay, and one that finds no record writes one
+of the start's own time and waits for its next moment (systemd.timer(5),
+`Persistent=`). Every machine with a pool
+keeps them on it, as a place of the state model: `<pool>/atomos-timers`,
+`root:root 755` as PID 1 makes the directory, 16 MiB of room, so that a
+scrub, a trim, a check or a backup missed while the machine was off is made
+up once at its next start. systemd orders and requires every persistent
+timer after the mounts that hold the directory (its implicit
+`RequiresMountsFor=/var/lib/systemd/timers`), so no timer reads the records
+before the dataset is mounted -- and where the pool did not import, no
+persistent timer starts, as no service whose place is on the pool does.
+Unlike chrony's state, which is rebuilt rather than kept so that the clock
+never waits for a pool, what waits here is upkeep alone, on a machine whose
+pool failure already took every kept place; a record kept in memory where
+the pool is missing would be a second path for one directory. On a
+machine without a pool the records are in memory and the run is not made
+up: said as the build's decision, and named in `state-in-memory` where
+another place raises it.
 
 **The clock's saved time is a place nothing waits for** ([decision
 0094](../decisions/0094-one-state-model.md), amended 2026-12-22): on every
@@ -534,7 +558,9 @@ back every line of every such file as it was written
 ### Looked after
 
 Every pool is looked after ([health and long operation](../planning/health.md)),
-each by a oneshot of atomos's own and its timer, all `Persistent=yes`:
+each by a oneshot of atomos's own and its timer, all `Persistent=yes`, a run
+missed while the machine was off made up once at its next start from the
+timers' records on the pool (above):
 
 | Unit | When | What |
 | --- | --- | --- |
