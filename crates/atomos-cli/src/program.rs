@@ -29,8 +29,13 @@ use crate::{
 pub fn run(cli: &Cli, output: &Output) -> ExitCode {
     // The inside of a sandbox is this program too, and logs nothing: its
     // standard error is how it speaks to the build that started it -- a
-    // notice, or why it failed -- and that build logs it.
+    // notice, or why it failed -- and that build logs it. Nor does it write
+    // the timeline, which is the command's that started it.
     if !matches!(cli.command, Command::Sandbox { .. }) {
+        if let Err(error) = timed(output) {
+            output.error(&atomos_error::said(error.as_ref()));
+            return ExitCode::FAILURE;
+        }
         output.listen();
     }
     match dispatched(cli, output) {
@@ -45,6 +50,25 @@ pub fn run(cli: &Cli, output: &Output) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The command's timeline, written into the file `ATOMOS_TIMINGS` names,
+/// where it names one (roadmap M15.49): every step of every route and the
+/// spans of atomos's own, in the Trace Event Format, for `cargo xtask bench`
+/// and for whoever opens it in a trace viewer. Read once, here, before
+/// anything is done; a file that cannot be made stops the command before
+/// it starts, since whoever asked for it is measuring.
+fn timed(output: &Output) -> Result<(), Error> {
+    let Some(path) = std::env::var_os("ATOMOS_TIMINGS").filter(|path| !path.is_empty()) else {
+        return Ok(());
+    };
+    let path = PathBuf::from(path);
+    output.timed_into(&path).with_context(|| {
+        format!(
+            "ATOMOS_TIMINGS names {}, where the command's timeline could not be made",
+            path.display()
+        )
+    })
 }
 
 /// What names one machine's -- `--output`, its files, `--from-record`, its

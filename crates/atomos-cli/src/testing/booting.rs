@@ -27,8 +27,9 @@ use super::telling::{
     operators_step,
 };
 use super::{
-    ANSWERING, Beside, Besides, Boot, Carried, Ends, PROBER_MEMORY, PROBING, STANDING, Shadow,
-    Wiring, disturbing, plan, pulling, qemu, report, switch,
+    ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
+    MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring, disturbing,
+    plan, pulling, qemu, report, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -61,6 +62,12 @@ fn beside_it<'a>(
         display: carried.display,
     }
 }
+
+/// The step the image's own answers are waited for in.
+const FROM_INSIDE: &str = "Wait for its answers to what is asked from inside";
+
+/// The step the prober's answers are waited for in.
+const FROM_EVERY_NETWORK: &str = "Wait for the prober's answers from every network";
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
 /// for answers beside the image's own, `own`: their resolvers, clocks and
@@ -860,15 +867,16 @@ pub(super) fn asked_by_both(
     listening: Option<Listening<'_>>,
 ) -> Result<(String, String, Vec<Disturbed>), Error> {
     let route = output.route(format!("Test {display}"));
-    let standing = prober.map(|_| route.add(starting_the_prober(carried.wires.len())));
-    let starting = route.add(format!("Start {display}"));
-    let answering = route.add("Wait for its answers to what is asked from inside");
-    let probing = prober.map(|_| route.add("Wait for the prober's answers from every network"));
+    let standing =
+        prober.map(|_| route.add_timed(starting_the_prober(carried.wires.len()), PROBER_STARTED));
+    let starting = route.add_timed(format!("Start {display}"), MACHINE_STARTED);
+    let answering = route.add_timed(FROM_INSIDE, ASKED_INSIDE);
+    let probing = prober.map(|_| route.add_timed(FROM_EVERY_NETWORK, ASKED_OUTSIDE));
     let testing = operators_step(&route, carried, prober);
     let floods = super::flooding::flooded(&carried.claims);
     let flooding = prober
         .filter(|_| !floods.is_empty())
-        .map(|_| route.add("Count its connection table around each flood"));
+        .map(|_| route.add_timed("Count its connection table around each flood", FLOODS));
     route.plan();
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 

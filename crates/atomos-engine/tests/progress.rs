@@ -228,6 +228,30 @@ fn every_stage_is_known_before_the_first_begins() {
          0141); and no build fits a test image out (Q-185)"
     );
     assert_eq!(prepared.plan().len(), 1);
+    // What each is, for the timeline that times a build by phase (roadmap
+    // M15.49): one kind a stage, the plan's step by the module that does it.
+    let module = prepared.plan().steps[0].module;
+    assert_eq!(
+        stages
+            .kinds()
+            .iter()
+            .map(|kind| (kind.phase(), kind.module()))
+            .collect::<Vec<_>>(),
+        [
+            ("check", None),
+            ("fetch", None),
+            ("fetch", None),
+            ("fetch", None),
+            ("step", Some(module)),
+            ("assemble", None),
+            ("assemble", None),
+            ("assemble", None),
+            ("assemble", None),
+            ("pack", None),
+            ("boot", None),
+            ("output", None),
+        ]
+    );
 }
 
 #[test]
