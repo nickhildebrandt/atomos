@@ -236,6 +236,12 @@ pub(crate) fn said(collected: Option<&Collected>) -> String {
             "the roots of {roots} records that are gone taken away"
         )),
     }
+    if collected.retained.entries > 0 {
+        said.push(format!(
+            "{} retained besides, outside every cap: the recipes' sources",
+            size(collected.retained.bytes)
+        ));
+    }
     said.join("; ")
 }
 
@@ -682,6 +688,14 @@ mod tests {
             "3.0 MiB freed: 1 entry nothing uses, 1 entry over the project's cap, 1 entry over \
              the build machine's cap; the project's roots alone reach 1.0 GiB, under its cap \
              of 1.0 GiB; 3.0 GiB kept"
+        );
+        assert_eq!(
+            said(Some(&Collected {
+                retained: amount(2, 5 << 30),
+                ..collected(none, none, none)
+            })),
+            "nothing freed; 3.0 GiB kept; 5.0 GiB retained besides, outside every cap: the \
+             recipes' sources"
         );
     }
 

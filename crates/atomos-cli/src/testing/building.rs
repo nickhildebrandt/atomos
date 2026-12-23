@@ -235,12 +235,13 @@ fn prober_where<'a>(
 /// `root`: its steps are never the machine's -- a machine built from nothing
 /// still finds the prober built, and tests that share the prober's directory
 /// share its build. The downloads are the test's cache's, linked in by where
-/// they really are: blobs checked against their digests and packages against
-/// the signed index, whoever fetched them. Taken under the prober's lock.
+/// they really are: blobs and recipes' sources checked against their
+/// digests and packages against the signed index, whoever fetched them.
+/// Taken under the prober's lock.
 fn own_cache(root: &Path, at: &Path) -> Result<PathBuf, Error> {
     let cache = at.join("cache");
     std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
-    for shared in ["blobs", "packages"] {
+    for shared in ["blobs", "sources", "packages"] {
         let theirs = root.join(shared);
         std::fs::create_dir_all(&theirs)
             .with_context(|| format!("creating {}", theirs.display()))?;
@@ -1135,7 +1136,7 @@ mod tests {
         let cache = super::own_cache(&root, &at).expect("made");
         assert_eq!(cache, at.join("cache"));
         let leads = |shared: &str| std::fs::read_link(cache.join(shared)).expect("a link");
-        for shared in ["blobs", "packages"] {
+        for shared in ["blobs", "sources", "packages"] {
             let theirs = std::fs::canonicalize(root.join(shared)).expect("made");
             assert_eq!(leads(shared), theirs, "{shared}");
         }

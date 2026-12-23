@@ -14,7 +14,7 @@ use atomos_engine::facility::{self, Recipes};
 use atomos_engine::index::Catalogue;
 use atomos_engine::openpgp::Keyring;
 use atomos_engine::resolve::Universe;
-use atomos_engine::store::Cache;
+use atomos_engine::store::{Cache, Retention};
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::facility::{Made, Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
@@ -282,7 +282,7 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
         beside,
         name,
         CHECKSUMS,
-        &format!("which it pins, alone: the key file is to hold the pin {signer} alone, and holds"),
+        &format!("which atomos pins: the key file is to hold the pin {signer} alone, and holds"),
     );
     let changed = String::from_utf8_lossy(CHECKSUMS).replace("d67b", "d67c");
     refused(
@@ -305,10 +305,12 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
         }))
     };
 
-    // Kept: from the store, nothing fetched.
+    // Kept: from the source store, nothing fetched.
     let small = hex::encode(atomos_cryptography::digest::sha256(b"release"));
     let digest = atomos_oci::digest::Digest::read(&format!("sha256:{small}")).expect("a digest");
-    cache.keep_blob(&digest, b"release").expect("kept");
+    cache
+        .keep_file(Retention::Retained, &digest, b"release")
+        .expect("kept");
     assert_eq!(
         facility::source(
             &cache,
@@ -985,7 +987,8 @@ fn bench() -> Bench {
     let kept = hex::encode(atomos_cryptography::digest::sha256(b"release"));
     Cache::at(directory.path())
         .expect("a store")
-        .keep_blob(
+        .keep_file(
+            Retention::Retained,
             &atomos_oci::digest::Digest::read(&format!("sha256:{kept}")).expect("a digest"),
             b"release",
         )
