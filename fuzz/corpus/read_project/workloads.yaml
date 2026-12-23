@@ -1,0 +1,55 @@
+name: shop
+domain: shop.example.com
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+machines:
+  - name: alpha
+    instances: one
+  - name: beta
+    instances: one
+database_clusters:
+  - name: shop-db
+    machines: [alpha, beta]
+    memory: 1GiB
+    databases:
+      - name: shop
+        extensions: [pg_trgm]
+        connection_limit: 20
+      - name: reports
+        connection_limit: 5
+        reachable_from: [lan]
+        password_authentication: scram-sha-256
+key_value_stores:
+  - name: shop-cache
+    memory: 256MiB
+    evicting: true
+  - name: shop-queue
+    memory: 64MiB
+    evicting: false
+    machines: [alpha]
+    backed_up: false
+buckets:
+  - name: shop-media
+volumes:
+  - name: shop-uploads
+    machines: [alpha]
+workloads:
+  - name: shop
+    image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
+    command: [/app/server]
+    memory: 512MiB
+    database: shop
+    migrations: { at_start: true }
+    key_value_stores: [shop-cache, shop-queue]
+    buckets: [shop-media]
+    mounts:
+      - volume: shop-uploads
+        path: /srv/uploads
+    uses:
+      - workload: mailer
+    own_access: false
+  - name: mailer
+    image: registry.example.org/mailer@sha256:9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef
+    replicas: 2
+    memory: 128MiB

@@ -311,6 +311,13 @@ const UNWRITTEN: &[Unwritten] = &[
         refused: "syntax",
         text: "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: [tcp/80]\n",
     },
+    Unwritten {
+        kind: Kind::Project,
+        field: "database_clusters.postgresql",
+        refused: "syntax",
+        text: "database_clusters:\n  - name: notes-db\n    memory: 1GiB\n    postgresql: 18\n    \
+               databases:\n      - name: notes\n",
+    },
 ];
 
 /// Whether `field` is `unwritten` or a field below it.
@@ -427,12 +434,21 @@ fn every_field_no_file_writes_is_one_the_schema_reads_and_the_reader_refuses() {
             unwritten.kind
         );
         match said(unwritten.kind, unwritten.text) {
-            Err(error) => assert_eq!(
-                refused_at(&error),
-                unwritten.refused,
-                "{}",
-                atomos_error::said(&error)
-            ),
+            Err(error) => {
+                let words = atomos_error::said(&error);
+                assert_eq!(refused_at(&error), unwritten.refused, "{words}");
+                // A removed key is refused for itself, with the decision that
+                // took it: not for another key of its text read first.
+                if unwritten.refused == "syntax" {
+                    let key = unwritten.field.rsplit('.').next().unwrap_or_default();
+                    let removal = atomos_config::schema::removed::REMOVALS
+                        .iter()
+                        .find(|removal| removal.key == key)
+                        .unwrap_or_else(|| panic!("{key} is no removal"));
+                    let opening: String = removal.why.chars().take(40).collect();
+                    assert!(words.contains(&opening), "{}: {words}", unwritten.field);
+                }
+            }
             Ok(()) => panic!("{}: read, not refused", unwritten.field),
         }
     }

@@ -773,7 +773,34 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ What the internet reaches, across the project ──────────────────────────────────────────────────┐
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
+│ workload wiki             runs                   2 copies (line 145)                             │
+│ workload wiki             placement              spread by the scheduler                         │
+│ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
+│                                                  143)                                            │
+...
+│ database cluster wiki-db  placement              on files, intranet (line 131)                   │
+...
+│ bucket wiki-attachments   placement              across the object storage's servers             │
+...
+│ the scheduler             memory                 1GiB spread over the machines that may run it:  │
+│                                                  wiki                                            │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once the cluster is built (M5.87)
 ```
+
+The project's workloads and the entries that keep their data are said once,
+after its machines, as none of them is a machine's ([the
+workloads](schema/README.md#a-workload-keeps-its-data-in-entries-of-their-own)):
+for each workload how many copies run and where, its identity, and for each
+of its references the instance and the objects it needs, the credential,
+the network path that opens, what appears in its container, what is
+measured and what is backed up; for each entry its placement, protection,
+observation and upgrade; and the memory each machine is asked for, summed --
+each with the line of the project file it follows from. What their lines
+raise is held as a machine's findings are, until the project's file
+acknowledges it naming its subject. A workload's image is read as a
+registry names one, and refused unless pinned by its digest.
 
 ## `atomos vault <verb> [config]`
 

@@ -13,7 +13,9 @@ pub mod administrators;
 pub mod backup;
 pub mod bonds;
 pub mod brake;
+pub mod buckets;
 pub mod cache;
+pub mod database_clusters;
 mod delivery;
 pub mod desktop;
 pub mod dns;
@@ -22,6 +24,7 @@ pub(crate) mod files;
 pub mod firewall;
 pub mod hardware;
 pub mod journal;
+pub mod key_value_stores;
 pub mod kiosk;
 pub mod location;
 pub mod mounts;
@@ -47,7 +50,9 @@ pub mod variables;
 pub mod vault;
 mod vault_ref;
 pub mod vm;
+pub mod volumes;
 pub mod wireguard;
+pub mod workloads;
 
 use atomos_yaml::Spanned;
 
