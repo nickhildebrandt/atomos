@@ -36,6 +36,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_ntp::key_exchange;
 use atomos_publicsuffix::SuffixList;
 use serde::Deserialize;
 
@@ -246,23 +247,11 @@ pub fn operator(name: &str, suffixes: &SuffixList) -> Option<String> {
         .filter(|domain| domain.rsplit('.').next() != Some("arpa"))
 }
 
-/// Whether `name` is a name a server could have, or an IPv4 address: as the
-/// configuration's `time.servers` takes them (Q-150).
+/// Whether `name` is a host name a server could have, or an IPv4 address:
+/// as the configuration's `time.servers` takes them (Q-150), by the rule a
+/// key exchange's answer is read by ([`key_exchange::host_name`]).
 fn server_name(name: &str) -> bool {
-    if name.parse::<std::net::Ipv4Addr>().is_ok() {
-        return true;
-    }
-    !name.is_empty()
-        && name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
+    name.parse::<std::net::Ipv4Addr>().is_ok() || key_exchange::host_name(name)
 }
 
 #[cfg(test)]
