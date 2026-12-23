@@ -1,0 +1,60 @@
+# zlib-rs as the C library libz.so.1: zlib's interface and symbol versions,
+# in Rust (the owner, 2026-12-23 02:29: zlib in Rust). Its project signs
+# git tags, not files: the archive is GitHub's of the signed tag, whose tree
+# was proven the commit's when the source was pinned (docs/build/recipes.md). gz*
+# is built; gzprintf and gzvprintf are not, since upstream still gates them
+# behind a nightly compiler's c_variadic (libz-rs-sys/Cargo.toml:29), and
+# the version script names them unbuilt (--undefined-version).
+name: zlib-rs
+version: 0.6.10
+tag: v0.6.10
+licence:
+  expression: Zlib
+  verified_in: [LICENSE:1-19]
+source:
+  url: https://github.com/trifectatechfoundation/zlib-rs/archive/refs/tags/v0.6.10.tar.gz
+  sha256: a8a304c285d037b1cf224cdacb9aff1838a03a8cf8c3915d6c592043c0793a37
+  size: 14721783
+  tag:
+    file: zlib-rs-v0.6.10.tag
+    sha256: fae9268fa01eb586265bea6e271cb6cfe4658f062d2ced53ebbb390776b2bd16
+    object: 42b1a7583a2825f8f218ca7b1968d381fa5df939
+    commit: ead6f425b038de4a274cc51efafa9a968c5cc6cd
+    tree: 8bd94526851939c162bc206a4b828baa2db373ae
+    key:
+      file: zlib-rs.asc
+      sha256: 8ba57904854cdd2c682b37105f170447f24d684a1ef6b8f7d4ba9563ede37fae
+watch:
+  github: trifectatechfoundation/zlib-rs
+  fixes_in: series
+build:
+  cargo:
+    directory: libz-rs-sys-cdylib
+    switches:
+      - enable: gz
+        verified_in: [libz-rs-sys-cdylib/Cargo.toml:41]
+    crates:
+      - name: libc
+        version: 0.2.172
+        sha256: d750af042f7ef4f724306de029d18836c26c1765a54a6a3f094cbd23a7267ffa
+    library:
+      archive: libz_rs.a
+      soname: libz.so.1
+      version_script: libz-rs-sys-cdylib/include/zlib.map
+      verified_in: [libz-rs-sys-cdylib/README.md:152-174]
+check:
+  none: "the release's suite, test-libz-rs-sys, compares against C zlib-ng built through crates.io's libz-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18)"
+outputs:
+  runtime:
+    - file: /usr/lib/libz.so.1
+      mode: "0644"
+      from: target/release/libz.so.1
+  development:
+    - link: /usr/lib/libz.so
+      target: libz.so.1
+    - file: /usr/include/zlib.h
+      mode: "0644"
+      from: include/zlib.h
+    - file: /usr/include/zconf.h
+      mode: "0644"
+      from: include/zconf.h

@@ -957,6 +957,7 @@ can test.
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
+| `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
@@ -1297,6 +1298,15 @@ inherited from the workspace, each by the crate it is:
   a `Judged` caller; each service's handler takes the one or the other.
   `atomos-testd` depends on it too, to place the machine's processes in
   the units that hold them by the same reader.
+- `atomos-recipe` depends on nothing of this project but
+  `atomos-cryptography`, whose SHA-256 pins a release and keys a recipe,
+  `atomos-hardware`, whose one baseline every recipe is compiled for
+  (decision 0301), and `atomos-yaml`, which reads a recipe as the
+  configuration is read. It
+  is a format of its own, read, planned and keyed, and knows nothing of
+  builds: the engine runs a plan, and holds a fetched release to the
+  recipe's source with the one verification of a release on its own
+  OpenPGP reader (decision 0024).
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -1486,7 +1496,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-update`), the installer and the pools tell by it what carries a
   disk (`atomos-cli`, `atomos-pools`), the test daemon reads a machine with
   it to hold the updater's record to what the machine shows
-  (`atomos-testd`), the `updates` module of `atomos-modules` names where the
+  (`atomos-testd`), the recipes compile for its baseline (`atomos-recipe`),
+  the `updates` module of `atomos-modules` names where the
   updater's units record the hardware, which the writer holds a version to,
   and the updater carries none of the configuration's
   dependencies for it (§5d rule 28).
