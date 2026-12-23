@@ -27,6 +27,7 @@ Description=Check the memory controllers' error counters
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/bin/sh -c "found=0; for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do [ -e \"$$count\" ] || continue; errors=$$(cat \"$$count\"); [ \"$$errors\" = 0 ] || { echo \"$$count: $$errors\"; found=1; }; done; exit $$found"
 Restart=no
 DynamicUser=yes
@@ -82,6 +83,7 @@ Description=Watch the temperatures and fans against their limits
 
 [Service]
 Type=simple
+Slice=base-agent.slice
 ExecStart=/bin/sh -c "said=\'|\'; while :; do critical=\'\'; high=\'\'; for alarm in /sys/class/hwmon/hwmon*/*_alarm; do [ -r \"$$alarm\" ] || continue; read -r raised < \"$$alarm\" || continue; [ \"$$raised\" = 1 ] || continue; read -r device < \"$${alarm%%/*}/name\" || device=\'\'; case \"$${alarm##*/}\" in *_crit_alarm|*_lcrit_alarm|*_emergency_alarm|fan*_alarm|temp[0-9]_alarm|temp[0-9][0-9]_alarm) critical=\"$$critical $$device:$${alarm##*/}\" ;; *) high=\"$$high $$device:$${alarm##*/}\" ;; esac; done; for input in /sys/class/hwmon/hwmon*/temp*_input; do limited=\"$${input%%_input}_crit\"; [ -r \"$$input\" ] && [ -r \"$$limited\" ] || continue; read -r reading < \"$$input\" && read -r limit < \"$$limited\" || continue; [ \"$$reading\" -ge \"$$limit\" ] 2>/dev/null || continue; read -r device < \"$${input%%/*}/name\" || device=\'\'; critical=\"$$critical $$device:$${input##*/}=$$reading/$$limit\"; done; now=\"$$critical|$$high\"; if [ \"$$now\" != \"$$said\" ]; then [ -z \"$$critical\" ] || echo \"<2>past its critical limit:$$critical\"; [ -z \"$$high\" ] || echo \"<4>past its limit:$$high\"; [ -n \"$$critical$$high\" ] || echo \'<5>every sensor back within its limits\'; said=$$now; fi; sleep 60; done"
 Restart=on-failure
 DynamicUser=yes
@@ -133,6 +135,7 @@ WantedBy=multi-user.target
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-agent.slice
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

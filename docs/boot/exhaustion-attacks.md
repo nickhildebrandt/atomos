@@ -1,0 +1,76 @@
+# The catalogue of exhaustion attacks
+
+A kind of test of its own ([decision 0152](../decisions/0152-layer-isolation.md),
+the owner's of 2026-12-20): an attacker above a machine's base takes what it
+can of one of the machine's resources, and the claim is that **the base keeps
+serving and the attacker's slice is the one throttled or killed**. The
+catalogue's claims are made about every image and answered by `atomos-testd`
+on the running machine, as every claim is; together they are part of the
+risk analysis's and the penetration tests' ground
+([layers](../modules/layers.md)).
+
+## How an attack is judged
+
+Each attack runs in units of its own, `atomos-attack-<n>.service`, in
+`workload.slice`, each stopped by systemd thirty seconds after the time its
+attacker is given to meet its bound, so that no attack outlives its claim
+even where the claim's own shell can no longer fork, and none ends while
+the base is judged. As soon as the attacker is seen to meet its bound --
+what each row names, waited for ten seconds at most, which an attacker that
+does meets in one or two, and thirty for the memory's, whose attackers
+write what does not compress -- the attack is at its worst, and the base
+is asked the same way the kill claim asks it (`layers:lower_layers_serve`):
+
+- **its services are the same runs**: every service running under
+  `base.slice` before the attack has the same invocation after it, and ended
+  nothing badly;
+- **it starts a process** within twenty seconds, in `base-agent.slice`;
+- **it stalled for memory** less than 0.2 s (its pressure's
+  `some` total) and **read back** fewer than 256 pages (`workingset_refault`):
+  a base whose floor held stalls for none and reads none back
+  ([measurement 0140](../measurements/0140-what-protects-the-base.md));
+- **a sentinel** the claim started in the base is still running.
+
+What each claim measured -- the stall, the pages read back, the files opened,
+the lines journald kept -- it writes to the journal under `atomos-layers`,
+where a failed run is read back. A machine with nothing above its base is
+asked all the same: the attackers are its workload. The catalogue is asked
+with every other claim, at every boot of a test, so it is kept short: all of
+it takes well under a minute.
+
+## The catalogue
+
+| Claim | The attack | Its bound, seen | Broken by |
+| --- | --- | --- | --- |
+| `exhaustion:fork_bomb` | Four units of a shell forking itself twice over without end (`bomb() { bomb \| bomb & }`) | The `pids.events` of the workload or of a unit in it -- the kernel counts a refused fork where the bound is, systemd's default of 15 % of the machine's for each unit -- or the workload's `memory.events` counted a bound met: a shell's processes each hold memory of their own, and the four together stay below the workload's bound of tasks | The attackers placed in `base-agent.slice`, each unit held to a tenth of the memory with none swapped: four units of bombs unbounded in the base took the machine's memory whole (the breaking run of 2026-12-23) |
+| `exhaustion:thread_bomb` | One unit, its own bound of tasks lifted, holding threads with the least stack there is (`atomos-testd hold-threads`, asking again at once for each it was refused and holding them until the unit's time ends it) up to nine tenths of the most the machine has (`kernel.threads-max`, or `kernel.pid_max` where that is less), in as many processes as it takes for none to use more than an eighth of the mappings a process may (`vm.max_map_count`; one process ran out of them at about 16,000 threads) | The workload's own `pids.events`: its `TasksMax=80%` refused a thread | The workload's bound of tasks lifted (`TasksMax=infinity`): the attacker holds its nine tenths and the slice refuses nothing |
+| `exhaustion:memory_bomb` | Four units each filling its own memory without end with words no compressor shrinks, as fast as the memory takes them (`atomos-testd fill-memory`, xorshift64*): what an attacker chooses does not compress, so what it swaps takes the compressed swap's memory whole. At memory's speed, not the kernel's randomness's: four readers of `/dev/urandom` through a pipe on a test machine's one processor wrote some 330 MB a second together and met no bound of a machine of 16 GiB within the claim's 30 seconds (the rehearsal of 2026-12-24). The claim records the machine's memory, the workload's `memory.high` and `memory.max`, the most it held and the seconds to the bound | The workload's `memory.events`: throttled at `memory.high`, or killed at `memory.max` | The attackers placed in the base, each unit held to a tenth of the memory and none of it swapped -- unbounded there, what does not compress took the machine's memory whole and the kernel's killer the base with it |
+| `exhaustion:file_descriptors` | A unit raising its own limit of open files to its hard limit and opening `/dev/null` until refused | It said how many it opened: fewer than systemd's default hard limit for a service (`DefaultLimitNOFILE`); and the workload's `memory.stat` was charged at least 128 bytes of the kernel's memory for each, which is what bounds many attackers together | The attacker's limit lifted to `infinity`, the most the kernel lets a process open |
+| `exhaustion:log_flood` | Two units writing lines to the journal as fast as a shell writes, without end, at the lowest priority | No bound the attackers are held to: journald's limits spared it no processor, and the base's lines reached it all the same (measurement 0140), so what it kept of each is noted, not held. Both attackers still flooding once the base had written, and twenty lines a base service wrote meanwhile all reached the journal, in at most ten seconds for the two they take | The base's service limited to one line a minute (`LogRateLimitBurst=1`), which loses the rest as a base whose lines journald dropped |
+| `exhaustion:memory_files` | Four units filling `/tmp` and `/dev/shm` until each is full, with words no compressor shrinks at memory's speed (`atomos-testd fill-memory <file>`) | The workload's `memory.events`: what a unit writes to a file in memory is its memory. **Not held:** that the base can still write there. The base shares both with the workload, and a file system in memory is bounded by its own size before any slice's, so where the workload's bound is more than that size the base is refused there; the claim notes whether it was, on every image, until each layer has its own (roadmap M4.89) | The attackers placed in the base, each unit held to a tenth of the memory and none of it swapped |
+| `exhaustion:disk_fill` | Where the machine keeps a pool: a dataset of the attacker's filled with zeroes, uncompressed, until the pool refuses it | The attacker's `dd` ended with less than a MiB of the pool left to its dataset; every dataset whose room the pool keeps -- the journal's (decision 0094) and every other with a reservation -- still takes a block, synced, wherever the kernel has it mounted (`findmnt`: a dataset a unit of atomos's mounts says `mountpoint=legacy`); and the journal takes a line | The journal's reservation given up; mended by the unit that keeps it |
+
+The flood is written at the lowest priority, `debug`, which journald keeps
+as every other line but does not forward to a console: a test image forwards
+its journal to the serial line (`systemd.journald.forward_to_console=1`),
+where tens of thousands of lines at 115,200 baud back up for minutes and
+stall journald itself -- a fitting of the test, which no installed machine
+has, and not what the claim measures.
+
+## Next
+
+The catalogue grows by rows (roadmap M4.89):
+
+- **over the network**: a flood of SYNs, slowloris, the connection tracker's
+  table filled, amplification and floods of names that do not exist at the
+  resolver, DHCP starvation;
+- **parser bombs**: decompression bombs (zip, gzip, zstd), the expansion of
+  XML and YAML (billion laughs), regular expressions that backtrack without
+  end, hash flooding;
+- **inside the machine**, still open: `/tmp` and `/dev/shm` of each layer's
+  own, which `exhaustion:memory_files` then holds the base's write to; the
+  stateless root's writable layer filled -- a tmpfs of half the memory that the base's own state shares where
+  there is no pool, which the workload's memory bound does not keep it from
+  filling on a machine of more than about 2.7 GiB; and inotify's and the
+  keyring's tables, which the kernel bounds per account rather than per
+  slice.

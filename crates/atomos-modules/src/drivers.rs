@@ -60,6 +60,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::proprietary::Parts;
 use atomos_config::schema::hardware::{BLUETOOTH_ACCOUNT, Hardware, SUPPLICANT_BUS_NAME, chosen};
 use atomos_config::schema::{Config, at};
@@ -102,6 +103,7 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 /// network as before.
 pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     unit: "wpa_supplicant.service",
+    layer: Layer::Network,
     because: &[
         "wpa_supplicant joins the wireless network NetworkManager asks it to over the bus.",
         "It drives the radio over netlink and an interface ioctl (CAP_NET_ADMIN, AF_NETLINK,",
@@ -236,6 +238,9 @@ fn supplicant_policy(drivers: &[RadioDriver]) -> String {
 /// machine with two virtual controllers (measurement 0161).
 pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     unit: "bluetooth.service",
+    // A person's devices, no part of the base: the workload's, as every
+    // unit decision 0152's table does not place.
+    layer: Layer::Workload,
     because: &[
         "bluetoothd drives the machine's Bluetooth controllers for the people at it.",
         "It manages them over the kernel's management channel (CAP_NET_ADMIN, AF_BLUETOOTH),",

@@ -50,6 +50,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::journal::{
     DIRECTORY, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
@@ -305,6 +306,7 @@ fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
         RETENTION,
         "Keep the journal for journal.keep by the clock the time service set",
     )
+    .in_layer(Layer::Agent)
     .running(&command);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;

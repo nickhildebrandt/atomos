@@ -103,6 +103,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::filtering::{self, WINDOW_SCALE};
+use atomos_config::layers::Layer;
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
@@ -687,6 +688,8 @@ impl Module for Firewall {
         // (Q-383).
         systemd::presets::enable(build.image, ID, UNIT)?;
         systemd::boot_critical(build.image, ID, UNIT, systemd::Failed::declared(step)?)?;
+        // The ruleset stands in the network's layer (decision 0152).
+        systemd::place(build.image, UNIT, Layer::Network)?;
 
         // And the network waits for it, and does not come up without it: a
         // ruleset that fails to load leaves the machine on no network, rather
@@ -715,6 +718,7 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
         build.image,
         &Changed {
             unit: network,
+            slice: None,
             name: "20-atomos-firewall",
             because: &[
                 "The firewall is always on (§12): the networks come up once the ruleset",

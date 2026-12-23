@@ -1720,8 +1720,18 @@ pub(crate) fn app_units() -> Vec<String> {
 }
 
 /// Every app of the kit the session started, each running once it came
-/// up, `ada` logged in to over SSH first: their units.
+/// up, the image's claims answered and `ada` logged in to over SSH first:
+/// their units.
 pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
+    // The image's claims answered first: one of them kills the workload and
+    // starts it again (`layers:lower_layers_serve`), the person's session
+    // among it, which a screen read meanwhile would see go.
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    assert!(
+        said.contains("TESTD summary"),
+        "the image's claims were not all answered:\n{}",
+        tail(&said)
+    );
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come
