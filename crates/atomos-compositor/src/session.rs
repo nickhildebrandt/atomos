@@ -79,7 +79,6 @@ use wayland_server::{Display, Resource as _};
 
 use crate::capture::{self, Asked, Flash, Picture};
 use crate::compose::Check;
-use crate::console::Console;
 use crate::cursor;
 use crate::desktop::Desktop;
 use crate::firmware_logo::{self, Logo};
@@ -264,11 +263,20 @@ pub trait Screen: Debug {
     }
 
     /// The session left the front (`false`) or came back to it: the screen
-    /// draws nothing while it is away. A screen of no seat is always in
-    /// front.
+    /// draws nothing while it is away, and a screen on a device another
+    /// session's compositor may read lets go of everything that held the
+    /// session's picture as it leaves (decision 0293, rule 3). A screen of
+    /// no seat is always in front.
     fn set_active(&mut self, active: bool) {
         let _ = active;
     }
+
+    /// The screen locks: the frames from now on are drawn into buffers
+    /// that never held the session's picture, and the ones that did are let
+    /// go as the frames drawn locked replace them (decision 0293, rule 4).
+    /// A screen whose buffers no other process can reach has nothing to
+    /// renew.
+    fn renew(&mut self) {}
 
     /// Draws every head whole at its next frame: what their buffers hold is
     /// not what the last frames drew -- the session in front meanwhile
@@ -602,9 +610,10 @@ pub struct Session<S> {
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
     kiosk_client: Option<Connected>,
-    /// The session's console, where it has one: what a switch of the
-    /// virtual terminal is asked on.
-    console: Option<Box<dyn Console>>,
+    /// Until when the session waits for logind to say it left the front,
+    /// after logind accepted a switch it asked: then, still in front, it
+    /// draws its screen again ([`SWITCH_WAIT_US`]).
+    switching_until_us: Option<i64>,
 }
 
 impl<S: Screen> Session<S> {
@@ -647,7 +656,7 @@ impl<S: Screen> Session<S> {
             captured_us: None,
             blanking: None,
             kiosk_client: None,
-            console: None,
+            switching_until_us: None,
         };
         session.take_seat(now_us()?)?;
         Ok(session)
@@ -896,13 +905,6 @@ impl<S: Screen> Session<S> {
             said.append(&mut shell.take_said());
         }
         said
-    }
-
-    /// Gives the session its console, where it has one
-    /// ([`crate::console::VirtualTerminal::standard_input`]): a switch of
-    /// the virtual terminal is asked on it.
-    pub fn set_console(&mut self, console: Option<impl Console + 'static>) {
-        self.console = console.map(|console| Box::new(console) as Box<dyn Console>);
     }
 
     /// Makes the session a kiosk's, at `now_us`: its windows laid out full
@@ -1172,7 +1174,7 @@ impl<S: Screen> Session<S> {
             }
         }
         if let Some(request) = self.input.handle(event, &mut self.desktop) {
-            self.request(request);
+            self.request(request, now_us);
         }
         let leds = self.input.leds();
         if leds != self.leds {
@@ -1241,6 +1243,7 @@ impl<S: Screen> Session<S> {
     /// is cancelled; nothing is drawn.
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = false;
+        self.switching_until_us = None;
         // Another holder draws now: what is on the screen is not ours.
         for head in &mut self.heads {
             head.drawn_alone = false;
@@ -1263,6 +1266,7 @@ impl<S: Screen> Session<S> {
     /// was never shown answered, and the whole screen drawn anew.
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = true;
+        self.switching_until_us = None;
         if self
             .blanking
             .as_mut()
@@ -1353,24 +1357,60 @@ impl<S: Screen> Session<S> {
     }
 
     /// Does what a key asked of the session.
-    fn request(&mut self, request: Request) {
+    ///
+    /// A switch of the virtual terminal is logind's to make, and logind is
+    /// asked first: a switch it refuses changes nothing on the screen. Once
+    /// it said yes, the session lets go of its picture at once
+    /// ([`Screen::set_active`]), before logind -- which answers before it
+    /// pauses the session -- gives DRM's master to the next session
+    /// (decision 0293, rule 3). Where logind said yes but has not said the
+    /// session left within [`SWITCH_WAIT_US`], the screen is drawn again.
+    fn request(&mut self, request: Request, now_us: i64) {
         match request {
             Request::SwitchToTerminal(terminal) => {
-                let (priority, why) = match self
-                    .console
-                    .as_mut()
-                    .map(|console| console.switch_to(terminal))
-                {
-                    Some(Ok(())) => return,
-                    Some(Err(error)) => (Priority::Warning, atomos_error::said(&error)),
-                    None => (Priority::Info, "the session has no console".to_owned()),
+                let Some(seat) = &self.seat else {
+                    self.said.push((
+                        Priority::Info,
+                        format!(
+                            "no switch to virtual terminal {terminal}: the session has no seat"
+                        ),
+                    ));
+                    return;
                 };
-                self.said.push((
-                    priority,
-                    format!("no switch to virtual terminal {terminal}: {why}"),
-                ));
+                let logind = Rc::clone(&seat.logind);
+                let own = logind.borrow().terminal();
+                if own == Some(terminal) {
+                    // In front already: logind switches nothing.
+                    return;
+                }
+                // A session with no terminal of its own is refused by
+                // `switch_to` before logind is asked, and keeps its
+                // picture: a yes always comes from a session in front.
+                let switched = logind.borrow_mut().switch_to(terminal);
+                match switched {
+                    Ok(()) => {
+                        self.screen.set_active(false);
+                        self.switching_until_us = Some(now_us + SWITCH_WAIT_US);
+                    }
+                    Err(error) => self.said.push((
+                        Priority::Warning,
+                        format!(
+                            "no switch to virtual terminal {terminal}: {}",
+                            atomos_error::said(&error)
+                        ),
+                    )),
+                }
             }
         }
+    }
+
+    /// The screen the session let go of for a switch logind accepted but
+    /// never made, drawn again whole.
+    fn show_again(&mut self, now_us: i64) {
+        self.screen.set_active(true);
+        self.screen.invalidate();
+        self.desktop.redraw();
+        self.want_frames(now_us);
     }
 
     /// A picture of the desktop as `asked` -- the whole screen, every
@@ -1466,6 +1506,7 @@ impl<S: Screen> Session<S> {
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
             )
+            .chain(self.switching_until_us)
             .min()
     }
 
@@ -1531,16 +1572,29 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Does what is due at `now_us`: the desktop's own -- the switcher's
-    /// list shown --, then presents the frames whose time has come,
-    /// dispatches the frames the clocks ask for, head by head, reaps the
-    /// shell's components that ended and starts again those whose time has
-    /// come.
+    /// Does what is due at `now_us`: draws again a screen let go for a
+    /// switch logind accepted but did not make ([`SWITCH_WAIT_US`]), the
+    /// desktop's own -- the switcher's list shown --, then presents the
+    /// frames whose time has come, dispatches the frames the clocks ask
+    /// for, head by head, reaps the shell's components that ended and
+    /// starts again those whose time has come.
     ///
     /// # Errors
     ///
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
+        if self.switching_until_us.is_some_and(|until| until <= now_us) {
+            self.switching_until_us = None;
+            self.show_again(now_us);
+            self.said.push((
+                Priority::Warning,
+                format!(
+                    "logind accepted a switch of the virtual terminal, but the session was \
+                     still in front {} ms later: its screen is drawn again",
+                    SWITCH_WAIT_US / 1000
+                ),
+            ));
+        }
         self.desktop.advance(now_us);
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
@@ -1780,6 +1834,11 @@ impl<S: Screen> Session<S> {
             return Ok(());
         }
         let area = head.area;
+        // Locked since the last frame: this one is drawn into buffers that
+        // never held the session's picture (decision 0293, rule 4).
+        if self.desktop.take_renewal() {
+            self.screen.renew();
+        }
         let neutral = self.desktop.leaves_the_screen();
         let started_us = crate::time::now_us()?;
         let at_us = match self
@@ -2230,6 +2289,13 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
 /// drawn whole on, and off again ([`crate::compose`]): what the desktop's
 /// QEMU tests send the compositor, as the person whose session it is.
 pub const CHECK_SIGNAL: Signal = Signal::USR1;
+
+/// How long a session that asked logind for a switch waits, its screen
+/// let go, for logind to say it left the front, in microseconds: a switch
+/// takes logind a few milliseconds -- the devices paused, the console
+/// switched -- and a kernel that keeps the consoles where they are
+/// (`VT_LOCKSWITCH`) never makes it.
+pub const SWITCH_WAIT_US: i64 = 2_000_000;
 
 /// SIGTERM, SIGINT and SIGHUP, which stop the session, and
 /// [`CHECK_SIGNAL`], blocked in the calling thread and read from a

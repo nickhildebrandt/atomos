@@ -1,95 +1,95 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The session's console: the virtual terminal the compositor's unit runs
-//! on, which systemd hands it as its standard input and controlling
-//! terminal (`TTYPath=/dev/ttyN`, `StandardInput=tty-fail`) -- what a switch
-//! of the virtual terminal is asked on, for the desktop's Ctrl+Alt+F1 to F12
-//! and the kiosk's administrator's chord alike.
+//! The console the compositor holds, and the consoles it never switches
+//! (decision 0293, rule 2).
 //!
-//! The switch is the kernel's `VT_ACTIVATE`, as the kernel's own
-//! Ctrl+Alt+Fn on a text console makes it: logind keeps the session's
-//! terminal in `VT_PROCESS` mode, is asked to let go, takes the session's
-//! devices away and lets the switch be made. logind's own `SwitchTo` is
-//! not asked: it asks polkit of a caller without `CAP_SYS_ADMIN`, and no
-//! atomos image has polkit's daemon until polkit 128 ships (decision 0244;
-//! `crate::logind`). The kernel lets a process switch from its
-//! controlling terminal alone, which the session's console is.
+//! The session's unit hands the compositor its virtual console as its
+//! controlling terminal (`StandardInput=tty-fail`), and so the console is
+//! taken: the kernel gives a console to one session as its terminal, and
+//! no other process of the person can make it theirs -- logind makes the
+//! console the person's own file when the session takes control, and a
+//! console no session holds any process of theirs could open and take.
+//! But the kernel lets every process whose controlling terminal a console
+//! is switch the consoles (`VT_ACTIVATE`, `VT_SETACTIVATE`), and answer a
+//! switch logind waits on (`VT_RELDISP`), in front or behind: a session
+//! behind another could bring itself to the front, and with it whatever it
+//! wanted the person to see.
 //!
-//! A compositor whose standard input is no virtual terminal -- headless,
-//! nested, or a test -- has no console, and switches nothing.
+//! The compositor needs none of it. It asks logind for a switch
+//! (`SwitchTo`), which logind's policy decides, and logind itself holds the
+//! console's switching. So before anything else runs -- no thread, no
+//! client, no library that could be steered -- it puts itself under a
+//! seccomp filter that ends it at any `ioctl` of the console's own kind
+//! (`linux/vt.h`, requests 0x5600 to 0x56ff with no argument size encoded),
+//! for good: the kernel keeps a filter through every `fork` and `execve`,
+//! and nothing lifts it. Everything else runs as it did.
 
-use std::fmt::Debug;
-use std::io;
-use std::os::fd::{AsFd as _, OwnedFd};
-
-use atomos_syscall::console::{is_virtual_terminal, vt_activate};
-use atomos_syscall::fs::fstat;
+use atomos_syscall::seccomp::{
+    AUDIT_ARCH_X86_64, Action, Instruction, SystemCall, Unknown, X32_SYSTEM_CALL_BIT,
+};
 use atomos_syscall_process::Errno;
 
-/// What a switch of the virtual terminal is asked on: the session's
-/// [`VirtualTerminal`], or a test's.
-pub trait Console: Debug {
-    /// Brings the virtual terminal numbered `number` to the front.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered: see [`vt_activate`].
-    fn switch_to(&mut self, number: u32) -> Result<(), Errno>;
+/// The requests of the console's own kind, `VT_OPENQRY` (0x5600) to the
+/// last `linux/vt.h` could name: `_IO('V', n)`, which encodes no direction
+/// and no size. Another driver's requests of the letter `V` -- V4L2's, the
+/// video devices' -- encode both, and fall outside.
+pub const CONSOLE_REQUESTS: std::ops::Range<u32> = 0x5600..0x5700;
+
+/// What the compositor says once it is under its filter, the first thing
+/// it says.
+pub const REFUSED: &str = "the consoles are switched by logind alone: a request of the console's \
+                           own kind (VT_ACTIVATE among them) ends the compositor";
+
+/// Why the compositor did not put itself under its filter.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The table of system calls names no `ioctl`.
+    #[error("the compositor's filter names a call the table does not")]
+    Unknown(#[from] Unknown),
+    /// `no_new_privs`, which a filter needs, was refused.
+    #[error("no_new_privs was refused")]
+    NoNewPrivs(#[source] Errno),
+    /// The kernel refused the filter.
+    #[error("the kernel refused the filter against switching the consoles")]
+    Filter(#[source] Errno),
 }
 
-/// A virtual terminal of the kernel's, by a descriptor of its own.
-#[derive(Debug)]
-pub struct VirtualTerminal(OwnedFd);
-
-impl VirtualTerminal {
-    /// The virtual terminal `terminal` opens, taken as it is.
-    #[must_use]
-    pub const fn new(terminal: OwnedFd) -> Self {
-        Self(terminal)
-    }
-
-    /// The compositor's standard input, where it is a virtual terminal: a
-    /// duplicate of it, closed on `exec`. Read once, at the start.
-    ///
-    /// # Errors
-    ///
-    /// When standard input cannot be duplicated, or what it is cannot be
-    /// read.
-    pub fn standard_input() -> Result<Option<Self>, io::Error> {
-        let input = io::stdin().as_fd().try_clone_to_owned()?;
-        let status = fstat(&input)?;
-        Ok(is_virtual_terminal(&status).then_some(Self(input)))
-    }
+/// The filter: an `ioctl` of the console's kind ([`CONSOLE_REQUESTS`])
+/// answered `answer`, a call of another architecture or of x32's ABI ending
+/// the process, every other call run.
+///
+/// # Errors
+///
+/// [`Error::Unknown`] if the table names no `ioctl`.
+pub fn filter(answer: Action) -> Result<[Instruction; 12], Error> {
+    let ioctl: SystemCall = "ioctl".parse()?;
+    Ok([
+        Instruction::load_architecture(),
+        Instruction::jump_if_equal(AUDIT_ARCH_X86_64, 1, 0),
+        Instruction::give(Action::KillProcess),
+        Instruction::load_system_call(),
+        Instruction::jump_if_at_least(X32_SYSTEM_CALL_BIT, 6, 0),
+        Instruction::jump_if_equal(ioctl.number(), 0, 4),
+        // The kernel reads the request as an `unsigned int`: its low half
+        // is all of it.
+        Instruction::load_second_argument_low(),
+        Instruction::jump_if_at_least(CONSOLE_REQUESTS.start, 0, 2),
+        Instruction::jump_if_at_least(CONSOLE_REQUESTS.end, 1, 0),
+        Instruction::give(answer),
+        Instruction::give(Action::Allow),
+        Instruction::give(Action::KillProcess),
+    ])
 }
 
-impl Console for VirtualTerminal {
-    fn switch_to(&mut self, number: u32) -> Result<(), Errno> {
-        vt_activate(&self.0, number)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs::File;
-    use std::os::fd::OwnedFd;
-
-    use atomos_syscall_process::Errno;
-
-    use super::{Console as _, VirtualTerminal};
-
-    #[test]
-    fn a_console_that_is_no_virtual_terminal_refuses_the_switch() {
-        let mut null = VirtualTerminal::new(OwnedFd::from(File::open("/dev/null").expect("null")));
-        assert_eq!(null.switch_to(2), Err(Errno::NOTTY));
-    }
-
-    #[test]
-    fn a_test_s_standard_input_is_no_virtual_terminal() {
-        // Cargo's tests run with no virtual terminal for their input.
-        assert!(
-            VirtualTerminal::standard_input()
-                .expect("standard input read")
-                .is_none()
-        );
-    }
+/// The calling thread, and every thread and process it makes from now on,
+/// put under [`filter`] with the process ended at a console's request: the
+/// first thing the compositor does, before it has a thread of its own.
+///
+/// # Errors
+///
+/// What the kernel refused; the compositor does not run without it.
+pub fn refuse_console_switches() -> Result<(), Error> {
+    atomos_syscall::thread::set_no_new_privs(true).map_err(Error::NoNewPrivs)?;
+    atomos_syscall::seccomp::seccomp_set_mode_filter(&filter(Action::KillProcess)?)
+        .map_err(Error::Filter)
 }
