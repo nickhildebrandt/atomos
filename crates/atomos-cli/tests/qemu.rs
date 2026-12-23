@@ -186,6 +186,7 @@ use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, re
 use acceptance::settings::the_settings_show_the_sound_card;
 use acceptance::slots::on_the_esp;
 use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
+use acceptance::transfer::text_passes_between_two_apps;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
@@ -409,6 +410,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // compositor (M22.8): one that floods it and one past its objects, each
     // ended alone, the compositor built to unwind serving on with the apps
     // on the screen -- every app then still running and drawing its picture.
+    // Text passes from the Calculator to the Text Editor (M22.5, D-10):
+    // copied and pasted, pasted from the primary selection by the middle
+    // button, and dragged and dropped.
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada logs out with every app open and is logged in again
@@ -468,6 +472,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     every_app_draws(&machine, port, &key);
     an_alarm_opens_the_clocks(&machine, port, &key);
     acceptance::desktop::the_overview_and_the_switcher(&machine, port, &key);
+    text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);

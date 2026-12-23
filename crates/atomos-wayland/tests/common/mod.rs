@@ -14,6 +14,7 @@
 pub(crate) mod client;
 pub(crate) mod lock;
 pub(crate) mod server;
+pub(crate) mod transfer;
 pub(crate) mod typist;
 
 use std::fs::File;
@@ -128,6 +129,20 @@ pub(crate) struct Neighbour {
     connection: Connection,
     queue: EventQueue<Heard>,
     heard: Heard,
+    /// Its registry, once it asked for one.
+    registry: Option<WlRegistry>,
+}
+
+impl Neighbour {
+    /// The neighbour's queue's handle, which its new objects are made on.
+    pub(crate) fn queue(&self) -> QueueHandle<Heard> {
+        self.queue.handle()
+    }
+
+    /// The protocol error the neighbour was ended with, if it was.
+    pub(crate) fn protocol_error(&self) -> Option<ProtocolError> {
+        self.connection.protocol_error()
+    }
 }
 
 /// A second client with a surface, a keyboard and a pointer.
@@ -138,6 +153,8 @@ pub(crate) struct Seated {
     pub(crate) surface_on_server: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface,
     pub(crate) keyboard: WlKeyboard,
     pub(crate) pointer: WlPointer,
+    /// Its seat, bound at the version the crate serves.
+    pub(crate) seat: WlSeat,
 }
 
 /// One round trip and more, both sides in this thread.
@@ -284,6 +301,7 @@ impl<S: Served> World<S> {
             connection,
             queue,
             heard: Heard::default(),
+            registry: None,
         }
     }
 
@@ -335,6 +353,7 @@ impl<S: Served> World<S> {
             compositor::COMPOSITOR_VERSION,
         );
         let seat: WlSeat = bound(&neighbour.heard, &registry, &handle, 9);
+        neighbour.registry = Some(registry);
         let surface = compositor.create_surface(&handle, ());
         let keyboard = seat.get_keyboard(&handle, ());
         let pointer = seat.get_pointer(&handle, ());
@@ -349,7 +368,29 @@ impl<S: Served> World<S> {
             surface_on_server,
             keyboard,
             pointer,
+            seat,
         }
+    }
+
+    /// The global `I` bound by `seated` at `version`.
+    pub(crate) fn neighbour_bind<I>(&mut self, seated: &mut Seated, version: u32) -> I
+    where
+        I: Proxy + 'static,
+        Heard: Dispatch<I, ()>,
+    {
+        let neighbour = &mut seated.neighbour;
+        let registry = neighbour
+            .registry
+            .clone()
+            .expect("a seated neighbour holds its registry");
+        let bound = bound(
+            &neighbour.heard,
+            &registry,
+            &neighbour.queue.handle(),
+            version,
+        );
+        self.neighbour_heard(neighbour);
+        bound
     }
 
     /// The events `neighbour` heard since it was last asked, taken: both

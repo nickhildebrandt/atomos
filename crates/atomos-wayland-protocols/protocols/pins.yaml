@@ -96,3 +96,8 @@ protocols:
     upstream: wlroots
     path: protocol/wlr-layer-shell-unstable-v1.xml
     sha256: 87e0b9c837aecd6977f76f3c47d73088b7159871f5d979dc1840f6cadb5e2ed8
+  - module: primary_selection
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: unstable/primary-selection/primary-selection-unstable-v1.xml
+    sha256: d568482ba84df6e531698b1f531810860995ca24d69495427fe43aee6017f52c

@@ -1,27 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `wl_data_device_manager`, `wl_data_source` and `wl_data_device` over the
-//! wire: the global a client asks for before anything else, what a source
-//! offers and the actions it takes, each refusal the protocol names, and
-//! the requests a device takes before there is a seat to carry them out.
+//! `wl_data_device_manager`, `wl_data_source`, `wl_data_device` and
+//! `wl_data_offer` over the wire, for the clipboard: the global a client
+//! asks for before anything else, what a source offers and the actions it
+//! takes, each refusal the protocol names, and the selection -- offered to
+//! the client with the keyboard's focus alone, set only by it for its own
+//! input, its data passed between the two clients by the receiver's
+//! descriptor, once, and never kept by the compositor (rules R22.37; the
+//! oracle is wayland.xml's text of each request and event). Drag and drop
+//! is `tests/drag.rs`'s.
 
 mod common;
 
+use std::os::fd::AsFd as _;
+
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
+use atomos_wayland_protocols::wayland::server::wl_seat::{
+    self as server_wl_seat, WlSeat as ServerSeat,
+};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
+use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
-use wayland_client::protocol::wl_data_source::WlDataSource;
-use wayland_server::Resource;
+use wayland_client::protocol::wl_data_source::{self, WlDataSource};
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use common::World;
-use common::server::Quiet;
+use common::client::Event;
+use common::server::{Grants, Quiet, Server};
+use common::transfer::{
+    Selected, offered_types, partitions, pipe, primary_selection_of, read_all, selection_of,
+    serial, source_events, transfer_events, write_and_close,
+};
 
 /// `wl_data_source.error`'s codes, as wayland.xml numbers them.
 const INVALID_ACTION_MASK: u32 = 0;
 const INVALID_SOURCE: u32 = 1;
 
-/// `wl_display.error.no_memory`.
+/// `wl_display.error`'s `invalid_method` and `no_memory`.
+const INVALID_METHOD: u32 = 1;
 const NO_MEMORY: u32 = 2;
+
+/// `wl_display.error`'s `implementation`.
+const IMPLEMENTATION: u32 = 3;
 
 /// The data the server keeps for the client's `source`.
 fn kept(
@@ -39,6 +60,22 @@ fn kept(
     (data.mime_types(), data.actions())
 }
 
+/// A source of the world's client offering `text/plain`, made the
+/// clipboard for an input of its own: the client has the focus.
+fn copied(
+    world: &mut World,
+    manager: &WlDataDeviceManager,
+    device: &wayland_client::protocol::wl_data_device::WlDataDevice,
+) -> WlDataSource {
+    let source = manager.create_data_source(&world.queue(), ());
+    source.offer("text/plain".to_owned());
+    source.offer("text/plain;charset=utf-8".to_owned());
+    device.set_selection(Some(&source), world.input());
+    world.pump();
+    source
+}
+
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
 #[test]
 fn the_manager_is_offered_at_the_version_served() {
     let mut world = World::new();
@@ -57,6 +94,7 @@ fn the_manager_is_offered_at_the_version_served() {
     world.assert_served();
 }
 
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_released_manager_is_forgotten_and_what_it_made_lives_on() {
     let mut world = World::new();
@@ -70,8 +108,12 @@ fn a_released_manager_is_forgotten_and_what_it_made_lives_on() {
     world.assert_served();
 }
 
+/// Verifies: R22.37. Technique: boundary. Oracle: specification.
+///
+/// RFC 6838 section 4.2: a type and a subtype of 127 characters each and
+/// the slash, 255 bytes, is the longest type; each is kept once.
 #[test]
-fn a_source_keeps_each_mime_type_offered_once() {
+fn a_source_keeps_each_mime_type_offered_once_up_to_the_longest_a_type_can_be() {
     let mut world = World::new();
     let manager: WlDataDeviceManager = world.bind(3);
     let source = manager.create_data_source(&world.queue(), ());
@@ -79,9 +121,8 @@ fn a_source_keeps_each_mime_type_offered_once() {
     source.offer("text/plain;charset=utf-8".to_owned());
     source.offer("text/plain".to_owned());
     let longest = format!("{}/{}", "a".repeat(127), "b".repeat(127));
+    assert_eq!(longest.len(), quota::MIME_TYPE_BYTES);
     source.offer(longest.clone());
-    // Longer than any type can be: not kept.
-    source.offer(format!("{longest}c"));
     world.pump();
     assert_eq!(
         kept(&world, &source),
@@ -98,6 +139,23 @@ fn a_source_keeps_each_mime_type_offered_once() {
     world.assert_served();
 }
 
+/// Verifies: R22.37. Technique: boundary. Oracle: specification.
+///
+/// One byte past the longest type is no type: the request is malformed,
+/// and the client is told so, not ignored.
+#[test]
+fn a_mime_type_longer_than_any_type_ends_the_client_with_invalid_method() {
+    let mut world = World::new();
+    let manager: WlDataDeviceManager = world.bind(3);
+    let source = manager.create_data_source(&world.queue(), ());
+    source.offer(format!("{}/{}c", "a".repeat(127), "b".repeat(127)));
+    assert_eq!(
+        world.assert_refused("wl_display", INVALID_METHOD),
+        "a mime type of 256 bytes is longer than any type, 255 at the most"
+    );
+}
+
+/// Verifies: R22.37. Technique: boundary. Oracle: specification.
 #[test]
 fn a_source_offering_past_the_bound_ends_the_client_with_no_memory() {
     let mut world = World::new();
@@ -117,6 +175,7 @@ fn a_source_offering_past_the_bound_ends_the_client_with_no_memory() {
     );
 }
 
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
 #[test]
 fn a_source_keeps_its_actions() {
     let mut world = World::new();
@@ -134,6 +193,7 @@ fn a_source_keeps_its_actions() {
     world.assert_served();
 }
 
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
 #[test]
 fn actions_set_twice_are_invalid_action_mask() {
     let mut world = World::new();
@@ -147,6 +207,27 @@ fn actions_set_twice_are_invalid_action_mask() {
     );
 }
 
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// `wl_data_source.set_actions` is made before `start_drag` alone
+/// (wayland.xml): after it, though the source set none before, it is
+/// `invalid_action_mask`, as Weston and Mutter refuse it.
+#[test]
+fn actions_set_after_the_drag_started_are_invalid_action_mask() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let source = ours.manager.create_data_source(&world.queue(), ());
+    let origin = world.surface();
+    ours.device
+        .start_drag(Some(&source), &origin, None, world.input());
+    source.set_actions(DndAction::Copy);
+    assert_eq!(
+        world.assert_refused("wl_data_source", INVALID_ACTION_MASK),
+        "a data source's actions are set before its drag starts"
+    );
+}
+
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
 #[test]
 fn an_action_outside_the_protocol_s_is_invalid_action_mask() {
     let mut world = World::new();
@@ -159,16 +240,179 @@ fn an_action_outside_the_protocol_s_is_invalid_action_mask() {
     );
 }
 
+/// Verifies: R22.37. Technique: boundary. Oracle: specification.
+///
+/// A client makes `quota::DATA_DEVICES` data devices of a seat, of the
+/// clipboard's and of the primary selection's each; the next of either
+/// ends it with `wl_display.no_memory`.
 #[test]
-fn a_device_is_made_for_its_seat_and_asks_for_the_selection() {
+fn a_client_past_its_data_devices_is_ended_with_no_memory() {
+    for primary in [false, true] {
+        let mut world = World::new();
+        let devices = world.devices();
+        // One of each made already, by `devices`.
+        for _ in 1..quota::DATA_DEVICES {
+            if primary {
+                let _ = devices
+                    .primary_manager
+                    .get_device(&world.seat, &world.queue(), ());
+            } else {
+                let _ = devices
+                    .manager
+                    .get_data_device(&world.seat, &world.queue(), ());
+            }
+        }
+        world.assert_served();
+        if primary {
+            let _ = devices
+                .primary_manager
+                .get_device(&world.seat, &world.queue(), ());
+        } else {
+            let _ = devices
+                .manager
+                .get_data_device(&world.seat, &world.queue(), ());
+        }
+        assert_eq!(
+            world.assert_refused("wl_display", NO_MEMORY),
+            format!(
+                "a client may make {} data devices of a seat",
+                quota::DATA_DEVICES
+            ),
+            "the primary selection's: {primary}"
+        );
+    }
+}
+
+/// Verifies: R22.37. Technique: boundary. Oracle: specification.
+///
+/// A device released, of the clipboard's or the primary selection's, gives
+/// its place under `quota::DATA_DEVICES` back: at the bound, one released
+/// and one made again, the client is served.
+#[test]
+fn a_released_device_gives_its_place_under_the_bound_back() {
+    for primary in [false, true] {
+        let mut world = World::new();
+        let devices = world.devices();
+        // One of each made already, by `devices`.
+        for _ in 1..quota::DATA_DEVICES {
+            if primary {
+                let _ = devices
+                    .primary_manager
+                    .get_device(&world.seat, &world.queue(), ());
+            } else {
+                let _ = devices
+                    .manager
+                    .get_data_device(&world.seat, &world.queue(), ());
+            }
+        }
+        if primary {
+            devices.primary.destroy();
+            let _ = devices
+                .primary_manager
+                .get_device(&world.seat, &world.queue(), ());
+        } else {
+            devices.device.release();
+            let _ = devices
+                .manager
+                .get_data_device(&world.seat, &world.queue(), ());
+        }
+        world.assert_served();
+    }
+}
+
+/// What a `wl_seat` of no seat of the crate's carries: a seat another
+/// implementation serves on the display, which this compositor never does.
+struct ForeignSeat;
+
+impl GlobalDispatch<ServerSeat, ForeignSeat> for Server {
+    fn bind(
+        _state: &mut Self,
+        _handle: &DisplayHandle,
+        _client: &Client,
+        resource: New<ServerSeat>,
+        _global_data: &ForeignSeat,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        data_init.init(resource, ForeignSeat);
+    }
+}
+
+impl Dispatch<ServerSeat, ForeignSeat> for Server {
+    fn request(
+        _state: &mut Self,
+        _client: &Client,
+        _seat: &ServerSeat,
+        _request: server_wl_seat::Request,
+        _data: &ForeignSeat,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
+///
+/// A data device, of the clipboard's or the primary selection's, asked for
+/// a seat that is none of the compositor's ends its client with
+/// `wl_display`'s implementation error, as a lock surface on another's
+/// output does, rather than leave the device without its seat.
+#[test]
+fn a_device_of_a_seat_none_of_the_compositor_s_ends_its_client() {
+    for primary in [false, true] {
+        let mut world = World::new();
+        let devices = world.devices();
+        let _foreign = world
+            .handle()
+            .create_global::<Server, ServerSeat, ForeignSeat>(1, ForeignSeat);
+        let seat: wayland_client::protocol::wl_seat::WlSeat = world.bind_last(1);
+        if primary {
+            let _ = devices
+                .primary_manager
+                .get_device(&seat, &world.queue(), ());
+        } else {
+            let _ = devices.manager.get_data_device(&seat, &world.queue(), ());
+        }
+        assert_eq!(
+            world.assert_refused("wl_display", IMPLEMENTATION),
+            "the wl_seat is none of this compositor's seats",
+            "the primary selection's: {primary}"
+        );
+    }
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// An offer whose source is gone asks nothing of anyone: its `receive` is
+/// served, and the receiver's descriptor, which the compositor closes, reads
+/// as empty.
+#[test]
+fn a_receive_after_its_source_ended_reads_nothing() {
     let mut world = World::new();
-    let manager: WlDataDeviceManager = world.bind(3);
-    let device = manager.get_data_device(&world.seat, &world.queue(), ());
-    let source = manager.create_data_source(&world.queue(), ());
+    let devices = world.devices();
+    let _focused = world.focus_ours();
+    let source = devices.manager.create_data_source(&world.queue(), ());
     source.offer("text/plain".to_owned());
+    devices.device.set_selection(Some(&source), world.input());
+    let heard = world.heard();
+    let offer = selection_of(&heard, &devices.device)
+        .and_then(Selected::offer)
+        .expect("offered to its own client, which has the focus");
+    source.destroy();
     world.pump();
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    drop(writer);
+    world.assert_served();
+    assert_eq!(read_all(reader), b"");
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_device_is_made_for_its_seat() {
+    let mut world = World::new();
+    let devices = world.devices();
     let held: atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice =
-        world.on_server(&device);
+        world.on_server(&devices.device);
     let seat: atomos_wayland_protocols::wayland::server::wl_seat::WlSeat =
         world.on_server(&world.seat);
     assert_eq!(
@@ -177,54 +421,434 @@ fn a_device_is_made_for_its_seat_and_asks_for_the_selection() {
             .seat(),
         &seat
     );
-    device.set_selection(Some(&source), 7);
-    device.set_selection(None, 8);
-    world.pump();
-    assert_eq!(
-        world.server.selections,
-        [Some(world.on_server(&source)), None]
-    );
     world.assert_served();
 }
 
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_drag_and_drop_source_made_the_selection_is_invalid_source() {
     let mut world = World::new();
-    let manager: WlDataDeviceManager = world.bind(3);
-    let device = manager.get_data_device(&world.seat, &world.queue(), ());
-    let source = manager.create_data_source(&world.queue(), ());
+    let devices = world.devices();
+    let source = devices.manager.create_data_source(&world.queue(), ());
     source.set_actions(DndAction::Copy);
-    device.set_selection(Some(&source), 1);
+    devices.device.set_selection(Some(&source), 1);
     assert_eq!(
         world.assert_refused("wl_data_source", INVALID_SOURCE),
         "a drag-and-drop source is no selection"
     );
-    assert_eq!(world.server.selections.len(), 0);
+    assert!(world.server.selection_grants.borrow().is_empty());
 }
 
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// wayland.xml, `wl_data_device.selection`: "sent to a client immediately
+/// before receiving keyboard focus"; `wl_data_offer.receive` and
+/// `wl_data_source.send`: the data goes through the receiver's descriptor
+/// from the source's client. The bytes the source writes are the bytes
+/// the receiver reads, through one `send` for one `receive`.
 #[test]
-fn a_drag_and_a_release_are_taken_and_begin_nothing() {
+fn the_client_given_the_focus_is_offered_the_clipboard_and_reads_it_from_the_source() {
     let mut world = World::new();
-    let manager: WlDataDeviceManager = world.bind(3);
-    let device = manager.get_data_device(&world.seat, &world.queue(), ());
-    let source = manager.create_data_source(&world.queue(), ());
-    source.set_actions(DndAction::Move);
-    let origin = world.surface();
-    let icon = world.surface();
-    device.start_drag(Some(&source), &origin, Some(&icon), 3);
-    device.start_drag(None, &origin, None, 4);
-    device.release();
-    world.pump();
-    assert_eq!(world.server.selections.len(), 0);
-    world.assert_served();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let source = copied(&mut world, &ours.manager, &ours.device);
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    let _ = world.heard();
+    // The neighbour has no focus yet: it was offered nothing.
+    assert_eq!(
+        transfer_events(&world.neighbour_heard(&mut theirs.neighbour)),
+        0
+    );
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    let offer = selection_of(&heard, &their_devices.device)
+        .and_then(Selected::offer)
+        .expect("the clipboard offered to the client with the focus");
+    assert_eq!(
+        offered_types(&heard, &offer.id()),
+        ["text/plain", "text/plain;charset=utf-8"]
+    );
+    // The selection comes before the keyboard's entry.
+    let selection_at = heard
+        .iter()
+        .position(|event| matches!(event, Event::DataDevice(..)))
+        .expect("offered");
+    let entry_at = heard
+        .iter()
+        .position(|event| matches!(event, Event::Keyboard(..)))
+        .expect("entered");
+    assert!(selection_at < entry_at, "{heard:?}");
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    drop(writer);
+    let _ = world.neighbour_heard(&mut theirs.neighbour);
+    let mut sends = source_events(world.heard(), &source.id());
+    assert_eq!(sends.len(), 1, "one send for one receive: {sends:?}");
+    let Some(wl_data_source::Event::Send { mime_type, fd }) = sends.pop() else {
+        panic!("the source was asked to send");
+    };
+    assert_eq!(mime_type, "text/plain");
+    write_and_close(fd, b"copied text");
+    assert_eq!(read_all(reader), b"copied text");
+    world.assert_neighbour_served(&mut theirs.neighbour);
 }
 
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// A breaker of the claim that a selection goes to the focused client
+/// alone: a client with a device listening, without the focus, hears of no
+/// selection however often it changes -- it would, were offers sent to
+/// every device.
 #[test]
-fn a_compositor_with_the_default_handler_takes_a_selection() {
+fn a_client_without_the_keyboard_s_focus_is_offered_no_selection() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let mut theirs = world.seated_neighbour();
+    let _their_devices = world.neighbour_devices(&mut theirs);
+    let _focused = world.focus_ours();
+    let first = copied(&mut world, &ours.manager, &ours.device);
+    let second = copied(&mut world, &ours.manager, &ours.device);
+    first.destroy();
+    second.destroy();
+    world.pump();
+    assert_eq!(
+        transfer_events(&world.neighbour_heard(&mut theirs.neighbour)),
+        0
+    );
+    // The focused client was told each change on its own device.
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &ours.device), Some(Selected::Nothing));
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// `wl_data_source.cancelled`: "the data source has been replaced by
+/// another data source"; the new selection is offered at once to the
+/// client with the focus.
+#[test]
+fn a_new_selection_cancels_the_old_source_and_is_offered_at_once() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let first = copied(&mut world, &ours.manager, &ours.device);
+    let heard = world.heard();
+    assert!(
+        selection_of(&heard, &ours.device)
+            .and_then(Selected::offer)
+            .is_some()
+    );
+    let second = ours.manager.create_data_source(&world.queue(), ());
+    second.offer("image/png".to_owned());
+    ours.device.set_selection(Some(&second), world.input());
+    let heard = world.heard();
+    let offer = selection_of(&heard, &ours.device)
+        .and_then(Selected::offer)
+        .expect("the new selection offered");
+    assert_eq!(offered_types(&heard, &offer.id()), ["image/png"]);
+    assert!(matches!(
+        &source_events(heard, &first.id())[..],
+        [wl_data_source::Event::Cancelled]
+    ));
+    // The same source again replaces nothing.
+    ours.device.set_selection(Some(&second), world.input());
+    let heard = world.heard();
+    assert!(source_events(heard, &second.id()).is_empty());
+    // None unsets it, cancelling the source.
+    ours.device.set_selection(None, world.input());
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &ours.device), Some(Selected::Nothing));
+    assert!(matches!(
+        &source_events(heard, &second.id())[..],
+        [wl_data_source::Event::Cancelled]
+    ));
+}
+
+/// Verifies: R22.37. Technique: decision-table. Oracle: specification.
+///
+/// A selection is set only where all four hold: the client has the
+/// keyboard's focus, the compositor grants its serial as the client's own
+/// input, the serial is one handed out, and it is no older than the
+/// selection's. Each rule with one condition false leaves the selection as
+/// it was; the compositor is asked with the requesting client and its
+/// serial.
+#[test]
+fn a_selection_is_set_only_by_the_focused_client_for_its_own_handed_out_and_newer_input() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    let _focused = world.focus_ours();
+    let source = ours.manager.create_data_source(&world.queue(), ());
+    source.offer("text/plain".to_owned());
+    // Not granted.
+    world.server.grants = Grants::Nothing;
+    let refused = world.input();
+    ours.device.set_selection(Some(&source), refused);
+    world.pump();
+    assert_eq!(
+        world.server.selection_grants.borrow().last(),
+        Some(&(world.client.id(), serial(refused)))
+    );
+    world.server.grants = Grants::Input;
+    // A serial the compositor never handed out.
+    ours.device.set_selection(Some(&source), world.unissued());
+    // Without the focus: the neighbour asks for its own source.
+    let theirs_source = their_devices
+        .manager
+        .create_data_source(&theirs.neighbour.queue(), ());
+    their_devices
+        .device
+        .set_selection(Some(&theirs_source), world.input());
+    let _ = world.neighbour_heard(&mut theirs.neighbour);
+    assert_eq!(
+        selection_of(&world.heard(), &ours.device),
+        None,
+        "nothing set"
+    );
+    // Granted, focused, handed out: set.
+    let newer = world.input();
+    let older = world.input().wrapping_sub(2);
+    ours.device.set_selection(Some(&source), newer);
+    assert!(
+        selection_of(&world.heard(), &ours.device)
+            .and_then(Selected::offer)
+            .is_some()
+    );
+    // Older than the selection's own serial: never applied after it.
+    let other = ours.manager.create_data_source(&world.queue(), ());
+    ours.device.set_selection(Some(&other), older);
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &ours.device), None);
+    assert!(
+        source_events(heard, &source.id()).is_empty(),
+        "not cancelled"
+    );
+    world.assert_neighbour_served(&mut theirs.neighbour);
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// The selection's source destroyed, or its client gone: there is no
+/// selection, and the client with the focus is told so
+/// (`selection(null)`).
+#[test]
+fn the_selection_goes_with_its_source_and_with_its_client() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    let _focused = world.focus_ours();
+    let source = copied(&mut world, &ours.manager, &ours.device);
+    source.destroy();
+    assert_eq!(
+        selection_of(&world.heard(), &ours.device),
+        Some(Selected::Nothing)
+    );
+    // The neighbour copies, and the focus comes back to the world's client.
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let theirs_source = their_devices
+        .manager
+        .create_data_source(&theirs.neighbour.queue(), ());
+    theirs_source.offer("text/plain".to_owned());
+    their_devices
+        .device
+        .set_selection(Some(&theirs_source), world.input());
+    let _ = world.neighbour_heard(&mut theirs.neighbour);
+    let (_focused, heard) = world.focus_ours_hearing();
+    assert!(
+        selection_of(&heard, &ours.device)
+            .and_then(Selected::offer)
+            .is_some()
+    );
+    // The neighbour's client ends.
+    let gone = theirs.neighbour.client.clone();
+    world.handle().backend_handle().kill_client(
+        gone.id(),
+        wayland_server::backend::DisconnectReason::ConnectionClosed,
+    );
+    // A request of the world's own, so that the display dispatches and lets
+    // the ended client go, its objects destroyed.
+    let _ = world.surface();
+    assert_eq!(
+        selection_of(&world.heard(), &ours.device),
+        Some(Selected::Nothing)
+    );
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// `zwp_primary_selection_device_v1.selection`, as `wl_data_device`'s:
+/// the offer "is valid until a new offer or NULL is received or until the
+/// client loses keyboard focus". A `receive` on an offer past either asks
+/// nothing of the source, and the receiver's pipe reads its end: the
+/// compositor closed its copy.
+#[test]
+fn an_offer_kept_past_the_focus_or_the_selection_asks_nothing_of_the_source() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let source = copied(&mut world, &ours.manager, &ours.device);
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    let offer = selection_of(&heard, &their_devices.device)
+        .and_then(Selected::offer)
+        .expect("offered");
+    // A mime type the source never offered is not asked for.
+    let (reader, writer) = pipe();
+    offer.receive("image/png".to_owned(), writer.as_fd());
+    drop(writer);
+    let _ = world.neighbour_heard(&mut theirs.neighbour);
+    assert!(source_events(world.heard(), &source.id()).is_empty());
+    assert_eq!(read_all(reader), b"");
+    // The focus gone back: the neighbour's offer is inert.
+    let _focused = world.focus_ours();
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    drop(writer);
+    let _ = world.neighbour_heard(&mut theirs.neighbour);
+    assert!(source_events(world.heard(), &source.id()).is_empty());
+    assert_eq!(read_all(reader), b"");
+    world.assert_neighbour_served(&mut theirs.neighbour);
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// A device made while its client has the focus is offered the selection
+/// at once; a focus moved between two surfaces of one client offers
+/// nothing anew, as wayland.xml's `selection` says.
+#[test]
+fn a_device_made_with_the_focus_is_offered_at_once_and_a_surface_of_the_same_client_changes_nothing()
+ {
+    let mut world = World::new();
+    let ours = world.devices();
+    let focused = world.focus_ours();
+    let _source = copied(&mut world, &ours.manager, &ours.device);
+    let _ = world.heard();
+    let second = ours
+        .manager
+        .get_data_device(&world.seat, &world.queue(), ());
+    assert!(
+        selection_of(&world.heard(), &second)
+            .and_then(Selected::offer)
+            .is_some()
+    );
+    let other = world.surface();
+    let other: ServerSurface = world.on_server(&other);
+    world.server.seat.set_keyboard_focus(Some(&other));
+    assert_eq!(transfer_events(&world.heard()), 0);
+    // The focus gone from the client: its clipboard devices hear nothing,
+    // as wayland.xml asks nothing; its primary selection is told none.
+    world.server.seat.set_keyboard_focus(Some(&focused));
+    world.server.seat.set_keyboard_focus(None);
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &ours.device), None, "{heard:?}");
+    assert_eq!(selection_of(&heard, &second), None, "{heard:?}");
+    assert_eq!(
+        primary_selection_of(&heard, &ours.primary),
+        Some(Selected::Nothing)
+    );
+}
+
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
+///
+/// Decision 0231: the lock screen is offered no selection, whatever it has
+/// the focus of; a sandboxed client is offered as any other (the access
+/// partitions: public, sandboxed, the lock's role).
+#[test]
+fn the_lock_screen_is_offered_no_selection_and_a_sandboxed_client_is_offered_as_any() {
+    for (access, offered) in partitions() {
+        let mut world = World::<Server>::served_as(access.clone());
+        let ours = world.devices();
+        let mut copier = world.seated_neighbour();
+        let copier_devices = world.neighbour_devices(&mut copier);
+        world
+            .server
+            .seat
+            .set_keyboard_focus(Some(&copier.surface_on_server));
+        let source = copier_devices
+            .manager
+            .create_data_source(&copier.neighbour.queue(), ());
+        source.offer("text/plain".to_owned());
+        copier_devices
+            .device
+            .set_selection(Some(&source), world.input());
+        let _ = world.neighbour_heard(&mut copier.neighbour);
+        let _ = world.heard();
+        let (_focused, heard) = world.focus_ours_hearing();
+        assert_eq!(
+            selection_of(&heard, &ours.device)
+                .and_then(Selected::offer)
+                .is_some(),
+            offered,
+            "{access:?}: {heard:?}"
+        );
+        world.assert_served();
+    }
+}
+
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
+///
+/// The same partition with the client as the source: a sandboxed client's
+/// copy, for its own input with the focus, is offered to the client the
+/// focus goes to next as a public client's is; the lock screen's is never
+/// set, as it never has the focus the selections are offered to.
+#[test]
+fn a_sandboxed_client_s_copy_is_offered_as_any_and_the_lock_screen_s_never() {
+    for (access, offered) in partitions() {
+        let mut world = World::<Server>::served_as(access.clone());
+        let ours = world.devices();
+        let _focused = world.focus_ours();
+        let _source = copied(&mut world, &ours.manager, &ours.device);
+        let mut theirs = world.seated_neighbour();
+        let their_devices = world.neighbour_devices(&mut theirs);
+        let _ = world.neighbour_heard(&mut theirs.neighbour);
+        world
+            .server
+            .seat
+            .set_keyboard_focus(Some(&theirs.surface_on_server));
+        let heard = world.neighbour_heard(&mut theirs.neighbour);
+        assert_eq!(
+            selection_of(&heard, &their_devices.device)
+                .and_then(Selected::offer)
+                .is_some(),
+            offered,
+            "{access:?}: {heard:?}"
+        );
+    }
+}
+
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
+///
+/// A compositor that grants no input offers nothing: the request is taken
+/// and the client served.
+#[test]
+fn a_compositor_that_grants_nothing_sets_no_selection() {
     let mut world = World::<Quiet>::served();
     let manager: WlDataDeviceManager = world.bind(3);
     let device = manager.get_data_device(&world.seat, &world.queue(), ());
+    let surface = world.surface();
+    let ours: ServerSurface = world.on_server(&surface);
+    world.server.seat.set_keyboard_focus(Some(&ours));
+    // The focus offers what there is: no selection.
+    assert_eq!(
+        selection_of(&world.heard(), &device),
+        Some(Selected::Nothing)
+    );
     let source = manager.create_data_source(&world.queue(), ());
     device.set_selection(Some(&source), 1);
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &device), None);
     world.assert_served();
 }

@@ -13,7 +13,8 @@ use atomos_wayland::compositor::{CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, SeatHandler, SeatState};
-use atomos_wayland::serial::SerialCounter;
+use atomos_wayland::selection::SelectionHandler;
+use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::shm::ShmState;
 use atomos_wayland::text_input::{Sent, TextInputHandler, TextInputState};
 use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardManagerState};
@@ -25,9 +26,11 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::Zwp
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::ZwpTextInputV3;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3 as ServerTextInput;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use wayland_client::protocol::wl_registry::WlRegistry;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_server::backend::ClientId;
 use wayland_server::{Client, DisplayHandle};
 
 use super::server::{KEYMAP, Kept, REPEAT, Served, screen};
@@ -130,7 +133,24 @@ impl CompositorHandler for Typist {
     }
 }
 
-impl DataDeviceHandler for Typist {}
+// The typist's tests take no selection and start no drag.
+impl SelectionHandler for Typist {
+    fn grants_selection(&self, _client: &ClientId, _serial: Serial) -> bool {
+        false
+    }
+}
+
+impl DataDeviceHandler for Typist {
+    fn grants_drag(&self, _client: &ClientId, _origin: &ServerSurface, _serial: Serial) -> bool {
+        false
+    }
+
+    fn drag_started(&mut self) {}
+
+    fn drag_ended(&mut self) {}
+
+    fn drag_refused(&mut self, _origin: &ServerSurface, _serial: Serial) {}
+}
 
 impl SeatHandler for Typist {
     fn cursor_image(&mut self, _image: CursorImage) {}
