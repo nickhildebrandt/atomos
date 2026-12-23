@@ -342,10 +342,10 @@ brake:
 
 # How much of the build machine's cache what this project's builds alone use
 # may take. What an image, a project or a record still uses stays, and what
-# none of them does goes at the end of every build; past this size, what only
-# this project's records reach goes too, longest unused first -- never what
-# another project uses as well, nor what a running build holds. Default:
-# none -- reachability alone decides.
+# none of them does goes once every command that builds ends; past this size,
+# what only this project's records reach goes too, longest unused first --
+# never what another project uses as well, nor what a running build holds.
+# Default: none -- reachability alone decides.
 cache:
   # A size, a gibibyte at least. Default: none.
   size: 80GiB

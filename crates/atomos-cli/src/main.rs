@@ -352,7 +352,7 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
 /// test, whether it passed or not.
 fn build_and_test(
     place: &reading::Place,
-    asked: &Where<'_>,
+    (asked, command): (&Where<'_>, &cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (report, left_out): (
@@ -364,7 +364,7 @@ fn build_and_test(
 ) -> Result<()> {
     let made = build::build(
         place,
-        asked,
+        (asked, command),
         inputs,
         wanted,
         (output, asking),
@@ -753,44 +753,56 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
     if places.len() > 1 {
         derived::for_the_project(&places, &asking, output)?;
     }
-    // Said whether the builds went through or not: a key near its day
-    // is the operator's to know either way.
-    let built = places.iter().try_for_each(|place| {
-        build_and_test(
-            place,
-            &Where {
-                output: named.as_ref(),
-                init: init.as_ref(),
-                keyring: keyring.as_ref(),
-                dyndns: dyndns.as_ref(),
-                node: node.as_ref(),
-                pools: pools.as_ref(),
-                update: update.as_ref(),
-                threats: threats.as_ref(),
-                ingress: ingress.as_ref(),
-                manual: manual.as_ref(),
-                desktop: desktop.as_ref(),
-                cache: cache.as_ref(),
-                cache_size: *cache_size,
-                keys: keys.as_ref(),
-                settings: settings.as_ref(),
-                new_policy_key: *new_pcr_policy_key,
-            },
-            Inputs {
-                fresh: *fresh,
-                record: from_record.as_ref(),
-                lock: lock::Taken::of(*locked),
-            },
-            if *for_a_test {
-                Wanted::ATest(testd.as_ref())
-            } else {
-                Wanted::WhatShips
-            },
-            (report.as_ref(), leave_out),
-            &asking,
-            output,
-        )
-    });
+    // One hold on the cache for the command, its project's machines' alike,
+    // and one collection once it ends ([`cache::Commanding`]): said whether
+    // the builds went through or not, and never in place of what stopped
+    // them.
+    let built = cache::Commanding::holding(
+        cache.as_ref(),
+        (&places, *cache_size),
+        Some(output),
+        |command| {
+            places.iter().try_for_each(|place| {
+                build_and_test(
+                    place,
+                    (
+                        &Where {
+                            output: named.as_ref(),
+                            init: init.as_ref(),
+                            keyring: keyring.as_ref(),
+                            dyndns: dyndns.as_ref(),
+                            node: node.as_ref(),
+                            pools: pools.as_ref(),
+                            update: update.as_ref(),
+                            threats: threats.as_ref(),
+                            ingress: ingress.as_ref(),
+                            manual: manual.as_ref(),
+                            desktop: desktop.as_ref(),
+                            cache: cache.as_ref(),
+                            cache_size: *cache_size,
+                            keys: keys.as_ref(),
+                            settings: settings.as_ref(),
+                            new_policy_key: *new_pcr_policy_key,
+                        },
+                        command,
+                    ),
+                    Inputs {
+                        fresh: *fresh,
+                        record: from_record.as_ref(),
+                        lock: lock::Taken::of(*locked),
+                    },
+                    if *for_a_test {
+                        Wanted::ATest(testd.as_ref())
+                    } else {
+                        Wanted::WhatShips
+                    },
+                    (report.as_ref(), leave_out),
+                    &asking,
+                    output,
+                )
+            })
+        },
+    );
     reading::remind(output, &reminders);
     built
 }

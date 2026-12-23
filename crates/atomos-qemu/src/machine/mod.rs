@@ -773,6 +773,18 @@ pub enum Display {
     Vga,
 }
 
+impl Display {
+    /// The adapter of a machine something shows on the screen of, where
+    /// `shows` says something does -- a kiosk's page, a desktop's sessions
+    /// -- and none for one nothing shows on: chosen here once, for `atomos
+    /// test` and the acceptance tests alike, so that a machine's screen is
+    /// asked of the same card wherever it is tested.
+    #[must_use]
+    pub const fn for_screen(shows: bool) -> Self {
+        if shows { Self::Vga } else { Self::None }
+    }
+}
+
 /// A machine's sound card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sound {
@@ -1518,6 +1530,16 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_something_shows_on_the_screen_of_gets_a_vga_card_and_another_none() {
+        // Technique: equivalence classes -- something shown, nothing.
+        // Oracle: the kiosk's and the desktop's acceptance tests, which ask
+        // their screens of a VGA card: `atomos test` starts them with the
+        // same, through this one choice.
+        assert_eq!(Display::for_screen(true), Display::Vga);
+        assert_eq!(Display::for_screen(false), Display::None);
+    }
+
+    #[test]
     fn its_ports_are_on_one_controller_in_the_last_slot_and_its_screen_in_the_first() {
         let machine = Machine {
             ports: vec![
@@ -2237,7 +2259,7 @@ mod tests {
                     socket: named.join("port.sock"),
                 })
                 .collect(),
-            display: if screen { Display::Vga } else { Display::None },
+            display: Display::for_screen(screen),
             ..bare()
         }
     }

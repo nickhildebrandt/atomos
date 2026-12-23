@@ -82,6 +82,13 @@ mod slotted;
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
+// Every example built again from its cache, where it was built and from a
+// fresh checkout: no step runs (M15.90).
+#[path = "qemu/warmed.rs"]
+mod warmed;
+// A machine something shows on the screen of, tested with a screen (M0.190).
+#[path = "qemu/screen.rs"]
+mod screen;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
@@ -529,7 +536,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         &machine::Machine {
             disks: vec![booted_from(&disk)],
             cards: vec![card(NETWORK_CARD, None, user_network())],
-            display: Display::Vga,
+            display: Display::for_screen(true),
             ..described(&at)
         },
     );

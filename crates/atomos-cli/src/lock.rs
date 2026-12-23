@@ -27,6 +27,7 @@ use atomos_modulekit::download::Pin;
 use atomos_output::{Output, Route, Summary};
 
 use crate::build::{Afterwards, Made};
+use crate::cache::Commanding;
 use crate::reading::Place;
 use crate::{Inputs, Wanted, Where};
 
@@ -35,7 +36,8 @@ use crate::{Inputs, Wanted, Where};
 /// build, and from a failure (1) and a usage error (2, clap's).
 pub(crate) const UNCHANGED: u8 = 3;
 
-/// How a build takes the project's lock list.
+/// How a build takes its lock list: the project's, or the one of its own a
+/// build of no project's machine keeps ([`Taken::Own`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Taken<'a> {
     /// As it is kept beside the project's file: taken, what the build
@@ -46,6 +48,12 @@ pub(crate) enum Taken<'a> {
     /// As `atomos lock update` is raising it: taken and added to, and
     /// handed back rather than written.
     Raising(&'a Lock),
+    /// The lock list of a build that is no machine of a project, kept at
+    /// this path -- the prober's, beside its configuration in the cache --
+    /// taken, added to and written back as a project's is by default: what
+    /// it installs is resolved once, and every build after takes the same
+    /// archive's state and packages, whatever Debian has published since.
+    Own(&'a Path),
 }
 
 impl Taken<'_> {
@@ -90,20 +98,47 @@ pub(crate) fn kept_beside(project: &Path) -> PathBuf {
     crate::beside(project, "lock")
 }
 
-/// The lock list at `path`, read; none where there is no file.
+/// Whose lock list is read: what writes it anew once the one there is
+/// moved away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Whose {
+    /// A project's: raised by `atomos lock update`, and written by a build
+    /// that is not held to it.
+    Project,
+    /// The prober's own ([`Taken::Own`]): written by its next build, which
+    /// the next test makes.
+    Prober,
+}
+
+impl Whose {
+    /// What writes it anew, as an error says it.
+    const fn anew(self) -> &'static str {
+        match self {
+            Self::Project => {
+                "`atomos lock update` writes it anew, and so does a build without --locked"
+            }
+            Self::Prober => "the next `atomos test` builds the prober from a new one",
+        }
+    }
+}
+
+/// The lock list at `path`, `whose` it is, read; none where there is no
+/// file.
 ///
 /// # Errors
 ///
-/// A file that cannot be read, or is no lock list, naming it.
-pub(crate) fn read_from(path: &Path) -> Result<Option<Lock>> {
+/// A file that cannot be read, or is no lock list, naming it and what
+/// writes it anew.
+pub(crate) fn read_from(path: &Path, whose: Whose) -> Result<Option<Lock>> {
     let Some(text) = text_at(path)? else {
         return Ok(None);
     };
     atomos_engine::lock::read(&text).map(Some).with_context(|| {
         format!(
             "reading the lock list {}: it is not as this atomos writes one, and no other is read \
-             (decision 0082) -- move it away, and `atomos lock update` writes it anew",
-            path.display()
+             (decision 0082) -- move it away, and {}",
+            path.display(),
+            whose.anew()
         )
     })
 }
@@ -119,21 +154,23 @@ fn text_at(path: &Path) -> Result<Option<String>> {
     }
 }
 
-/// The project's lock list as a build of `place` takes it: none for a build
-/// from a record, which takes the record's inputs, and for a file that is no
-/// machine of a project.
+/// The lock list a build of `place` takes, as `taken` says: the one of its
+/// own [`Taken::Own`] names, else the project's. None for a build from a
+/// record, which takes the record's inputs, and for a file that is no
+/// machine of a project and keeps none of its own.
 ///
 /// # Errors
 ///
 /// A lock list that does not read; for a build held to it, none.
 pub(crate) fn taken(place: &Place, taken: Taken<'_>, from_record: bool) -> Result<Option<Taking>> {
-    let Place::Machine { project, .. } = place else {
-        return Ok(None);
-    };
     if from_record {
         return Ok(None);
     }
-    let path = kept_beside(project);
+    let path = match (taken, place) {
+        (Taken::Own(path), _) => path.to_owned(),
+        (_, Place::Machine { project, .. }) => kept_beside(project),
+        (_, Place::File(_)) => return Ok(None),
+    };
     Ok(Some(match taken {
         Taken::Raising(lock) => Taking {
             written_to: None,
@@ -141,7 +178,7 @@ pub(crate) fn taken(place: &Place, taken: Taken<'_>, from_record: bool) -> Resul
             mode: Mode::Kept,
         },
         Taken::Held => Taking {
-            lock: read_from(&path)?.with_context(|| {
+            lock: read_from(&path, Whose::Project)?.with_context(|| {
                 format!(
                     "--locked builds from the project's lock list, and there is none at {}: \
                      `atomos lock update` writes one, and so does a build without --locked",
@@ -151,12 +188,24 @@ pub(crate) fn taken(place: &Place, taken: Taken<'_>, from_record: bool) -> Resul
             written_to: None,
             mode: Mode::Held,
         },
-        Taken::Kept => Taking {
-            lock: read_from(&path)?.unwrap_or_default(),
-            written_to: Some(path),
-            mode: Mode::Kept,
-        },
+        Taken::Kept => kept_at(path, Whose::Project)?,
+        Taken::Own(_) => kept_at(path, Whose::Prober)?,
     }))
+}
+
+/// The lock list kept at `path`, `whose` it is, as a build takes it by
+/// default: taken -- none, where there is no file yet -- added to, and
+/// written back there.
+///
+/// # Errors
+///
+/// A lock list that does not read.
+fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking> {
+    Ok(Taking {
+        lock: read_from(&path, whose)?.unwrap_or_default(),
+        written_to: Some(path),
+        mode: Mode::Kept,
+    })
 }
 
 /// Write `lock` at `path`, whole or not at all.
@@ -398,7 +447,12 @@ fn raise(
     what: &Pins,
     yes: bool,
     output: &Output,
-    mut build: impl FnMut(&Place, &Where<'_>, Inputs<'_>, &crate::vault::Asking) -> Result<Made>,
+    mut build: impl FnMut(
+        &Place,
+        (&Where<'_>, &Commanding),
+        Inputs<'_>,
+        &crate::vault::Asking,
+    ) -> Result<Made>,
 ) -> Result<ExitCode> {
     let Pins::Update {
         config,
@@ -418,48 +472,59 @@ fn raise(
     let project = crate::reading::found(config.as_deref())?;
     let places = crate::reading::places(Some(&project))?;
     let path = kept_beside(&project);
-    let before = read_from(&path)?.unwrap_or_default();
+    let before = read_from(&path, Whose::Project)?.unwrap_or_default();
     let asking = crate::vault::Asking::new(yes);
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
     }
     let root = crate::cache_root(cache.as_ref())?;
     let images = images_of(&root, &project, &places)?;
-    let raised = raised(&places, |place, lock| {
-        // The images into the cache, a directory each machine's file names:
-        // nobody boots them, and the next raise builds over them.
-        let named = images
-            .join(place.file().file_name().unwrap_or_default())
-            .join("image");
-        let made = build(
-            place,
-            &Where {
-                output: Some(&named),
-                init: init.as_ref(),
-                keyring: keyring.as_ref(),
-                dyndns: dyndns.as_ref(),
-                node: node.as_ref(),
-                pools: pools.as_ref(),
-                update: update.as_ref(),
-                threats: threats.as_ref(),
-                ingress: ingress.as_ref(),
-                manual: manual.as_ref(),
-                desktop: desktop.as_ref(),
-                cache: Some(&root),
-                cache_size: *cache_size,
-                keys: None,
-                settings: None,
-                new_policy_key: false,
-            },
-            Inputs {
-                fresh: false,
-                record: None,
-                lock: Taken::Raising(lock),
-            },
-            &asking,
-        )?;
-        made.lock
-            .with_context(|| format!("the build of {} left no lock list", place.file().display()))
+    // One hold on the cache for every machine raised, and one collection
+    // once the raise ends, whether it went through or not ([`Commanding`]):
+    // said nowhere, as its builds are not -- what the raise changed is what
+    // it says.
+    let held = (&places[..], *cache_size);
+    let raised = Commanding::holding(Some(&root), held, None, |command| {
+        raised(&places, |place, lock| {
+            // The images into the cache, a directory each machine's file names:
+            // nobody boots them, and the next raise builds over them.
+            let named = images
+                .join(place.file().file_name().unwrap_or_default())
+                .join("image");
+            let made = build(
+                place,
+                (
+                    &Where {
+                        output: Some(&named),
+                        init: init.as_ref(),
+                        keyring: keyring.as_ref(),
+                        dyndns: dyndns.as_ref(),
+                        node: node.as_ref(),
+                        pools: pools.as_ref(),
+                        update: update.as_ref(),
+                        threats: threats.as_ref(),
+                        ingress: ingress.as_ref(),
+                        manual: manual.as_ref(),
+                        desktop: desktop.as_ref(),
+                        cache: Some(&root),
+                        cache_size: *cache_size,
+                        keys: None,
+                        settings: None,
+                        new_policy_key: false,
+                    },
+                    command,
+                ),
+                Inputs {
+                    fresh: false,
+                    record: None,
+                    lock: Taken::Raising(lock),
+                },
+                &asking,
+            )?;
+            made.lock.with_context(|| {
+                format!("the build of {} left no lock list", place.file().display())
+            })
+        })
     })?;
     concluded(&path, &before, raised, output)
 }
@@ -532,7 +597,8 @@ fn images_of(root: &Path, project: &Path, places: &[Place]) -> Result<PathBuf> {
 
 /// The images the lock lists of projects that are gone were raised from,
 /// taken away from the cache at `root` -- and with them what only their
-/// records' roots reached: at the end of every build, never by a timer.
+/// records' roots reached: once a command, after its last build, never by
+/// a timer.
 pub(crate) fn abandoned(root: &Path) {
     use std::os::unix::ffi::OsStrExt as _;
     for project in std::fs::read_dir(root.join(IMAGES))
@@ -576,7 +642,7 @@ mod tests {
     use atomos_output::{Output, Summary};
 
     use super::{
-        Pins, Taken, Taking, UNCHANGED, abandoned, concluded, images_of, kept, kept_beside,
+        Pins, Taken, Taking, UNCHANGED, Whose, abandoned, concluded, images_of, kept, kept_beside,
         locking, planned, raise, raised, read_from, said, taken, updated, write,
     };
     use crate::reading::Place;
@@ -715,12 +781,67 @@ mod tests {
     }
 
     #[test]
+    fn a_build_of_no_project_s_machine_takes_its_own_lock_list_where_it_is_kept() {
+        // Technique: state transition -- no file, then the file a build
+        // wrote back. Oracle: the owner's rule of 2026-12-09, a build is
+        // reproducible from a lock list: the prober's is kept beside its
+        // configuration and taken by every build after the first, as a
+        // project's is by default.
+        let temporary = directory();
+        let at = temporary.path();
+        let prober = Place::File(at.join("prober.atomos.yaml"));
+        let path = kept_beside(&at.join("prober.atomos.yaml"));
+        assert_eq!(path, at.join("prober.atomos.lock"));
+        let kept = || {
+            taken(&prober, Taken::Own(&path), false)
+                .expect("taken")
+                .expect("a lock list")
+        };
+        assert_eq!(
+            kept(),
+            Taking {
+                written_to: Some(path.clone()),
+                lock: Lock::default(),
+                mode: Mode::Kept,
+            }
+        );
+        write(&path, &pinned_vim()).expect("written back");
+        let taking = kept();
+        assert_eq!(
+            (taking.lock, taking.mode, taking.written_to),
+            (pinned_vim(), Mode::Kept, Some(path.clone()))
+        );
+        // A build from a record takes the record's inputs, and no lock list.
+        assert_eq!(
+            taken(&prober, Taken::Own(&path), true).expect("taken"),
+            None
+        );
+        // One that does not read is refused, saying what writes it anew:
+        // the next test, never a command about a project.
+        std::fs::write(&path, "nothing a lock list says\n").expect("written");
+        let said = format!(
+            "{:#}",
+            taken(&prober, Taken::Own(&path), false).expect_err("refused")
+        );
+        assert!(
+            said.contains("the next `atomos test` builds the prober from a new one"),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn a_lock_list_that_does_not_read_is_refused_naming_its_file() {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
-        assert_eq!(read_from(&path).expect("nothing there"), None);
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("nothing there"),
+            None
+        );
         std::fs::write(&path, "nothing a lock list says\n").expect("written");
-        let said = format!("{:#}", read_from(&path).expect_err("refused"));
+        let said = format!(
+            "{:#}",
+            read_from(&path, Whose::Project).expect_err("refused")
+        );
         assert!(
             said.starts_with(&format!(
                 "reading the lock list {}: it is not as this atomos writes one",
@@ -728,12 +849,30 @@ mod tests {
             )),
             "{said}"
         );
-        assert!(said.contains("move it away"), "{said}");
+        assert!(
+            said.contains(
+                "move it away, and `atomos lock update` writes it anew, and so does a build \
+                 without --locked"
+            ),
+            "{said}"
+        );
         assert!(said.contains(": line 1: "), "{said}");
+        // The prober's own: written anew by its next build, never by a
+        // command about a project.
+        let said = format!(
+            "{:#}",
+            read_from(&path, Whose::Prober).expect_err("refused")
+        );
+        assert!(
+            said.contains(
+                "move it away, and the next `atomos test` builds the prober from a new one"
+            ),
+            "{said}"
+        );
         // A directory where the file goes.
         let elsewhere = temporary.path().join("directory");
         std::fs::create_dir(&elsewhere).expect("a directory");
-        assert!(read_from(&elsewhere).is_err());
+        assert!(read_from(&elsewhere, Whose::Project).is_err());
         assert!(
             write(
                 &elsewhere.join("missing/atomos.project.lock"),
@@ -760,7 +899,7 @@ mod tests {
         left.pin("gw", vec![vim("2:9.2", &[])]);
         let changes = kept(&taking, Some(&left)).expect("kept");
         assert_eq!(changes.upgraded.len(), 1);
-        assert_eq!(read_from(&path).expect("read"), Some(left));
+        assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(left));
         // Nothing to write where nothing was left, or nowhere to write it.
         assert!(kept(&taking, None).expect("kept").is_empty());
         let held = Taking {
@@ -1004,7 +1143,10 @@ mod tests {
             concluded(&path, &pinned_vim(), raised.clone(), &output).expect("concluded"),
             ExitCode::SUCCESS
         );
-        assert_eq!(read_from(&path).expect("read"), Some(raised.clone()));
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(raised.clone())
+        );
         // Nowhere to write it.
         let nowhere = temporary.path().join("missing/atomos.project.lock");
         assert!(concluded(&nowhere, &pinned_vim(), raised, &output).is_err());
@@ -1044,7 +1186,7 @@ mod tests {
                 &pinned_vim().changes(&left.clone().settled(&pinned_vim()))
             )
         );
-        assert_eq!(read_from(&path).expect("read"), Some(left));
+        assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(left));
         assert_eq!(updated(&route, None, None).expect("nothing"), None);
         // Taken by `atomos build`: with --locked held, else kept.
         assert!(matches!(Taken::of(true), Taken::Held));
@@ -1071,10 +1213,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_raise_builds_every_machine_and_writes_what_they_left() {
-        let temporary = directory();
-        let at = temporary.path();
+    /// The office, one machine `gw`, at `at`.
+    fn an_office(at: &Path) {
         std::fs::write(
             at.join("atomos.project.yaml"),
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
@@ -1086,13 +1226,34 @@ mod tests {
             "users:\n  - name: nick\n    service: false\n",
         )
         .expect("a machine");
+    }
+
+    /// What a build that left `lock` made, and nothing else.
+    fn made(lock: Option<Lock>) -> crate::build::Made {
+        crate::build::Made {
+            uki: std::path::PathBuf::new(),
+            warnings: Vec::new(),
+            vault: None,
+            class: None,
+            lock,
+            record: std::path::PathBuf::new(),
+            cached: std::collections::BTreeSet::new(),
+            sources: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_raise_builds_every_machine_and_writes_what_they_left() {
+        let temporary = directory();
+        let at = temporary.path();
+        an_office(at);
         let update = updating(at, "cache");
         let output = Output::new(false);
         let seen = std::cell::RefCell::new(Vec::new());
         let leaving = |left: Option<Lock>| {
             let seen = &seen;
             move |place: &Place,
-                  asked: &crate::Where<'_>,
+                  (asked, command): (&crate::Where<'_>, &crate::cache::Commanding),
                   inputs: crate::Inputs<'_>,
                   _: &crate::vault::Asking| {
                 seen.borrow_mut().push((
@@ -1100,23 +1261,36 @@ mod tests {
                     asked.output.cloned(),
                     matches!(inputs.lock, Taken::Raising(lock) if *lock == Lock::default()),
                 ));
-                Ok(crate::build::Made {
-                    uki: std::path::PathBuf::new(),
-                    warnings: Vec::new(),
-                    vault: None,
-                    class: None,
-                    lock: left.clone(),
-                    record: std::path::PathBuf::new(),
-                    cached: std::collections::BTreeSet::new(),
-                    sources: Vec::new(),
-                })
+                // Each machine built under the raise's one lease, which names
+                // the project (`project ` and "office" in hexadecimal), taken
+                // as its build opens the cache.
+                let opened = crate::cache::Caching::opened(
+                    command,
+                    false,
+                    &command.root().join("gw.manifest.json"),
+                )
+                .expect("opened");
+                let leases = std::fs::read_dir(command.root().join(atomos_cache::lease::DIRECTORY))
+                    .expect("the cache's leases")
+                    .map(|entry| std::fs::read_to_string(entry.expect("a lease").path()))
+                    .collect::<std::io::Result<Vec<String>>>()
+                    .expect("read");
+                assert!(
+                    leases.iter().any(|lease| lease == "project 6f6666696365\n"),
+                    "{leases:?}"
+                );
+                drop(opened.used());
+                Ok(made(left.clone()))
             }
         };
         // What the machine left: written, a success; again, nothing changed.
         let code = raise(&update, true, &output, leaving(Some(pinned_vim()))).expect("raised");
         assert_eq!(code, ExitCode::SUCCESS);
         let path = at.join("atomos.project.lock");
-        assert_eq!(read_from(&path).expect("read"), Some(pinned_vim()));
+        assert_eq!(
+            read_from(&path, Whose::Project).expect("read"),
+            Some(pinned_vim())
+        );
         let code = raise(&update, true, &output, leaving(Some(pinned_vim()))).expect("raised");
         assert_eq!(code, ExitCode::from(UNCHANGED));
         // A cache its directory cannot be made in.
@@ -1127,15 +1301,6 @@ mod tests {
             raise(&blocked, true, &output, leaving(None)).expect_err("no directory")
         );
         assert!(refused.starts_with("creating "), "{refused}");
-        // A build that left none is refused, naming the machine.
-        let refused = raise(&update, true, &output, leaving(None))
-            .expect_err("none left")
-            .to_string();
-        assert!(
-            refused.starts_with("the build of ")
-                && refused.ends_with("gw.atomos.yaml left no lock list"),
-            "{refused}"
-        );
         // Under the project's own directory of the cache's images, the one
         // the project's path names.
         let project =
@@ -1154,5 +1319,50 @@ mod tests {
             ),
             "built into the cache, on an empty lock list"
         );
+    }
+
+    #[test]
+    fn a_raise_that_fails_collects_as_it_ends_and_says_its_own_error() {
+        // Technique: error guessing -- a machine's build that fails once it
+        // opened the cache. Oracle: decision 0091 as amended 2026-12-22,
+        // point 1: the command collects when it ends, whether its builds went
+        // through or not, and the collection never hides its own error.
+        let temporary = directory();
+        let at = temporary.path();
+        an_office(at);
+        let output = Output::new(false);
+        let failing = |_: &Place,
+                       (_, command): (&crate::Where<'_>, &crate::cache::Commanding),
+                       _: crate::Inputs<'_>,
+                       _: &crate::vault::Asking| {
+            let opened = crate::cache::Caching::opened(
+                command,
+                false,
+                &command.root().join("gw.manifest.json"),
+            )
+            .expect("opened");
+            drop(opened.used());
+            Ok(made(None))
+        };
+        // Something nobody uses, from long ago, in the cache.
+        atomos_cache::Store::open(at.join("cache/steps"))
+            .expect("a store")
+            .put("aabbcc", b"a step's result")
+            .expect("kept");
+        let unused = at.join("cache/steps/aa/bbcc");
+        std::fs::File::options()
+            .write(true)
+            .open(&unused)
+            .and_then(|file| file.set_modified(std::time::SystemTime::UNIX_EPOCH))
+            .expect("aged");
+        let refused = raise(&updating(at, "cache"), true, &output, failing)
+            .expect_err("none left")
+            .to_string();
+        assert!(
+            refused.starts_with("the build of ")
+                && refused.ends_with("gw.atomos.yaml left no lock list"),
+            "{refused}"
+        );
+        assert!(!unused.exists(), "collected as the failed raise ended");
     }
 }

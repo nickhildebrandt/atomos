@@ -192,7 +192,7 @@ impl Cache {
         root: &std::path::Path,
         anchor: Option<&Anchor>,
     ) -> Result<Self, atomos_cache::Error> {
-        let lease = Lease::taken(root, anchor)?;
+        let lease = Lease::taken(root, anchor, None)?;
         let usage = Usage::new();
         let store = |place: &str| Store::noted(root.join(place), &usage, place);
         Ok(Self {
