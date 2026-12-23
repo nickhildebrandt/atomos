@@ -170,6 +170,7 @@ pub(crate) mod pam;
 pub(crate) mod ppp;
 pub(crate) mod process;
 pub(crate) mod pseudo_terminal;
+pub(crate) mod ptp;
 pub(crate) mod random;
 pub(crate) mod seccomp;
 pub(crate) mod signal;
@@ -294,6 +295,16 @@ unsafe impl Zeroable for libc::seccomp_notif {}
 unsafe impl Zeroable for libc::signalfd_siginfo {}
 // SAFETY: SC-4 -- as above, an array of integers.
 unsafe impl Zeroable for libc::sigset_t {}
+// SAFETY: SC-4 -- as above, integers, a `timeval` of integers, and
+// padding integers.
+unsafe impl Zeroable for libc::timex {}
+// SAFETY: SC-4 -- as above, three `ptp_clock_time`s of integers and an
+// array of integers.
+unsafe impl Zeroable for libc::ptp_sys_offset_precise {}
+// SAFETY: SC-4 -- as above, integers and an array of `ptp_clock_time`s.
+unsafe impl Zeroable for libc::ptp_sys_offset_extended {}
+// SAFETY: SC-4 -- as above, integers and an array of `ptp_clock_time`s.
+unsafe impl Zeroable for libc::ptp_sys_offset {}
 
 #[cfg(test)]
 mod tests {

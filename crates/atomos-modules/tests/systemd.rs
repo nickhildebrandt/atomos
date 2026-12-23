@@ -681,6 +681,7 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
             Device::Disks,
             "block-sd rw\nDeviceAllow=block-virtblk rw\nDeviceAllow=block-blkext rw",
         ),
+        (Device::PtpClocks, "char-ptp r"),
     ] {
         let unit = unit_of(&Service {
             devices: vec![device],

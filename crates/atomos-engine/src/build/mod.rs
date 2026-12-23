@@ -328,6 +328,16 @@ pub enum Error {
     #[error("signing the manifest that proves the version")]
     Proof(#[source] crate::proof::Error),
 
+    /// `atomos-time` could not be put where the time service's units and
+    /// every unit that waits for the clock run it (decision 0207): something
+    /// of the image already lies at its path.
+    #[error(
+        "putting atomos-time into the image at {path}, which every machine keeps or waits for its \
+         clock with: {0}",
+        path = atomos_config::schema::time::PROGRAM
+    )]
+    TimeLaid(Box<rootfs::Error>),
+
     /// `atomos-ingress` could not be put where the unit that loads the XDP
     /// program runs it (decision 0086).
     #[error("putting atomos-ingress into the image, which loads its XDP program: {0}")]
@@ -452,6 +462,13 @@ pub enum Error {
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
+    /// `atomos-time`, the time service (decision 0207): its units keep the
+    /// clock where the machine serves no time, and its `wait` is how every
+    /// machine's units wait for the clock to be set. Every image carries it,
+    /// so it is required here as the init is, rather than an `Option` whose
+    /// `None` every build would refuse: a delivery without it cannot be
+    /// written down.
+    pub time: &'a [u8],
     /// `atomos-pools`, which creates the pools, for a configuration that has
     /// one (Q-370).
     pub pools: Option<&'a [u8]>,
@@ -522,6 +539,7 @@ impl std::fmt::Debug for Delivery<'_> {
         formatter
             .debug_struct("Delivery")
             .field("init", &format_args!("{} bytes", self.init.len()))
+            .field("time", &format_args!("{} bytes", self.time.len()))
             .field(
                 "pools",
                 &format_args!("{} bytes", self.pools.map_or(0, <[u8]>::len)),
@@ -1317,12 +1335,13 @@ fn seconds_now() -> i64 {
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
-/// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
-/// administrator pushes versions to, `atomos-feeds`, for one that fetches
-/// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
-/// to, `atomos-reflect`, for one that reflects mDNS and SSDP between the
-/// networks it provides, the atomos Manual and the atomos Desktop -- the Clocks' alarms among
-/// its programs -- for one with a desktop session, and the vault and the
+/// `atomos-time`, for every machine, `atomos-pools`, for a machine with a
+/// pool, `atomos-update`, for one an administrator pushes versions to,
+/// `atomos-feeds`, for one that fetches feeds, `atomos-ingress`, for one
+/// with an interface to attach the XDP program to, `atomos-reflect`, for
+/// one that reflects mDNS and SSDP between the networks it provides, the
+/// atomos Manual and the atomos Desktop -- the Clocks' alarms among its
+/// programs -- for one with a desktop session, and the vault and the
 /// keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
@@ -1330,6 +1349,7 @@ fn fit_out(
     delivery: &Delivery<'_>,
     at: &progress::At,
 ) -> Result<(), Error> {
+    crate::time::written(rootfs, delivery.time)?;
     checker_written(config, rootfs, delivery.pools)?;
     crate::updater::written(config, rootfs, delivery.update)?;
     crate::fetcher::written(config, rootfs, delivery.threats)?;

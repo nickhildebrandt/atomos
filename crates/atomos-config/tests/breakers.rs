@@ -139,7 +139,7 @@ fn no_breaker_writes_a_whole_file_the_image_s_own_overrides() {
     // changes the image's file under /etc in place.
     // Breakers that write a unit whole of a name the image never carries,
     // which nothing overrides: what they add is the breakage.
-    const ADDED: [(&str, &str); 2] = [
+    const ADDED: [(&str, &str); 3] = [
         (
             "updates:by_stick_alone",
             "a push socket on a machine updated by stick alone, which carries none (decision 0098)",
@@ -148,6 +148,12 @@ fn no_breaker_writes_a_whole_file_the_image_s_own_overrides() {
             "desktop:no-kiosk",
             "the kiosk's login on a machine with a session for people, which carries none \
              (roadmap M22.15)",
+        ),
+        (
+            "time:one_keeper",
+            "the other keeper's unit -- chrony's where the time service keeps the clock, the \
+             time service's where chrony does -- which the machine carries none of (decision \
+             0207)",
         ),
     ];
     let mut seen = 0;

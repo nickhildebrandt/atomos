@@ -14,7 +14,7 @@ use atomos_dhcp::name::DomainName;
 use atomos_dhcp::option::{self, CaptivePortal, ClasslessRoute};
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
 use atomos_dhcp::search;
-use atomos_dhcp::suffixes::{self, SuffixList};
+use atomos_publicsuffix::SuffixList;
 use proptest::prelude::{prop_assert, proptest};
 
 use common::{Constant, OFFERED, SERVER, milliseconds, reply, seconds};
@@ -40,7 +40,7 @@ const ETHERNET: Link = Link {
 
 /// The public suffixes the tests refuse.
 fn public() -> SuffixList {
-    suffixes::read("com\nco.uk\n").expect("a list")
+    atomos_publicsuffix::read("com\nco.uk\n").expect("a list")
 }
 
 /// The lease `message` gives on `standing`, acknowledged at ten seconds.

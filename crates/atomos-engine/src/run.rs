@@ -412,6 +412,10 @@ impl Sandbox for Unadmitted<'_> {
     fn packages(&self) -> Option<&dyn Packages> {
         Some(self)
     }
+
+    fn moment(&self) -> Option<u64> {
+        self.supplied().moment()
+    }
 }
 
 impl Packages for Unadmitted<'_> {
@@ -570,6 +574,10 @@ impl Sandbox for Watched<'_> {
     fn downloads(&self) -> Option<&dyn Downloads> {
         Some(self)
     }
+
+    fn moment(&self) -> Option<u64> {
+        self.supplied.moment()
+    }
 }
 
 impl Sandbox for Supplied<'_> {
@@ -703,6 +711,12 @@ impl Sandbox for Supplied<'_> {
             Some(_) => Some(self),
             None => self.sandbox.packages(),
         }
+    }
+
+    /// The build's, where it knows the archive's state; else the
+    /// sandbox's, if any -- a test's that stands for a build.
+    fn moment(&self) -> Option<u64> {
+        self.epoch().or_else(|| self.sandbox.moment())
     }
 }
 
@@ -1342,6 +1356,74 @@ mod tests {
                 its.clone(),
                 BTreeMap::new(),
             ]
+        );
+    }
+
+    /// A sandbox that stands for a build of a known moment, and runs
+    /// nothing.
+    struct Dated;
+
+    impl Sandbox for Dated {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Ok(())
+        }
+        fn moment(&self) -> Option<u64> {
+            Some(1_700_000_000)
+        }
+    }
+
+    #[test]
+    fn a_module_reads_the_archive_s_moment_through_every_wrapper_and_a_test_s_beneath() {
+        // Q-277: the image's date a module writes -- the time service's
+        // bound (decision 0207) -- is the moment the programs stamp, through
+        // the step's sandbox and an environment's alike; a test's sandbox,
+        // standing for a build with no state, answers its own.
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(Vec::new()) };
+        let catalogue = catalogue();
+        let universe = crate::resolve::Universe::of(&catalogue);
+        let usage = atomos_cache::usage::Usage::new();
+        let dated = |epoch| Supplies {
+            catalogue: &catalogue,
+            universe: &universe,
+            fetch: &fetch,
+            epoch,
+            admitted: None,
+            recipes: None,
+            downloads: None,
+            usage: &usage,
+        };
+        let known = dated(Some(1_796_774_400));
+        let watched = |supplies, sandbox: &'static dyn Sandbox| Watched {
+            supplied: Supplied { sandbox, supplies },
+            used: AtomicBool::new(false),
+            environment: None,
+            downloads: &[],
+        };
+        assert_eq!(watched(Some(&known), &Dated).moment(), Some(1_796_774_400));
+        assert_eq!(watched(None, &Dated).moment(), Some(1_700_000_000));
+        let unknown = dated(None);
+        assert_eq!(
+            watched(Some(&unknown), &Dated).moment(),
+            Some(1_700_000_000)
+        );
+        let environment = super::Unadmitted {
+            sandbox: &Dated,
+            supplies: dated(Some(1_796_774_400)),
+        };
+        assert_eq!(environment.moment(), Some(1_796_774_400));
+        assert_eq!(
+            Supplied {
+                sandbox: &Answering::default(),
+                supplies: None,
+            }
+            .moment(),
+            None
         );
     }
 

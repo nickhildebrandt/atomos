@@ -22,6 +22,8 @@ passed github.com
 passed globalsign.com
 passed lencr.org
 passed letsencrypt.org
+passed ntppool3.time.nl
+passed ntppool4.time.nl
 passed nvd.nist.gov
 passed objects.githubusercontent.com
 passed osv-vulnerabilities.storage.googleapis.com
@@ -347,6 +349,8 @@ $TTL 300
 ; globalsign.com: GlobalSign's revocation lists and OCSP
 ; lencr.org: Let's Encrypt's revocation lists and OCSP
 ; letsencrypt.org: Let's Encrypt, the ACME certificate authority, its issuance
+; ntppool3.time.nl: a server the clock is kept from
+; ntppool4.time.nl: a server the clock is kept from
 ; nvd.nist.gov: NIST's vulnerability database, which atomos scan reads
 ; objects.githubusercontent.com: where GitHub serves a release's files
 ; osv-vulnerabilities.storage.googleapis.com: OSV's vulnerability database, which atomos scan reads
@@ -365,7 +369,7 @@ $TTL 300
 ; urlhaus-api.abuse.ch: where abuse.ch URLhaus is fetched from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-@ SOA localhost. nobody.invalid. 2771679287 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 3549682390 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
@@ -389,6 +393,10 @@ lencr.org CNAME rpz-passthru.
 *.lencr.org CNAME rpz-passthru.
 letsencrypt.org CNAME rpz-passthru.
 *.letsencrypt.org CNAME rpz-passthru.
+ntppool3.time.nl CNAME rpz-passthru.
+*.ntppool3.time.nl CNAME rpz-passthru.
+ntppool4.time.nl CNAME rpz-passthru.
+*.ntppool4.time.nl CNAME rpz-passthru.
 nvd.nist.gov CNAME rpz-passthru.
 *.nvd.nist.gov CNAME rpz-passthru.
 objects.githubusercontent.com CNAME rpz-passthru.

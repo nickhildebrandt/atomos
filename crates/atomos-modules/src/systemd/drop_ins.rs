@@ -766,7 +766,7 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
 }
 
 /// Whether `name` is a group's name as Debian's `adduser` makes one.
-fn group_name(name: &str) -> bool {
+pub(super) fn group_name(name: &str) -> bool {
     name.chars()
         .next()
         .is_some_and(|first| first.is_ascii_lowercase() || first == '_')
