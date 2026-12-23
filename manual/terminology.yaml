@@ -739,6 +739,40 @@
   also: [GNOME System Monitor]
   exact: true
 
+# The concepts: The model.
+
+- term: image project
+  definition: A project none of whose machines provides anything to others and that has one administrator, so that it has no atomos Management Plane.
+  explained: concepts/the-management-plane.md
+
+- term: managed project
+  definition: A project a machine of which provides something to others, or that has two administrators or more, and that therefore has one atomos Management Plane.
+  explained: concepts/the-management-plane.md
+
+- term: atomos Management Plane
+  definition: The one indivisible module of a managed project, which runs its Management Server, telemetry and Grafana, atomos Identity, its CA with RADIUS, notification and its build together on the one machine the project writes.
+  also: [Management Plane, plane]
+  code: plane
+  exact: true
+  explained: concepts/the-management-plane.md
+
+- term: atomos Identity
+  definition: The part of the atomos Management Plane that holds the project's persons and its device directory.
+  exact: true
+  explained: concepts/the-management-plane.md
+
+- term: perimeter
+  definition: The machines of a project that the internet reaches or that serve a network to others, where an attack arrives first.
+  explained: concepts/the-management-plane.md
+
+- term: placement model
+  definition: The one ordered reading of a project's files that names the machine best suited to run the atomos Management Plane.
+  explained: concepts/the-management-plane.md
+
+- term: shared project key
+  definition: One administrator's key that several people of a small team hold together, so that the project counts one administrator.
+  explained: concepts/the-management-plane.md
+
 # The concepts: Data and availability.
 
 - term: Kubernetes Lease
