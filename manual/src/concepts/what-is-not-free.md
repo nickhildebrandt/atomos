@@ -128,6 +128,15 @@ The licences of the patent pools are the project's to hold under `true` as
 well: atomos ships Debian's decoders, and whether a commercial use needs a
 patent licence depends on the country and the use.
 
+## A licence a program asks to be accepted
+
+`proprietary` is the one consent atomos asks for, and it covers only what
+atomos itself takes from Debian. atomos has no mechanism for accepting any
+other licence and never accepts one for anybody. A program that wants its
+licence accepted reads the acceptance from a setting of its own, a file or
+a variable, and the person writes that setting like any other
+configuration. atomos neither checks it nor writes it.
+
 ## Related
 
 - [Debian underneath](debian-underneath.md)
