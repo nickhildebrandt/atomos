@@ -213,7 +213,7 @@ files:
 **An owner is an account the image will have.** One the configuration declares
 under `users`; one every Debian image has — `www-data`, `backup`, base-passwd's
 whole list, with the ids it always has; or one a package creates when it is
-installed — `postgres`, `redis`, `_chrony` (Q-090). The check step knows both of
+installed — `postgres`, `redis`, `unbound` (Q-090). The check step knows both of
 Debian's lists, copied into atomos rather than read off the build machine
 ([accounts](../build/accounts.md)), and refuses any other name with the ones it
 was probably meant to be. Whether the package that creates an account is

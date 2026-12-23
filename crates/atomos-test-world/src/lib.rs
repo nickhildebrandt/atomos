@@ -71,6 +71,13 @@ pub enum Kind {
     Resolver,
     /// A time server the machine keeps its clock from: its name or address.
     Clock,
+    /// How far the world's time is ahead of the true clock the prober keeps
+    /// it from, in nanoseconds: a test's alone, which `atomos test` never
+    /// writes -- a machine off for longer than its image is old has its
+    /// world dated later than the host (decision 0207's saved time). The
+    /// world's clock, its time servers' record and its certificates move
+    /// with it. Read by [`offset`], by every reader alike.
+    Offset,
     /// A page a test asks for over HTTPS: its host, port, path, the status it
     /// is answered with and the text it holds, or nothing.
     Page,
@@ -134,9 +141,10 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Resolver,
         Self::Clock,
+        Self::Offset,
         Self::Page,
         Self::Tunnel,
         Self::Gateway,
@@ -161,6 +169,7 @@ impl Kind {
         match self {
             Self::Resolver => "resolver",
             Self::Clock => "clock",
+            Self::Offset => "offset",
             Self::Page => "page",
             Self::Tunnel => "tunnel",
             Self::Gateway => "gateway",
@@ -184,7 +193,7 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Vault | Self::Telemetry | Self::Screen => 1,
+            Self::Clock | Self::Offset | Self::Vault | Self::Telemetry | Self::Screen => 1,
             Self::Resolver | Self::Gateway | Self::Name | Self::Partition | Self::Hub => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
@@ -314,6 +323,16 @@ pub fn read(world: &str) -> Result<Vec<Line>, Error> {
         .collect()
 }
 
+/// The field of an [`Kind::Offset`] line, read: how many nanoseconds the
+/// world's time is ahead of the true clock, a decimal, behind where it is
+/// negative; none for a field that is no such count. The one reading of
+/// the line, both the prober's, which moves its clock by it, and
+/// `atomos-config`'s, which reads the world back.
+#[must_use]
+pub fn offset(field: &str) -> Option<i64> {
+    field.parse().ok()
+}
+
 /// A field, with the four characters that would break a line taken out.
 #[must_use]
 pub fn escape(field: &str) -> String {
@@ -377,7 +396,32 @@ pub const FIXTURES: &str = "/usr/lib/atomos/fixtures";
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Kind, Line, escape, read, unescape, written};
+    use super::{Error, Kind, Line, escape, offset, read, unescape, written};
+
+    #[test]
+    fn an_offset_is_a_signed_count_of_nanoseconds_and_nothing_else() {
+        // Equivalence classes and the boundaries of i64; oracle: the count
+        // the field writes, as the test that hands the line writes it.
+        for (field, ahead) in [
+            ("0", 0),
+            ("7862400000000000", 7_862_400_000_000_000),
+            ("-86400000000000", -86_400_000_000_000),
+            ("9223372036854775807", i64::MAX),
+            ("-9223372036854775808", i64::MIN),
+        ] {
+            assert_eq!(offset(field), Some(ahead), "{field}");
+        }
+        // No count: a word, nothing, a fraction, past i64 either way.
+        for field in [
+            "soon",
+            "",
+            "1.5",
+            "9223372036854775808",
+            "-9223372036854775809",
+        ] {
+            assert_eq!(offset(field), None, "{field}");
+        }
+    }
 
     #[test]
     fn every_kind_is_named_by_its_own_word_and_no_other() {
@@ -533,9 +577,9 @@ mod tests {
     fn the_kinds_are_listed_as_a_sentence_names_them() {
         assert_eq!(
             Kind::listed(),
-            "`resolver`, `clock`, `page`, `tunnel`, `gateway`, `vault`, `provider`, `name`, \
-             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry`, \
-             `fixture` or `screen`"
+            "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
+             `name`, `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, \
+             `telemetry`, `fixture` or `screen`"
         );
     }
 

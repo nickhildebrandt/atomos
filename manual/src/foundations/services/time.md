@@ -136,6 +136,56 @@ Each cookie is used once, so that an observer cannot link the questions of
 one client as it moves between networks. A client that runs out of cookies
 establishes keys again over TLS.
 
+## What an NTS server keeps
+
+The cookie is what lets a server answer many clients without remembering
+any of them. RFC 8915, section 6, recommends its form: the identifier of a
+*master key*, a random nonce, and the algorithm and both session keys
+sealed under that master key with an AEAD cipher. The server keeps only its
+master keys. A question carries its cookie; the server opens it, finds the
+session keys inside, checks the question with one and seals the answer with
+the other.
+
+Master keys are replaced regularly, so that a key stolen today opens no
+cookie of next month. The server keeps a few old keys for a while, so
+that cookies handed out before the change still open; a cookie whose key
+is gone is answered with a *negative acknowledgement*, the kiss code
+`NTSN`, and the client establishes keys again. Nothing obliges the server
+to keep its master keys across a restart: one that forgets them costs each
+client one more key establishment.
+
+An NTS server must not become an amplifier. An answer that is longer than
+its question lets an attacker who forges the question's source address
+flood a victim with more than the attacker sends. So a server returns no
+more fresh cookies than the question made room for -- one for the cookie
+it carried and one for each empty *placeholder* -- and its answer is never
+longer than the question (RFC 8915, section 5.7).
+
+A server that does not know its own clock to be set must not serve it. RFC
+5905 gives it a way to say so: the *leap indicator* 3, an alarm, and
+stratum 0, which no client takes the time from.
+
+## The clock at start
+
+A machine whose real-time clock lost the time -- a flat battery, a board
+with none, a virtual machine started from an old disk -- starts with a
+clock that may be years off. Two things bound how far:
+
+- **A least time.** No machine can be running before the software it runs
+  was built. systemd's PID 1 reads such a date as it starts, from the
+  modification time of the empty file `/usr/lib/clock-epoch`, and moves a
+  clock that is earlier forward to it.
+- **The last time known.** A machine that saves the time while its clock
+  is synchronised can start again from that time rather than from the
+  build's. systemd-timesyncd keeps it as the modification time of an empty
+  file, `/var/lib/systemd/timesync/clock`.
+
+Neither is trusted as the time. Each only moves the clock forward, so
+that the first authenticated answer has less to correct, and the first
+authenticated answer may still step the clock either way.
+
+{{#diagram time-at-start}}
+
 ## Caveats
 
 - **NTS cannot stop delay.** An attacker on the path cannot forge or change
@@ -165,14 +215,28 @@ establishes keys again over TLS.
 
 ## Where atomos uses it
 
-- Every atomos machine keeps its clock over NTS alone, from two servers each
-  of PTB, which keeps Germany's legal time, and Netnod, which keeps Sweden's,
-  unless the project names others. A single operator that lies finds no
-  majority. Today chrony does this; ntpd-rs, an NTS client and server in
-  Rust, is to replace it (planned).
+- Every atomos machine keeps its clock over NTS alone, with atomos's own
+  time service, from two servers each of PTB, which keeps Germany's legal
+  time, Netnod, which keeps Sweden's, and TimeNL, which carries the
+  Netherlands', unless the project names others. Agreement is counted per
+  operator, so a single operator that lies finds no majority. The process
+  that talks to the network holds no right to set the clock: it asks a
+  second, small process that does, which steps the clock once a boot at
+  most, only before the clock is first set, never before the image's date
+  and never more than five years after it, and slews it alone afterwards.
+- The clock starts as the preceding section describes. The image's date is
+  `/usr/lib/clock-epoch`. The last authenticated time is saved where the
+  machine has a storage pool; as atomos imports its pool after PID 1 reads
+  the file, the time service applies the saved time itself as it starts,
+  as systemd-timesyncd does.
 - A machine that provides a network also serves time on it, because the
   network's DHCP names it as the clients' clock, and the project's own
-  machines ask it first.
+  machines ask it first. It serves NTS where the project has a domain and
+  a certificate authority, and plain NTP beside it for the devices that
+  speak no NTS. Its server runs as a process of its own, which holds the
+  certificate's key and the master keys -- in memory only, a new one each
+  day, kept a week -- and no right to change the clock. It answers with
+  the alarm while its own clock is not synchronised.
 - A machine refuses a new version unless its clock was set from a server
   that proved who it is, because a version's validity and an
   administrator's key are judged by that clock, as
@@ -181,6 +245,16 @@ establishes keys again over TLS.
 - The resolver validates DNSSEC from the start, and a machine whose clock
   is far behind refuses signed answers until its clock is set, as
   [DNSSEC](dnssec.md) states.
+
+An answer names the server its sender follows by a *reference ID*. For an
+IPv4 address that is the address itself; for an IPv6 address RFC 5905
+takes the first four bytes of its MD5 digest, and atomos takes the first
+four of its SHA-256 digest instead, as it computes MD5 for one old
+protocol alone. The value only lets a client notice that a server follows
+the client itself, a timing loop, and atomos's servers and clients agree
+on it. A loop through a server of another make over IPv6 goes unnoticed;
+atomos serves its own networks and follows independent operators, never a
+machine it serves, so such a loop does not arise.
 
 ## Specifications
 

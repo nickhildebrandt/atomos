@@ -722,40 +722,34 @@ fn persistence(config: &Config) -> Decision {
 /// proven and marked good, where the machine takes updates, in its TPM.
 fn state(config: &Config) -> Vec<Decision> {
     let places = config.state_places();
-    let mut out = Vec::new();
-    if !places.is_empty() {
-        let held: Vec<&str> = places.iter().map(|place| place.holds).collect();
-        out.push(match config.state_pool() {
-            Some(pool) => Decision {
-                about: "state",
-                decided: format!("kept on the pool {}: {}", pool.name.value, held.join(", ")),
-                because: format!(
-                    "the machine has a pool, so each place its services keep state in is a \
-                     dataset of its own on it, which outlives a boot: {}",
-                    places
-                        .iter()
-                        .map(|place| format!(
-                            "{}/{} at {}",
-                            pool.name.value, place.dataset, place.path
-                        ))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            },
-            None => Decision {
-                about: "state",
-                decided: format!("in memory, lost at every boot: {}", held.join(", ")),
-                because: format!(
-                    "no pool is declared to keep it on, so {}",
-                    places
-                        .iter()
-                        .map(|place| format!("the machine loses {}", place.lost))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                ),
-            },
-        });
-    }
+    let held: Vec<&str> = places.iter().map(|place| place.holds).collect();
+    let mut out = vec![match config.state_holder() {
+        Some(pool) => Decision {
+            about: "state",
+            decided: format!("kept on the pool {}: {}", pool.name.value, held.join(", ")),
+            because: format!(
+                "the machine has a pool, so each place its services keep state in is a \
+                 dataset of its own on it, which outlives a boot: {}",
+                places
+                    .iter()
+                    .map(|place| format!("{}/{} at {}", pool.name.value, place.dataset, place.path))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        },
+        None => Decision {
+            about: "state",
+            decided: format!("in memory, lost at every boot: {}", held.join(", ")),
+            because: format!(
+                "no pool is declared to keep it on, so {}",
+                places
+                    .iter()
+                    .map(|place| format!("the machine loses {}", place.lost))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
+        },
+    }];
     if config.published.is_some() {
         out.push(Decision {
             about: "state",

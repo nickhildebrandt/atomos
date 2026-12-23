@@ -401,17 +401,14 @@ fn a_unit_written_in_a_packaged_ones_place_is_refused() {
 
     // Under the name a package's unit has -- whichever came first.
     let Err(audit::Carries::InPlaceOf { path, unit }) = audit::fit_to_ship(&units(
-        &[("chrony-wait.service", true)],
-        &[("chrony-wait.service", "")],
+        &[("nftables.service", true)],
+        &[("nftables.service", "")],
     )) else {
-        panic!("a unit in the place of chrony-wait");
+        panic!("a unit in the place of nftables");
     };
     assert_eq!(
         (path.as_str(), unit.as_str()),
-        (
-            "/etc/systemd/system/chrony-wait.service",
-            "chrony-wait.service"
-        )
+        ("/etc/systemd/system/nftables.service", "nftables.service")
     );
 
     // Under the name a packaged unit is known by.
@@ -1386,7 +1383,7 @@ fn a_state_directory_the_state_model_does_not_know_is_refused() {
     for lines in [
         "",
         "StateDirectory=kea\n",
-        "StateDirectory=chrony atomos-feeds\n",
+        "StateDirectory=colord atomos-feeds\n",
         "StateDirectory=systemd/backlight\n",
         "StateDirectory=postgresql\n",
         "StateDirectory=atomos-lease-names:names\n",
@@ -1565,4 +1562,62 @@ fn the_kiosk_s_login_is_refused_beside_any_other_session_on_a_console() {
             && said.contains("keep `kiosk` for a machine that shows one thing"),
         "{said}"
     );
+}
+
+#[test]
+fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
+    // Decision 0094, amended for the clock's saved time (decision 0207):
+    // the synchronising unit reaches its place by `ReadWritePaths=-` and no
+    // `StateDirectory=`, so that it never waits for the place's mount --
+    // and names it so, as its account.
+    let unit = "/etc/systemd/system/atomos-time.service".to_owned();
+    let said = |lines: &str| {
+        audit::fit_to_ship(&unit_files(&[
+            (
+                "/etc/passwd",
+                "root:x:0:0::/root:/bin/sh\natomos-time:x:150:150::/nonexistent:/usr/sbin/nologin\n",
+            ),
+            ("/etc/group", "root:x:0:\natomos-time:x:150:\n"),
+            (&unit, &format!("[Service]\n{lines}")),
+        ]))
+    };
+    let kept = "User=atomos-time\nGroup=atomos-time\nReadWritePaths=-/var/lib/systemd/timesync\n";
+    assert!(
+        said(kept).is_ok(),
+        "{}",
+        atomos_error::said(&said(kept).expect_err("refused"))
+    );
+    for (lines, found) in [
+        (
+            "User=atomos-time\nReadWritePaths=/var/lib/systemd/timesync\n",
+            "no ReadWritePaths=- of it beside no StateDirectory= of it, User=atomos-time, its \
+             group atomos-time, StateDirectoryMode=0755",
+        ),
+        (
+            "User=atomos-time\nReadWritePaths=-/var/lib/systemd/timesync\n\
+             StateDirectory=systemd/timesync\n",
+            "no ReadWritePaths=- of it beside no StateDirectory= of it, User=atomos-time, its \
+             group atomos-time, StateDirectoryMode=0755",
+        ),
+        // Root's, in a namespace of processes of its own, as a unit of
+        // root's the image writes has to be.
+        (
+            "PrivatePIDs=yes\nReadWritePaths=-/var/lib/systemd/timesync\n",
+            "User=root, its group root, StateDirectoryMode=0755",
+        ),
+    ] {
+        let Err(audit::Carries::Unkept {
+            unit: named,
+            place,
+            found: was,
+            written,
+        }) = said(lines)
+        else {
+            panic!("{lines}: not refused as unkept");
+        };
+        assert_eq!(named, unit);
+        assert_eq!(place, "/var/lib/systemd/timesync");
+        assert_eq!(was, found, "{lines}");
+        assert_eq!(written, "atomos-time:atomos-time 0755");
+    }
 }

@@ -33,6 +33,14 @@
 //! it its clock -- with its real-time clock past the end of the servers'
 //! certificate, or a year before it began. Oracles: the steerer's and the
 //! synchronising process's lines on the console, and the claims.
+//!
+//! And the clock at start (decision 0207's addendum of 2026-12-22): the
+//! pooled machine, whose pool keeps the time the service saved, started
+//! again with its real-time clock dead and the time saved an hour or 91
+//! days behind the true one, or a day ahead -- raised to it where it lies
+//! within the image's dates, then stepped once by the hypervisor's clock.
+//! Oracles: the steerer's lines, the boot's whole journal read back in
+//! order, and the claims.
 
 #![expect(
     clippy::print_stderr,
@@ -45,16 +53,21 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_config::expectations::{derive, wire as wired};
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
-    Machine, bench, booted_from, card, described, enclosing, plain, workspace,
+    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
-use crate::acceptance::building::{built, enrolled_firmware, signing_keys, started_from, wire};
+use crate::acceptance::building::{
+    built, built_answering, enrolled_firmware, signing_keys, started_from, wire,
+};
+use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::pooled::{as_root, started_on_its_pool};
 use crate::acceptance::prober::PROBER_CONFIGURATION;
+use crate::acceptance::reproducible::record_of;
 use crate::acceptance::shipped;
-use crate::acceptance::vm::{alone_in_a_project, assembled, changed_in_its_project};
+use crate::acceptance::vaulted::{PASSPHRASE, admitted};
+use crate::acceptance::vm::{alone_in_a_project, assembled, changed_in_its_project, root_logs_in};
 
 /// What the steerer says of each step it makes: the step follows, in
 /// nanoseconds.
@@ -423,9 +436,15 @@ fn stepped_once(told: &str) -> (i128, u64) {
 /// That the machine behind `port`, asked as root by `key`, reads the
 /// host's time, within the second the kernel's mark allows.
 fn reads_the_host_s_time(port: u16, key: &Path) {
-    let before = SystemTime::now();
+    reads_the_time(port, key, Duration::ZERO);
+}
+
+/// That the machine behind `port`, read as root by `key`, reads the world's
+/// time -- the host's, `ahead` -- within [`SET_WITHIN`].
+fn reads_the_time(port: u16, key: &Path, ahead: Duration) {
+    let before = SystemTime::now() + ahead;
     let read = as_root(port, key, "date +%s%N");
-    let after = SystemTime::now();
+    let after = SystemTime::now() + ahead;
     let read: i128 = read
         .trim()
         .parse()
@@ -435,7 +454,7 @@ fn reads_the_host_s_time(port: u16, key: &Path) {
         (i128::from(shipped::nanoseconds(before)) - within
             ..=i128::from(shipped::nanoseconds(after)) + within)
             .contains(&read),
-        "the machine reads {read} ns, the host between {} and {} ns",
+        "the machine reads {read} ns, the world between {} and {} ns",
         i128::from(shipped::nanoseconds(before)),
         i128::from(shipped::nanoseconds(after))
     );
@@ -558,6 +577,600 @@ fn a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_sl
     set_once_and_slewed_after(&at, Off::Behind(Duration::from_hours(8760)));
 }
 
+/// Where the time service keeps the time it last knew the clock at:
+/// systemd's file and format, an empty file whose modification time is the
+/// time -- on the pool, which keeps it across a power cut.
+const SAVED: &str = "/var/lib/systemd/timesync/clock";
+
+/// The image's date (Q-244), the modification time of systemd's
+/// `clock-epoch`: the earliest PID 1 lets the clock start at, and the
+/// earliest the time service raises it to.
+const EPOCH: &str = "/usr/lib/clock-epoch";
+
+/// What the steerer says of the boot's one raise: the time it was saved at
+/// follows, and by how far, `by <seconds> seconds`.
+const RAISED: &str = "the clock raised to the time saved at ";
+
+/// Where a real-time clock whose battery died starts: the first moment its
+/// chip counts from.
+const DEAD: &str = "2000-01-01T00:00:00";
+
+/// How long the first start is given for the time service to save the time
+/// once the clock is set -- it saves at once, then at most every 60 s while
+/// the clock is set (systemd-timesyncd's `SaveIntervalSec=`) -- as a machine
+/// that booted answers: a boot's.
+const SAVED_WITHIN: Timeout = Timeout::Boot;
+
+/// The time `file` was last changed at on the machine behind `port`, read
+/// as root by `root`, in nanoseconds since 1970.
+fn changed_at(port: u16, root: &Path, file: &str) -> i128 {
+    let said = as_root(port, root, &format!("date --reference={file} +%s%N"));
+    said.trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("no time in {said:?} for {file}"))
+}
+
+/// The least the time saved lies after the image's date: a test of a raise
+/// asks for a time saved after it -- one before it is none the time service
+/// writes -- and further after it than PID 1's start at the image's date
+/// and the boot before the raise, so that the raise is told apart from both.
+const AFTER_THE_IMAGE: Duration = Duration::from_hours(48);
+
+/// The machine whose saved time its tests move: on the prober's network for
+/// its time servers, and on the host's own for root's SSH between its two
+/// starts.
+const SAVED_CONFIGURATION: &str = "data/machines/saved/saved.atomos.yaml";
+
+/// Its card on the host's network, and the slot its socket names.
+const ITS_OWN_CARD: (&str, u8) = ("52:54:00:00:3a:02", 0x11);
+
+/// How far the world's time is to be ahead of the host's for a machine whose
+/// time was saved `behind` the world's now, by an image dated `image` --
+/// both read `now`: so that the time saved lies [`AFTER_THE_IMAGE`] after
+/// the image's date at the least, whatever today's date, and never behind
+/// the host's (decision 0207's saved time: saved at S after the image's
+/// date, off for N, the world's time is S + N).
+fn world_ahead(behind: Duration, image: SystemTime, now: SystemTime) -> Duration {
+    let old = now.duration_since(image).unwrap_or_default();
+    (behind + AFTER_THE_IMAGE).saturating_sub(old)
+}
+
+#[test]
+fn a_saved_time_s_world_is_dated_so_that_it_lies_after_the_image_s_date_and_never_behind_the_host()
+{
+    // Decision 0207's addendum: a time saved N before the world's now lies
+    // AFTER_THE_IMAGE after the image's date at the least, whatever today's
+    // date, and the world is never dated behind the host. Technique:
+    // boundary-value analysis of the image's age around N and the margin --
+    // a fresh image, one half that old, one exactly that old, one older,
+    // and a host's clock behind the image's date -- for each N the tests
+    // ask; oracle: the time saved, the host's now moved ahead and back by
+    // N, at the image's date and the margin exactly while the image is
+    // younger than both, and the world the host's once it is older.
+    let image = SystemTime::now();
+    for behind in [
+        Duration::ZERO,
+        Duration::from_hours(1),
+        Duration::from_hours(7 * 24),
+        Duration::from_hours(91 * 24),
+    ] {
+        let boundary = behind + AFTER_THE_IMAGE;
+        for age in [
+            Duration::ZERO,
+            boundary / 2,
+            boundary,
+            boundary + AFTER_THE_IMAGE,
+        ] {
+            let now = image + age;
+            let ahead = world_ahead(behind, image, now);
+            let saved = now + ahead - behind;
+            if age <= boundary {
+                assert_eq!(saved, image + AFTER_THE_IMAGE, "{behind:?} at {age:?}");
+            } else {
+                assert_eq!(ahead, Duration::ZERO, "{behind:?} at {age:?}");
+                assert!(saved > image + AFTER_THE_IMAGE, "{behind:?} at {age:?}");
+            }
+        }
+        // A host whose clock reads before the image's date: dated the whole
+        // way from there.
+        assert_eq!(world_ahead(behind, image + boundary, image), boundary);
+    }
+}
+
+/// The image's date of the build in `at`, as its record says it: the date
+/// of the archive's state it was built from (Q-277).
+fn the_image_s_date(at: &Path) -> SystemTime {
+    let epoch = record_of(at)["archive"]["epoch"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("the build in {} names no archive's date", at.display()));
+    UNIX_EPOCH + Duration::from_secs(epoch)
+}
+
+/// The machine of [`SAVED_CONFIGURATION`], built in `at`, started in
+/// `workspace` from its disk, its TPM and its pool as they were left: a
+/// bench -- no hypervisor's clock, so that the world's time servers alone set
+/// its clock -- with a card on the prober's wire in `prober_at` and one on
+/// the host's network, which forwards a port to its SSH, its real-time clock
+/// starting at `clock`. Once it answered its claims and root logs in: the
+/// machine, that port, root's key and what it said.
+fn saved_started(
+    (at, prober_at, workspace): (&Path, &Path, &Path),
+    clock: &Moment,
+) -> (Machine, u16, PathBuf, String) {
+    let own = vault_secret(at, "passphrase_saved");
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            workspace,
+            &machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                identity: bench(at),
+                clock: Some(clock.clone()),
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![
+                    card(ITS_CARD.0, Some(ITS_CARD.1), wire(prober_at, 0, false)),
+                    card(ITS_OWN_CARD.0, Some(ITS_OWN_CARD.1), network),
+                ],
+                credentials: vec![credential("atomos.vault", &own)],
+                ports: vec![asked(workspace)],
+                // Its TPM as it was left, in `at`: started where all three
+                // are.
+                tpm: described(at).tpm,
+                directory: enclosing(&[at, prober_at, workspace]),
+                ..described(workspace)
+            },
+        )
+    });
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    (machine, port, root, said)
+}
+
+/// The host's time now, moved `ahead`: the world's, in nanoseconds since
+/// 1970.
+fn the_world_s(ahead: Duration) -> i128 {
+    i128::from(shipped::nanoseconds(SystemTime::now() + ahead))
+}
+
+/// Decision 0207's addendum of 2026-12-22, a dead battery after a saved
+/// time: the machine of [`SAVED_CONFIGURATION`], built in a directory of
+/// its test's workspace and the prober in another, in a world dated so
+/// that the time it saves -- moved `saved` from the world's now -- lies
+/// [`AFTER_THE_IMAGE`] after its image's date at the least
+/// ([`world_ahead`]): its world's time servers, the prober's, alone set its
+/// clock. Started once with its clock at the world's time and
+/// kept by them, the time it saved moved by root and the machine powered off;
+/// started again with its real-time clock dead, [`DEAD`]: PID 1 starts the
+/// clock at the image's date ([`EPOCH`]) and says nothing else of it; the
+/// time service raises it once, to the time saved, before the step; and the
+/// first authenticated time steps it once to the world's, by about how far
+/// the time saved was off. The whole boot's journal is read back in order
+/// with nothing missing ([`journal_whole`]), and every claim it makes holds.
+fn started_again_with_its_battery_dead(saved: Off) {
+    let workspace = workspace();
+    let at = workspace.directory("machine");
+    let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
+    admitted(at.as_os_str());
+    signing_keys(&at.join("keys"));
+    built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let behind = match saved {
+        Off::Behind(by) => by,
+        Off::Ahead(_) => Duration::ZERO,
+    };
+    let ahead = world_ahead(behind, the_image_s_date(&at), SystemTime::now());
+    eprintln!("the world's time, {ahead:?} ahead of the host's");
+    let prober_at = workspace.directory("prober");
+    let prober = started_as_the_world(&prober_at, &configuration, ahead);
+
+    let (moved_to, moved, epoch) = saved_and_moved((&at, &prober_at), saved, ahead);
+    let again = at.join("again");
+    std::fs::create_dir_all(&again).expect("a directory for the second start");
+    let restarted = the_world_s(ahead);
+    let dead: Moment = DEAD.parse().expect("a moment a clock starts at");
+    let (machine, port, root, said) = saved_started((&at, &prober_at, &again), &dead);
+    // Kept as evidence before anything is judged: the journal across the
+    // raise and the step, and what journald forwarded to the console as
+    // it took it.
+    eprintln!(
+        "the journal across the step:\n{}",
+        as_root(port, &root, ACROSS_THE_STEP)
+    );
+    eprintln!(
+        "the time service's lines on the console:\n{}",
+        said.lines()
+            .filter(|line| line.contains("atomos-time") || line.contains("journal"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let journal = as_root(
+        port,
+        &root,
+        &format!(
+            "journalctl --boot --no-pager --output=short-monotonic {UNITS}; \
+             /usr/lib/atomos/atomos-time status"
+        ),
+    );
+    let read = the_world_s(ahead);
+    eprintln!("the second start's time service:\n{journal}");
+    let (step, stepped_at) = stepped_once(&journal);
+    assert!(
+        !journal.contains(REFUSED_A_STEP),
+        "a second step was asked for:\n{journal}"
+    );
+    let raised = raised_once(&journal, (moved_to, moved, epoch), stepped_at);
+    // The step: from the time saved to the world's, read between the
+    // second start and the reading.
+    let (least, most) = (
+        restarted - moved - READ_IN_SECONDS,
+        read - moved + READ_IN_SECONDS,
+    );
+    assert!(
+        (least..=most).contains(&step),
+        "a step of {step} ns, not between {least} and {most}:\n{journal}"
+    );
+    eprintln!("raised by {raised} ns, stepped by {step} ns");
+    reads_the_time(port, &root, ahead);
+    started_at_the_image_s_date_alone(port, &root);
+    journal_whole(port, &root, (step, Some(raised)), epoch);
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    drop(machine);
+    drop(prober);
+}
+
+/// The prober, built in `prober_at`, started as the world of the machine of
+/// `configuration` -- its time `ahead` of the host's -- and standing on its
+/// wire.
+fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration) -> Machine {
+    let prober = alone_in_a_project(prober_at, PROBER_CONFIGURATION);
+    built(prober_at, &prober.display().to_string(), true, None);
+    let prober = Machine::start(
+        &enrolled_firmware(&prober_at.join("keys"), prober_at),
+        prober_at,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(1536),
+            disks: vec![booted_from(&started_from(prober_at))],
+            cards: vec![card(THE_PROBER_S_CARD, None, wire(prober_at, 0, true))],
+            handed: handed_to_its_prober(prober_at, configuration, ahead),
+            ..described(prober_at)
+        },
+    );
+    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    assert!(
+        standing.contains("TESTD probing"),
+        "the prober did not stand on its wire:\n{}",
+        tail(&standing)
+    );
+    prober
+}
+
+/// The machine built in `at` started once on the prober's wire in
+/// `prober_at`, its real-time clock at the world's time -- `ahead` of the
+/// host's -- its clock kept and saved by the time service, then the time
+/// saved moved `saved` from the world's by root -- the service stopped
+/// first, which saves once more as it stops -- and the machine powered off:
+/// the moment the time saved was moved to, it in nanoseconds as the machine
+/// read it back, and the image's date.
+fn saved_and_moved(
+    (at, prober_at): (&Path, &Path),
+    saved: Off,
+    ahead: Duration,
+) -> (SystemTime, i128, i128) {
+    let first = the_world_s(ahead);
+    let (mut machine, port, root, said) = saved_started(
+        (at, prober_at, at),
+        &as_the_clock_starts(SystemTime::now() + ahead),
+    );
+    each_held(
+        &said,
+        &["time:kept", "time:synchronised", "time:sync_target"],
+    );
+    // The time saved by the service itself, once the clock was set: a
+    // time between the first start and now, in the world's time.
+    let written_by = Instant::now() + SAVED_WITHIN.duration();
+    loop {
+        let read = as_root(
+            port,
+            &root,
+            &format!("date --reference={SAVED} +%s%N 2>&1 || true"),
+        );
+        let now = the_world_s(ahead);
+        if read
+            .trim()
+            .parse::<i128>()
+            .is_ok_and(|written| (first - READ_IN_SECONDS..=now).contains(&written))
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < written_by,
+            "the time service saved no time within {:?} of the clock set: {read}\n{}",
+            SAVED_WITHIN.duration(),
+            as_root(
+                port,
+                &root,
+                &format!("journalctl --boot --no-pager --output=short-monotonic {UNITS}")
+            )
+        );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "no event reaches the host when the time service writes systemd's clock file inside the machine: its time is read over ssh every two seconds until it holds one of this boot, within SAVED_WITHIN"
+        )]
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    // Moved by root, whole seconds, as the machine had left it.
+    let moved_to = match saved {
+        Off::Ahead(by) => UNIX_EPOCH + Duration::from_secs(world_seconds(ahead) + by.as_secs()),
+        Off::Behind(by) => UNIX_EPOCH + Duration::from_secs(world_seconds(ahead) - by.as_secs()),
+    };
+    let to = moved_to
+        .duration_since(UNIX_EPOCH)
+        .expect("a moment after 1970")
+        .as_secs();
+    as_root(
+        port,
+        &root,
+        &format!("systemctl stop atomos-time.service && touch --date=@{to} {SAVED}"),
+    );
+    let moved = changed_at(port, &root, SAVED);
+    let epoch = changed_at(port, &root, EPOCH);
+    assert_eq!(
+        moved,
+        i128::from(to) * 1_000_000_000,
+        "the time saved, moved"
+    );
+    assert!(
+        moved >= epoch + i128::try_from(AFTER_THE_IMAGE.as_nanos()).expect("it fits"),
+        "the time saved, {moved} ns, lies less than {AFTER_THE_IMAGE:?} after the image's date, \
+         {epoch} ns: the world was dated too early"
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    (moved_to, moved, epoch)
+}
+
+/// The world's time now, `ahead` of the host's, in whole seconds since 1970.
+fn world_seconds(ahead: Duration) -> u64 {
+    (SystemTime::now() + ahead)
+        .duration_since(UNIX_EPOCH)
+        .expect("a moment after 1970")
+        .as_secs()
+}
+
+/// How far the clock was raised, as `journal` -- the second start's time
+/// service -- says: once, before the step at `stepped_at`, to the time saved
+/// `moved_to` (`moved` in nanoseconds) and no later, by what lay between it
+/// and PID 1's start at the image's date `epoch`.
+fn raised_once(
+    journal: &str,
+    (moved_to, moved, epoch): (SystemTime, i128, i128),
+    stepped_at: u64,
+) -> i128 {
+    let lines: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains(RAISED))
+        .collect();
+    let [raise] = lines[..] else {
+        panic!("raised {} times, not once:\n{journal}", lines.len());
+    };
+    let raised_at =
+        monotonic_microseconds(raise).unwrap_or_else(|| panic!("no monotonic time in {raise:?}"));
+    assert!(
+        raised_at <= stepped_at,
+        "raised at {raised_at} us, after the step at {stepped_at} us:\n{journal}"
+    );
+    let saved_at = atomos_engine::moment::recorded(moved_to);
+    assert!(
+        raise.contains(&format!("{RAISED}{saved_at}, by ")),
+        "not raised to {saved_at}: {raise}"
+    );
+    let by = raised_by(raise);
+    let most = moved - epoch;
+    let least = most - i128::from(raised_at) * 1000 - READ_IN_SECONDS;
+    assert!(
+        (least..=most + READ_IN_SECONDS).contains(&by),
+        "raised by {by} ns, not between {least} and {most}:\n{journal}"
+    );
+    by
+}
+
+/// That PID 1, on the machine behind `port`, read as root by `root`, said of
+/// the clock once this boot, and that it started it at the image's date,
+/// `clock-epoch`: nothing else moved it before the time service. PID 1 says
+/// it before journald runs, to the kernel's log, which journald takes in
+/// under PID 1's name and number but with no `_PID` of a sender: the lines
+/// are found by the name and number they are shown with.
+fn started_at_the_image_s_date_alone(port: u16, root: &Path) {
+    let said = as_root(
+        port,
+        root,
+        "journalctl --boot --no-pager --output=short-unix --identifier=systemd \
+         | sed -n 's/^[^ ]* [^ ]* systemd\\[1\\]: \\(System time .*\\)$/\\1/p'",
+    );
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    assert!(
+        matches!(
+            lines[..],
+            [line] if line.starts_with("System time advanced to timestamp on /usr/lib/clock-epoch: ")
+        ),
+        "PID 1 said of the clock otherwise than once, at the image's date: {lines:?}"
+    );
+    eprintln!("PID 1: {}", lines.join(" "));
+}
+
+/// How far `line`, the steerer's of a raise, says the clock was raised, in
+/// nanoseconds: `by <seconds>.<milliseconds> seconds`.
+fn raised_by(line: &str) -> i128 {
+    let by = line
+        .rsplit_once(", by ")
+        .and_then(|(_, by)| by.trim().strip_suffix(" seconds"))
+        .unwrap_or_else(|| panic!("no raise in {line:?}"));
+    let (seconds, milliseconds) = by.split_once('.').unwrap_or((by, "0"));
+    let number = |digits: &str| -> i128 {
+        digits
+            .parse()
+            .unwrap_or_else(|_| panic!("no raise in {line:?}"))
+    };
+    number(seconds) * 1_000_000_000 + number(milliseconds) * 1_000_000
+}
+
+/// One entry of the journal as `journalctl --output=json` writes it: where
+/// it is in the journal's sequence, its two times, and what it says.
+#[derive(serde::Deserialize)]
+struct Entry {
+    #[serde(rename = "__SEQNUM")]
+    sequence: String,
+    #[serde(rename = "__SEQNUM_ID")]
+    sequence_of: String,
+    #[serde(rename = "__REALTIME_TIMESTAMP")]
+    realtime: String,
+    #[serde(rename = "__MONOTONIC_TIMESTAMP")]
+    monotonic: String,
+    #[serde(rename = "MESSAGE", default)]
+    message: serde_json::Value,
+}
+
+/// That the boot's whole journal on the machine behind `port` -- the
+/// system's file and the file of each account it keeps apart
+/// (`SplitMode=uid`, Q-557), which number their entries in one sequence --
+/// read as root by `root`, is there across the clock's one step and its raise,
+/// `moved` -- the step's nanoseconds, and the raise's where there was one:
+/// from the kernel's first line on, in the order of the machine's monotonic
+/// clock, every entry the journal numbered in its sequence without one
+/// missing, and the step itself among them. The wall clock jumps between
+/// two entries only by the step, the raise, or to PID 1's start at the
+/// image's date, `epoch`: the lines written on the clock before the step
+/// are kept, as are those after. Printed whole first, the wall clock as
+/// `--output=short-unix` writes it, the evidence of what was kept.
+fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), epoch: i128) {
+    eprintln!(
+        "the boot's journal:\n{}",
+        as_root(
+            port,
+            root,
+            "journalctl --boot --no-pager --output=short-unix"
+        )
+    );
+    let read = as_root(
+        port,
+        root,
+        "journalctl --boot --no-pager --output=json --output-fields=MESSAGE",
+    );
+    let entries: Vec<Entry> = read
+        .lines()
+        .filter(|line| line.starts_with('{'))
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|why| panic!("{why}: {line}")))
+        .collect();
+    let number = |field: &str| -> i128 {
+        field
+            .parse()
+            .unwrap_or_else(|_| panic!("no number in {field:?}"))
+    };
+    let said = |entry: &Entry| entry.message.as_str().unwrap_or_default().to_owned();
+    let first = entries.first().expect("the boot's journal holds entries");
+    assert!(
+        said(first).starts_with("Linux version "),
+        "the boot's journal begins with {:?}, not the kernel's first line",
+        said(first)
+    );
+    let realtime = |entry: &Entry| number(&entry.realtime) * 1000;
+    let monotonic = |entry: &Entry| number(&entry.monotonic) * 1000;
+    let mut jumps = Vec::new();
+    for pair in entries.windows(2) {
+        let (before, after) = (&pair[0], &pair[1]);
+        assert!(
+            monotonic(before) <= monotonic(after),
+            "{:?} after {:?}: out of the machine's order",
+            said(after),
+            said(before)
+        );
+        assert!(
+            before.sequence_of != after.sequence_of
+                || number(&after.sequence) == number(&before.sequence) + 1,
+            "entries missing between {} {:?} and {} {:?}",
+            before.sequence,
+            said(before),
+            after.sequence,
+            said(after)
+        );
+        let jump = (realtime(after) - realtime(before)) - (monotonic(after) - monotonic(before));
+        if jump.abs() > i128::try_from(SET_WITHIN.as_nanos()).expect("a second fits") {
+            jumps.push((jump, realtime(after), monotonic(after), said(after)));
+        }
+    }
+    assert!(
+        entries
+            .iter()
+            .any(|entry| said(entry).contains(&format!("{STEPPED}{step} nanoseconds"))),
+        "the journal holds no step of {step} ns"
+    );
+    let near = |jump: i128, by: i128| (jump - by).abs() <= READ_IN_SECONDS;
+    assert!(
+        jumps.iter().any(|(jump, ..)| near(*jump, step)),
+        "the wall clock never jumped by the step of {step} ns: {jumps:?}"
+    );
+    for (jump, wall, since_start, said) in &jumps {
+        let to_the_image_s_date = (epoch..=epoch + since_start + READ_IN_SECONDS).contains(wall);
+        assert!(
+            near(*jump, step) || raised.is_some_and(|by| near(*jump, by)) || to_the_image_s_date,
+            "the wall clock jumped by {jump} ns at {said:?}: neither the step of {step} ns, the \
+             raise {raised:?} nor PID 1's start at the image's date"
+        );
+    }
+}
+
+#[test]
+fn a_machine_whose_battery_died_an_hour_after_it_saved_the_time_is_raised_to_it_then_stepped() {
+    // Decision 0207's addendum of 2026-12-22: the real-time clock dead, the
+    // time last saved an hour before the true time. Raised to the time
+    // saved, then one authenticated step of about an hour forward.
+    started_again_with_its_battery_dead(Off::Behind(Duration::from_hours(1)));
+}
+
+#[test]
+#[ignore = "journald's 90-day retention vacuums this boot's entries stamped on the raised clock before the step, and the boot before; the journal retention block's to settle (decision 0207, What it does not cover)"]
+fn a_machine_whose_battery_died_91_days_after_it_saved_the_time_is_stepped_once() {
+    // The same, the time saved 91 days before the true time: raised to it
+    // where it lies after the image's date, then stepped forward by the
+    // rest -- the boot's first lines written on a clock that far back and
+    // kept past the journal's 90 days of keeping (the `journal` block's `keep`). Measured
+    // (QEMU run of 2026-12-23): the console said the raise, by 172924.256
+    // s, and the step, by 7862426968 ms; the journal then held one file,
+    // begun at the step -- journald's `MaxRetentionSec=90d` had vacuumed
+    // the boot's lines before it and the boot before. Ignored until the
+    // journal's keeping is settled; it runs with `--ignored`.
+    started_again_with_its_battery_dead(Off::Behind(Duration::from_hours(91 * 24)));
+}
+
+#[test]
+fn a_machine_whose_saved_time_was_rolled_back_a_week_is_raised_no_further_then_stepped() {
+    // The time saved rolled back, a week before the last authenticated
+    // time, as an old copy of the file -- or one put back -- leaves it:
+    // raised only to that earlier time, where it lies after the image's
+    // date, and never past it; the one authenticated step corrects the
+    // rest, nothing locks the clock out, and every claim holds.
+    started_again_with_its_battery_dead(Off::Behind(Duration::from_hours(7 * 24)));
+}
+
+#[test]
+fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_once() {
+    // A time saved a day ahead of the true one, as a clock that ran fast
+    // before the power cut leaves it: raised to it -- a raise is bounded by
+    // the image's dates, not by the truth, which it cannot know -- and
+    // stepped back once by the first authenticated time, which the raise
+    // does not use up.
+    started_again_with_its_battery_dead(Off::Ahead(Duration::from_hours(24)));
+}
+
 /// The machine whose clock the world's time servers alone set: on one
 /// network the internet is behind, two operators' servers in its project.
 const SKEWED_CONFIGURATION: &str = "data/machines/skewed/skewed.atomos.yaml";
@@ -611,7 +1224,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
             memory: atomos_qemu::machine::mebibytes(1536),
             disks: vec![booted_from(&started_from(&prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(&prober_at, 0, true))],
-            handed: handed_to_its_prober(&prober_at, &configuration),
+            handed: handed_to_its_prober(&prober_at, &configuration, Duration::ZERO),
             ..described(&prober_at)
         },
     );
@@ -648,7 +1261,20 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
     let latest = SystemTime::now();
     let said = plain(&skewed.until(&["TESTD summary"], Timeout::Scenario.duration()));
     drop(skewed);
+    // The world's time servers are atomos-time serve itself, its sockets
+    // bound in the world's namespace -- at addresses only that namespace
+    // has, which a socket of the prober's own could not bind.
+    let serving = plain(&prober.said());
     drop(prober);
+    let served = the_time_service_s(&serving);
+    eprintln!("the world's time servers on the prober's console:\n{served}");
+    for serves in ["answering NTP at ", "agreeing NTS keys at "] {
+        assert!(
+            served.contains(serves),
+            "the world's time servers said nothing of {serves:?}:\n{}",
+            tail(&serving)
+        );
+    }
     eprintln!(
         "the time service's lines on the console:\n{}",
         the_time_service_s(&said)
@@ -659,13 +1285,23 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
 /// What the prober is handed for the machine of `configuration`, written
 /// into `at`: the claims it asks, the machine's networks and the world it
 /// expects -- its time servers among it -- the one wire, and the world's
-/// names and clock signed for the run, as `atomos test` hands them.
-fn handed_to_its_prober(at: &Path, configuration: &Path) -> Vec<Handed> {
+/// names and clock signed for the run, as `atomos test` hands them; and,
+/// where the world's time is `ahead` of the host's, how far, in its
+/// `offset` line, the world's certificates dated by that time.
+fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec<Handed> {
     let config = assembled(configuration);
-    let world = wired::world(&config);
+    let mut world = wired::world(&config);
     let read = wired::world_read(&world).expect("the machine's world");
-    let signed = atomos_engine::world::signed_naming(SystemTime::now(), &read.clocks, &[], &[])
-        .expect("the world, signed");
+    if !ahead.is_zero() {
+        let nanoseconds = ahead.as_nanos().to_string();
+        world.push_str(&atomos_test_world::written(
+            atomos_test_world::Kind::Offset,
+            &[&nanoseconds],
+        ));
+    }
+    let signed =
+        atomos_engine::world::signed_naming(SystemTime::now() + ahead, &read.clocks, &[], &[])
+            .expect("the world, signed");
     [
         ("claims", wired::write(&derive(&config))),
         ("networks", wired::networks(&config)),
@@ -708,7 +1344,6 @@ fn each_held(said: &str, claims: &[&str]) {
 }
 
 #[test]
-#[ignore = "open until the timeserver block: the test world serves NTS with atomos's own server, which it builds (M5.155), as no chrony is in any image or test"]
 fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_agree() {
     // Decision 0207, narrowed 2026-12-22, end to end: the clock two months
     // ahead, past the end of every server's certificate, and the
@@ -741,7 +1376,6 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
 }
 
 #[test]
-#[ignore = "open until the timeserver block: the test world serves NTS with atomos's own server, which it builds (M5.155), as no chrony is in any image or test"]
 fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_answers() {
     // The same clock, the same certificates, and one operator's servers
     // alone: a lapsed certificate counts only beside a second operator, so
@@ -769,7 +1403,6 @@ fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_
 }
 
 #[test]
-#[ignore = "open until the timeserver block: the test world serves NTS with atomos's own server, which it builds (M5.155), as no chrony is in any image or test"]
 fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them() {
     // The bootstrap path, with the hypervisor's clock off: a year behind,
     // before every server's certificate began and before the image's date.

@@ -225,7 +225,8 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
 fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_version_anchored() {
     // Decision 0094: a machine that hands out addresses keeps Kea's leases
     // -- and, as a provider, the threat feeds' zones -- on its first pool,
-    // or in memory without one; one that keeps nothing says nothing of it.
+    // or in memory without one; every machine keeps the last time its clock
+    // was known synchronised beside them.
     let leased = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
                   vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n  - name: wan\n    \
                   internet: exposed\n";
@@ -237,11 +238,12 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
     assert_eq!(
         said[0].decided,
         "kept on the pool data: Kea's leases, the threat feeds' zones and lists and what the \
-         fetcher knows of each"
+         fetcher knows of each, the last time the clock was known synchronised"
     );
     assert!(
         said[0].because.ends_with(
-            "data/atomos-kea at /var/lib/kea, data/atomos-feeds at /var/lib/atomos-feeds"
+            "data/atomos-kea at /var/lib/kea, data/atomos-feeds at /var/lib/atomos-feeds, \
+             data/atomos-timesync at /var/lib/systemd/timesync"
         ),
         "{said:?}"
     );
@@ -261,9 +263,14 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
         ),
         "{said:?}"
     );
-    let unkept = decided(WITH_A_POOL);
-    let none: [&Decision; 0] = [];
-    assert_eq!(all_about(&unkept, "state"), none);
+    // A machine that hands nothing out keeps its clock's saved time alone.
+    let clocked = decided(WITH_A_POOL);
+    let said = all_about(&clocked, "state");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        said[0].decided,
+        "kept on the pool data: the last time the clock was known synchronised"
+    );
     // A machine that takes updates keeps the last version proven in its
     // TPM, with a pool or without.
     let mut updated = on(leased, router).expect("the fixture assembles");
@@ -414,6 +421,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "resolver",
             "forwarding",
             "persistence",
+            "state",
             "journal",
             "proprietary",
             "built"
