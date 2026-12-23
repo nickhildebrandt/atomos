@@ -815,12 +815,13 @@ fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
 fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
     // The security review of 2026-12-23: never a moment read before the
     // kernel said the clock is set: a machine whose journal records no
-    // setting yet, so that the kernel is asked first.
+    // setting yet, so that the kernel is asked first -- and the file of the
+    // boot no record dates held, as the steerer's machine holds it.
     let unrecorded = workspace();
     let (retained, _) = machine(unrecorded.path());
     let mut kernel = Kernel::at(Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
     let (exit, said) = run_with(&retained, &mut kernel);
-    assert_eq!(exit, ExitCode::SUCCESS, "{said}");
+    assert_eq!(exit, ExitCode::from(HELD), "{said}");
     assert_eq!(kernel.asked[..2], ["synchronisation", "reading"], "{said}");
     // A kernel that will not say the time, at the judgement or before a
     // removal: nothing more judged or removed, a failure.
