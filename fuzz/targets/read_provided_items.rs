@@ -12,7 +12,8 @@
 //! type); a string is a length byte and that many bytes.
 //!
 //! What is checked: nothing panics; a list read holds at most `ITEMS`
-//! items, each named, no name twice, every text within its bound, at most
+//! items, each named, no name twice, its colour the one its last `colour`
+//! named, every text within its bound, at most
 //! `BUTTONS` buttons, each action's detailed name read back the same; a
 //! count's time is never negative and its next change within a second;
 //! the first item's entries read as a description refuse or keep its
@@ -24,7 +25,7 @@ use atomos_shell_model::provided::{
 
 /// The keys an entry's byte chooses from: every key of an item, the
 /// description's two of its own, and one of none.
-const KEYS: [&str; 14] = [
+const KEYS: [&str; 16] = [
     "id",
     "title",
     "subtitle",
@@ -39,6 +40,8 @@ const KEYS: [&str; 14] = [
     "name",
     "description",
     "colour",
+    "at",
+    "another",
 ];
 
 /// The input's bytes, read one at a time; nought past the end.
@@ -129,8 +132,14 @@ fn exercise(data: &[u8]) {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), items.len());
-        for item in &items {
+        for (item, entries) in items.iter().zip(&list) {
             bounded(item, now);
+            // Its colour is the one its last `colour` named, by its word.
+            let said = entries.iter().rev().find_map(|(key, value)| match value {
+                Value::Text(word) if key == "colour" => Some(word.as_str()),
+                _ => None,
+            });
+            assert_eq!(item.colour.map(|colour| colour.word()), said);
         }
     }
     if let Some(Ok(meta)) = list.first().map(|first| Meta::read(first)) {
