@@ -74,7 +74,8 @@ this first slice ports, has three weaknesses:
    wait, one per sender, and a judgment not done within 1 s is refused at
    the next turn of the loop -- before anything that turn reads, so that an
    answer come late judges nothing -- and a manager that does not answer
-   holds no place for good.
+   holds no place for good. *(Its bound amended 2026-12-22, below: half
+   the caller's patience, 12 s.)*
 5. **A picture is handed over as a sealed memory file.** The pixels, four
    bytes each (red, green, blue, alpha: DRM's `ABGR8888`), rows from the
    top, unpadded, in a `memfd` sealed against writing, shrinking, growing
@@ -182,3 +183,117 @@ this first slice ports, has three weaknesses:
   no capture while locked (M22.83). The brief's inhibit is the session's (M22.16, M22.44)
   and the idle-inhibit protocol's (M22.5): no D-Bus interface of the
   compositor.
+
+## Amended 2026-12-22: the judgment's bound is the caller's patience (point 4)
+
+**The record.** The desktop machine's portal scene was refused twice on a
+loaded gate VM (atomos-build13 at a load of 111 on 64 cores, 2026-12-22,
+lanes calccaret and wlproto): the call of the portal's name from a unit
+file in the home, which the manager's answer refuses, was refused instead
+as "the judgment ... took longer than 1000000 microseconds". The judgment
+had waited past its second for answers on a machine whose every process
+was starved -- the compositor's own input was 249 ms behind in the same
+run. The questions go to the person's bus and to her own service
+manager, processes of her session that reload, swap and starve like any
+other; nothing bounds how soon they answer but the machine. A security
+judgment refused
+for its time refuses rightly; but a call of the portal's own unit refused
+for its time is a screenshot, a camera or a file dialog refused to a
+person whose app is allowed, on a slow or busy machine.
+
+**What the bound is for.** Not security: a call is judged by its answers,
+never by how soon they come, and the late answer still judges nothing.
+The flood is bounded by `JUDGING`, 16 calls, one per sender; a sender
+outside the units allowed is refused on the bus's own answer and never
+reaches the manager, so only a process of the portal's unit -- the
+person's, past decision 0216's hurdle -- can hold a place while the
+manager is asked. The bound is liveness alone: a manager that never
+answers holds no place for good. What the longer bound widens is within
+the person: a process of hers that stops her manager (`SIGSTOP`) holds
+up to 16 places for 12 s rather than 1 s -- a denial of service by one
+who can stop the portal itself -- and the time between the pidfd's
+judgment and the manager's answer grows, which gains nothing past
+decision 0216's hurdle, since the process is judged again by its pidfd
+once the manager answers and the answer is the manager's of the unit at
+that moment.
+
+**The bound.** `JUDGED_WITHIN` is half of what the caller waits for the
+call's answer: `atomos_dbus::connection::REPLY_TIMEOUT`, 25 s, the
+default reply timeout of libdbus, GDBus and sd-bus. Today's one caller
+is `busctl`, which waits its own 25 s; the portal makes no call to the
+compositor yet. Its `PATIENCE`, the wait for its own questions to the
+bus, is `REPLY_TIMEOUT` by name, and the call to the compositor it will
+make (roadmap M22.42) is to wait `PATIENCE` too: the coupling that
+matters is that future call's, recorded in M22.42, not yet a fact of
+the code. The other half is left to the capture and
+its answer: a judgment never spends the time a caller leaves for them.
+It is no promise that no picture is taken for a caller that gave up --
+the bound runs from the moment the compositor reads the call, and a
+starved session's capture takes seconds of its own (measurement 0209
+saw two) -- and it was never a security property: such a picture goes to
+nobody. A refusal for time names the answer not read -- the bus's of who
+the sender is, the bus's of who the manager is, or the manager's of what
+the unit is -- how long after it was asked, and how far into the judgment
+it was asked; every picture's line and every refusal's says how long its
+judgment took, in milliseconds to the microsecond. A red of this kind is
+then read, not guessed.
+
+**Measured** ([measurement 0209](../measurements/0209-the-portal-s-judgment-on-a-starved-session.md)):
+a machine with the processor to spare judges in 2.5 to 12 ms, and a busy
+person's own programs change nothing -- the session's slices share the
+processor by weight. What stretches a judgment is a starved session, every
+process of the person's slowed at once as on the gate VM of the record,
+and the call right after the manager reloaded its units: with `user.slice`
+held to 20 % of a processor, 3 of 10 such calls waited 5.48 s for the
+bus's answer of the manager's name and were refused under the old bound;
+under the new one, 106 of 106 calls in every condition up to 10 % were
+served or refused by their unit, none by time. At 5 % even the caller's
+own 25 s did not suffice, and no bound of the compositor's can help that.
+
+- **Alternatives:** the manager's answer kept for the unit (a cache):
+  `Transient`, `FragmentPath` and `DropInPaths` are
+  `EmitsChangedSignal=const` (org.freedesktop.systemd1(5), systemd 257),
+  so no `PropertiesChanged` reports a shadowing file and a reload, and a
+  kept answer would let the very shadow of point 3 pass; the judgment from
+  the kernel and local files alone (the unit's file read under
+  `XDG_RUNTIME_DIR` and the home): the manager alone knows which file it
+  loaded, and the files the person writes are the ones in question; the
+  bound checked after a turn's reads, so that an answer read late still
+  judges: a judgment seconds long gains nothing from the milliseconds of
+  one turn, and the bound would hold only where nothing comes; the bus's
+  two questions sent at once (the manager's name does not depend on the
+  sender): one round trip less, where the measurement shows a starved bus
+  answering both late.
+- **Unchanged:** the order of point 4 -- the bound is checked before a
+  turn reads -- and the bound of 16 calls, one per sender.
+
+**The measured image.** The other red of the same scene -- the portal's
+installed unit refused on every machine of the measured coverage tier
+(four lanes, 2026-12-22) -- was point 3 holding: a measured image laid
+its drop-in for every atomos unit, `atomos-.service.d/atomos-measurement.conf`,
+under `/etc/systemd/user`, and the portal's unit was read from there too
+(shown in QEMU with a drop-in of the same place: "read from
+/etc/systemd/user/atomos-.service.d/lab.conf, not from under /usr"). A
+measured image is the image built to count; its units now lie under
+`/usr/lib/systemd`, the image's own, and point 3 is unchanged.
+
+**The image's own units of a person.** The same holds of every image,
+not the measured one alone: `atomos-modules` laid every unit and drop-in
+of a person's service manager -- the session's, the apps', the alarm and
+secret services', the sound stack's drop-ins -- under `/etc/systemd/user`,
+and the portal's unit, laid the same way (roadmap M22.107), would have
+been refused on every machine, every screenshot, camera and file dialog
+with it. Two ways out were weighed: the image's own units under
+`/usr/lib/systemd/user`, point 3 unchanged; or point 3 widened to "a
+file no process of the person can write", `/etc` and `/run/systemd/user`
+being root's. The first is taken (the coordinator, 2026-12-22): what an
+image ships is the vendor's, and `/etc` is for what a machine says of
+itself -- an administrator's override there is exactly what point 3
+should not mistake for the image's unit. One place says where,
+`atomos_config::expectations::PERSON_UNITS`, which
+`atomos_modules::systemd::person::DIRECTORY` and the measured image's
+drop-in are; a package's own enable links (PipeWire's, laid by its
+script) stay in `/etc`, as the package lays them. Decision 0239, point 5,
+placed the apps' units there for the same reason; this amendment extends
+the same place to every unit and drop-in an image lays for a person.
+The compositor's rule is as strict as it was.

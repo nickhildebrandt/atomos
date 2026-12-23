@@ -44,7 +44,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::random;
 use atomos_dbus::authentication::Guid;
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
@@ -70,8 +70,11 @@ pub const DIRECTORY: &str = "atomos-secret-service";
 /// The provider's socket, in its runtime directory.
 pub const SOCKET: &str = "socket";
 
-/// How long a call to the bus, or an answer to a peer, is waited on.
-const PATIENCE: Duration = Duration::from_secs(25);
+/// How long a call to the bus, or an answer to a peer, is waited on: every
+/// D-Bus library's patience by default, [`REPLY_TIMEOUT`] -- a peer that
+/// takes no answer for as long has given up on its call, as the bus's
+/// broker holds of a reader (`atomos_bus`'s `STALL`).
+const PATIENCE: Duration = REPLY_TIMEOUT;
 
 /// How long a peer of the socket may take to authenticate: the loop waits
 /// for it.

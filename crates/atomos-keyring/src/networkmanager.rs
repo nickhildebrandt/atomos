@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_dbus::address::SYSTEM_BUS;
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error};
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
@@ -59,8 +59,9 @@ const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 /// 255 letters, digits, dots, dashes and underscores.
 pub const IDENTIFIER: &str = "org.atomos.vault";
 
-/// How long a question to the bus or to NetworkManager is waited on.
-const PATIENCE: Duration = Duration::from_secs(25);
+/// How long a question to the bus or to NetworkManager is waited on:
+/// every D-Bus library's patience by default, [`REPLY_TIMEOUT`].
+const PATIENCE: Duration = REPLY_TIMEOUT;
 
 /// How long the loop waits for a message before it looks again.
 const IDLE: Duration = Duration::from_secs(60);

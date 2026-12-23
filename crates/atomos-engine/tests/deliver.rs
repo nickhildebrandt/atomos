@@ -2905,13 +2905,21 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         "kernel/fs/ext4/ext4.ko.xz"
     );
     assert!(
-        file("atomos/test/etc/systemd/system/run-atomos\\x2dmeasurement.mount")
+        file("atomos/test/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
             .contains("Where=/run/atomos-measurement\n")
     );
-    assert!(
-        file("atomos/test/etc/systemd/system/atomos-.service.d/atomos-measurement.conf")
-            .contains("Environment=LLVM_PROFILE_FILE=")
-    );
+    // Each atomos unit told its record, system and user, by a drop-in of
+    // the image's own tree, as the compositor's judgment of the portal's
+    // unit reads it (decision 0219 point 3).
+    for units in ["system", "user"] {
+        assert!(
+            file(&format!(
+                "atomos/test/usr/lib/systemd/{units}/atomos-.service.d/atomos-measurement.conf"
+            ))
+            .contains("Environment=LLVM_PROFILE_FILE="),
+            "{units}"
+        );
+    }
     // The command line starts the first program, on the image's line and on
     // the one its initramfs carries; and a test image made of it keeps it.
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))

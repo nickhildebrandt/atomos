@@ -25,7 +25,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::{Callers, MANAGER, unit_path};
 use atomos_compositor::interfaces::screenshot::{AREA, INTERFACE, SCREEN};
 use atomos_compositor::interfaces::{
-    self, INTROSPECTION, Interfaces, JUDGED_WITHIN_US, JUDGING, NAME, PATH,
+    self, INTROSPECTION, Interfaces, JUDGED_WITHIN, JUDGING, NAME, PATH,
 };
 use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
@@ -77,6 +77,14 @@ const INSTALLED: Unit = Unit {
     transient: false,
     fragment: "/usr/lib/systemd/user/atomos-asking.service",
     drop_ins: &["/usr/lib/systemd/user/service.d/10-timeout-abort.conf"],
+};
+
+/// A unit of the person's own, shadowing the image's: a file of its name in
+/// her home, as her manager says of it.
+const SHADOWED: Unit = Unit {
+    transient: false,
+    fragment: "/home/person/.config/systemd/user/atomos-asking.service",
+    drop_ins: &[],
 };
 
 /// The person's service manager of the test's own: it holds
@@ -255,26 +263,33 @@ impl Place {
         self.answer(serial)
     }
 
-    /// Serves until the client has the answer to its call of `serial`.
+    /// Serves until the client has the answer to its call of `serial`, the
+    /// session's clock read as it said when the answer was asked for: one
+    /// moment for the whole judgment, which a loaded machine's turns never
+    /// stretch past its bound.
     fn answer(&mut self, serial: NonZeroU32) -> Message {
-        self.answer_when(serial, None)
+        let now_us = now_us().expect("the clock");
+        self.answer_when(serial, || now_us)
     }
 
     /// [`Place::answer`], the session's clock read as `at_us`.
     fn answer_at(&mut self, serial: NonZeroU32, at_us: i64) -> Message {
-        self.answer_when(serial, Some(at_us))
+        self.answer_when(serial, || at_us)
     }
 
-    /// [`Place::answer`], the session's clock read as `at_us` where it is
-    /// given, and as the clock said when the call was asked for otherwise:
-    /// one moment for the whole judgment, which a loaded machine's turns
-    /// never stretch past its bound.
-    fn answer_when(&mut self, serial: NonZeroU32, at_us: Option<i64>) -> Message {
+    /// [`Place::answer`], the session's clock read anew at every turn, as
+    /// the compositor's loop reads it.
+    fn answer_turning(&mut self, serial: NonZeroU32) -> Message {
+        self.answer_when(serial, || now_us().expect("the clock"))
+    }
+
+    /// [`Place::answer`], the session's clock read at each turn as `clock`
+    /// says.
+    fn answer_when(&mut self, serial: NonZeroU32, clock: impl Fn() -> i64) -> Message {
         let start = Instant::now();
-        let now_us = at_us.unwrap_or_else(|| now_us().expect("the clock"));
         loop {
             self.interfaces
-                .serve(&mut self.world.session, now_us)
+                .serve(&mut self.world.session, clock())
                 .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
             if let Some(manager) = &mut self.manager {
                 manager.serve();
@@ -550,7 +565,10 @@ fn a_caller_outside_the_units_allowed_is_denied_and_it_is_said() {
     let said = place.said();
     assert_eq!(
         said,
-        vec![(Priority::Notice, format!("refused a call: {text}"))]
+        vec![(
+            Priority::Notice,
+            format!("refused a call judged in 0.000 ms: {text}")
+        )]
     );
     assert_eq!(place.interfaces.judging(), 0);
 }
@@ -603,7 +621,7 @@ fn a_capture_that_fails_is_answered_as_failed() {
     assert_eq!(served.call.serial(), Some(serial));
     place
         .interfaces
-        .answer(&served.call, Err(capture::Error::Away))
+        .answer(&served.call, served.judged_in, Err(capture::Error::Away))
         .expect("answered");
     let answer = place.answer(serial);
     assert_eq!(
@@ -930,11 +948,6 @@ fn a_caller_in_a_unit_made_at_run_time_or_read_from_outside_usr_is_denied() {
         fragment: "/run/user/1000/systemd/transient/atomos-asking.service",
         drop_ins: &[],
     };
-    let shadowed = Unit {
-        transient: false,
-        fragment: "/home/person/.config/systemd/user/atomos-asking.service",
-        drop_ins: &[],
-    };
     let changed = Unit {
         drop_ins: &[
             "/usr/lib/systemd/user/service.d/10-timeout-abort.conf",
@@ -948,7 +961,7 @@ fn a_caller_in_a_unit_made_at_run_time_or_read_from_outside_usr_is_denied() {
             "is transient: made at run time, not installed".to_owned(),
         ),
         (
-            shadowed,
+            SHADOWED,
             "is read from \"/home/person/.config/systemd/user/atomos-asking.service\", not from under /usr".to_owned(),
         ),
         (
@@ -963,7 +976,7 @@ fn a_caller_in_a_unit_made_at_run_time_or_read_from_outside_usr_is_denied() {
         assert_eq!(text, format!("{sender}'s unit atomos-asking.service {why}"));
         assert_eq!(
             place.said(),
-            vec![(Priority::Notice, format!("refused a call: {text}"))]
+            vec![(Priority::Notice, format!("refused a call judged in 0.000 ms: {text}"))]
         );
         // The manager was asked by its own name for the unit's object.
         let asked = place.manager().asked.pop().expect("the manager asked");
@@ -1027,8 +1040,17 @@ fn an_answer_of_another_connection_to_the_manager_s_question_is_passed_over() {
     );
 }
 
+/// [`JUDGED_WITHIN`] in the session clock's microseconds.
+fn judged_within_us() -> i64 {
+    i64::try_from(JUDGED_WITHIN.as_micros()).expect("microseconds")
+}
+
 #[test]
 fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late() {
+    // An attacker who stalls the person's manager -- or a manager that
+    // hangs -- gains nothing: the call waits out the bound and is refused,
+    // and an answer that comes after judges nothing, though it says the
+    // unit is installed.
     let mut place = Place::in_unit(&ASKING);
     place.manager().answering = false;
     let at_us = now_us().expect("the clock");
@@ -1038,7 +1060,7 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
     // At the bound it still waits.
     let served = place
         .interfaces
-        .read(at_us + JUDGED_WITHIN_US)
+        .read(at_us + judged_within_us())
         .expect("read");
     assert_eq!((served.len(), place.interfaces.judging()), (0, 1));
     // Past it, the manager's answer -- the one message that brings the
@@ -1050,16 +1072,158 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
         .send(&late, PATIENCE)
         .expect("sent");
     passed_on(&mut place.manager().connection);
-    let served = place
-        .interfaces
-        .read(at_us + JUDGED_WITHIN_US + 1)
-        .expect("read");
+    let past = at_us + judged_within_us() + 1;
+    let served = place.interfaces.read(past).expect("read");
     assert_eq!((served.len(), place.interfaces.judging()), (0, 0));
-    let (name, text) = refusal(&place.answer_at(serial, at_us + JUDGED_WITHIN_US + 1));
+    let (name, text) = refusal(&place.answer_at(serial, past));
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+    // It says which answer it waited for, and since when: the two
+    // questions of the bus took no time of the session's clock.
     assert_eq!(
         text,
-        format!("the judgment of {sender}'s call took longer than 1000000 microseconds")
+        format!(
+            "the judgment of {sender}'s call took longer than 12000.000 ms: the manager's answer \
+             of what the sender's unit is was not read 12000.001 ms after it was asked, 0.000 ms \
+             into the judgment"
+        )
+    );
+    assert_eq!(
+        place.said(),
+        vec![(
+            Priority::Notice,
+            format!("refused a call judged in 12000.001 ms: {text}")
+        )]
+    );
+}
+
+/// The whole milliseconds of a time the journal says, `<ms>.<us> ms`.
+fn milliseconds(said: &str) -> u64 {
+    said.strip_suffix(" ms")
+        .and_then(|said| said.split_once('.'))
+        .and_then(|(whole, _)| whole.parse().ok())
+        .unwrap_or_else(|| panic!("no time in milliseconds: {said}"))
+}
+
+/// The answer to a call of the client in a unit the manager, stalled, says
+/// is `unit` only after `stalled` of the real clock, the compositor turning
+/// on the real clock all the while; and the lines it said.
+fn judged_by_a_stalled_manager(
+    unit: Unit,
+    stalled: Duration,
+) -> (Message, Vec<(Priority, String)>) {
+    let mut place = Place::managed(&ASKING, Some(unit));
+    place.manager().answering = false;
+    let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
+    let question = place.manager_asked(now_us().expect("the clock"));
+    let stall = Instant::now();
+    while stall.elapsed() < stalled {
+        place
+            .interfaces
+            .serve(&mut place.world.session, now_us().expect("the clock"))
+            .expect("served");
+        assert!(
+            answered(&mut place.client, serial).is_none(),
+            "answered while the manager was stalled"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+    let told = place.manager().told(&question);
+    let _told = place
+        .manager()
+        .connection
+        .send(&told, PATIENCE)
+        .expect("sent");
+    let answer = place.answer_turning(serial);
+    (answer, place.said())
+}
+
+#[test]
+fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
+    // The person's manager answers 1.5 s late, past the second a judgment
+    // was once given (calccaret, 2026-12-22): an installed unit's caller
+    // takes its picture, the judgment's time said with it.
+    let stalled = Duration::from_millis(1_500);
+    let (answer, said) = judged_by_a_stalled_manager(INSTALLED, stalled);
+    let (width, height, _) = picture(answer);
+    assert_eq!((width, height), (WIDTH, HEIGHT));
+    assert_eq!(said.len(), 1, "{said:?}");
+    let judged_in = said[0]
+        .1
+        .rsplit_once(", judged in ")
+        .map(|(_, judged_in)| milliseconds(judged_in))
+        .expect("the judgment's time said");
+    assert!(judged_in >= 1_500, "judged in {judged_in} ms");
+    // A caller of a unit of the person's, shadowing the image's: refused by
+    // what the manager says, however late it says it.
+    let (answer, said) = judged_by_a_stalled_manager(SHADOWED, stalled);
+    let (name, text) = refusal(&answer);
+    assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+    assert!(
+        text.ends_with(
+            "'s unit atomos-asking.service is read from \"/home/person/.config/systemd/user/\
+             atomos-asking.service\", not from under /usr"
+        ),
+        "{text}"
+    );
+    // Refused only once the manager said so, the time it took said too.
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Notice);
+    let (judged_in, why) = said[0]
+        .1
+        .strip_prefix("refused a call judged in ")
+        .and_then(|line| line.split_once(": "))
+        .expect("the judgment's time said");
+    assert_eq!(why, text);
+    assert!(milliseconds(judged_in) >= 1_500, "judged in {judged_in}");
+}
+
+/// The answer to a call of the client in a unit the manager says is
+/// `unit`, every answer in within milliseconds but read only at the
+/// bound, by a turn of a loaded machine; and the lines it said.
+fn judged_by_a_late_turn(unit: Unit) -> (Message, Vec<(Priority, String)>) {
+    let at_us = now_us().expect("the clock");
+    let mut place = Place::managed(&ASKING, Some(unit));
+    place.manager().answering = false;
+    let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
+    let question = place.manager_asked(at_us);
+    let told = place.manager().told(&question);
+    let _told = place
+        .manager()
+        .connection
+        .send(&told, PATIENCE)
+        .expect("sent");
+    passed_on(&mut place.manager().connection);
+    let answer = place.answer_at(serial, at_us + judged_within_us());
+    (answer, place.said())
+}
+
+#[test]
+fn answers_come_in_time_but_read_late_by_a_loaded_turn_still_judge() {
+    // A loaded machine: every answer came within milliseconds, but the
+    // compositor's thread turned only at the bound -- its frames, the
+    // other processes before it. The call is judged by the answers: an
+    // installed unit's caller served, a shadowed one's refused by its unit.
+    let (answer, said) = judged_by_a_late_turn(INSTALLED);
+    let (width, height, _) = picture(answer);
+    assert_eq!((width, height), (WIDTH, HEIGHT));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].1.ends_with(", judged in 12000.000 ms"), "{said:?}");
+    let (answer, said) = judged_by_a_late_turn(SHADOWED);
+    let (name, text) = refusal(&answer);
+    assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+    assert!(
+        text.ends_with(
+            "'s unit atomos-asking.service is read from \"/home/person/.config/systemd/user/\
+             atomos-asking.service\", not from under /usr"
+        ),
+        "{text}"
+    );
+    assert_eq!(
+        said,
+        vec![(
+            Priority::Notice,
+            format!("refused a call judged in 12000.000 ms: {text}")
+        )]
     );
 }
 
