@@ -1,0 +1,167 @@
+== /etc/sysctl.d/90-atomos.conf  file, 0644, 0:0
+# Written by atomos: §12, which is not a block in the configuration.
+# Changes here are replaced on the next build; change the configuration instead.
+net.ipv4.tcp_syncookies = 1
+net.ipv4.conf.all.rp_filter = 0
+net.ipv4.conf.default.rp_filter = 0
+net.ipv4.conf.all.arp_filter = 1
+net.ipv4.conf.default.arp_filter = 1
+net.ipv4.conf.*.accept_redirects = 0
+net.ipv4.conf.*.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv4.conf.all.log_martians = 1
+kernel.randomize_va_space = 2
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+net.ipv4.conf.*.secure_redirects = 0
+net.ipv4.conf.default.log_martians = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+kernel.yama.ptrace_scope = 2
+kernel.core_pattern = |/bin/false
+fs.suid_dumpable = 0
+dev.tty.ldisc_autoload = 0
+kernel.kexec_load_disabled = 1
+kernel.panic = 10
+kernel.sysrq = 0
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+kernel.perf_event_paranoid = 3
+fs.protected_fifos = 2
+fs.protected_regular = 2
+fs.protected_symlinks = 1
+fs.protected_hardlinks = 1
+dev.tty.legacy_tiocsti = 0
+vm.unprivileged_userfaultfd = 0
+net.ipv4.ip_forward = 1
+# A member of a cluster: what the kubelet holds the kernel to (decision 0148).
+vm.overcommit_memory = 1
+vm.panic_on_oom = 0
+kernel.panic_on_oops = 1
+kernel.keys.root_maxkeys = 1000000
+kernel.keys.root_maxbytes = 25000000
+== /etc/udisks2/mount_options.conf  file, 0644, 0:0
+# Written by atomos: §12 and Q-636: UDF is mounted read-only alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# UDF is mounted read-only, and nothing else (Q-636). Its kernel driver is
+# loaded for DVDs, Blu-ray discs and Windows' installation media; writing
+# reaches code of it that reading never does.
+#
+# udisks merges the options [defaults] allows into every filesystem's, so
+# rw leaves [defaults] and comes back below in the list of each filesystem
+# a person writes to; UDF is read-only by default, and rw in no list it
+# merges.
+[defaults]
+allow=exec,noexec,nodev,nosuid,atime,noatime,nodiratime,relatime,strictatime,lazytime,ro,sync,dirsync,noload,acl,nosymfollow
+udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+
+# The same where a caller names udf for a medium udisks found as another
+# filesystem: udisks then reads the lists of found:udf.
+apfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+apfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+bcachefs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+bcachefs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+befs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+befs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+bfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+bfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+btrfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+btrfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+cramfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+cramfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+drbdproxy_datalog:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+drbdproxy_datalog:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+erofs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+erofs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+exfat:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+exfat:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+exfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+exfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ext2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ext2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ext3:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ext3:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ext4:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ext4:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ext4dev:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ext4dev:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+f2fs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+f2fs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+gfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+gfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+gfs2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+gfs2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+hfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+hfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+hfsplus:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+hfsplus:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+hpfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+hpfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+iso9660:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+iso9660:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+jfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+jfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+minix:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+minix:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+mpool:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+mpool:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+nilfs2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+nilfs2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+nss:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+nss:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ntfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ntfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ocfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ocfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ocfs2:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ocfs2:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+oracleasm:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+oracleasm:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+refs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+refs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+reiser4:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+reiser4:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+reiserfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+reiserfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+romfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+romfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+squashfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+squashfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+squashfs3:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+squashfs3:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+sysv:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+sysv:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ubifs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ubifs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+ufs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+ufs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+vfat:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+vfat:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+vmfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+vmfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+vxfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+vxfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+xenix:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+xenix:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+xfs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+xfs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+zfs_member:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+zfs_member:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+zonefs:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+zonefs:udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+
+# Read and written, as udisks mounts them by default.
+vfat_allow=uid=$UID,gid=$GID,flush,utf8,shortname,umask,dmask,fmask,codepage,iocharset,usefree,showexec,rw
+exfat_allow=uid=$UID,gid=$GID,dmask,errors,fmask,iocharset,namecase,umask,rw
+ntfs:ntfs_allow=uid=$UID,gid=$GID,umask,dmask,fmask,locale,norecover,ignore_case,windows_names,compression,nocompression,big_writes,rw
+ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard,sparse,nosparse,hidden,nohidden,sys_immutable,nosys_immutable,showmeta,noshowmeta,prealloc,noprealloc,hide_dot_files,nohide_dot_files,windows_names,nocase,case,rw
+btrfs_allow=compress,compress-force,datacow,nodatacow,datasum,nodatasum,autodefrag,noautodefrag,degraded,device,discard,nodiscard,subvol,subvolid,space_cache,rw
+f2fs_allow=discard,nodiscard,compress_algorithm,compress_log_size,compress_extension,alloc_mode,rw
+xfs_allow=discard,nodiscard,inode32,largeio,wsync,rw
+reiserfs_allow=hashed_relocation,no_unhashed_relocation,noborder,notail,rw
+ext2_allow=errors=remount-ro,rw
+ext3_allow=errors=remount-ro,rw
+ext4_allow=errors=remount-ro,rw

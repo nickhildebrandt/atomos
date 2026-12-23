@@ -824,6 +824,10 @@ name = "read_commit"
 path = "targets/read_commit.rs"
 
 [[bin]]
+name = "read_cluster_authorities"
+path = "targets/read_cluster_authorities.rs"
+
+[[bin]]
 name = "read_project_vault"
 path = "targets/read_project_vault.rs"
 

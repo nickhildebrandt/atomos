@@ -884,7 +884,7 @@ impl Evaluation {
             Values::Names(names) => {
                 let mut atoms = Atoms::none(self.space.size(dimension));
                 for name in names {
-                    atoms.insert(self.space.interface(name));
+                    atoms = atoms.or(&self.space.matching(name));
                 }
                 atoms
             }
@@ -968,8 +968,7 @@ impl Evaluation {
             Statement::MarkByInterface(map) => {
                 let mut rest = class;
                 for (name, mark) in map {
-                    let interface =
-                        Atoms::only(space.size(Dimension::InputInterface), space.interface(name));
+                    let interface = space.matching(name);
                     let on = rest.clone().narrowed(Dimension::InputInterface, &interface);
                     if !on.is_empty() {
                         let marked =

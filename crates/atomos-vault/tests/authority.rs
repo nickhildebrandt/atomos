@@ -10,7 +10,9 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
-use atomos_vault::authority::{INTERMEDIATE_DAYS, Issued, ROOT_DAYS, Root};
+use atomos_vault::authority::{
+    Cluster, ClusterFile, INTERMEDIATE_DAYS, Issued, ROOT_DAYS, Root, TOKEN_BYTES,
+};
 
 const DOMAIN: &str = "office.example.com";
 
@@ -760,6 +762,425 @@ fn a_certificate_s_end_is_read_from_the_first_of_its_chain() {
         refused
             .to_string()
             .starts_with("the internal CA: reading a certificate: "),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+// A site's cluster's authorities (roadmap M5.1, decision 0148): five roots of
+// the cluster's own and the service accounts' key, kept in the vault as one
+// entry and written where k3s finds them.
+
+fn cluster() -> Cluster {
+    Cluster::made("office", SystemTime::now()).expect("the authorities")
+}
+
+/// The entry, as text.
+fn entry_of(cluster: &Cluster) -> String {
+    String::from_utf8(cluster.entry().expose_secret().clone()).expect("text")
+}
+
+/// The entry with the contents of `file` replaced by `contents`.
+fn replaced(entry: &str, file: ClusterFile, contents: &str) -> String {
+    let mut out = String::new();
+    let mut skipping = false;
+    for line in entry.split_inclusive('\n') {
+        if let Some(word) = line.strip_prefix("file ") {
+            skipping = word.trim_end() == file.word();
+            out.push_str(line);
+            if skipping {
+                out.push_str(contents);
+            }
+            continue;
+        }
+        if !skipping {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// What `file` holds in `cluster`.
+fn held(cluster: &Cluster, file: ClusterFile) -> String {
+    cluster
+        .files()
+        .find(|(held, _)| *held == file)
+        .map(|(_, contents)| contents.expose_secret().to_owned())
+        .expect("every file is held")
+}
+
+#[test]
+fn a_cluster_s_authorities_are_every_file_k3s_takes_kept_whole_and_read_back() {
+    let made = cluster();
+    let words: Vec<&str> = made.files().map(|(file, _)| file.word()).collect();
+    assert_eq!(
+        words,
+        [
+            "server-ca.crt",
+            "server-ca.key",
+            "client-ca.crt",
+            "client-ca.key",
+            "request-header-ca.crt",
+            "request-header-ca.key",
+            "etcd/peer-ca.crt",
+            "etcd/peer-ca.key",
+            "etcd/server-ca.crt",
+            "etcd/server-ca.key",
+            "service.key",
+        ]
+    );
+    let entry = entry_of(&made);
+    let token = made.token().expose_secret();
+    assert!(entry.starts_with(&format!(
+        "token {token}\nfile server-ca.crt\n-----BEGIN CERTIFICATE-----\n"
+    )));
+    let read = Cluster::read(entry.as_bytes()).expect("read");
+    assert_eq!(entry_of(&read), entry, "read back as it was written");
+    assert_eq!(read.servers(), held(&made, ClusterFile::ServerCertificate));
+    for (file, contents) in made.files() {
+        let key = contents.expose_secret().contains("PRIVATE KEY");
+        assert_eq!(file.secret(), key, "{}", file.word());
+    }
+    // Nothing printed of any key.
+    assert!(!format!("{made:?}").contains("PRIVATE KEY"));
+    assert!(!format!("{made:?}").contains(token));
+    assert_eq!(format!("{made:?}"), "Cluster { .. }");
+}
+
+#[test]
+fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cluster() {
+    let now = SystemTime::now();
+    let made = Cluster::made("office", now).expect("made");
+    let since = now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let since = i64::try_from(since).expect("seconds");
+    let mut keys = Vec::new();
+    for (file, name) in [
+        (ClusterFile::ServerCertificate, "server-ca"),
+        (ClusterFile::ClientCertificate, "client-ca"),
+        (ClusterFile::RequestHeaderCertificate, "request-header-ca"),
+        (ClusterFile::EtcdPeerCertificate, "etcd-peer-ca"),
+        (ClusterFile::EtcdServerCertificate, "etcd-server-ca"),
+    ] {
+        let certificate =
+            Certificate::read_pem(held(&made, file).as_bytes()).expect("a certificate");
+        assert!(certificate.signed_itself().expect("checked"), "self-signed");
+        let public = certificate.public_key().expect("its key");
+        // A P-384 key, which signs over SHA-384 (atomos_cryptography's
+        // `issue`, decision 0074).
+        assert_eq!(public.kind(), Some(Kind::EcdsaP384));
+        assert_eq!(
+            certificate.subject_common_name().as_deref(),
+            Some(format!("atomos office {name}").as_str())
+        );
+        let ends = atomos_vault::authority::ends_of(held(&made, file).as_bytes()).expect("read");
+        assert_eq!(ends, since - 60 * 60 + ROOT_DAYS * 24 * 60 * 60);
+        keys.push(public.der().expect("DER"));
+    }
+    // The service accounts' key in SEC 1's form, the one the API server
+    // reads an EC key's public half from.
+    let written = held(&made, ClusterFile::ServiceKey);
+    assert!(
+        written.starts_with("-----BEGIN EC PRIVATE KEY-----\n"),
+        "{}",
+        written.lines().next().unwrap_or_default()
+    );
+    let service = PrivateKey::read_pem(written.as_bytes()).expect("a key");
+    assert_eq!(service.kind(), Some(Kind::EcdsaP384));
+    keys.push(service.public().expect("public").der().expect("DER"));
+    let mut distinct = keys.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), keys.len(), "no two share a key");
+    for file in ClusterFile::ALL.into_iter().filter(|file| !file.secret()) {
+        assert_eq!(
+            atomos_vault::authority::ends_of(held(&made, file).as_bytes()).expect("read"),
+            since - 60 * 60 + ROOT_DAYS * 24 * 60 * 60,
+            "{}",
+            file.word()
+        );
+    }
+    // Another cluster's are others altogether.
+    let other = cluster();
+    for file in ClusterFile::ALL {
+        assert_ne!(held(&made, file), held(&other, file), "{}", file.word());
+    }
+}
+
+#[test]
+fn the_entry_is_named_for_the_site() {
+    assert_eq!(
+        atomos_vault::authority::cluster_entry("office"),
+        "k3s_office"
+    );
+}
+
+#[test]
+fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
+    let made = cluster();
+    let entry = entry_of(&made);
+    let other = cluster();
+    // A key of another kind than P-384.
+    let ed25519 = PrivateKey::generate(Kind::Ed25519)
+        .expect("a key")
+        .pem()
+        .expect("PEM")
+        .expose_secret()
+        .to_owned();
+    let intermediate = made_root_s_intermediate();
+    let cases: Vec<(Vec<u8>, &str)> = vec![
+        (vec![0xff, 0xfe], "it is not text"),
+        (
+            entry.replacen("token ", "secret ", 1).into_bytes(),
+            "it does not begin with a token in k3s's secure form",
+        ),
+        (
+            b"token K10".to_vec(),
+            "it does not begin with a token in k3s's secure form",
+        ),
+        (
+            entry.replacen("::server:", "::agent:", 1).into_bytes(),
+            "it does not begin with a token in k3s's secure form",
+        ),
+        (
+            entry.replacen("K10", "K10A", 1).into_bytes(),
+            "it does not begin with a token in k3s's secure form",
+        ),
+        (
+            {
+                let (token, rest) = entry.split_once('\n').expect("a first line");
+                format!("{token}\n-----BEGIN CERTIFICATE-----\n{rest}").into_bytes()
+            },
+            "no file follows its token",
+        ),
+        (
+            {
+                let theirs = entry_of(&other);
+                let (token, _) = theirs.split_once('\n').expect("a first line");
+                let (_, rest) = entry.split_once('\n').expect("a first line");
+                format!("{token}\n{rest}").into_bytes()
+            },
+            "its token names the hash of another servers' authority",
+        ),
+        (
+            format!("{entry}file ca.crt\n").into_bytes(),
+            "\"ca.crt\" is no file k3s takes",
+        ),
+        (
+            format!("{entry}file service.key\n").into_bytes(),
+            "service.key is in it twice",
+        ),
+        (
+            replaced(&entry, ClusterFile::ServiceKey, "")
+                .replace("file service.key\n", "")
+                .into_bytes(),
+            "service.key is not in it",
+        ),
+        (
+            replaced(
+                &entry,
+                ClusterFile::ClientCertificate,
+                "not a certificate\n",
+            )
+            .into_bytes(),
+            "client-ca.crt is no certificate",
+        ),
+        (
+            replaced(&entry, ClusterFile::EtcdPeerCertificate, &intermediate).into_bytes(),
+            "etcd/peer-ca.crt is not signed by its own key",
+        ),
+        (
+            replaced(&entry, ClusterFile::EtcdServerKey, "not a key\n").into_bytes(),
+            "etcd/server-ca.key is no key",
+        ),
+        (
+            replaced(&entry, ClusterFile::ServiceKey, &ed25519).into_bytes(),
+            "service.key is no P-384 key",
+        ),
+        (
+            replaced(
+                &entry,
+                ClusterFile::ServerKey,
+                &held(&other, ClusterFile::ServerKey),
+            )
+            .into_bytes(),
+            "server-ca.key is not its certificate's key",
+        ),
+    ];
+    for (bytes, why) in cases {
+        let refused = Cluster::read(&bytes).expect_err(why);
+        assert_eq!(
+            refused.to_string(),
+            format!("the internal CA: reading a cluster's authorities from the vault: {why}"),
+        );
+    }
+}
+
+/// An intermediate the internal CA issued: a certificate not signed by its
+/// own key.
+fn made_root_s_intermediate() -> String {
+    made()
+        .servers(SystemTime::now())
+        .expect("issued")
+        .certificate()
+        .to_owned()
+}
+
+#[test]
+fn a_key_whose_certificate_is_unreadable_is_refused_at_the_certificate() {
+    // The certificate's file is checked before its key's: the entry names
+    // the certificate, never the key, as what is wrong.
+    let made = cluster();
+    let entry = replaced(
+        &entry_of(&made),
+        ClusterFile::ServerCertificate,
+        "not a certificate\n",
+    );
+    let refused = Cluster::read(entry.as_bytes()).expect_err("refused");
+    assert!(
+        refused
+            .to_string()
+            .ends_with("server-ca.crt is no certificate"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+#[test]
+fn the_token_names_the_hash_of_the_servers_authority_and_a_fresh_password() {
+    let made = cluster();
+    let token = made.token().expose_secret();
+    let (hash, password) = token
+        .strip_prefix("K10")
+        .and_then(|rest| rest.split_once("::server:"))
+        .expect("k3s's secure form");
+    let digest = atomos_cryptography::digest::sha256(made.servers().as_bytes());
+    assert_eq!(hash, hex::encode(digest));
+    assert_eq!(password.len(), 2 * TOKEN_BYTES);
+    assert!(
+        password
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    );
+    let read = Cluster::read(made.entry().expose_secret()).expect("read");
+    assert_eq!(read.token().expose_secret(), token, "kept as it was made");
+    assert_ne!(
+        cluster().token().expose_secret(),
+        token,
+        "each a password of its own"
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn whatever_order_the_files_are_in_they_are_read_back_in_k3s_s(
+        order in proptest::strategy::Strategy::prop_shuffle(
+            proptest::strategy::Just((0..11_usize).collect::<Vec<_>>())
+        )
+    ) {
+        let made = shared_cluster();
+        let blocks: Vec<String> = made
+            .files()
+            .map(|(file, contents)| format!("file {}\n{}", file.word(), contents.expose_secret()))
+            .collect();
+        let shuffled: String = std::iter::once(format!("token {}\n", made.token().expose_secret()))
+            .chain(order.iter().map(|index| blocks[*index].clone()))
+            .collect();
+        let read = Cluster::read(shuffled.as_bytes()).expect("read");
+        proptest::prop_assert_eq!(entry_of(&read), entry_of(made));
+    }
+
+    #[test]
+    fn no_bytes_make_the_reading_panic(bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..512)) {
+        let _ = Cluster::read(&bytes);
+    }
+}
+
+/// One cluster's authorities, made once for the property tests' many cases.
+fn shared_cluster() -> &'static Cluster {
+    static MADE: std::sync::OnceLock<Cluster> = std::sync::OnceLock::new();
+    MADE.get_or_init(cluster)
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone() {
+    let made = cluster();
+    let scratch = Scratch::new("cluster");
+    for (certificate, key) in [
+        (ClusterFile::ServerCertificate, ClusterFile::ServerKey),
+        (ClusterFile::ClientCertificate, ClusterFile::ClientKey),
+        (
+            ClusterFile::RequestHeaderCertificate,
+            ClusterFile::RequestHeaderKey,
+        ),
+        (ClusterFile::EtcdPeerCertificate, ClusterFile::EtcdPeerKey),
+        (
+            ClusterFile::EtcdServerCertificate,
+            ClusterFile::EtcdServerKey,
+        ),
+    ] {
+        let certificate_file = scratch.file(
+            &certificate.word().replace('/', "-"),
+            &held(&made, certificate),
+        );
+        let key_file = scratch.file(&key.word().replace('/', "-"), &held(&made, key));
+        let (ok, said) = openssl(
+            &["verify", "-CAfile"],
+            &[&certificate_file, &certificate_file],
+        );
+        assert!(ok, "{said}");
+        let (_, text) = openssl(&["x509", "-noout", "-text", "-in"], &[&certificate_file]);
+        assert!(text.contains("CA:TRUE, pathlen:0"), "{text}");
+        assert!(
+            text.contains("Digital Signature, Certificate Sign, CRL Sign"),
+            "{text}"
+        );
+        assert!(text.contains("ASN1 OID: secp384r1"), "{text}");
+        assert!(!text.contains("Name Constraints"), "{text}");
+        let (_, of_certificate) =
+            openssl(&["x509", "-noout", "-pubkey", "-in"], &[&certificate_file]);
+        let (_, of_key) = openssl(&["pkey", "-pubout", "-in"], &[&key_file]);
+        assert_eq!(of_certificate, of_key, "{}", key.word());
+    }
+    let service = scratch.file("service.key", &held(&made, ClusterFile::ServiceKey));
+    let (ok, text) = openssl(&["pkey", "-noout", "-text", "-in"], &[&service]);
+    assert!(ok && text.contains("NIST CURVE: P-384"), "{text}");
+}
+
+#[test]
+fn a_key_read_before_a_certificate_that_is_none_has_no_certificate_beside_it() {
+    // The key first, as a hand could write the entry, and its certificate
+    // after it no certificate at all: the key is refused for the missing
+    // certificate, never taken unchecked.
+    let made = cluster();
+    let whole = entry_of(&made);
+    let token = whole.split_inclusive('\n').next().expect("its token");
+    let mut entry = token.to_owned();
+    for (file, contents) in [
+        (ClusterFile::ServerKey, held(&made, ClusterFile::ServerKey)),
+        (
+            ClusterFile::ServerCertificate,
+            "not a certificate\n".to_owned(),
+        ),
+    ] {
+        entry.extend(["file ", file.word(), "\n", &contents]);
+    }
+    for file in ClusterFile::ALL.into_iter().filter(|file| {
+        !matches!(
+            file,
+            ClusterFile::ServerKey | ClusterFile::ServerCertificate
+        )
+    }) {
+        entry.extend(["file ", file.word(), "\n", &held(&made, file)]);
+    }
+    let refused = Cluster::read(entry.as_bytes()).expect_err("refused");
+    assert!(
+        refused
+            .to_string()
+            .ends_with("server-ca.key has no certificate beside it"),
         "{}",
         atomos_error::said(&refused)
     );

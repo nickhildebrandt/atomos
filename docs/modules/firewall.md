@@ -516,6 +516,36 @@ would then drop a guest's traffic on a subnet the host does not route.
 Exempting them by `meta ibrname` is not to be had: Linux 6.12 refuses it in
 an `inet` table (`Operation not supported`, tried in a network namespace).
 The exemption is due with the block that brings bridges (roadmap M4.55).
+On a member of a site's cluster (decision 0148) the pods' frames arrive on
+their `veth` ports: the strict rule of the member's own networks passes
+over `iifname "veth*"`, and in its place a frame from a `veth` whose source
+is outside the member's own subnet of the pods' range is dropped -- so
+that no pod sends as an address of the machine's networks, nor as another
+member's pod. The subnet is flannel's to give at k3s's start and never
+known to the build: the ruleset declares the set `pods_own` and includes
+`/run/atomos-k3s-pods/*.nft` after its table, which k3s's unit writes once
+flannel has said the subnet and loads at once; until k3s's first start
+the set is empty, and no pod exists to send. What a pod sends up through
+the bridge arrives on `cni0` and is held by the strict check: another
+member's subnet routes by the pods' tunnel. A pod reaches its own API
+server on 6443 from the pods' range on `cni0`, and pod to pod is
+forwarded -- from the pods' range to it, in and out by the pods'
+interfaces alone: their bridge `cni0`, their own `veth` ports and the
+pods' tunnel `flannel-wg`, so that the proof before the version holds
+every such crossing to the plan (decision 0309, amended 2026-12-24); anything
+else a pod sends waits for NetworkPolicies (M5.13).
+A pod sending as another pod of the same member still passes; each pod's
+interface held to its pod's own address is roadmap M5.157. The restricted
+standard takes `NET_RAW` from every container, and WireGuard's allowed
+addresses refuse such a frame between members. kube-proxy and flannel
+write tables of their own beside `atomos`; `flush ruleset` at a restart of
+`nftables.service` takes them away, and both write them again within
+their own periods (kube-proxy's check, flannel's), as they do after any
+other loss of them. A claim's breaker saves and puts back atomos's table
+alone, never the whole ruleset: nft lists the tables kube-proxy writes
+through iptables-nft in words it cannot load again, and a ruleset put back
+whole failed on a member and left it with none (the QEMU test of a
+cluster, 2026-12-21).
 
 **What it cannot do.** A flood larger than the line fills the line before
 it reaches the machine: only the provider can take it away. Below that,

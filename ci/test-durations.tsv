@@ -121,6 +121,7 @@ crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code u
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(60)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(90)	a value the code under test adds or answers
+crates/atomos-node/src/pods.rs	Duration::from_millis(50)	the time a subnet never written is waited for, the test's subject: nothing is ever written, so the verdict, refused as unwritten once the time has passed, is the same at any length
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(240)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(30)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(32)	a value the code under test answers

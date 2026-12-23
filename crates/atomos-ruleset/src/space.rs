@@ -162,7 +162,10 @@ pub mod reverse_path {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Space {
     /// The names of the interface atoms, the first two standing for "no
-    /// interface" and for "an interface no name here is".
+    /// interface" and for "an interface no name here is", then the
+    /// loopback and each name, then each pattern ([`PATTERN`]): the atom of
+    /// a pattern is every interface whose name begins with its prefix, no
+    /// name here is, and no longer prefix of a pattern here begins.
     names: Vec<String>,
     /// The atoms of each numbered dimension, in order, each an interval.
     atoms: Vec<Vec<Interval>>,
@@ -173,6 +176,20 @@ pub const NO_INTERFACE: usize = 0;
 
 /// The atom of an interface no name of the space is.
 pub const UNNAMED_INTERFACE: usize = 1;
+
+/// What ends an interfaces' pattern, as nftables reads one: every name
+/// beginning with what comes before it (nft(8), "INTERFACE NAMES").
+pub const PATTERN: char = '*';
+
+/// The prefix `name` stands for where it is a pattern: it ends in
+/// [`PATTERN`], nothing before it is one or escapes one, and something
+/// comes before it -- a bare `*`, every interface, the space does not
+/// model apart from the one no name is.
+#[must_use]
+pub fn prefix_of(name: &str) -> Option<&str> {
+    name.strip_suffix(PATTERN)
+        .filter(|prefix| !prefix.is_empty() && !prefix.contains([PATTERN, '\\']))
+}
 
 /// What the space is cut at: interfaces' names, and for each numbered
 /// dimension the intervals whose ends are boundaries.
@@ -189,7 +206,11 @@ impl Space {
     #[must_use]
     pub fn new(boundaries: &Boundaries) -> Self {
         let mut names = vec![String::new(), String::new(), "lo".to_owned()];
-        for name in &boundaries.names {
+        let (patterns, exact): (Vec<&String>, Vec<&String>) = boundaries
+            .names
+            .iter()
+            .partition(|name| prefix_of(name).is_some());
+        for name in exact.into_iter().chain(patterns) {
             if !names[2..].contains(name) {
                 names.push(name.clone());
             }
@@ -224,21 +245,49 @@ impl Space {
         }
     }
 
-    /// The atom of the interface `name`: its own, or that of every
+    /// The atom of the interface `name`: its own; else that of the
+    /// longest pattern here whose prefix it begins with; else that of every
     /// interface no name here is.
     #[must_use]
     pub fn interface(&self, name: &str) -> usize {
-        self.names[2..]
-            .iter()
-            .position(|known| known == name)
-            .map_or(UNNAMED_INTERFACE, |position| position + 2)
+        let named = (2..self.names.len())
+            .find(|atom| prefix_of(&self.names[*atom]).is_none() && self.names[*atom] == name);
+        named
+            .or_else(|| {
+                (2..self.names.len())
+                    .filter_map(|atom| Some((atom, prefix_of(&self.names[atom])?)))
+                    .filter(|(_, prefix)| name.starts_with(prefix))
+                    .max_by_key(|(_, prefix)| prefix.len())
+                    .map(|(atom, _)| atom)
+            })
+            .unwrap_or(UNNAMED_INTERFACE)
     }
 
-    /// The name of the interface atom `atom`; `None` for "no interface" and
-    /// for an interface no name is.
+    /// The atoms of the interfaces `name` matches as nftables reads it: a
+    /// name's own atom, or every atom of a pattern's -- each name here and
+    /// each pattern here whose prefix begins with its prefix.
+    #[must_use]
+    pub fn matching(&self, name: &str) -> Atoms {
+        let Some(prefix) = prefix_of(name) else {
+            return Atoms::only(self.names.len(), self.interface(name));
+        };
+        let mut atoms = Atoms::none(self.names.len());
+        for (atom, written) in self.names.iter().enumerate().skip(3) {
+            if prefix_of(written).unwrap_or(written).starts_with(prefix) {
+                atoms.insert(atom);
+            }
+        }
+        if "lo".starts_with(prefix) {
+            atoms.insert(2);
+        }
+        atoms
+    }
+
+    /// The name of the interface atom `atom`; `None` for "no interface",
+    /// for an interface no name is, and for a pattern's.
     #[must_use]
     pub fn name(&self, atom: usize) -> Option<&str> {
-        (atom >= 2).then(|| self.names[atom].as_str())
+        (atom >= 2 && prefix_of(&self.names[atom]).is_none()).then(|| self.names[atom].as_str())
     }
 
     /// The interface the atom `atom` stands for.
@@ -247,7 +296,10 @@ impl Space {
         match self.name(atom) {
             Some(name) => Interface::Named(name.to_owned()),
             None if atom == NO_INTERFACE => Interface::None,
-            None => Interface::Unnamed,
+            None if atom == UNNAMED_INTERFACE => Interface::Unnamed,
+            None => {
+                Interface::Beginning(prefix_of(&self.names[atom]).unwrap_or_default().to_owned())
+            }
         }
     }
 
@@ -256,9 +308,20 @@ impl Space {
     pub fn named_interfaces(&self) -> Atoms {
         let mut atoms = Atoms::none(self.names.len());
         for atom in 2..self.names.len() {
-            atoms.insert(atom);
+            if self.name(atom).is_some() {
+                atoms.insert(atom);
+            }
         }
         atoms
+    }
+
+    /// Every atom of an interface but the loopback: each name here, each
+    /// pattern's, and every one no name here is.
+    #[must_use]
+    pub fn any_interface_but_the_loopback(&self) -> Atoms {
+        let mut atoms = Atoms::all(self.names.len());
+        atoms = atoms.without(&Atoms::only(self.names.len(), NO_INTERFACE));
+        atoms.without(&Atoms::only(self.names.len(), self.interface("lo")))
     }
 
     /// The atoms of `dimension` that `intervals` cover, each wholly: every
@@ -382,6 +445,20 @@ impl Atoms {
                 .iter()
                 .zip(&other.words)
                 .map(|(one, two)| one & two)
+                .collect(),
+            size: self.size,
+        }
+    }
+
+    /// The atoms in either.
+    #[must_use]
+    pub fn or(&self, other: &Self) -> Self {
+        Self {
+            words: self
+                .words
+                .iter()
+                .zip(&other.words)
+                .map(|(one, two)| one | two)
                 .collect(),
             size: self.size,
         }
@@ -558,6 +635,9 @@ pub enum Interface {
     None,
     /// One no name of the ruleset or the plan is.
     Unnamed,
+    /// One no name of the ruleset or the plan is, whose name begins with
+    /// the prefix of a pattern of the ruleset's.
+    Beginning(String),
     /// One by its name.
     Named(String),
 }
@@ -567,6 +647,10 @@ impl fmt::Display for Interface {
         match self {
             Self::None => formatter.write_str("none"),
             Self::Unnamed => formatter.write_str("an interface the plan does not name"),
+            Self::Beginning(prefix) => write!(
+                formatter,
+                "an interface the plan does not name, its name beginning `{prefix}`"
+            ),
             Self::Named(name) => formatter.write_str(name),
         }
     }

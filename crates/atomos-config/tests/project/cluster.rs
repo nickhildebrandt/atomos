@@ -1,0 +1,603 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A site's cluster (roadmap M5.1, decision 0148): each member told the
+//! cluster's network, its own address and every member's, the first
+//! named the founder -- and every member and every size held to what a
+//! voter of etcd is, each refusal at the field it is of.
+
+use atomos_config::project::{self, ClusterMember as Member};
+
+use super::{office_of, refused};
+
+/// Three servers of the site `lab` and a desk beside them on `lab`, which
+/// runs no cluster.
+const LAB: &str = "\
+name: lab
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+    cluster:
+      machines: [node1, node2, node3]
+networks:
+  - name: lab
+    range: 10.9.1.0/24
+    internet: none
+machines:
+  - name: node1
+    instances: one
+  - name: node2
+    instances: one
+  - name: node3
+    instances: one
+  - name: desk
+    instances: one
+";
+
+/// A member's file at `address` on `lab`, its pool holding its state and
+/// its vault opened by the hypervisor.
+fn member(address: &str) -> String {
+    format!(
+        "target: vm\nnetworks:\n  - network: lab\n    address: {address}\n\
+         pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
+         encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+         pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the disk on redundant storage\n"
+    )
+}
+
+const DESK: &str = "networks:\n  - network: lab\n    address: 10.9.1.50\n";
+
+/// The machines of `project`, each member's file by `files`, the desk's
+/// [`DESK`].
+fn cluster_lab(
+    project: &str,
+    files: [&str; 3],
+) -> Result<Vec<atomos_config::schema::Config>, atomos_config::error::Error> {
+    let [one, two, three] = files;
+    office_of(
+        project,
+        &[
+            ("node1", one),
+            ("node2", two),
+            ("node3", three),
+            ("desk", DESK),
+        ],
+    )
+}
+
+fn members() -> [String; 3] {
+    [
+        member("10.9.1.11"),
+        member("10.9.1.12"),
+        member("10.9.1.13"),
+    ]
+}
+
+fn three(files: &[String; 3]) -> [&str; 3] {
+    [files[0].as_str(), files[1].as_str(), files[2].as_str()]
+}
+
+#[test]
+fn every_member_is_told_the_cluster_and_the_first_founds_it() {
+    let files = members();
+    let machines = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    let told = |name: &str| {
+        machines
+            .iter()
+            .find(|config| config.name.value == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+            .cluster
+            .clone()
+    };
+    let every = vec![
+        Member {
+            name: "node1".to_owned(),
+            address: "10.9.1.11".to_owned(),
+        },
+        Member {
+            name: "node2".to_owned(),
+            address: "10.9.1.12".to_owned(),
+        },
+        Member {
+            name: "node3".to_owned(),
+            address: "10.9.1.13".to_owned(),
+        },
+    ];
+    for (name, address) in [
+        ("node1", "10.9.1.11"),
+        ("node2", "10.9.1.12"),
+        ("node3", "10.9.1.13"),
+    ] {
+        let cluster = told(name).unwrap_or_else(|| panic!("{name} is a member"));
+        assert_eq!(
+            (
+                cluster.name.as_str(),
+                cluster.network.as_str(),
+                cluster.network_written,
+                cluster.address.as_str(),
+                cluster.founder(),
+            ),
+            ("lab", "lab", false, address, "node1"),
+        );
+        assert_eq!(cluster.members, every);
+        assert_eq!(
+            cluster
+                .others(name)
+                .map(|member| member.name.as_str())
+                .collect::<Vec<_>>()
+                .len(),
+            2
+        );
+        // Everything of it is derived from the block, which a claim names.
+        assert_eq!(cluster.entered.line, 7, "{name}");
+    }
+    // The desk on the same network is no member of it.
+    assert_eq!(told("desk"), None);
+}
+
+#[test]
+fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
+    let files = members();
+    let machines = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    let node = machines
+        .iter()
+        .find(|config| config.name.value == "node1")
+        .expect("node1");
+    let dataset = node
+        .datasets()
+        .into_iter()
+        .find(|dataset| dataset.name == project::CLUSTER_DATASET)
+        .expect("k3s's dataset");
+    assert_eq!(dataset.path, project::CLUSTER_DATA);
+    assert!(node.forwards(), "a member forwards its pods' packets");
+    assert_eq!(
+        node.cluster_sysctls()
+            .iter()
+            .map(|(key, _)| *key)
+            .collect::<Vec<_>>(),
+        [
+            "vm.overcommit_memory",
+            "vm.panic_on_oom",
+            "kernel.panic_on_oops",
+            "kernel.keys.root_maxkeys",
+            "kernel.keys.root_maxbytes",
+        ]
+    );
+    // Each broken by a value the kernel takes: the keyring's counts by one,
+    // as none of either it refuses.
+    let claims = atomos_config::expectations::derive(node);
+    for key in ["kernel.keys.root_maxkeys", "kernel.keys.root_maxbytes"] {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == format!("hardening:{key}"))
+            .expect("claimed");
+        assert!(
+            matches!(
+                &claim.breaker,
+                atomos_config::expectations::Breaker::Commands { breaks, .. }
+                    if *breaks == format!("sysctl -q -w '{key}=1'")
+            ),
+            "{:?}",
+            claim.breaker
+        );
+    }
+    let desk = machines
+        .iter()
+        .find(|config| config.name.value == "desk")
+        .expect("desk");
+    assert!(!desk.forwards());
+    assert_eq!(desk.cluster_sysctls(), &[] as &[(&str, &str)]);
+    // And k3s's memory and processors beside the system's (measurement
+    // 0136): a gibibyte and two at the least, twice that recommended; the
+    // desk, the same image otherwise, needs none of it.
+    let image = atomos_config::requirements::Image {
+        uki: 100 << 20,
+        fixed: 1 << 30,
+    };
+    let (member, alone) = (
+        atomos_config::requirements::derived(node, &image),
+        atomos_config::requirements::derived(desk, &image),
+    );
+    assert_eq!(
+        member.minimum.memory - alone.minimum.memory,
+        atomos_config::requirements::CLUSTER_MEMORY
+    );
+    assert_eq!(atomos_config::requirements::CLUSTER_MEMORY, 1 << 30);
+    assert_eq!(
+        member.recommended.memory - alone.recommended.memory,
+        2 * atomos_config::requirements::CLUSTER_MEMORY
+    );
+    assert_eq!(member.minimum.cores, 2);
+    assert_eq!(member.recommended.cores, 4);
+    // The world a test boots it in names the other members, which a
+    // disturbance takes one of away; the desk's names none.
+    let world = atomos_config::expectations::wire::world(node);
+    assert!(
+        world.contains("member\tnode2\n") && world.contains("member\tnode3\n"),
+        "{world}"
+    );
+    assert!(!world.contains("member\tnode1\n"), "{world}");
+    assert_eq!(
+        atomos_config::expectations::wire::world_read(&world)
+            .expect("read back")
+            .members,
+        ["node2", "node3"]
+    );
+    assert!(
+        !atomos_config::expectations::wire::world(desk).contains("member\t"),
+        "the desk is no member"
+    );
+    // k3s's data, on the pool, is passed over by the claim that the image
+    // holds no private key -- on a member alone.
+    let passed_over = |config: &atomos_config::schema::Config| {
+        atomos_config::expectations::derive(config)
+            .into_iter()
+            .find_map(|claim| match claim.check {
+                atomos_config::expectations::Check::NoPrivateKeyMaterial { root, own } => {
+                    Some((root, own))
+                }
+                _ => None,
+            })
+            .expect("the claim")
+    };
+    assert_eq!(
+        passed_over(node),
+        ("/".to_owned(), vec![project::CLUSTER_DATA.to_owned()])
+    );
+    assert_eq!(passed_over(desk), ("/".to_owned(), Vec::new()));
+}
+
+#[test]
+fn a_cluster_of_one_server_is_read() {
+    let one = LAB.replace("machines: [node1, node2, node3]", "machines: [node1]");
+    let file = member("10.9.1.11");
+    let (two, three) = (DESK.replace(".50", ".51"), DESK.replace(".50", ".52"));
+    let machines = cluster_lab(&one, [&file, &two, &three]).expect("one server assembles");
+    let cluster = machines[0].cluster.as_ref().expect("node1 is the member");
+    assert_eq!(cluster.members.len(), 1);
+    assert_eq!(cluster.others("node1").count(), 0);
+    assert!(machines[1..].iter().all(|config| config.cluster.is_none()));
+}
+
+#[test]
+fn a_cluster_of_a_size_that_votes_worse_is_refused() {
+    // Eight machines in the project, so that every size up to eight can be
+    // named; two, more than seven and none refused (Q-580, roadmap M5.14,
+    // M16.5).
+    let eight = (4..=8).fold(LAB.to_owned(), |project, number| {
+        format!("{project}  - name: node{number}\n    instances: one\n")
+    });
+    let named = |count: usize| {
+        let names: Vec<String> = (1..=count).map(|number| format!("node{number}")).collect();
+        eight.replace("[node1, node2, node3]", &format!("[{}]", names.join(", ")))
+    };
+    for count in [1, 3, 4, 5, 6, 7] {
+        project::read(project::FILE, &named(count))
+            .unwrap_or_else(|error| panic!("{count} servers: {}", atomos_error::said(&error)));
+    }
+    for (project, found, remedy) in [
+        (named(2), "2 machines", "no witness"),
+        (named(8), "8 machines", "M16.5"),
+        (named(0), "0 machines", "take the block out"),
+    ] {
+        let refusal = refused(project::read(project::FILE, &project));
+        assert_eq!(
+            (refusal.field.as_str(), refusal.found.as_str()),
+            ("sites.cluster.machines", found),
+            "{project}"
+        );
+        assert!(refusal.remedy.contains(remedy), "{refusal:?}");
+    }
+    assert_eq!(project::MOST_VOTERS, 7);
+}
+
+#[test]
+fn an_even_cluster_is_built_and_said_to_add_no_fault_tolerance() {
+    // Four servers: built, and the build says that the fourth adds nothing
+    // to the losses the cluster survives -- information, no warning. Three
+    // are said nothing of it.
+    let four = format!(
+        "{}  - name: node4\n    instances: one\n",
+        LAB.replace("[node1, node2, node3]", "[node1, node2, node3, node4]")
+    );
+    let files = [
+        member("10.9.1.11"),
+        member("10.9.1.12"),
+        member("10.9.1.13"),
+        member("10.9.1.14"),
+    ];
+    let machines = office_of(
+        &four,
+        &[
+            ("node1", &files[0]),
+            ("node2", &files[1]),
+            ("node3", &files[2]),
+            ("node4", &files[3]),
+            ("desk", DESK),
+        ],
+    )
+    .expect("four servers assemble");
+    let said = atomos_config::decisions::derive(&machines[0]);
+    let size = said
+        .iter()
+        .find(|decision| decision.about == "cluster size")
+        .expect("the size said");
+    assert_eq!(size.decided, "4 servers, as the block names them");
+    assert_eq!(
+        size.because,
+        "4 servers keep etcd's quorum through the loss of 1, as 3 do: the 4th adds no fault \
+         tolerance, and one more voter for every write to wait for"
+    );
+    let cluster = said
+        .iter()
+        .find(|decision| decision.about == "cluster")
+        .expect("the member said");
+    assert_eq!(
+        cluster.decided,
+        "a server of lab's cluster of 4, a voter of its etcd, founding it where no other member \
+         answers, on lab at 10.9.1.11"
+    );
+    assert!(
+        cluster.because.contains("at a fixed address"),
+        "{cluster:?}"
+    );
+    // Six, as five; three, four and five nothing of it; the desk nothing.
+    assert!(
+        project::cluster_adds_nothing(6)
+            .is_some_and(|note| note.contains("the loss of 2, as 5 do"))
+    );
+    for count in [1, 3, 5, 7] {
+        assert_eq!(project::cluster_adds_nothing(count), None, "{count}");
+    }
+    let files = members();
+    let three = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    let joining = atomos_config::decisions::derive(&three[1]);
+    assert!(
+        joining
+            .iter()
+            .all(|decision| decision.about != "cluster size")
+    );
+    assert!(joining.iter().any(|decision| {
+        decision.about == "cluster"
+            && decision
+                .decided
+                .contains("joining whichever member answers")
+    }));
+    assert!(
+        atomos_config::decisions::derive(&three[3])
+            .iter()
+            .all(|decision| !decision.about.starts_with("cluster"))
+    );
+}
+
+#[test]
+fn a_member_that_is_no_single_machine_of_the_site_is_refused() {
+    for (project, problem) in [
+        (
+            LAB.replace("[node1, node2, node3]", "[node1, node2, nodes]"),
+            "a member the project does not have",
+        ),
+        (
+            LAB.replace("[node1, node2, node3]", "[node1, node2, node2]"),
+            "",
+        ),
+        (
+            LAB.replace(
+                "  - name: node3\n    instances: one",
+                "  - name: node3\n    instances: many",
+            ),
+            "a member that is not one machine",
+        ),
+    ] {
+        let refusal = refused(project::read(project::FILE, &project));
+        assert_eq!(refusal.field, "sites.cluster.machines", "{refusal:?}");
+        assert!(refusal.problem.contains(problem), "{refusal:?}");
+    }
+}
+
+#[test]
+fn a_member_at_another_site_is_refused() {
+    // The desk, last, is at `away`; named a member, it is refused there.
+    let project = LAB
+        .replace(
+            "sites:\n  - name: lab\n",
+            "sites:\n  - name: away\n    timezone: UTC\n  - name: lab\n",
+        )
+        .replace("instances: one\n", "instances: one\n    site: lab\n")
+        .replace("[node1, node2, node3]", "[node1, node2, desk]");
+    let project = project.replace(
+        "  - name: desk\n    instances: one\n    site: lab\n",
+        "  - name: desk\n    instances: one\n    site: away\n",
+    );
+    let refusal = refused(project::read(project::FILE, &project));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        ("sites.cluster.machines", "a member at another site")
+    );
+    assert_eq!(refusal.found, "\"desk\", at \"away\"");
+}
+
+#[test]
+fn a_router_is_a_member_as_any_machine_is() {
+    // A machine that runs a network may host k3s (Q-622, R-101): no rule of
+    // a role (Q-623) -- the layer k3s runs in keeps it below the router's own
+    // services (decision 0152).
+    let files = members();
+    let router = files[1].replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n",
+    );
+    // A network a machine runs says which VLAN it is, and an instance a
+    // machine serves names is named.
+    let tagged = LAB
+        .replace("    internet: none\n", "    internet: none\n    vlan: 9\n")
+        .replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:");
+    let machines =
+        cluster_lab(&tagged, [&files[0], &router, &files[2]]).expect("the router is a member");
+    let cluster = machines[1].cluster.as_ref().expect("node2 is a member");
+    assert_eq!(cluster.address, "10.9.1.12");
+    assert_eq!(cluster.members.len(), 3);
+}
+
+#[test]
+fn a_member_that_cannot_keep_what_a_voter_keeps_is_refused() {
+    // A member without a vault is refused as any machine is that reads
+    // from a vault it does not have, before the cluster is asked.
+    let files = members();
+    let file = "target: vm\nnetworks:\n  - network: lab\n    address: \
+                10.9.1.12\nvault:\n  unlock: hypervisor\n";
+    let refusal = refused(cluster_lab(LAB, [&files[0], file, &files[2]]));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        (
+            "sites.cluster.machines",
+            "a member without a pool that holds its state"
+        ),
+        "{refusal:?}"
+    );
+    assert_eq!(refusal.found, "\"node2\"");
+}
+
+#[test]
+fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
+    let storage = LAB.replace(
+        "machines:\n  - name: node1",
+        "  - name: storage\n    range: 10.9.2.0/24\n    internet: none\nmachines:\n  - name: node1",
+    );
+    let on_both = |last: u8| {
+        member(&format!("10.9.1.{last}")).replace(
+            "pools:",
+            &format!("  - network: storage\n    address: 10.9.2.{last}\npools:"),
+        )
+    };
+    let files = [on_both(11), on_both(12), on_both(13)];
+    // Several shared, none named.
+    let refusal = refused(cluster_lab(&storage, three(&files)));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.found.as_str()),
+        ("sites.cluster.network", "\"lab\", \"storage\"")
+    );
+    // Named among them: the cluster speaks on it.
+    let named = storage.replace(
+        "      machines: [node1, node2, node3]\n",
+        "      machines: [node1, node2, node3]\n      network: storage\n",
+    );
+    let machines = cluster_lab(&named, three(&files)).expect("named, it assembles");
+    let cluster = machines[1].cluster.as_ref().expect("node2 is a member");
+    assert_eq!(
+        (
+            cluster.network.as_str(),
+            cluster.network_written,
+            cluster.address.as_str()
+        ),
+        ("storage", true, "10.9.2.12")
+    );
+    // And said so: the network written, as the block names it.
+    let said = atomos_config::decisions::derive(&machines[1]);
+    let decided = said
+        .iter()
+        .find(|decision| decision.about == "cluster")
+        .expect("the member said");
+    assert!(
+        decided
+            .decided
+            .ends_with("joining whichever member answers, on storage at 10.9.2.12")
+            && decided
+                .because
+                .ends_with("and the network its members speak on"),
+        "{decided:?}"
+    );
+    // Named, and not one they share.
+    let elsewhere = named.replace("network: storage", "network: dmz").replace(
+        "machines:\n  - name: node1",
+        "  - name: dmz\n    range: 10.9.3.0/24\n    internet: none\nmachines:\n  - name: node1",
+    );
+    let refusal = refused(cluster_lab(&elsewhere, three(&files)));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        (
+            "sites.cluster.network",
+            "a network not every member is on at a fixed address"
+        )
+    );
+    // Written where the one shared follows.
+    let written = LAB.replace(
+        "      machines: [node1, node2, node3]\n",
+        "      machines: [node1, node2, node3]\n      network: lab\n",
+    );
+    let plain = members();
+    let refusal = refused(cluster_lab(&written, three(&plain)));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        (
+            "sites.cluster.network",
+            "a network written where it follows from the members"
+        )
+    );
+}
+
+#[test]
+fn members_that_share_no_network_at_fixed_addresses_are_refused() {
+    let files = members();
+    let leased = files[2].replace("address: 10.9.1.13", "address: dhcp");
+    let refusal = refused(cluster_lab(LAB, [&files[0], &files[1], &leased]));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        (
+            "sites.cluster.machines",
+            "members that share no network at fixed addresses"
+        ),
+        "{refusal:?}"
+    );
+}
+
+#[test]
+fn a_network_within_the_pods_or_the_services_addresses_is_refused() {
+    for (range, within) in [("10.42.9.0/24", "pods'"), ("10.43.0.0/24", "services'")] {
+        let project = LAB.replace("10.9.1.0/24", range);
+        let prefix = range.trim_end_matches(".0/24");
+        let files = [
+            member(&format!("{prefix}.11")),
+            member(&format!("{prefix}.12")),
+            member(&format!("{prefix}.13")),
+        ];
+        let desk = DESK.replace("10.9.1", prefix);
+        let refusal = refused(office_of(
+            &project,
+            &[
+                ("node1", &files[0]),
+                ("node2", &files[1]),
+                ("node3", &files[2]),
+                ("desk", &desk),
+            ],
+        ));
+        assert_eq!(refusal.field, "sites.cluster", "{refusal:?}");
+        assert!(refusal.found.contains(within), "{refusal:?}");
+    }
+}
+
+#[test]
+fn a_member_read_without_the_others_is_refused() {
+    let written = format!("{LAB}proprietary: true\n");
+    let read = project::read(project::FILE, &written).expect("the lab reads");
+    // Every choice of the member's written, so that what refuses it is the
+    // cluster's.
+    let file = member("10.9.1.11")
+        + "keyboard: us\nlocale: C.UTF-8\njournal: { keep: \
+           90d }\nsleep: never\nfile_cache: 25%\n";
+    let alone: Vec<_> = read
+        .machines
+        .iter()
+        .filter(|entry| entry.name.value == "node1")
+        .map(|entry| {
+            let path = entry.file();
+            let machine = project::machine(&path, &file).expect("its file reads");
+            (entry, path, machine)
+        })
+        .collect();
+    let refusal = refused(project::assemble_every(&read, project::FILE, alone));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        ("sites.cluster.machines", "a member read without the others")
+    );
+}
