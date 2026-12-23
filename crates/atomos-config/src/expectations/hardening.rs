@@ -1021,9 +1021,13 @@ const fn unprofiled(unit: &'static str) -> Debt {
 /// each unit a server image runs whose processes `AppArmor` does not
 /// confine yet: every unit seen running on the flagship (2026-12-22),
 /// every daemon under a ceiling of any configuration, the units of
-/// [`UNHELD`] but the desktop's and the kiosk's, and systemd's that the
-/// claims' own questions start over the bus. A unit that is none of them fails the claim, named; this crate's
-/// tests hold every unit [`holding`] knows to a row here.
+/// [`UNHELD`] but the desktop's and the kiosk's, systemd's that the
+/// claims' own questions start over the bus, and systemd's password agents,
+/// its `.path` units start wherever a passphrase is asked (the wall's and
+/// the console's; the serial line's is [`UNHELD`]'s
+/// `atomos-ask-password-serial.service`). A unit that is none of them fails
+/// the claim, named; this crate's tests hold every unit [`holding`] knows to
+/// a row here.
 pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-keyring.service"),
     unprofiled("atomos-feeds.service"),
@@ -1055,6 +1059,8 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("systemd-hostnamed.service"),
     unprofiled("systemd-localed.service"),
     unprofiled("systemd-timedated.service"),
+    unprofiled("systemd-ask-password-wall.service"),
+    unprofiled("systemd-ask-password-console.service"),
     unprofiled("atomos-pool-*.service"),
     unprofiled("atomos-scrub-*.service"),
     unprofiled("atomos-trim-*.service"),
