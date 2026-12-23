@@ -56,7 +56,7 @@ Measured on Debian 13 at the archive's state of 2026-12-13: OpenSSL
 | WireGuard ([wireguard](../modules/wireguard.md)) | both | the kernel | not TLS: Noise IK over X25519, no post-quantum exchange | no preshared key | unchanged; see *What is left* |
 | The test world's provider (`socat`, test side only) | server | OpenSSL 3.5 | no: socat sets P-256 as the only group, as PostgreSQL does | -- | unchanged: why the client keeps P-256 |
 | Caddy, the apps' sites | -- | -- | -- | gone with F12 | -- |
-| The Management Server (M9), Identity (Kanidm adopted, M6, Q-596; on OpenSSL by Q-363), k3s, Traefik and cert-manager (decision 0047) | server | OpenSSL 3.5; Go's `crypto/tls` | -- | not built | built to this decision |
+| The Management Server (M9), Identity (written new, M6, Q-346 as changed 2026-12-22; on OpenSSL by Q-363), k3s, Traefik and cert-manager (decision 0047) | server | OpenSSL 3.5; Go's `crypto/tls` | -- | not built | built to this decision |
 
 So, on 2026-12-13: **every TLS client atomos configures offers the hybrid
 from the one list**, and the two that cannot be configured are named below;
@@ -281,3 +281,11 @@ its hello found agreeing TLS 1.2, not refusing it. The scripts' test: each
 by atomos-modules' oracles. On a running machine, the `tls-audited` claim
 of every NTS port and every PostgreSQL, its breaker the port refused, and
 `postgres:tls_only` asking for `ssl_ecdh_curve = 'secp384r1'`.
+
+## Amendment (2026-12-23, block tonightrecords): Identity written new
+
+The table's row of servers named Identity "Kanidm adopted" (Q-596). The
+owner decided on 2026-12-22 at about 21:43 (evening item 15.8 Q1) that atomos
+Identity is Apache-2.0 and written new from the standards, Kanidm studied and
+never copied ([Q-346](../QUESTIONS.md#settled) as changed); the row says so.
+Its key exchange is this decision's, as before.

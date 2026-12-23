@@ -1,9 +1,13 @@
 # 0057 -- The administrators' trust model
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-349 to
+**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, by voice (Q-349 to
 Q-352, Q-381 to Q-384, Q-389, Q-392 to Q-394); one key in OpenSSH format
 for everything, and how a removed administrator loses access, the
-builder's, as implementation details; not built (M18.17-M18.30) ·
+builder's, as implementation details; not built (M18.17-M18.30);
+**amended 2026-12-23** (block tonightrecords; the owner, 2026-12-22 ~20:47
+and 2026-12-23 02:48): at least two administrator keys on record, a second
+key of the same person counting, the amendment below ·
+**Amended by:** Q-645 ·
 **Supersedes in part:** [0001](0001-argon2-parameters.md),
 [0012](0012-the-vault-format.md) and [0019](0019-the-vault-sealed-whole.md)
 (the project vault's one passphrase and its seal),
@@ -153,3 +157,20 @@ project's configuration, who signs with their own personal key.**
   image's vault opened at boot ([0031](0031-the-vault-opened-at-boot.md),
   [0033](0033-the-runtime-vault.md)) or its own entries delivered after
   attestation -- and so what an automatic update's build may read.
+
+## Amendment (2026-12-23, block tonightrecords): two keys on record
+
+The owner decided on 2026-12-22 at about 20:47 (evening item 9.1) that at
+least two administrator keys are always on record, so that losing one
+locks nobody out, and on 2026-12-23 at 02:48 that a second key of the same
+person counts -- one kept in a safe, say -- and that one person holding
+every key is a finding only where the risk analysis finds it in
+proportion, for a large infrastructure, never by a fixed rule
+([Q-645](../QUESTIONS.md#settled)). So "one personal key per
+administrator" now reads: every key an administrator holds is their own
+and personal, bound to them and listed with them; a person may hold more
+than one, and the project holds at least two. Every listed key is, as the
+first, a recipient of every vault entry (Q-350, [0060](0060-the-administrators-keys.md)'s
+wrap per key) and a signer of the administrator's acts, so that losing one
+key loses neither the vault nor the right to sign. `validate` refuses fewer
+(roadmap M18.49); the key and its passphrase are otherwise as above.

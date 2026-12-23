@@ -1,8 +1,13 @@
 # 0270 -- One password policy per project, and every password typed at a machine judged by the login daemon
 
-**Date:** 2026-12-22 · **Status:** accepted (the owner, by voice,
+**Date:** 2026-12-22 · **Status:** amended; accepted (the owner, by voice,
 2026-12-22: "login 1" and "login 4", the project-wide password policy, and
-console and graphical login equally strict; block passwordpolicy) ·
+console and graphical login equally strict; block passwordpolicy);
+**amended 2026-12-23** (block tonightrecords): the way in when the daemon
+is down and two administrator keys on record, the owner's evening item 9.1
+(2026-12-22 ~20:47), and a second key of the same person counting (his
+decision of 2026-12-23 02:48), decision point 3 and the amendment below ·
+**Amended by:** Q-645 ·
 **Paragraphs:** §3, §5, §6a, §7, §12 · roadmap M6.28, M6.29, M6.30, M22.16
 · **Builds on:** [0059](0059-the-test-strategy.md),
 [0074](0074-the-cryptography-crate.md),
@@ -110,11 +115,45 @@ What existed (2026-12-22, develop `b653c876f`):
    after the greeter failed three times, asks it like every other way in,
    and where the daemon itself does not run -- its state directory not
    writable, say -- `verify` answers `Unavailable` and that console lets
-   nobody in. Whether recovery keeps another way in -- an administrator's
-   SSH key, or `verify` judging in its own process against the same file --
-   is the owner's risk call, open (2026-12-22); until it is made, an
-   administrator reaches such a machine over SSH by key (Q-178), and a
-   machine without one by its installer stick.
+   no password in. **Then only an administrator gets in, "by a personal
+   hardware key, at the machine or remotely", and there is no second,
+   weaker way** (the owner, voice, 2026-12-22 ~20:47, evening item 9.1,
+   its options (a) and (c); [Q-645](../QUESTIONS.md#settled)): `verify`
+   never judges in its own process. Option (a) is the way in over SSH by
+   the administrator's key (Q-178). Option (c) is the administrator's key
+   at the console, which the recovery console asks for in place of a
+   password, in two forms, both to be built by roadmap M6.32: a FIDO2
+   token signing the console's challenge, or, for an administrator who
+   holds only the passphrase key of Q-349, that key's signature over the
+   same challenge, made on the administrator's own computer and carried
+   to the machine on a stick (the coordinator, 2026-12-23, on the block's
+   review: the owner's rule of 2026-12-22 ~22:41 that isolation never
+   leaves a dead end, and the same credential as SSH). The private key
+   never enters the machine: one whose daemon has failed may be
+   compromised, and the key also opens the project's vault and signs its
+   publications ([0057](0057-the-administrators-trust-model.md)); only a
+   signature over one exact act travels, as the signed act on a stick
+   the study diskreplace proposes for atomos Setup, and one function
+   verifies both. The coordinator reads "hardware key" so, the token not
+   required for being an administrator, and Q-349 and 0057's personal key
+   under a passphrase stand (archreview-r18 R18-5, which read the
+   coordinator's evening item N4 back to them). **Until M6.32 is built,
+   a machine whose administrators' shell is off** -- one that serves
+   nothing, a laptop, say (Q-473) -- **and whose daemon has failed has no
+   way in at the console**: a gap stated here, not accepted. atomos Setup,
+   in every machine's boot menu
+   ([0260](0260-atomos-setup-the-uki-s-second-profile.md)), asks for an
+   administrator's or technician's key first (evening item 16.1) and
+   acts on the machine's disks; it is the administrator's way too, never
+   a weaker one, and opens no session. The installer stick installs anew
+   and is no way into an installed system; booting it is Setup's way
+   (the owner, 2026-12-23 07:51). So that losing a key locks nobody
+   out, **at least two administrator keys are always on record**, a second
+   key of the same person counting (the owner, voice, 2026-12-23 02:48),
+   and `validate` refuses a project with fewer (roadmap M18.49). That one
+   person holds every key is a finding only where the risk analysis finds
+   it in proportion, for a large infrastructure, never by a fixed rule
+   (the owner, the same words; built with the findings model).
 4. **Passwords are set only where the policy judges them.** No Debian
    program sets a person's password on an atomos machine: once M6.27 is
    built, the TPM-bound wrap of the person's key is the verifier and a
@@ -140,7 +179,7 @@ What existed (2026-12-22, develop `b653c876f`):
 | `passwd`, `chpasswd` | Refused by the image's password stack (M6.29); changes go through the daemon |
 | PAM's own limits | `pam_unix` takes at most 512 bytes and polkit's helper 510 without a line break: 120 characters are at most 480 bytes, and a control character is refused |
 | An administrator's key (OpenSSH) | The standard, and the normal form required at creation |
-| Identity (the Kanidm fork, M6.5--M6.24) | Its password checks call this crate: Kanidm's zxcvbn score and its own bad list leave, its account policy's minimum is the project's, its soft lock is this throttle -- obligations its roadmap rows carry (M6.5, M6.6) |
+| Identity (written new, M6.5--M6.24; Q-346 as changed 2026-12-22) | Its password checks call this crate: no score or bad list of its own, as Kanidm's zxcvbn score and list were, its account policy's minimum is the project's, its soft lock is this throttle -- obligations its roadmap rows carry (M6.5, M6.6) |
 | The keyring (Secret Service) | Never the person's password: its store key is the one the daemon is to hand over at session start, derived from the person's key (M6.27), never the password ([decision 0242](0242-atomos-s-own-secret-service.md), its fifth point); its stand-in key file until then takes no password either -- an obligation its roadmap row carries (M12.4) |
 | Web services' admin accounts, databases | No person's password reaches a service: persons sign in through Identity's OIDC, databases by certificate (Q-264); a service's own secret is generated (`atomos vault generate`) |
 | The PIN of a machine (decision 0080) | Not a password in this policy's sense: an activation secret, guessed only through the TPM's own dictionary-attack counter and Argon2id; its rules are 0080's |
@@ -195,3 +234,26 @@ What existed (2026-12-22, develop `b653c876f`):
   finding `unbuilt-password-policy`. The brief asked for the QEMU claims
   with the policy; they wait for the wiring -- a departure the coordinator
   reported to the owner (2026-12-22).
+
+## Amendment (2026-12-23, block tonightrecords): the way in when the daemon is down
+
+Decision point 3 said that whether recovery keeps another way in -- an
+administrator's SSH key, or `verify` judging in its own process -- was the
+owner's risk call, open, and that meanwhile a machine without an SSH key
+was reached by its installer stick. The owner answered on 2026-12-22 at
+about 20:47 (evening item 9.1, options (a) and (c)): only an administrator,
+by their personal key, at the machine or remotely; no second, weaker way;
+at least two administrator keys always on record, so that losing one locks
+nobody out. On 2026-12-23 at 02:48 he added that a second key of the
+same person counts, and that one person holding every key is judged by
+proportion, a finding only for a large infrastructure. Point 3 now says
+so ([Q-645](../QUESTIONS.md#settled)); "hardware key" is read there as the
+coordinator read it (archreview-r18 R18-5), a reading the owner can still
+narrow. On 2026-12-23 the coordinator decided, on the block's review, that
+the console also takes the passphrase key's signature over its challenge,
+made on the administrator's own computer and carried on a stick, so that
+no machine is left without a way in (the owner's ~22:41 rule). What it
+leaves to build: the recovery console's question for an administrator's
+token or signed challenge (M6.32), the refusal of fewer than two keys
+(M18.49, carried by the block adminseed with the key set's type), and the
+proportionate finding (the block findingsmodel).

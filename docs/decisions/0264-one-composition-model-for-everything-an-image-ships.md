@@ -1,14 +1,17 @@
 # 0264 -- One composition model for everything an image ships
 
-**Date:** 2026-12-22 · **Status:** proposed (research `depmodel`, the
-owner's voice of 2026-12-22 ~12:00: "one solid dependency model for
-everything an image ships ... derived from roots, verified against the
-built image, the SBOM from the same graph, no static lists"); its
-questions Q1 (Recommends of packages a person names) and Q2 (the
-granularity, below) open with the owner; the vocabulary and the record
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 (research
+`depmodel`, the owner's voice of 2026-12-22 ~12:00: "one solid dependency
+model for everything an image ships ... derived from roots, verified
+against the built image, the SBOM from the same graph, no static lists");
+its questions Q1 (Recommends of packages a person names) and Q2 (the
+granularity, below) decided (a) on 2026-12-22 ~20:56 by the coordinator, to
+whom the owner left them, and the evening items 5.6 (the owner) and 5.10
+(the coordinator) with them ([Q-646](../QUESTIONS.md#settled); the
+amendment of 2026-12-23 below); the vocabulary and the record
 built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72 ·
 **Paragraphs:** §5, §12, §13, §15.5 · **Amended by:** decision 0275
-(proposed; not yet on develop, its build row roadmap M3.136), point 5 --
+(accepted 2026-12-22, its build row roadmap M3.136), point 5 --
 an owned object beside the interfaces, one table of
 namespaces, a file's owner and its writer apart, a resource's provenance an
 attribute; written in below · **Amends:** 0039 (one sentence), 0064 (one
@@ -58,7 +61,7 @@ registries are sources of edges and checks.
    modules (Q-519), OpenZFS's leave-outs (Q-598), the boot storage drivers
    -- is written once, with its decision.
 3. **Membership is at component granularity** (Q-519 as amended on
-   2026-12-20; Q2 asks the owner to confirm): Debian packages stay whole,
+   2026-12-20; Q2 decided (a), Q-646): Debian packages stay whole,
    and file-level selection is only in what atomos assembles itself (the
    initramfs, scratch container images).
 4. **Edges are derived**, one deriver for each source: the signed index
@@ -68,8 +71,8 @@ registries are sources of edges and checks.
    `Exec*`, the plugin registries, `modules.dep` and `softdep`, the one
    reading of the crate graph, the module registry, and typed needs.
    Recommends and Suggests are recorded and followed only by policy
-   (§15.5); Q1 asks whether a package a person names brings its direct
-   Recommends.
+   (§15.5); a package a person names brings its direct Recommends, one
+   level and never one a decision keeps out (Q1 decided (a), Q-646).
 5. **Removal:** the run closure is kept by all four strengths (0064 point
    2); what only the build phase reaches leaves.
 6. **Every artefact is checked before it is packed**; every QEMU claim's
@@ -196,8 +199,8 @@ claimant.
 The research's C1-C6 are named, in code, by their entries of decision
 0154's catalogue; the identifiers below are reserved here and registered in
 the catalogue by the row that raises them, M15.67, each with its rule
-identifier (decision 0279's `C-COMPOSITION-n` -- 0279 proposed, not yet
-on develop -- held by the rule registry when it lands) and its class:
+identifier (decision 0279's `C-COMPOSITION-n`, held by the rule registry when it
+is built) and its class:
 
 | Research | Finding identifier | Kind (0154) | Rule | Class |
 |---|---|---|---|---|
@@ -217,12 +220,18 @@ The record's refusals name their rule and their class in code
 
 ### Left
 
-- **Changing an account Debian makes** -- whether and how a module may
-  change one (its shell, its home, its groups) -- is left open with the
-  owner's evening items 5.6 and 5.10; until then a module only needs it.
-- **Q1** (Recommends of packages a person names, evening item 15.1) and
-  **Q2** (the granularity, evening item 15.2) stay open with the owner as
-  above; nothing built here depends on their answers.
+- **Changing an account Debian makes** (its shell, its home, its groups):
+  evening items 5.6 (a), the owner's (~20:07), and 5.10 (a), the
+  coordinator's (~20:56), answer the principle, as
+  [0275](0275-resources-every-change-a-typed-declaration.md) records them
+  (F1, F5): people declare their own resources at the depth of a module's,
+  and a configuration file a Debian package ships takes typed edits. An
+  account Debian makes is neither: this record still refuses a resource
+  for one (C-COMPOSITION-8), and whether and how a module changes such an
+  account is left to the resource rows (roadmap M3.136, and those that
+  enter with their blocks); until then a module only needs it.
+- **Q1** (evening item 15.1) and **Q2** (evening item 15.2) are decided
+  (a), points 3 and 4 above (Q-646); M15.70 builds Q1's rule.
 
 C6's `packages:tooling_absent` is restated positively when it moves onto
 the record: the image's packages are exactly the run closure, rather than
@@ -280,3 +289,23 @@ and that whatever the reader accepts is written back as the bytes it
 read. `atomos-graph`'s tests
 of its canonical form, likewise. The fuzz targets `read_graph` and
 `read_composition`.
+
+## Amendment (2026-12-23, block tonightrecords): the questions decided
+
+On 2026-12-22 at about 20:56 the coordinator decided, under the owner's
+delegation of the evening's list ("du kuemmerst dich", "you take care
+of it"), Q1 (evening item
+15.1) as (a) -- a package a person names brings its direct Recommends, one
+level, never one a decision keeps out, since "any product installable"
+needs a named package to work -- and Q2 (item 15.2) as (a) -- Debian's
+packages stay whole, single files only in what atomos assembles itself,
+following the owner's word of 2026-12-20 that Debian's content stays
+whole. The owner answered item 5.6 (a) himself (~20:07, 0275's F1) and the
+coordinator item 5.10 (a) (~20:56, 0275's F5), which settle the principle
+of changing an account Debian makes, not yet its form (above). So the
+record is accepted, and no question of it is open ([Q-646](../QUESTIONS.md#settled)).
+
+The owner's decision of 2026-12-23 ~02:06 to leave Debian entirely re-frames
+everything here that reads Debian's index, its relations and its packages
+whole (Q1, Q2, the derivers of point 4): the planning lane `debianexit`
+carries that change; this amendment records only the answers as given.

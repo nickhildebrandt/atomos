@@ -1,12 +1,13 @@
 # 0149 -- calloop adopted as `atomos-event-loop`, and no forks: another's code is a dependency as published or adopted
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner's rule, by voice,
+**Date:** 2026-12-20 · **Status:** amended; accepted (the owner's rule, by voice,
 2026-12-20 ~20:20: "forks/ makes no sense; we don't fork -- we take
 repositories in, change them heavily and remove a lot"; Q-596) ·
 **Paragraphs:** §3, §4, §5, §5d, §7, §10 · **Amends:** [decision
 0112](0112-atomos-s-own-smithay-fork.md) (its point 5 ends) and [decision
 0125](0125-atomos-syscall.md) (two files more followed) · [measurement
-0137](../measurements/0137-the-adopted-event-loop.md)
+0137](../measurements/0137-the-adopted-event-loop.md) · **Amended by:** Q-346
+(Kanidm not adopted, Identity written new)
 
 ## Context
 
@@ -124,10 +125,10 @@ upstream's code and calls it ours.
   to `atomos-syscall`, tests among them, stand for the 5,020 lines of
   the ten calloop files it follows and the 6,371 of polling under them;
   every line of `src` is covered by tests that assert.
-- What the roadmap planned as forks is adopted code: Kanidm as atomos
-  Identity (Q-346), the RAR reader (M12.27), lz4 and lz4-sys (M12.28) and
-  s3s (M23.1) are recorded in `ci/adopted.tsv` when they come in. An
-  adopted `lz4-sys` holds `unsafe` FFI, which needs a place in CONTRIBUTING
+- What the roadmap planned as forks is adopted code: the RAR reader
+  (M12.27), lz4 and lz4-sys (M12.28) and s3s (M23.1) are recorded in
+  `ci/adopted.tsv` when they come in (Kanidm struck, amendment of
+  2026-12-23). An adopted `lz4-sys` holds `unsafe` FFI, which needs a place in CONTRIBUTING
   §3 -- a question for the owner.
 - `atomos-wayland` is adopted code, as it always was in substance; its
   description, its documentation and the porting record say so.
@@ -185,3 +186,12 @@ where that graph cannot be read, its failure is the one finding.
 `check_tracing_without_log` is a construction: `deny.toml` bans tracing's
 `log` feature (`[[bans.features]]`), and `cargo deny` holds both locks to
 it.
+
+## Amendment (2026-12-23, block tonightrecords): Kanidm is not adopted
+
+The consequences named Kanidm as atomos Identity among the adopted code. The
+owner decided on 2026-12-22 at about 21:43 (evening item 15.8 Q1) that atomos
+Identity is Apache-2.0 and written new: Kanidm's and webauthn-rs's MPL-2.0
+files stay MPL however much they change, so nothing of them is taken in, and
+Kanidm is studied, never copied ([Q-346](../QUESTIONS.md#settled) and
+[Q-596](../QUESTIONS.md#settled) as changed). It is struck from that list.
