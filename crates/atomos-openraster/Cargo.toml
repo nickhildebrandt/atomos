@@ -30,7 +30,8 @@ thiserror = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way
-# (§5d rule 34).
+# (§5d rule 34); and whether the run compares with its golden files or
+# blesses them: the one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
 # What a layer of a file another program wrote decodes to, held to what
 # that program was given: the interoperability tests' decoder alone.

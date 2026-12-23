@@ -20,7 +20,7 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{SLACK, as_ada, every_app_stopped, settled};
+use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, settled};
 use super::login::logged_in;
 
 /// The Settings' unit in the person's session.
@@ -110,16 +110,16 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
         "asked for their Power page, the Settings showed the Sound page: the second \
          launch's command line was not handed over"
     );
-    let differing =
+    let kept = kept_picture("sound", &shown);
+    let held =
         atomos_testkit::screen::held_to(&super::desktop::timeless(&shown), &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    println!("the Sound page: {differing:?} pixel(s) differ from its reference");
-    assert_eq!(
-        differing,
-        Some(0),
-        "the Sound page is drawn other than {}: look at the screen with ATOMOS_BLESS=1, and \
-         keep it where it shows the card",
-        reference.display()
+    println!("the Sound page: {held}");
+    assert!(
+        held.holds(),
+        "the Sound page is drawn other than {}: {held}; {}",
+        reference.display(),
+        look_at(&kept)
     );
     as_ada(
         port,

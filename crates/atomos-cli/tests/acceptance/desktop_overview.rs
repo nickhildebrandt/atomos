@@ -20,7 +20,10 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 
 use super::booted::tail;
-use super::desktop::{PARKED, SCREEN, SLACK, differ_where, settled, timeless, two_apps_arranged};
+use super::desktop::{
+    PARKED, SCREEN, SLACK, differ_where, kept_picture, look_at, settled, timeless,
+    two_apps_arranged,
+};
 
 /// The longest the overview may take from Super to resting wholly open on
 /// a build VM's software rasteriser, its passage of 200 ms drawn at the
@@ -241,14 +244,15 @@ fn the_switcher(machine: &Machine, left: &Picture) {
         changed > 1000,
         "letting Alt go raised and focused no other app: {changed} pixels changed"
     );
-    let differing = atomos_testkit::screen::held_to(&timeless(&clocks), &reference, SLACK)
+    let kept = kept_picture("switched", &clocks);
+    let held = atomos_testkit::screen::held_to(&timeless(&clocks), &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    println!("the Clocks switched to: {differing:?} pixel(s) differ from the reference");
-    assert_eq!(
-        differing,
-        Some(0),
-        "the switch to the Clocks drew other than {}: look at the screen with ATOMOS_BLESS=1",
-        reference.display()
+    println!("the Clocks switched to: {held}");
+    assert!(
+        held.holds(),
+        "the switch to the Clocks drew other than {}: {held}; {}",
+        reference.display(),
+        look_at(&kept)
     );
     // The Clocks now used last: a step on chooses the Calculator, a step
     // back the Clocks again, which stays above and focused.

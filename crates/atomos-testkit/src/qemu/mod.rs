@@ -400,7 +400,10 @@ impl Machine {
     /// started, and QEMU told what [`machine::Machine::arguments`] says --
     /// by its absolute path, as `atomos test` starts it: never along `PATH`
     /// -- started in the description's directory, which its sockets are
-    /// named in and reached through. A machine described as held
+    /// named in and reached through, with an environment written whole
+    /// ([`crate::run::cleared`]), as its TPM's emulator's is: nothing of
+    /// the test's own -- `ATOMOS_BLESS` among it -- reaches the machine or
+    /// what it draws. A machine described as held
     /// ([`Start::Held`]) has every device made and nothing run. In a
     /// measured run ([`crate::measured`]), a machine described without a
     /// share is given one of its own.
@@ -426,7 +429,7 @@ impl Machine {
         // nobody connected, QEMU takes what the machine says as written, and
         // the file has it all either way.
         let tpm = described.tpm.as_ref().map(emulated);
-        let mut guest = crate::run::command(QEMU)
+        let mut guest = crate::run::cleared(QEMU)
             .args(&prepared.arguments)
             .current_dir(&described.directory)
             .spawn()
@@ -874,7 +877,7 @@ fn logged(tpm: &Tpm) -> std::fs::File {
 fn emulated(tpm: &Tpm) -> Child {
     manufacture(tpm);
     let listening = tpm.listening().expect("a writable workspace");
-    crate::run::command(SWTPM)
+    crate::run::cleared(SWTPM)
         .args(tpm.emulator())
         .current_dir(tpm.directory())
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
@@ -908,7 +911,7 @@ impl Served {
         for socket in tpm.served_sockets() {
             let _ = std::fs::remove_file(socket);
         }
-        let process = crate::run::command(SWTPM)
+        let process = crate::run::cleared(SWTPM)
             .args(tpm.served())
             .current_dir(tpm.directory())
             .stdin(Stdio::null())
@@ -1973,7 +1976,7 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/golden/machine")
             .join(case);
-        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        if crate::golden::Mode::asked().blesses() {
             std::fs::write(&path, written).expect("the golden copy");
             return;
         }

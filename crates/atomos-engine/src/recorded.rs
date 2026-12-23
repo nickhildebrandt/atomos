@@ -792,7 +792,7 @@ mod tests {
             .join("../../fuzz/corpus/read_build_record");
         let dirty = format!("{BUILDER}-dirty");
         let seeds = seeds(&dirty);
-        let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+        let blessing = atomos_testkit::golden::Mode::asked().blesses();
         for (name, text) in &seeds {
             let path = corpus.join(name);
             if blessing {

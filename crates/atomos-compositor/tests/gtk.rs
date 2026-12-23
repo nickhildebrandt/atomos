@@ -1221,8 +1221,10 @@ fn a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them() {
         for (part, drawn) in parts(&picture) {
             let file = shadows_reference(backdrop, part);
             if reference.is_some() {
-                atomos_testkit::screen::held_to(&drawn, &file, 0)
+                let held = atomos_testkit::screen::held_to(&drawn, &file, 0)
                     .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+                println!("{backdrop} {part} under Mutter: {held}");
+                assert!(held.holds(), "{backdrop} {part} under Mutter: {held}");
                 continue;
             }
             let mutter = atomos_testkit::screen::reference(&file, MUTTER_REFERENCE)

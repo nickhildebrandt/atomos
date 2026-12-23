@@ -1419,7 +1419,7 @@ fn the_plan_is_said_and_nothing_started() {
     let said = lines.join("\n") + "\n";
     let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/plan/feature-strict.txt");
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&path, &said).expect("the golden file written");
     }
     let kept = std::fs::read_to_string(&path).unwrap_or_default();

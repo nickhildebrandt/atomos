@@ -585,7 +585,7 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     if comparison.agrees() {
         return Ok(());
     }
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE);
         std::fs::write(&path, list.regenerated(&made).to_string()).expect("written");
         return Ok(());
