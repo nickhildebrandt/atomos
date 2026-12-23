@@ -26,6 +26,15 @@ stage 3 ·
 > longer through the `rustix` crate this record names; what it says of the
 > calls themselves stands.
 
+> **Amended 2026-12-23** by [decision
+> 0309](0309-the-ruleset-proved-from-its-text.md) (the owner's A-8 (a) of
+> 2026-12-18; roadmap M21.24): the feeds' screen of the input chain drops a
+> listed address's new conversation to the machine everywhere but on the
+> administrators' way in -- SSH on a network `ssh.reachable_from` names and
+> the WireGuard access into one -- which no set the machine fills itself
+> may cut. The proof before the version found the screen able to lock the
+> administrators out on its first run.
+
 ## Context
 
 Decision 0089 put security lists into the resolver. A client that does not

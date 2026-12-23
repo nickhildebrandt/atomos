@@ -123,6 +123,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-forecasts | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
+| atomos-ruleset | yes | yes | yes | yes |
 | atomos-location | yes | yes | yes | yes |
 | atomos-peer | yes | yes | yes | yes |
 | atomos-polkit-agent | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | yes |

@@ -520,6 +520,7 @@ dependencies = [
  "atomos-qemu",
  "atomos-replication",
  "atomos-revision",
+ "atomos-ruleset",
  "atomos-scan",
  "atomos-scand",
  "atomos-scanner-interface",
@@ -779,6 +780,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-modulekit",
  "atomos-node",
+ "atomos-ruleset",
  "atomos-template",
  "atomos-vault",
  "atomos-wake",
@@ -1086,6 +1088,13 @@ dependencies = [
 
 [[package]]
 name = "atomos-revision"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ruleset"
 version = "0.1.0"
 dependencies = [
  "thiserror",

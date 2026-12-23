@@ -99,6 +99,9 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# The ruleset the firewall module writes, read and proved before the
+# version (decision 0309, roadmap M21.24).
+atomos-ruleset = { workspace = true }
 atomos-template = { workspace = true }
 # The journal's sealing (Q-439): the keys its verification key is escrowed
 # to, written as the keyring's `escrow` reads them, the escrow's name and

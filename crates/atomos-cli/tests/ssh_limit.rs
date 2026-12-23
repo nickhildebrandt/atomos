@@ -35,7 +35,7 @@ fn the_prober_waits_on_the_limit_the_firewall_writes() {
             .unwrap_or_else(|_| panic!("crates/atomos-testd/{name} holds no number"));
         assert_eq!(
             probe, firewall,
-            "crates/atomos-testd/{name} against crates/atomos-modules/src/firewall.rs"
+            "crates/atomos-testd/{name} against crates/atomos-modules/src/firewall/mod.rs"
         );
     }
 }
