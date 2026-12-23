@@ -367,7 +367,11 @@ stands as it was decided then.
   `atomos keys secure-boot` into the keys directory (decision 0013); the build
   signs systemd-boot and every UKI with the db key; the installer enrols PK, KEK
   and db on a machine in setup mode, **with Microsoft's KEK and db beside them
-  by default**, so that option ROMs still load. **Where the firmware does not,
+  by default**, so that option ROMs still load. **Changed 2026-12-22 ~22:54**
+  (the owner, Q-323 as changed; decided, not built, block bootkeysets): foreign
+  boot media are blocked wherever Microsoft's third-party UEFI CA is gone --
+  option ROMs enrolled by their own hashes, the CA only where no hash can be
+  had or a declared second system needs it. **Where the firmware does not,
   Debian's shim and a machine owner key (MOK).** The installer decides per
   machine and says which.
 - **No dm-verity.** The signed UKI carries the root filesystem, so verifying

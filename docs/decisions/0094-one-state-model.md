@@ -19,6 +19,8 @@ early key's domain) · **Paragraphs:** §5, §7, §12b, §13 · **Amended by:**
 
 **Amended 2026-12-22 ([decision 0097](0097-the-velocity-brake.md), amended the same day), in the diagram:** the TPM's NV indices in the owner's `0x01A7` range are listed whole: beside the minimum's two, the velocity brake's ledger anchor, the counter `0x01A70003`, and the record of the count it was begun at, the ordinary index `0x01A70004` (`TPMA_NV_AUTHWRITE | TPMA_NV_AUTHREAD | TPMA_NV_NO_DA`, `0x02040004`; not `TPMA_NV_ORDERLY`, so that it outlives a power cut). Both are anchored state, as the minimum's are: what a machine keeps in its TPM because nothing on its disks can hold it against a copy put back.
 
+**Amended 2026-12-23 (block tonightrecords; the owner, voice, 2026-12-22 ~22:54, with the coordinator's assessment), in "What that protects, and what not":** foreign boot media are blocked where Microsoft's third-party UEFI CA is not in `db` ([Q-323](../QUESTIONS.md#settled) as changed): the machine's own option ROMs enrolled by their Authenticode hashes, read from the TPM event log (`EV_EFI_BOOT_SERVICES_DRIVER`), and Microsoft's third-party UEFI CA only where no hash can be had or a declared second system boots by it (the coordinator, 2026-12-23, on the block's review: a card's option ROM signed under the CA is the common case, for most discrete graphics, network and storage cards). Where the CA is gone, a shim-signed live stick does not start at all; where it stays -- no hash to be had, or a declared second system -- such a stick still starts and the sentence below holds as written. A card's firmware update then needs the set enrolled again. Either way the record's protection is unchanged -- another system measures another PCR 7 -- and the block bootkeysets builds the enrolment; until then every machine keeps Microsoft's certificates as before.
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 **Completed 2026-12-17 (stage 3's finding K at `bfa79853`):** the kiosk's
@@ -190,9 +192,11 @@ without. It is kept in the TPM, beside the minimum's counter:
   state**, and trusted by nothing. Not a second counter: a counter defined
   starts above every count any counter of the TPM ever had.
 - **What that protects, and what not.** Another system the firmware starts
-  -- a shim-signed live stick under Microsoft's UEFI CA, which Q-323 keeps
-  in db, or anything with Secure Boot off -- measures another PCR 7, and
-  can neither write the record nor make one atomos trusts. It can still
+  -- a shim-signed live stick under Microsoft's third-party UEFI CA, which
+  Q-323 as changed on 2026-12-22 keeps in db only where no option ROM's
+  own hash can be had or a declared second system needs it (decided, not
+  built: the block bootkeysets), or anything with Secure Boot off --
+  measures another PCR 7, and can neither write the record nor make one atomos trusts. It can still
   **take the record away** and **pump the counter**: both are the owner's,
   whose authorization stays empty (decision 0078), and `TPM2_Clear` from the
   firmware's menu does the same. A record taken away, or one of no

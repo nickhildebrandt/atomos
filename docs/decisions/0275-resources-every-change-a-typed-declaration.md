@@ -1,16 +1,16 @@
 # 0275 -- Resources: every change to a machine a typed declaration, and the steps, keys, tests and footprints derived from them
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the owner (voice,
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 by the owner (voice,
 ~20:07 and ~20:12; research `primitives`, his voice of ~07:55 and ~08:15):
 F1 (a), F2 at build time only and under grants, F3 and F4 (a), and F5 (a)
 the coordinator's under his delegation (below); built of it: M3.136's first
 part, with M15.60 (waits for review and stage 3), the rest not yet ·
 **Paragraphs:** §5a, §5b, §7, §11b, §11c, §12, §12a, §13, §15 · roadmap
 M3.136-M3.148, M15.77-M15.83, M9.72 (each but M3.136 enters the roadmap with
-its block) · **Amends:** 0264 (proposed) -- an owned object beside its
+its block) · **Amends:** 0264 (accepted 2026-12-22, Q-646) -- an owned object beside its
 interfaces, one table of namespaces, the owner and the writer of a path
 apart (point 5); 0049 -- its WIT interface exchanges resources; 0022 and
-§13's chained key (point 7) · **Amended by:** [0264](0264-one-composition-model-for-everything-an-image-ships.md) (proposed) -- `package`
+§13's chained key (point 7) · **Amended by:** [0264](0264-one-composition-model-for-everything-an-image-ships.md) (accepted 2026-12-22, Q-646) -- `package`
 an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md)
 (2026-12-23) -- no plugins and no foreign installation program (below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
