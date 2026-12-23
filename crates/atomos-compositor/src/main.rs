@@ -26,8 +26,9 @@
 //! `<6>serving the kiosk on ..., at PATH` -- said once it is ready, when it
 //! also tells systemd it is (`READY=1`, where `NOTIFY_SOCKET` names
 //! where), and that it is alive (`WATCHDOG=1`, every half of
-//! `WATCHDOG_USEC`, where systemd watches it); it stops cleanly on SIGTERM
-//! or SIGINT. Before it, it says what a failure in one client's request
+//! `WATCHDOG_USEC`, where systemd watches it); it stops cleanly on SIGTERM,
+//! SIGINT or SIGHUP -- as its session's display server, the person's
+//! graphical session ended first (`ending`). Before it, it says what a failure in one client's request
 //! ends: that client alone, built to unwind as the `release-compositor`
 //! profile builds it, or, as a warning, the whole compositor where it was
 //! built to abort. SIGUSR1 switches the check of every frame drawn by its
@@ -45,6 +46,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_compositor::console::VirtualTerminal;
+use atomos_compositor::ending;
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::keyboard::{self, Keyboard};
@@ -230,8 +232,8 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
 
 /// What every screen is served with, whichever the command line asked for.
 struct Serving {
-    /// SIGTERM, SIGINT and the check's SIGUSR1, blocked before the screen's
-    /// driver starts its threads.
+    /// SIGTERM, SIGINT and SIGHUP, and the check's SIGUSR1, blocked before
+    /// the screen's driver starts its threads.
     signals: Signals,
     /// The machine's keyboard layout.
     keyboard: Keyboard,
@@ -245,7 +247,8 @@ struct Serving {
 /// `seat`'s devices where it has one, as the desktop's -- the shell's
 /// components started from `serving`'s shell where it names a program --
 /// or as a kiosk's, and its privileged interfaces served on `serving`'s bus
-/// where it names one, until SIGTERM or SIGINT; says that it serves first,
+/// where it names one, until SIGTERM, SIGINT or SIGHUP, then ended
+/// ([`ending`]); says that it serves first,
 /// and the outputs it serves on -- what the screen found of its monitors
 /// follows among the session's lines -- and tells systemd.
 fn serve<S: session::Screen + 'static>(
@@ -304,10 +307,10 @@ fn serve<S: session::Screen + 'static>(
             (socket, serving)
         }
     };
-    // The loop first: from here SIGTERM and SIGINT are its own, and stop the
-    // compositor cleanly, socket removed, however soon they come.
-    let mut event_loop = session::event_loop(&mut session, socket, signals)?;
-    serve_interfaces(&event_loop.handle(), bus)?;
+    // The loop first: from here SIGTERM, SIGINT and SIGHUP are its own, and
+    // stop the compositor cleanly, socket removed, however soon they come.
+    let (mut event_loop, listening) = session::event_loop(&mut session, socket, signals)?;
+    serve_interfaces(&event_loop.handle(), bus.clone())?;
     say(Priority::Info, &session.machine().said());
     // Said at once: what starts the compositor waits for this line, or for
     // systemd to be told.
@@ -335,6 +338,14 @@ fn serve<S: session::Screen + 'static>(
         &mut event_loop,
         say,
         &mut atomos_journal::notify::Systemd::of_the_process(),
+    )?;
+    // Asked to stop: the session ends before the screen is given back.
+    ending::end(
+        &mut session,
+        &mut event_loop,
+        listening,
+        bus.as_deref(),
+        say,
     )?;
     Ok(())
 }

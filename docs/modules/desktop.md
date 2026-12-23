@@ -53,6 +53,39 @@ app's Help opens, and **the browser** it opens in, offline.
   (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
   served on (decision 0219). The session's unit is a step of its own, which
   reads the account database: it is written once the account is made.
+- **The session's end** (roadmap M0.200): the person logs out as logind
+  ends every session -- logind's `TerminateSession` for her own session,
+  which logind grants its own account. The machine's shutdown ends it
+  through logind too, but differently: the person's service manager stops
+  at the same time and may refuse the call below, and no test measures
+  that path yet. logind's scope of the session sends the compositor
+  SIGTERM and, at once, SIGHUP; it takes either as the request to stop.
+  The shell's components, its own children, are stopped first. It removes
+  its public socket, so that nothing connects through it and nothing
+  starts the graphical session again by it; then, as the session's
+  display server -- the compositor that holds its seat through logind --
+  it asks the person's service manager, on the session bus, to stop
+  `graphical-session.target`, which stops every app, the alarm service
+  and the Secret Service, each as a stopped unit, while the compositor
+  still serves them. It waits for its clients to leave, at most five
+  seconds (`atomos_compositor::ending::ENDING`), says how long they took,
+  gives the screen and its devices back, and exits with status 0. A
+  compositor started headless in a terminal of her session inherits her
+  session's bus but is not its display server: it leaves her graphical
+  session as it is, as a nested Mutter does. The session's unit then
+  starts the session again: the automatic login's stand-in for the
+  greeter (below), whose path unit starts the apps anew once the new
+  compositor serves. Two parts wait:
+  - The apps are stopped without being asked: decision 0209's inhibitors
+    -- `Writing` and `Unsaved` hold the logout off, and the session asks
+    before a window with such work closes -- need a session manager the
+    desktop does not have yet, so that unsaved work is lost at a logout
+    or a shutdown today (roadmap M0.208).
+  - GNOME ends a session in another order: gnome-session ends the apps,
+    and gnome-shell goes last. Here the shell's components leave before
+    the apps, and are counted among the clients waited for; the shell is
+    to be stopped after the wait, its clients left out of the count
+    (roadmap M0.209).
 - **The person's account's memory**: a drop-in over the account's slice,
   `user-<uid>.slice.d/30-atomos-person.conf`, holds it to what every login
   together may -- three fifths of the memory, three twentieths more in swap,
@@ -364,9 +397,18 @@ was on the screen, read off it every quarter of a second once the compositor
 serves, what the kiosk's image is compared with ([kiosk](kiosk.md#measured))
 -- and that each app, started alone in the person's service manager, draws
 its window: the screen, once still, held to the app's reference picture
-(`tests/golden/desktop/<app>.ppm.gz`, blessed with `ATOMOS_BLESS=1`). It reads
-every claim back, holds that no unit failed and no generator failed, and breaks
-each claim on a second boot. The module's
+(`tests/golden/desktop/<app>.ppm.gz`, blessed with `ATOMOS_BLESS=1`). Once
+the machine has answered its claims, `ada` logs out with every app open
+(`acceptance::desktop_logout`): the compositor says it ended the graphical
+session and that every app left, systemd that it exited with status 0 within
+five seconds of the logout, each app was stopped by her service manager, the
+session's scope holds no process, logind gave the card back -- the card's
+one client left is logind's own opening, its master, which it holds for the
+session logged in to again -- and nothing on the machine said an error; then
+every app runs and draws again in the second login, which every later step
+of the test is of. What the logout and the login said is printed under
+`READ logout`. It reads every claim back, holds that no unit failed and no
+generator failed, and breaks each claim on a second boot. The module's
 own tests (`crates/atomos-modules/tests/desktop.rs`) hold what it plans:
 nothing without the block; the session's unit under the whole baseline with
 no device directory bound; the person's units and environment; the packages,
