@@ -1,0 +1,29 @@
+[package]
+name = "atomos-cbor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The reference implementation the reader is held to, value for value, in
+# a differential test (CONTRIBUTING 7a rule 6; decision 0322): never a
+# dependency of the crate itself.
+ciborium = { workspace = true }
+# The test vectors of RFC 8949, CTAP 2.1 and WebAuthn, written in
+# hexadecimal as the specifications write them.
+hex = { workspace = true }
+# Values written and read back, variant encodings read, and any bytes read
+# without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

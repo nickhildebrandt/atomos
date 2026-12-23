@@ -194,6 +194,7 @@ members = [
     "crates/atomos-pdf-syntax",
     "crates/atomos-ipp",
     "crates/atomos-printd",
+    "crates/atomos-cbor",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -238,6 +239,9 @@ brotli-decompressor = { version = "6.4.2", default-features = false, features = 
 # against Debian's libbz2 through bzip2-sys, which pkg-config finds
 # (decision 0039); not the Rust port the crate takes by default.
 bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] }
+# CBOR read by another implementation than atomos-cbor, the differential
+# test's reference (decision 0322): a development dependency alone.
+ciborium = "0.2.2"
 # Without its `color` feature: atomos-output decides alone whether a
 # terminal is coloured (NO_COLOR, TERM=dumb), and `--help` and a usage
 # error are plain text -- one colour policy, and anstream, anstyle-parse,
