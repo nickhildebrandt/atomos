@@ -390,15 +390,12 @@ fn its_vault_s_passphrase(at: &Path) -> String {
 /// The project of the build in `first` handed to the build in `later`, as
 /// one project is built again: its file -- wired, its administrator
 /// admitted -- its vault, the public halves beside its keys, and the keys
-/// the first build signed with and the machine's vault it kept. Two builds
-/// of one machine carry one receiver's key and open by one passphrase.
+/// directory the first build kept ([`the_keys_of`]): the keys it signed with
+/// and the machine's vault. Two builds of one machine carry one receiver's
+/// key and open by one passphrase.
 fn one_project(first: &Path, later: &Path) {
     the_keys_of(first, later);
-    for file in [
-        atomos_config::project::FILE,
-        "atomos.project.vault",
-        "keys/vault",
-    ] {
+    for file in [atomos_config::project::FILE, "atomos.project.vault"] {
         std::fs::copy(first.join(file), later.join(file))
             .unwrap_or_else(|why| panic!("the project's {file}: {why}"));
     }

@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use super::building::{atomos_build, output};
+use super::building::{atomos_build_again, output};
 use crate::common::summary::report_line;
 
 /// What the packages' scripts date is the archive's moment, never the day
@@ -136,7 +136,7 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
     let mut built = built.to_vec();
     for _ in 0..2 {
         let started = Instant::now();
-        let out = atomos_build(at, configuration, None)
+        let out = atomos_build_again(at, configuration)
             .output()
             .expect("atomos runs");
         let took = started.elapsed();
