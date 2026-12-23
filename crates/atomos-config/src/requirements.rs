@@ -610,6 +610,7 @@ mod tests {
             disks: vec![atomos_hardware::inventory::Disk {
                 name: "sda".to_owned(),
                 bytes: 64_000_000_000,
+                identity: "sda".to_owned(),
             }],
             ports: Vec::new(),
         };

@@ -1150,7 +1150,10 @@ dependencies = [
 name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
+ "atomos-cyclonedx",
  "atomos-error",
+ "hex",
  "proptest",
  "serde",
  "serde_json",
