@@ -193,6 +193,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/access.rs` -- the privileged-role gate
 - own -> `src/activation.rs`
 - own -> `src/clients/clock.rs` -- the clock the clients' windows are counted on
+- own -> `src/clients/connections.rs` -- the connections served, bounded per holder and over all
 - own -> `src/clients/deadline.rs`
 - own -> `src/clients/machine/group.rs`
 - own -> `src/clients/machine/mod.rs`
@@ -202,6 +203,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/clients/mod.rs`
 - own -> `src/clients/room.rs` -- room on a client's connection: whether what is sent it now is taken without waiting
 - own -> `src/clients/spent.rs`
+- own -> `src/descriptors.rs` -- the descriptors a client has the compositor keep, counted against one bound
 - own -> `src/fractional_scale.rs`
 - own -> `src/harness/lock.rs`
 - own -> `src/harness/mod.rs`

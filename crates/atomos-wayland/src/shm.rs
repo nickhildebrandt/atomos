@@ -44,6 +44,11 @@
 //! **A pool is no larger than its file** (ST-7): checked when it is made and
 //! each time it grows, where Smithay mapped whatever size the client named
 //! and caught the fault later.
+//!
+//! **A pool's file is a descriptor its client has the compositor keep**,
+//! counted with its DMA-BUF planes against [`crate::quota::DESCRIPTORS`]
+//! ([`crate::descriptors`]): past it, a pool ends its client with
+//! `wl_display.no_memory`, before its file is asked what it is.
 
 use std::fs::File;
 use std::os::fd::AsFd;
@@ -60,6 +65,7 @@ use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
+use crate::descriptors::{DescriptorHandler, Kept};
 use crate::geometry::{Buffer, Point, Rectangle, Size};
 use crate::locking::locked;
 
@@ -104,10 +110,11 @@ impl ShmState {
     }
 }
 
-/// A pool: the client's file, and the size it says the pool has.
+/// A pool: the client's file, kept and counted, and the size it says the
+/// pool has.
 #[derive(Debug)]
 pub struct PoolData {
-    file: File,
+    file: Kept<File>,
     size: Mutex<u64>,
 }
 
@@ -317,6 +324,7 @@ pub fn read_rows(
         match data
             .pool
             .file
+            .get()
             .read_at(&mut into[done..], start + done as u64)
         {
             Ok(0) => {
@@ -371,15 +379,18 @@ where
 
 impl<D> Dispatch<WlShm, (), D> for ShmState
 where
-    D: Dispatch<WlShm, ()> + Dispatch<WlShmPool, std::sync::Arc<PoolData>> + 'static,
+    D: Dispatch<WlShm, ()>
+        + Dispatch<WlShmPool, std::sync::Arc<PoolData>>
+        + DescriptorHandler
+        + 'static,
 {
     fn request(
-        _state: &mut D,
-        _client: &Client,
+        state: &mut D,
+        client: &Client,
         shm: &WlShm,
         request: wl_shm::Request,
         _data: &(),
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) {
         let wl_shm::Request::CreatePool { id, fd, size } = request else {
@@ -393,12 +404,18 @@ where
             );
             return;
         };
-        match memory(&fd).and_then(|length| holds(Ok(length), size)) {
+        let Some(file) = state
+            .descriptors()
+            .keep_or_end(client, handle, File::from(fd))
+        else {
+            return;
+        };
+        match memory(file.get()).and_then(|length| holds(Ok(length), size)) {
             Ok(()) => {
                 data_init.init(
                     id,
                     std::sync::Arc::new(PoolData {
-                        file: File::from(fd),
+                        file,
                         size: Mutex::new(size),
                     }),
                 );
@@ -472,7 +489,7 @@ where
                     pool.post_error(wl_shm::Error::InvalidStride, "a pool can only grow");
                     return;
                 }
-                match holds(length(&data.file), size) {
+                match holds(length(data.file.get()), size) {
                     Ok(()) => *locked(&data.size) = size,
                     Err(error) => {
                         pool.post_error(wl_shm::Error::InvalidFd, atomos_error::said(&error));
