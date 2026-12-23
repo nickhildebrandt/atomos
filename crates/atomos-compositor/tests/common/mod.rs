@@ -14,5 +14,6 @@ pub(crate) mod devices;
 pub(crate) mod input_method;
 pub(crate) mod keyboard;
 pub(crate) mod logind;
+pub(crate) mod manager;
 pub(crate) mod shell;
 pub(crate) mod world;

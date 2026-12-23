@@ -307,6 +307,11 @@ greeter's unit is ordered after it.
 
 ## What is built, and what waits
 
+Built (2026-12-22, roadmap M0.200): the session's end -- a logout through
+logind, the compositor ending the person's graphical session before it
+gives the screen back ([desktop](../modules/desktop.md), "The session's
+end") -- which the greeter's wiring takes as it is.
+
 Built (2026-12-21): the daemon (`atomos-login`) with its Varlink interface,
 the caller check by logind session (`atomos-peer`'s `session`), PAM's
 transaction and its fail-closed cases, the session start through systemd;

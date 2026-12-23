@@ -176,7 +176,7 @@ fn a_callback_cannot_take_its_own_source_out_but_by_what_it_returns() {
     let inserted = handle
         .insert_source(Timer::from_duration(Duration::ZERO), move |_, said| {
             let own = own.borrow().expect("its token");
-            for refused in [inner.disable(own), inner.enable(own)] {
+            for refused in [inner.disable(own), inner.enable(own), inner.remove(own)] {
                 let busy = matches!(refused, Err(Error::Busy));
                 said.push(if busy { "busy" } else { "not busy" }.to_owned());
             }
@@ -186,7 +186,7 @@ fn a_callback_cannot_take_its_own_source_out_but_by_what_it_returns() {
     *token.borrow_mut() = Some(inserted);
     let mut said = Vec::new();
     look(&mut event_loop, &mut said);
-    assert_eq!(said, ["busy", "busy"]);
+    assert_eq!(said, ["busy", "busy", "busy"]);
     // Gone, its token is stale -- and stays so when its place is taken.
     assert!(matches!(handle.disable(inserted), Err(Error::Stale)));
     let next = handle
@@ -196,7 +196,35 @@ fn a_callback_cannot_take_its_own_source_out_but_by_what_it_returns() {
         .expect("inserted");
     assert_ne!(next, inserted);
     assert!(matches!(handle.enable(inserted), Err(Error::Stale)));
+    assert!(matches!(handle.remove(inserted), Err(Error::Stale)));
     handle.disable(next).expect("the new one is its place's");
+}
+
+#[test]
+fn a_removed_source_is_dropped_and_told_nothing_more() {
+    let mut event_loop = EventLoop::<u32>::new().expect("a loop");
+    let (reader, mut writer) = pipe();
+    writer.write_all(b"x").expect("written");
+    let handle = event_loop.handle();
+    let token = handle
+        .insert_source(Generic::new(reader), |(), told| {
+            *told += 1;
+            Ok(PostAction::Continue)
+        })
+        .expect("inserted");
+    let mut told = 0;
+    look(&mut event_loop, &mut told);
+    assert_eq!(told, 1);
+    handle.remove(token).expect("removed");
+    assert_eq!(format!("{handle:?}"), "LoopHandle { sources: 0, .. }");
+    // Dropped with what it held: the pipe's reading end is closed.
+    assert_eq!(
+        writer.write_all(b"x").map_err(|error| error.kind()),
+        Err(io::ErrorKind::BrokenPipe)
+    );
+    look(&mut event_loop, &mut told);
+    assert_eq!(told, 1);
+    assert!(matches!(handle.remove(token), Err(Error::Stale)));
 }
 
 #[test]

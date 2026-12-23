@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The session's end as its display server ends it (roadmap M0.200): a
+//! session that holds its seat through a logind of the test's own
+//! (`common::logind`), as the compositor on a DRM device holds it, on a
+//! session's bus with the person's service manager of the test's own
+//! (`common::manager`). A headless screen stands in for the DRM device,
+//! which no test machine has: the seat, not the screen, makes the display
+//! server. The program nested in a session, which never ends it, is
+//! `tests/program.rs`'s.
+//!
+//! Each test runs again in a child process of its own, given a runtime
+//! directory of its own, in which the session binds its socket: the
+//! environment is the process's whole, and no test sets it in another's.
+
+mod common;
+
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Instant;
+
+use atomos_compositor::ending;
+use atomos_compositor::headless::Headless;
+use atomos_compositor::session::{self, Session};
+use atomos_compositor::time::now_us;
+use atomos_event_loop::{EventLoop, RegistrationToken};
+use atomos_journal::Priority;
+use atomos_testkit::timeout::Timeout;
+use atomos_wayland::socket::ListeningSocketSource;
+
+use common::keyboard::us;
+use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
+use common::manager::{Asked, manager};
+
+/// Set in the test's own process started again.
+const CHILD: &str = "ATOMOS_COMPOSITOR_ENDING_CHILD";
+
+/// Whether this is the test `name` run again in its child process; where
+/// it is not, runs it so, with a runtime directory of its own, and fails
+/// where the child failed.
+fn in_its_child(name: &str) -> bool {
+    if std::env::var_os(CHILD).is_some() {
+        return true;
+    }
+    // Shallow (§5d rule 31): the session binds its socket by its path.
+    let runtime = atomos_testkit::shallow::directory("ending").expect("a runtime directory");
+    let output = atomos_testkit::run::command(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", name, "--nocapture"])
+        .env(CHILD, "1")
+        .env("XDG_RUNTIME_DIR", runtime.path())
+        .output()
+        .expect("the test run again");
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    false
+}
+
+/// A session of its logind session's display server, serving, with what
+/// it needs to end.
+struct Serving {
+    session: Session<Headless>,
+    event_loop: EventLoop<Session<Headless>>,
+    listening: RegistrationToken,
+    /// The socket's file.
+    socket: PathBuf,
+    /// The system bus and the logind on it, kept while the session is.
+    _logind: (FakeLogind, Bus),
+}
+
+/// The display server of the session the test's logind keeps: its seat
+/// taken through logind, its socket bound in the runtime directory.
+fn a_display_server() -> Serving {
+    let system = system_bus();
+    let logind = FakeLogind::start(&system, Keeping::default());
+    let screen = Headless::new(
+        atomos_graphics::Size {
+            width: 320,
+            height: 200,
+        },
+        60_000,
+        now_us().expect("the clock"),
+    )
+    .expect("a headless screen");
+    let mut session = Session::new(screen, us(), Some(seat(&system))).expect("a session");
+    assert!(session.is_display_server());
+    let socket = ListeningSocketSource::bind_free().expect("the socket bound");
+    let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("a runtime directory"))
+        .join(socket.name());
+    let signals = session::signals().expect("the signals");
+    let (event_loop, listening) =
+        session::event_loop(&mut session, socket, signals).expect("its loop");
+    Serving {
+        session,
+        event_loop,
+        listening,
+        socket: path,
+        _logind: (logind, system),
+    }
+}
+
+/// A client of `serving`, connected by a socket pair: the test's end of
+/// its connection.
+fn a_paired_client(serving: &mut Serving) -> UnixStream {
+    let (client, served) = UnixStream::pair().expect("a socket pair");
+    serving
+        .session
+        .insert_client(served)
+        .expect("the client served");
+    client
+}
+
+/// `serving` ended on `bus`: what it said of its end -- the lines after
+/// the session's own, from the first of the graphical session on -- and how
+/// long it took.
+fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, std::time::Duration) {
+    let mut said = Vec::new();
+    let started = Instant::now();
+    ending::end(
+        &mut serving.session,
+        &mut serving.event_loop,
+        serving.listening,
+        Some(bus.address()),
+        |priority, line| said.push((priority, line.to_owned())),
+    )
+    .expect("the end");
+    let took = started.elapsed();
+    let first = said
+        .iter()
+        .position(|(_, line)| line.contains("graphical session"))
+        .unwrap_or_else(|| panic!("nothing said of the graphical session: {said:?}"));
+    (said.split_off(first), took)
+}
+
+/// The manager's first call, once it came.
+fn first_asked(asked: &mpsc::Receiver<Asked>) -> Asked {
+    asked
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("the manager was asked")
+}
+
+#[test]
+fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_waits_for_its_clients()
+{
+    if !in_its_child(
+        "its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_waits_for_its_clients",
+    ) {
+        return;
+    }
+    let mut serving = a_display_server();
+    let socket = serving.socket.clone();
+    assert!(socket.exists(), "the socket is not there");
+    // The manager stops the session's apps: the client's end goes, as an
+    // app stopped by its manager leaves.
+    let client = a_paired_client(&mut serving);
+    let bus = Bus::start("compositor-ending");
+    let asked = manager(&bus, socket.clone(), client);
+    let (said, _took) = the_end_said(serving, &bus);
+    let Asked { call, socket_there } = first_asked(&asked);
+    // The graphical session stopped, the job replacing any other of it;
+    // asked once the socket was gone, so that nothing starts it again.
+    assert_eq!(
+        call.body().expect("its body"),
+        [ending::TARGET.into(), "replace".into()]
+    );
+    assert_eq!(
+        call.interface().map(ToString::to_string).as_deref(),
+        Some("org.freedesktop.systemd1.Manager")
+    );
+    assert!(
+        !socket_there,
+        "the socket was still there when the manager was asked"
+    );
+    assert!(!socket.exists(), "the socket is still there");
+    // Only then did the session end: once its client left.
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(
+        said[0],
+        (
+            Priority::Info,
+            String::from(
+                "the person's graphical session ends: graphical-session.target stops in their \
+                 service manager"
+            )
+        )
+    );
+    assert_eq!(said[1].0, Priority::Info, "{said:?}");
+    assert!(
+        said[1].1.starts_with("its 1 client(s) left within ") && said[1].1.ends_with(" ms"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_client_that_stays_ends_with_the_display_server_at_the_bound() {
+    if !in_its_child("a_client_that_stays_ends_with_the_display_server_at_the_bound") {
+        return;
+    }
+    let mut serving = a_display_server();
+    let _client = a_paired_client(&mut serving);
+    let bus = Bus::start("compositor-ending");
+    let asked = manager(&bus, serving.socket.clone(), ());
+    let (said, took) = the_end_said(serving, &bus);
+    first_asked(&asked);
+    assert!(took >= ending::ENDING, "{took:?}: {said:?}");
+    assert_eq!(
+        said.last(),
+        Some(&(
+            Priority::Notice,
+            String::from("1 of its 1 client(s) still connected after 5 s end with the compositor")
+        )),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
+    if !in_its_child("without_a_manager_the_display_server_s_clients_end_with_it_at_once") {
+        return;
+    }
+    let mut serving = a_display_server();
+    let _client = a_paired_client(&mut serving);
+    let bus = Bus::start("compositor-ending");
+    let (said, took) = the_end_said(serving, &bus);
+    assert!(took < ending::ENDING, "{took:?}: {said:?}");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Notice, "{said:?}");
+    assert!(
+        said[0].1.starts_with(
+            "the person's graphical session could not be asked to end, and its clients end \
+             with the compositor: the session's bus failed: the call was refused as \
+             org.freedesktop.DBus.Error.ServiceUnknown"
+        ),
+        "{said:?}"
+    );
+}

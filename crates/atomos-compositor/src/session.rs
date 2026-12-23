@@ -54,7 +54,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, Signals};
+use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::{Rect, Renderer};
 use atomos_journal::Priority;
 use atomos_syscall_process::process::Signal;
@@ -596,6 +596,28 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub const fn is_in_front(&self) -> bool {
         self.in_front
+    }
+
+    /// How many clients it serves.
+    #[must_use]
+    pub fn client_count(&self) -> usize {
+        self.clients.len()
+    }
+
+    /// Whether it is its logind session's display server: it holds its
+    /// seat through logind, whose control of the session it took
+    /// (`TakeControl`), as a compositor on a DRM device does. Headless, or
+    /// nested in a session it was started in from a terminal, it is not.
+    #[must_use]
+    pub const fn is_display_server(&self) -> bool {
+        self.seat.is_some()
+    }
+
+    /// Says the lines said since the last call through `say`.
+    pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str)) {
+        for (priority, line) in self.take_said() {
+            say(priority, &line);
+        }
     }
 
     /// The lines said since the last call, taken.
@@ -1763,21 +1785,31 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
 /// QEMU tests send the compositor, as the person whose session it is.
 pub const CHECK_SIGNAL: Signal = Signal::USR1;
 
-/// SIGTERM and SIGINT, which stop the session, and [`CHECK_SIGNAL`],
-/// blocked in the calling thread and read from a descriptor: made before
-/// any other thread starts -- Mesa starts its own with the screen -- so
-/// that every thread inherits the block, and no signal can end the process
-/// by its default action or go unread.
+/// SIGTERM, SIGINT and SIGHUP, which stop the session, and
+/// [`CHECK_SIGNAL`], blocked in the calling thread and read from a
+/// descriptor: made before any other thread starts -- Mesa starts its own
+/// with the screen -- so that every thread inherits the block, and no
+/// signal can end the process by its default action or go unread. SIGHUP
+/// is how a session ends as much as SIGTERM: logind's scope of a session
+/// sends it right after SIGTERM (`SendSIGHUP=yes`), and its default action
+/// ended the compositor before it could give anything back.
 ///
 /// # Errors
 ///
 /// When the signals cannot be blocked or their descriptor made.
 pub fn signals() -> Result<Signals, Error> {
-    Ok(Signals::new(&[Signal::TERM, Signal::INT, CHECK_SIGNAL])?)
+    Ok(Signals::new(&[
+        Signal::TERM,
+        Signal::INT,
+        Signal::HUP,
+        CHECK_SIGNAL,
+    ])?)
 }
 
 /// The event loop of `session`, with the display, `socket`, `signals`
-/// ([`signals`]) and the DRM device as its sources.
+/// ([`signals`]) and the DRM device as its sources; and the listening
+/// socket's place in it, which the session's end takes it out of
+/// ([`crate::ending`]).
 ///
 /// # Errors
 ///
@@ -1786,7 +1818,7 @@ pub fn event_loop<S: Screen + 'static>(
     session: &mut Session<S>,
     socket: ListeningSocketSource,
     signals: Signals,
-) -> Result<EventLoop<Session<S>>, Error> {
+) -> Result<(EventLoop<Session<S>>, RegistrationToken), Error> {
     let event_loop = EventLoop::<Session<S>>::new()?;
     let handle = event_loop.handle();
     let clients = session.display.backend().poll_fd().try_clone_to_owned()?;
@@ -1796,7 +1828,7 @@ pub fn event_loop<S: Screen + 'static>(
             .map_err(io::Error::other)?;
         Ok(PostAction::Continue)
     })?;
-    handle.insert_source(socket, |accepted, session: &mut Session<S>| {
+    let listening = handle.insert_source(socket, |accepted, session: &mut Session<S>| {
         session.accept(accepted);
     })?;
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
@@ -1811,7 +1843,7 @@ pub fn event_loop<S: Screen + 'static>(
     })?;
     session.screen.register(&handle)?;
     watch_seat(&handle, session)?;
-    Ok(event_loop)
+    Ok((event_loop, listening))
 }
 
 /// Adds the sources of `session`'s seat, where it has one, to the loop of
@@ -1898,13 +1930,14 @@ pub fn turn<S: Screen + 'static>(
 }
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
-/// include SIGTERM and SIGINT from the moment it is made -- until either
-/// asks the session to stop, saying each line with `say`, and last the
-/// frame statistics; and telling `systemd` that it is alive (`WATCHDOG=1`)
-/// every half of the time it watches for, where it watches: from the loop
-/// itself, so that a loop that stands still -- the process stopped by a
-/// signal, or caught in a turn -- falls silent, and systemd kills it and
-/// starts it again. The socket is removed when the loop goes.
+/// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
+/// one of them asks the session to stop, saying each line with `say`,
+/// stopping the shell's components and saying last the frame statistics;
+/// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
+/// time it watches for, where it watches: from the loop itself, so that a
+/// loop that stands still -- the process stopped by a signal, or caught in
+/// a turn -- falls silent, and systemd kills it and starts it again. The
+/// session's end follows ([`crate::ending`]), which removes the socket.
 ///
 /// # Errors
 ///
@@ -1926,9 +1959,7 @@ pub fn serve<S: Screen + 'static>(
     // What was said before the first turn -- the shell's components
     // started -- is said before the loop first waits.
     loop {
-        for (priority, line) in session.take_said() {
-            say(priority, &line);
-        }
+        session.say_said(&mut say);
         if session.is_stopping() {
             break;
         }

@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A desktop machine's person logs out and back in (roadmap M0.200): the
+//! session ended as logind ends every session, by its own person's word
+//! (logind's `TerminateSession` for her own session, which logind grants
+//! the session's own account), with every app of the kit open; the compositor,
+//! the session's leader, ended within a bound with status 0, the session's
+//! scope left without a process, no error said anywhere on the machine; and
+//! the person logged in again -- the session's unit starts it anew, the
+//! automatic login's stand-in for the greeter (M22.16) -- the compositor
+//! serving on the screen once more, which it does only as the card's DRM
+//! master, and every app of the kit running and drawing there again.
+//!
+//! What only a session's end runs -- the compositor's screen given back,
+//! its GBM surfaces and device dropped, EGL terminated -- is counted in a
+//! measured machine as it runs (`atomos_engine::measured`), with nothing to
+//! collect but what the share already holds.
+//!
+//! Everything the machine said from the logout to the second login is
+//! printed, under lines that start [`READ`]: the service manager's word on
+//! the session's unit, the compositor's own lines, logind's, the person's
+//! service manager's, every line of warning or worse, and the session's
+//! scope afterwards -- so that a run is read back, not only judged.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use atomos_palette::BACKGROUND;
+use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::timeout::Timeout;
+
+use super::booted::tail;
+use super::desktop::{SERVING, as_ada, settled, the_session_s_apps_run};
+use super::pooled::as_root;
+
+/// What starts every line that names a part of the readout.
+pub(crate) const READ: &str = "READ logout";
+
+/// The session's unit, which logs the person in.
+const UNIT: &str = "atomos-desktop.service";
+
+/// The longest the compositor may take from the person's logout to its
+/// end, by the machine's own clock: from the logout asked to the service
+/// manager's word that the session's leader exited. Measured 1.1 to 1.7 s
+/// on atomos-build8 and atomos-build13 (2026-12-22; six apps left within
+/// about a second, the screen given back in 134 ms); the bound is the
+/// compositor's own for its apps, `atomos_compositor::ending::ENDING`,
+/// which the end of a session whose apps did not leave exceeds: such a
+/// session fails here.
+const ENDED_WITHIN: Duration = Duration::from_secs(5);
+
+/// The person's session as root reads it from logind and the service
+/// manager.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Session {
+    /// logind's ID of the session.
+    id: String,
+    /// Its leader, the compositor.
+    leader: u32,
+    /// Its scope, `session-<id>.scope`.
+    scope: String,
+    /// The account's user ID.
+    uid: u32,
+    /// The run of the session's unit the session is of (`InvocationID`).
+    invocation: String,
+}
+
+/// The value of `key=` in the lines of `said`.
+fn value<'a>(said: &'a str, key: &str) -> Option<&'a str> {
+    said.lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+/// The session in front on the seat, its leader and scope, and the run of
+/// the session's unit, as root reads them; `None` while the seat has no
+/// session in front or the unit no run.
+fn in_front(port: u16, root: &Path) -> Option<Session> {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "id=$(loginctl show-seat seat0 -p ActiveSession --value); echo \"Id=$id\"; \
+             [ -n \"$id\" ] && loginctl show-session \"$id\" -p Leader -p Scope -p User; \
+             echo \"Invocation=$(systemctl show -p InvocationID --value {UNIT})\""
+        ),
+    );
+    Some(Session {
+        id: value(&said, "Id")?.to_owned(),
+        leader: value(&said, "Leader")?.parse().ok()?,
+        scope: value(&said, "Scope")?.to_owned(),
+        uid: value(&said, "User")?.parse().ok()?,
+        invocation: value(&said, "Invocation")?.to_owned(),
+    })
+}
+
+/// The journal's lines `filter` picks after `cursor`, with each line's
+/// time in microseconds of the real-time clock, as root reads them.
+fn journal(port: u16, root: &Path, cursor: &str, filter: &str) -> String {
+    as_root(
+        port,
+        root,
+        &format!("journalctl --no-pager --quiet -o short-unix --after-cursor='{cursor}' {filter}"),
+    )
+}
+
+/// The time a `short-unix` line of the journal starts with, in
+/// microseconds.
+fn stamp(line: &str) -> Option<u64> {
+    let (seconds, micros) = line.split_whitespace().next()?.split_once('.')?;
+    Some(seconds.parse::<u64>().ok()? * 1_000_000 + micros.parse::<u64>().ok()?)
+}
+
+/// Each pair of consecutive lines of the `short-unix` journal `said` more
+/// than `micros` apart: where the machine said nothing.
+fn silences(said: &str, micros: u64) -> Vec<(&str, &str)> {
+    let lines: Vec<&str> = said.lines().filter(|line| stamp(line).is_some()).collect();
+    lines
+        .windows(2)
+        .filter(|pair| {
+            stamp(pair[1])
+                .zip(stamp(pair[0]))
+                .is_some_and(|(after, before)| after.saturating_sub(before) > micros)
+        })
+        .map(|pair| (pair[0], pair[1]))
+        .collect()
+}
+
+/// `ada`, with every app of the kit open, logs out of her session on the
+/// machine's screen, and is logged in again: what the module says.
+pub(crate) fn the_person_logs_out_and_back_in(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    at: &Path,
+) {
+    // Every app of the kit open, as a person logs out with her work open.
+    let units: Vec<String> = atomos_config::schema::desktop::APPS
+        .iter()
+        .map(|app| format!("app-{}.service", app.identifier))
+        .collect();
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start {}", units.join(" ")),
+        "the apps could not be started",
+    );
+    the_session_s_apps_run(machine, port, key);
+    let logout = logged_out_and_in(machine, port, (key, root));
+    let said = Readout::read(port, root, &logout, at);
+    the_session_ended_cleanly(&logout, &said);
+    // The second login: every app of the kit runs again and is drawn.
+    the_session_s_apps_run(machine, port, key);
+    the_apps_followed_the_compositor(port, root, &logout.cursor);
+    let shown = settled(machine, "the session logged in to again");
+    assert!(
+        shown.share_of(BACKGROUND, 2) < 0.95,
+        "the session logged in to again shows no app: mostly {:?}",
+        shown.commonest()
+    );
+}
+
+/// How long after the second login's compositor served its person's
+/// manager started the session's apps, printed: `atomos-desktop.path` waits
+/// for the compositor's socket, and in two of six runs of 2026-12-22 it
+/// saw the socket only 4.3 and 5.5 s late, at the next file made in `/run`
+/// (reported as a finding of block desktopteardown, not judged here).
+fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
+    let said = journal(port, root, cursor, "");
+    // The journal after the logout's cursor holds the second login's alone.
+    let served = said.lines().find(|line| line.contains(SERVING));
+    let reached = said
+        .lines()
+        .rfind(|line| line.contains("Reached target atomos-desktop.target"));
+    let waited = served
+        .and_then(stamp)
+        .zip(reached.and_then(stamp))
+        .map(|(served, reached)| reached.saturating_sub(served));
+    println!(
+        "{READ} the second login's apps were started {waited:?} us after its compositor served\n\
+         {served:?}\n{reached:?}"
+    );
+}
+
+/// A logout and the login after it, as root read them.
+struct Logout {
+    /// The session logged out of.
+    first: Session,
+    /// The journal's cursor just before the logout.
+    cursor: String,
+    /// When the logout was asked, in microseconds of the machine's
+    /// real-time clock.
+    asked_at: u64,
+}
+
+/// `ada` logs out of the session in front, the service manager's level
+/// raised for it -- it says how a unit's process exited at its debug level
+/// alone -- and put back once she is logged in again: the unit's next run,
+/// its session in front, and its compositor serving on the screen.
+fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) -> Logout {
+    let first = in_front(port, root).unwrap_or_else(|| {
+        panic!(
+            "no session of the desktop is in front\n{}",
+            tail(&plain(&machine.said()))
+        )
+    });
+    println!("{READ} the session logged out of: {first:?}");
+    let level = as_root(port, root, "systemd-analyze log-level");
+    let level = level.trim().to_owned();
+    let cursor = as_root(
+        port,
+        root,
+        "systemd-analyze log-level debug && journalctl -n 0 --show-cursor --quiet",
+    );
+    as_ada(
+        port,
+        key,
+        "systemd-analyze --user log-level debug",
+        "ada's service manager's level could not be raised",
+    );
+    let cursor = cursor
+        .lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
+        .trim()
+        .to_owned();
+    // How often a compositor served on the screen so far -- a restart of the
+    // session's unit before this step served once more -- so that the
+    // second login is its next serving line, not any second one.
+    let served = plain(&machine.said()).matches(SERVING).count();
+    // The logout: the person's own word to logind, on her own session.
+    let asked = as_ada(
+        port,
+        key,
+        &format!("date +%s%6N && loginctl terminate-session {}", first.id),
+        "ada could not log out",
+    );
+    let asked_at: u64 = asked
+        .lines()
+        .next()
+        .and_then(|line| line.trim().parse().ok())
+        .unwrap_or_else(|| panic!("the machine's clock was not read: {asked}"));
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    let second = loop {
+        let serving = plain(&machine.said()).matches(SERVING).count();
+        if let Some(now) = in_front(port, root)
+            && now.invocation != first.invocation
+            && now.id != first.id
+            && serving > served
+        {
+            break now;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "ada was not logged in again\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    println!("{READ} the session logged in to again: {second:?}");
+    as_root(port, root, &format!("systemd-analyze log-level {level}"));
+    as_ada(
+        port,
+        key,
+        &format!("systemd-analyze --user log-level {level}"),
+        "ada's service manager's level could not be put back",
+    );
+    Logout {
+        first,
+        cursor,
+        asked_at,
+    }
+}
+
+/// Everything the machine said from a logout on, by whom, and what root
+/// reads of the session logged out of and of the card: printed as it is
+/// read.
+struct Readout {
+    /// The service manager on the run of the session's unit logged out of.
+    unit: String,
+    /// The compositor of that session.
+    compositor: String,
+    /// logind, and the service manager on logind's descriptors.
+    logind: String,
+    /// The person's processes and her service manager.
+    person: String,
+    /// The session's scope and leader, and logind's sessions.
+    scope: String,
+    /// The card's clients, as DRM says them: each open of it, and whether
+    /// it is the card's master.
+    card: String,
+    /// Every line of error or worse anything on the machine said.
+    errors: String,
+}
+
+impl Readout {
+    /// What root reads after `logout`; the whole journal from it on, at
+    /// the service managers' debug level, kept in `at` as
+    /// `logout-journal.txt`, and every second in which the machine said
+    /// nothing printed.
+    fn read(port: u16, root: &Path, logout: &Logout, at: &Path) -> Self {
+        let Logout { first, cursor, .. } = logout;
+        let whole = journal(port, root, cursor, "");
+        let kept = at.join("logout-journal.txt");
+        std::fs::write(&kept, &whole).expect("the journal kept");
+        println!(
+            "{READ} the whole journal, {} lines: {}",
+            whole.lines().count(),
+            kept.display()
+        );
+        for (before, after) in silences(&whole, 1_000_000) {
+            println!("{READ} silent from\n{before}\nuntil\n{after}");
+        }
+        let unit = journal(
+            port,
+            root,
+            cursor,
+            &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
+        );
+        println!("{READ} the service manager on {UNIT}'s run logged out of\n{unit}");
+        let compositor = journal(port, root, cursor, &format!("_PID={}", first.leader));
+        println!("{READ} the compositor logged out of\n{compositor}");
+        let logind = journal(port, root, cursor, "-u systemd-logind.service");
+        println!("{READ} logind\n{logind}");
+        let person = journal(port, root, cursor, &format!("_UID={}", first.uid));
+        println!("{READ} ada's processes and service manager\n{person}");
+        let warned = journal(port, root, cursor, "-p warning");
+        println!("{READ} every line of warning or worse\n{warned}");
+        let scope = as_root(
+            port,
+            root,
+            &format!(
+                "systemctl show -p ActiveState -p SubState {scope}; \
+                 if [ -e /proc/{leader} ]; then echo Leader=running; else echo Leader=gone; fi; \
+                 loginctl list-sessions --no-legend",
+                scope = first.scope,
+                leader = first.leader,
+            ),
+        );
+        println!("{READ} afterwards\n{scope}");
+        let card = as_root(port, root, "cat /sys/kernel/debug/dri/0/clients");
+        println!("{READ} the card's clients\n{card}");
+        let errors = journal(port, root, cursor, "-p err");
+        Self {
+            unit,
+            compositor,
+            logind,
+            person,
+            scope,
+            card,
+            errors,
+        }
+    }
+}
+
+/// The session `logout` left ended as `said` shows: the compositor learnt
+/// of the logout, ended the person's graphical session -- every app
+/// stopped by its manager -- waited for the apps to leave, and exited with
+/// status 0 within the bound; then [`it_left_nothing`].
+fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
+    let Readout {
+        unit,
+        compositor,
+        person,
+        errors,
+        ..
+    } = said;
+    assert_eq!(errors.trim(), "", "the machine said errors at the logout");
+    let lines: Vec<&str> = compositor
+        .lines()
+        .filter_map(|line| line.split_once("]: ").map(|(_, said)| said))
+        .collect();
+    // logind's scope sends SIGTERM and SIGHUP together; the compositor
+    // reads them by their numbers, SIGHUP first, and stops on either.
+    let mut asked: Vec<&str> = lines
+        .iter()
+        .copied()
+        .take_while(|line| line.starts_with("stopping, as "))
+        .collect();
+    asked.sort_unstable();
+    assert_eq!(
+        asked,
+        ["stopping, as SIGHUP asked", "stopping, as SIGTERM asked"],
+        "the compositor did not say it was asked to stop:\n{compositor}"
+    );
+    assert!(
+        lines.contains(
+            &"the person's graphical session ends: graphical-session.target stops in their \
+              service manager"
+        ),
+        "the compositor did not end the graphical session:\n{compositor}"
+    );
+    let apps = atomos_config::schema::desktop::APPS;
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with(&format!("its {} client(s) left within ", apps.len()))),
+        "the session's apps did not all leave the compositor:\n{compositor}"
+    );
+    for app in apps {
+        assert!(
+            person.contains(&format!("Stopped app-{}.service", app.identifier)),
+            "{} was not stopped by its manager:\n{person}",
+            app.program
+        );
+    }
+    let exited = unit
+        .lines()
+        .find(|line| line.contains("Main process exited"))
+        .unwrap_or_else(|| {
+            panic!("the service manager did not say how the compositor exited:\n{unit}")
+        });
+    // At its debug level the service manager adds how it judged the exit.
+    assert!(
+        exited.ends_with("Main process exited, code=exited, status=0/SUCCESS (success)"),
+        "the compositor did not exit with status 0: {exited}"
+    );
+    let took = Duration::from_micros(
+        stamp(exited)
+            .and_then(|at| at.checked_sub(logout.asked_at))
+            .unwrap_or_else(|| panic!("the exit came before the logout: {exited}")),
+    );
+    println!("{READ} the compositor ended {took:?} after the logout");
+    assert!(
+        took <= ENDED_WITHIN,
+        "the compositor took {took:?} to end, more than {ENDED_WITHIN:?}"
+    );
+    it_left_nothing(&logout.first, said);
+}
+
+/// The session `first` left nothing, as `said` shows: its scope holds no
+/// process, its leader is gone, logind removed it and gave its card back,
+/// and the card is the session in front's alone -- one client, the
+/// master, logind's open of it for that session.
+fn it_left_nothing(first: &Session, said: &Readout) {
+    let Readout {
+        logind,
+        scope,
+        card,
+        ..
+    } = said;
+    assert_eq!(
+        (
+            value(scope, "ActiveState"),
+            value(scope, "SubState"),
+            value(scope, "Leader")
+        ),
+        (Some("inactive"), Some("dead"), Some("gone")),
+        "the session logged out of left a process:\n{scope}"
+    );
+    assert!(
+        logind.contains(&format!("Removed session {}.", first.id)),
+        "logind did not remove the session:\n{logind}"
+    );
+    let card_given_back = format!("(session-{}-device-226-0)", first.id);
+    assert!(
+        logind
+            .lines()
+            .any(|line| line.contains("Got explicit request to remove fd")
+                && line.contains(&card_given_back)),
+        "the session's card was not given back:\n{logind}"
+    );
+    let clients: Vec<(Option<&str>, Option<&str>)> = card
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let mut columns = line.split_whitespace();
+            (columns.next(), columns.nth(2))
+        })
+        .collect();
+    assert_eq!(
+        clients,
+        [(Some("systemd-logind"), Some("y"))],
+        "the card is not the session in front's alone:\n{card}"
+    );
+}

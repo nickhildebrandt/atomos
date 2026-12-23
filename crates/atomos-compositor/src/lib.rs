@@ -12,11 +12,11 @@
 //! state ([`desktop`]), its painting ([`paint`]) through a scene that draws
 //! only what changed ([`scene`]) and a frame that checks it when asked
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
-//! ([`kms`]), the session that turns them ([`session`]) and counts its
-//! frames ([`statistics`]), the shell's components it starts and keeps
-//! running ([`shell`]), and the kiosk it is instead of a desktop on a kiosk
-//! machine ([`kiosk`]). The map of what follows, and of what of Mutter each
-//! part ports, is `docs/desktop/ports/compositor.md`.
+//! ([`kms`]), the session that turns them ([`session`]), counts its frames
+//! ([`statistics`]) and ends them ([`ending`]), the shell's components it
+//! starts and keeps running ([`shell`]), and the kiosk it is instead of a
+//! desktop on a kiosk machine ([`kiosk`]). The map of what follows, and of
+//! what of Mutter each part ports, is `docs/desktop/ports/compositor.md`.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -26,6 +26,7 @@ pub mod compose;
 pub mod console;
 pub mod cursor;
 pub mod desktop;
+pub mod ending;
 pub mod frame_clock;
 pub mod headless;
 pub mod input;

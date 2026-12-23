@@ -168,7 +168,7 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
 const MEASURED: &[(&str, [usize; 4])] = &[("atomos-system-monitor", [750, 114, 1040, 160])];
 
 /// What the compositor says once it serves, on the machine's screen.
-const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
+pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
 
 /// What the compositor says of DMA-BUF buffers before it serves.
 const DMABUF_SERVED: &str = "DMA-BUF buffers are";
@@ -473,11 +473,15 @@ impl Hostile {
 /// it passed, and those two are the only clients ended -- the second,
 /// which made the compositor allocate while the session's memory was at
 /// its bound, by its objects and not by the processor time the machine
-/// took; the compositor that served at the start serves on, the screen
+/// took; the compositor serving when they came serves on, the screen
 /// still showing the session's apps, kept as `survived.ppm` in `at`.
 pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path, at: &Path) {
     until_logged_in(machine, port, key);
     let console = plain(&machine.said());
+    let served = console
+        .lines()
+        .filter(|line| line.contains(SERVING))
+        .count();
     assert!(
         console
             .contains("a failure in one client's request ends that client alone: built to unwind"),
@@ -520,7 +524,7 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
         "the clients ended are not the hostile ones alone\n{}",
         tail(&console)
     );
-    // The compositor that served at the start serves on: it never said so
+    // The compositor serving when they came serves on: it never said so
     // again, and the session's apps are still on the screen.
     let console = plain(&machine.said());
     assert_eq!(
@@ -528,7 +532,7 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
             .lines()
             .filter(|line| line.contains(SERVING))
             .count(),
-        1,
+        served,
         "the compositor started again\n{}",
         tail(&console)
     );

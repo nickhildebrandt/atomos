@@ -248,7 +248,17 @@ Every **F** has a test that pins it, in the crate named.
   - The program: its arguments, the `EMFILE` backoff in the child with a
     lowered descriptor limit, and a clean stop on `SIGTERM` that removes
     the socket, however soon after the line naming the socket it comes
-    (the signals are blocked before Mesa starts a thread).
+    (the signals are blocked before Mesa starts a thread), and on `SIGHUP`,
+    which logind's scope of a session sends right after `SIGTERM`.
+  - The session's end (`ending`, roadmap M0.200), on a bus of the test's
+    own with the person's service manager of the test's own: the session's
+    display server -- a session on the seat of the test's logind
+    (`tests/ending.rs`) -- asks it to stop `graphical-session.target` once
+    the socket is gone and ends once its client left; a client that stays
+    ends with it at the bound; without a manager it ends at once. The
+    program nested in a session -- headless, her session's bus and logind
+    there -- ends at once on Ctrl-C (`SIGINT`) and asks her manager
+    nothing (`tests/program.rs`).
   - The privileged interfaces (decision 0219) on a `dbus-daemon` of the
     test's own, which hands over the test process's pidfd: a picture of
     the screen equal to what it shows, without the pointer where asked, an
