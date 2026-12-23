@@ -1282,7 +1282,7 @@ fn in_use(directory: &Path) -> bool {
     clippy::disallowed_methods,
     reason = "the one line the inside of the build sandbox gives the build that started it, which that build says as a warning (CONTRIBUTING.md §6b)"
 )]
-fn notice(text: &str) {
+pub(crate) fn notice(text: &str) {
     use std::io::Write as _;
     let text = one_line(text);
     let _ = writeln!(std::io::stderr(), "{NOTICE}{text}");

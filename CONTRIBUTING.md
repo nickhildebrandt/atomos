@@ -7478,10 +7478,19 @@ What dpkg is told not to unpack is no removal: dpkg's own `path-exclude`
 filters, written before any package arrives, keep a path from ever being
 unpacked, and only what is decided, with its reason in the file, is named
 there -- lintian's overrides, the help of desktops no image runs, the
-kernel modules every image blocks (§12), and a package's bus policy for a
+kernel modules every image blocks (§12), a package's bus policy for a
 name whose policy atomos writes whole (`wpasupplicant`'s, decision 0243),
-which the bus would read beside atomos's and widen it. Every package's
+which the bus would read beside atomos's and widen it, and the
+set-user-ID and set-group-ID programs no caller on any image has, with
+their manual pages and PAM services (decision 0325). Every package's
 translations are kept (the owner, 2026-12-20).
+
+One property of a shipped file is never kept: **a set-user-ID or
+set-group-ID bit, or file capabilities.** No file of an image raises a
+privilege; every file a package ships is laid without them -- the file
+itself stays, its contents untouched -- and the finished image is refused
+where one is left
+([decision 0325](docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md)).
 
 The two cases that made the rule:
 
