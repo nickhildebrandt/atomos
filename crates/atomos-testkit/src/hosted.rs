@@ -15,7 +15,7 @@
 //! heard, with the range it named and how it was answered; how many
 //! connections its clients held open at once is counted, by the client's
 //! end of each as the kernel and the client's descriptors have it
-//! ([`crate::held`]), never by when the host noticed an end -- for a client
+//! ([`crate::sockets`]), never by when the host noticed an end -- for a client
 //! in the test's own process, the code under test, whose descriptors are
 //! this process's. It stops when it is dropped.
 
@@ -29,7 +29,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 
-use crate::held::Diagnostics;
+use crate::sockets::Diagnostics;
 use crate::timeout::Timeout;
 
 /// How a file is served badly.
@@ -310,7 +310,7 @@ impl Held {
     }
 
     /// How many of the ends whose sockets are open a descriptor among
-    /// `descriptors` -- this process's, as [`crate::held::descriptors`]
+    /// `descriptors` -- this process's, as [`crate::sockets::descriptors`]
     /// reads them -- names: those its client holds; none where they could
     /// not be read, which is kept for [`Hosted::most_open`] to say.
     fn held_of(
@@ -394,7 +394,7 @@ impl Serving {
 
     /// The connections its clients hold open now, `peer`'s just accepted
     /// among them, as the kernel and this process's descriptors say of the
-    /// client's end of each (see [`crate::held`]): the most counted so far
+    /// client's end of each (see [`crate::sockets`]): the most counted so far
     /// raised to it. Every end the client closed before it asked for
     /// `peer`'s connection is no descriptor of its at this look, whoever
     /// still holds its socket -- a program another thread started, an agent
@@ -420,7 +420,7 @@ impl Serving {
             return;
         };
         if open > self.most_open.load(Ordering::SeqCst)
-            && let Some(ours) = held.held_of(crate::held::descriptors())
+            && let Some(ours) = held.held_of(crate::sockets::descriptors())
         {
             self.most_open.fetch_max(ours, Ordering::SeqCst);
         }

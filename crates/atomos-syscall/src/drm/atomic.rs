@@ -584,7 +584,7 @@ mod tests {
         // The kernel's 0 is no CRTC.
         let idle = plane_of(|_, _| Ok(())).expect("the plane");
         assert_eq!(idle.crtc(), None);
-        assert_eq!(idle.formats(), []);
+        assert!(idle.formats().is_empty());
         assert_eq!(plane_of(|_, _| Err(Errno::NOENT)), Err(Errno::NOENT));
         let mut asked = 0;
         let growing = plane_of(|answer, formats| {
@@ -737,7 +737,7 @@ mod tests {
     #[test]
     fn an_atomic_request_lists_each_object_once_with_the_last_value_of_each_property() {
         let mut request = AtomicRequest::new();
-        assert_eq!(request.arrays().0, []);
+        assert!(request.arrays().0.is_empty());
         request.set(ConnectorId(40), PropertyId(1), CrtcId(61).value());
         request.set(CrtcId(61), PropertyId(2), 1);
         request.set(PlaneId(70), PropertyId(3), 90);

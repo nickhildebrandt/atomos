@@ -908,6 +908,7 @@ can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
+| `atomos-netlink` | Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
@@ -1204,7 +1205,9 @@ inherited from the workspace, each by the crate it is:
   zone's answer (decision 0271); of the libraries, on `flate2`
   over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
   netlink, which the kernel's connection tracker is asked over (decision
-  0092). It
+  0092), each request framed and its answer read by `atomos-netlink`, the
+  tracker's attributes walked by `netlink-packet-core`'s iterator (decision
+  0312). It
   runs on the target, as the units of the `threats` module ask it
   (decisions 0089 and 0092). `atomos-config` and `atomos-modules` read its
   catalogue of feeds, its reader of a name, its writer of a zone and its
@@ -1280,8 +1283,11 @@ inherited from the workspace, each by the crate it is:
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
-  `atomos-version`; of the libraries, on `netlink-packet-route` and
-  `netlink-packet-core`, the route netlink family's messages, and on
+  `atomos-version`; on `atomos-netlink`, which frames the route netlink
+  family's messages and reads the kernel's answers into its objects
+  (decision 0312); of the libraries, on `netlink-packet-route` and
+  `netlink-packet-core`, the route netlink family's messages its writes are
+  built in, and on
   `atomos-syscall` and `atomos-syscall-process`, the socket they go over
   and its error number (decisions 0121, 0125), on `atomos-varlink`, over which it
   serves its model (decision 0136), and on `atomos-peer`, by which it names
@@ -1311,6 +1317,16 @@ inherited from the workspace, each by the crate it is:
   over what the crate says is covered (decision 0271) -- so that every
   crate that speaks DNS reads with one reader and inherits nothing through
   it.
+- `atomos-netlink` depends on nothing of this project but
+  `atomos-network-plan`, whose prefixes and families the route family's
+  objects are said in; of the libraries, on `netlink-packet-core` and
+  `netlink-packet-route`, netlink's messages and the route family's
+  (decisions 0121, 0312). It frames requests and reads the kernel's answers
+  and does nothing else -- no socket, no clock; the socket and its waiting
+  are each caller's, over `atomos-syscall` (decision 0125) -- so that the
+  Network Manager, `atomos-dyndns`, `atomos-feeds`, the test harness and
+  every later reader of the kernel's network read netlink one way and
+  inherit nothing through it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, and `atomos-dns`, which
   reads and writes option 119's names. It decides and does
@@ -1758,7 +1774,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
-  writer (decision 0135). It is never linked
+  writer (decision 0135). It asks the kernel's socket diagnostics through
+  `atomos-netlink`, the one reading of netlink (decision 0312). It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone
@@ -2314,8 +2331,8 @@ lint level a root sets but §3's.
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
-    kernel-modules, keyring, location, mdns, modulekit, modules, oci, peer,
-    permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
+    kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
+    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, cache's `arriving`, `collection`, `lease`, `roots` and
@@ -2776,7 +2793,7 @@ a linked module to whatever it points at.
     build sandbox's, the configuration journal's, the pools' record's, the
     advisory snapshot's refresh's. A test asserts what a
     close does on the process's own descriptors
-    (`atomos_testkit::held::descriptors`), or waits for the event the last
+    (`atomos_testkit::sockets::descriptors`), or waits for the event the last
     reference sends -- the peer's end of file, a lock taken -- never on the
     kernel's word on the file the moment the close returned; and the
     connections a client holds are counted by its descriptors

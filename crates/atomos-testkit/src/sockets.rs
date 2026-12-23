@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The sockets the kernel has bound to a port in this process's network
-//! namespace, waiting for what comes -- a TCP socket in `LISTEN`, a datagram
-//! socket bound and not connected -- as its socket diagnostics list them
-//! (`NETLINK_SOCK_DIAG`, `sock_diag(7)`): what [`crate::listening`] proves a
-//! server's port by.
+//! The kernel's socket diagnostics (`NETLINK_SOCK_DIAG`, `sock_diag(7)`),
+//! asked two ways: the sockets the kernel has bound to a port in this
+//! process's network namespace, waiting for what comes -- a TCP socket in
+//! `LISTEN`, a datagram socket bound and not connected --, which
+//! [`crate::listening`] proves a server's port by ([`bound`]); and whether
+//! the client's end of one TCP connection is held open ([`Diagnostics`]),
+//! which [`crate::hosted`] counts the connections its clients hold open at
+//! once by.
+//!
+//! **One request, one reader.** Both ask with `inet_diag_req_v2` and are
+//! answered with `inet_diag_msg`, written and read by
+//! `netlink-packet-sock-diag`; each request is framed, and its answer read
+//! whole or refused, by atomos-netlink, the one reading of netlink
+//! (decision 0312). A message of another request -- one given up on -- is
+//! passed over, and a dump the kernel changed under it is asked again.
+//!
+//! ## The sockets bound to a port
 //!
 //! **Why the diagnostics, and not the tables under `/proc/net`.** Two things
 //! the tables cannot say, both of which made a proof of a port fail where
@@ -45,59 +57,86 @@
 //! socket is bound to.
 //!
 //! [`read`] is pure, and fuzzed (§7).
+//!
+//! ## Whether a client's end is held open
+//!
+//! As the kernel's socket diagnostics and the client's own descriptors say
+//! at the moment they are asked: what a server counts the connections its
+//! clients hold open at once by.
+//!
+//! **Why the client's end.** A server learns that a client closed its end
+//! only when the client's `FIN` or `RST` has crossed to it and the server's
+//! own thread has read it -- later, by however long the kernel and the
+//! scheduler take. A client that closes one connection and opens the next at
+//! once is, for that while, counted with both open: a count kept from the
+//! server's side errs upward, and a limit tested by it fails for a client
+//! that kept it.
+//!
+//! **Why its descriptors, not its socket alone.** A `close(2)` takes the
+//! descriptor out of the process's table before it returns; the socket
+//! closes -- orphaned, its `FIN` or reset sent -- only when the last
+//! reference to its open file is let go. That is the client's close where
+//! nothing else holds one, and later where something does: a program
+//! another thread starts carries a copy of every descriptor until its exec
+//! (rust-lang/rust#114554), and a process that reads `/proc/<pid>/fd/<n>`
+//! holds the file for the length of its call -- Microsoft Defender's agent
+//! reads the descriptors of the tests' processes as they connect
+//! (measurement 0123). For that while the socket is open, truly, and the
+//! kernel says so. So an end is held open where the socket is open
+//! ([`Diagnostics::open`]) and a descriptor of the client's process names
+//! it ([`descriptors`]): the table a close has left before the client can
+//! connect again, whoever else still holds the file. Reading them is such a
+//! read itself: a client that closes meanwhile closes its socket when the
+//! read lets go, a moment later, and is counted by its descriptors all the
+//! same.
+//!
+//! **What a look is.** One exact lookup per connection, by its addresses and
+//! ports (`SOCK_DIAG_BY_FAMILY` without `NLM_F_DUMP`, acknowledged): no
+//! table read a page at a time, which may skip a row or show one twice
+//! while sockets come and go. A socket is open where a file
+//! still holds it -- the kernel names its inode, and names none once the
+//! socket is orphaned -- and neither end has closed: `SYN_SENT` or
+//! `ESTABLISHED`, or `FIN_WAIT1` and `FIN_WAIT2` where the client shut down
+//! only its sending. One the server closed (`CLOSE_WAIT`, `LAST_ACK`, a
+//! reset's `CLOSE`) is not open, nor one the kernel no longer has.
+//!
+//! **A kernel that cannot answer.** One without TCP's diagnostics
+//! (`tcp_diag`) answers every lookup as it answers one for a socket it does
+//! not have, `ENOENT`, and every end would read as closed. So the
+//! diagnostics prove themselves first, by finding the server's own listener
+//! listening, and refuse to be used where they do not.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::collections::BTreeSet;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::fd::OwnedFd;
 
+use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
+use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
+use netlink_packet_sock_diag::inet::nlas::Nla;
+use netlink_packet_sock_diag::inet::{ExtensionFlags, InetRequest, SocketId, StateFlags};
+use netlink_packet_sock_diag::{
+    AF_INET, AF_INET6, IPPROTO_TCP, IPPROTO_UDP, SockDiagMessage, TCP_LISTEN,
+};
 
 use crate::listening::Transport;
 
-/// `SOCK_DIAG_BY_FAMILY`: the request, and each socket of the answer.
-const BY_FAMILY: u16 = 20;
-/// `NLMSG_NOOP`, passed over.
-const NOTHING: u16 = 1;
-/// `NLMSG_ERROR`: a request refused.
-const FAILED: u16 = 2;
-/// `NLMSG_DONE`: the end of a dump, with its status.
-const DONE: u16 = 3;
-/// `NLM_F_REQUEST | NLM_F_DUMP` (`NLM_F_ROOT | NLM_F_MATCH`).
-const DUMP: u16 = 0x0001 | 0x0300;
-/// `AF_INET` and `AF_INET6`.
-const INET: u8 = 2;
-const INET6: u8 = 10;
-/// `IPPROTO_TCP` and `IPPROTO_UDP`.
-const TCP: u8 = 6;
-const UDP: u8 = 17;
-/// The states asked for, a bit each: `TCP_LISTEN` (10), and `TCP_CLOSE`
-/// (7), which the kernel gives a datagram socket that is not connected.
-const LISTENING: u32 = 1 << 10;
-const UNCONNECTED: u32 = 1 << 7;
-/// The length of `nlmsghdr`, and of a request: the header and
-/// `inet_diag_req_v2`'s 56 bytes.
-const HEADER: usize = 16;
-const REQUEST_LENGTH: u32 = 72;
-/// The length of `inet_diag_msg`, and where in it the family, the local
-/// port, the local address and the inode are: `idiag_family` first, then
-/// the state, the timer and the retransmits, `inet_diag_sockid` --
-/// `idiag_sport`, `idiag_dport`, `idiag_src` -- and after its 48 bytes four
-/// words of expiry, queues and owner.
-const SOCKET: usize = 72;
-const FAMILY: usize = 0;
-const PORT: usize = 4;
-const ADDRESS: usize = 8;
-const INODE: usize = 68;
-/// `INET_DIAG_SKV6ONLY`: a byte, whether an IPv6 socket is `IPV6_V6ONLY`.
-const V6ONLY: u16 = 11;
-/// The type bits of an attribute's kind (`NLA_TYPE_MASK`): the two above
-/// them say nesting and byte order.
-const KIND: u16 = 0x3fff;
-/// `INET_DIAG_NOCOOKIE`: no one socket asked for.
+/// `INET_DIAG_NOCOOKIE`: no one socket asked for by its cookie.
 const NO_COOKIE: [u8; 8] = [0xff; 8];
+/// `ENOENT`: the kernel has no such socket.
+const NOT_FOUND: i32 = 2;
 /// Room for one part of a dump: the kernel makes none longer than 32 KiB
-/// (`netlink_dump`); one longer than this is said as cut.
+/// (`netlink_dump`); one longer than this is said as cut. The answer to a
+/// lookup -- `inet_diag_msg` and the few small attributes the kernel adds
+/// unasked -- fits many times over.
 const PART: usize = 64 * 1024;
+
+/// The states of an end that neither side has closed: `ESTABLISHED`,
+/// `SYN_SENT`, `FIN_WAIT1` and `FIN_WAIT2` -- the last two, with a
+/// descriptor still holding the socket, an end that shut down its sending
+/// and still reads.
+const OPEN: [u8; 4] = [1, 2, 4, 5];
 
 /// A socket bound to the port asked about, as the diagnostics list it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,25 +171,22 @@ impl Socket {
     }
 }
 
-/// What came from the kernel that is no answer to the dump.
+/// What came from the kernel, or did not, that is no answer to a request.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A message shorter than it says it is, or than its kind is.
-    #[error("a socket diagnostics message cut short")]
-    Cut,
-    /// The kernel refused the dump, with this error number: a kernel
-    /// without the transport's diagnostics, or a sandbox that forbids them.
-    #[error("the kernel refused the socket diagnostics dump: errno {0}")]
-    Refused(i32),
-    /// A message of a kind no dump is answered with.
-    #[error("a socket diagnostics answer of kind {0}, which no dump is answered with")]
-    Unexpected(u16),
-    /// A socket of a family the dump did not ask for.
-    #[error("a socket diagnostics answer of address family {0}")]
-    Family(u8),
-    /// Nothing more came, and the dump had not ended.
-    #[error("socket diagnostics dump {0} ended without its end")]
+pub enum Error {
+    /// A datagram longer than the room it was read into.
+    #[error("a socket diagnostics datagram of {0} bytes, longer than the room it was read into")]
+    Cut(usize),
+    /// Nothing more came, and the answer had not ended.
+    #[error("the answer to socket diagnostics request {0} ended without its end")]
     Unended(u32),
+    /// The listener the diagnostics were proven by is not found listening:
+    /// a kernel without TCP's diagnostics, or no listener there.
+    #[error(
+        "the kernel's socket diagnostics do not find {0} listening: no TCP diagnostics \
+         (tcp_diag), or nothing listens there"
+    )]
+    Unproven(SocketAddr),
 }
 
 /// The sockets of `transport` bound to `port` in this process's network
@@ -159,57 +195,75 @@ pub enum Unread {
 ///
 /// # Errors
 ///
-/// What the kernel said -- a sandbox that refuses the netlink socket -- or
-/// [`Unread`], made an I/O error: a refusal of the dump, or an answer that
-/// is none.
+/// What the kernel said -- a sandbox that refuses the netlink socket --, a
+/// refusal of the dump or an answer that is none
+/// ([`atomos_netlink::Error`]), or [`Error`], each made an I/O error.
 pub fn bound(transport: Transport, port: u16) -> Result<Vec<Socket>, std::io::Error> {
+    let socket = diagnostics()?;
+    let mut requests = Requests::default();
+    let mut buffer = vec![0u8; PART];
+    let mut found = Vec::new();
+    for family in [AF_INET, AF_INET6] {
+        let asked = by_port(family, transport, port);
+        found.extend(atomos_netlink::redumped(|| {
+            dumped(&socket, &mut requests, &asked, &mut buffer)
+        })?);
+    }
+    Ok(found)
+}
+
+/// A netlink socket of the sockets' diagnostics, bound.
+fn diagnostics() -> Result<OwnedFd, std::io::Error> {
     let socket = atomos_syscall::net::netlink::socket(
         atomos_syscall::net::netlink::SOCK_DIAG,
         Waiting::Blocks,
     )?;
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
-    let mut buffer = vec![0u8; PART];
-    let mut found = Vec::new();
-    for (sequence, family) in [(1, INET), (2, INET6)] {
-        dumped(
-            &socket,
-            &request(sequence, family, transport, port),
-            &mut buffer,
-            &mut found,
-        )?;
-    }
-    Ok(found)
+    Ok(socket)
 }
 
-/// The sockets the dump `asked` lists, added to `found`: every part of the
-/// answer read, as the kernel makes it, until its end.
+/// The sockets the dump `asked` lists, every part of the answer read as
+/// the kernel makes it until its end, and the answer, read, which says
+/// whether the kernel changed them meanwhile.
 fn dumped(
     socket: &OwnedFd,
-    asked: &[u8],
+    requests: &mut Requests,
+    asked: &InetRequest,
     buffer: &mut [u8],
-    found: &mut Vec<Socket>,
-) -> Result<(), std::io::Error> {
-    atomos_syscall::net::sendto(socket, asked, &SocketAddrNetlink::new(0, 0))?;
-    let sequence = u32::from_ne_bytes([asked[8], asked[9], asked[10], asked[11]]);
+) -> Result<(Vec<Socket>, Answer), std::io::Error> {
+    let request = requests.framed(SockDiagMessage::InetRequest(asked.clone()), NLM_F_DUMP);
+    atomos_syscall::net::sendto(socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
+    let mut answer = request.answer();
+    let mut found = Vec::new();
     loop {
-        let received = received(
-            atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)
-                .map(|(_, length)| length),
-            sequence,
-        )?;
-        let part = buffer
-            .get(..received)
-            .ok_or_else(|| std::io::Error::other(Unread::Cut))?;
-        if read(part, sequence, found).map_err(std::io::Error::other)? {
-            return Ok(());
+        let part = part(socket, buffer, request.sequence())?;
+        if read(&mut answer, part, &mut found).map_err(std::io::Error::other)? {
+            return Ok((found, answer));
         }
     }
 }
 
-/// The length of the part of dump `sequence` a `recv` took -- its whole
-/// length, which may be more than the room it was given; [`Unread::Unended`]
-/// where nothing had come, as the kernel queues each part before the call
-/// that asks for it returns.
+/// The next datagram of the answer to request `sequence`, read without
+/// waiting: the kernel queues each before the call that asks for it
+/// returns.
+fn part<'a>(
+    socket: &OwnedFd,
+    buffer: &'a mut [u8],
+    sequence: u32,
+) -> Result<&'a [u8], std::io::Error> {
+    let length = received(
+        atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)
+            .map(|(_, length)| length),
+        sequence,
+    )?;
+    buffer
+        .get(..length)
+        .ok_or_else(|| std::io::Error::other(Error::Cut(length)))
+}
+
+/// The length of the datagram of request `sequence` a `recv` took -- its
+/// whole length, which may be more than the room it was given;
+/// [`Error::Unended`] where nothing had come.
 fn received(
     taken: Result<usize, atomos_syscall_process::Errno>,
     sequence: u32,
@@ -217,184 +271,358 @@ fn received(
     match taken {
         Ok(length) => Ok(length),
         Err(atomos_syscall_process::Errno::AGAIN) => {
-            Err(std::io::Error::other(Unread::Unended(sequence)))
+            Err(std::io::Error::other(Error::Unended(sequence)))
         }
         Err(error) => Err(error.into()),
     }
 }
 
-/// The dump of the sockets of `transport` and of the family `family` bound
-/// to `port`, in the states that wait for what comes: an `nlmsghdr`, then
-/// `inet_diag_req_v2` naming the port in network order, as the kernel
-/// compares it, and no address, interface or cookie.
-fn request(sequence: u32, family: u8, transport: Transport, port: u16) -> Vec<u8> {
-    let (protocol, states) = match transport {
-        Transport::Tcp => (TCP, LISTENING),
-        Transport::Udp => (UDP, UNCONNECTED),
-    };
-    let mut request = Vec::with_capacity(REQUEST_LENGTH as usize);
-    request.extend_from_slice(&REQUEST_LENGTH.to_ne_bytes());
-    request.extend_from_slice(&BY_FAMILY.to_ne_bytes());
-    request.extend_from_slice(&DUMP.to_ne_bytes());
-    request.extend_from_slice(&sequence.to_ne_bytes());
-    request.extend_from_slice(&0u32.to_ne_bytes());
-    request.extend_from_slice(&[family, protocol, 0, 0]);
-    request.extend_from_slice(&states.to_ne_bytes());
-    request.extend_from_slice(&port.to_be_bytes());
-    request.extend_from_slice(&[0u8; 2 + 16 + 16 + 4]);
-    request.extend_from_slice(&NO_COOKIE);
-    request
+/// The request of the sockets' diagnostics for the sockets of `family` and
+/// `protocol` in `states` at `ports` and `addresses`, each local then
+/// remote: `inet_diag_req_v2`, asking for no extension, on any interface,
+/// no socket named by its cookie.
+fn inet(
+    family: u8,
+    protocol: u8,
+    states: StateFlags,
+    ports: (u16, u16),
+    addresses: (IpAddr, IpAddr),
+) -> InetRequest {
+    InetRequest {
+        family,
+        protocol,
+        extensions: ExtensionFlags::empty(),
+        states,
+        socket_id: SocketId {
+            source_port: ports.0,
+            destination_port: ports.1,
+            source_address: addresses.0,
+            destination_address: addresses.1,
+            interface_id: 0,
+            cookie: NO_COOKIE,
+        },
+    }
 }
 
-/// One part of the kernel's answer to dump `sequence`, its sockets added to
-/// `found`; whether the dump has ended. A message of another request is
-/// passed over.
+/// The dump of the sockets of `transport` and of `family` bound to `port`,
+/// in the states that wait for what comes, at any address.
+fn by_port(family: u8, transport: Transport, port: u16) -> InetRequest {
+    let (protocol, states) = match transport {
+        Transport::Tcp => (IPPROTO_TCP, StateFlags::LISTEN),
+        // `TCP_CLOSE`, which the kernel gives a datagram socket that is not
+        // connected.
+        Transport::Udp => (IPPROTO_UDP, StateFlags::CLOSE),
+    };
+    let unspecified = match family {
+        AF_INET => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        _ => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+    };
+    inet(
+        family,
+        protocol,
+        states,
+        (port, 0),
+        (unspecified, unspecified),
+    )
+}
+
+/// The exact lookup of the TCP socket at `local` connected to `remote`, in
+/// any state.
+fn lookup(local: SocketAddr, remote: SocketAddr) -> InetRequest {
+    let family = if local.is_ipv4() { AF_INET } else { AF_INET6 };
+    inet(
+        family,
+        IPPROTO_TCP,
+        StateFlags::from_bits_retain(u32::MAX),
+        (local.port(), remote.port()),
+        (local.ip(), remote.ip()),
+    )
+}
+
+/// The sockets one datagram of a dump's `answer` lists, added to `found`;
+/// whether the answer has ended.
 ///
 /// # Errors
 ///
-/// [`Unread`]: a message cut short, of a kind or family no dump is
-/// answered with, or the kernel's refusal -- an error, or an end that
-/// carries one.
-pub fn read(messages: &[u8], sequence: u32, found: &mut Vec<Socket>) -> Result<bool, Unread> {
-    let mut rest = messages;
-    while !rest.is_empty() {
-        let header = rest.get(..HEADER).ok_or(Unread::Cut)?;
-        let length =
-            usize::try_from(u32::from_ne_bytes(word(header, 0)?)).map_err(|_| Unread::Cut)?;
-        let message = rest
-            .get(..length)
-            .filter(|_| length >= HEADER)
-            .ok_or(Unread::Cut)?;
-        rest = rest.get(length.next_multiple_of(4)..).unwrap_or_default();
-        if u32::from_ne_bytes(word(message, 8)?) != sequence {
-            continue;
+/// [`atomos_netlink::Error`]: a message cut short or of no socket's family,
+/// or the kernel's refusal -- an error, or an end that carries one.
+pub fn read(
+    answer: &mut Answer,
+    datagram: &[u8],
+    found: &mut Vec<Socket>,
+) -> Result<bool, atomos_netlink::Error> {
+    let heard = answer.read(datagram, |message| {
+        if let SockDiagMessage::InetResponse(response) = message {
+            let address = response.header.socket_id.source_address;
+            found.push(Socket {
+                address,
+                port: response.header.socket_id.source_port,
+                // Said of an IPv6 socket alone: an IPv4 socket takes no
+                // IPv6.
+                v6only: address.is_ipv6() && response.nlas.contains(&Nla::SkV6Only(true)),
+                inode: u64::from(response.header.inode),
+            });
         }
-        let body = &message[HEADER..];
-        match u16::from_ne_bytes([message[4], message[5]]) {
-            BY_FAMILY => found.push(socket(body)?),
-            NOTHING => {}
-            FAILED | DONE => {
-                // `NLMSG_ERROR`'s error, and the status an end carries:
-                // nought, or the negated number of what failed.
-                return match i32::from_ne_bytes(word(body, 0)?) {
-                    0 => Ok(true),
-                    status => Err(Unread::Refused(status.saturating_neg())),
-                };
+    })?;
+    Ok(heard != Heard::Continues)
+}
+
+/// The kernel's socket diagnostics, asked one connection at a time.
+///
+/// Nothing is waited for: the kernel answers a request to its own netlink
+/// socket within the `sendto` that sends it (`netlink_unicast` runs the
+/// handler in the sender's context and queues the answer and its
+/// acknowledgement before it returns), so the answer is read without
+/// blocking -- no timeout to set, no signal to wait through
+/// (CONTRIBUTING.md §5d rule 38).
+#[derive(Debug)]
+pub struct Diagnostics {
+    socket: OwnedFd,
+    requests: Requests,
+    buffer: Vec<u8>,
+}
+
+impl Diagnostics {
+    /// A socket to ask the kernel over, closed on `exec`, proven to answer
+    /// by finding `listener` -- the server's own -- listening.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel said: a sandbox that refuses the socket, or
+    /// [`Error::Unproven`] where the listener is not found.
+    pub fn new(listener: SocketAddr) -> Result<Self, std::io::Error> {
+        let mut diagnostics = Self {
+            socket: diagnostics()?,
+            requests: Requests::default(),
+            buffer: vec![0u8; PART],
+        };
+        match diagnostics.found(listener, anywhere(listener))? {
+            Some((TCP_LISTEN, _)) => Ok(diagnostics),
+            _ => Err(std::io::Error::other(Error::Unproven(listener))),
+        }
+    }
+
+    /// The inode of the TCP socket at `local` connected to `remote`, where
+    /// it is open (the module's words); none where it is not. Open is the
+    /// socket's: whether its client still holds it, its descriptors say
+    /// ([`descriptors`]).
+    ///
+    /// # Errors
+    ///
+    /// What the kernel said, or an answer that is none.
+    pub fn open(
+        &mut self,
+        local: SocketAddr,
+        remote: SocketAddr,
+    ) -> Result<Option<u32>, std::io::Error> {
+        Ok(self.found(local, remote)?.and_then(open))
+    }
+
+    /// The state and the inode of the TCP socket at `local` connected to
+    /// `remote`, or bound there and listening where `remote` is the
+    /// unspecified address: none where the kernel has no such socket. An
+    /// answer to an earlier request, given up on, is read past.
+    fn found(
+        &mut self,
+        local: SocketAddr,
+        remote: SocketAddr,
+    ) -> Result<Option<(u8, u32)>, std::io::Error> {
+        let request = self.requests.framed(
+            SockDiagMessage::InetRequest(lookup(local, remote)),
+            NLM_F_ACK,
+        );
+        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
+        let mut answer = request.answer();
+        let mut found = None;
+        loop {
+            let part = part(&self.socket, &mut self.buffer, request.sequence())?;
+            if looked(&mut answer, part, &mut found).map_err(std::io::Error::other)? {
+                return Ok(found);
             }
-            kind => return Err(Unread::Unexpected(kind)),
         }
     }
-    Ok(false)
 }
 
-/// The socket an `inet_diag_msg` and its attributes describe.
-fn socket(body: &[u8]) -> Result<Socket, Unread> {
-    let fixed = body.get(..SOCKET).ok_or(Unread::Cut)?;
-    let address = match fixed[FAMILY] {
-        INET => IpAddr::V4(Ipv4Addr::from(word(fixed, ADDRESS)?)),
-        INET6 => {
-            let mut octets = [0u8; 16];
-            octets.copy_from_slice(&fixed[ADDRESS..ADDRESS + 16]);
-            IpAddr::V6(Ipv6Addr::from(octets))
+/// What one datagram of a lookup's `answer` says of the socket asked
+/// about, kept in `found`: its state and inode, or none where the kernel
+/// has no such socket (`ENOENT`). Whether the answer has ended.
+///
+/// # Errors
+///
+/// [`atomos_netlink::Error`]: an answer that cannot be read, or the kernel's
+/// refusal for another reason.
+fn looked(
+    answer: &mut Answer,
+    datagram: &[u8],
+    found: &mut Option<(u8, u32)>,
+) -> Result<bool, atomos_netlink::Error> {
+    let heard = answer.read(datagram, |message| {
+        if let SockDiagMessage::InetResponse(response) = message {
+            *found = Some((response.header.state, response.header.inode));
         }
-        family => return Err(Unread::Family(family)),
+    });
+    match heard {
+        Ok(heard) => Ok(heard != Heard::Continues),
+        Err(error) if error.errno() == Some(NOT_FOUND) => {
+            *found = None;
+            Ok(true)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The inodes of the sockets this process's descriptors name, as its
+/// `/proc/self/fd` lists them: the client's side of a look, where the client
+/// is the test's own code (the module's words). Each is named for as long as
+/// a descriptor of this process holds it, and none once the process's last
+/// close of it has returned, whatever else holds its file.
+///
+/// Reading a descriptor's link holds its file for the call, as any reader
+/// of `/proc` does: a socket another thread closes meanwhile closes a moment
+/// later, which is the reason a look asks this table and not the socket.
+///
+/// # Errors
+///
+/// What the kernel said where `/proc/self/fd` cannot be listed.
+pub fn descriptors() -> Result<BTreeSet<u64>, std::io::Error> {
+    crate::listening::sockets(std::path::Path::new("/proc/self"))
+}
+
+/// The inode of a socket in `state`, where it is open (the module's words):
+/// a file holds it, and neither end has closed.
+fn open((state, inode): (u8, u32)) -> Option<u32> {
+    (inode != 0 && OPEN.contains(&state)).then_some(inode)
+}
+
+/// The unspecified address of `listener`'s family, port nought: the remote
+/// end a listener is looked up by.
+fn anywhere(listener: SocketAddr) -> SocketAddr {
+    let address = match listener.ip() {
+        IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
     };
-    let mut v6only = false;
-    let mut attributes = &body[SOCKET..];
-    while !attributes.is_empty() {
-        let length = usize::from(u16::from_ne_bytes([
-            *attributes.first().ok_or(Unread::Cut)?,
-            *attributes.get(1).ok_or(Unread::Cut)?,
-        ]));
-        let attribute = attributes
-            .get(..length)
-            .filter(|_| length >= 4)
-            .ok_or(Unread::Cut)?;
-        if u16::from_ne_bytes([attribute[2], attribute[3]]) & KIND == V6ONLY {
-            // Said of an IPv6 socket alone: an IPv4 socket takes no IPv6.
-            let flag = *attribute.get(4).ok_or(Unread::Cut)?;
-            v6only = address.is_ipv6() && flag != 0;
-        }
-        attributes = attributes
-            .get(length.next_multiple_of(4)..)
-            .unwrap_or_default();
-    }
-    Ok(Socket {
-        address,
-        port: u16::from_be_bytes([fixed[PORT], fixed[PORT + 1]]),
-        v6only,
-        inode: u64::from(u32::from_ne_bytes(word(fixed, INODE)?)),
-    })
-}
-
-/// The four bytes of `bytes` from `at`.
-fn word(bytes: &[u8], at: usize) -> Result<[u8; 4], Unread> {
-    bytes
-        .get(at..at + 4)
-        .and_then(|word| <[u8; 4]>::try_from(word).ok())
-        .ok_or(Unread::Cut)
+    SocketAddr::new(address, 0)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
+    use std::io::{Read as _, Write as _};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+    use std::os::fd::OwnedFd;
 
+    use atomos_cryptography::tls::Uninterrupted;
+    use atomos_netlink::{Answer, Requests};
     use atomos_syscall::net::netlink::SocketAddrNetlink;
-    use atomos_syscall::net::{AddressFamily, SocketType, Waiting, sockopt};
+    use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
+    use netlink_packet_core::{
+        DoneMessage, ErrorMessage, NLM_F_ACK, NLM_F_DUMP, NLM_F_MULTIPART, NetlinkHeader,
+        NetlinkMessage, NetlinkPayload,
+    };
+    use netlink_packet_sock_diag::inet::nlas::Nla;
+    use netlink_packet_sock_diag::inet::{InetResponse, InetResponseHeader, SocketId};
+    use netlink_packet_sock_diag::unix::{UnixResponse, UnixResponseHeader};
+    use netlink_packet_sock_diag::{AF_INET, AF_INET6, SockDiagMessage};
 
     use super::{
-        BY_FAMILY, DONE, FAILED, INET, INET6, NOTHING, SOCKET, Socket, Unread, V6ONLY, bound,
-        dumped, read, received, request,
+        Diagnostics, Error, PART, Socket, TCP_LISTEN, anywhere, bound, by_port, descriptors,
+        diagnostics, dumped, looked, lookup, open, part, read, received,
     };
     use crate::listening::Transport;
+    use crate::timeout::Timeout;
 
-    /// A netlink message of `kind` for request `sequence`, `body` after its
-    /// header, padded to four bytes as the kernel pads it.
-    fn message(kind: u16, sequence: u32, body: &[u8]) -> Vec<u8> {
-        let length = u32::try_from(16 + body.len()).expect("short");
-        let mut message = Vec::new();
-        message.extend_from_slice(&length.to_ne_bytes());
-        message.extend_from_slice(&kind.to_ne_bytes());
-        message.extend_from_slice(&0x0002u16.to_ne_bytes());
-        message.extend_from_slice(&sequence.to_ne_bytes());
-        message.extend_from_slice(&0u32.to_ne_bytes());
-        message.extend_from_slice(body);
-        message.resize(message.len().next_multiple_of(4), 0);
-        message
+    /// A message of request `sequence`, as the kernel writes it, padded to
+    /// four bytes as the next starts.
+    fn message(sequence: u32, payload: NetlinkPayload<SockDiagMessage>) -> Vec<u8> {
+        let mut header = NetlinkHeader::default();
+        header.sequence_number = sequence;
+        header.flags = NLM_F_MULTIPART;
+        let mut message = NetlinkMessage::new(header, payload);
+        message.finalize();
+        let mut bytes = vec![0; message.buffer_len()];
+        message.serialize(&mut bytes);
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        bytes
     }
 
-    /// An `inet_diag_msg` of a socket of `family` at `address` (its bytes),
-    /// port `port`, inode `inode`, with `attributes` after it.
-    fn described(family: u8, address: &[u8], port: u16, inode: u32, attributes: &[u8]) -> Vec<u8> {
-        let mut body = vec![0u8; SOCKET];
-        body[0] = family;
-        body[1] = 10;
-        body[4..6].copy_from_slice(&port.to_be_bytes());
-        body[8..8 + address.len()].copy_from_slice(address);
-        body[68..72].copy_from_slice(&inode.to_ne_bytes());
-        body.extend_from_slice(attributes);
-        body
+    /// An `inet_diag_msg` of request `sequence`: a socket of `family` at
+    /// `address` and `port`, in `state`, with `inode`, and `attributes`.
+    fn described(
+        sequence: u32,
+        family: u8,
+        address: IpAddr,
+        (port, state, inode): (u16, u8, u32),
+        attributes: Vec<Nla>,
+    ) -> Vec<u8> {
+        let response = InetResponse {
+            header: InetResponseHeader {
+                family,
+                state,
+                timer: None,
+                socket_id: SocketId {
+                    source_port: port,
+                    destination_port: 0,
+                    source_address: address,
+                    destination_address: address,
+                    interface_id: 0,
+                    cookie: [0; 8],
+                },
+                recv_queue: 0,
+                send_queue: 0,
+                uid: 0,
+                inode,
+            },
+            nlas: attributes.into(),
+        };
+        message(
+            sequence,
+            NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(Box::new(response))),
+        )
     }
 
-    /// An attribute of `kind` holding `value`, padded.
-    fn attribute(kind: u16, value: &[u8]) -> Vec<u8> {
-        let length = u16::try_from(4 + value.len()).expect("short");
-        let mut attribute = Vec::new();
-        attribute.extend_from_slice(&length.to_ne_bytes());
-        attribute.extend_from_slice(&kind.to_ne_bytes());
-        attribute.extend_from_slice(value);
-        attribute.resize(attribute.len().next_multiple_of(4), 0);
-        attribute
+    /// The end of dump `sequence`, carrying `code`.
+    fn done(sequence: u32, code: i32) -> Vec<u8> {
+        let mut done = DoneMessage::default();
+        done.code = code;
+        message(sequence, NetlinkPayload::Done(done))
     }
 
+    /// The kernel's answer `code` to request `sequence`: nought
+    /// acknowledges it, an errno negated refuses it.
+    fn acknowledged(sequence: u32, code: i32) -> Vec<u8> {
+        let mut error = ErrorMessage::default();
+        error.code = std::num::NonZeroI32::new(code);
+        message(sequence, NetlinkPayload::Error(error))
+    }
+
+    /// The answer to a socket's first request, the one the messages of
+    /// sequence 1 answer.
+    fn first() -> Answer {
+        Requests::default()
+            .framed(
+                SockDiagMessage::InetRequest(by_port(AF_INET, Transport::Tcp, 1)),
+                NLM_F_DUMP,
+            )
+            .answer()
+    }
+
+    /// Verifies: REQ-NETLINK-1. Technique: partition. Oracle: specification.
     #[test]
     fn a_dump_asks_for_one_port_of_one_transport_in_the_states_that_wait() {
-        let asked = request(7, INET6, Transport::Udp, 0x1234);
+        // Specification: netlink(7)'s `nlmsghdr`, then sock_diag(7)'s
+        // `inet_diag_req_v2`, the port in network order as the kernel
+        // compares it.
+        let asked = Requests::default()
+            .framed(
+                SockDiagMessage::InetRequest(by_port(AF_INET6, Transport::Udp, 0x1234)),
+                NLM_F_DUMP,
+            )
+            .bytes()
+            .to_vec();
         assert_eq!(asked.len(), 72);
         assert_eq!(asked[..4], 72u32.to_ne_bytes(), "its length");
         assert_eq!(asked[4..6], 20u16.to_ne_bytes(), "SOCK_DIAG_BY_FAMILY");
         assert_eq!(asked[6..8], 0x0301u16.to_ne_bytes(), "a request, a dump");
-        assert_eq!(asked[8..12], 7u32.to_ne_bytes(), "its sequence");
+        assert_eq!(asked[8..12], 1u32.to_ne_bytes(), "its sequence");
         assert_eq!(asked[16..20], [10, 17, 0, 0], "AF_INET6, UDP, no extension");
         assert_eq!(asked[20..24], (1u32 << 7).to_ne_bytes(), "unconnected");
         assert_eq!(
@@ -404,132 +632,152 @@ mod tests {
         );
         assert_eq!(asked[28..64], [0u8; 36], "no address, no interface");
         assert_eq!(asked[64..72], [0xff; 8], "no cookie");
-        let listening = request(8, INET, Transport::Tcp, 80);
+        let listening = Requests::default()
+            .framed(
+                SockDiagMessage::InetRequest(by_port(AF_INET, Transport::Tcp, 80)),
+                NLM_F_DUMP,
+            )
+            .bytes()
+            .to_vec();
         assert_eq!(listening[16..20], [2, 6, 0, 0], "AF_INET, TCP");
         assert_eq!(listening[20..24], (1u32 << 10).to_ne_bytes(), "listening");
     }
 
+    /// Verifies: REQ-NETLINK-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_lookup_names_one_socket_by_its_ports_and_addresses_in_network_order() {
+        let asked = Requests::default()
+            .framed(
+                SockDiagMessage::InetRequest(lookup(
+                    SocketAddr::from((Ipv4Addr::LOCALHOST, 0x1234)),
+                    SocketAddr::from((Ipv4Addr::new(10, 0, 0, 2), 80)),
+                )),
+                NLM_F_ACK,
+            )
+            .bytes()
+            .to_vec();
+        assert_eq!(asked.len(), 72);
+        assert_eq!(asked[6..8], 5u16.to_ne_bytes(), "a request, acknowledged");
+        assert_eq!(asked[16..20], [2, 6, 0, 0], "AF_INET, TCP");
+        assert_eq!(asked[20..24], [0xff; 4], "in any state");
+        assert_eq!(asked[24..28], [0x12, 0x34, 0, 80], "the ports");
+        assert_eq!(
+            asked[28..44],
+            [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(asked[44..48], [10, 0, 0, 2]);
+        assert_eq!(asked[64..72], [0xff; 8], "no cookie");
+        let six = Requests::default()
+            .framed(
+                SockDiagMessage::InetRequest(lookup(
+                    SocketAddr::from((Ipv6Addr::LOCALHOST, 443)),
+                    SocketAddr::from((Ipv6Addr::LOCALHOST, 8443)),
+                )),
+                NLM_F_ACK,
+            )
+            .bytes()
+            .to_vec();
+        assert_eq!(six[16], 10, "AF_INET6");
+        assert_eq!(six[28..44], Ipv6Addr::LOCALHOST.octets());
+        assert_eq!(six[44..60], Ipv6Addr::LOCALHOST.octets());
+    }
+
+    /// Verifies: REQ-NETLINK-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_dump_is_read_socket_by_socket_to_its_end() {
-        let v6only = attribute(V6ONLY, &[1]);
-        // A nested flag on a kind is no other kind; an attribute of another
-        // kind is passed over.
-        let marked = attribute(V6ONLY | 0x8000, &[0]);
-        let other = attribute(8, &[0, 0, 0, 0]);
-        let mut part = message(
-            BY_FAMILY,
-            3,
-            &described(INET, &[127, 0, 0, 1], 8080, 4711, &[]),
-        );
-        part.extend(message(
-            BY_FAMILY,
-            3,
-            &described(
-                INET6,
-                &Ipv6Addr::UNSPECIFIED.octets(),
-                8080,
-                4712,
-                &[other, v6only].concat(),
-            ),
+        let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let mut part = described(1, AF_INET, loopback, (8080, 10, 4711), Vec::new());
+        // An IPv6-only wildcard, an attribute of another kind beside it.
+        part.extend(described(
+            1,
+            AF_INET6,
+            IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+            (8080, 10, 4712),
+            vec![Nla::Shutdown(0), Nla::SkV6Only(true)],
         ));
-        part.extend(message(NOTHING, 3, &[]));
+        part.extend(message(1, NetlinkPayload::Noop));
         // An IPv4 socket said IPv6's alone is none.
-        part.extend(message(
-            BY_FAMILY,
-            3,
-            &described(INET, &[0, 0, 0, 0], 8080, 4714, &attribute(V6ONLY, &[1])),
+        part.extend(described(
+            1,
+            AF_INET,
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            (8080, 10, 4714),
+            vec![Nla::SkV6Only(true)],
         ));
         // Another request's answer, passed over.
-        part.extend(message(
-            BY_FAMILY,
+        part.extend(described(
             9,
-            &described(INET, &[10, 0, 0, 1], 1, 1, &[]),
+            AF_INET,
+            IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
+            (1, 10, 1),
+            Vec::new(),
         ));
-        part.extend(message(
-            BY_FAMILY,
-            3,
-            &described(INET6, &Ipv6Addr::LOCALHOST.octets(), 8080, 4713, &marked),
+        part.extend(described(
+            1,
+            AF_INET6,
+            IpAddr::V6(Ipv6Addr::LOCALHOST),
+            (8080, 10, 4713),
+            vec![Nla::SkV6Only(false)],
         ));
+        let mut answer = first();
         let mut found = Vec::new();
-        assert_eq!(read(&part, 3, &mut found), Ok(false), "no end yet");
+        assert!(
+            !read(&mut answer, &part, &mut found).expect("read"),
+            "no end yet"
+        );
+        let socket = |address: IpAddr, v6only, inode| Socket {
+            address,
+            port: 8080,
+            v6only,
+            inode,
+        };
         assert_eq!(
             found,
             [
-                Socket {
-                    address: IpAddr::V4(Ipv4Addr::LOCALHOST),
-                    port: 8080,
-                    v6only: false,
-                    inode: 4711
-                },
-                Socket {
-                    address: IpAddr::V6(Ipv6Addr::UNSPECIFIED),
-                    port: 8080,
-                    v6only: true,
-                    inode: 4712
-                },
-                Socket {
-                    address: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-                    port: 8080,
-                    v6only: false,
-                    inode: 4714
-                },
-                Socket {
-                    address: IpAddr::V6(Ipv6Addr::LOCALHOST),
-                    port: 8080,
-                    v6only: false,
-                    inode: 4713
-                },
+                socket(loopback, false, 4711),
+                socket(IpAddr::V6(Ipv6Addr::UNSPECIFIED), true, 4712),
+                socket(IpAddr::V4(Ipv4Addr::UNSPECIFIED), false, 4714),
+                socket(IpAddr::V6(Ipv6Addr::LOCALHOST), false, 4713),
             ]
         );
-        assert_eq!(
-            read(&message(DONE, 3, &0i32.to_ne_bytes()), 3, &mut found),
-            Ok(true)
+        assert!(read(&mut answer, &done(1, 0), &mut found).expect("the end"));
+        assert!(
+            !read(&mut first(), &[], &mut found).expect("nothing"),
+            "no end"
         );
-        assert_eq!(read(&[], 3, &mut found), Ok(false), "nothing, no end");
     }
 
+    /// Verifies: REQ-NETLINK-3, REQ-NETLINK-4. Technique: partition. Oracle: specification.
     #[test]
-    fn a_refusal_a_cut_and_what_no_dump_is_answered_with_are_said() {
-        let mut found = Vec::new();
-        let mut said = |messages: &[u8]| read(messages, 3, &mut found);
+    fn a_refusal_and_a_socket_of_no_inet_family_are_said() {
+        let said = |datagram: &[u8]| read(&mut first(), datagram, &mut Vec::new());
         assert_eq!(
-            said(&message(FAILED, 3, &(-2i32).to_ne_bytes())),
-            Err(Unread::Refused(2))
+            said(&acknowledged(1, -2)).expect_err("refused").errno(),
+            Some(2)
         );
-        assert_eq!(
-            said(&message(DONE, 3, &(-13i32).to_ne_bytes())),
-            Err(Unread::Refused(13))
+        assert_eq!(said(&done(1, -13)).expect_err("refused").errno(), Some(13));
+        // AF_UNSPEC: no socket the dump asked for.
+        assert!(matches!(
+            said(&described(
+                1,
+                0,
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                (1, 10, 1),
+                Vec::new()
+            )),
+            Err(atomos_netlink::Error::Undecodable)
+        ));
+        let whole = described(
+            1,
+            AF_INET,
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            (1, 10, 1),
+            Vec::new(),
         );
-        assert_eq!(said(&message(FAILED, 3, &[])), Err(Unread::Cut), "no error");
-        assert_eq!(said(&message(16, 3, &[])), Err(Unread::Unexpected(16)));
-        assert_eq!(
-            said(&message(BY_FAMILY, 3, &described(1, &[], 1, 1, &[]))),
-            Err(Unread::Family(1))
-        );
-        let whole = message(BY_FAMILY, 3, &described(INET, &[127, 0, 0, 1], 1, 1, &[]));
-        for cut in [&whole[..10], &whole[..40]] {
-            assert_eq!(said(cut), Err(Unread::Cut), "{}", cut.len());
-        }
-        // A length below a header's, and a socket shorter than its kind.
-        let mut short = whole.clone();
-        short[..4].copy_from_slice(&8u32.to_ne_bytes());
-        assert_eq!(said(&short), Err(Unread::Cut));
-        assert_eq!(said(&message(BY_FAMILY, 3, &[0; 40])), Err(Unread::Cut));
-        // Attributes cut: a length alone, a length below a header's, one
-        // longer than what is left, and a flag without its byte.
-        for attributes in [
-            vec![8u8],
-            vec![2, 0, 11, 0],
-            vec![12, 0, 11, 0, 1, 0, 0, 0],
-            vec![4, 0, 11, 0],
-        ] {
-            let socket = described(INET, &[127, 0, 0, 1], 1, 1, &attributes);
-            assert_eq!(
-                said(&message(BY_FAMILY, 3, &socket)),
-                Err(Unread::Cut),
-                "{attributes:?}"
-            );
-        }
+        assert!(matches!(
+            said(&whole[..40]),
+            Err(atomos_netlink::Error::Undecodable)
+        ));
     }
 
     #[test]
@@ -572,6 +820,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-NETLINK-1, REQ-NETLINK-2. Technique: scenario. Oracle: observation.
     #[test]
     fn the_kernel_lists_the_sockets_waiting_on_a_port_and_nothing_else() {
         // A listener and a datagram socket of this process's, each found with
@@ -628,69 +877,322 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: observation.
     #[test]
-    fn a_dump_refused_unended_or_longer_than_its_room_is_said() {
-        let netlink = || {
-            let socket = atomos_syscall::net::netlink::socket(
-                atomos_syscall::net::netlink::SOCK_DIAG,
-                Waiting::Blocks,
-            )
-            .expect("a netlink socket");
-            atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
-            socket
-        };
-        let unread = |result: std::io::Result<()>| {
-            result
-                .expect_err("no answer")
-                .into_inner()
-                .and_then(|error| error.downcast::<Unread>().ok())
-                .map(|unread| *unread)
-        };
+    fn a_dump_refused_or_longer_than_its_room_is_said() {
+        let socket = diagnostics().expect("a netlink socket");
+        let mut requests = Requests::default();
         let mut buffer = vec![0u8; super::PART];
-        let mut found = Vec::new();
         // A family the diagnostics have no handler for: AF_UNSPEC.
-        let mut asked = request(1, INET, Transport::Tcp, 1);
-        asked[16] = 0;
-        let refused = unread(dumped(&netlink(), &asked, &mut buffer, &mut found));
-        assert!(matches!(refused, Some(Unread::Refused(_))), "{refused:?}");
-        // A message the kernel answers nothing to: no end comes.
-        let mut noop = message(NOTHING, 5, &[]);
-        noop[6..8].copy_from_slice(&1u16.to_ne_bytes());
-        assert_eq!(
-            unread(dumped(&netlink(), &noop, &mut buffer, &mut found)),
-            Some(Unread::Unended(5))
-        );
+        let mut unspecified = by_port(AF_INET, Transport::Tcp, 1);
+        unspecified.family = 0;
+        let refused = dumped(&socket, &mut requests, &unspecified, &mut buffer)
+            .expect_err("refused")
+            .into_inner()
+            .and_then(|error| error.downcast::<atomos_netlink::Error>().ok())
+            .and_then(|error| error.errno());
+        assert!(refused.is_some(), "{refused:?}");
         // An answer longer than the room for it.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let mut room = [0u8; 32];
+        let cut = dumped(
+            &socket,
+            &mut requests,
+            &by_port(AF_INET, Transport::Tcp, port),
+            &mut room,
+        )
+        .expect_err("cut")
+        .into_inner()
+        .and_then(|error| error.downcast::<Error>().ok())
+        .map(|error| *error);
+        assert!(
+            matches!(cut, Some(Error::Cut(length)) if length > 32),
+            "{cut:?}"
+        );
         assert_eq!(
-            unread(dumped(
-                &netlink(),
-                &request(2, INET, Transport::Tcp, port),
-                &mut room,
-                &mut found
-            )),
-            Some(Unread::Cut)
+            Error::Cut(88).to_string(),
+            "a socket diagnostics datagram of 88 bytes, longer than the room it was read into"
         );
     }
 
+    /// Verifies: REQ-NETLINK-8. Technique: partition. Oracle: specification.
     #[test]
-    fn a_receive_is_its_length_nothing_come_is_an_unended_dump_and_a_failure_is_said() {
+    fn a_receive_is_its_length_nothing_come_is_an_unended_answer_and_a_failure_is_said() {
         assert_eq!(received(Ok(88), 4).expect("a length"), 88);
         let unended =
             received(Err(atomos_syscall_process::Errno::AGAIN), 4).expect_err("nothing came");
         assert_eq!(
             unended
                 .into_inner()
-                .and_then(|error| error.downcast::<Unread>().ok())
-                .map(|unread| *unread),
-            Some(Unread::Unended(4))
+                .and_then(|error| error.downcast::<Error>().ok())
+                .map(|error| *error),
+            Some(Error::Unended(4))
+        );
+        assert_eq!(
+            Error::Unended(4).to_string(),
+            "the answer to socket diagnostics request 4 ended without its end"
         );
         let failed = received(Err(atomos_syscall_process::Errno::BADF), 4).expect_err("no socket");
         assert_eq!(
             failed.raw_os_error(),
             Some(atomos_syscall_process::Errno::BADF.raw_os_error())
         );
+    }
+
+    /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_lookup_is_the_socket_s_state_and_inode_none_where_it_is_gone() {
+        let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        // The socket, then the acknowledgement, each a datagram of its own
+        // as the kernel sends them.
+        let mut answer = first();
+        let mut found = None;
+        let socket = described(1, AF_INET, loopback, (80, 8, 4711), Vec::new());
+        assert!(!looked(&mut answer, &socket, &mut found).expect("read"));
+        assert!(looked(&mut answer, &acknowledged(1, 0), &mut found).expect("read"));
+        assert_eq!(found, Some((8, 4711)));
+        // ENOENT: the kernel has no such socket.
+        let mut gone = Some((1, 1));
+        assert!(looked(&mut first(), &acknowledged(1, -2), &mut gone).expect("read"));
+        assert_eq!(gone, None);
+        // Refused for another reason: said.
+        let refused = looked(&mut first(), &acknowledged(1, -1), &mut None).expect_err("EPERM");
+        assert_eq!(refused.errno(), Some(1));
+    }
+
+    /// Verifies: REQ-NETLINK-8. Technique: partition. Oracle: specification.
+    /// A socket of another family than the internet's -- a Unix socket's
+    /// `unix_diag_msg`, which the kernel answers no inet request with --
+    /// is no socket either reader hands on: the dump's sockets are the
+    /// inet ones, and a lookup finds the inet socket alone.
+    #[test]
+    fn a_socket_of_the_unix_family_in_an_answer_is_passed_over() {
+        let unix = message(
+            1,
+            NetlinkPayload::InnerMessage(SockDiagMessage::UnixResponse(Box::new(UnixResponse {
+                header: UnixResponseHeader {
+                    kind: 1,
+                    state: TCP_LISTEN,
+                    inode: 4710,
+                    cookie: [0; 8],
+                },
+                nlas: Vec::new().into(),
+            }))),
+        );
+        let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let inet = described(1, AF_INET, loopback, (80, TCP_LISTEN, 4711), Vec::new());
+        let datagram = [unix.clone(), inet.clone(), done(1, 0)].concat();
+        let mut found = Vec::new();
+        assert!(read(&mut first(), &datagram, &mut found).expect("read"));
+        assert_eq!(
+            found.iter().map(|socket| socket.inode).collect::<Vec<_>>(),
+            [4711]
+        );
+        let mut answer = first();
+        let mut looked_up = None;
+        assert!(!looked(&mut answer, &[inet, unix].concat(), &mut looked_up).expect("read"));
+        assert_eq!(looked_up, Some((TCP_LISTEN, 4711)));
+    }
+
+    /// Verifies: REQ-NETLINK-8. Technique: partition. Oracle: observation.
+    /// A part of an answer asked for where the kernel has queued nothing
+    /// is an answer that never ended, said with its request's number --
+    /// never a wait.
+    #[test]
+    fn a_part_asked_for_where_nothing_came_is_an_unended_answer() {
+        let socket = diagnostics().expect("a socket diagnostics socket");
+        let mut buffer = vec![0u8; PART];
+        let unended = part(&socket, &mut buffer, 7).expect_err("nothing came");
+        assert_eq!(
+            unended
+                .get_ref()
+                .and_then(|inner| inner.downcast_ref::<Error>()),
+            Some(&Error::Unended(7))
+        );
+    }
+
+    #[test]
+    fn an_end_is_held_open_where_a_descriptor_holds_it_and_neither_side_has_closed() {
+        for state in [1, 2, 4, 5] {
+            assert_eq!(open((state, 4711)), Some(4711), "{state}");
+        }
+        // CLOSE_WAIT, LAST_ACK, TIME_WAIT, CLOSE, LISTEN: the server closed,
+        // or both, or no connection.
+        for state in [6, 7, 8, 9, 10, 11] {
+            assert_eq!(open((state, 4711)), None, "{state}");
+        }
+        // Orphaned: no descriptor holds it, whatever its state.
+        assert_eq!(open((1, 0)), None);
+        // A listener is asked for from anywhere of its own family.
+        assert_eq!(
+            anywhere(SocketAddr::from((Ipv4Addr::LOCALHOST, 80))),
+            SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))
+        );
+        assert_eq!(
+            anywhere(SocketAddr::from((Ipv6Addr::LOCALHOST, 80))),
+            SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0))
+        );
+    }
+
+    /// Verifies: REQ-NETLINK-3. Technique: scenario. Oracle: observation.
+    #[test]
+    fn the_kernel_says_an_end_is_open_while_its_client_holds_it_and_not_once_its_server_closed_it()
+    {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let server = listener.local_addr().expect("its address");
+        let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
+        let mut open = |client: &TcpStream| {
+            diagnostics
+                .open(client.local_addr().expect("its address"), server)
+                .expect("asked")
+        };
+        // Open, then shut down for sending: still open, as a client that
+        // asked and reads the answer holds it.
+        let client = TcpStream::connect(server).expect("connected");
+        let (accepted, _) = listener.accept().expect("accepted");
+        let inode = open(&client).expect("open");
+        client
+            .shutdown(std::net::Shutdown::Write)
+            .expect("shut down for sending");
+        assert_eq!(open(&client), Some(inode));
+        // Closed by the server, its client's end still held: not open.
+        let mut closed = TcpStream::connect(server).expect("connected");
+        let (by_the_server, _) = listener.accept().expect("accepted");
+        drop(by_the_server);
+        assert_eq!(closed.read(&mut [0u8; 1]).expect("the server's end"), 0);
+        assert_eq!(open(&closed), None);
+        drop(accepted);
+        // A connection the kernel has no socket of: none, not a refusal.
+        assert_eq!(
+            diagnostics
+                .open(SocketAddr::from((Ipv4Addr::LOCALHOST, 1)), server)
+                .expect("asked"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_client_s_end_is_no_descriptor_of_this_process_the_moment_its_close_returns() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let server = listener.local_addr().expect("its address");
+        let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
+        let mut inode = |client: &TcpStream| {
+            diagnostics
+                .open(client.local_addr().expect("its address"), server)
+                .expect("asked")
+                .map(u64::from)
+                .expect("open")
+        };
+        let ours = || descriptors().expect("this process's descriptors");
+        // An orderly close, and an answer left unread, as a client that
+        // gives a transfer up leaves one -- a reset: either way the
+        // descriptor is gone when the close returns, whatever else -- a
+        // program another test thread starts, an agent reading /proc --
+        // holds the file a moment longer.
+        let closed = TcpStream::connect(server).expect("connected");
+        let (_first, _) = listener.accept().expect("accepted");
+        let given_up = TcpStream::connect(server).expect("connected");
+        let (answering, _) = listener.accept().expect("accepted");
+        (&answering).write_all(b"never read").expect("answered");
+        for client in [closed, given_up] {
+            let socket = inode(&client);
+            assert!(ours().contains(&socket), "held, its descriptor named");
+            drop(client);
+            assert!(!ours().contains(&socket), "closed, its descriptor gone");
+        }
+        drop(answering);
+    }
+
+    #[test]
+    fn an_end_another_process_still_holds_is_open_with_no_descriptor_of_this_one_naming_it() {
+        // What a program started on another thread does until its exec, and
+        // an agent reading /proc for the length of its call, held still: a
+        // child with a copy of the client's descriptor -- `cat`'s standard
+        // output -- which it closes when its input ends.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let server = listener.local_addr().expect("its address");
+        let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
+        let client = TcpStream::connect(server).expect("connected");
+        let (accepted, _) = listener.accept().expect("accepted");
+        let address = client.local_addr().expect("its address");
+        let socket = diagnostics
+            .open(address, server)
+            .expect("asked")
+            .expect("open");
+        let mut carrying = crate::run::command("/bin/cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(OwnedFd::from(client.try_clone().expect("a copy")))
+            .spawn()
+            .expect("cat runs");
+        drop(client);
+        // Closed by its client, open by the kernel's word: the client's
+        // descriptors alone say which.
+        assert_eq!(
+            diagnostics.open(address, server).expect("asked"),
+            Some(socket)
+        );
+        assert!(
+            !descriptors()
+                .expect("this process's")
+                .contains(&u64::from(socket))
+        );
+        // The copy closed, the socket closes: its FIN reaches the server.
+        drop(carrying.stdin.take());
+        assert!(carrying.wait().expect("cat ends").success());
+        let mut reading = Uninterrupted::new(accepted, Timeout::Answer.duration());
+        assert_eq!(reading.read(&mut [0u8; 1]).expect("the client's FIN"), 0);
+    }
+
+    /// Verifies: REQ-NETLINK-2. Technique: scenario. Oracle: observation.
+    #[test]
+    fn an_answer_left_from_an_earlier_request_is_read_past_to_this_one_s() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let server = listener.local_addr().expect("its address");
+        let client = TcpStream::connect(server).expect("connected");
+        let local = client.local_addr().expect("its address");
+        let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
+        // A request given up on before its answer was read -- the lookup of
+        // a socket the kernel has none of, refused --: answered first, and
+        // passed over.
+        let given_up = diagnostics.requests.framed(
+            SockDiagMessage::InetRequest(lookup(
+                SocketAddr::from((Ipv4Addr::LOCALHOST, 1)),
+                server,
+            )),
+            NLM_F_ACK,
+        );
+        atomos_syscall::net::sendto(
+            &diagnostics.socket,
+            given_up.bytes(),
+            &SocketAddrNetlink::new(0, 0),
+        )
+        .expect("asked");
+        assert!(diagnostics.open(local, server).expect("asked").is_some());
+        drop(listener);
+    }
+
+    /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: observation.
+    #[test]
+    fn diagnostics_are_proven_by_their_listener_and_refused_where_none_listens() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let server = listener.local_addr().expect("its address");
+        assert!(Diagnostics::new(server).is_ok());
+        // A port bound and never listening, as a kernel without TCP's
+        // diagnostics says of every socket: no proof.
+        let (_held, refusing) = crate::listening::refusing();
+        let refused = Diagnostics::new(SocketAddr::V4(refusing)).expect_err("unproven");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "the kernel's socket diagnostics do not find {refusing} listening: no TCP \
+                 diagnostics (tcp_diag), or nothing listens there"
+            )
+        );
+        // Nor a connection where a listener was named.
+        let client = TcpStream::connect(server).expect("connected");
+        let local = client.local_addr().expect("its address");
+        let (_accepted, _) = listener.accept().expect("accepted");
+        assert!(Diagnostics::new(local).is_err(), "a client's end");
     }
 }
