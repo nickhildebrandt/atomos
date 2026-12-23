@@ -1,9 +1,9 @@
 # 0083 -- The incident assistant: a signed record in Git, guided phases, a rebuild from the project
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the owner's voice
 (Q-436 to Q-439; the feature is the owner's idea); not built (roadmap
 M4.42-M4.53) · **Amends:** Q-386 (exercises, not only restores, run in the
-simulation alone) · **Amended 2026-12-22** (the owner, by voice): journals
+simulation alone) · **Amended by:** the owner's voice of 2026-12-22: journals
 are not sealed until atomos's own sealer (roadmap M4.123) -- see the
 amendment at the end · **Research:** atomos-coordination
 `research/incident-assistant.md`; the rebuild's order of secrets from

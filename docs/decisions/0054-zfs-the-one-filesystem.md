@@ -1,11 +1,11 @@
 # 0054 -- ZFS, the one filesystem
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice: Q-367,
-Q-369 and Q-374 first, Q-368, Q-371 and Q-373 in the read-back round of the
-same day, the version rule refined the same evening; Q-370 the builder's,
-as an implementation detail; not built (M19) · **Supersedes:**
+**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, by voice:
+Q-367, Q-369 and Q-374 first, Q-368, Q-371 and Q-373 in the read-back round
+of the same day, the version rule refined the same evening; Q-370 the
+builder's, as an implementation detail; not built (M19) · **Supersedes:**
 [0029](0029-a-btrfs-writer-of-our-own.md), and the rejection of ZFS of
-2026-12-06 · **Amended:** by [0063](0063-one-machine-type.md) (2026-12-13):
+2026-12-06 · **Amended by:** [0063](0063-one-machine-type.md) (2026-12-13):
 the early key is sealed by the TPM alone, never under a passphrase or the
 hypervisor's credential, and no machine boots over the network, so every
 machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15

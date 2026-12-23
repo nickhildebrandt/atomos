@@ -1,11 +1,11 @@
 # 0111 -- The Sound Recorder records, plays and decodes through GStreamer, by `gstreamer-rs`
 
-**Date:** 2026-12-18 · **Status:** accepted (the port agent's, within the
-owner's decision that GNOME's apps are ported to Rust with the same
-behaviour, and the rulebook's R22.18 and R22.20, both `[pending DQ-2]`,
-which this decision does not settle) · **Paragraphs:** §3, §4, §11 ·
-[the port's specification](../desktop/ports/sound-recorder.md) · amended
-by [decision 0143](0143-the-sound-recorder-s-capture-settings.md): the MP3
+**Date:** 2026-12-18 · **Status:** amended; accepted (the port agent's,
+within the owner's decision that GNOME's apps are ported to Rust with the
+same behaviour, and the rulebook's R22.18 and R22.20, both `[pending DQ-2]`,
+which this decision does not settle) · **Paragraphs:** §3, §4, §11 · [the
+port's specification](../desktop/ports/sound-recorder.md) · **Amended by:**
+[decision 0143](0143-the-sound-recorder-s-capture-settings.md): the MP3
 profile, the microphone and the capture's settings
 
 ## Context

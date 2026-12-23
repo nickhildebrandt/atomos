@@ -12,7 +12,7 @@ built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72 ·
 an owned object beside the interfaces, one table of
 namespaces, a file's owner and its writer apart, a resource's provenance an
 attribute; written in below · **Amends:** 0039 (one sentence), 0064 (one
-consequence) · **Extends:** 0056's package path to atomos's own programs ·
+consequence), [0275](0275-resources-every-change-a-typed-declaration.md) (`package` an interface only, points 1 and 2) · **Extends:** 0056's package path to atomos's own programs ·
 **Builds on:** 0159, 0077, 0091, 0154, 0162
 
 ## Context

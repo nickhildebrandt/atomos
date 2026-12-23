@@ -267,7 +267,7 @@ without Night Light, which 23 and 10 older catalogues still translate.
   open): until it does, the Users page says that its service does not
   answer.
 - The Date & Time page shows whether the clock is synchronised, not yet
-  each time source's part, which the time service of decision 0207 writes
+  each time source's part, which the time service of roadmap M5.133 writes
   once it lands.
 - The helpers copied from the other apps -- the menu button's name, the
   settings action a window removes, the translations' test -- go into the

@@ -1,24 +1,26 @@
 # 0141 -- A virtual machine's disk is the installer's, written in its hypervisor's sectors as the one raw image
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: every delivery laid
-out by the installer for its target, a virtual machine's disk among them,
-and the build's own disk layout removed, by the owner's voice; the command
-(`atomos installer write <file> <machine>`), the format told by the file's
-ending and `outputs` removed with no former spelling the builder's, within
-it; the members' GUIDs drawn by the installer at writing, by the owner's
-voice of 2026-12-20 (Q-543 (b): "Installations need no reproducibility;
-builds keep it") · **amended 2026-12-22** (roadmap M11.12; archreview-r2
-F13, r9 R9-13): the format part brought to the owner's Q-427, Q-425 and
-R-53 -- one sparse raw image for every hypervisor and a flat VMDK
-descriptor beside it, the per-hypervisor writers removed (see the
-amendment below) ·
-**Amends:** [0027](0027-every-disk-from-one-layout.md)'s disks a build
-writes, [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s
-caveat of a virtual machine's disk, [0100](0100-no-implicit-choices.md)'s
-`outputs` of a virtual machine · **Paragraphs:** §6a, §7 · roadmap M8.28 ·
-[the CLI](../cli.md#atomos-installer-write-destination-config) ·
-[measurement 0130](../measurements/0130-a-virtual-machine-s-disk-written-by-the-installer.md) ·
-[measurement 0205](../measurements/0205-a-raw-disk-takes-what-it-holds.md)
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20: every
+delivery laid out by the installer for its target, a virtual machine's disk
+among them, and the build's own disk layout removed, by the owner's voice;
+the command (`atomos installer write <file> <machine>`), the format told by
+the file's ending and `outputs` removed with no former spelling the
+builder's, within it; the members' GUIDs drawn by the installer at writing,
+by the owner's voice of 2026-12-20 (Q-543 (b): "Installations need no
+reproducibility; builds keep it"); the format part brought on 2026-12-22 to
+the owner's Q-427, Q-425 and R-53 (roadmap M11.12; archreview-r2 F13, r9
+R9-13) -- one sparse raw image for every hypervisor and a flat VMDK
+descriptor beside it, the per-hypervisor writers removed (see the amendment
+below) · **Amends:**
+[0027](0027-every-disk-from-one-layout.md)'s disks a build writes,
+[0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s caveat of a
+virtual machine's disk, [0100](0100-no-implicit-choices.md)'s `outputs` of a
+virtual machine · **Paragraphs:** §6a, §7 · roadmap M8.28 · [the
+CLI](../cli.md#atomos-installer-write-destination-config) · [measurement
+0130](../measurements/0130-a-virtual-machine-s-disk-written-by-the-installer.md) ·
+[measurement 0205](../measurements/0205-a-raw-disk-takes-what-it-holds.md) ·
+**Amended by:** Q-427, Q-425 and R-53 (the owner; applied 2026-12-22,
+roadmap M11.12)
 
 ## Context
 

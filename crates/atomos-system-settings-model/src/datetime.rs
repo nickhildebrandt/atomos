@@ -17,7 +17,7 @@
 //! whether the clock is synchronised (roadmap M22.128): the kernel's own
 //! word, which the time service alone sets -- it clears the kernel's
 //! `STA_UNSYNC` once sources it reached over NTS agree, and nothing else
-//! sets the clock (decision 0207, Q-243) -- as timedated reports it in
+//! sets the clock (roadmap M5.133, Q-243) -- as timedated reports it in
 //! `org.freedesktop.timedate1`'s `NTPSynchronized`, the property
 //! `timedatectl` reads. Its line says the clock is kept over NTS, or,
 //! where timedated does not answer or refuses this account, says so in

@@ -1,21 +1,25 @@
 # 0063 -- One machine type
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by voice (Q-404,
-Q-405); built 2026-12-13 but for M20.4, the vault opened by the TPM alone,
-which waits for M8.4 (roadmap M20) · **Supersedes:** Q-404's interim carried
-system, Q-016, Q-049 and Q-164; `network_boot` in §14a; the `passphrase`
-and `hypervisor` ways of [0031](0031-the-vault-opened-at-boot.md) and Q-123
-· **Amends:** [0061](0061-the-system-on-partitions-of-its-own.md) (no
-machine without a slot; the boot disk's stated minimum),
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by voice
+(Q-404, Q-405); built 2026-12-13 but for M20.4, the vault opened by the TPM
+alone, which waits for M8.4 (roadmap M20) · **Supersedes:** Q-404's interim
+carried system, Q-016, Q-049 and Q-164; `network_boot` in §14a; Q-123 ·
+**Amends:** [0061](0061-the-system-on-partitions-of-its-own.md) (no machine
+without a slot; the boot disk's stated minimum),
 [0054](0054-zfs-the-one-filesystem.md) (the early key sealed by the TPM
 alone), [0027](0027-every-disk-from-one-layout.md), Q-014, Q-034, Q-093,
-Q-323, Q-324 and [measurement 0089](../measurements/0089-the-memory-a-large-uki-boots-in.md)
-· **Amended by:** [0079](0079-a-guest-s-vault-key-in-two-halves.md) (a
-guest's vault key also needs the project's half) and
-[0080](0080-physical-access-and-the-pin.md) (TPM and PIN an unlock option,
-never the default), and [0102](0102-the-image-s-own-command-line.md)
-(the tests of a boot entry's load options start their firmware with
-Secure Boot switched off) · **Paragraphs:** §14a
+Q-323, Q-324 and [measurement
+0089](../measurements/0089-the-memory-a-large-uki-boots-in.md);
+[0062](0062-an-ovmf-variable-store-of-our-own.md) (no machine starts on
+plain OVMF) · **Amended by:**
+[0079](0079-a-guest-s-vault-key-in-two-halves.md) (a guest's vault key also
+needs the project's half) and [0080](0080-physical-access-and-the-pin.md)
+(TPM and PIN an unlock option, never the default), and
+[0102](0102-the-image-s-own-command-line.md) (the tests of a boot entry's
+load options start their firmware with Secure Boot switched off) ·
+**Paragraphs:** §14a · **Supersedes in part:**
+[0031](0031-the-vault-opened-at-boot.md) (its `passphrase` and `hypervisor`
+ways)
 
 > **Amended 2026-12-20** (reconciliation R-38, R-39, R-44; Q-585). These
 > parts below no longer hold, and their text stays for its reasons:

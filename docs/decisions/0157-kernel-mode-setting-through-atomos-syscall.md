@@ -1,13 +1,15 @@
 # 0157 -- Kernel mode setting through atomos-syscall, without the `drm` crate
 
 **Date:** 2026-12-21 · **Status:** accepted (the simplification audit of
-2026-12-20, its item E4) · **Paragraphs:** §3, §5, §7, §11 · amends
-[decision 0112](0112-atomos-s-own-smithay-fork.md) (its point 4's `drm`),
-[decision 0125](0125-atomos-syscall.md) (SC-4, SC-7, the `drm` module) and
-[decision 0113](0113-the-graphics-exception-crate.md) (the scanout buffer's
-dmabuf and modifier, `libdrm-dev`) · [measurement
-0143](../measurements/0143-kernel-mode-setting-on-vkms.md) · **Amended:**
-2026-12-21, atomic kernel mode setting alone (below)
+2026-12-20, its item E4) · **Paragraphs:** §3, §5, §7, §11 · **Amends:**
+[decision 0112](0112-atomos-s-own-smithay-fork.md),
+[0113](0113-the-graphics-exception-crate.md) and
+[0125](0125-atomos-syscall.md) (its point 4's `drm`), [decision
+0125](0125-atomos-syscall.md) (SC-4, SC-7, the `drm` module) and [decision
+0113](0113-the-graphics-exception-crate.md) (the scanout buffer's dmabuf and
+modifier, `libdrm-dev`) · [measurement
+0143](../measurements/0143-kernel-mode-setting-on-vkms.md) · amended on
+2026-12-21: atomic kernel mode setting alone (below)
 
 ## Context
 

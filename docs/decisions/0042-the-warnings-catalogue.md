@@ -1,10 +1,12 @@
 # 0042 — Every warning is an entry of one catalogue
 
-**Date:** 2026-10-19 · **Status:** accepted; its flags, its categories and
-what may be acknowledged superseded by
+**Date:** 2026-10-19 · **Status:** superseded in part; accepted; its flags,
+its categories and what may be acknowledged superseded by
 [0154](0154-one-taxonomy-of-findings.md), the catalogue itself standing ·
 **Paragraphs:** §6a, §6b, §8 · the owner's rule of 2026-10-18 (CONTRIBUTING
-§6a), Q-225
+§6a), Q-225 · **Amended by:** [0075](0075-the-vulnerability-scan.md);
+[0162](0162-one-software-advisory-step.md) · **Superseded in part by:**
+[0154](0154-one-taxonomy-of-findings.md)
 
 > **Partly superseded.** An entry now has one of four kinds -- held until
 > acknowledged, operational, information, refused -- in place of the flags

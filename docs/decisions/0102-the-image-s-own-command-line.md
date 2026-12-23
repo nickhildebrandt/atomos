@@ -1,11 +1,12 @@
 # 0102 -- The image's own command line, which no boot entry replaces
 
-**Date:** 2026-12-17 · **Status:** accepted (the coordinator's decision of
+**Date:** 2026-12-17 · **Status:** amended; accepted (the coordinator's decision of
 2026-12-17, "both, as defence in depth", on QA's finding on the test
 laptop; the mechanism the builder's) · **Amends:** [0061](0061-the-system-on-partitions-of-its-own.md)'s
 "the root hash on the signed command line", the installer's boot entry
 of M8.15, and [0063](0063-one-machine-type.md)'s "every test machine under
-Secure Boot" for the tests of this decision · **Paragraphs:** §6a, §7, §12
+Secure Boot" for the tests of this decision · **Paragraphs:** §6a, §7, §12 ·
+**Amended by:** [0260](0260-atomos-setup-the-uki-s-second-profile.md)
 
 > **Amended 2026-12-22** by [decision 0260](0260-atomos-setup-the-uki-s-second-profile.md):
 > the kernel's line may end in `systemd.unit=atomos-setup.target` beyond the

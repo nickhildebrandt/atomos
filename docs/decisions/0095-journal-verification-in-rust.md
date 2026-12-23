@@ -1,16 +1,18 @@
 # 0095 — A sealed journal verified by atomos itself, with no journalctl
 
-**Date:** 2026-12-16
-**Status:** accepted (the owner's decision by voice, 2026-12-16); supersedes
-the journalctl half of [0093](0093-journal-verification-off-the-machine.md);
-amended the same day after its review: every file verified to its last
-seal, the entries after it said apart; amended again the same day by the
-coordinator: a file not proved to its end leaves the verification
-incomplete, with an exit code of its own; **superseded 2026-12-22** (the
-owner, by voice): journald's sealing is switched off on every machine, and
-the FSPRG port, the verifier and its exception EX-5's port are removed
-with it -- see the amendment at the end
-**Paragraphs:** §3, §4 (its one exception for an audited port), §7, §15.14
+**Date:** 2026-12-16 · **Status:** superseded; accepted (the owner's
+decision by voice, 2026-12-16); supersedes the journalctl half of
+[0093](0093-journal-verification-off-the-machine.md); amended the same day
+after its review: every file verified to its last seal, the entries after it
+said apart; amended again the same day by the coordinator: a file not proved
+to its end leaves the verification incomplete, with an exit code of its own;
+**superseded 2026-12-22** (the owner, by voice): journald's sealing is
+switched off on every machine, and the FSPRG port, the verifier and its
+exception EX-5's port are removed with it -- see the amendment at the end ·
+**Paragraphs:** §3, §4 (its one exception for an audited port), §7, §15.14 ·
+**Supersedes in part:** [0093](0093-journal-verification-off-the-machine.md)
+(its journalctl half) · **Superseded by:** Q-439 as amended (the owner,
+2026-12-22: journald's sealing switched off)
 
 > **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
 > the newest systemd's own sealing seals the journal well enough is tested

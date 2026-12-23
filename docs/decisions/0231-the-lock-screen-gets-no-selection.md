@@ -1,7 +1,6 @@
 # 0231 — The lock screen gets no selection, and the clipboard is kept
 
-**Date:** 2026-12-21
-**Status:** accepted (the coordinator, 2026-12-21, on lock1's review; the
+**Date:** 2026-12-21 · **Status:** accepted (the coordinator, 2026-12-21, on lock1's review; the
 owner is told in the morning list)
 
 ## Context

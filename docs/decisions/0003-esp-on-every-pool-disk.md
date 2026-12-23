@@ -1,8 +1,10 @@
 # 0003 — An EFI System Partition on every disk in the pool
 
-**Date:** 2026-09-20
-**Status:** accepted
-**Paragraphs:** §12; master prompt sections 9, 18, 19
+**Date:** 2026-09-20 ·
+**Status:** amended; accepted ·
+**Paragraphs:** §12; master prompt sections 9, 18, 19 ·
+**Amended by:** Q-585 (2026-12-20: an ESP on every disk of the boot set,
+and only there)
 
 > **Amended 2026-12-20** (reconciliation R-38, R-39; Q-585, Q-508): **an
 > ESP on every disk of the boot set, and only there**, not on every disk

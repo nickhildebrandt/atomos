@@ -10,7 +10,7 @@ M3.136-M3.148, M15.77-M15.83, M9.72 (each but M3.136 enters the roadmap with
 its block) · **Amends:** 0264 (proposed) -- an owned object beside its
 interfaces, one table of namespaces, the owner and the writer of a path
 apart (point 5); 0049 -- its WIT interface exchanges resources; 0022 and
-§13's chained key (point 7) · **Amended by:** 0264 (proposed) -- `package`
+§13's chained key (point 7) · **Amended by:** [0264](0264-one-composition-model-for-everything-an-image-ships.md) (proposed) -- `package`
 an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md)
 (2026-12-23) -- no plugins and no foreign installation program (below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159

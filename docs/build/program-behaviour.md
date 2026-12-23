@@ -3,7 +3,7 @@
 Two packages can each be installed and still not run together: two DNS
 servers that both bind port 53 on every address, two time daemons that both
 discipline the clock, two programs that both rewrite `/etc/resolv.conf`. The
-conflict detection of decision 0276 judges such pairs on what each program
+conflict detection of roadmap M3.165 judges such pairs on what each program
 takes: its sockets (`listen:`), its bus names (`dbus:`) and the exclusive
 controls of state that have no file, port or name of their own
 (`control:` -- the clock, a link's configuration, netfilter written at run
@@ -22,7 +22,7 @@ catalogue**, two tables in
 | Table | What it holds | Written by |
 | --- | --- | --- |
 | `program-behaviour.tab` | Facts, one a row: per package and program, why it was selected, how its start ended, every socket it held, every bus name it took, every privileged operation it attempted, and what its units and its control file declare | `program-behaviour.py generate`, on a build VM; never by hand |
-| `program-controls.tab` | Which control of decision 0276 each program takes, one row each, with its evidence: `observed`, or `unobservable:` and why | By hand, held to the first table |
+| `program-controls.tab` | Which control of roadmap M3.165 each program takes, one row each, with its evidence: `observed`, or `unobservable:` and why | By hand, held to the first table |
 
 The catalogue judges nothing. The conflict judgement (roadmap M3.167) and the
 configuration readers (M3.168) read it; a reader's prediction for a packaged
@@ -136,7 +136,7 @@ index's SHA-256, and read: it is selected for each criterion it meets.
 | `role-virtual <virtual>` | A provided role virtual |
 | `system-service <unit>` | Any other system service |
 
-The last criterion goes beyond decision 0276's list. A service of no
+The last criterion goes beyond roadmap M3.165's list. A service of no
 privilege binds what its configuration says -- a web application on 8080, an
 exporter on 9100 -- and a `listen:` claim is a claim whoever holds it
 (decision 0275), so it is selected too, and said apart.
@@ -259,7 +259,7 @@ ways, in the lint stage, over what the index holds:
   holds its attempt fails, as does an attempt of a kind the rule does not
   map -- a kind the generator learns is mapped in the rule first.
 
-Both go beyond decision 0276 point 5, which asks for an attempt with no row
+Both go beyond roadmap M3.165 point 5, which asks for an attempt with no row
 to fail the generator. The check is the lint stage's rather than the
 generator's, so that it holds the table as it is committed -- after a merge,
 after a hand's edit -- and not only as it was written; and it holds the
