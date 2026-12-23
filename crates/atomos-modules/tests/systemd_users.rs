@@ -673,3 +673,45 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
         "{refused}"
     );
 }
+
+#[test]
+fn the_container_host_s_root_and_its_exception_come_together_or_not_at_all() {
+    let host = || Service {
+        kind: Kind::Notify,
+        user: User::Root(Root::ContainerHost),
+        ..plain().reaching(Network::Internet)
+    };
+    // Its root without its exception: refused.
+    let refused =
+        systemd::install(&mut Rootfs::new(), systemd::ID, &host()).expect_err("no exception");
+    assert!(
+        refused
+            .to_string()
+            .contains("it runs as k3s, the container host, without the container host's exception"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    // Its exception on a service of a user of its own: refused.
+    let refused = systemd::install(
+        &mut Rootfs::new(),
+        systemd::ID,
+        &plain().excepted(systemd::Exception::ContainerHost),
+    )
+    .expect_err("no root");
+    assert!(
+        refused.to_string().contains(
+            "it is excepted as the container host and runs as anybody but the container host's root"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    // Both: its unit, root that keeps running and reaches the network,
+    // every directive of the baseline lifted -- `NoNewPrivileges` too, which
+    // what it starts would inherit (Q-550, granted).
+    let unit = unit_of(&host().excepted(systemd::Exception::ContainerHost));
+    let rendered = directives(&unit);
+    assert_eq!(rendered.get("User").map(String::as_str), Some("root"));
+    for lifted in ["NoNewPrivileges", "SystemCallFilter", "ProtectSystem"] {
+        assert!(!rendered.contains_key(lifted), "{lifted}:\n{unit}");
+    }
+}

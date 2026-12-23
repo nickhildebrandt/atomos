@@ -245,7 +245,7 @@ $TTL 300
 ; dns.quad9.net: the name the resolvers prove over TLS
 ; epss.empiricalsecurity.com: FIRST's exploit prediction scores, which atomos scan reads
 ; feodotracker.abuse.ch: where abuse.ch Feodo Tracker is fetched from
-; github.com: where OpenZFS publishes the releases atomos builds
+; github.com: where OpenZFS publishes the releases atomos builds, and k3s the binary a cluster runs
 ; globalsign.com: GlobalSign's revocation lists and OCSP
 ; lencr.org: Let's Encrypt's revocation lists and OCSP
 ; letsencrypt.org: Let's Encrypt, the ACME certificate authority, its issuance

@@ -1,0 +1,9 @@
+== /etc/systemd/system/atomos-setup.target  file, 0644, 0:0
+# Written by atomos: atomos Setup (roadmap M8.24).
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos Setup
+Requires=sysinit.target
+Conflicts=rescue.service rescue.target
+After=sysinit.target rescue.service rescue.target
+AllowIsolate=yes

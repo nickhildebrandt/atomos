@@ -230,8 +230,9 @@ pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
 }
 
 /// Whether `opening` is one the SYN proxy answers: a TCP port on a network
-/// the internet reaches into -- but not the backup's endpoint or a pair's
-/// failover, each accepted from one address alone (Q-454, decision 0128).
+/// the internet reaches into -- but not the backup's endpoint, a pair's
+/// failover or a cluster's ports, each accepted from one address alone
+/// (Q-454, decisions 0128 and 0148).
 /// There a SYN forged from any other is dropped before the tracker confirms
 /// an entry of it, and one forged from that address is held to its sender's
 /// ceiling, so that no flood fills the table; a proxy would answer every
@@ -239,7 +240,10 @@ pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
 #[must_use]
 pub fn is_proxied(config: &Config, opening: &Opening) -> bool {
     opening.protocol() == Protocol::Tcp
-        && !matches!(opening.of(), Of::Backup(_) | Of::Failover(_))
+        && !matches!(
+            opening.of(),
+            Of::Backup(_) | Of::Failover(_) | Of::Cluster(_)
+        )
         && config.is_exposed(opening.network())
 }
 

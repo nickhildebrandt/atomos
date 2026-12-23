@@ -94,8 +94,9 @@ const RETRYING: Backoff = Backoff {
     last: LAST_RETRY,
 };
 
-/// The firewall's own tool, which loads the sets' transaction.
-const NFT: &str = "/usr/sbin/nft";
+/// The firewall's own tool, which loads the sets' transaction -- and k3s's
+/// unit its pods' set ([`crate::k3s`]).
+pub(crate) const NFT: &str = "/usr/sbin/nft";
 
 /// The firewall's unit, Debian's, which loads the ruleset -- and with it
 /// the sets, empty again -- at its start and at its reload.
@@ -705,6 +706,7 @@ const FLOOR: Wanted = Wanted {
     name: floor::NAME,
     template: floor::TEMPLATE,
     most: floor::MOST,
+    sha256: None,
 };
 
 /// The month of DB-IP's `step` was pinned to, laid down as the image's
