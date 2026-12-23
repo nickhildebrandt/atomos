@@ -319,9 +319,7 @@ pub fn kept(
             },
         )?;
     }
-    let passed = done
-        .iter()
-        .all(|done| matches!(done.outcome, Outcome::Passed | Outcome::Skipped(_)));
+    let passed = done.iter().all(|done| done.outcome.succeeded());
     if plan.whole && passed {
         history::append(
             &stages,

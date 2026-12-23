@@ -61,7 +61,9 @@ const READ: &str = "fn input() -> Vec<u8> {\n    use std::io::Read as _;\n    le
 
 /// The targets: each passes but on the input that makes it crash, compute
 /// for good, wait -- the waiting one says where it waits, so that a test
-/// knows it is waiting rather than guessing -- or ask for 8 GiB.
+/// knows it is waiting rather than guessing, and waits the seconds its
+/// environment names, past every bound a test holds it to, so that a replay
+/// that held none fails its test there rather than hang -- or ask for 8 GiB.
 const TARGETS: [(&str, &str); 5] = [
     ("passes", "fn main() {\n    let _ = input();\n}\n"),
     (
@@ -77,8 +79,9 @@ const TARGETS: [(&str, &str); 5] = [
         "waits",
         "fn main() {\n    if input() == b\"wait\" {\n        if let Some(mark) = \
          std::env::var_os(\"FIXTURE_WAITING\") {\n            let _ = std::fs::write(mark, \
-         \"\");\n        }\n        std::thread::sleep(std::time::Duration::from_secs(600));\n    \
-         }\n}\n",
+         \"\");\n        }\n        let seconds = std::env::var(\"FIXTURE_WAIT_SECONDS\").ok().and_then(|seconds| \
+         seconds.parse().ok());\n        \
+         std::thread::sleep(std::time::Duration::from_secs(seconds.unwrap_or(600)));\n    }\n}\n",
     ),
     (
         "hoards",
@@ -149,6 +152,12 @@ impl Fixture {
             (
                 "FIXTURE_WAITING",
                 self.root().join("waiting").display().to_string(),
+            ),
+            (
+                "FIXTURE_WAIT_SECONDS",
+                (BOUNDS.clock + Timeout::Answer.duration())
+                    .as_secs()
+                    .to_string(),
             ),
         ]
         .into_iter()

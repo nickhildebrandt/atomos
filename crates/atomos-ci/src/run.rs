@@ -97,6 +97,17 @@ impl Outcome {
         }
     }
 
+    /// Whether it did its work: it passed, with or without skips. A job
+    /// that failed, ran past its deadline or was ended by the driver did
+    /// not, and the run's route shows it failed.
+    #[must_use]
+    pub fn succeeded(&self) -> bool {
+        match self {
+            Self::Passed | Self::Skipped(_) => true,
+            Self::Failed(_) | Self::Overran(_) | Self::Cancelled | Self::NotRun => false,
+        }
+    }
+
     /// How it failed, where it did: ran past its deadline, or otherwise.
     #[must_use]
     pub fn failure(&self) -> Option<String> {
@@ -257,10 +268,10 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
             allotment.give(&job.need);
             let failed = done.outcome.failure().is_some();
             event(&mut events, job, "ended", Some(&done), None)?;
-            if failed || done.outcome == Outcome::Cancelled {
-                route.fail(steps[index]);
-            } else {
+            if done.outcome.succeeded() {
                 route.end(steps[index], Ended::Done);
+            } else {
+                route.fail(steps[index]);
             }
             slot.done = Some(done);
             if failed && !setting.keep_going && ending.is_none() {
@@ -716,6 +727,32 @@ mod tests {
                     "it was ended by signal {signal}, which the driver did not send"
                 ))
             );
+        }
+    }
+
+    /// Verifies: REQ-CI-68. Technique: partition. Oracle: specification.
+    /// How a job comes out, one representative of each. Decision 0200: a job
+    /// did its work where it passed, skips said or not; a failure, an overrun
+    /// and the driver's own end of it are each no success.
+    #[test]
+    fn a_job_succeeded_where_it_passed_and_by_no_other_end() {
+        let overrun = Overrun {
+            deadline: Deadline {
+                within: Duration::from_mins(15),
+                basis: Basis::Floor,
+            },
+            ran: Duration::from_secs(902),
+            log: PathBuf::from("/run/clippy-legacy.log"),
+        };
+        for (outcome, succeeded) in [
+            (Outcome::Passed, true),
+            (Outcome::Skipped(vec!["no vale".to_owned()]), true),
+            (Outcome::Failed("it ended with status 1".to_owned()), false),
+            (Outcome::Overran(overrun), false),
+            (Outcome::Cancelled, false),
+            (Outcome::NotRun, false),
+        ] {
+            assert_eq!(outcome.succeeded(), succeeded, "{outcome:?}");
         }
     }
 
