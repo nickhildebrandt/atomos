@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation"
 
+[package.metadata.atomos]
+domain = "desktop/session/polkit-agent"
+
 [dependencies]
 # The desktop's one message type, which the agent's messages are named by
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of

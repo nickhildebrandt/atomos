@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd"
 
+[package.metadata.atomos]
+domain = "desktop/apps/system-monitor"
+
 [dependencies]
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations

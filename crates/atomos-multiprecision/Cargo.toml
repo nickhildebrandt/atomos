@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug)"
 
+[package.metadata.atomos]
+# Adopted from rug for the Calculator, its one user (decision 0131): a part
+# of the Calculator, named for it (repo-standards §3.3).
+domain = "desktop/apps/calculator"
+renamed = "atomos-calculator-multiprecision"
+
 [dependencies]
 thiserror = { workspace = true }
 

@@ -11,6 +11,9 @@ description = "Planner, cache keys, execution, build sandbox and delivery"
 # user of atomos-epoch (§4: an ignore says why).
 metadata.cargo-machete.ignored = ["atomos-epoch"]
 
+[package.metadata.atomos]
+domain = "build"
+
 [[test]]
 # Both halves in one binary, as the sandbox's own tests are: a whole build
 # runs its package step in the build sandbox, whose inside this binary is.

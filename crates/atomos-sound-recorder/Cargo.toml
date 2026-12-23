@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer"
 
+[package.metadata.atomos]
+domain = "desktop/apps/sound-recorder"
+
 # The window, its pages, rows and dialogs on a headless display, recording
 # from a test source: GTK on one thread, the harness's (decision 0104).
 [[test]]

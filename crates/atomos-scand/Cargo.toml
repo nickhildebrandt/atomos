@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces"
 
+[package.metadata.atomos]
+# The scan service's component (decision 0224); its folder says the product,
+# its crate keeps the name the decision gave it.
+domain = "desktop/session/scan-service"
+
 [dependencies]
 # A scanner's key, judged by its fingerprint; and the hash an id is made of
 # where a device names no UUID.

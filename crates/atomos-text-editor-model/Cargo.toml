@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded"
 
+[package.metadata.atomos]
+domain = "desktop/apps/text-editor"
+
 [dependencies]
 # The desktop's one matching, which the open popover's search matches and
 # ranks recent documents by (decision 0205).

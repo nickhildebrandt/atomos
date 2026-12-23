@@ -11,6 +11,9 @@ description = "The module standard library"
 # user of atomos-epoch and atomos-graph (§4: an ignore says why).
 metadata.cargo-machete.ignored = ["atomos-epoch", "atomos-graph"]
 
+[package.metadata.atomos]
+domain = "build"
+
 [[test]]
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
 # which the usual test harness has no way to express.

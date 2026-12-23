@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire"
 
+[package.metadata.atomos]
+domain = "desktop/apps/camera"
+
 # The window, the portal's answers, the cameras plugged in and out, the
 # pictures and videos taken from a test source, on a headless display: GTK
 # on one thread, the harness's (decision 0104).

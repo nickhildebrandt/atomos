@@ -1454,7 +1454,8 @@ inherited from the workspace, each by the crate it is:
   task starts the hardware harness's program on a machine under test over
   SSH and reads its records by its own copy of their format, linking
   nothing of the harness (decision 0263);
-  `atomos-conformance` is a leaf. None of them links the product, so that
+  `atomos-conformance` stands on `atomos-error` alone, to say a refusal
+  whole (§5d rule 39). None of them links the product, so that
   the driver compiles in seconds after a change of it and builds while a
   product crate does not, as the commit-msg hook needs (decisions 0059 and
   0200), and nothing depends on them. The program runs in the repository,
@@ -1949,13 +1950,25 @@ rule.
    at the workspace's version wherever Cargo counts the two compatible, so
    that a parser is fuzzed with the dependencies an image links (the deps
    stage's rule §5d.1).
-2. **A member manifest has one shape**: `[package]`, for `atomos-cli` alone
+2. **A member manifest has one shape**: `[package]`,
+   `[package.metadata.atomos]`, for `atomos-cli` alone
    `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
    and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,
    `[build-dependencies]`, `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
    Style Guide's "Cargo.toml conventions" says. `publish = false` is
    inherited from `[workspace.package]`. A crate's `description` is its
-   sentence in the §5 table, word for word.
+   sentence in the §5 table, word for word. `[package.metadata.atomos]`
+   says where the crate belongs: `domain`, its place in the domain table
+   -- `<domain>`, `<domain>/<group>` or `<domain>/<group>/<component>` --
+   and, where a decision renames the crate, `renamed`, its name after the
+   move. The table is `atomos_conformance::domains`, the one place that
+   says each domain's sentence, its role (product, harness or tool,
+   Q-597), the domains it reaches and the edges named past them
+   (repo-structure §3.1 as refined by the coordinator's 12.7 of
+   2026-12-22). The move into the domain folders (roadmap M3.82) reads its
+   map from these declarations and deletes them, since from then on the
+   path is the domain; a crate made before it declares its place as any
+   other does.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
@@ -1992,7 +2005,9 @@ table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
 else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
 These are the deps stage's rules §5d.1 and §5d.2 (`atomos-conformance`,
-over the files the index holds). For rule 4, the `deps` stage's graph job
+over the files the index holds); its rule §5d.2 domain fails a member that
+declares no place of the domain table, or one that is not the table's, and
+two members the move would give one name. For rule 4, the `deps` stage's graph job
 (`atomos-ci`) parses both manifests and every configuration Cargo reads
 beneath the root, and fails a `[patch]` or
 `[replace]` table there in any spelling TOML allows, a `paths` override

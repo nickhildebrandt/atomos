@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU"
 
+[package.metadata.atomos]
+domain = "desktop/session/compositor"
+
 [dependencies]
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the

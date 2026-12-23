@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # TLS as atomos's clients speak it, with the machine's own trust store -- no
 # list of roots compiled in (Q-237): the one TLS client atomos has

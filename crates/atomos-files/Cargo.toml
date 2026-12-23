@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita"
 
+[package.metadata.atomos]
+domain = "desktop/apps/files"
+
 [[test]]
 name = "window"
 harness = false

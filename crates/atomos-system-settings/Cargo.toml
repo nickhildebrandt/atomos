@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting"
 
+[package.metadata.atomos]
+domain = "desktop/apps/system-settings"
+
 # The window, its sidebar, search and pages on a headless display, each
 # page's service played in the tests' process: GTK on one thread, the
 # harness's (decision 0104).

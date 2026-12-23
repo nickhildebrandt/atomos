@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 # A client's DMA-BUF asked what it is, and how long, before it is imported
 # (atomos_syscall::dmabuf::length).

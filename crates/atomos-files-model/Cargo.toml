@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded"
 
+[package.metadata.atomos]
+domain = "desktop/apps/files"
+
 [dependencies]
 # The thumbnailer started with an explicit map of descriptors, waited for
 # with a deadline and ended with its value (decision 0139).

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150)"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # The connection's socket, its descriptors sent and received beside the
 # bytes (SCM_RIGHTS), and the waits on it (decision 0125).

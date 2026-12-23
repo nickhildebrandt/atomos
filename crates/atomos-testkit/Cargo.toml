@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
 
+[package.metadata.atomos]
+domain = "test"
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by

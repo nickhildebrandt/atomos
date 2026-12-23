@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it"
 
+[package.metadata.atomos]
+domain = "machine"
+
 [dependencies]
 # The velocity brake (decision 0097): a publish's acts counted from the
 # ledger on the ESP, judged, and approved.

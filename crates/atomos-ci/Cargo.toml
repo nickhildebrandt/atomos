@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; and the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; never shipped"
 
+[package.metadata.atomos]
+domain = "tools"
+
 [dependencies]
 # The repository's rules, read from the index the run gates (decision
 # 0200).

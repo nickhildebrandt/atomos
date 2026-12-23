@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone"
 
+[package.metadata.atomos]
+domain = "desktop/apps/document-scanner"
+
 # The window, its pages and dialogs on a headless display, scanning from a
 # scan service of the tests' own: GTK on one thread, the harness's
 # (decision 0104).

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # Deflate, ZIP's method 8, and the CRC-32 every ZIP entry is held to,
 # through Debian's zlib (decision 0039).

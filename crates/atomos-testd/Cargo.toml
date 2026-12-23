@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Assertion daemon running inside the guest"
 
+[package.metadata.atomos]
+domain = "test"
+
 [dependencies]
 # The Landlock ABI a helper of the desktop's needs, which the claim that
 # the kernel speaks it holds the kernel to: the confinement crate's one

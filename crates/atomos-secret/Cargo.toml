@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # A credential that cannot be read, said as every crate of atomos says its
 # errors (§5d rule 22).

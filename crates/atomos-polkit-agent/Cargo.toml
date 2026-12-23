@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked"
 
+[package.metadata.atomos]
+domain = "desktop/session/polkit-agent"
+
 # The agent on a bus of the test's own, its polkitd and its helper the
 # test's, its dialog on a headless display: GTK on one thread, the
 # harness's (decision 0104).

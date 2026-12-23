@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password for every way in -- the greeter, a lock screen, and root's programs through pam_exec -- each account's wait after failures, and the person's session started"
 
+[package.metadata.atomos]
+domain = "desktop/session/login"
+
 [dependencies]
 # Every read and write of a connection bounded by its silence and made
 # again where a signal interrupts it (§5d rule 38).

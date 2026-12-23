@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable"
 
+[package.metadata.atomos]
+domain = "desktop/apps/archive-manager"
+
 [dependencies]
 # tar and ZIP, read and written: atomos's own (decision 0135), in place of
 # the `tar` and `zip` crates decision 0114 took.

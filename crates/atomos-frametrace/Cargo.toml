@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped"
 
+[package.metadata.atomos]
+domain = "test"
+
 [dependencies]
 # How the harness shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }

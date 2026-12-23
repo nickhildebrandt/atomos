@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time"
 
+[package.metadata.atomos]
+# A generator cargo xtask runs over the protocols' XML, never at build time
+# and never shipped.
+domain = "tools"
+
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }

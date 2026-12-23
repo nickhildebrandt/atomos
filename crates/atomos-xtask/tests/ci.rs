@@ -122,7 +122,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-xtask/Cargo.toml",
-        "[package]\nname = \"atomos-xtask\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        "[package]\nname = \"atomos-xtask\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[package.metadata.atomos]\ndomain = \"tools\"\n",
     ),
     (
         "crates/atomos-xtask/src/main.rs",

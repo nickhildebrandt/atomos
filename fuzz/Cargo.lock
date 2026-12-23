@@ -212,10 +212,12 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "proc-macro2",
  "pulldown-cmark",
  "regex",
  "syn 3.0.10",
+ "thiserror",
  "toml",
  "unicode-normalization",
 ]

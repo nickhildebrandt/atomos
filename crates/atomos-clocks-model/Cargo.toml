@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Clocks' engine, without a screen: GNOME Clocks' world clocks, times, alarms, timers and stopwatch ported, every place's time computed over the system's tz database"
 
+[package.metadata.atomos]
+domain = "desktop/apps/clocks"
+
 [dependencies]
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so

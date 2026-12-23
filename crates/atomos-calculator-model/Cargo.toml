@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work"
 
+[package.metadata.atomos]
+domain = "desktop/apps/calculator"
+
 [dependencies]
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so

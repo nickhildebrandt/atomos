@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names"
 
+[package.metadata.atomos]
+domain = "machine"
+
 [dependencies]
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }

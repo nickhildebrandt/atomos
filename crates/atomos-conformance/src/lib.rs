@@ -67,6 +67,9 @@
 //! - **§12e**, every module page in scope says how it is cut to atomos: its
 //!   sources, its measurement and the day it was checked; the days since are
 //!   the driver's to count ([`documents::due_again`]).
+//! - **§5d.2 domain**, every member declares its place in the domain table
+//!   -- the one table of the domains, their sentences, roles and reaches --
+//!   and the members' names after the move are one each ([`domains`]).
 //!
 //! Beside the rules, two checks the driver calls itself, being no rule over
 //! one tree:
@@ -84,6 +87,7 @@
 
 pub mod commits;
 pub mod documents;
+pub mod domains;
 mod gtk;
 mod ids;
 pub mod licences;
@@ -314,6 +318,7 @@ pub const RULES: &[Rule] = &[
     manifests::CRATE_TABLE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
+    domains::DECLARED,
     licences::RULE,
 ];
 
@@ -422,7 +427,14 @@ mod tests {
         );
         assert_eq!(
             paragraphs(Set::Deps),
-            ["\u{a7}4", "\u{a7}5", "\u{a7}5d.1", "\u{a7}5d.2", "\u{a7}11"]
+            [
+                "\u{a7}4",
+                "\u{a7}5",
+                "\u{a7}5d.1",
+                "\u{a7}5d.2",
+                "\u{a7}5d.2 domain",
+                "\u{a7}11"
+            ]
         );
         // Every rule the registry holds is run by one stage: the sets
         // together are the list, each rule once.

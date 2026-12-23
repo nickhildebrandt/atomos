@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state"
 
+[package.metadata.atomos]
+domain = "desktop/apps/clocks"
+
 [dependencies]
 # The records' meaning, and the identity of a boot (decision 0138).
 atomos-clocks-model = { workspace = true }

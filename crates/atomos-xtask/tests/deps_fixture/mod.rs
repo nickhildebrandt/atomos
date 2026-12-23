@@ -18,10 +18,11 @@ const CARGO: &str = env!("CARGO");
 const PASSING: &str =
     "#!/bin/bash\n[ \"$1\" = metadata ] && exec @CARGO@ \"$@\"\necho \"$1: ok\"\n";
 
-/// A member's manifest: `name`, described by `sentence`, with `more`.
-fn member(name: &str, sentence: &str, more: &str) -> String {
+/// A member's manifest: `name`, at `place` of the domain table (§5d rule
+/// 2), described by `sentence`, with `more` after its declaration.
+fn member(name: &str, place: &str, sentence: &str, more: &str) -> String {
     format!(
-        "[package]\nname = \"{name}\"\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\nversion.workspace = true\ndescription = \"{sentence}\"\n{more}"
+        "[package]\nname = \"{name}\"\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\nversion.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n{more}"
     )
 }
 
@@ -30,6 +31,7 @@ fn member(name: &str, sentence: &str, more: &str) -> String {
 pub(crate) fn workspace(root: &Path) {
     let cli = member(
         "atomos-cli",
+        "cli",
         "The program.",
         "\n[package.metadata.deb]\nassets = [[\"target/release/atomos-cli\", \"usr/bin/\", \"755\"]]\n",
     );
@@ -53,7 +55,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
-            &member("atomos-alpha", "The library.", ""),
+            &member("atomos-alpha", "foundation", "The library.", ""),
         ),
         (
             "crates/atomos-alpha/src/lib.rs",
@@ -66,7 +68,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-xtask/Cargo.toml",
-            &member("atomos-xtask", "The tasks.", ""),
+            &member("atomos-xtask", "tools", "The tasks.", ""),
         ),
         (
             "fuzz/Cargo.toml",

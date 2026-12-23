@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk"
 
+[package.metadata.atomos]
+domain = "desktop/session/notifications"
+
 [dependencies]
 # The session bus, through atomos's own client: the daemon links no GLib
 # (decision 0150).

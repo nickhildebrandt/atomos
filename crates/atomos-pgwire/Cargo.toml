@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 thiserror = { workspace = true }
 

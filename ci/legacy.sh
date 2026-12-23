@@ -1660,8 +1660,10 @@ check_dependency_direction() {
         # 0059). Nothing depends on it but cargo xtask.
         "atomos-ci: atomos-conformance atomos-epoch atomos-error atomos-output atomos-syscall-process atomos-frametrace"
         # The repository's rules as pure functions over a tree (decision
-        # 0200): a leaf, read by the driver and by nothing shipped.
-        "atomos-conformance:"
+        # 0200), read by the driver and by nothing shipped; a refusal of a
+        # member's declaration of its domain said whole, as every error is
+        # (§5d rule 39), by the leaf that says errors.
+        "atomos-conformance: atomos-error"
         # The fluidity harness (decision 0225): on the right-hand side of
         # atomos-ci's line alone, whose `frametrace` task runs it, so that
         # no crate of a build depends on it -- the desktop's QEMU suites

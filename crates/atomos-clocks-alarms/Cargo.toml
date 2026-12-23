@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake"
 
+[package.metadata.atomos]
+domain = "desktop/apps/clocks"
+
 # The service on a bus of its own, its notifications answered by a server
 # the test plays: GLib on one thread, the desktop harness's (decision 0104).
 [[test]]

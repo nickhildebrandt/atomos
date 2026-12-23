@@ -11,6 +11,9 @@ description = "The exact atomos a program is: the workspace's version and the co
 # user of atomos-error and atomos-revision (§4: an ignore says why).
 metadata.cargo-machete.ignored = ["atomos-error", "atomos-revision"]
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [build-dependencies]
 # A failure the build script stops on, said with every cause under it
 # (§5d rule 39).

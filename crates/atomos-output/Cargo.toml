@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b)"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
 # 0125), through the leaf beneath atomos-syscall, so that every tool -- the

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access"
 
+[package.metadata.atomos]
+domain = "machine"
+
 [dependencies]
 # The cost an early key is sealed at (decision 0001), the policy's.
 atomos-cryptography = { workspace = true }

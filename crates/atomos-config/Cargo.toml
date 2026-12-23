@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Configuration schema, parsing and validation"
 
+[package.metadata.atomos]
+domain = "config"
+
 [dependencies]
 # The velocity brake's catalogue of classes and its limits (decision
 # 0097): what a project's `brake` block writes, read into the limits every

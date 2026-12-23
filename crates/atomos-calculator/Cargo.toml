@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita"
 
+[package.metadata.atomos]
+domain = "desktop/apps/calculator"
+
 # The window, its panels and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).
 [[test]]

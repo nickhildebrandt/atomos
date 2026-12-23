@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # A PAM conversation's answers -- a password among them -- wiped when they
 # go, on this side of the library as on PAM's (DQ-12), and never printed
