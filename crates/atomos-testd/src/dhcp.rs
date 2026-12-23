@@ -149,18 +149,15 @@ fn served(
 /// A socket on `port` at every address, bound to the device `device`, that
 /// may send to the broadcast address.
 fn bound(device: &str, port: u16) -> Result<UdpSocket, String> {
-    use socket2::{Domain, Socket, Type};
+    use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 
-    let refused = |error: std::io::Error| format!("port {port} on {device}: {}", said(&error));
-    let socket = Socket::new(Domain::IPV4, Type::DGRAM, None).map_err(refused)?;
-    socket
-        .bind_device(Some(device.as_bytes()))
-        .map_err(refused)?;
-    socket.set_broadcast(true).map_err(refused)?;
-    socket
-        .bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port).into())
-        .map_err(refused)?;
-    Ok(socket.into())
+    let refused =
+        |error: atomos_syscall_process::Errno| format!("port {port} on {device}: {}", said(&error));
+    let socket = net::socket(AddressFamily::INET, SocketType::DGRAM, None).map_err(refused)?;
+    sockopt::set_socket_bindtodevice(&socket, Some(device)).map_err(refused)?;
+    sockopt::set_socket_broadcast(&socket, true).map_err(refused)?;
+    net::bind(&socket, &SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)).map_err(refused)?;
+    Ok(UdpSocket::from(socket))
 }
 
 #[cfg(test)]
