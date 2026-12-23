@@ -1618,10 +1618,6 @@ crates/atomos-testd/src/tls.rs	replace > with >= in lifetime	1	464:33	2026-12-13
 crates/atomos-testd/src/tls.rs	replace audit -> ExitCode with Default::default()	1	77:5	2026-12-13	a3c6499e
 crates/atomos-testd/src/tls.rs	replace match guard bits >= 256 with true in strength	1	486:19	2026-12-13	a3c6499e
 crates/atomos-testd/src/tls.rs	replace match guard bits >= 3072 with false in strength	1	487:20	2026-12-13	a3c6499e
-crates/atomos-testd/src/tunnels.rs	delete ! in keep	1	70:20	2026-12-13	a3c6499e
-crates/atomos-testd/src/tunnels.rs	replace && with || in keep	1	68:36	2026-12-13	a3c6499e
-crates/atomos-testd/src/tunnels.rs	replace == with != in keep	1	68:75	2026-12-13	a3c6499e
-crates/atomos-testd/src/tunnels.rs	replace keep with ()	1	59:5	2026-12-13	a3c6499e
 crates/atomos-testd/src/way.rs	replace tell with ()	1	31:5	2026-12-13	a3c6499e
 crates/atomos-testkit/src/pairwise.rs	replace < with <= in rows	1	44:36	2026-12-13	669a2bc2
 crates/atomos-testkit/src/pairwise.rs	replace || with && in down	1	127:39	2026-12-13	669a2bc2
