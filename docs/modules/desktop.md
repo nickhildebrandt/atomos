@@ -344,7 +344,10 @@ Both are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
 `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`
 builds a desktop machine's image with the desktop and the manual, starts it
 under Secure Boot with a screen, and holds that the compositor serves on the
-screen within a bound from power-on (`SERVED_WITHIN`), that the session
+screen -- how long after the kernel's start said in the run's log and
+judged by nothing, waited for only until a boot that hangs fails it, and
+measured apart on a quiet machine ([measurement
+0208](../measurements/0208-the-desktop-s-time-to-serve.md)) -- that the session
 started every app, and that each app, started alone in the person's service
 manager, draws its window: the screen, once still, held to the app's
 reference picture (`tests/golden/desktop/<app>.ppm.gz`, blessed with

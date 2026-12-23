@@ -14,7 +14,6 @@ crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the ag
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a run took, which the report says
 crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run took, which the report says
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(30)	the claim: the compositor serves on the screen within it of the kernel's start
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(4)	a window: the screen is still once it stays the same for it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause between two pictures of a screen settling, shorter than the caret's shorter phase so that no state of a timer goes unseen
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
@@ -447,7 +446,6 @@ crates/atomos-ci/src/deadline.rs	Duration::from_hours(24)	the oracle: a day, whi
 crates/atomos-ci/src/run.rs	Duration::from_mins(15)	a deadline an overrun is said with: the subject of the test
 crates/atomos-ci/src/run.rs	Duration::from_secs(902)	how long an overrun job ran, which its failure says
 crates/atomos-ci/src/task.rs	Duration::from_mins(5)	a deadline an overrun job had, which the history keeps it under
-crates/atomos-testkit/src/timed.rs	Duration::from_secs(30)	the bound under test, the desktop's: the compositor serves within it of the kernel's start
 crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read

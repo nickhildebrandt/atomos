@@ -598,3 +598,21 @@ Line numbers are the base's (6c081b26b).
 | ci/run-all.sh:11968 (fuzz seeds) | B | item 15, the fuzz helper's. |
 | ci/test-programs.py:684/:838; flakes.py; run-all.sh deadlines | BA / L | kept. |
 | Lower bounds (~40), measurements (18), liveness (~250) | LB / M / L | kept, listed in A.2. Note: two ignored measurements assert a wall bound (pppoe end_to_end.rs:297, interoperability.rs:268/:273): harmless while ignored. |
+
+## Addendum (2026-12-22, M0.199): the desktop's boot latency
+
+The appendix's open row for the desktop's 30 s from the kernel's start
+(`atomos-cli/tests/qemu.rs` and `acceptance/desktop.rs`, class B) is
+closed as it proposed: the desktop test waits for the compositor to serve
+only within `Timeout::Boot`, a liveness bound, and says the time it saw,
+judged by nothing (`atomos_testkit::timed::reached`); the time is a
+measurement taken by hand on a quiet machine,
+[measurement 0208](0208-the-desktop-s-time-to-serve.md), with its sample
+count and spread. The event order the row also proposed -- the session's
+apps after the compositor serves -- is the image's by construction and
+needs no bound of its own: the apps' units are wanted by the session's
+target, which a path unit starts once the compositor's socket is there,
+and the compositor binds its socket when it serves
+(`crates/atomos-modules/src/desktop.rs`, its module documentation and
+`units()`); the test holds each app's window on the screen after it
+served.

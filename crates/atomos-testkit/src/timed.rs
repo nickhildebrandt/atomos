@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A bound on how long a machine took to reach a point of its boot, by the
-//! kernel's own clock, and what a failure of it says: where the boot was
-//! slow, and the load it met.
+//! How long a machine took to reach a point of its boot, by the kernel's
+//! own clock; the wait for that point, which only a boot that hangs ends;
+//! and where a boot was slow.
 //!
 //! A boot's time is read from its console, where the kernel stamps every
 //! line with the seconds since it started (`[    7.075637] ...`), so that
 //! what the host's test process waits for, and when it looks, is no part
-//! of it ([`kernel_time`]). A boot past its bound names its slowest stretch
-//! -- the longest the console was silent before the point bounded, from
-//! the line before to the line that ended it ([`slowest`]) -- and the load
-//! the machine met then ([`crate::contention::Contention`]), so that a red
-//! that comes from a host under load reads as one, and a step of the boot
-//! that hangs is named by the lines around it ([`within`]).
+//! of it ([`kernel_time`]). That time is what a person waits, and a
+//! person's wait on the clock is a measurement, taken on a quiet machine
+//! reserved for it, never a gate (CONTRIBUTING.md §5d rule 45; the
+//! desktop's is [measurement 0208]): a test waits for its point
+//! ([`reached`]) only as long as a boot may take on any machine it shares,
+//! its liveness bound (rule 35's `Timeout::Boot`), and a boot past it is
+//! one that hangs ([`Unreached`]), said with its whole console -- the
+//! journal on it -- its slowest stretch, the longest silence of its console
+//! ([`slowest`]), and the load it met ([`crate::contention::Contention`]).
+//!
+//! [measurement 0208]: ../../../docs/measurements/0208-the-desktop-s-time-to-serve.md
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::contention::Contention;
+use crate::timeout::Timeout;
+
+/// How often a wait for a point of a boot reads what the machine said. The
+/// time it answers is the line's stamp, so how often it looks changes
+/// nothing of it, only how soon the test goes on.
+const LOOKED_EVERY: Duration = Duration::from_millis(500);
 
 /// The kernel's time a console line is stamped with, `[    7.075637] ...`.
 #[must_use]
@@ -95,29 +106,86 @@ fn gap(pair: &[(Duration, &str)]) -> Duration {
     pair[1].0.saturating_sub(pair[0].0)
 }
 
-/// What a boot `what` -- "the compositor served" -- that took `took` by the
-/// kernel's clock, past its `bound`, says: its time and bound, its slowest
-/// stretch up to then in what the machine `said`, and the load it met.
-/// None within the bound.
-#[must_use]
-pub fn past(
-    what: &str,
-    said: &str,
-    took: Duration,
-    bound: Duration,
-    contention: &Contention,
-) -> Option<String> {
-    (took >= bound).then(|| {
-        let stretch = slowest(&crate::qemu::plain(said), took).map_or_else(
-            || "no two lines of its console stamped by then".to_owned(),
-            |stretch| stretch.to_string(),
-        );
-        format!(
-            "{what} {took:?} after the kernel started, past {bound:?}\n\
-             its slowest stretch by then: {stretch}\n\
-             the load it met: {contention}"
-        )
-    })
+/// A point of a boot not reached within a test's patience: a boot that
+/// hangs, its liveness bound passed. The whole failure, with no cause
+/// beneath it.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error(
+    "no line holding {marker:?} within {patience:?} of waiting for it: a boot that hangs, past \
+     its liveness bound\n\
+     its slowest stretch: {stretch}\n\
+     the load it met: {contention}\n\
+     what it said, the journal on its console:\n{said}",
+    stretch = slowest_said(said)
+)]
+pub struct Unreached {
+    /// What the line that marks the point holds.
+    pub marker: String,
+    /// How long the test waited for it, on its own clock.
+    pub patience: Duration,
+    /// Everything the machine said by then, escape sequences taken out:
+    /// the journal on its console.
+    pub said: String,
+    /// The load it met when the patience ran out.
+    pub contention: Contention,
+}
+
+/// The slowest stretch of all a machine `said`, as a failure says it.
+fn slowest_said(said: &str) -> String {
+    slowest(said, Duration::MAX).map_or_else(
+        || "no two lines of its console stamped".to_owned(),
+        |stretch| stretch.to_string(),
+    )
+}
+
+/// When a machine reached a point of its boot, by the kernel's clock: the
+/// stamp of the first stamped line holding `marker` in what `said` answers
+/// -- the machine's console, read again until the line is there, escape
+/// sequences taken out -- waited for at the most as long as the category
+/// `patience` says. A category and never a duration: the wait is a
+/// liveness bound, which ends a boot that hangs (§5d rule 35), never a
+/// bound on how long the boot took, which is a measurement (rule 45).
+///
+/// # Errors
+///
+/// [`Unreached`] where no such line is said within `patience`, holding all
+/// that was said and the load met then: boxed, as it carries a whole
+/// console.
+pub fn reached(
+    said: impl FnMut() -> String,
+    marker: &str,
+    patience: Timeout,
+) -> Result<Duration, Box<Unreached>> {
+    reached_within(said, marker, patience.duration())
+}
+
+/// [`reached`], waited for `patience`: a category's duration, or none at
+/// all in the tests of what a boot that hangs says.
+fn reached_within(
+    mut said: impl FnMut() -> String,
+    marker: &str,
+    patience: Duration,
+) -> Result<Duration, Box<Unreached>> {
+    let deadline = Instant::now() + patience;
+    loop {
+        let plain = crate::qemu::plain(&said());
+        if let Some(at) = plain
+            .lines()
+            .filter(|line| line.contains(marker))
+            .find_map(kernel_time)
+        {
+            return Ok(at);
+        }
+        if Instant::now() >= deadline {
+            return Err(Box::new(Unreached {
+                marker: marker.to_owned(),
+                patience,
+                said: plain,
+                contention: Contention::now(),
+            }));
+        }
+        std::thread::sleep(LOOKED_EVERY);
+    }
 }
 
 /// What a machine asked again by its daemon's line, which answered no
@@ -131,24 +199,12 @@ pub fn unanswered(patience: Duration, said: &str) -> String {
     )
 }
 
-/// A boot `what` held to its `bound`: `took`, by the kernel's clock,
-/// within it.
-///
-/// # Panics
-///
-/// Where `took` is not within `bound`, saying [`past`] with the load now.
-pub fn within(what: &str, said: &str, took: Duration, bound: Duration) {
-    if let Some(why) = past(what, said, took, bound, &Contention::now()) {
-        panic!("{why}");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{Stretch, kernel_time, past, slowest, unanswered, within};
-    use crate::contention::Contention;
+    use super::{Stretch, kernel_time, reached, reached_within, slowest, unanswered};
+    use crate::timeout::Timeout;
 
     /// The desktop's milestones in QA's first effect run of 2026-12-22, as
     /// the machine said them.
@@ -158,6 +214,9 @@ mod tests {
         "[   40.622976] systemd[1]: Reached target graphical.target - Graphical Interface.";
     const SERVED: &str =
         "[   41.804832] env[658]: serving wayland-1 on DISPLAY-1, 1280x800 at 74.994 Hz";
+
+    /// What the compositor's line holds once it serves on the screen.
+    const SERVING: &str = "serving wayland-1 on DISPLAY-1";
 
     /// Its console around them, escape sequences and all.
     fn said() -> String {
@@ -176,13 +235,17 @@ mod tests {
         )
     }
 
+    /// [`said`] up to the compositor's line, which it never says.
+    fn hung() -> String {
+        let said = said();
+        let end = said.find(SERVED).expect("the compositor's line");
+        said[..end].to_owned()
+    }
+
     /// The time a line of [`said`] is stamped with.
     fn at(line: &str) -> Duration {
         kernel_time(line).expect("a stamped line")
     }
-
-    /// The desktop's bound: the compositor serves within it.
-    const BOUND: Duration = Duration::from_secs(30);
 
     #[test]
     fn a_line_s_time_is_its_kernel_stamp() {
@@ -203,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn the_slowest_stretch_is_the_longest_silence_up_to_the_point_bounded() {
+    fn the_slowest_stretch_is_the_longest_silence_up_to_the_point_reached() {
         let said = super::super::qemu::plain(&said());
         let stretch = slowest(&said, at(SERVED)).expect("a stretch");
         assert_eq!(
@@ -218,6 +281,10 @@ mod tests {
         assert_eq!(
             Some(stretch.length()),
             at(GRAPHICAL).checked_sub(at(MACHINE_ID))
+        );
+        assert_eq!(
+            stretch.to_string(),
+            format!("16.08 s, from {MACHINE_ID:?}\n  to {GRAPHICAL:?}")
         );
         // Up to the machine ID, the stretch that ended there.
         let stretch = slowest(&said, at(MACHINE_ID)).expect("a stretch");
@@ -241,56 +308,91 @@ mod tests {
     }
 
     #[test]
-    fn a_boot_past_its_bound_names_its_slowest_stretch_and_the_load_it_met() {
-        let contention = Contention {
-            processors: None,
-            disks: None,
-            beside: None,
-        };
-        let told = past(
-            "the compositor served",
-            &said(),
-            at(SERVED),
-            BOUND,
-            &contention,
-        )
-        .expect("past its bound");
+    fn a_point_is_reached_at_its_line_s_stamp_however_late_the_line_is_looked_for() {
+        // State transition: not yet said at the first look, said at the
+        // second. The time is the kernel's stamp of the line, whatever the
+        // host's clock said when it was read.
+        let mut looks = 0;
+        let reached_at = reached(
+            || {
+                looks += 1;
+                if looks == 1 { hung() } else { said() }
+            },
+            SERVING,
+            Timeout::Boot,
+        );
+        assert_eq!(reached_at, Ok(at(SERVED)));
+        assert_eq!(looks, 2);
+        // Already said at the first look: answered at once.
         assert_eq!(
-            told,
+            reached_within(said, "graphical.target - Graphical", Duration::ZERO),
+            Ok(at(GRAPHICAL))
+        );
+    }
+
+    #[test]
+    fn a_line_without_a_stamp_reaches_no_point_and_a_stamped_one_after_it_does() {
+        // Partition: the marker on an unstamped line alone, and with a
+        // stamped line after it.
+        let unstamped = "env[611]: serving wayland-1 on DISPLAY-1\n";
+        let unreached = reached_within(|| unstamped.to_owned(), SERVING, Duration::ZERO)
+            .expect_err("no stamped line holds it");
+        assert_eq!(unreached.said, unstamped);
+        let then = format!("{unstamped}{SERVED}\n");
+        assert_eq!(
+            reached_within(|| then.clone(), SERVING, Duration::ZERO),
+            Ok(at(SERVED))
+        );
+    }
+
+    #[test]
+    fn a_boot_that_never_reaches_its_point_is_one_that_hangs_said_with_its_whole_console() {
+        // The breaker of the liveness bound: a compositor that never
+        // serves. What fails says the marker and the patience, where the
+        // boot was silent longest, the load, and every line the machine
+        // said, from the firmware's first.
+        let patience = Duration::ZERO;
+        let unreached = reached_within(hung, SERVING, patience).expect_err("it never serves");
+        assert_eq!(unreached.marker, SERVING);
+        assert_eq!(unreached.patience, patience);
+        assert_eq!(unreached.said, super::super::qemu::plain(&hung()));
+        assert!(unreached.said.starts_with("BdsDxe: starting Boot0001\n"));
+        assert!(unreached.said.ends_with(&format!("{GRAPHICAL}\n")));
+        assert_eq!(
+            atomos_error::said(&*unreached),
             format!(
-                "the compositor served 41.804832s after the kernel started, past 30s\n\
-                 its slowest stretch by then: 16.08 s, from {MACHINE_ID:?}\n  to {GRAPHICAL:?}\n\
-                 the load it met: {contention}"
+                "no line holding {SERVING:?} within 0ns of waiting for it: a boot that hangs, \
+                 past its liveness bound\n\
+                 its slowest stretch: 16.08 s, from {MACHINE_ID:?}\n  to {GRAPHICAL:?}\n\
+                 the load it met: {}\n\
+                 what it said, the journal on its console:\n{}",
+                unreached.contention, unreached.said
             )
         );
-        assert_eq!(
-            past("the compositor served", "", BOUND, BOUND, &contention),
-            Some(format!(
-                "the compositor served 30s after the kernel started, past 30s\n\
-                 its slowest stretch by then: no two lines of its console stamped by then\n\
-                 the load it met: {contention}"
-            ))
+        // A console with fewer than two stamped lines has no stretch to name.
+        let silent = reached_within(
+            || "BdsDxe: starting Boot0001\n".to_owned(),
+            SERVING,
+            patience,
+        )
+        .expect_err("it never serves");
+        let told = atomos_error::said(&*silent);
+        assert!(
+            told.contains("\nits slowest stretch: no two lines of its console stamped\n"),
+            "{told}"
         );
-        let early = at(MACHINE_ID);
-        assert_eq!(past("served", &said(), early, BOUND, &contention), None);
-        within("served", &said(), early, BOUND);
     }
 
     #[test]
     fn a_round_unanswered_names_its_patience_the_load_and_what_was_said() {
-        let said = unanswered(BOUND, "TESTD round 2\n");
+        let patience = Timeout::Scenario.duration();
+        let said = unanswered(patience, "TESTD round 2\n");
         assert!(
-            said.starts_with("no round within 30s of asking; the load it met: the host's tasks "),
+            said.starts_with(&format!(
+                "no round within {patience:?} of asking; the load it met: the host's tasks "
+            )),
             "{said}"
         );
         assert!(said.ends_with("\nTESTD round 2\n"), "{said}");
-    }
-
-    #[test]
-    #[should_panic(
-        expected = "the compositor served 41.804832s after the kernel started, past 30s"
-    )]
-    fn a_boot_held_past_its_bound_fails_its_test() {
-        within("the compositor served", &said(), at(SERVED), BOUND);
     }
 }
