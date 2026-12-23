@@ -205,6 +205,10 @@ atomos-epoch = { workspace = true }
 # processes, held against a real session's records read from a booted
 # kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
+# The colours the compositor draws without a stylesheet, which the desktop's
+# acceptance looks for on the screen: the background, the overview's
+# backdrop and the accent of a highlighted window.
+atomos-palette = { workspace = true }
 atomos-peer = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run

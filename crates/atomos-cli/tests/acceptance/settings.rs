@@ -10,11 +10,12 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{BACKGROUND, SLACK, as_ada, settled};
+use super::desktop::{SLACK, as_ada, every_app_stopped, settled};
 use super::login::logged_in;
 
 /// The Settings' unit in the person's session.
@@ -37,16 +38,7 @@ const REFERENCE: &str = "tests/golden/desktop/atomos-system-settings-sound.ppm.g
 /// stopped before, as the steps before may leave them, and the Settings
 /// after.
 pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key: &Path) {
-    let units: Vec<String> = atomos_config::schema::desktop::APPS
-        .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
-        .collect();
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user stop {}", units.join(" ")),
-        "the apps could not be stopped",
-    );
+    let before = every_app_stopped(machine, port, key);
     let deadline = Instant::now() + Timeout::Start.duration();
     let listed = loop {
         let (_, said) = logged_in(port, key, "wpctl status");
@@ -61,7 +53,6 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
         std::thread::sleep(Duration::from_secs(1));
     };
     println!("the person's sound server:\n{listed}");
-    let before = settled(machine, "no app on the screen");
     as_ada(
         port,
         key,

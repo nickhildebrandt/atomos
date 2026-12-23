@@ -22,7 +22,7 @@ use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 
 use common::desktop::{active, held};
-use common::world::{Guest, Window, World};
+use common::world::{Guest, Window, World, background};
 
 /// The kernel's key numbers the test presses.
 const KEY_ESC: u32 = 1;
@@ -558,7 +558,7 @@ fn full_screen_and_the_bar_gone(
     );
     assert!(held(world, application).fullscreen);
     drawn(world);
-    assert_eq!(world.pixel(10, 10), [0x24, 0x1f, 0x31, 0xff]);
+    assert_eq!(world.pixel(10, 10), background());
 
     // The bar gone, the work area is the whole output again, and the
     // maximised application is laid out to it.

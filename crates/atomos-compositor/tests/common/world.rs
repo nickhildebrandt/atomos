@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
-use atomos_compositor::paint::BACKGROUND;
 use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
@@ -1060,17 +1059,11 @@ delegate_noop!(Told: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Told: wl_subcompositor::WlSubcompositor);
 delegate_noop!(Told: wl_subsurface::WlSubsurface);
 
-/// The background as the screen holds it, RGBA: `#241f31`.
+/// The background as the screen holds it, RGBA: `#241f31`, the colour the
+/// compositor draws it in ([`atomos_palette::BACKGROUND`]), opaque.
 pub(crate) fn background() -> [u8; 4] {
-    let byte = |channel: f32| {
-        (0..=255_u8).find(|byte| (f32::from(*byte) / 255.0 - channel).abs() < 0.5 / 255.0)
-    };
-    [
-        byte(BACKGROUND.red).expect("a byte"),
-        byte(BACKGROUND.green).expect("a byte"),
-        byte(BACKGROUND.blue).expect("a byte"),
-        255,
-    ]
+    let [red, green, blue] = atomos_palette::BACKGROUND;
+    [red, green, blue, u8::MAX]
 }
 
 /// Whether two pixels differ by at most one in every channel.

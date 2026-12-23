@@ -18,13 +18,9 @@ use crate::desktop::{Desktop, Drawn};
 use crate::scene::{Content, Element};
 
 /// What shows where no window is, until the shell draws a background:
-/// `#241f31`, the darkest colour of GNOME's default background.
-pub const BACKGROUND: Colour = Colour {
-    red: 36.0 / 255.0,
-    green: 31.0 / 255.0,
-    blue: 49.0 / 255.0,
-    alpha: 1.0,
-};
+/// `#241f31`, the darkest colour of GNOME's default background
+/// ([`atomos_palette::BACKGROUND`]).
+pub const BACKGROUND: Colour = Colour::opaque(atomos_palette::BACKGROUND);
 
 /// The elements of `area` of `desktop`'s logical space on an output of
 /// `size` -- whose top left corner `area`'s is -- bottom to top: its

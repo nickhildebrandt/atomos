@@ -43,6 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
+use atomos_palette::{ACCENT, ACCENTS};
 
 use crate::dconf::Databases;
 use crate::schemas::{self, Schema};
@@ -82,20 +83,6 @@ const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
 
 /// The schema of the window manager's settings.
 const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
-
-/// The accent colours, as libadwaita draws them (`adw-accent-color.c`):
-/// GSettings' name and the colour's red, green and blue.
-const ACCENTS: [(&str, [u8; 3]); 9] = [
-    ("blue", [0x35, 0x84, 0xe4]),
-    ("teal", [0x21, 0x90, 0xa4]),
-    ("green", [0x3a, 0x94, 0x4a]),
-    ("yellow", [0xc8, 0x88, 0x00]),
-    ("orange", [0xed, 0x5b, 0x00]),
-    ("red", [0xe6, 0x2d, 0x42]),
-    ("pink", [0xd5, 0x61, 0x99]),
-    ("purple", [0x91, 0x41, 0xac]),
-    ("slate", [0x6f, 0x83, 0x96]),
-];
 
 /// Every setting served, at one moment: each namespace's keys and values.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -246,7 +233,7 @@ fn appearance(
         let [red, green, blue] = ACCENTS
             .iter()
             .find(|(name, _)| *name == accent)
-            .map_or(ACCENTS[0].1, |(_, colour)| *colour);
+            .map_or(ACCENT, |(_, colour)| *colour);
         appearance.insert(
             "accent-color".to_owned(),
             Value::Struct(vec![

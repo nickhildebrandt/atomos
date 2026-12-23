@@ -881,6 +881,7 @@ can test.
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
+| `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -1047,8 +1048,9 @@ inherited from the workspace, each by the crate it is:
   caller's pidfd runs in, on `atomos-syscall` and `atomos-syscall-process`,
   whose descriptors, `openat2` and `renameat2` move a file to the trash and
   whose error number they fail with, on `atomos-error`, which says
-  an error whole, and on `atomos-journal` and `atomos-version`, as every
-  program of atomos does; of the libraries, on
+  an error whole, on `atomos-palette`, whose libadwaita accent colours it
+  tells apps the person's accent in, and on `atomos-journal` and
+  `atomos-version`, as every program of atomos does; of the libraries, on
   `hex`, which escapes a path, and `jiff`, the local time a trashed file's
   record says (decision 0227). It runs on the target, a user service of
   the person's in `session.slice`, and links no GLib: it reads dconf's
@@ -1074,13 +1076,20 @@ inherited from the workspace, each by the crate it is:
   `atomos-wayland`, whose protocol it serves, `atomos-event-loop`,
   `atomos-error`, `atomos-journal`, `atomos-syscall` and
   `atomos-syscall-process`; on `atomos-dbus`, which it speaks to logind
-  and to the session's bus through; and on `atomos-peer`, by which it
+  and to the session's bus through; on `atomos-peer`, by which it
   judges every caller of its privileged interfaces by the pidfd the bus
-  hands over (decision 0219); and on `atomos-motion`, whose duration and
+  hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
-  (decision 0257).
+  (decision 0257); and on `atomos-palette`, whose colours it draws where
+  no stylesheet reaches.
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
+- `atomos-palette` depends on nothing: the colours drawn without a
+  stylesheet -- libadwaita's accents, the overview's backdrop, the
+  background where no window is -- in the one place the compositor draws
+  them from, the portal tells apps the accent from, and a test that looks
+  for one on the screen takes it from. An Apache leaf, so that the GPL
+  compositor and the Apache crates that test it both reach it (§11).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
