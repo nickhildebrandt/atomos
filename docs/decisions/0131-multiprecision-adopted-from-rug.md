@@ -197,3 +197,50 @@ licence of the one crate that links it, `atomos-calculator-model`. `rug`,
   §3's check would allow a second module; one crate whose `raw` module is
   the only `unsafe` is the graphics crate's shape (decision 0113), and
   nothing else links the declarations.
+
+## Amendment of 2026-12-23: totality, the accuracy statement and an independent oracle
+
+An adversarial reading (archreview-r23 R23-2, archreview-r32 R32-15; roadmap
+M12.92) found the `unsafe` layer sound and five things to put right in
+the crate and its tests:
+
+- **The sized integer operations are total.** `Integer::power`,
+  `natural_power`, `factorial`, `binomial`, `shifted_left` (which replaces
+  the `<<` operator) and `Rational::power` answer `None` where their
+  result could take more than `Integer::MOST_BITS`, 2^32 bits: each bounds
+  its result from its operands before the call (`bits(base) * exponent`,
+  `n * bits(n)` for `n!`, `k * bits(|n| + k)` for a binomial
+  coefficient), so that no caller reaches GMP's abort, which item 2 had
+  left to the caller. An exponent of a bounded type alone could not do
+  it: the result's size is the base's times the exponent, so the bound is
+  the operation's, and the type that carries it is its `Option`, as the
+  primitive integers' `checked_pow` and `checked_shl` carry theirs. A
+  float's precision needs no such bound: a `u32` is far below MPFR's
+  largest precision (MP-3), and the memory a float of it takes is the
+  caller's to bound, as a vector's is.
+- **No silent range.** `Float::read` refuses a text that names a finite
+  number other than zero beyond MPFR's exponent range
+  (`Error::FloatRange`), which it read as an infinity or as zero; a
+  worksheet's damaged value no longer loads as zero.
+- **The accuracy statement** (CONTRIBUTING §7): every function of
+  `Float` and `Complex` that returns a number says in its first paragraph
+  whether it is exact or correctly rounded, held by a conformance rule
+  over `ci/accuracy.tsv`. Every function of the crate is correctly
+  rounded, as MPFR and MPC state theirs; MPFR's ternary value is not
+  handed out, as no caller needs to know a result is exact -- the
+  Calculator's logarithm decides exactness from its operands themselves.
+- **An oracle independent of MPFR and MPC.** Beside `rug`'s golden of
+  the model and MPFR's mixed functions, a table of correctly rounded
+  values written by mpmath -- pure Python, no MPFR in it -- at 1 to
+  65,536 bits, with exact cases by exact arithmetic and the special
+  values from ISO C99's annexes F and G, is held to the bit
+  (`tests/rounding.rs`); its oracle test runs mpmath again in the
+  mechanism stage. A generic property in the shape of MPFR's
+  `tests/tgeneric.c` holds every function's result at `p` bits to its
+  result at `p + 20` rounded, and a fuzz target
+  (`combine_multiprecision_numbers`) holds arithmetic invariants.
+- **Trimmed again**: `Float::infinity`, `Float::nan` and `Complex::new`,
+  which had no caller outside tests, are gone with `mpfr_set_inf` and
+  `mpfr_set_nan`; `mpfr_log10` (the Calculator's logarithm to the base
+  ten) and `mpfr_can_round` (Ziv's test, `Float::decides_rounding`) are
+  declared.

@@ -4739,6 +4739,56 @@ where their writer marks them.
 - **Multi-boot tests** are in the harness from the beginning, not retrofitted.
   First boot running exactly once, data surviving a restart, an update swapping
   the UKI without losing the settings YAML, rollback triggering.
+
+### The accuracy statement
+
+**A function that returns a rounded number says how far it may lie from
+the exact one**, where its caller reads it: as MPFR states the rounding of
+every function it offers and proves it against a reference
+(`tests/tgeneric.c`), every such function of atomos states its contract in
+its documentation. The crates held, and their
+types, are those [`ci/accuracy.tsv`](ci/accuracy.tsv) lists: today
+`atomos-multiprecision`'s `Float` and `Complex` and
+`atomos-calculator-model`'s `Number`. Of each listed type's inherent `impl`
+outside the tests, every `pub fn` -- a `pub const fn` too, a `pub(crate)`
+one not -- whose return type names `Self` or a type listed for its crate,
+inside an `Option`, a `Result`, a tuple or a reference as well, carries in
+the first paragraph of its documentation exactly one line of four forms:
+
+- `Accuracy: exact` -- no rounding at all;
+- `Accuracy: correctly rounded (nearest, ties to even)` -- the exact
+  result rounded once to the precision asked;
+- `Accuracy: within <n> ulp` -- a proven bound, `<n>` digits with an
+  optional fraction, the reason for it given after it;
+- `Accuracy: no bound: <reason>` -- no bound holds for every operand: a
+  rounding before the last, a cancellation; the reason says why, and where
+  one of the other forms holds.
+
+The form is the weakest that holds for every operand, never the best case:
+a function correctly rounded on its exact path and unbounded beyond it is
+`no bound`. After one of the first three forms comes nothing, or its
+qualification and reason after a space, `.`, `,`, `;` or `:`.
+
+**A function that has had a bound keeps it.** `no bound` is the weakest
+form, each with its reason, and no function falls back to it: every
+function that states it is a row of
+[`ci/accuracy-unbounded.tsv`](ci/accuracy-unbounded.tsv), a row leaves
+that list when its function gains a bound and is never added back, and a
+new function enters it only with the block that writes the function.
+
+Another crate that returns rounded numbers enters the list with the block
+that states its contracts; until then it is a debt the list records by
+name, as a comment naming the crate and that block, never an exemption by
+silence. The list names what exists.
+
+**Enforcement:** the `lint` stage, by `atomos-conformance`'s rule
+`§7 accuracy statement`: it fails a function held without its line, with
+two, with its line after the first paragraph or in no form of the four;
+a function of no bound that is no row of `ci/accuracy-unbounded.tsv`, and
+a row there whose function states a bound or does not exist; and a row of
+the list naming a crate without a `src/` or a type its crate does not
+define outside its tests.
+
 ### A fully testable build, and the simulators that make it one
 
 **Complete tests at every level are the single most important thing this

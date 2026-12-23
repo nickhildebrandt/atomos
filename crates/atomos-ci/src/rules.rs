@@ -511,6 +511,12 @@ mod tests {
             staged(root, path, text);
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        // The accuracy statement's list, which its rule reads: it holds no crate.
+        staged(
+            root,
+            "ci/accuracy.tsv",
+            "# No crate held.\n# kind: data\n# columns:\tcrate\ttypes\twhy\n",
+        );
         // A list of `ci/`, which the rules over a change read.
         staged(
             root,
@@ -564,9 +570,10 @@ mod tests {
                 "{} rule(s) over {} file(s) of the index, and stage 1's bound against the \
                  change's base's: 0 finding(s)",
                 atomos_conformance::of(Set::Lint).len(),
-                // The records, the lock, the lists, the registry of generated
-                // files, what the rules lint, and stage 1's bound.
-                RECORDS.len() + 4 + linted().len() + 1
+                // The records, the lock, the accuracy statement's list, the
+                // lists, the registry of generated files, what the rules lint,
+                // and stage 1's bound.
+                RECORDS.len() + 5 + linted().len() + 1
             )),
             "{said}"
         );
@@ -1030,6 +1037,12 @@ mod tests {
             root,
             "ci/generated.tsv",
             "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
+        // The accuracy statement's list, which its rule reads: it holds no crate.
+        staged(
+            root,
+            "ci/accuracy.tsv",
+            "# No crate held.\n# kind: data\n# columns:\tcrate\ttypes\twhy\n",
         );
         git(
             root,
