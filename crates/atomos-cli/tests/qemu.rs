@@ -128,10 +128,11 @@ use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
-    atomos_test, atomos_test_run, atomos_test_told, broken_and_mended, declined_for,
+    atomos_test, atomos_test_run, atomos_test_told, broken_and_mended, declined_for, every_report,
     held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held, left_unbroken,
-    names_in, not_asked, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
-    the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
+    names_in, not_asked, provider_saw, release_tier, reported_alike,
+    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
     NOT_BUILT_YET, beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by,
@@ -2563,15 +2564,22 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     );
     let deep = at.join("a-cache-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
     assert!(deep.join("cache").as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
-    let (said, passed) = atomos_test_told(
-        &project,
-        &deep,
-        &["--yes", "--leave-out", "breaking", "--leave-out", "disk"],
-        &[PASSPHRASE],
-    );
+    // Every report of the run asked for (decision 0277 §6): one record of
+    // both machines.
+    let reports = at.join("reports");
+    std::fs::create_dir_all(&reports).expect("a directory for the reports");
+    let asked = every_report(&reports);
+    let mut arguments = vec!["--yes", "--leave-out", "breaking", "--leave-out", "disk"];
+    arguments.extend(asked.iter().map(String::as_str));
+    let (said, passed) = atomos_test_told(&project, &deep, &arguments, &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(said.matches("Disturbing passed").count(), 2, "{said}");
+    reported_alike(
+        &reports,
+        &["router", desk],
+        ("tests:no-telnet-on-lan", "atomos.project.yaml"),
+    );
     // Where the release tier breaks, a daemon restarted for claim after
     // claim -- Kea for each network, chrony for each of its claims -- is
     // never refused by systemd's start limit, which `systemctl` says as a

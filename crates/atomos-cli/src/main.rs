@@ -361,8 +361,8 @@ fn build_and_test(
     (asked, command): (&Where<'_>, &cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
-    (report, left_out): (
-        Option<&atomos_cli::arguments::Report>,
+    (recording, left_out): (
+        Option<&testing::record::Recording>,
         &[atomos_cli::arguments::LeftOut],
     ),
     asking: &vault::Asking,
@@ -394,7 +394,8 @@ fn build_and_test(
             &testing::Asked {
                 memory: None,
                 testd,
-                report,
+                recording,
+                declared: testing::Declared::at(place),
                 vault: Some(carried),
                 opened,
                 root: Some(&root),
@@ -481,10 +482,12 @@ fn tested(
         ..
     } = arguments;
     let breaking = !leave_out.contains(&atomos_cli::arguments::LeftOut::Breaking);
+    let recording = testing::recording(report)?;
     let asked = testing::Asked {
         memory: *memory,
         testd: testd.as_ref(),
-        report: report.as_ref(),
+        recording: recording.as_ref(),
+        declared: testing::Declared::default(),
         vault: vault.as_deref(),
         opened: None,
         root: keys.as_deref(),
@@ -518,6 +521,19 @@ fn tested(
         // image tested as it is has none.
         sources: None,
     };
+    let tested = tested_as_asked(places, &asked, asking, output);
+    testing::recorded(recording.as_ref(), (tested, places))
+}
+
+/// [`tested()`] of the machines `places` are, as `asked`: a project's
+/// together, each beside the others; one machine of a project beside the
+/// rest of it; and each other alone.
+fn tested_as_asked(
+    places: &[reading::Place],
+    asked: &testing::Asked<'_>,
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<()> {
     // Several machines of a project: booted together, each beside the
     // others -- what the project derives made before the first is built,
     // so that none is built before the root it trusts is there.
@@ -527,7 +543,7 @@ fn tested(
             .all(|place| matches!(place, reading::Place::Machine { .. }))
     {
         derived::for_the_project(places, asking, output)?;
-        return testing::project(places, None, &asked, output);
+        return testing::project(places, None, asked, output);
     }
     // One machine of a project of several: tested as the project's test
     // tests it, with the others booted beside it -- what it is to reach of
@@ -536,7 +552,7 @@ fn tested(
         let every = reading::places(Some(project))?;
         if every.len() > 1 {
             derived::for_the_project(&every, asking, output)?;
-            return testing::project(&every, Some(name), &asked, output);
+            return testing::project(&every, Some(name), asked, output);
         }
     }
     for place in places {
@@ -548,7 +564,7 @@ fn tested(
             named,
             class: false,
         };
-        testing::test(place, &testing::Asked { found, ..asked }, output)?;
+        testing::test(place, &testing::Asked { found, ..*asked }, output)?;
     }
     Ok(())
 }
@@ -760,6 +776,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
     if places.len() > 1 {
         derived::for_the_project(&places, &asking, output)?;
     }
+    let recording = testing::recording(report)?;
     // One hold on the cache for the command, its project's machines' alike,
     // and one collection once it ends ([`cache::Commanding`]): said whether
     // the builds went through or not, and never in place of what stopped
@@ -804,13 +821,14 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                     } else {
                         Wanted::WhatShips
                     },
-                    (report.as_ref(), leave_out),
+                    (recording.as_ref(), leave_out),
                     &asking,
                     output,
                 )
             })
         },
     );
+    let built = testing::recorded(recording.as_ref(), (built, &places));
     reading::remind(output, &reminders);
     built
 }
@@ -1116,12 +1134,30 @@ pub(crate) fn shipped_desktop(named: Option<&PathBuf>) -> Result<atomos_engine::
 
 #[cfg(test)]
 mod tests {
-    //! The one thing this program reads that is neither a configuration nor
-    //! part of the image: the init it puts inside one.
+    //! What this program reads and refuses itself: the init it puts inside
+    //! an image, a configuration it renders, and the commands and caches it
+    //! is handed.
 
     use atomos_cli::arguments::a_cache_size;
 
-    use super::{built, cache_root, cache_under};
+    use super::{built, cache_root, cache_under, render};
+
+    #[test]
+    fn a_configuration_that_cannot_be_read_is_rendered_as_nothing_and_named() {
+        // Technique: an error guessing case -- a file that is not there.
+        // Oracle: `docs/cli.md`'s `atomos render`, which prints the
+        // rendered configuration and nothing else, so a failure prints none.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-render-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let missing = directory.path().join("gw.atomos.yaml");
+        let said = format!("{:#}", render(&missing).expect_err("refused"));
+        assert!(
+            said.starts_with(&format!("cannot read {}", missing.display())),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_build_handed_another_command_is_refused_rather_than_guessed_at() {

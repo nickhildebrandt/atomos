@@ -13,15 +13,17 @@ use atomos_config::schema::networks::Addressing;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
+use atomos_test_world::answer::Speaker;
 
 use super::building::fitted_for_a_test;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
 use super::qemu::Running;
+use super::record::Listening;
 use super::report::Answer;
 use super::telling::{
-    Counting, Telling, answer_told, answered_by_the_machines, asked_once, last_said, operators_step,
+    Counting, answered_by_the_machines, answers_of, asked_once, last_said, operators_step,
 };
 use super::{
     ANSWERING, Beside, Besides, Boot, Carried, Ends, PROBER_MEMORY, PROBING, STANDING, Shadow,
@@ -800,11 +802,10 @@ fn asks_its_daemon(breaking: bool, disturbing: &[Disturbance], probed: bool, cla
     breaking || !disturbing.is_empty() || (probed && !super::flooding::flooded(claims).is_empty())
 }
 
-/// Whether a claim failed of those `said` answers, by lines beginning
-/// `prefix`.
-fn failed(said: &str, prefix: &str) -> bool {
+/// Whether a claim failed of those `said` answers, by `speaker`'s lines.
+fn failed(said: &str, speaker: Speaker) -> bool {
     said.lines()
-        .filter_map(|line| report::answered(line, prefix))
+        .filter_map(|line| report::answered(line, speaker))
         .any(|claim| matches!(claim.answer, Answer::Failed(_)))
 }
 
@@ -830,7 +831,7 @@ fn floods_counted(
     floods: &[String],
     prober_said: &str,
 ) -> Result<String> {
-    let held = report::held(prober_said, "TESTD probed ");
+    let held = report::held(prober_said, Speaker::Prober);
     let image = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
         image.told(line, patience, answered)
     };
@@ -853,6 +854,7 @@ pub(super) fn asked_by_both(
         &[(&str, &atomos_provider_simulator::Concentrator)],
         &Conditions,
     ),
+    listening: Option<Listening<'_>>,
 ) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| {
@@ -879,8 +881,7 @@ pub(super) fn asked_by_both(
     };
     let mut running = route.run(starting, || image.start(run, run))?;
     let image_said = route.run(answering, || {
-        let mut telling =
-            Telling::new(output, |line: &str| answer_told(line, "TESTD ")).counted(&counting);
+        let mut telling = answers_of(output, Speaker::Machine, (&counting, listening));
         last_said(
             &mut running,
             display,
@@ -895,8 +896,7 @@ pub(super) fn asked_by_both(
     })?;
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
-            let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "))
-                .counted(&counting);
+            let mut telling = answers_of(output, Speaker::Prober, (&counting, listening));
             last_said(
                 prober,
                 "the prober",
@@ -914,7 +914,7 @@ pub(super) fn asked_by_both(
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
             let asked = route.run(step, || {
-                asked_once(output, prober, &image_said, Some(&counting))
+                asked_once(output, prober, &image_said, (Some(&counting), listening))
             })?;
             prober_said + &asked
         }
@@ -932,8 +932,8 @@ pub(super) fn asked_by_both(
     // Disturbed once every claim held (Q-187): a machine whose claims did not
     // all hold fails as it is, and disturbing it would say nothing more.
     let disturbed = if disturbing.is_empty()
-        || failed(&image_said, "TESTD ")
-        || failed(&prober_said, "TESTD probed ")
+        || failed(&image_said, Speaker::Machine)
+        || failed(&prober_said, Speaker::Prober)
     {
         Vec::new()
     } else {
@@ -962,6 +962,7 @@ mod tests {
 
     use atomos_qemu::machine::{Card, Network};
     use atomos_secret::SecretBox;
+    use atomos_test_world::answer::Speaker;
 
     use super::super::tests::{wire, wired};
 
@@ -1022,6 +1023,60 @@ mod tests {
         assert!(super::asks_its_daemon(false, &[], true, flooded));
         assert!(!super::asks_its_daemon(false, &[], true, calm));
         assert!(!super::asks_its_daemon(false, &[], false, flooded));
+    }
+
+    #[test]
+    fn a_way_out_is_a_consumer_network_with_an_address_of_its_own() {
+        // Technique: partition -- an exposed and an outbound way out, one
+        // dialled over PPPoE, another network's. Oracle: the networks file's
+        // columns, as the build writes them.
+        let networks = "fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-\n\
+                        lte\tconsumer\t198.51.100.2/24\t-\toutbound\t-\n\
+                        dsl\tconsumer\tpppoe\t-\texposed\t-\n";
+        assert_eq!(
+            super::way_out(networks, "fibre"),
+            Some("fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-")
+        );
+        assert!(super::way_out(networks, "lte").is_some());
+        assert_eq!(super::way_out(networks, "dsl"), None);
+        assert_eq!(super::way_out(networks, "lan"), None);
+    }
+
+    #[test]
+    fn a_provider_is_stood_on_a_wire_of_its_own_and_its_password_is_the_vault_s() {
+        // Technique: error guessing -- each way a provider cannot be stood
+        // in front of its network. Oracle: Q-157's rule, one provider a
+        // wire, its password from the vault the test opens.
+        let run = Path::new("/var/tmp/run");
+        let provider = |network: &str| atomos_config::expectations::wire::Provider {
+            network: network.to_owned(),
+            account: "gw@isp".to_owned(),
+            entry: "isp".to_owned(),
+        };
+        let said = |carried: &super::Carried| {
+            format!(
+                "{:#}",
+                super::providers(carried, None, run).expect_err("refused")
+            )
+        };
+        let mut nowhere = wired("", "", vec![wire("52:54:00:00:00:02", "lan")]);
+        nowhere.providers = vec![provider("fibre")];
+        assert_eq!(said(&nowhere), "fibre dials a provider, and is on no wire");
+        let mut shared = wired("", "", vec![wire("52:54:00:00:00:02", "fibre")]);
+        shared.wires[0].carries.push(("lan".to_owned(), false));
+        shared.providers = vec![provider("fibre")];
+        assert_eq!(
+            said(&shared),
+            "fibre dials a provider on a wire that carries 1 more network(s): the provider \
+             stands on a wire of its own"
+        );
+        let mut unopened = wired("", "", vec![wire("52:54:00:00:00:02", "fibre")]);
+        unopened.providers = vec![provider("fibre")];
+        assert_eq!(
+            said(&unopened),
+            "fibre dials a provider whose password is in a vault the test does not open: one \
+             a TPM opens, or an image fitted for a test already"
+        );
     }
 
     #[test]
@@ -1483,9 +1538,9 @@ mod tests {
     fn a_machine_is_disturbed_only_once_every_claim_of_its_held() {
         let held = "TESTD ok system:hostname/live [hostname:4]\n\
                     TESTD probed failed services:ntp/dmz [networks.role:31]\tno answer\n";
-        assert!(!super::failed(held, "TESTD "));
-        assert!(super::failed(held, "TESTD probed "));
-        assert!(!super::failed("", "TESTD "));
+        assert!(!super::failed(held, Speaker::Machine));
+        assert!(super::failed(held, Speaker::Prober));
+        assert!(!super::failed("", Speaker::Machine));
     }
 
     #[test]

@@ -877,7 +877,7 @@ can test.
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate and the CI's driver both read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
@@ -947,6 +947,7 @@ can test.
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
+| `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
@@ -1584,6 +1585,14 @@ inherited from the workspace, each by the crate it is:
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
   direction table names it on no crate's line.
+- `atomos-report-oracles` depends on `atomos-error`, which says what a
+  reader could not read, and on `atomos-yaml`, which reads a TAP test
+  point's YAML block, and on nothing else of this project; nothing depends
+  on it but as a development dependency: `atomos-cli`'s tests hold every
+  report `atomos test` writes to it -- each writer's unit tests and the QEMU
+  test of a project's run (decision 0277 §6). It is a check, as
+  `atomos-cyclonedx` is, and the direction table names it on no crate's
+  line.
 - `atomos-frametrace` depends on `atomos-output`, through which its
   commands say what they judged, and on nothing else of this project.
   `atomos-ci` depends on it, whose `cargo xtask frametrace` gives its
@@ -2094,7 +2103,9 @@ rule.
    on `atomos-testkit` -- a harness may depend on the harness, whose
    timeouts it waits by (rule 35) -- and only ever a development dependency
    too (decision 0104). So is `atomos-cyclonedx`, the check of a bill of
-   materials against CycloneDX's own schema (decision 0119).
+   materials against CycloneDX's own schema (decision 0119), and so is
+   `atomos-report-oracles`, the check of `atomos test`'s reports against
+   their formats' own specifications (decision 0277 §6).
    `atomos-frametrace`, the fluidity harness, which records and judges a
    trace, is harness too, never shipped: no crate of a build depends on
    it, the desktop's QEMU suites only as a development dependency, and its
@@ -7533,7 +7544,7 @@ process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, e
 under `setpriv --pdeathsig KILL` and by that one program, the headless
 compositor and the bus daemon a test of a window draws and registers on and
 the test binary again on them, its environment written whole (decision
-0104), `atomos-testd/src/answer.rs` runs a command inside a test
+0104), `atomos-testd/src/answer/running.rs` runs a command inside a test
 image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the
 test daemon's unit without the hardening baseline into a test image's own
 layer only, because a checker the baseline confines would answer a different
