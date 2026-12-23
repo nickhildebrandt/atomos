@@ -343,6 +343,7 @@ pub fn rules() -> Result<Vec<MatchRule>, matching::Error> {
 #[cfg(test)]
 mod tests {
     use atomos_dbus::message::Message;
+    use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
 
@@ -372,7 +373,11 @@ mod tests {
         let mut owner = bus.connect();
         assert_eq!(
             owner
-                .request_name(LOGIND, 4, Timeout::Answer.duration())
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::FreeDesktop, LOGIND) },
+                    4,
+                    Timeout::Answer.duration()
+                )
                 .expect("its name"),
             1
         );
@@ -423,7 +428,11 @@ mod tests {
         let mut owner = bus.connect();
         assert_eq!(
             owner
-                .request_name(LOGIND, 4, Timeout::Answer.duration())
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::FreeDesktop, LOGIND) },
+                    4,
+                    Timeout::Answer.duration()
+                )
                 .expect("its name"),
             1
         );

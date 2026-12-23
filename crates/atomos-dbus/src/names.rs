@@ -347,7 +347,7 @@ mod tests {
             ":1.42",
             ":1.0",
             "org.freedesktop.DBus",
-            "org.atomos.vault",
+            "de.ts13.atomos.vault",
             "com.example-service.a_b",
             "_a.b",
         ] {

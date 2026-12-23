@@ -50,7 +50,7 @@ port 23 is closed on the router's LAN, as a run wrote it (its project in
 {
   "duration": 2030,
   "extra": {
-    "org.atomos.test": {
+    "de.ts13.atomos.test": {
       "asked_by": "prober",
       "from": "lan",
       "id": "tests:no-telnet-on-lan",

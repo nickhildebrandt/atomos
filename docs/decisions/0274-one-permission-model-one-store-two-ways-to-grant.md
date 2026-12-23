@@ -12,7 +12,8 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0219](0219-the-compositor-s-privileged-interfaces.md),
 [0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md),
 [0227](0227-the-portal-front-end-is-atomos-s-own.md),
-[0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md)
+[0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) ·
+**Amended by:** [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
@@ -32,6 +33,13 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 > takes back -- amending Q-595's fixed declaration in the app's profile,
 > as section 1 below still says (the block appnetgrant).
 
+
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the permission service's interface, now
+`de.ts13.atomos.Permissions`, and the location service's, now
+`de.ts13.atomos.Location` -- built from atomos's one namespace,
+`de.ts13.atomos`, and the former names read nowhere (decision 0082).
 ## Context
 
 The owner decided one permission model for every sensitive resource, apps
@@ -86,7 +94,7 @@ indicator, and keep seven days of history.
 
 | Resource (`word`) | Android 15 / iOS 18 | Standard interface | Mediator |
 |---|---|---|---|
-| `location` | Location (fine / coarse); Location (precise toggle) | portal `Location`; `org.atomos.Location` for services | the portal; `atomos-location` |
+| `location` | Location (fine / coarse); Location (precise toggle) | portal `Location`; `de.ts13.atomos.Location` for services | the portal; `atomos-location` |
 | `camera` | Camera; Camera | portal `Camera`, PipeWire | the portal, which sets the PipeWire client's node permissions |
 | `microphone` | Microphone; Microphone | PipeWire (pulse, native) | the PipeWire access agent of the permission service |
 | `screen` | MediaProjection; ReplayKit | portal `Screenshot`, `ScreenCast` | the portal, the compositor behind it (0219) |
@@ -219,7 +227,7 @@ its invariants over any tables.
 
 - **`atomos-permissions`, a system service** (not a unit of the person's
   manager, whose group the person may join, decision 0216), speaking
-  `org.atomos.Permissions` over Varlink (one protocol per layer), socket
+  `de.ts13.atomos.Permissions` over Varlink (one protocol per layer), socket
   activated: `Decide`, `Ask`, `Change`, `Uses`, `History`. The mediators
   that may call it are named by the build in its settings and judged by
   their unit through their pidfd, with R22.35 whole, whatever form the

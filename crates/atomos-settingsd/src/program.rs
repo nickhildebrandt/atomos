@@ -350,7 +350,7 @@ impl Daemon {
             != 1
         {
             return Err(Error::Taken {
-                name: interface::NAME,
+                name: interface::NAME.word(),
             });
         }
         let panel = panel(&places.backlights, journal);

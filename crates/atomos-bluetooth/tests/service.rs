@@ -598,7 +598,7 @@ fn every_ask_reaches_bluez_and_each_refusal_is_named() {
     );
     assert_eq!(
         refusal.error.as_deref(),
-        Some("org.atomos.Bluetooth.Refused")
+        Some("de.ts13.atomos.Bluetooth.Refused")
     );
     assert!(
         refusal.parameters["said"]
@@ -740,11 +740,11 @@ fn a_call_outside_the_interface_or_its_parameters_is_refused_naming_what_is_wron
     let mut client = hosted.client();
     for (method, parameters, expected) in [
         (
-            "org.atomos.Other.Watch",
+            "de.ts13.atomos.Other.Watch",
             json!({}),
             (
                 "org.varlink.service.InterfaceNotFound",
-                json!({ "interface": "org.atomos.Other" }),
+                json!({ "interface": "de.ts13.atomos.Other" }),
             ),
         ),
         (
@@ -752,7 +752,7 @@ fn a_call_outside_the_interface_or_its_parameters_is_refused_naming_what_is_wron
             json!({}),
             (
                 "org.varlink.service.MethodNotFound",
-                json!({ "method": "org.atomos.Bluetooth.Nothing" }),
+                json!({ "method": "de.ts13.atomos.Bluetooth.Nothing" }),
             ),
         ),
         (
