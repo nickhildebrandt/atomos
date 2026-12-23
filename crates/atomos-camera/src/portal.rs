@@ -31,7 +31,7 @@
 //! names, `NameHasNoOwner` from a bus asked not to start one -- and
 //! `dbus-broker` refuses a name whose activation failed with
 //! `NameHasNoOwner` too. So the program asks the bus itself
-//! ([`judged`]): only a name no connection owns and the bus lists as no
+//! (`judged`): only a name no connection owns and the bus lists as no
 //! activatable one is [`Error::Unserved`]; a portal that runs, or that
 //! the bus can start, and still does not answer, fails. A program that
 //! found none follows the bus's `NameOwnerChanged` for the name
