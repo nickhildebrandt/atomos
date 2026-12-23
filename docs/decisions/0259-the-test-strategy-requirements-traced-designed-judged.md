@@ -605,8 +605,9 @@ its steps. Mutation testing tests the tests.
 
 - 0059's stages run what they ran; §7a adds what each test must establish
   and how deep each part is tested, which stage 2 and the review hold.
-- Outside the stages, beside fuzzing and mutation on the router's VM:
-  AddressSanitizer runs and bounded proofs, each on the owner's answer to
+- Outside the stages, on the router's VM (where fuzzing runs; mutation
+  runs in stage 2 and across all of atomos since 2026-12-23,
+  D-20261223-0803): AddressSanitizer runs and bounded proofs, each on the owner's answer to
   Q-642. They share that VM's six processors with fuzzing and
   mutation; each row measures its load first, and its share of the VM's
   time is said before it runs.
