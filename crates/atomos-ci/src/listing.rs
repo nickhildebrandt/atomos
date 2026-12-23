@@ -12,6 +12,14 @@
 //! runs are therefore those listed less those ignored; the ignored are a
 //! measurement's or an oracle's, which a stage of their own runs with
 //! `--ignored` ([`Asked::Ignored`]), or none.
+//!
+//! The measurements stage asks for the ignored tests of one module alone
+//! ([`in_module`]): those that ask services outside the host, `real_world`
+//! (§5d rule 33), and not a person's wait, which is measured by hand on a
+//! machine reserved for it (§5d rule 45). The module is named by its path,
+//! never matched as a part of a name, and a module that lists none is
+//! refused: a module renamed or moved never leaves a stage that runs
+//! nothing (construction, §5d rule 33).
 
 /// A line of a listing that is not a test's or a benchmark's.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -28,6 +36,13 @@ pub enum Unlisted {
     Unknown {
         /// The test's name.
         name: String,
+    },
+    /// A module asked for that holds none of the tests: renamed, moved or
+    /// emptied.
+    #[error("no test of the module {module} is among those asked for")]
+    NoneInModule {
+        /// The module, by its path in the program.
+        module: String,
     },
 }
 
@@ -86,6 +101,29 @@ pub fn asked<'listing>(
         .collect())
 }
 
+/// Of `tests`, those of the module `module`, by its path in the test
+/// program: the names that begin with `module::`, in their order.
+///
+/// # Errors
+///
+/// [`Unlisted::NoneInModule`] where none is.
+pub fn in_module<'listing>(
+    tests: Vec<&'listing str>,
+    module: &str,
+) -> Result<Vec<&'listing str>, Unlisted> {
+    let path = format!("{module}::");
+    let within: Vec<&str> = tests
+        .into_iter()
+        .filter(|name| name.starts_with(&path))
+        .collect();
+    if within.is_empty() {
+        return Err(Unlisted::NoneInModule {
+            module: module.to_owned(),
+        });
+    }
+    Ok(within)
+}
+
 /// [`asked`] for the tests a stage runs by their names alone: every listed
 /// test that is not ignored.
 ///
@@ -101,7 +139,7 @@ pub fn gating<'listing>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Asked, Unlisted, asked, gating, tests};
+    use super::{Asked, Unlisted, asked, gating, in_module, tests};
 
     /// What a program of libtest's lists of three tests, the second ignored,
     /// and a benchmark: the ignored test written as the others are.
@@ -132,6 +170,43 @@ mod tests {
             asked(Asked::Ignored, LISTED, "elsewhere::a_test: test\n"),
             Err(Unlisted::Unknown {
                 name: "elsewhere::a_test".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn a_module_s_tests_are_those_its_path_names_and_a_module_of_none_is_refused() {
+        // Partition: in the module, in a module whose name begins alike,
+        // in a module of the same name deeper down, at the top.
+        let tests = vec![
+            "real_world::a_router_asks_the_real_quad9",
+            "real_world_x::elsewhere",
+            "desktop::real_world::nested",
+            "real_world_at_the_top",
+            "real_world::a_second",
+        ];
+        assert_eq!(
+            in_module(tests.clone(), "real_world"),
+            Ok(vec![
+                "real_world::a_router_asks_the_real_quad9",
+                "real_world::a_second"
+            ])
+        );
+        let refused = in_module(tests, "renamed");
+        assert_eq!(
+            refused,
+            Err(Unlisted::NoneInModule {
+                module: "renamed".to_owned()
+            })
+        );
+        assert_eq!(
+            refused.map_err(|error| error.to_string()),
+            Err("no test of the module renamed is among those asked for".to_owned())
+        );
+        assert_eq!(
+            in_module(Vec::new(), "real_world"),
+            Err(Unlisted::NoneInModule {
+                module: "real_world".to_owned()
             })
         );
     }
