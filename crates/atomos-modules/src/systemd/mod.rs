@@ -38,6 +38,7 @@ mod commands;
 mod drop_ins;
 mod mounts;
 pub mod person;
+pub mod presets;
 mod record;
 mod sealing;
 mod session;
@@ -72,8 +73,8 @@ pub use accepting::{Accepting, Address, Answers};
 pub use commands::{Command, Outside};
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
-    Protection, UPHOLDS, alias, boot_critical, boot_verdict, bound, carried, change, condition,
-    disable, enable, harden, made_a_boot_check, take_back, upheld, upholding,
+    Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition, harden,
+    made_a_boot_check, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
@@ -2022,11 +2023,13 @@ fn what_was_decided(out: &mut String, service: &Service) {
     }
 }
 
-/// What [`install`] writes for `service`: its unit, and a link for each
-/// target that wants it -- what a step that runs no program says it writes
-/// (Q-106).
+/// What [`install`] writes for `service`: its unit, a link for each target
+/// that wants it, and the preset's line that enables it -- what a step that
+/// runs no program says it writes (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let file = file_of(service);
+    let enabled =
+        !service.wanted_by.is_empty() || service.listening.is_some() || service.accepting.is_some();
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
         .chain(
             service
@@ -2046,6 +2049,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .into_iter()
                 .flatten(),
         )
+        .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
 }
 
@@ -2063,17 +2067,20 @@ fn file_of(service: &Service) -> String {
 pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
 
 /// systemd's own units that systemd's script enables, and every image keeps
-/// as it enables them (Q-398): the login on the first console, the target the
-/// network's file systems are mounted under, and the service that keeps what
-/// a crash left in the firmware's store. No module installs systemd -- it
-/// arrives with what needs it -- and every image has it, so these are the
-/// one exception to the package facility taking back what a package's
-/// script enabled (`crate::package_units`).
+/// running (Q-398): the login on the first console, the target the
+/// network's file systems are mounted under, and the service that keeps
+/// what a crash left in the firmware's store. No module installs systemd --
+/// it arrives with what needs it -- and every image has it, so the root's
+/// step writes these into the preset as this module's, before systemd's
+/// script runs ([`presets`]).
 pub const OWN: &[&str] = &[
     "getty@tty1.service",
     "remote-fs.target",
     "systemd-pstore.service",
 ];
+
+/// [`presets::PRESET`] as the image keys it, for [`Module::replaceable`].
+const PRESET_IN_THE_IMAGE: &str = presets::PRESET.split_at(1).1;
 
 /// A refusal from the tree, as this module says it: with what it was doing,
 /// which names the unit.
@@ -2111,6 +2118,22 @@ fn link_unit(
     Ok(())
 }
 
+/// Enable a unit of the machine's own for `module`: the link that starts
+/// it, and its line in the image's preset (Q-398), so that what starts is
+/// declared where systemd reads it and `systemctl preset` changes nothing.
+/// The unit is the one `link` names -- an instance's name for an instance;
+/// `what` says what was being done where the image refuses the link.
+fn enable_own(
+    rootfs: &mut Rootfs,
+    module: &str,
+    (link, target): (&str, &str),
+    what: String,
+) -> Result<(), Error> {
+    link_unit(rootfs, link, target).map_err(doing(what))?;
+    let unit = link.rsplit('/').next().unwrap_or(link);
+    presets::decide(rootfs, module, unit)
+}
+
 /// Write a service's unit and enable it.
 ///
 /// Enabling is a symbolic link into the target's `.wants` directory, which is
@@ -2125,7 +2148,7 @@ fn link_unit(
 /// may write a path beside its own directories and does not say why it
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
 /// and [`Error::Tree`], naming the unit.
-pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
+pub fn install(rootfs: &mut Rootfs, module: &str, service: &Service) -> Result<(), Error> {
     if let Some(problem) = unsayable(service).or_else(|| left_behind(rootfs, service)) {
         return Err(Error::Unsupported {
             module: ID,
@@ -2147,8 +2170,12 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
         // A relative link, so it still points at the unit when the tree is
         // mounted somewhere other than `/`, which during a build it always is.
         let link = format!("{DIRECTORY}/{target}.wants/{file}");
-        link_unit(rootfs, &link, &format!("../{file}"))
-            .map_err(doing(format!("enabling {file} for {target}")))?;
+        enable_own(
+            rootfs,
+            module,
+            (&link, &format!("../{file}")),
+            format!("enabling {file} for {target}"),
+        )?;
     }
     let socket_unit = match (&service.listening, &service.accepting) {
         (Some(listening), _) => Some(socket_unit(service, listening)),
@@ -2165,12 +2192,15 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
                 because: format!("the socket of the {} service", service.name),
             },
         )?;
-        link_unit(
+        enable_own(
             rootfs,
-            &format!("{DIRECTORY}/sockets.target.wants/{socket}"),
-            &format!("../{socket}"),
-        )
-        .map_err(doing(format!("enabling {socket} for sockets.target")))?;
+            module,
+            (
+                &format!("{DIRECTORY}/sockets.target.wants/{socket}"),
+                &format!("../{socket}"),
+            ),
+            format!("enabling {socket} for sockets.target"),
+        )?;
     }
     Ok(())
 }
@@ -2234,6 +2264,14 @@ impl Module for SystemdUnit {
         OWN
     }
 
+    /// The preset is a registry, not a configuration file: every module
+    /// that runs a package's unit adds its line, as every module that makes
+    /// an account adds to the account files ([`presets`]). It is shared by
+    /// construction, and says the same whatever order the lines came in.
+    fn replaceable(&self) -> &'static [&'static str] {
+        &[PRESET_IN_THE_IMAGE]
+    }
+
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }
@@ -2277,7 +2315,8 @@ mod tests {
                 .expect("written");
         }
         let given = |rootfs: &mut atomos_modulekit::rootfs::Rootfs, unit: &str| {
-            super::boot_critical(rootfs, unit, super::Failed::Said).expect("made a check");
+            super::boot_critical(rootfs, super::ID, unit, super::Failed::Said)
+                .expect("made a check");
             let path = format!("{}/{unit}.d/{}", super::DIRECTORY, super::BOOT_CHECK);
             let text = String::from_utf8(rootfs.read(&path).expect("the drop-in").to_vec());
             let text = text.expect("text");
@@ -2336,6 +2375,7 @@ mod tests {
                     super::DIRECTORY,
                     super::BOOT_CHECK
                 )),
+                super::Place::path(super::presets::PRESET),
             ]
         );
     }

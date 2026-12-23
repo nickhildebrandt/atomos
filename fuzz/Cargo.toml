@@ -1688,3 +1688,7 @@ path = "targets/read_ledger_tile.rs"
 [[bin]]
 name = "read_realtime_files"
 path = "targets/read_realtime_files.rs"
+
+[[bin]]
+name = "read_unit_presets"
+path = "targets/read_unit_presets.rs"

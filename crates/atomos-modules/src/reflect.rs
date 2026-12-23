@@ -337,7 +337,7 @@ impl Module for Reflect {
                 step = step.writes(place);
             }
         }
-        Ok(vec![step])
+        Ok(vec![systemd::presets::deciding(step)])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -361,7 +361,7 @@ impl Module for Reflect {
             },
         )?;
         for (word, name, description) in INSTANCES {
-            systemd::install(build.image, &unit(word, name, description))?;
+            systemd::install(build.image, ID, &unit(word, name, description))?;
         }
         Ok(())
     }

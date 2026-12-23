@@ -144,10 +144,6 @@ const SUPPLICANT_POLICY_TEXT: &str = "<?xml version=\"1.0\"?>\n\
      </policy>\n\
      </busconfig>\n";
 
-/// The name the bus starts the supplicant by, which its unit's `Alias=` gives
-/// it: NetworkManager asks for it there.
-const SUPPLICANT_ON_THE_BUS: &str = "dbus-fi.w1.wpa_supplicant1.service";
-
 /// The units of the packages this module installs that start, as it runs
 /// them (Q-398): the supplicant, where a radio is named.
 const UNITS: &[&str] = &[SUPPLICANT.unit];
@@ -232,10 +228,10 @@ pub fn support(
         },
     )?;
     // Started at every boot, a network to join or not, and by its name on
-    // the bus, as wpasupplicant's script enables it -- which the package
-    // facility took back: a service runs only through a module (Q-398).
-    systemd::enable(build.image, SUPPLICANT.unit, "multi-user.target")?;
-    systemd::alias(build.image, SUPPLICANT.unit, SUPPLICANT_ON_THE_BUS)?;
+    // the bus -- `dbus-fi.w1.wpa_supplicant1.service`, its unit's `Alias=`,
+    // which NetworkManager asks for -- decided here: a service runs only
+    // through a module (Q-398).
+    systemd::presets::enable(build.image, ID, SUPPLICANT.unit)?;
     systemd::harden(build.image, &SUPPLICANT)?;
     // Its own user, given the name on the bus and the two capabilities its
     // hardening keeps; its group stays Debian's `netdev`, its control

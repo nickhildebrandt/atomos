@@ -149,8 +149,95 @@ pub(crate) fn image() -> Rootfs {
     // Root's home, closed, as Debian's root has it.
     entries.insert("root".to_owned(), Entry::directory(0o700));
 
+    // The units of Debian's packages a module runs, as their packages ship
+    // them to be enabled: a module decides one in the image's preset, and
+    // it is linked as its own `[Install]` section says.
+    for directory in ["usr/lib/systemd", "usr/lib/systemd/system"] {
+        entries.insert(directory.to_owned(), Entry::directory(0o755));
+    }
+    for (unit, service, install) in PACKAGED_UNITS {
+        entries.insert(
+            format!("usr/lib/systemd/system/{unit}"),
+            Entry::file(
+                format!(
+                    "[Unit]\nDescription={unit}, as its package ships it\n\n[Service]\n\
+                     ExecStart=/usr/bin/true\n{service}\n[Install]\n{install}\n"
+                ),
+                0o644,
+            ),
+        );
+    }
+
     Rootfs::seeded(entries).expect("a tree the image can hold")
 }
+
+/// Each unit of a Debian package a module runs: the account it runs as, and
+/// its `[Install]` section, as Debian 13's package has them (read from a
+/// built image's root, 2026-12-23).
+const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
+    ("nftables.service", "", "WantedBy=sysinit.target"),
+    (
+        "chrony.service",
+        "User=_chrony\n",
+        "Alias=chronyd.service\nWantedBy=multi-user.target",
+    ),
+    (
+        "smartmontools.service",
+        "",
+        "WantedBy=multi-user.target\nAlias=smartd.service",
+    ),
+    (
+        "NetworkManager.service",
+        "",
+        "WantedBy=multi-user.target\nAlso=NetworkManager-dispatcher.service\n\
+         Also=NetworkManager-wait-online.service",
+    ),
+    (
+        "NetworkManager-wait-online.service",
+        "",
+        "WantedBy=network-online.target",
+    ),
+    (
+        "NetworkManager-dispatcher.service",
+        "",
+        "Alias=dbus-org.freedesktop.nm-dispatcher.service",
+    ),
+    ("unbound.service", "", "WantedBy=multi-user.target"),
+    ("unbound-resolvconf.service", "", "WantedBy=unbound.service"),
+    (
+        "kea-dhcp4-server.service",
+        "User=_kea\n",
+        "WantedBy=multi-user.target",
+    ),
+    (
+        "ssh.service",
+        "",
+        "WantedBy=multi-user.target\nAlias=sshd.service",
+    ),
+    (
+        "sshd-keygen.service",
+        "",
+        "WantedBy=ssh.service sshd.service sshd@.service ssh.socket",
+    ),
+    ("keyboard-setup.service", "", "WantedBy=sysinit.target"),
+    ("console-setup.service", "", "WantedBy=multi-user.target"),
+    (
+        "wpa_supplicant.service",
+        "",
+        "WantedBy=multi-user.target\nAlias=dbus-fi.w1.wpa_supplicant1.service",
+    ),
+    (
+        "zfs-zed.service",
+        "",
+        "WantedBy=zfs.target\nAlias=zed.service",
+    ),
+    ("zfs.target", "", "WantedBy=multi-user.target"),
+    (
+        "systemd-boot-check-no-failures.service",
+        "",
+        "RequiredBy=boot-complete.target",
+    ),
+];
 
 /// A directory of the test's own, gone when the test is: `atomos-<name>-`
 /// and a few letters of its own, where the build keeps its tests' files.

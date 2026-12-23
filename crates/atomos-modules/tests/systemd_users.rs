@@ -89,9 +89,13 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
             "AF_NETLINK",
         ),
     ] {
-        let refused = systemd::install(&mut Rootfs::new(), &rooted(service))
-            .expect_err("root with a socket")
-            .to_string();
+        let refused = systemd::install(
+            &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
+            &rooted(service),
+        )
+        .expect_err("root with a socket")
+        .to_string();
         assert!(
             refused.contains(&format!(
                 "it runs as root and may open sockets ({families}), and a process of root's \
@@ -105,6 +109,7 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
     for name in ["root", "0", "00"] {
         let refused = systemd::install(
             &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
             &Service {
                 user: User::Fixed(name.to_owned()),
                 ..plain()
@@ -128,6 +133,7 @@ fn root_runs_only_what_runs_to_its_end() {
     for kind in [Kind::Simple, Kind::Exec, Kind::Notify, Kind::Forking] {
         let refused = systemd::install(
             &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
             &Service {
                 kind,
                 user: User::Root(Root::Storage),
@@ -159,7 +165,7 @@ fn root_runs_only_what_runs_to_its_end() {
 #[test]
 fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
     let refused = |service: &Service, rootfs: &mut Rootfs| {
-        systemd::install(rootfs, service)
+        systemd::install(rootfs, atomos_modules::systemd::ID, service)
             .expect_err("left behind")
             .to_string()
     };
@@ -262,7 +268,7 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
     // beside systemd's own directories for it, or a dataset it may make,
     // would be left to that one.
     let refused = |service: &Service, rootfs: &mut Rootfs| {
-        systemd::install(rootfs, service)
+        systemd::install(rootfs, atomos_modules::systemd::ID, service)
             .expect_err("left behind")
             .to_string()
     };
@@ -325,14 +331,14 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         "zpool status data",
     ] {
         let service = plain().running(&["/bin/sh", "-c", script]);
-        systemd::install(&mut Rootfs::new(), &service)
+        systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
             .unwrap_or_else(|error| panic!("{script}: {}", atomos_error::said(&error)));
     }
     let mut binary = Rootfs::new();
     binary
         .write("/usr/lib/atomos/make", b"\x7fELF zfs create", 0o755)
         .expect("a writable tree");
-    systemd::install(&mut binary, &scripted).expect("no script");
+    systemd::install(&mut binary, atomos_modules::systemd::ID, &scripted).expect("no script");
     let mut given = Rootfs::new();
     given
         .write(
@@ -342,7 +348,8 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         )
         .expect("a writable tree");
     let _ = given.take_changes();
-    systemd::install(&mut given, &scripted).expect("a script the image was given");
+    systemd::install(&mut given, atomos_modules::systemd::ID, &scripted)
+        .expect("a script the image was given");
     assert!(
         !given.take_looked_at().paths.contains("usr/lib/atomos/make"),
         "a script the step did not write is not read"
@@ -358,7 +365,8 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
             ..plain()
         }
         .running(&["/bin/sh", "-c", "/usr/sbin/zfs create -u data/home"]);
-        systemd::install(&mut Rootfs::new(), &service).expect("its own");
+        systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
+            .expect("its own");
     }
 }
 
@@ -506,7 +514,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         ),
     ] {
         let mut rootfs = Rootfs::new();
-        let said = systemd::install(&mut rootfs, &service)
+        let said = systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)
             .expect_err("it cannot be said")
             .to_string();
         assert!(said.contains("thing") && said.contains(named), "{said}");
@@ -544,7 +552,7 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
         user: User::Dynamic,
         ..shared
     };
-    let refused = systemd::install(&mut Rootfs::new(), &sharing)
+    let refused = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &sharing)
         .expect_err("refused")
         .to_string();
     assert!(

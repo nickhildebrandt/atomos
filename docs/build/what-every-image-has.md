@@ -56,7 +56,7 @@ is found by name meanwhile (Q-232).
 | File | What it says | Argued in |
 | --- | --- | --- |
 | `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off, strict reverse-path filtering among them | [`hardening`](../modules/hardening.md) |
-| `/etc/systemd/system-generators/systemd-ssh-generator`, a link to `/dev/null` | systemd's generator that binds `sshd` to vsock and to local sockets of its own, masked: SSH is the `ssh` block's alone, and the generator failed at every boot of a virtual machine without vsock | [`hardening`](../modules/hardening.md#the-generators-no-atomos-machine-runs) |
+| `/usr/lib/systemd/system-preset/00-atomos.preset` | The units the image starts, each under the module that runs it, and `disable *` last: what may start, said where systemd reads it (Q-398) | [`systemd-unit`](../modules/systemd-unit.md), [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf`, and on a machine that carries others' connections `/etc/atomos/connection-share` | The connection tracker's table: 131072 entries, or 6 % of the memory, which `atomos-init` works out at every start into `/etc/sysctl.d/81-atomos-connection-table.conf`; where the machine carries others' connections, an idle one remembered two hours and four minutes; where a port is proxied, no connection taken up in its middle, which the SYN proxy needs, and the receive buffers its window scale is derived from; its module loaded at boot so that they are applied | [`firewall`](../modules/firewall.md) |
 | `/etc/chrony/chrony.conf`, whole | Where the clock comes from — PTB's and Netnod's servers over NTS, or `time.servers` — that nothing unproven sets it, and whom it serves | [`time`](../modules/time.md) |
@@ -83,7 +83,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 
 | Unit | State | Argued in |
 | --- | --- | --- |
-| `nftables.service` | enabled | [`firewall`](../modules/firewall.md) |
+| `nftables.service` | enabled, for `sysinit.target` as its unit says | [`firewall`](../modules/firewall.md) |
 | `chrony.service` | enabled, under a hardening drop-in | [`time`](../modules/time.md) |
 | `atomos-ptp-kvm.service` | on a virtual machine's image alone, pulled in by chrony: links the hypervisor's clock in where the hypervisor is KVM, and skipped by its own condition anywhere else | [`time`](../modules/time.md) |
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
@@ -91,11 +91,13 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `atomos-sensors.service` | enabled: the temperatures and fans watched against their limits | [`health`](../modules/health.md) |
 | `atomos-memory-errors.timer` | enabled: the memory controllers' error counters checked every day | [`health`](../modules/health.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
-| `fstrim.timer` | left as Debian enables it | [`apt`](../modules/apt.md) |
-| `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer`, `man-db.timer` | disabled: an image updates by being replaced | [`apt`](../modules/apt.md) |
+| `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
+| `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | disabled by the preset: an image updates by being replaced | [`apt`](../modules/apt.md) |
+| `man-db.timer`, `man-db.service` | not in the image: dpkg leaves them out of `man-db`, as the index is made with the image and nothing changes the pages after | [`manuals`](../modules/manuals.md) |
+| `e2scrub_all.timer`, `e2scrub_reap.service` | disabled by the preset: they scrub and reap LVM snapshots, which no atomos machine has | [`apt`](../modules/apt.md) |
 | `keyboard-setup.service`, `console-setup.service` | enabled, for `sysinit.target` and `multi-user.target`: the console's keymap, font and layout | [`keyboard`](../modules/keyboard.md) |
-| `getty@tty1.service`, `remote-fs.target`, `systemd-pstore.service` | as systemd's script enables them; `systemd-pstore` told to write a panic's record into the journal and take it out of the firmware's store | [`systemd-unit`](../modules/systemd-unit.md), [`health`](../modules/health.md) |
-| every other unit a package's script enabled | disabled: a service runs only through a module (Q-398) | [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
+| `getty@tty1.service`, `remote-fs.target`, `systemd-pstore.service` | enabled, as systemd's script enables them: systemd's own lines in the preset; `systemd-pstore` told to write a panic's record into the journal and take it out of the firmware's store | [`systemd-unit`](../modules/systemd-unit.md), [`health`](../modules/health.md) |
+| every other unit a package ships to be enabled | disabled by the preset's last line, `disable *`: a service runs only through a module (Q-398) | [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
 | every unit `invoke-rc.d` and `deb-systemd-invoke` start | not forbidden: no `/usr/sbin/policy-rc.d` is in the image, which `system:services/no_start_policy` asks; atomos's own forbids them only while dpkg runs in the sandbox (M15.30) | [`apt`](../modules/apt.md) |
 
 ### The boot
