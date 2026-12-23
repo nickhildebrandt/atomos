@@ -1865,6 +1865,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-version",
  "flate2",
  "jiff",
  "libtest-mimic",

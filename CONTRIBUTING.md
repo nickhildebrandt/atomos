@@ -2312,7 +2312,10 @@ inherited from the workspace, each by the crate it is:
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
   writer (decision 0135). It asks the kernel's socket diagnostics through
-  `atomos-netlink`, the one reading of netlink (decision 0312). It is never linked
+  `atomos-netlink`, the one reading of netlink (decision 0312). A
+  simulation's failing seed is named with the commit the test was built
+  from, as every program says it: `atomos-version` (decision 0068, roadmap
+  M0.139). It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone
@@ -4844,6 +4847,27 @@ Two rules govern them, and the second is the one that gets forgotten:
   whether it carries a checksum where the targets are listed, and holds a
   target of a checksummed format to naming its recomputation (decision
   0279's class T).
+- **atomos's own distributed protocol logic is tested by deterministic
+  simulation** (decision 0259, roadmap M0.139; FoundationDB's simulation,
+  TigerBeetle's VOPR). The logic is a state machine that reads no clock and
+  does no I/O -- the shape of `atomos-replication`'s `Agent` -- and its
+  model check in `tests/` runs the shipped code on several members against a
+  model of the world that is the oracle: each run's history held to the
+  properties the decision states, and every rule taken away shown to break
+  the property it protects (a mutant each). Time, faults and seeds are
+  `atomos_testkit::simulation`'s, never a model's own: a tick clock, each
+  member's clock at its rate and stepped ahead or back; faults of the
+  model's kinds on one member or a partition's side, from a tick until a
+  tick or for good; every single fault and every pair on a coarse grid
+  explored exhaustively, and schedules of more faults drawn by seed,
+  swarm-wise, every core checking and the first failure in order reported. A
+  seed that fails or panics is named with its test and the commit, and
+  `ATOMOS_SIMULATION_SEED=<seed>` with the test named exactly runs it alone
+  again, the same way; the gate runs a fixed range of seeds, so that it
+  judges the same thing every time. A program whose logic atomos does not
+  hold -- a foreign daemon on the kernel's clock and sockets -- is tested in
+  network namespaces instead, and a simulated component keeps one such test
+  of its own I/O beside its model.
 - **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing

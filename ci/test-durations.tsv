@@ -299,11 +299,24 @@ crates/atomos-replication/src/timing.rs	Duration::from_secs(100)	a moment on the
 crates/atomos-replication/src/timing.rs	Duration::from_secs(101)	a moment on the boot clock after a belief's end
 crates/atomos-replication/src/timing.rs	Duration::from_secs(14)	a renewal interval longer than the belief, refused
 crates/atomos-replication/src/timing.rs	Duration::from_secs(20)	a holder's margin longer than the Lease, refused
-crates/atomos-replication/tests/model.rs	Duration::from_millis(500)	the model timing's margins, or the mutant's renewal interval
+crates/atomos-replication/tests/model.rs	Duration::from_millis(500)	the model's tick and the model timing's margins, or the mutant's renewal interval
 crates/atomos-replication/tests/model.rs	Duration::from_nanos(1)	the naive mutant's margins
 crates/atomos-replication/tests/model.rs	Duration::from_secs(2)	the model timing's renewal interval and watchdog, or the mutant's Lease
 crates/atomos-replication/tests/model.rs	Duration::from_secs(3)	the time a drain is given in the model
 crates/atomos-replication/tests/model.rs	Duration::from_secs(6)	the model timing's Lease duration
+crates/atomos-replication/tests/model.rs	Duration::from_secs(100)	the machines' uptime at the model's first tick
+crates/atomos-replication/tests/model.rs	Duration::from_secs(4)	how far the wall-clock mutant's clock is stepped, ahead or back
+crates/atomos-testkit/src/simulation.rs	Duration::from_secs(100)	a simulated clock's start, the reading at tick nought
+crates/atomos-testkit/src/simulation.rs	Duration::from_millis(500)	a simulated clock's tick
+crates/atomos-testkit/src/simulation.rs	Duration::from_millis(101_500)	a simulated clock's real time at its third tick, expected
+crates/atomos-testkit/src/simulation.rs	Duration::from_millis(106_575)	the reading expected of a clock 5 % fast at the third tick
+crates/atomos-testkit/src/simulation.rs	Duration::from_millis(96_425)	the reading expected of a clock 5 % slow at the third tick
+crates/atomos-testkit/src/simulation.rs	Duration::from_nanos(101_500)	the reading expected of a clock a millionth of real time's rate
+crates/atomos-testkit/src/simulation.rs	Duration::from_secs(1)	a tick of a clock that starts at the end of time
+crates/atomos-testkit/src/simulation.rs	Duration::from_secs(4)	how far a simulated clock is stepped, ahead or back
+crates/atomos-testkit/src/simulation.rs	Duration::from_millis(110_575)	the reading expected of a clock 5 % fast at the third tick, stepped 4 s ahead
+crates/atomos-testkit/src/simulation.rs	Duration::from_millis(102_575)	the reading expected of a clock 5 % fast at the third tick, stepped 4 s back
+crates/atomos-testkit/src/simulation.rs	Duration::from_nanos(1)	a step a nanosecond past the start or the end of time
 crates/atomos-replication/src/timing.rs	Duration::from_millis(6_985)	the standard timing's tolerated outage, expected
 crates/atomos-replication/src/timing.rs	Duration::from_secs(98)	a moment on the boot clock the holder last holds at, a watchdog's time before its belief ends
 crates/atomos-replication/src/timing.rs	Duration::from_millis(98_001)	a moment a nanosecond's worth past the last a holder holds at, on the boot clock

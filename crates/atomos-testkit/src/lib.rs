@@ -64,6 +64,9 @@
 //! And the one way a property test draws a float from a range, an integer
 //! scaled onto it, never proptest's own sampler, which fails now and then:
 //! [`floats`].
+//! And the deterministic [`simulation`] of atomos's own distributed parts:
+//! a tick clock, faults on a schedule a seed draws, and every failure
+//! replayed from its seed.
 //! And a change a stand-in tells each time it has done something, a test's
 //! wait looked at again as each is told: [`changed`].
 //!
@@ -107,6 +110,7 @@ pub mod run;
 pub mod screen;
 pub mod served;
 pub mod shallow;
+pub mod simulation;
 pub mod sockets;
 pub mod stepped;
 pub mod systemd;

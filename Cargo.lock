@@ -2397,6 +2397,7 @@ name = "atomos-replication"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]
@@ -2927,6 +2928,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-version",
  "flate2",
  "hex",
  "jiff",

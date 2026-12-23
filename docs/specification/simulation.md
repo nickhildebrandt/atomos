@@ -1,0 +1,20 @@
+# Specification: deterministic simulation
+
+The requirements of the deterministic simulation that tests atomos's own
+distributed protocol logic (`atomos_testkit::simulation`; decision 0259,
+roadmap M0.139), each once, with a stable identifier that is never reused
+(decision 0259: the test strategy's specification, a page per area). A
+test names the requirement it verifies in the first line of its doc
+comment, as `Verifies: REQ-SIMULATION-<n>`. A simulation that draws, runs
+or reports wrongly lets a model check pass that should fail, so every
+requirement here is critical (decision 0259, section 6).
+
+| ID | Requirement | Source | Status | Quality | Level | Verified by |
+| --- | --- | --- | --- | --- | --- | --- |
+| REQ-SIMULATION-1 | The simulation shall draw the same schedule from the same seed every time, and a model's run on that schedule shall step through the same history every time. | M0.139, amended 2026-12-23 (faultsimulation); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | in force | reliability.faultlessness | critical | test: partition, property |
+| REQ-SIMULATION-2 | When a seed's run fails or panics, the simulation shall name the seed, the test that ran it and the commit the test was built from; where `ATOMOS_SIMULATION_SEED` names a seed in decimal, it shall run that seed alone, and where it names none, it shall run none and say why. | M0.139, amended 2026-12-23; [0068](../decisions/0068-every-program-names-its-commit.md) (the commit) | in force | maintainability.analysability | critical | test: partition, boundary, scenario, property, fault-injection |
+| REQ-SIMULATION-3 | The schedules drawn across seeds shall reach every kind of fault on every set of members its sizes allow, every tick a fault may begin at, every tick it may end at and a fault for good, every number of faults up to the most, and a seed's faults of a few kinds alone (swarm testing); every drawn fault shall lie within its space. | M0.139, amended 2026-12-23; Groce et al., ISSTA 2012 (swarm testing) | in force | functional.completeness | critical | test: partition, boundary, combinatorial, property, fault-injection |
+| REQ-SIMULATION-4 | When cases are checked on several cores, the exploration shall report the first failing case in the cases' order, as one thread would, whatever the number of threads -- a check that panics failing as one that errs, its panic reaching the caller where it is the first -- or the sum of what every check counted where none fails. | M0.139, amended 2026-12-23 | in force | reliability.faultlessness | critical | test: property, fault-injection |
+| REQ-SIMULATION-5 | A member's clock shall read the simulation's real time at a tick scaled by its rate, to the nanosecond below, and the end of time where it would read further; a rate shall be one that runs, never a clock that stands still or runs back; a clock stepped ahead or back shall read its reading moved by the step, nought where it would read before the start of time and the end of time where it would read past it. | M0.139 (clock steps, drift); [0127](../decisions/0127-volumes-replicated-by-atomos.md), rule 3 (the drift) | in force | functional.correctness | critical | test: boundary |
+| REQ-SIMULATION-6 | A fault shall hold its members from the tick it begins at until the tick it ends at, or for good; a partition shall keep every member of its side apart from every member outside it, and two members of one side together. | M0.139 (partitions of one member, of a majority) | in force | functional.correctness | critical | test: partition, boundary, decision-table |
+| REQ-SIMULATION-7 | If a space of faults leaves nothing to draw (no members or more than 64, no kind, a kind without sizes or with a size of none or above the members, a horizon below two, no fault, a tick every fault ends by outside the horizon), then the simulation shall refuse it, saying which; its placements shall be every set of members of every size each kind allows, each once. | M0.139, amended 2026-12-23 | in force | functional.completeness | critical | test: partition, boundary, combinatorial, exhaustive |
