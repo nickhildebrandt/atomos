@@ -64,8 +64,8 @@ msgstr "Қ_иып алу"
 msgid "_Copy"
 msgstr "_Көшіру"
 
-msgid "Rena_me…"
-msgstr "Атын ау_ыстыру…"
+msgid "Rena_me"
+msgstr "Атын ау_ыстыру"
 
 msgid "Mo_ve to Trash"
 msgstr "Қоқы_с шелегіне тастау"
@@ -73,8 +73,8 @@ msgstr "Қоқы_с шелегіне тастау"
 msgid "_Restore From Trash"
 msgstr "Қоқыс шелегінен қа_йтару"
 
-msgid "_Delete Permanently…"
-msgstr "_Толығымен өшіру…"
+msgid "_Delete Permanently"
+msgstr "_Толығымен өшіру"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Жаңа бу_ма…"
+msgid "New _Folder"
+msgstr "Жаңа бу_ма"
 
 msgid "_Paste"
 msgstr "Кірі_стіру"
@@ -97,8 +97,8 @@ msgstr "Кірі_стіру"
 msgid "Select _All"
 msgstr "Б_арлығын таңдау"
 
-msgid "Empty _Trash…"
-msgstr "Қ_оқыс шелегін босату…"
+msgid "Empty _Trash"
+msgstr "Қ_оқыс шелегін тазарту"
 
 msgid "Files"
 msgstr "Файлдар"
@@ -124,8 +124,8 @@ msgstr "Тізім көрінісі"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Қоқыс шелегін та_зарту…"
+msgid "_Empty Trash"
+msgstr "Қоқыс шелегін та_зарту"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -461,9 +461,6 @@ msgstr "Қоқыс шелегін тазарту керек пе?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Қоқыс шелегіндегі барлық нәрсе толығымен өшірілетін болады"
-
-msgid "Empty _Trash"
-msgstr "Қ_оқыс шелегін тазарту"
 
 msgid "Emptying Trash"
 msgstr "Қоқыс шелегін тазарту"

@@ -42,10 +42,10 @@ msgstr "பெரிய உரை"
 msgid "High Contrast"
 msgstr "அதிக முறண்"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

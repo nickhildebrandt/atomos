@@ -16,6 +16,7 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_gettext::Message;
 
 use crate::messages::{self, translated};
@@ -90,7 +91,7 @@ impl Panel {
                 Some(&translated(OPEN_FOLDER_FAILED)),
                 Some(&error.to_string()),
             );
-            dialog.add_response("close", &translated(messages::CLOSE));
+            label::add_responses(&dialog, &[("close", messages::CLOSE)], translated);
             dialog.present(Some(self));
         }
     }

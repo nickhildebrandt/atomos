@@ -144,23 +144,23 @@ msgstr "Hartat e _Memories"
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr ""
 
-msgid "_End…"
+msgid "_End"
 msgstr ""
 
-msgid "_Force Stop…"
+msgid "_Force Stop"
 msgstr ""
 
 msgid "Search processes and users"
 msgstr ""
 
 msgctxt "interface"
-msgid "_End Process…"
+msgid "_End Process"
 msgstr ""
 
 msgid "More Actions"
@@ -283,22 +283,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_Force Stop"
-msgstr ""
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_End"
 msgstr ""
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

@@ -20,6 +20,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::search::Search;
 use atomos_desktop_kit::{colour, menu};
@@ -40,7 +41,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.PatternsTest",
     name: "Patterns Test",
     summary: "Tests the kit's patterns",
-    about: "_About Patterns Test",
+    about: Label::new("_About Patterns Test"),
     domain: "atomos-patterns-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -476,6 +477,10 @@ const LARGE_TEXT_DPI: i32 = 96 * 1024 * 3 / 2;
 /// A context menu of four groups, as Files's menu of a selection: keys
 /// beside some items, and two items shown only while their actions are
 /// enabled -- one is, one is not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menu its checks read, as GTK lets any app build it (ci/owners.tsv)"
+)]
 fn context_model() -> gio::Menu {
     let model = gio::Menu::new();
     let group = |items: &[(&str, &str, Option<&str>)]| {
@@ -615,6 +620,10 @@ fn context_menu_placed() {
 ///
 /// Verifies: R23.18. Technique: state transition, each way the focus can
 /// stand as the menu closes. Oracle: the window's focus widget.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the buttons the focus stands on, as GTK lets any app (ci/owners.tsv)"
+)]
 fn context_menu_refocused() {
     let first = gtk::Button::with_label("first");
     let second = gtk::Button::with_label("second");

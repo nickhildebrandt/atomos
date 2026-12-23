@@ -44,6 +44,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label;
 use atomos_journal::Priority;
 use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::resources;
@@ -273,9 +274,11 @@ impl Window {
         }
         let processes = imp.processes_page.keep(settings.child(settings::PROCESSES));
         self.insert_action_group(crate::processes_page::ACTIONS, Some(&processes.actions()));
-        imp.view_menu.append_submenu(
-            Some(&messages::translated(messages::INFORMATION_FIELDS)),
+        label::append_submenu(
+            &imp.view_menu,
+            messages::INFORMATION_FIELDS,
             &processes.menu(),
+            messages::translated,
         );
         let file_systems = imp
             .file_systems_page
@@ -284,9 +287,11 @@ impl Window {
             crate::file_systems_page::ACTIONS,
             Some(&file_systems.actions()),
         );
-        imp.file_systems_menu.append_submenu(
-            Some(&messages::translated(messages::INFORMATION_FIELDS)),
+        label::append_submenu(
+            &imp.file_systems_menu,
+            messages::INFORMATION_FIELDS,
             &file_systems.menu(),
+            messages::translated,
         );
         imp.kept.replace(vec![processes, file_systems]);
         imp.resources_page.bind_settings(&settings);
@@ -673,7 +678,7 @@ impl Window {
         let confirmation = action
             .confirmation(&targets)
             .filter(|_| self.settings().boolean(keys::KILL_DIALOG));
-        let Some(confirmation) = confirmation else {
+        let Some((confirmation, sending)) = confirmation.zip(messages::sending(action)) else {
             self.sent(sampler, targets, action);
             return;
         };
@@ -681,10 +686,11 @@ impl Window {
             Some(&messages::text(&confirmation.question)),
             Some(&messages::translated(confirmation.warning)),
         );
-        dialog.add_responses(&[
-            ("cancel", &messages::translated(messages::CANCEL)),
-            ("apply", &messages::translated(confirmation.button)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[("cancel", messages::CANCEL), ("apply", sending)],
+            messages::translated,
+        );
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Destructive);
@@ -740,7 +746,7 @@ impl Window {
             Some(&messages::translated(signal::CANNOT_KILL)),
             Some(&said.join("\n")),
         );
-        dialog.add_response("close", &messages::translated(messages::CLOSE));
+        label::add_responses(&dialog, &[("close", messages::CLOSE)], messages::translated);
         dialog.present(Some(self));
     }
 

@@ -64,8 +64,8 @@ msgstr "काटें (_t)"
 msgid "_Copy"
 msgstr "कॉपी करें (_C)"
 
-msgid "Rena_me…"
-msgstr "नाम बदलें (_m)…"
+msgid "Rena_me"
+msgstr "नाम बदलें (_m)"
 
 msgid "Mo_ve to Trash"
 msgstr "रद्दी में भेजें (_v)"
@@ -73,8 +73,8 @@ msgstr "रद्दी में भेजें (_v)"
 msgid "_Restore From Trash"
 msgstr "रद्दी से पुनर्स्थापित करें (_R)"
 
-msgid "_Delete Permanently…"
-msgstr "स्थाई रूप से मिटायें (_D)…"
+msgid "_Delete Permanently"
+msgstr "स्थाई रूप से मिटायें (_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "नया फ़ोल्डर (_F)…"
+msgid "New _Folder"
+msgstr "नया फ़ोल्डर (_F)"
 
 msgid "_Paste"
 msgstr "चिपकाएं (_P)"
@@ -97,8 +97,8 @@ msgstr "चिपकाएं (_P)"
 msgid "Select _All"
 msgstr "सभी चुनें (_A)"
 
-msgid "Empty _Trash…"
-msgstr "रद्दी खाली करें (_T)…"
+msgid "Empty _Trash"
+msgstr "रद्दी खाली करें (_T)"
 
 msgid "Files"
 msgstr "फाइल्स"
@@ -124,8 +124,8 @@ msgstr "सूची दृश्य"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "रद्दी खाली करें (_E)…"
+msgid "_Empty Trash"
+msgstr "रद्दी खाली करें (_E)"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -475,9 +475,6 @@ msgstr "रद्दी खाली करें?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "रद्दी में सभी वस्तुएं स्थायी रूप से मिटा दिए जाएंगे"
-
-msgid "Empty _Trash"
-msgstr "रद्दी खाली करें (_T)"
 
 msgid "Emptying Trash"
 msgstr "रद्दी खाली की जा रही है"

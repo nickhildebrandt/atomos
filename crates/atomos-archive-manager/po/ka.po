@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "ფაილების რაოდენობა"
 
-msgid "_New Archive…"
-msgstr "_ახალი არქივი…"
+msgid "_New Archive"
+msgstr "_ახალი არქივი"
 
-msgid "_Open…"
-msgstr "_გახსნა…"
+msgid "_Open"
+msgstr "_გახსნა"
 
-msgid "_Save As…"
-msgstr "_შენახვა, როგორც…"
+msgid "_Save As"
+msgstr "_შენახვა, როგორც"
 
 msgid "_Test Integrity"
 msgstr "_მთლიანობის შემოწმება"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "გახსნა"
 
-msgid "_Open With…"
-msgstr "_გამხსნელი პროგრამა…"
+msgid "_Open With"
+msgstr "_გამხსნელი პროგრამა"
 
 msgid "Open _Item Location"
 msgstr "მდებარეობის გახსნა"
 
-msgid "_Extract…"
-msgstr "_გაშლა…"
-
-msgid "_Rename…"
-msgstr "_გადარქმევა…"
+msgid "_Rename"
+msgstr "_სახელის გადარქმევა"
 
 msgid "Main Menu"
 msgstr "მთავარი მენიუ"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "ფაილების გაშლა"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_გაშლა…"
+msgid "_Extract"
+msgstr "_გაშლა"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -574,9 +571,6 @@ msgstr "_ახალი ფაილის სახელი:"
 
 msgid "_New folder name:"
 msgstr "_ახალი საქაღალდის სახელი:"
-
-msgid "_Rename"
-msgstr "_სახელის გადარქმევა"
 
 msgid "Save"
 msgstr "შენახვა"

@@ -64,8 +64,8 @@ msgstr "Cắ_t"
 msgid "_Copy"
 msgstr "_Sao chép"
 
-msgid "Rena_me…"
-msgstr "Đổ_i tên…"
+msgid "Rena_me"
+msgstr "Đổ_i tên"
 
 msgid "Mo_ve to Trash"
 msgstr "Cho _vào “Thùng rác”"
@@ -73,8 +73,8 @@ msgstr "Cho _vào “Thùng rác”"
 msgid "_Restore From Trash"
 msgstr "_Hoàn lại từ thùng rác"
 
-msgid "_Delete Permanently…"
-msgstr "_Xóa vĩnh viễn…"
+msgid "_Delete Permanently"
+msgstr "_Xóa vĩnh viễn"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Thư _mục mới…"
+msgid "New _Folder"
+msgstr "Thư _mục mới"
 
 msgid "_Paste"
 msgstr "_Dán"
@@ -97,8 +97,8 @@ msgstr "_Dán"
 msgid "Select _All"
 msgstr "Chọn _tất cả"
 
-msgid "Empty _Trash…"
-msgstr "Đổ rác đi…"
+msgid "Empty _Trash"
+msgstr "Đổ _rác"
 
 msgid "Files"
 msgstr "Tập tin"
@@ -124,8 +124,8 @@ msgstr "Xem kiểu liệt kê"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Dọn Thùng rác…"
+msgid "_Empty Trash"
+msgstr "Dọn Thùng rác"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -461,9 +461,6 @@ msgstr "Dọn thùng rác?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Mọi thứ trong thùng rác sẽ bị xóa vĩnh viễn"
-
-msgid "Empty _Trash"
-msgstr "Đổ _rác"
 
 msgid "Emptying Trash"
 msgstr "Đang làm trống thùng rác"

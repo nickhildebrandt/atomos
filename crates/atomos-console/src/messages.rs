@@ -10,6 +10,7 @@
 //! `data/ui/`; the model says nothing to a person, and its two refusals of
 //! a command line are upstream's messages, listed here.
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 
@@ -28,7 +29,7 @@ pub const CONSOLE: Message = Message::new("Console");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Terminal Emulator");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Console");
+pub const ABOUT: Label = Label::new("_About Console");
 
 /// A tab's title where its program has set none, `%i` its number.
 pub const TAB: Message = Message::new("Tab %i");
@@ -56,9 +57,9 @@ pub const PASTE_HEADING: Message =
 /// Its body, `%s` the text.
 pub const PASTE_BODY: Message = Message::new("Make sure you know what the command does:\n%s");
 /// Its button that pastes.
-pub const PASTE: Message = Message::new("_Paste");
+pub const PASTE: Label = Label::new("_Paste");
 /// The button of a dialog that does nothing.
-pub const CANCEL: Message = Message::new("_Cancel");
+pub const CANCEL: Label = Label::new("_Cancel");
 
 /// The close dialog's heading over a window.
 pub const CLOSE_WINDOW_HEADING: Message = Message::new("Close Window?");
@@ -77,7 +78,7 @@ pub const CLOSE_TAB_BODY: Message = Message::counted(
 /// The list of the commands still running, as a screen reader names it.
 pub const PROCESS_LIST: Message = Message::new("Process list");
 /// The close dialog's button that closes.
-pub const CLOSE: Message = Message::new("C_lose");
+pub const CLOSE: Label = Label::new("C_lose");
 
 /// The preferences' custom font where none is chosen.
 pub const NO_FONT: Message = Message::new("No Font Set");
@@ -115,37 +116,44 @@ pub const SECTION_TABS: Message = Message::in_context(SHORTCUTS, "Tabs");
 /// The window's keys.
 pub const SECTION_WINDOW: Message = Message::in_context(SHORTCUTS, "Window");
 /// `win.new-window`.
-pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "New Window");
+pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "New Window");
 /// `win.find`.
-pub const SHORTCUT_FIND: Message = Message::in_context(SHORTCUTS, "Find");
+pub const SHORTCUT_FIND: Label = Label::in_context(SHORTCUTS, "Find");
 /// `term.copy`.
-pub const SHORTCUT_COPY: Message = Message::in_context(SHORTCUTS, "Copy");
+pub const SHORTCUT_COPY: Label = Label::in_context(SHORTCUTS, "Copy");
 /// `term.paste`.
-pub const SHORTCUT_PASTE: Message = Message::in_context(SHORTCUTS, "Paste");
+pub const SHORTCUT_PASTE: Label = Label::in_context(SHORTCUTS, "Paste");
 /// `app.zoom-in` (new in the port's dialog: upstream's item 39).
-pub const SHORTCUT_ZOOM_IN: Message = Message::in_context(SHORTCUTS, "Enlarge Text");
+pub const SHORTCUT_ZOOM_IN: Label = Label::in_context(SHORTCUTS, "Enlarge Text");
 /// `app.zoom-out` (new in the port's dialog).
-pub const SHORTCUT_ZOOM_OUT: Message = Message::in_context(SHORTCUTS, "Shrink Text");
+pub const SHORTCUT_ZOOM_OUT: Label = Label::in_context(SHORTCUTS, "Shrink Text");
 /// `app.zoom-normal` (new in the port's dialog).
-pub const SHORTCUT_ZOOM_NORMAL: Message = Message::in_context(SHORTCUTS, "Reset Size");
+pub const SHORTCUT_ZOOM_NORMAL: Label = Label::in_context(SHORTCUTS, "Reset Size");
 /// `win.new-tab`.
-pub const SHORTCUT_NEW_TAB: Message = Message::in_context(SHORTCUTS, "New Tab");
+pub const SHORTCUT_NEW_TAB: Label = Label::in_context(SHORTCUTS, "New Tab");
 /// `overview.open`.
-pub const SHORTCUT_SHOW_ALL_TABS: Message = Message::in_context(SHORTCUTS, "Show All Tabs");
+pub const SHORTCUT_SHOW_ALL_TABS: Label = Label::in_context(SHORTCUTS, "Show All Tabs");
 /// libadwaita's next tab.
-pub const SHORTCUT_NEXT_TAB: Message = Message::in_context(SHORTCUTS, "Next Tab");
+pub const SHORTCUT_NEXT_TAB: Label = Label::in_context(SHORTCUTS, "Next Tab");
 /// libadwaita's previous tab.
-pub const SHORTCUT_PREVIOUS_TAB: Message = Message::in_context(SHORTCUTS, "Previous Tab");
+pub const SHORTCUT_PREVIOUS_TAB: Label = Label::in_context(SHORTCUTS, "Previous Tab");
 /// libadwaita's move to the left.
-pub const SHORTCUT_MOVE_LEFT: Message = Message::in_context(SHORTCUTS, "Move Tab Left");
+pub const SHORTCUT_MOVE_LEFT: Label = Label::in_context(SHORTCUTS, "Move Tab Left");
 /// libadwaita's move to the right.
-pub const SHORTCUT_MOVE_RIGHT: Message = Message::in_context(SHORTCUTS, "Move Tab Right");
+pub const SHORTCUT_MOVE_RIGHT: Label = Label::in_context(SHORTCUTS, "Move Tab Right");
 /// Alt+1 to Alt+9, libadwaita's.
-pub const SHORTCUT_SWITCH_TAB: Message = Message::in_context(SHORTCUTS, "Switch to Tab 1\u{2013}9");
+pub const SHORTCUT_SWITCH_TAB: Label = Label::in_context(SHORTCUTS, "Switch to Tab 1\u{2013}9");
 /// Alt+0, libadwaita's.
-pub const SHORTCUT_SWITCH_TAB_10: Message = Message::in_context(SHORTCUTS, "Switch to Tab 10");
+pub const SHORTCUT_SWITCH_TAB_10: Label = Label::in_context(SHORTCUTS, "Switch to Tab 10");
 /// `win.fullscreen`.
-pub const SHORTCUT_FULLSCREEN: Message = Message::in_context(SHORTCUTS, "Fullscreen");
+pub const SHORTCUT_FULLSCREEN: Label = Label::in_context(SHORTCUTS, "Fullscreen");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 4] = [ABOUT, CANCEL, PASTE, CLOSE];
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -154,7 +162,7 @@ pub fn all() -> Vec<Message> {
     vec![
         CONSOLE,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         TAB,
         EXITED,
         EXITED_WITH,
@@ -165,14 +173,14 @@ pub fn all() -> Vec<Message> {
         FOLDER_FAILED,
         PASTE_HEADING,
         PASTE_BODY,
-        PASTE,
-        CANCEL,
+        PASTE.message(),
+        CANCEL.message(),
         CLOSE_WINDOW_HEADING,
         CLOSE_WINDOW_BODY,
         CLOSE_TAB_HEADING,
         CLOSE_TAB_BODY,
         PROCESS_LIST,
-        CLOSE,
+        CLOSE.message(),
         NO_FONT,
         PERCENT,
         OPTION_DIRECTORY,
@@ -185,25 +193,25 @@ pub fn all() -> Vec<Message> {
         MISSING_COMMAND,
         BOTH_COMMANDS,
         SECTION_APPLICATION,
-        SHORTCUT_NEW_WINDOW,
+        SHORTCUT_NEW_WINDOW.message(),
         SECTION_TERMINAL,
-        SHORTCUT_FIND,
-        SHORTCUT_COPY,
-        SHORTCUT_PASTE,
-        SHORTCUT_ZOOM_IN,
-        SHORTCUT_ZOOM_OUT,
-        SHORTCUT_ZOOM_NORMAL,
+        SHORTCUT_FIND.message(),
+        SHORTCUT_COPY.message(),
+        SHORTCUT_PASTE.message(),
+        SHORTCUT_ZOOM_IN.message(),
+        SHORTCUT_ZOOM_OUT.message(),
+        SHORTCUT_ZOOM_NORMAL.message(),
         SECTION_TABS,
-        SHORTCUT_NEW_TAB,
-        SHORTCUT_SHOW_ALL_TABS,
-        SHORTCUT_NEXT_TAB,
-        SHORTCUT_PREVIOUS_TAB,
-        SHORTCUT_MOVE_LEFT,
-        SHORTCUT_MOVE_RIGHT,
-        SHORTCUT_SWITCH_TAB,
-        SHORTCUT_SWITCH_TAB_10,
+        SHORTCUT_NEW_TAB.message(),
+        SHORTCUT_SHOW_ALL_TABS.message(),
+        SHORTCUT_NEXT_TAB.message(),
+        SHORTCUT_PREVIOUS_TAB.message(),
+        SHORTCUT_MOVE_LEFT.message(),
+        SHORTCUT_MOVE_RIGHT.message(),
+        SHORTCUT_SWITCH_TAB.message(),
+        SHORTCUT_SWITCH_TAB_10.message(),
         SECTION_WINDOW,
-        SHORTCUT_FULLSCREEN,
+        SHORTCUT_FULLSCREEN.message(),
     ]
 }
 

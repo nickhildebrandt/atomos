@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Isemli yettwarr-d"
 msgid "Unsaved document has been restored."
 msgstr "Isemli ur yettwaskelsen ara yettwarr-d."
 
-msgid "Save _As…"
-msgstr "Kles _am…"
+msgid "Save _As"
+msgstr "Kles _am"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Isenfal n urewway ttwarren-d"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Isenfal ur yettwaskelsen ara ɣef yisemli ttwarren-d."
 
-msgid "_Discard…"
-msgstr "_Eǧǧ-it …"
+msgid "_Discard"
+msgstr "Eǧǧ-it (_D)"
 
-msgid "_Save…"
-msgstr "_Sekles…"
+msgid "_Save"
+msgstr "_Sekles"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "Asfaylu amay_nut"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Sekles"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "A_f-d/Semselsi…"
+msgid "_Find/Replace"
+msgstr "A_f-d/Semselsi"
 
-msgid "_Print…"
-msgstr "Siggez (_P)…"
+msgid "_Print"
+msgstr "Siggez (_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -703,9 +700,6 @@ msgstr "Sefsex (_C)"
 
 msgid "_Clear All"
 msgstr "Sfeḍ-iten akk (_C)"
-
-msgid "_Discard"
-msgstr "Eǧǧ-it (_D)"
 
 msgid "_Discard All"
 msgstr ""

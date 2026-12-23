@@ -64,8 +64,8 @@ msgstr "잘라내기(_T)"
 msgid "_Copy"
 msgstr "복사(_C)"
 
-msgid "Rena_me…"
-msgstr "이름 바꾸기(_M)…"
+msgid "Rena_me"
+msgstr "이름 바꾸기(_M)"
 
 msgid "Mo_ve to Trash"
 msgstr "휴지통에 버리기(_V)"
@@ -73,8 +73,8 @@ msgstr "휴지통에 버리기(_V)"
 msgid "_Restore From Trash"
 msgstr "휴지통에서 복구(_R)"
 
-msgid "_Delete Permanently…"
-msgstr "영구히 삭제(_D)…"
+msgid "_Delete Permanently"
+msgstr "영구히 삭제(_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "새 폴더(_F)…"
+msgid "New _Folder"
+msgstr "새 폴더(_F)"
 
 msgid "_Paste"
 msgstr "붙여넣기(_P)"
@@ -97,8 +97,8 @@ msgstr "붙여넣기(_P)"
 msgid "Select _All"
 msgstr "모두 선택(_A)"
 
-msgid "Empty _Trash…"
-msgstr "휴지통 비우기(_T)…"
+msgid "Empty _Trash"
+msgstr "휴지통 비우기(_T)"
 
 msgid "Files"
 msgstr "파일"
@@ -124,8 +124,8 @@ msgstr "목록 보기"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "휴지통 비우기(_E)…"
+msgid "_Empty Trash"
+msgstr "휴지통 비우기(_E)"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -464,9 +464,6 @@ msgstr "휴지통을 비울까요?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "휴지통의 모든 항목을 완전히 삭제합니다"
-
-msgid "Empty _Trash"
-msgstr "휴지통 비우기(_T)"
 
 msgid "Emptying Trash"
 msgstr "휴지통 비우는 중"

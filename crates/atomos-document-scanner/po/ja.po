@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "ページを再整列(_R)…"
+msgid "_Reorder Pages"
+msgstr "ページを再整列(_R)"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -466,8 +466,8 @@ msgstr "1 ページをスキャン"
 msgid "Scan Multiple Pages"
 msgstr "複数ページをスキャン"
 
-msgid "Save As…"
-msgstr "名前を付けて保存…"
+msgid "Save As"
+msgstr "名前を付けて保存"
 
 msgid "_Save"
 msgstr "保存(_S)"

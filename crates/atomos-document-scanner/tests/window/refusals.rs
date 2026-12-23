@@ -249,7 +249,7 @@ fn confirmed_and_scanned() {
         dialog.response_appearance("confirm"),
         adw::ResponseAppearance::Default
     );
-    respond(&window, &text(messages::CONFIRM));
+    respond(&window, &text(messages::CONFIRM.message()));
     until("the scan begun again brings its page", || {
         window.pages().len() == 1
     });
@@ -279,7 +279,7 @@ fn confirmation_cancelled() {
     });
     let window = opened(&service);
     act(&window, "win.scan", Some(&"single".to_variant()));
-    respond(&window, &text(messages::CANCEL));
+    respond(&window, &text(messages::CANCEL.message()));
     idle(&window);
     assert_eq!(service.calls("ConfirmKey"), []);
     assert_eq!(service.calls("Scan").len(), 1);
@@ -323,7 +323,7 @@ fn changed_key() {
         dialog.response_appearance("confirm"),
         adw::ResponseAppearance::Destructive
     );
-    respond(&window, &text(messages::CONFIRM));
+    respond(&window, &text(messages::CONFIRM.message()));
     until("the scanner is asked again", || {
         service.calls("GetCapabilities").len() == 2
     });
@@ -358,7 +358,7 @@ fn confirmation_refused() {
     window.present();
     // The key nobody confirmed, said before the confirmation is asked.
     refusal_said();
-    respond(&window, &text(messages::CONFIRM));
+    respond(&window, &text(messages::CONFIRM.message()));
     assert_eq!(alert(&window), advised(&Refusal::KeysUnavailable));
     refusal_said();
     dismissed(&window);

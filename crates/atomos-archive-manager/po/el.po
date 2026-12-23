@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Αριθμός αρχείων"
 
-msgid "_New Archive…"
-msgstr "_Νέο συμπιεσμένο αρχείο…"
+msgid "_New Archive"
+msgstr "_Νέο συμπιεσμένο αρχείο"
 
-msgid "_Open…"
-msgstr "Άν_οιγμα…"
+msgid "_Open"
+msgstr "Άν_οιγμα"
 
-msgid "_Save As…"
-msgstr "_Αποθήκευση ως…"
+msgid "_Save As"
+msgstr "_Αποθήκευση ως"
 
 msgid "_Test Integrity"
 msgstr "Δοκι_μή ακεραιότητας"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Άνοιγμα"
 
-msgid "_Open With…"
-msgstr "Ά_νοιγμα με…"
+msgid "_Open With"
+msgstr "Ά_νοιγμα με"
 
 msgid "Open _Item Location"
 msgstr "Άνοιγμα τοποθεσίας _αντικειμένου"
 
-msgid "_Extract…"
-msgstr "_Αποσυμπίεση…"
-
-msgid "_Rename…"
-msgstr "_Μετονομασία…"
+msgid "_Rename"
+msgstr "_Μετονομασία"
 
 msgid "Main Menu"
 msgstr "Κυρίως μενού"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Αποσυμπίεση αρχείων"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Αποσυμπίεση…"
+msgid "_Extract"
+msgstr "_Αποσυμπίεση"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -586,9 +583,6 @@ msgstr "_Νέο όνομα αρχείου:"
 
 msgid "_New folder name:"
 msgstr "_Νέο όνομα φακέλου:"
-
-msgid "_Rename"
-msgstr "_Μετονομασία"
 
 msgid "Save"
 msgstr "Αποθήκευση"
