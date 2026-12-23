@@ -17,6 +17,7 @@ use atomos_config::schema::Config;
 
 use crate::build::Build;
 use crate::material::Generated;
+use crate::migration::Migrations;
 use crate::step::Step;
 
 /// A program of atomos's own that a module runs on the machine, and the mode
@@ -278,6 +279,18 @@ pub trait Module: Sync {
     /// and the engine lays exactly these ([`crate::registry::Registry::runs`]).
     fn runs(&self, _config: &Config, _program: &atomos_programs::Program) -> bool {
         false
+    }
+
+    /// The state this module keeps, and how it moves from one generation
+    /// to the next ([`crate::migration`], roadmap M16.1): the components it
+    /// owns, their migrations, and the applications it wraps.
+    ///
+    /// Nothing for almost every module. Like [`Module::steps`] it declares
+    /// and runs nothing: the planner composes every module's declarations
+    /// into a plan, and the registry refuses those that do not hold
+    /// together ([`crate::migration::check`]).
+    fn migrations(&self) -> Migrations {
+        Migrations::new()
     }
 
     /// What this configuration asks of this module.

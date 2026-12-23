@@ -1594,6 +1594,7 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-programs",
+ "proptest",
  "tempfile",
  "thiserror",
 ]
