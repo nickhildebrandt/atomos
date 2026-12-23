@@ -6,19 +6,11 @@
 //! The owner table (`ci/owners.tsv`, §7a rule 17) has Clippy refuse every
 //! function that starts a program -- the standard library's `Command`, the
 //! C library's starters, atomos-syscall's own -- by its resolved path,
-//! wherever it is not granted. Three ways have no path a refusal can name,
+//! wherever it is not granted. Two ways have no path a refusal can name,
 //! and this rule finds them, in every Rust file under `crates/` and
-//! `fuzz/`:
+//! `fuzz/`; a third, a transient unit asked of the service manager, is the
+//! positive set of C-PROCESS-3 ([`crate::transient`]):
 //!
-//! - **A transient unit.** The service manager starts whatever it is asked
-//!   to, and the request is a method's name on the bus, `StartTransientUnit`.
-//!   §3's clause for the Console's host-spawn service grants the one file
-//!   that asks, `atomos-console-host`'s `shell.rs`, by the method's one
-//!   constant there. Outside it no code of a crate's or a fuzz target's --
-//!   outside its tests -- names the method: not in a string, a byte string
-//!   or a C string, as the bus is asked by, nor as a word, as a proxy's
-//!   method would be called, nor inside a macro's tokens. A doc comment may
-//!   name it, and a test may, which asks a fake manager.
 //! - **A system call's number.** `syscall` handed the number of `execve`,
 //!   `execveat`, `fork`, `vfork`, `clone` or `clone3` -- by the C library's
 //!   name `SYS_execve`, the kernel's `__NR_execve`, or as x86-64's number
@@ -50,24 +42,15 @@ use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 use syn::visit::Visit;
 
-use crate::syntax::{self, is_production, is_rust, is_test};
+use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PROCESS-2";
 
-/// The one file §3's clause grants the transient unit.
-const THE_FILE: &str = "crates/atomos-console-host/src/shell.rs";
-
 /// This rule's own file, which names what it looks for as its data and its
 /// cases' text, and starts nothing.
 const THIS_FILE: &str = "crates/atomos-conformance/src/starters.rs";
-
-/// The method's name on the bus.
-const METHOD: &str = "StartTransientUnit";
-
-/// The method's name as a proxy's function would be called.
-const FUNCTION: &str = "start_transient_unit";
 
 /// The names of the numbers of the system calls that start a program or
 /// make the process one becomes, as the C library and the kernel name them.
@@ -131,8 +114,6 @@ const PLACES: &[&str] = &["crates/", "fuzz/"];
 
 /// What a place starts a program by.
 enum Way {
-    /// The transient unit's method, named.
-    Method,
     /// A system call's number, handed to `syscall`.
     Number(String),
     /// A starter of the C library's, declared.
@@ -141,12 +122,8 @@ enum Way {
 
 /// The places of one file that start a program a way the table cannot
 /// refuse.
+#[derive(Default)]
 struct Started {
-    /// Whether the file is code -- a crate's `src/` or build script, or a
-    /// fuzz target -- whose tests alone may name the method.
-    code: bool,
-    /// How many test items the visit is inside.
-    tests: usize,
     /// Each place: its line, its column and its way.
     places: Vec<(usize, usize, Way)>,
 }
@@ -158,48 +135,24 @@ impl Started {
         self.places.push((line, column, way));
     }
 
-    /// Whether the method, named here, asks for a transient unit: in code,
-    /// outside its tests.
-    fn asks(&self) -> bool {
-        self.code && self.tests == 0
-    }
-
-    /// `word` noted where it names the method.
-    fn word(&mut self, word: &Ident) {
-        let word = word.unraw();
-        if (word == METHOD || word == FUNCTION) && self.asks() {
-            self.note(word.span(), Way::Method);
-        }
-    }
-
-    /// Every token of `tokens` that names the method, or hands `syscall` a
-    /// starter's number, noted: a literal that holds the method's name, a
-    /// word that is either name, and the first argument of `syscall`.
+    /// Every token of `tokens` that hands `syscall` a starter's number,
+    /// noted: the first argument of `syscall`, at any depth.
     fn tokens(&mut self, tokens: TokenStream) {
         let trees: Vec<TokenTree> = tokens.into_iter().collect();
         for (index, token) in trees.iter().enumerate() {
-            match token {
-                TokenTree::Group(group) => {
-                    let called = group.delimiter() == Delimiter::Parenthesis
-                        && matches!(
-                            index.checked_sub(1).and_then(|before| trees.get(before)),
-                            Some(TokenTree::Ident(word)) if word.unraw() == "syscall"
-                        );
-                    if called {
-                        let first = group.stream().into_iter().take_while(
-                            |token| !matches!(token, TokenTree::Punct(comma) if comma.as_char() == ','),
-                        );
-                        self.number(first.collect());
-                    }
-                    self.tokens(group.stream());
+            if let TokenTree::Group(group) = token {
+                let called = group.delimiter() == Delimiter::Parenthesis
+                    && matches!(
+                        index.checked_sub(1).and_then(|before| trees.get(before)),
+                        Some(TokenTree::Ident(word)) if word.unraw() == "syscall"
+                    );
+                if called {
+                    let first = group.stream().into_iter().take_while(
+                        |token| !matches!(token, TokenTree::Punct(comma) if comma.as_char() == ','),
+                    );
+                    self.number(first.collect());
                 }
-                TokenTree::Ident(word) => self.word(word),
-                TokenTree::Literal(literal)
-                    if self.asks() && literal.to_string().contains(METHOD) =>
-                {
-                    self.note(literal.span(), Way::Method);
-                }
-                _ => {}
+                self.tokens(group.stream());
             }
         }
     }
@@ -224,27 +177,6 @@ impl Started {
                 }
                 TokenTree::Punct(_) => {}
             }
-        }
-    }
-
-    /// The visit of an item `attributes` mark, by `visit`: counted as a
-    /// test's where they mark one.
-    fn item(&mut self, attributes: &[syn::Attribute], visit: impl FnOnce(&mut Self)) {
-        let test = is_test(attributes);
-        self.tests += usize::from(test);
-        visit(self);
-        self.tests -= usize::from(test);
-    }
-
-    /// `bytes`, a literal's value at `span`, noted where it holds the
-    /// method's name.
-    fn literal(&mut self, bytes: &[u8], span: proc_macro2::Span) {
-        if self.asks()
-            && bytes
-                .windows(METHOD.len())
-                .any(|window| window == METHOD.as_bytes())
-        {
-            self.note(span, Way::Method);
         }
     }
 }
@@ -342,40 +274,12 @@ impl<'ast> Visit<'ast> for Started {
     // asks for; a foreign function's `link_name` is read where it is.
     fn visit_attribute(&mut self, _: &'ast syn::Attribute) {}
 
-    fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
-        self.item(&item.attrs, |started| {
-            syn::visit::visit_item_mod(started, item);
-        });
-    }
-
-    fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
-        self.item(&item.attrs, |started| {
-            syn::visit::visit_item_fn(started, item);
-        });
-    }
-
-    fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        self.item(&item.attrs, |started| {
-            syn::visit::visit_item_impl(started, item);
-        });
-    }
-
-    fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
-        self.item(&item.attrs, |started| {
-            syn::visit::visit_impl_item_fn(started, item);
-        });
-    }
-
     fn visit_foreign_item_fn(&mut self, item: &'ast syn::ForeignItemFn) {
         let linked = link_name(&item.attrs).unwrap_or_else(|| item.sig.ident.unraw().to_string());
         if STARTERS.contains(&linked.as_str()) {
             self.note(item.sig.ident.span(), Way::Declared(linked));
         }
         syn::visit::visit_foreign_item_fn(self, item);
-    }
-
-    fn visit_ident(&mut self, word: &'ast Ident) {
-        self.word(word);
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
@@ -392,18 +296,6 @@ impl<'ast> Visit<'ast> for Started {
             self.places.extend(handed.places);
         }
         syn::visit::visit_expr_call(self, call);
-    }
-
-    fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
-        self.literal(literal.value().as_bytes(), literal.span());
-    }
-
-    fn visit_lit_byte_str(&mut self, literal: &'ast syn::LitByteStr) {
-        self.literal(&literal.value(), literal.span());
-    }
-
-    fn visit_lit_cstr(&mut self, literal: &'ast syn::LitCStr) {
-        self.literal(literal.value().to_bytes(), literal.span());
     }
 
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
@@ -427,11 +319,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let mut started = Started {
-            code: path != THE_FILE && (is_production(path) || path.starts_with("fuzz/")),
-            tests: 0,
-            places: Vec::new(),
-        };
+        let mut started = Started::default();
         started.visit_file(&file);
         findings.extend(
             started
@@ -455,10 +343,6 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// What a finding of `way` says.
 fn said(way: &Way) -> String {
     match way {
-        Way::Method => format!(
-            "names {METHOD}, which asks the service manager to start a program: a transient \
-             unit is asked for in {THE_FILE} alone, for a caller R22.35 admits"
-        ),
         Way::Number(number) => format!(
             "hands syscall {number}, the number of a system call that starts a program or \
              makes the process one becomes, past every row of ci/owners.tsv: start it through \
@@ -475,9 +359,8 @@ fn said(way: &Way) -> String {
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}3 starters",
-    holds: "no code starts a program a way ci/owners.tsv cannot refuse: a transient unit asked \
-            for outside atomos-console-host's shell.rs, a starter's system-call number, or a \
-            starter of the C library's declared again",
+    holds: "no code starts a program a way ci/owners.tsv cannot refuse: a starter's \
+            system-call number, or a starter of the C library's declared again",
     // A security invariant (measurement 0182): no other way to have a
     // program started, the property of §3 itself.
     class: Class::Security,
@@ -485,49 +368,6 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     check,
     breakers: &[
-        Case {
-            name: "the method's name in a constant of another crate",
-            files: &[(
-                "crates/atomos-alpha/src/lib.rs",
-                "/// The manager starts it.\npub const START: &str = \"StartTransientUnit\";\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "the method named in Files' launcher, which opens by D-Bus activation",
-            files: &[(
-                "crates/atomos-files/src/launcher.rs",
-                "//! A launcher.\n/// The manager starts it.\npub const START: &str = \"StartTransientUnit\";\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "the method named in the shell's launch module, which activates too",
-            files: &[(
-                "crates/atomos-shell/src/launch.rs",
-                "//! A launch.\n/// The manager starts it.\npub const START: &str = \"StartTransientUnit\";\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "a proxy's method called, in a byte string, a macro's tokens, a build script and \
-                   a fuzz target's C string",
-            files: &[
-                (
-                    "crates/atomos-alpha/src/manager.rs",
-                    "fn f(m: &Manager) {\n    m.start_transient_unit(\"x\");\n    let _ = b\"StartTransientUnit\";\n    call!(\"org.freedesktop.systemd1\", \"StartTransientUnit\");\n}\n",
-                ),
-                (
-                    "crates/atomos-alpha/build.rs",
-                    "fn main() { let _ = \"StartTransientUnit\"; }\n",
-                ),
-                (
-                    "fuzz/targets/read_unit.rs",
-                    "const M: &std::ffi::CStr = c\"StartTransientUnit\";\n",
-                ),
-            ],
-            links: &[],
-        },
         Case {
             name: "a file of a crate's code that no Rust can read",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {\n")],
@@ -567,25 +407,9 @@ pub(crate) const RULE: Rule = Rule {
         },
     ],
     passers: &[Case {
-        name: "the one file's constant, doc comments, tests, a crate's own tests, other system \
-               calls and foreign functions, and this rule's data",
+        name: "doc comments, other system calls and foreign functions, a number named to filter \
+               it, the one granted declaration, and this rule's data",
         files: &[
-            (
-                "crates/atomos-console-host/src/shell.rs",
-                "/// The method.\npub const START: &str = \"StartTransientUnit\";\n",
-            ),
-            (
-                "crates/atomos-console-host/src/manager.rs",
-                "//! Asks `StartTransientUnit`.\n/// Sends a `StartTransientUnit` call.\npub fn send() {}\n#[cfg(test)]\nmod tests {\n    const S: &str = \"StartTransientUnit\";\n}\n#[test]\nfn asked() { let _ = \"StartTransientUnit\"; }\nstruct M;\nimpl M {\n    #[test]\n    fn start_transient_unit() {}\n}\n#[cfg(test)]\nimpl M {\n    fn start_transient_unit(&self) {}\n}\n",
-            ),
-            (
-                "crates/atomos-console-host/tests/common/systemd.rs",
-                "fn answer(m: &str) -> bool { m == \"StartTransientUnit\" }\nfn start_transient_unit() {}\n",
-            ),
-            (
-                "crates/atomos-alpha/src/lib.rs",
-                "pub const STOP: &str = \"StopUnit\";\nfn f() { call!(\"StopUnit\", start); }\n",
-            ),
             (
                 "crates/atomos-syscall/src/raw/mod.rs",
                 "fn pid() { unsafe { libc::syscall(libc::SYS_getpid) }; unsafe { libc::syscall(39, 0) }; m!(syscall((39), 0)); m!(syscall(libc::SYS_getpid)); other(1); (pick)(2); unsafe { syscall() }; }\nconst FILTERED: [(&str, i64); 1] = [(\"execve\", kernel::__NR_execve)];\nunsafe extern \"C\" {\n    fn caseval(text: *const u8) -> *const u8;\n    #[link_name = \"getpid\"]\n    fn pid_of() -> i32;\n    #[cfg_attr(all(), link_name = \"getppid\")]\n    fn parent() -> i32;\n    #[doc = \"A function.\"]\n    fn documented() -> i32;\n    #[cfg_attr(all(), link_name)]\n    fn bare() -> i32;\n    #[cfg_attr(all(), link_name = 3)]\n    fn numbered() -> i32;\n}\n",
@@ -597,7 +421,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
             (
                 "crates/atomos-conformance/src/starters.rs",
-                "const METHOD: &str = \"StartTransientUnit\";\nconst N: &str = \"SYS_execve\";\n",
+                "const N: &str = \"SYS_execve\";\n",
             ),
         ],
         links: &[],
@@ -622,41 +446,6 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-61. Technique: partition. Oracle: specification.
-    /// Each spelling of the method in a crate's code outside the one file is
-    /// found at its own place -- a string, a byte string, a C string, a
-    /// word, a macro's literal and word, a build script, a fuzz target --
-    /// and each place the clause lets it stand is passed: the one file, a
-    /// doc comment, a test module, a test function and method, an impl of
-    /// the tests, a crate's `tests/`.
-    #[test]
-    fn each_spelling_outside_the_one_file_is_found_at_its_place() {
-        assert_eq!(
-            found(RULE.breakers[3].files),
-            [
-                "crates/atomos-alpha/build.rs:1:21",
-                "crates/atomos-alpha/src/manager.rs:2:7",
-                "crates/atomos-alpha/src/manager.rs:3:13",
-                "crates/atomos-alpha/src/manager.rs:4:39",
-                "fuzz/targets/read_unit.rs:1:28",
-            ]
-        );
-        assert_eq!(
-            found(&[(
-                "crates/atomos-alpha/src/lib.rs",
-                "fn f() { m!(start_transient_unit, { \"a StartTransientUnit b\" }); }\n"
-            )]),
-            [
-                "crates/atomos-alpha/src/lib.rs:1:13",
-                "crates/atomos-alpha/src/lib.rs:1:37",
-            ]
-        );
-        assert_eq!(found(RULE.passers[0].files), Vec::<String>::new());
-        let unread = (RULE.check)(&RULE.breakers[4].tree());
-        assert_eq!(unread.len(), 1);
-        assert!(unread[0].message.starts_with("is no Rust"), "{unread:?}");
-    }
-
-    /// Verifies: REQ-CI-61. Technique: partition. Oracle: specification.
     /// A starter's system-call number handed to `syscall` is found wherever
     /// it is handed, in a raw module, in a macro's tokens and in a test
     /// alike, by its name, its raw name or written out; and a starter
@@ -665,14 +454,14 @@ mod tests {
     #[test]
     fn each_starter_past_the_table_is_found_where_it_is_named() {
         assert_eq!(
-            found(RULE.breakers[5].files),
+            found(RULE.breakers[1].files),
             [
                 "crates/atomos-alpha/tests/start.rs:2:27",
                 "crates/atomos-alpha/tests/start.rs:2:53",
                 "crates/atomos-syscall/src/raw/spawn.rs:1:39",
             ]
         );
-        let declared = (RULE.check)(&RULE.breakers[6].tree());
+        let declared = (RULE.check)(&RULE.breakers[2].tree());
         let said: Vec<String> = declared
             .iter()
             .map(|finding| format!("{}:{} {}", finding.line, finding.column, finding.message))
@@ -695,13 +484,17 @@ mod tests {
             "{said:?}"
         );
         assert_eq!(
-            found(RULE.breakers[7].files),
+            found(RULE.breakers[3].files),
             [
                 "crates/atomos-alpha/src/start.rs:1:33",
                 "crates/atomos-alpha/src/start.rs:1:58",
             ]
         );
-        let numbered = (RULE.check)(&RULE.breakers[5].tree());
+        assert_eq!(found(RULE.passers[0].files), Vec::<String>::new());
+        let unread = (RULE.check)(&RULE.breakers[0].tree());
+        assert_eq!(unread.len(), 1);
+        assert!(unread[0].message.starts_with("is no Rust"), "{unread:?}");
+        let numbered = (RULE.check)(&RULE.breakers[1].tree());
         assert!(
             numbered[0]
                 .message

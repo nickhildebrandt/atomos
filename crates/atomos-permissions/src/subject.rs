@@ -10,7 +10,7 @@
 //!   name, as the freedesktop specifications make an application's id. An
 //!   app told by a unit the image did not install -- a transient one, or
 //!   one read from a file the person wrote, as
-//!   `atomos_peer::unit::Unit::installed` judges -- is asked "only this
+//!   `atomos_systemd_client::unit::Unit::installed` judges -- is asked "only this
 //!   time" alone ([`Subject::app`]): any process of the person's may make
 //!   a unit of an app's name.
 //! - A **service** of the image by its system unit: installed under
@@ -51,6 +51,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use atomos_peer::unit;
+use atomos_systemd_client::unit::Unit;
 
 /// Bytes of a unit's name at most, as of every systemd unit name
 /// (systemd.unit(5)); an app's id is bounded by its units' names, as
@@ -213,7 +214,7 @@ impl Subject {
     /// the app `atomos_peer::unit` reads the unit's name as (systemd's
     /// convention, decision 0227), remembered only where the unit is as
     /// the image installed it -- not transient, its file and every drop-in
-    /// under `/usr` ([`unit::Unit::installed`], the one judgement of that,
+    /// under `/usr` ([`Unit::installed`], the one judgement of that,
     /// R22.35). A transient unit named as the app -- `systemd-run --user
     /// --scope --slice=app.slice --unit=app-org.example.Maps-1` -- or one
     /// read from a file the person wrote is the app all the same, asked
@@ -224,7 +225,7 @@ impl Subject {
     ///
     /// [`Error::NoAppUnit`] for a unit named as no app's, and
     /// [`Error::App`] for one named as an app whose id is no D-Bus name.
-    pub fn app(unit: &unit::Unit) -> Result<Self, Error> {
+    pub fn app(unit: &Unit) -> Result<Self, Error> {
         let id = unit::app_named(&unit.id).ok_or_else(|| Error::NoAppUnit(unit.id.clone()))?;
         let app = Self::new(Kind::App, &id)?;
         Ok(Self {
@@ -416,6 +417,7 @@ mod tests {
     use std::str::FromStr as _;
 
     use atomos_peer::unit;
+    use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 
     use super::{Error, Kind, Subject, escaped};
 
@@ -686,11 +688,15 @@ mod tests {
     /// Verifies: R22.35. Technique: partition. Oracle: specification --
     /// decision 0274: an app is told by the unit its manager describes,
     /// read as the app's by `atomos_peer::unit`, and remembered only where
-    /// `atomos_peer::unit::Unit::installed` judges the unit the image's.
+    /// `atomos_systemd_client::unit::Unit::installed` judges the unit the
+    /// image's.
     #[test]
     fn an_app_told_by_a_unit_the_image_did_not_install_is_never_remembered() {
-        let described = |id: &str, transient: bool, fragment: &str| unit::Unit {
+        let described = |id: &str, transient: bool, fragment: &str| Unit {
             id: id.to_owned(),
+            load_state: LoadState::Loaded,
+            active_state: ActiveState::Active,
+            sub_state: "running".to_owned(),
             transient,
             fragment: fragment.to_owned(),
             drop_ins: Vec::new(),
@@ -710,7 +716,7 @@ mod tests {
                 false,
                 "/home/a/.config/systemd/user/app-org.example.Maps@.service",
             ),
-            unit::Unit {
+            Unit {
                 drop_ins: vec!["/run/user/1000/systemd/user.control/x.conf".to_owned()],
                 ..own.clone()
             },

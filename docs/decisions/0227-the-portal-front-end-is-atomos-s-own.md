@@ -387,7 +387,7 @@ written).
   moves itself. Being read as an app holds the process to what the app
   may. What the person granted the app for good it has only where its
   unit is as the image installed it -- not transient, its file and every
-  drop-in under `/usr`, `atomos_peer::unit::Unit::installed`, the one
+  drop-in under `/usr`, `atomos_systemd_client::unit::Unit::installed`, the one
   judgement R22.35 makes of the Console's units too --: a transient unit
   named as the app, as `systemd-run --user --scope --slice=app.slice
   --unit=app-org.example.Maps-1` makes one, is the app asked "only this

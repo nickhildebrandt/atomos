@@ -31,6 +31,11 @@ adw = { workspace = true }
 # The model: titles, working directories, links, the zoom's steps, pastes,
 # drops and the indicators, each read as the untrusted text it is.
 atomos-console-model = { workspace = true }
+# The D-Bus message the questions to the person's service manager are,
+# written and read as the wire carries them, which GDBus sends: the one
+# client's of systemd, and in the tests the host service's bus connection,
+# the real one's.
+atomos-dbus = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
@@ -42,13 +47,15 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
-# A unit as its manager describes it: the host service's, which the model
-# admits by the one judgement of whether the image installed it (R22.35).
-atomos-peer = { workspace = true }
 # Whether the process that owns the host's service's name is still there
 # after it was checked (R22.35); and the tests' pseudo-terminals, opened as
 # the service opens them.
 atomos-syscall = { workspace = true }
+# The person's service manager asked where the host's service runs,
+# through the one client of systemd's manager, and the unit it describes,
+# which the model admits by the one judgement of whether the image
+# installed it (R22.35).
+atomos-systemd-client = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
@@ -67,8 +74,6 @@ atomos-activation = { workspace = true }
 # service on the harness's bus answers with: what the app sends is read as
 # the real service reads it.
 atomos-console-host = { workspace = true }
-# That service's bus connection, the real one's.
-atomos-dbus = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

@@ -11,6 +11,8 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_systemd_client::Call;
+use atomos_systemd_client::manager::{self, Job, Mode};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -82,27 +84,21 @@ pub(crate) fn manager(
 /// [`manager`] there: what follows every call the compositor made before
 /// it, which the manager was asked first.
 pub(crate) fn stop_as_the_test(bus: &Bus, unit: &str) {
-    as_the_test(bus, "StopUnit", unit);
+    as_the_test(bus, manager::stop_unit(unit, Mode::Replace));
 }
 
 /// The test's own `StartUnit` of `unit` on `bus`, answered by the
 /// [`starter`] there, as [`stop_as_the_test`].
 pub(crate) fn start_as_the_test(bus: &Bus, unit: &str) {
-    as_the_test(bus, "StartUnit", unit);
+    as_the_test(bus, manager::start_unit(unit, Mode::Replace));
 }
 
-/// The test's own `member` of `unit` on `bus`, answered by the manager
-/// there.
-fn as_the_test(bus: &Bus, member: &str, unit: &str) {
+/// The test's own `call` on `bus`, answered by the manager there.
+fn as_the_test(bus: &Bus, call: Result<Call<Job>, atomos_systemd_client::Error>) {
+    let call = call.expect("a call");
     let mut connection =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("the test's own");
-    let call = Message::method_call("/org/freedesktop/systemd1", member)
-        .and_then(|call| call.with_interface("org.freedesktop.systemd1.Manager"))
-        .and_then(|call| call.with_destination("org.freedesktop.systemd1"))
-        .and_then(|call| call.with_body(vec![unit.into(), "replace".into()]))
-        .expect("a call");
-    connection
-        .call(&call, Timeout::Answer.duration())
+    call.on(&mut connection, Timeout::Answer.duration())
         .expect("the manager answered");
 }
 

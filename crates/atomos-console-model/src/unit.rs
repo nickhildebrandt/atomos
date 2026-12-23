@@ -6,7 +6,7 @@
 //! process a descriptor names (`atomos-peer`, decision 0216), the Console
 //! by the person's service manager's answer for it (`GetUnitByPIDFD`) --,
 //! not transient, its unit file and every drop-in under `/usr`, as
-//! `atomos_peer::unit::Unit::installed` judges it, the one judgement of
+//! `atomos_systemd_client::unit::Unit::installed` judges it, the one judgement of
 //! that (decision 0274 holds a person's grant to an app's unit by it).
 //!
 //! Both directions are checked. The service starts a shell only for the
@@ -16,11 +16,14 @@
 //! identity: the service ends when idle, and whatever takes its name then
 //! would be handed every password typed into a terminal.
 //!
+//! A unit is as the person's service manager describes it, read by the one
+//! client of systemd's manager ([`Unit`]).
+//!
 //! Only root writes under `/usr`; the person writes their own unit files
 //! and drop-ins (`~/.config/systemd/user`, `$XDG_RUNTIME_DIR/systemd`),
 //! and a drop-in there could set another `ExecStart=` on the image's unit.
 
-use atomos_peer::unit::Unit;
+use atomos_systemd_client::unit::Unit;
 
 /// The host service's unit, which the image installs.
 pub const HOST: &str = "atomos-console-host.service";
