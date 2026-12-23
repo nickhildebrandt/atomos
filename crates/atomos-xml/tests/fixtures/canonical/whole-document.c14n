@@ -1,0 +1,8 @@
+<?before data?>
+<doc xmlns="urn:a" a="1" b="2">
+  <e></e>
+  <f xmlns:x="urn:x" x:y="&amp;&lt;&quot;&#x9;&#xA;&#xD;">a &amp; b &lt; c &gt; d &#xD; e</f>
+  <?inside some data ?>
+  &lt;cdata&gt; &amp; 
+</doc>
+<?after?>

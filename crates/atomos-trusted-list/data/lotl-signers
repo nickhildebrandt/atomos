@@ -1,0 +1,28 @@
+# The certificates the EU's list of the lists (LOTL) is accepted from, each
+# by the SHA-256 of its DER: atomos-trusted-list::list::lotl_signers.
+#
+# The Commission announces them in the Official Journal of the European
+# Union, C series -- the publication in force names the list's location and
+# the certificates that may sign it -- and the LOTL repeats them in its
+# pointer to itself (ETSI TS 119 612, clause 5.3.13). Held to the
+# publication in force, OJ C/2026/1944 of 15 April 2026
+# (https://eur-lex.europa.eu/eli/C/2026/1944/oj), whose annex prints the
+# six certificates in PEM and names the LOTL's location: fetched on
+# 2026-12-23 from the Publications Office
+# (https://publications.europa.eu/resource/oj/C_202601944.ENG.xhtml,
+# SHA-256 8454f850d2d3622e24d17a01e08ea32bbfe671eb514f6eb86dfd685a0ac8cae8),
+# kept as the test's fixture, and each row below is the SHA-256 of one of
+# its certificates (tests/lists.rs,
+# the_lotl_s_signers_are_the_ones_the_official_journal_publishes). The LOTL
+# of sequence number 400 (issued 2026-12-22) names the same six in its
+# pointer to itself, and its own signature verifies against the second row.
+# A change of the signers is a new publication and a change of this file,
+# reviewed like code.
+#
+# <SHA-256 of the DER> <serial> <valid until> <issuer>
+d2064fdd70f6982dcc516b86d9d5c56aea939417c624b2e478c0b29de54f8474 1000000000009EE5C75EDB4AF53C9FDB May-30-23:59:59-2028 Citizen CA
+e0a620fbb6747362bb933ac44169d676a553444716cf5f31605f12a22b8396b1 73C21C494B5510A00C32F1E6F50594D39917B0F5 Nov-17-10:11:46-2027 DIGITALSIGN QUALIFIED CA G1
+c0641c4f7d56c431b1c924742db7fce9c1eef7d7fd212113a2768486b3abcdc5 70CCFF3D4F61C998F5FAF6808219332B7D40914B Nov-23-09:56:41-2029 DIGITALSIGN QUALIFIED CA G1
+df7e29360c34b2b8d6d5f40325c1d4d12c9922cecd33b7407674a74b2b3ca1e5 48E9C627138759CE4DF8D935D9E64F3C2C2BED96 May-6-12:45:16-2027 DIGITALSIGN QUALIFIED CA G1
+b63d416744e7098bf9ec2caa596a93bc2468e37f8284ba65ecc061711bcbaa18 632997860967AADDA02383C7561E23BB38A786DF Apr-26-12:49:22-2027 DIGITALSIGN QUALIFIED CA G1
+236103f03a8031ae8f47f9059bf8de38564cdbfebedde4a597d50f8980aa653b 3247716988D302E4F659129F99EBA9EF30C294D8 Dec-17-14:31:54-2029 DIGITALSIGN QUALIFIED CA G1

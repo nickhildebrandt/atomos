@@ -13,7 +13,8 @@
 //! journald seals its journal with ([`fsprg`]), CHAP's response a PPPoE
 //! line's concentrator dictates ([`chap`]), the Secret Service API's
 //! encrypted transfer of a secret ([`secret_service`]), the key that signs
-//! SSH's certificates ([`ssh`]), a [`tls`]
+//! SSH's certificates ([`ssh`]), a [`certificate`] someone else issued and
+//! a signature verified by its key, a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -36,6 +37,7 @@
 #![warn(missing_docs)]
 
 pub mod base64;
+pub mod certificate;
 pub mod chap;
 pub mod derive;
 pub mod digest;

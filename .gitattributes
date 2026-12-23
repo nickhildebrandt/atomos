@@ -3,3 +3,10 @@
 *.squashfs binary
 # Fuzz seeds are bytes as a reader gets them: a carriage return kept.
 fuzz/corpus/** binary
+# The EU's trusted lists and the Official Journal's publication of the
+# LOTL's signers as their publishers served them, held to the SHA-256 the
+# tests record, and the canonicalisation's lab inputs: bytes, a carriage
+# return kept (decision 0321).
+crates/atomos-trusted-list/tests/fixtures/lists/** binary
+crates/atomos-trusted-list/tests/fixtures/official-journal/** binary
+crates/atomos-xml/tests/fixtures/canonical/** binary

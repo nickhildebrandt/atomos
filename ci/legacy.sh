@@ -1322,7 +1322,12 @@ LANGUAGE_PATTERNS=("crates/atomos-*/po/*.po" "crates/atomos-*/tests/fixtures/tra
                    # The Wayland protocols' XML, byte for byte as upstream
                    # releases it and pinned so: its authors' names as they
                    # spell them (roadmap M22.74).
-                   "crates/atomos-wayland-protocols/protocols/*.xml")
+                   "crates/atomos-wayland-protocols/protocols/*.xml"
+                   # The EU's trusted lists, byte for byte as their
+                   # publishers signed them and pinned so: the names the
+                   # law has them give in each language of the territory
+                   # (decision 0321).
+                   "crates/atomos-trusted-list/tests/fixtures/lists/*.xml")
 # Letters that are symbols, not words: the constants pi and tau, and the
 # prefix micro (Greek mu and the micro sign), as a calculator's keys, units
 # and expressions write them. Spelled as escapes, so this file stays ASCII.
@@ -2115,6 +2120,11 @@ check_dependency_direction() {
         # transaction signature's framing, for every crate that speaks DNS.
         # It does no input or output and no cryptography: a leaf.
         "atomos-dns:"
+        # The trust anchors of signatures (decision 0321): the EU's trusted
+        # lists read by the one XML reader and canonicalised by it, their
+        # signatures verified by the one cryptography crate's certificates;
+        # no file, socket or clock of its own.
+        "atomos-trusted-list: atomos-cryptography atomos-xml"
         # The location service (decision 0201): its interface over
         # atomos's own Varlink, the kernel's interface for its socket and
         # loop, a lookup over atomos's HTTPS, the machine's randomness for
@@ -12203,6 +12213,19 @@ CORE_PATHS=(
     "crates/atomos-dns/src/name.rs"
     "crates/atomos-dns/src/message.rs"
     "crates/atomos-dns/src/tsig.rs"
+    # Readers of what comes from outside (M0.17), critical (decision 0259,
+    # section 6): the EU's trusted lists a build fetches and the anchors an
+    # image ships (decision 0321), whose verdict is what a signature is
+    # trusted by -- the list, its signature's profile, the instants of its
+    # history, the anchors' file and its judgment, the canonicalisation the
+    # signature is computed over, and the certificate it is verified by.
+    "crates/atomos-trusted-list/src/list.rs"
+    "crates/atomos-trusted-list/src/signature.rs"
+    "crates/atomos-trusted-list/src/instant.rs"
+    "crates/atomos-trusted-list/src/anchors.rs"
+    "crates/atomos-xml/src/document.rs"
+    "crates/atomos-xml/src/canonical.rs"
+    "crates/atomos-cryptography/src/certificate.rs"
     # Readers of what comes from outside (M0.17): a disk image in any of the
     # formats the hypervisors write, and what the firmware and the kernel
     # leave on a booted machine for the early init to read.

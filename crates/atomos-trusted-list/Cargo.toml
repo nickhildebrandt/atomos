@@ -1,0 +1,30 @@
+[package]
+name = "atomos-trusted-list"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The trust anchors of signatures (decision 0321): the EU's trusted lists of ETSI TS 119 612 read at build and believed once their XAdES signatures verify against the signers the Official Journal and the list of the lists name and while they are current, shipped with their qualifications and the territories missing as a typed file with the organisation's own authorities, read back with no XML, and an issuer judged by the status its service had at an instant"
+
+[dependencies]
+# A certificate read, its key's digest, and a signature verified by it; the
+# digests and base64 (decision 0074: the one cryptography crate).
+atomos-cryptography = { workspace = true }
+# The one XML reader, the document as written and its exclusive
+# canonicalisation.
+atomos-xml = { workspace = true }
+# A signer's fingerprint written as hexadecimal (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The anchors' file read back as written, from any anchors (§7); the afl
+# targets are fuzz/targets/read_trusted_list.rs and read_trust_anchors.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

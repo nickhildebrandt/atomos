@@ -1,0 +1,817 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The EU's real lists verified, and every tampered copy refused.
+//!
+//! The fixtures, `tests/fixtures/lists/`, as the publishers served them on
+//! 2026-12-23 (SHA-256 of each file):
+//!
+//! - `eu-lotl.xml`, the EU's list of the lists, sequence number 400
+//!   (`f515ce22fc3fda5710af4305c413ca92f0246cbd62545cd529df26d96e3cc8c6`),
+//!   signed RSA with SHA-512;
+//! - `li.xml`, Liechtenstein's, sequence number 50
+//!   (`0b1713aef7f71dc3834f4bdd21acc7b2625e1211e4c448306998a0ccd85ed1f0`),
+//!   RSA with SHA-512, a service's history written twice at one instant;
+//! - `is.xml`, Iceland's, sequence number 41
+//!   (`ea3ff288d1e6c6668ea98bfc5b7c1a4e174aae855e093c0afc2648058d97d777`),
+//!   RSA with SHA-256;
+//! - `el.xml`, Greece's, sequence number 88
+//!   (`11c2443e00a54e7861cd60dee2bf1ee56dcbcba4a1e6f155ec61fe39c71d5c6a`),
+//!   ECDSA with SHA-512.
+
+mod common;
+
+use atomos_trusted_list::anchors::{Kind, Status};
+use atomos_trusted_list::instant::Instant;
+use atomos_trusted_list::list::{self, Error, List, Unverified};
+use atomos_trusted_list::signature::{self, Signers};
+
+use common::{fixture, lotl, pinned};
+
+fn national(bytes: &[u8], lotl: &List) -> Result<List, Error> {
+    list::read(bytes).and_then(|read| read.verified(lotl))
+}
+
+/// Why the LOTL changed to `text` is refused.
+fn refused_lotl(text: &str) -> Error {
+    list::read(text.as_bytes())
+        .and_then(Unverified::verified_lotl)
+        .expect_err("refused")
+}
+
+fn said(error: &Error) -> String {
+    atomos_error::said(error)
+}
+
+/// The three territories' fixtures, by name and digest.
+const NATIONAL: [(&str, &str); 3] = [
+    (
+        "li",
+        "0b1713aef7f71dc3834f4bdd21acc7b2625e1211e4c448306998a0ccd85ed1f0",
+    ),
+    (
+        "is",
+        "ea3ff288d1e6c6668ea98bfc5b7c1a4e174aae855e093c0afc2648058d97d777",
+    ),
+    (
+        "el",
+        "11c2443e00a54e7861cd60dee2bf1ee56dcbcba4a1e6f155ec61fe39c71d5c6a",
+    ),
+];
+
+/// Verifies: REQ-SIGN-154. Technique: example-based testing on the
+/// standard's real artefacts. Oracle: the publishers' own signatures --
+/// each digest and signature value the signer computed over its
+/// canonical form -- and the lists' own scheme information.
+#[test]
+fn the_real_lotl_and_three_territories_lists_verify_against_their_signers() {
+    let lotl = lotl();
+    assert_eq!(lotl.territory.code, "EU");
+    assert_eq!(lotl.territory.issue.sequence, 400);
+    assert_eq!(
+        lotl.territory.issue.issued,
+        Instant::parsed("2026-12-22T10:54:35Z").expect("an instant")
+    );
+    assert_eq!(
+        lotl.signature.signing_time.as_deref(),
+        Some("2026-12-22T17:09:10Z")
+    );
+    assert!(
+        lotl.signature
+            .signer
+            .subject()
+            .contains("EUROPEAN COMMISSION")
+    );
+    assert_eq!(
+        lotl.pointers.iter().filter(|pointer| pointer.xml).count(),
+        32
+    );
+    assert_eq!(lotl.territory.providers.len(), 0);
+    let mut sequences = Vec::new();
+    for (name, digest) in NATIONAL {
+        let list = national(&pinned(name, digest), &lotl)
+            .unwrap_or_else(|error| panic!("{name}: {}", said(&error)));
+        assert_eq!(list.territory.code, name.to_uppercase());
+        sequences.push(list.territory.issue.sequence);
+        assert!(!list.territory.providers.is_empty(), "{name}");
+    }
+    assert_eq!(sequences, [50, 41, 88]);
+}
+
+/// Verifies: REQ-SIGN-155, REQ-SIGN-154. Technique: example-based testing
+/// of the history read. Oracle: Liechtenstein's list as written -- its
+/// Post Qualified CA undersupervision from 2008-06-22T22:00:00Z,
+/// accredited from 2009-09-14T22:00:00Z, accreditationrevoked from
+/// 2012-12-31T23:00:00Z, undersupervision again a second later,
+/// supervisionincessation from 2012-12-31T23:00:02Z written twice and kept
+/// once, supervisionceased from 2016-06-30T00:00:00Z, withdrawn from
+/// 2016-06-30T22:00:00Z and again from 2026-04-12T22:00:00Z; every period
+/// of qualified certificates, and one certificate. Which of two periods
+/// from one instant holds is `list.rs`'s unit test.
+#[test]
+fn a_service_s_history_is_read_in_order_and_a_period_written_twice_once() {
+    let lotl = lotl();
+    let list = national(&fixture("li"), &lotl).expect("verified");
+    let service = list
+        .territory
+        .providers
+        .iter()
+        .flat_map(|provider| &provider.services)
+        .find(|service| service.name == "Liechtenstein Post Qualified CA")
+        .expect("the service");
+    let periods: Vec<(String, Status)> = service
+        .periods
+        .iter()
+        .map(|period| (period.since.to_string(), period.status))
+        .collect();
+    assert_eq!(
+        periods,
+        [
+            ("2008-06-22T22:00:00Z".to_owned(), Status::UnderSupervision),
+            ("2009-09-14T22:00:00Z".to_owned(), Status::Accredited),
+            (
+                "2012-12-31T23:00:00Z".to_owned(),
+                Status::AccreditationRevoked
+            ),
+            ("2012-12-31T23:00:01Z".to_owned(), Status::UnderSupervision),
+            (
+                "2012-12-31T23:00:02Z".to_owned(),
+                Status::SupervisionInCessation
+            ),
+            ("2016-06-30T00:00:00Z".to_owned(), Status::SupervisionCeased),
+            ("2016-06-30T22:00:00Z".to_owned(), Status::Withdrawn),
+            ("2026-04-12T22:00:00Z".to_owned(), Status::Withdrawn),
+        ]
+    );
+    assert!(
+        service
+            .periods
+            .iter()
+            .all(|period| period.kind == Some(Kind::QualifiedCertificates))
+    );
+    assert_eq!(service.identities.len(), 1);
+}
+
+/// Verifies: REQ-SIGN-154. Technique: example-based testing of the
+/// signers a territory's list is accepted from. Oracle: the LOTL's
+/// pointers -- a list is believed only from a signer the LOTL names for
+/// its own territory, and from none where the LOTL names none.
+#[test]
+fn a_territory_s_list_is_believed_only_from_the_signers_the_lotl_names_for_it() {
+    let lotl = lotl();
+    let liechtenstein = fixture("li");
+    let mut elsewhere = lotl.clone();
+    for pointer in &mut elsewhere.pointers {
+        if pointer.territory == "LI" {
+            pointer.territory = "XX".to_owned();
+        }
+    }
+    let error = national(&liechtenstein, &elsewhere).expect_err("unpointed");
+    assert!(
+        matches!(&error, Error::Unpointed(code) if code == "LI"),
+        "{}",
+        said(&error)
+    );
+    let mut swapped = lotl.clone();
+    let iceland = swapped
+        .pointers
+        .iter()
+        .find(|pointer| pointer.territory == "IS" && pointer.xml)
+        .expect("Iceland's pointer")
+        .signers
+        .clone();
+    for pointer in &mut swapped.pointers {
+        if pointer.territory == "LI" {
+            pointer.signers.clone_from(&iceland);
+        }
+    }
+    let error = national(&liechtenstein, &swapped).expect_err("untrusted");
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::Untrusted { subject, .. }) if subject.contains("Trusted List 8")),
+        "{}",
+        said(&error)
+    );
+    // The LOTL is no territory's list, and a territory's list no LOTL.
+    let error = national(
+        &pinned(
+            "eu-lotl",
+            "f515ce22fc3fda5710af4305c413ca92f0246cbd62545cd529df26d96e3cc8c6",
+        ),
+        &lotl,
+    )
+    .expect_err("no territory's list");
+    assert!(matches!(&error, Error::Type { .. }), "{}", said(&error));
+    let error = list::read(&liechtenstein)
+        .and_then(Unverified::verified_lotl)
+        .expect_err("no LOTL");
+    assert!(matches!(&error, Error::Type { .. }), "{}", said(&error));
+}
+
+/// One tampered copy: the fixture `name` with `from` replaced by `to` the
+/// first time it stands, and what it is refused for.
+fn tampered(name: &str, from: &str, to: &str) -> Error {
+    let text = String::from_utf8(fixture(name)).expect("UTF-8");
+    assert!(text.contains(from), "{name} holds {from}");
+    let changed = text.replacen(from, to, 1);
+    let lotl = lotl();
+    let read = list::read(changed.as_bytes());
+    let verified = if name == "eu-lotl" {
+        read.and_then(Unverified::verified_lotl)
+    } else {
+        read.and_then(|read| read.verified(&lotl))
+    };
+    verified.expect_err("refused")
+}
+
+/// Verifies: REQ-SIGN-154, REQ-SIGN-155. Technique: fault injection of
+/// the namespace's spelling: the history's elements declared again in the
+/// list's own namespace, its URI spelled by a character reference -- the
+/// same canonical form, so the signature still verifies. Oracle: the
+/// untouched list -- every period the reader is given is there, none
+/// hidden in what the reader would otherwise take for another namespace.
+#[test]
+fn a_namespace_respelled_by_a_reference_hides_no_part_of_a_list() {
+    let lotl = lotl();
+    let original = national(&fixture("li"), &lotl).expect("verified");
+    let text = String::from_utf8(fixture("li")).expect("UTF-8");
+    for respelled in [
+        "<ServiceHistoryInstance xmlns=\"http://uri.etsi.org/02231/v2&#35;\">",
+        "<ServiceHistoryInstance xmlns=\"&#104;ttp://uri.etsi.org/02231/v2#\">",
+    ] {
+        let changed = text.replace("<ServiceHistoryInstance>", respelled);
+        assert_ne!(changed, text);
+        let list = national(changed.as_bytes(), &lotl)
+            .unwrap_or_else(|error| panic!("{respelled}: {}", said(&error)));
+        assert_eq!(list.territory, original.territory, "{respelled}");
+    }
+}
+
+/// Verifies: REQ-SIGN-154. Technique: fault injection, one tampered copy
+/// per class of element a forger would change -- a service added, a
+/// status changed, a certificate changed, the signed properties changed, a
+/// byte of the signature value. Oracle: the requirement -- the build
+/// refuses every list whose signature does not verify, saying which part
+/// was changed.
+#[test]
+fn every_tampered_copy_of_a_real_list_is_refused() {
+    let service = "<TSPService>";
+    let error = tampered(
+        "is",
+        "<TSPServices>",
+        &format!(
+            "<TSPServices>{service}<ServiceInformation><ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/CA/QC</ServiceTypeIdentifier><ServiceName><Name xml:lang=\"en\">Forged</Name></ServiceName><ServiceDigitalIdentity/><ServiceStatus>http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted</ServiceStatus><StatusStartingTime>2020-01-01T00:00:00Z</StatusStartingTime></ServiceInformation></TSPService>"
+        ),
+    );
+    assert!(
+        matches!(
+            &error,
+            Error::Signature(signature::Error::Digest("the list"))
+        ),
+        "{}",
+        said(&error)
+    );
+    let error = tampered(
+        "el",
+        "Svcstatus/withdrawn</ServiceStatus>",
+        "Svcstatus/granted</ServiceStatus>",
+    );
+    assert!(
+        matches!(
+            &error,
+            Error::Signature(signature::Error::Digest("the list"))
+        ),
+        "{}",
+        said(&error)
+    );
+    let error = tampered("li", "<X509Certificate>MII", "<X509Certificate>\nMII");
+    assert!(
+        matches!(
+            &error,
+            Error::Signature(signature::Error::Digest("the list"))
+        ),
+        "{}",
+        said(&error)
+    );
+    let error = tampered(
+        "eu-lotl",
+        "<xades:SigningTime>2026-12-22T17",
+        "<xades:SigningTime>2026-12-23T17",
+    );
+    assert!(
+        matches!(
+            &error,
+            Error::Signature(signature::Error::Digest("the signed properties"))
+        ),
+        "{}",
+        said(&error)
+    );
+    let text = String::from_utf8(fixture("is")).expect("UTF-8");
+    let at = text.find("SignatureValue").expect("a value");
+    let start = at + text[at..].find('>').expect("its tag's end") + 1;
+    let mut bytes = text.into_bytes();
+    bytes[start + 10] = if bytes[start + 10] == b'A' {
+        b'B'
+    } else {
+        b'A'
+    };
+    let error = national(&bytes, &lotl()).expect_err("refused");
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::Value)),
+        "{}",
+        said(&error)
+    );
+}
+
+/// The departures from the profile, each a change of the LOTL and the
+/// words its refusal says.
+fn departures() -> Vec<(&'static str, &'static str, &'static str)> {
+    let lotl_reference = "URI=\"#xades-id-716a91de6821792c0bd68f6e733c9520\"";
+    vec![
+        (
+            "<SchemeInformation>",
+            "<SchemeInformation Id=\"xades-id-716a91de6821792c0bd68f6e733c9520\">",
+            "names 2 elements",
+        ),
+        (lotl_reference, "URI=\"#nowhere\"", "names 0 elements"),
+        (
+            "<ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/>",
+            "",
+            "other than the profile's transforms",
+        ),
+        (
+            "<ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha512\"/>",
+            "<ds:SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"/>",
+            "rsa-sha1",
+        ),
+        (
+            "<ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>",
+            "<ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/>",
+            "REC-xml-c14n",
+        ),
+        (
+            "<ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha512\"/><ds:DigestValue>/XY8",
+            "<ds:DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/><ds:DigestValue>/XY8",
+            "xmldsig#sha1",
+        ),
+        (
+            "Type=\"http://uri.etsi.org/01903#SignedProperties\"",
+            "",
+            "not the list itself",
+        ),
+        (
+            "<ds:KeyInfo>",
+            "<ds:KeyInfo><ds:X509Data><ds:X509Certificate>!</ds:X509Certificate></ds:X509Data>",
+            "certificate is no base64",
+        ),
+        (
+            "<ds:SignatureValue Id=\"value-id-716a91de6821792c0bd68f6e733c9520\">",
+            "<ds:SignatureValue Id=\"value-id-716a91de6821792c0bd68f6e733c9520\">!",
+            "value is no base64",
+        ),
+        (
+            "<xades:CertDigest><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha512\"/><ds:DigestValue>",
+            "<xades:CertDigest><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha512\"/><ds:DigestValue>!",
+            "certificate digest is no base64",
+        ),
+        (
+            "<xades:QualifyingProperties xmlns:xades=\"http://uri.etsi.org/01903/v1.3.2#\"",
+            "<xades:QualifyingProperties xmlns:xades=\"http://uri.etsi.org/01903/v1.4.1#\"",
+            "no QualifyingProperties",
+        ),
+        (
+            "</xades:QualifyingProperties>",
+            "</xades:QualifyingProperties><xades:QualifyingProperties xmlns:xades=\"http://uri.etsi.org/01903/v1.3.2#\"/>",
+            "has 2 QualifyingProperties",
+        ),
+        (
+            "Target=\"#id-716a91de6821792c0bd68f6e733c9520\"",
+            "Target=\"#elsewhere\"",
+            "name `#elsewhere`",
+        ),
+        (
+            " Id=\"id-716a91de6821792c0bd68f6e733c9520\"",
+            "",
+            "has no Id",
+        ),
+        (
+            "<ds:Reference Id=\"ref-enveloped-signature\" URI=\"\">",
+            "<ds:Reference Id=\"ref-enveloped-signature\">",
+            "has no URI",
+        ),
+        (
+            "<ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha512\"/>",
+            "<ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha512\"/><ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha512\"/>",
+            "has 2 SignatureMethod",
+        ),
+        (
+            "<xades:CertDigest>",
+            "<xades:CertDigest><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"/>",
+            "has 2 DigestMethod",
+        ),
+    ]
+}
+
+/// Verifies: REQ-SIGN-154. Technique: fault injection on the signature's
+/// structure, one copy per rule of the profile (TS 119 612, clause 5.7.1;
+/// signature wrapping). Oracle: the profile -- each departure refused
+/// before any digest is believed, by name.
+#[test]
+fn every_departure_from_the_signature_s_profile_is_refused_by_name() {
+    for (from, to, wanted) in departures() {
+        let error = tampered("eu-lotl", from, to);
+        let said = said(&error);
+        assert!(said.contains(wanted), "{from} -> {said}");
+    }
+}
+
+/// Verifies: REQ-SIGN-154. Technique: fault injection on the signature's
+/// parts, each moved, doubled or taken away (signature wrapping). Oracle:
+/// the profile -- one value, one signature, one reference of each kind, an
+/// Id naming the signature's own signed properties, one certificate named
+/// and carried -- each departure refused by name.
+#[test]
+fn the_signature_s_parts_moved_doubled_or_taken_away_are_refused() {
+    let text = String::from_utf8(fixture("eu-lotl")).expect("UTF-8");
+    let unvalued = text
+        .replacen("<ds:SignatureValue ", "<ds:Value ", 1)
+        .replacen("</ds:SignatureValue>", "</ds:Value>", 1);
+    let error = refused_lotl(&unvalued);
+    assert!(
+        said(&error).contains("no SignatureValue"),
+        "{}",
+        said(&error)
+    );
+    let signature = &text[text.rfind("<ds:Signature ").expect("a signature")
+        ..text.rfind("</TrustServiceStatusList>").expect("the end")];
+    let doubled = text.replacen(
+        "</SchemeInformation>",
+        &format!("</SchemeInformation>{signature}"),
+        1,
+    );
+    let error = refused_lotl(&doubled);
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::Signatures(2))),
+        "{}",
+        said(&error)
+    );
+    // The signed properties' Id moved to another element: it names one,
+    // and not the signed properties.
+    let moved = text
+        .replacen(
+            "<xades:SignedProperties Id=\"xades-id-716a91de6821792c0bd68f6e733c9520\">",
+            "<xades:SignedProperties Id=\"elsewhere\">",
+            1,
+        )
+        .replacen(
+            "<SchemeInformation>",
+            "<SchemeInformation Id=\"xades-id-716a91de6821792c0bd68f6e733c9520\">",
+            1,
+        );
+    let error = refused_lotl(&moved);
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::References)),
+        "{}",
+        said(&error)
+    );
+    // A reference to the list given twice, and the signed properties'
+    // reference taken away.
+    let info_end = text.find("</ds:SignedInfo>").expect("its end");
+    let first = text
+        .find("<ds:Reference Id=\"ref-enveloped-signature\"")
+        .expect("the list's reference");
+    let second = text
+        .find("<ds:Reference Type=")
+        .expect("the properties' reference");
+    let mut twice = text.clone();
+    twice.replace_range(second..info_end, &text[first..second]);
+    let error = refused_lotl(&twice);
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::References)),
+        "{}",
+        said(&error)
+    );
+    let mut alone = text.clone();
+    alone.replace_range(second..info_end, "");
+    let error = refused_lotl(&alone);
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::References)),
+        "{}",
+        said(&error)
+    );
+    // The certificate the signed properties name, not carried.
+    let carried = text.find("<ds:X509Certificate>").expect("a certificate");
+    let end = text[carried..]
+        .find("</ds:X509Certificate>")
+        .expect("its end")
+        + carried;
+    let mut other = text.clone();
+    other.replace_range(carried + 20..end, &list_signer_of_iceland());
+    let error = refused_lotl(&other);
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::Signer(0))),
+        "{}",
+        said(&error)
+    );
+    // The certificate named, carried twice.
+    let twice = text.replacen(
+        "<ds:X509Data>",
+        &format!("<ds:X509Data>{}", &text[carried..end + 21]),
+        1,
+    );
+    let error = refused_lotl(&twice);
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::Signer(2))),
+        "{}",
+        said(&error)
+    );
+}
+
+/// Verifies: REQ-SIGN-154. Technique: equivalence partitioning of the
+/// algorithms a signature and a digest may name. Oracle: RFC 6931's URIs
+/// -- each names its algorithm: an RSA algorithm over another digest or
+/// padding than the LOTL's signer used is no signature of it, an ECDSA
+/// algorithm needs another kind of key, and a reference digested by
+/// SHA-384 holds no SHA-384 of what it names.
+#[test]
+fn each_algorithm_a_signature_may_name_is_the_one_its_uri_says() {
+    let method =
+        "<ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha512\"/>";
+    for (uri, wanted) in [
+        (
+            "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+            "not the signer's",
+        ),
+        (
+            "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384",
+            "not the signer's",
+        ),
+        (
+            "http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1",
+            "not the signer's",
+        ),
+        (
+            "http://www.w3.org/2007/05/xmldsig-more#sha384-rsa-MGF1",
+            "not the signer's",
+        ),
+        (
+            "http://www.w3.org/2007/05/xmldsig-more#sha512-rsa-MGF1",
+            "not the signer's",
+        ),
+        (
+            "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
+            "no elliptic-curve key",
+        ),
+        (
+            "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384",
+            "no elliptic-curve key",
+        ),
+        (
+            "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512",
+            "no elliptic-curve key",
+        ),
+    ] {
+        let error = tampered(
+            "eu-lotl",
+            method,
+            &format!("<ds:SignatureMethod Algorithm=\"{uri}\"/>"),
+        );
+        let said = said(&error);
+        assert!(said.contains(wanted), "{uri}: {said}");
+    }
+    let error = tampered(
+        "eu-lotl",
+        "<ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha512\"/><ds:DigestValue>/XY8",
+        "<ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#sha384\"/><ds:DigestValue>/XY8",
+    );
+    assert!(
+        matches!(
+            &error,
+            Error::Signature(signature::Error::Digest("the list"))
+        ),
+        "{}",
+        said(&error)
+    );
+}
+
+/// Verifies: REQ-SIGN-154, REQ-SIGN-157. Technique: fault injection of an
+/// `InclusiveNamespaces` `PrefixList` into a real signature. Oracle: the
+/// Recommendation -- a prefix listed is rendered at the apex whether used or
+/// not, so the list's canonical form, and then `ds:SignedInfo`'s, are no
+/// longer the ones signed.
+#[test]
+fn a_prefix_list_added_changes_what_is_digested_and_signed() {
+    let exclusive = "<ds:Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>";
+    let listed = "<ds:Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"><ec:InclusiveNamespaces xmlns:ec=\"http://www.w3.org/2001/10/xml-exc-c14n#\" PrefixList=\"ns2 ns3\"/></ds:Transform>";
+    let error = tampered("eu-lotl", exclusive, listed);
+    assert!(
+        matches!(
+            &error,
+            Error::Signature(signature::Error::Digest("the list"))
+        ),
+        "{}",
+        said(&error)
+    );
+    let error = tampered(
+        "eu-lotl",
+        "<ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>",
+        "<ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"><ec:InclusiveNamespaces xmlns:ec=\"http://www.w3.org/2001/10/xml-exc-c14n#\" PrefixList=\"xades\"/></ds:CanonicalizationMethod>",
+    );
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::Value)),
+        "{}",
+        said(&error)
+    );
+}
+
+/// Iceland's signer's certificate, as its list carries it.
+fn list_signer_of_iceland() -> String {
+    let text = String::from_utf8(fixture("is")).expect("UTF-8");
+    let at = text.rfind("X509Certificate>").expect("a certificate");
+    let start = text[..at].rfind("X509Certificate>").expect("its start") + "X509Certificate>".len();
+    text[start..at]
+        .trim_end_matches("</ds:")
+        .trim_end_matches("</")
+        .to_owned()
+}
+
+/// Verifies: REQ-SIGN-154. Technique: example-based testing of what is no
+/// trusted list. Oracle: TS 119 612's structure -- a document of another
+/// root, or a list missing what its scheme must say, is refused by name.
+#[test]
+fn what_is_no_trusted_list_is_refused_by_what_it_lacks() {
+    let root = "<TrustServiceStatusList xmlns=\"http://uri.etsi.org/02231/v2#\">";
+    let scheme = "<SchemeInformation><TSLType>t</TSLType><SchemeTerritory>XX</SchemeTerritory><TSLSequenceNumber>1</TSLSequenceNumber><ListIssueDateTime>2026-01-01T00:00:00Z</ListIssueDateTime>";
+    for (document, wanted) in [
+        ("<a/>".to_owned(), "no trusted list"),
+        (
+            format!("{root}</TrustServiceStatusList>"),
+            "scheme information",
+        ),
+        (
+            format!("{root}<SchemeInformation/></TrustServiceStatusList>"),
+            "type",
+        ),
+        (
+            format!("{root}{scheme}</SchemeInformation></TrustServiceStatusList>"),
+            "next update",
+        ),
+        (
+            format!(
+                "{root}{}</SchemeInformation></TrustServiceStatusList>",
+                scheme.replace("2026-01-01T00:00:00Z", "yesterday")
+            ),
+            "issue is no instant",
+        ),
+        (
+            format!(
+                "{root}{scheme}<NextUpdate/><PointersToOtherTSL><OtherTSLPointer/></PointersToOtherTSL></SchemeInformation></TrustServiceStatusList>"
+            ),
+            "pointer's territory",
+        ),
+        (
+            format!(
+                "{root}{scheme}<NextUpdate/></SchemeInformation><TrustServiceProviderList><TrustServiceProvider/></TrustServiceProviderList></TrustServiceStatusList>"
+            ),
+            "provider's information",
+        ),
+        ("<a".to_owned(), "no XML"),
+        (
+            format!(
+                "{root}{scheme}<NextUpdate/></SchemeInformation><TrustServiceProviderList><TrustServiceProvider><TSPInformation/><TSPServices><TSPService><ServiceInformation><ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/CA/QC</ServiceTypeIdentifier><ServiceName><Name xml:lang=\"en\">  </Name></ServiceName><ServiceStatus>http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted</ServiceStatus><StatusStartingTime>2020-01-01T00:00:00Z</StatusStartingTime></ServiceInformation></TSPService></TSPServices></TrustServiceProvider></TrustServiceProviderList></TrustServiceStatusList>"
+            ),
+            "name is missing",
+        ),
+        (
+            format!(
+                "{root}{scheme}<NextUpdate/></SchemeInformation><TrustServiceProviderList><TrustServiceProvider><TSPInformation/><TSPServices><TSPService><ServiceInformation><ServiceTypeIdentifier>http://uri.etsi.org/TrstSvc/Svctype/CA/QC</ServiceTypeIdentifier><ServiceName><Name>A</Name></ServiceName><ServiceDigitalIdentity><DigitalId><X509Certificate>!</X509Certificate></DigitalId></ServiceDigitalIdentity><ServiceStatus>http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted</ServiceStatus><StatusStartingTime>2020-01-01T00:00:00Z</StatusStartingTime></ServiceInformation></TSPService></TSPServices></TrustServiceProvider></TrustServiceProviderList></TrustServiceStatusList>"
+            ),
+            "certificate is missing",
+        ),
+    ] {
+        let error = list::read(document.as_bytes()).expect_err("refused");
+        let said = said(&error);
+        assert!(said.contains(wanted), "{document}: {said}");
+    }
+    // A closed list says no next update, and holds no signature; a
+    // provider of no services is left out.
+    let closed = format!(
+        "{root}{scheme}<NextUpdate/></SchemeInformation><TrustServiceProviderList><TrustServiceProvider><TSPInformation/></TrustServiceProvider></TrustServiceProviderList></TrustServiceStatusList>"
+    );
+    let read = list::read(closed.as_bytes()).expect("read");
+    let error = read.verified(&lotl()).expect_err("unpointed");
+    assert!(
+        matches!(&error, Error::Unpointed(code) if code == "XX"),
+        "{}",
+        said(&error)
+    );
+}
+
+/// Verifies: REQ-SIGN-154. Technique: example-based testing of the
+/// signers pinned. Oracle: `data/lotl-signers` -- six certificates, each by
+/// a SHA-256 of 64 hexadecimal digits, the LOTL's own signer among them.
+#[test]
+fn the_lotl_s_signers_are_pinned_as_the_file_says() {
+    let Signers(pinned) = list::lotl_signers();
+    assert_eq!(pinned.len(), 6);
+    let file = include_str!("../data/lotl-signers");
+    for (line, digest) in file
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .zip(&pinned)
+    {
+        let hex = hex::encode(digest);
+        assert!(line.starts_with(&hex), "{line}");
+    }
+    let signer = lotl().signature.signer;
+    assert!(pinned.contains(&atomos_cryptography::digest::sha256(signer.der())));
+}
+
+/// Verifies: REQ-SIGN-154. Technique: differential testing against the
+/// publication the pins are owed to. Oracle: OJ C/2026/1944 of 15 April
+/// 2026, its annex's six LOTL-signing certificates in PEM, as the
+/// Publications Office served it on 2026-12-23
+/// (`tests/fixtures/official-journal/c-2026-1944.xhtml`, SHA-256
+/// `8454f850d2d3622e24d17a01e08ea32bbfe671eb514f6eb86dfd685a0ac8cae8`) --
+/// the pins are the SHA-256 of exactly those certificates, and the
+/// publication names the LOTL's location.
+#[test]
+fn the_lotl_s_signers_are_the_ones_the_official_journal_publishes() {
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/official-journal/c-2026-1944.xhtml"
+    ))
+    .expect("the fixture");
+    assert_eq!(
+        hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+        "8454f850d2d3622e24d17a01e08ea32bbfe671eb514f6eb86dfd685a0ac8cae8"
+    );
+    let text = String::from_utf8(bytes).expect("UTF-8");
+    let mut published = Vec::new();
+    for block in text.split("-----BEGIN CERTIFICATE-----").skip(1) {
+        let (block, _) = block
+            .split_once("-----END CERTIFICATE-----")
+            .expect("an end");
+        // The annex sets each line of base64 in a paragraph of its own.
+        let mut base64 = String::new();
+        let mut in_tag = false;
+        for character in block.chars() {
+            match character {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                _ if in_tag || character.is_whitespace() => {}
+                _ => base64.push(character),
+            }
+        }
+        let der = atomos_cryptography::base64::decode(&base64).expect("base64");
+        published.push(atomos_cryptography::digest::sha256(&der));
+    }
+    let Signers(mut pins) = list::lotl_signers();
+    published.sort_unstable();
+    pins.sort_unstable();
+    assert_eq!(published.len(), 6);
+    assert_eq!(published, pins);
+    assert!(text.contains("https://ec.europa.eu/tools/lotl/eu-lotl.xml"));
+}
+
+/// Verifies: REQ-SIGN-159. Technique: boundary-value analysis of the
+/// build's instant against the list's next update -- the second of it and
+/// the one after -- and of the sequence number taken before -- the same
+/// and one more; a list closed for good. Oracle: the coordinator's ruling
+/// of 2026-12-23 -- a list whose next update lies before the build, or
+/// older than the one taken, is refused, whatever its signature.
+#[test]
+fn a_list_is_current_until_its_next_update_and_never_older_than_the_one_taken() {
+    let lotl = lotl();
+    let at = |text: &str| Instant::parsed(text).expect("an instant");
+    let next = at("2027-06-21T09:54:35Z");
+    assert!(lotl.current(at("2026-12-23T00:00:00Z"), None).is_ok());
+    assert!(lotl.current(next, Some(400)).is_ok());
+    let stale = lotl
+        .current(at("2027-06-21T09:54:36Z"), None)
+        .expect_err("stale");
+    assert!(
+        matches!(stale, Error::Stale(when) if when == next),
+        "{}",
+        said(&stale)
+    );
+    assert!(said(&stale).contains("2027-06-21T09:54:35Z"));
+    let older = lotl
+        .current(at("2026-12-23T00:00:00Z"), Some(401))
+        .expect_err("older");
+    assert!(
+        matches!(
+            older,
+            Error::Older {
+                found: 400,
+                locked: 401
+            }
+        ),
+        "{}",
+        said(&older)
+    );
+    let mut closed = lotl;
+    closed.territory.issue.next_update = None;
+    let error = closed
+        .current(at("2026-12-23T00:00:00Z"), None)
+        .expect_err("closed");
+    assert!(matches!(error, Error::Closed), "{}", said(&error));
+}
