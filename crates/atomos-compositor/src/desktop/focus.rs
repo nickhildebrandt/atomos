@@ -211,6 +211,7 @@ impl Desktop {
                 .keyboard_focus()
                 .and_then(|surface| surface.client())
         {
+            self.want_answer(client.id());
             self.pressed = Some(Press {
                 serial,
                 client: client.id(),
@@ -298,7 +299,12 @@ impl Desktop {
                         return self.overview_surface();
                     }
                     let index = self.index_of(self.active.as_ref()?)?;
-                    Some(self.windows[index].toplevel.wl_surface().clone())
+                    // The close dialog over the window takes the keys the
+                    // window would have had (`liveness`).
+                    Some(
+                        self.close_dialog_surface()
+                            .unwrap_or_else(|| self.windows[index].toplevel.wl_surface().clone()),
+                    )
                 })
         };
         self.seat.set_keyboard_focus(target.as_ref());

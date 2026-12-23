@@ -59,17 +59,18 @@ impl XdgShellState {
 
 impl<D> GlobalDispatch<XdgWmBase, (), D> for XdgShellState
 where
-    D: GlobalDispatch<XdgWmBase, ()> + Dispatch<XdgWmBase, WmBaseData> + 'static,
+    D: GlobalDispatch<XdgWmBase, ()> + Dispatch<XdgWmBase, WmBaseData> + XdgShellHandler + 'static,
 {
     fn bind(
-        _state: &mut D,
+        state: &mut D,
         _handle: &DisplayHandle,
         _client: &Client,
         resource: New<XdgWmBase>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
     ) {
-        data_init.init(resource, WmBaseData::default());
+        let wm_base = data_init.init(resource, WmBaseData::default());
+        state.xdg_shell_state().bound(wm_base);
     }
 }
 
@@ -82,8 +83,8 @@ where
         + 'static,
 {
     fn request(
-        _state: &mut D,
-        _client: &Client,
+        state: &mut D,
+        client: &Client,
         wm_base: &XdgWmBase,
         request: xdg_wm_base::Request,
         data: &WmBaseData,
@@ -155,9 +156,20 @@ where
                 locked(&data.surfaces).push(xdg_surface);
             }
             xdg_wm_base::Request::Pong { serial } => {
-                let mut ping = locked(&data.ping);
-                if *ping == Some(Serial::from(serial)) {
-                    *ping = None;
+                // Only the answer to the ping pending is one: a pong of an
+                // earlier serial, which a later ping replaced, or of none
+                // sent, answers nothing (xdg-shell: "a client must respond
+                // to a ping event with a pong request").
+                let answered = {
+                    let mut ping = locked(&data.ping);
+                    let pending = *ping == Some(Serial::from(serial));
+                    if pending {
+                        *ping = None;
+                    }
+                    pending
+                };
+                if answered {
+                    state.answered(client);
                 }
             }
             xdg_wm_base::Request::Destroy => {
