@@ -89,7 +89,7 @@ pub(super) fn tested(
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
-    let stood = stood_for(carried, shadow.as_ref(), (&display, asked.hub))?;
+    let stood = stood_for(carried, shadow.as_ref(), &display)?;
     // The files its tests place, read from the project before anything
     // boots, and said (roadmap M3.151).
     let laid = super::fixtures::noted(&carried.world, asked.sources, (&display, output))?;

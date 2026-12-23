@@ -29,7 +29,6 @@ pub(crate) mod clock;
 pub(crate) mod crossing;
 mod dhcp;
 pub(crate) mod forged;
-mod hub;
 mod layout;
 pub(crate) mod lookup;
 mod pages;
@@ -279,10 +278,6 @@ pub(crate) struct Handed {
     /// What the provider of the machine's domain holds to, its secret among
     /// it (Q-135, Q-170): empty where the machine keeps no domain.
     pub(crate) provider: String,
-    /// The backup hub that pulls the machine, its keys among it (Q-454):
-    /// empty where nothing pulls it, or a machine of the project is booted
-    /// beside it as its hub.
-    pub(crate) hub: String,
     /// The private halves of the SSH keys the build made the accounts, as
     /// the operator logs in with them (Q-159): an account and its key a
     /// line, the key escaped as the claims are; empty where it made none.
@@ -350,7 +345,6 @@ fn read_handed(from: &Path, run: &Path) -> Option<Handed> {
         authority: read("authority").unwrap_or_default(),
         devices: read("devices").unwrap_or_default(),
         provider: read("provider").unwrap_or_default(),
-        hub: read("hub").unwrap_or_default(),
         logins: read("logins").unwrap_or_default(),
         left_out: read("left-out").unwrap_or_default(),
         provided: read("provided").unwrap_or_default(),
@@ -1047,7 +1041,6 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     &handed.authority,
                     &handed.provider,
                     &handed.logins,
-                    &handed.hub,
                 ),
                 devices,
             )

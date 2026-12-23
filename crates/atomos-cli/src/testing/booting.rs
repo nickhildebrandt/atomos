@@ -26,7 +26,7 @@ use super::telling::{
 };
 use super::{
     ANSWERING, Beside, Besides, Boot, Carried, Ends, PROBER_MEMORY, PROBING, STANDING, Shadow,
-    Wiring, disturbing, plan, qemu, report, switch,
+    Wiring, disturbing, plan, pulling, qemu, report, switch,
 };
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
@@ -427,10 +427,10 @@ impl Boot<'_> {
             .zip(&providers)
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
-        let waited = waited(&image, prober.as_ref(), &dialled, &conditions);
-        // The neighbours down, and the switches between them with them, and
-        // those on the image's other wires.
-        drop(neighbours);
+        // The neighbours down once it is waited for, and the switches
+        // between them with them, and those on the image's other wires.
+        let wait = || waited(&image, prober.as_ref(), &dialled, &conditions);
+        let waited = self.pulled_meanwhile(neighbours, wait);
         drop(besides);
         drop(own);
         // What each provider saw, beside what both machines said: why a
@@ -515,7 +515,7 @@ impl Boot<'_> {
                 // under test is given them: its pools wait a minute at boot
                 // for the members its ESP lists, where none come.
                 stood_in: carried.stood_in(at, &neighbour.name, &neighbour.name)?,
-                lines: qemu::Lines::default(),
+                lines: pulling::lines(self.carried.hub.as_ref(), &neighbour.name),
             };
             running.push(
                 machine
