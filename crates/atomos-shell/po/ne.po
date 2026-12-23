@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr ""
+
+msgid "Force Quit"
+msgstr "_अन्त्य गर्न दवाब दिनुहोस्"
+
+msgid "Wait"
+msgstr "_प्रतिक्षा गर्नुहोस्"
+
 msgid "Previous month"
 msgstr "पहिलो महिना"
 
@@ -225,3 +234,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "%s सुरु गर्न असफल"
+
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr ""

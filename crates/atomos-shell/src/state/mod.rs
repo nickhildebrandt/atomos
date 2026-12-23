@@ -3,7 +3,7 @@
 //! The shell's `ViewModel` (the rulebook, R4.2): what the compositor told,
 //! the apps installed, their launcher entries, the search and what the
 //! providers give ([`crate::provided`]), as properties
-//! and list models the three components' templates bind to; and the
+//! and list models the four components' templates bind to; and the
 //! commands they give, as requests to the compositor or launches.
 //!
 //! The desktop is taken a group at a time ([`State::apply`]), so that what
@@ -116,6 +116,27 @@ impl State {
         if changes.windows || changes.switcher {
             self.switcher_changed();
         }
+        if changes.windows || changes.close_dialog {
+            self.close_dialog_changed();
+        }
+    }
+
+    /// The person waits for the app the close dialog is shown for: the
+    /// compositor asks it again, and hides the dialog meanwhile.
+    pub fn wait_for_window(&self) {
+        let window = self.imp().close_dialog.get();
+        if window != 0 {
+            self.request(&Request::WaitForWindow(window));
+        }
+    }
+
+    /// The person ends the app the close dialog is shown for: the
+    /// compositor ends its process.
+    pub fn force_quit_window(&self) {
+        let window = self.imp().close_dialog.get();
+        if window != 0 {
+            self.request(&Request::ForceQuitWindow(window));
+        }
     }
 
     /// The apps installed and the favourites from now on.
@@ -123,6 +144,8 @@ impl State {
         self.imp().installed.replace(installed);
         self.imp().favourites.replace(favourites);
         self.refresh_dock();
+        // The close dialog names the app by its installed name.
+        self.close_dialog_changed();
     }
 
     /// Merges a launcher entry's update, which the bus name `sender` sent.
@@ -356,6 +379,44 @@ impl State {
             .collect();
         imp.captions.remove_all();
         imp.captions.extend_from_slice(&made);
+    }
+
+    /// The close dialog made again: shown over the window the compositor
+    /// told, its title the window's app by its name -- the installed app's,
+    /// else the window's title, else its identifier, as gnome-shell's
+    /// window tracker names a window without an app by its title.
+    fn close_dialog_changed(&self) {
+        let imp = self.imp();
+        let (window, name) = {
+            let desktop = imp.desktop.borrow();
+            let installed = imp.installed.borrow();
+            match desktop.close_dialog() {
+                Some((window, shown)) => {
+                    let id = format!("{}.desktop", shown.app_id);
+                    let name = installed
+                        .iter()
+                        .find(|known| known.app.id == id)
+                        .map(|known| known.app.name.clone())
+                        .or_else(|| (!shown.title.is_empty()).then(|| shown.title.clone()))
+                        .unwrap_or_else(|| shown.app_id.clone());
+                    (window, name)
+                }
+                None => (0, String::new()),
+            }
+        };
+        imp.close_dialog.set(window);
+        let title = if window == 0 {
+            String::new()
+        } else {
+            filled(&messages::text(&messages::NOT_RESPONDING), &[name])
+        };
+        if imp.close_dialog_title.replace(title.clone()) != title {
+            self.notify_close_dialog_title();
+        }
+        let shown = window != 0;
+        if imp.close_dialog_shown.replace(shown) != shown {
+            self.notify_close_dialog_shown();
+        }
     }
 
     /// The switcher's entries and choice made again.

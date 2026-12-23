@@ -42,7 +42,7 @@ use std::os::fd::{AsFd as _, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use atomos_journal::Priority;
 use atomos_syscall::io::retry_on_intr;
@@ -117,7 +117,7 @@ pub struct Started {
     pub sockets: [UnixStream; 2],
     /// The component's pidfd, shared with the supervisor, which waits for
     /// the component through it.
-    pub process: Rc<OwnedFd>,
+    pub process: Arc<OwnedFd>,
 }
 
 /// One component: its role, whose word is its program's argument, and its
@@ -135,7 +135,7 @@ struct Component {
 /// A component's process, by its pidfd, and when it started.
 #[derive(Debug)]
 struct Running {
-    process: Rc<OwnedFd>,
+    process: Arc<OwnedFd>,
     started_us: i64,
 }
 
@@ -303,9 +303,9 @@ impl Supervisor {
                     Priority::Info,
                     format!("started the shell's {}", component.role.word()),
                 ));
-                let process = Rc::new(process);
+                let process = Arc::new(process);
                 component.running = Some(Running {
-                    process: Rc::clone(&process),
+                    process: Arc::clone(&process),
                     started_us: now_us,
                 });
                 insert(Started {

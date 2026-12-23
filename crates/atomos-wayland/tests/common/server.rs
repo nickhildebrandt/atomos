@@ -178,6 +178,8 @@ pub(crate) struct Server {
     pub(crate) toplevels_destroyed: Vec<ToplevelSurface>,
     /// Each popup whose role object was destroyed.
     pub(crate) popups_destroyed: Vec<PopupSurface>,
+    /// Each client that answered a ping, in order.
+    pub(crate) answered: Vec<ClientId>,
     /// What the windows asked for, in order.
     pub(crate) requests: Vec<WindowRequest>,
     /// Which requests it acts on: by default every one.
@@ -294,6 +296,7 @@ impl Served for Server {
             toplevels: Vec::new(),
             popups: Vec::new(),
             toplevels_destroyed: Vec::new(),
+            answered: Vec::new(),
             popups_destroyed: Vec::new(),
             requests: Vec::new(),
             acting: |_| true,
@@ -370,6 +373,10 @@ impl XdgShellHandler for Server {
 
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
         self.toplevels_destroyed.push(toplevel);
+    }
+
+    fn answered(&mut self, client: &Client) {
+        self.answered.push(client.id());
     }
 
     fn popup_destroyed(&mut self, popup: PopupSurface) {
@@ -603,6 +610,10 @@ impl ShellHandler for Server {
     fn move_window_to_workspace(&mut self, _window: u32, _index: u32) {}
 
     fn set_overview_areas(&mut self, _windows: Option<Area>, _strip: Option<Area>) {}
+
+    fn wait_for_window(&mut self, _window: u32) {}
+
+    fn force_quit_window(&mut self, _window: u32) {}
 }
 
 impl LayerShellHandler for Server {
