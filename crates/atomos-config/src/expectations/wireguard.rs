@@ -53,6 +53,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let device = config.tunnel_of(access);
         out.extend(of_the_tunnel(config, access, &device));
         out.extend(joined(config, access, &device));
+        out.extend(the_tests_own(config, access, &device));
         if device != access.network.value {
             out.extend(beside_the_wire(config, access, &device));
         }
@@ -214,6 +215,32 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
     out
 }
 
+/// What is asked of a network of its own, `device`, where the build sets an
+/// address aside on it for a device of the test's own (Q-251): that the
+/// tunnel lets the device in from that address, as the profile a test image
+/// lays over the image's names it. Broken by taking the profile down and
+/// mended by starting it again, which sets the tunnel's peers from the
+/// profile -- so that the claim holds once mended only where the profile
+/// itself names the device, as it names every peer the configuration
+/// does. Its key is the test's, made from the network's name, and asked of
+/// the address alone, which nobody else on the network holds.
+fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Expectation> {
+    let TestsDevice { aside, .. } = the_tests_device(config, access)?;
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("nmcli connection down {}", quoted(device)),
+            mends: again(device),
+        },
+        id: format!("wireguard:test_peer/{}", access.network.value),
+        level: Level::Two,
+        origin: written(config, NETWORK, Some(access.network.defined.line())),
+        check: Check::CommandOutputContains {
+            argv: wg(device, "allowed-ips"),
+            needle: format!("\t{aside}/32\n"),
+        },
+    })
+}
+
 /// What is asked of a tunnel beside a wire, `device`: up with the machine's
 /// address there alone, and the wire answering for each peer -- which a host
 /// on the wire asks -- and for nothing else.
@@ -302,11 +329,46 @@ fn nobody_s(config: &Config, access: &WireGuard) -> Option<String> {
         .map(|free| std::net::Ipv4Addr::from(free).to_string())
 }
 
+/// The test's own device on the network of its own an access makes (Q-251),
+/// as one function says it for its claim, the world's `tunnel` line, and so
+/// for the prober that is handed it and the test's layer that lets it in:
+/// the address set aside for it, and the profile it is let in by.
+pub(super) struct TestsDevice<'a> {
+    /// The address set aside for it ([`set_aside`]).
+    pub(super) aside: String,
+    /// The tunnel's profile as the build bound the machine with it, its
+    /// keyfile's text: none where the build bound no machine -- whose image
+    /// then holds no profile of the tunnel, and brings no tunnel up.
+    pub(super) profile: Option<&'a str>,
+}
+
+/// [`TestsDevice`] of the network `access` makes, where it is a network of
+/// its own with room for one; none elsewhere.
+pub(super) fn the_tests_device<'a>(
+    config: &'a Config,
+    access: &WireGuard,
+) -> Option<TestsDevice<'a>> {
+    let network = &access.network.value;
+    if config.tunnel_of(access) != *network {
+        return None;
+    }
+    let aside = set_aside(config, access)?;
+    let keyfile = super::networks::keyfile(network);
+    let profile = config.machine.as_ref().and_then(|machine| {
+        machine
+            .profiles
+            .iter()
+            .find(|profile| keyfile.strip_prefix('/') == Some(profile.path.as_str()))
+            .map(|profile| profile.contents.as_str())
+    });
+    Some(TestsDevice { aside, profile })
+}
+
 /// The address a test's own device takes on the network an access joins
 /// (Q-251): free as [`nobody_s`] says, and the highest, as the lowest is the
 /// one the claims ask nobody answers for. None on a network with room for
 /// one alone, or none.
-pub(super) fn set_aside(config: &Config, access: &WireGuard) -> Option<String> {
+fn set_aside(config: &Config, access: &WireGuard) -> Option<String> {
     let room = Room::of(config, access)?;
     let lowest = room
         .addresses

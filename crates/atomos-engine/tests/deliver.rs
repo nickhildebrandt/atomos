@@ -16,6 +16,11 @@ mod common;
 #[path = "deliver/command_line.rs"]
 mod command_line;
 
+// The test's own device let in by a tunnel's profile in a test image
+// (Q-251): a seam of its own.
+#[path = "deliver/tunnels.rs"]
+mod tunnels;
+
 use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
@@ -594,39 +599,6 @@ fn a_resolver_asked_over_tls_is_trusted_from_the_world_in_a_test_alone() {
             && resolver.ends_with("    tls-system-cert: yes\n"),
         "{resolver}"
     );
-}
-
-#[test]
-fn a_network_of_its_own_gets_the_test_s_own_device_in_a_test_alone() {
-    // Q-251: where the build set an address aside on a network of the
-    // machine's own WireGuard makes, the test's layer lists the test's own
-    // device there -- its public half, the same at every run -- for the
-    // daemon to keep in the tunnel; a network with no room for one, nothing.
-    let image = bootable(CAPABLE);
-    let layer = |world: &str| {
-        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned()
-    };
-    let public = atomos_engine::material::WireGuardPair::the_tests("vpn")
-        .expect("a pair")
-        .public()
-        .to_owned();
-    let listed = layer("tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n");
-    assert!(listed.contains("usr/lib/atomos/test-devices"), "where");
-    assert!(
-        listed.contains(&format!("vpn\t{public}\t10.99.0.254\n")),
-        "what"
-    );
-    let full = layer("tunnel\tvpn\t10.99.0.1/30\t51820\t-\n");
-    assert!(!full.contains("test-devices"), "no room, no device");
 }
 
 /// Two WLANs a machine joins, as a test stands for their access points.
