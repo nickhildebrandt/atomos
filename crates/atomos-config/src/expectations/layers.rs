@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claims about the layers every image stands its services in
+//! (decision 0152): the base keeps its floor of memory, the workload is
+//! bounded below what the machine has, and the upper layer killed, frozen
+//! or stopped leaves the base serving.
+//!
+//! **The base keeps serving** is asked the same way here and by every
+//! attack of the exhaustion catalogue ([`super::exhaustion`]), with
+//! [`PRELUDE`]'s words: every service running in the base before is the
+//! same run after -- its invocation unchanged, and nothing it did failed --
+//! the base started a process within twenty seconds while the upper layer
+//! was at its worst, it stalled for memory no longer than a budget, and it
+//! read back from disk no more pages than a budget, which a base whose
+//! floor did not hold reads in thousands. A sentinel the claim starts in
+//! the base stands for its services, so that a machine whose base runs
+//! nothing of its own is asked too, and so that a breaker has one unit to
+//! lay its drop-in over.
+
+use super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use crate::layers::{
+    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS,
+    SWAP_PARTS, THROTTLE_PARTS, WORKLOAD, WORKLOAD_CPU,
+};
+
+/// The unit the claims start in the base to stand for its services.
+pub(super) const SENTINEL: &str = "atomos-layers-sentinel.service";
+
+/// The unit the kill claim starts in the workload, so that a machine with
+/// nothing above the base has something there to kill.
+const UPPER: &str = "atomos-layers-upper.service";
+
+/// How long the base may have stalled for memory while the upper layer was
+/// at its worst, in microseconds of its pressure's `some` total: a hundredth
+/// of the claim's twenty seconds. A base whose floor held stalled for none
+/// (measurement 0140).
+pub(super) const STALL_BUDGET: u64 = 200_000;
+
+/// How many pages the base may have read back while the upper layer was at
+/// its worst: a few, which reading a file it never read before costs. One
+/// light server whose floor did not hold read back thousands a minute
+/// (measurement 0140).
+pub(super) const REFAULT_BUDGET: u64 = 256;
+
+/// The words every claim about the base keeping serving is asked with, as
+/// bash defines them:
+///
+/// - `cleanup` kills every attacker at once -- by its group, which a fork
+///   bomb cannot outrun as it outruns a signal sent to each of its
+///   processes -- stops what a claim started, thaws the workload and takes
+///   away what an attack wrote in memory; `fail` says why and cleans up;
+/// - `held` lists the base's running services by their invocation, and
+///   `kept` names those of a list `held` gave that are not the same run,
+///   ended well;
+/// - `stalled` and `refaulted` say the base's stall for memory and its pages
+///   read back;
+/// - `spawns` starts a process in the base, `sentinel` the unit that stands
+///   for its services, and `stand_in` the one that stands for the
+///   workload's;
+/// - `attack` starts `$1` units in the workload, for `$2` seconds at most
+///   each, running the script `$3`, with `$PROPERTIES` -- kept once failed,
+///   so that one stopped by its time is seen to have been;
+/// - `counted` says the value of the key `$2` in the file `$1`, `within`
+///   runs the rest of its words every fifth of a second until they succeed,
+///   for `$1` seconds at most, and `noted` writes what a claim measured to
+///   the journal, where a run that failed is read back.
+///
+/// One line: the daemon says a failed claim's command on one, and what it
+/// printed after it.
+pub(super) const PRELUDE: &str = "set -u; \
+    base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTIES=; \
+    cleanup() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
+    /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
+    \"$group/cgroup.kill\"; done; \
+    systemctl stop 'atomos-attack-*' atomos-layers-sentinel atomos-layers-upper \
+    atomos-layers-spawn >/dev/null 2>&1; systemctl reset-failed 'atomos-attack-*' \
+    atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; \
+    systemctl thaw workload.slice >/dev/null 2>&1; rm -f /tmp/atomos-attack-* \
+    /dev/shm/atomos-attack-*; return 0; }; \
+    fail() { echo \"$*\"; noted \"failed: $*\"; cleanup; exit 1; }; \
+    running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
+    held() { for unit in $(running); do printf '%s %s\\n' \"$unit\" \"$(systemctl show -P \
+    InvocationID \"$unit\")\"; done; }; \
+    kept() { echo \"$1\" | while read -r unit id; do [ -n \"$unit\" ] || continue; \
+    now=$(systemctl show -P InvocationID \"$unit\"); result=$(systemctl show -P Result \
+    \"$unit\"); [ \"$now\" = \"$id\" ] && [ \"$result\" = success ] || echo \"$unit (run $id, \
+    now ${now:-none}, $result)\"; done; }; \
+    stalled() { sed -n 's/^some .*total=\\([0-9]*\\)$/\\1/p' \"$base/memory.pressure\"; }; \
+    refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
+    sum += $2 } END { print sum + 0 }' \"$base/memory.stat\"; }; \
+    counted() { awk -v key=\"$2\" '$1 == key { print $2 }' \"$1\"; }; \
+    spawns() { timeout 20 systemd-run --quiet --wait --collect --slice=base-agent.slice \
+    --unit=atomos-layers-spawn /bin/true; }; \
+    sentinel() { systemd-run --quiet --collect --slice=base-agent.slice \
+    --unit=atomos-layers-sentinel sleep infinity; }; \
+    stand_in() { systemd-run --quiet --collect --slice=workload.slice \
+    --unit=atomos-layers-upper sleep infinity; }; \
+    attack() { for i in $(seq 1 \"$1\"); do systemd-run --quiet --slice=workload.slice \
+    --unit=\"atomos-attack-$i\" --expand-environment=no -p RuntimeMaxSec=\"$2\" $PROPERTIES bash -c \"$3\" || fail \
+    \"the attack's unit $i did not start\"; done; }; \
+    within() { local end=$((SECONDS + $1)); shift; until \"$@\"; do [ \"$SECONDS\" -lt \
+    \"$end\" ] || return 1; sleep 0.2; done; }; \
+    noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
+
+/// What [`PRELUDE`]'s words judge once the upper layer was at its worst:
+/// the base's services the same runs, its stall and its pages read back
+/// within their budgets, measured from `$held`, `$stall` and `$refaults`,
+/// and the sentinel still there.
+pub(super) fn judged(while_what: &str) -> String {
+    format!(
+        "lost=$(kept \"$held\"); [ -z \"$lost\" ] || fail \"the base did not keep serving \
+         while {while_what}: $lost\"; \
+         stall=$(( $(stalled) - stall )); refaults=$(( $(refaulted) - refaults )); \
+         noted \"while {while_what}, the base stalled for memory $stall microseconds and read \
+         $refaults pages back\"; \
+         [ \"$stall\" -le {STALL_BUDGET} ] || fail \"the base \
+         stalled for memory $stall microseconds while {while_what}, more than {STALL_BUDGET}\"; \
+         [ \"$refaults\" -le {REFAULT_BUDGET} ] || fail \
+         \"the base read $refaults pages back while {while_what}, more than {REFAULT_BUDGET}: \
+         its floor did not hold\"; \
+         [ \"$(systemctl show -P ActiveState {SENTINEL})\" = active ] || fail \"the base's \
+         sentinel did not keep running while {while_what}\"; "
+    )
+}
+
+/// What [`PRELUDE`]'s words measure before the upper layer is set upon:
+/// the sentinel started, and the stand-in in the workload -- systemd makes a
+/// slice's group only while something runs in it, and an image with nothing
+/// above its base has none to read until then -- the base's running services, its stall -- which a
+/// kernel without pressure stall information cannot say, and the claim
+/// fails rather than reading none -- and its pages read back.
+pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentinel did not start\"; \
+                                   stand_in || fail \"the workload's stand-in did not start\"; \
+                                   held=$(held); stall=$(stalled); refaults=$(refaulted); \
+                                   [ -n \"$stall\" ] || fail \"the base's stall for memory \
+                                   could not be read: no pressure stall information\"; ";
+
+/// The argument vector a claim's script runs as, under a timeout of
+/// `seconds` of its own.
+pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
+    vec![
+        "timeout".to_owned(),
+        seconds.to_string(),
+        "bash".to_owned(),
+        "-c".to_owned(),
+        format!("{PRELUDE}{script}"),
+    ]
+}
+
+/// The base's floor and the workload's bounds as the machine works them
+/// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, and
+/// `page` rounding a number of bytes down to a page as the kernel keeps it:
+/// what `atomos_init::layers` laid over the slices.
+fn worked_out() -> String {
+    format!(
+        "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo); \
+         quarter=$((total / 4)); floor=$((total / {FLOOR_PARTS})); \
+         [ \"$floor\" -ge {FLOOR_LEAST} ] || floor={FLOOR_LEAST}; \
+         [ \"$floor\" -le {FLOOR_MOST} ] || floor={FLOOR_MOST}; \
+         [ \"$floor\" -le \"$quarter\" ] || floor=$quarter; \
+         room=$((total / {HEADROOM_PARTS})); least={HEADROOM_LEAST}; \
+         [ \"$least\" -le \"$quarter\" ] || least=$quarter; \
+         [ \"$room\" -ge \"$least\" ] || room=$least; \
+         swap=$((total / {SWAP_PARTS})); room=$((room + swap)); \
+         most=$((total - floor - room)); [ \"$most\" -ge 0 ] || most=0; \
+         high=$((most - total / {THROTTLE_PARTS})); [ \"$high\" -ge 0 ] || high=0; \
+         page() {{ size=$(getconf PAGESIZE); echo $(( $1 / size * size )); }}; "
+    )
+}
+
+/// What every image claims about its layers.
+pub(super) fn derive() -> Vec<Expectation> {
+    let origin = || Origin::defaulted("layers");
+    vec![
+        Expectation {
+            // Broken by a drop-in read after atomos-init's, which keeps none.
+            breaker: dropped_in(BASE, Section::Slice, "MemoryMin=0\n"),
+            id: "layers:floor".to_owned(),
+            level: Level::Two,
+            origin: origin(),
+            check: Check::CommandSucceeds {
+                argv: bash(
+                    30,
+                    &format!(
+                        "cleanup; sentinel || fail \"the base's sentinel did not start\"; {}\
+                         held=$(cat $base/memory.min); [ \"$held\" = \"$(page \"$floor\")\" ] \
+                         || fail \"the base keeps $held bytes of memory, not $(page \"$floor\") \
+                         of $total\"; [ \"$(cat $base/cpu.weight)\" = {BASE_CPU} ] || fail \"the \
+                         base's share of a busy processor is $(cat $base/cpu.weight), not \
+                         {BASE_CPU}\"",
+                        worked_out()
+                    ),
+                ),
+            },
+        },
+        Expectation {
+            // Broken by a drop-in read after atomos-init's, which throttles
+            // nothing.
+            breaker: dropped_in(WORKLOAD, Section::Slice, "MemoryHigh=infinity\n"),
+            id: "layers:workload_bounded".to_owned(),
+            level: Level::Two,
+            origin: origin(),
+            check: Check::CommandSucceeds {
+                argv: bash(
+                    30,
+                    &format!(
+                        "cleanup; stand_in || fail \"the workload's stand-in did not start\"; {}\
+                         [ \"$(cat $work/memory.high)\" = \"$(page \"$high\")\" ] || fail \"the \
+                         workload is throttled at $(cat $work/memory.high), not $(page \
+                         \"$high\") of $total\"; \
+                         [ \"$(cat $work/memory.max)\" = \"$(page \"$most\")\" ] || fail \"the \
+                         workload is stopped at $(cat $work/memory.max), not $(page \"$most\") of \
+                         $total\"; \
+                         [ \"$(cat $work/memory.swap.max)\" = \"$(page \"$swap\")\" ] || fail \
+                         \"the workload may swap $(cat $work/memory.swap.max) bytes, not $(page \
+                         \"$swap\") of $total\"; \
+                         tasks=$(cat $work/pids.max); [ \"$tasks\" != max ] && [ \"$tasks\" -lt \
+                         \"$(cat /proc/sys/kernel/threads-max)\" ] || fail \"the workload's \
+                         processes are bounded at $tasks, not below the machine's\"; \
+                         [ \"$(cat $work/cpu.weight)\" = {WORKLOAD_CPU} ] || fail \"the \
+                         workload's share of a busy processor is $(cat $work/cpu.weight), not \
+                         {WORKLOAD_CPU}\"",
+                        worked_out()
+                    ),
+                ),
+            },
+        },
+        lower_layers_serve(),
+    ]
+}
+
+/// `layers:lower_layers_serve`: the upper layer frozen, killed and stopped,
+/// and started again, and the base kept serving throughout -- the same runs
+/// of its services, a process started in it each time, its stall within
+/// its budget -- and what it set of the network the same after: the
+/// ruleset, the rules and routes, and the links' states. The workload's
+/// services are started again however the claim ends, each seen leaving
+/// its inactive state within ten seconds and not waited for to be up:
+/// k3s's start ends once its cluster answers, past the claim's time (the
+/// cluster's QEMU run of 2026-12-23). Broken by its sentinel made part of
+/// the workload, which stops it with the workload.
+fn lower_layers_serve() -> Expectation {
+    let script = format!(
+        "state() {{ {{ command -v nft >/dev/null && nft -s -t list ruleset; ip -o rule; ip -o \
+         route show table all; ip -o link show | awk '{{ print $2, $9 }}'; }} 2>&1 | sed -E \
+         's/ expires [0-9]+sec//'; }}; \
+         {MEASURED}\
+         upper=$(find \"$work\" -name '*.service' -type d -printf '%f\\n' | grep -vx {UPPER} | \
+         sort -u); \
+         restarted() {{ systemctl thaw workload.slice >/dev/null 2>&1; for unit in $upper; do \
+         systemctl start --no-block \"$unit\" >/dev/null 2>&1; done; }}; trap restarted EXIT; \
+         was=$(state); \
+         systemctl freeze workload.slice || fail \"the workload could not be frozen\"; \
+         spawns || {{ systemctl thaw workload.slice; fail \"the base could not start a process \
+         while the workload was frozen\"; }}; \
+         systemctl thaw workload.slice || fail \"the workload could not be thawed\"; \
+         systemctl kill --signal=SIGKILL workload.slice; \
+         within 10 eval '! systemctl -q is-active {UPPER}' || fail \"the upper layer's \
+         stand-in outlived being killed\"; \
+         spawns || fail \"the base could not start a process once the workload was killed\"; \
+         systemctl stop workload.slice; \
+         spawns || fail \"the base could not start a process once the workload was stopped\"; \
+         {judged}\
+         now=$(state); [ \"$now\" = \"$was\" ] || fail \"what the base set of the network \
+         changed with the workload: $(diff <(echo \"$was\") <(echo \"$now\") | head -20)\"; \
+         left() {{ systemctl show -P InactiveExitTimestampMonotonic \"$1\"; }}; \
+         starting() {{ [ \"$(left \"$1\")\" != \"$2\" ] || systemctl -q is-active \"$1\"; }}; \
+         for unit in $upper; do before=$(left \"$unit\"); systemctl start --no-block \
+         \"$unit\" || fail \"$unit was not started again\"; within 10 starting \"$unit\" \
+         \"$before\" || fail \"$unit did not start again: $(systemctl show -P ActiveState \
+         \"$unit\")\"; done; cleanup",
+        judged = judged("the upper layer was frozen, killed and stopped"),
+    );
+    Expectation {
+        breaker: dropped_in(SENTINEL, Section::Unit, "PartOf=workload.slice\n"),
+        id: "layers:lower_layers_serve".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("layers"),
+        check: Check::CommandSucceeds {
+            argv: bash(120, &script),
+        },
+    }
+}

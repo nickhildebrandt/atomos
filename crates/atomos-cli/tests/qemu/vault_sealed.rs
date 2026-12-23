@@ -39,10 +39,12 @@ const MARKED: &str = "the TPM keeps the mark that the vault is sealed in full: a
 
 /// The claims a machine the TPM opens makes of its vault, each held at
 /// every start that opened it.
-const OPENED: [&str; 5] = [
+const OPENED: [&str; 7] = [
     "vault:held_open/tpm",
     "vault:opened_by/tpm",
-    "vault:not_opened_halts/tpm",
+    "vault:not_opened_stops_itself/tpm",
+    "vault:not_opened_falls_back/tpm",
+    "vault:network_never_waits/tpm",
     "vault:sealed_in_full/tpm",
     "vault:sealed_moment_closed",
 ];

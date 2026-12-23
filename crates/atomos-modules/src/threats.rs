@@ -45,6 +45,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
 use atomos_config::threats::{ACCOUNT, FETCHER, LOADER, PROGRAM, SETS};
@@ -507,6 +508,7 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
             FETCHER,
             "Fetch the threat feeds the resolver and the firewall go by",
         )
+        .in_layer(Layer::Agent)
         .running(&[PROGRAM, "fetch"])
         .reaching(Network::Internet)
         .wanted_by("multi-user.target")
@@ -595,6 +597,7 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
                 LOADER,
                 "Tell the resolver to read the DNS threat feeds again",
             )
+            .in_layer(Layer::Network)
             .reaching(Network::Unix)
         },
     )?;
@@ -653,6 +656,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             },
             after: vec![NFTABLES.to_owned()],
             ..Service::new(SETS, "Fill the firewall's sets from the lists kept")
+                .in_layer(Layer::Network)
                 .reaching(Network::Kernel)
                 .wanted_by(NFTABLES)
         },
@@ -671,6 +675,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
         build.image,
         &systemd::Changed {
             unit: NFTABLES,
+            slice: None,
             name: RELOADED_NAME,
             because: &[
                 "A reload loads the ruleset again, which empties the sets: they are",

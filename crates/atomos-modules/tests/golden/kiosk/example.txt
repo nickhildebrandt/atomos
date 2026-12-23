@@ -106,6 +106,7 @@ RequiresMountsFor=/var/lib/atomos-kiosk
 
 [Service]
 Type=simple
+Slice=workload.slice
 ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic https://intranet.example.com/lobby
 Restart=always
 RestartSec=1s
@@ -162,6 +163,8 @@ After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
 Type=notify
+Slice=workload.slice
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/lib/atomos/atomos-compositor --kiosk
 ExecStart=/usr/lib/atomos/atomos-compositor --kiosk
 Restart=always
 RestartSec=1s

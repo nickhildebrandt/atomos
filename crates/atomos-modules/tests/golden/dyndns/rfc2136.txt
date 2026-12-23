@@ -20,6 +20,7 @@ After=network-online.target nss-lookup.target atomos-keyring.service
 
 [Service]
 Type=exec
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-dyndns
 Restart=on-failure
 DynamicUser=yes

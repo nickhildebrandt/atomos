@@ -84,6 +84,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_ingress::assessment::UNIT as ASSESSMENT;
 use atomos_ingress::program::{ACCOUNT, CLIENTS, PROGRAM, UNIT, device, instance};
@@ -413,6 +414,7 @@ fn privileged(name: &str, description: &str, argv: &[&str], network: Network) ->
             ..systemd::Limits::default()
         },
         ..Service::new(name, description)
+            .in_layer(Layer::Network)
             .running(argv)
             .reaching(network)
             .excepted(Exception::PacketFilter)
@@ -515,6 +517,7 @@ fn assessing(attachments: &[Attachment]) -> Service {
             ASSESSMENT.trim_end_matches(".service"),
             "Assess the networks the XDP ingress program protects",
         )
+        .in_layer(Layer::Network)
         .running(&argv)
         .reaching(Network::Interfaces)
         .excepted(Exception::PacketFilterTable)
@@ -552,6 +555,7 @@ fn clients(served: &[&Attachment]) -> Service {
             CLIENTS.trim_end_matches(".service"),
             "Tell the XDP ingress program the clients that hold a lease",
         )
+        .in_layer(Layer::Network)
         .running(&argv)
         .reaching(Network::Unix)
         .excepted(Exception::PacketFilterTable)

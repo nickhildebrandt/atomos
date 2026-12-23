@@ -10,6 +10,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::HARDENING_DROP_IN;
+use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
@@ -34,6 +35,10 @@ use crate::systemfile::{self, SystemFile};
 pub struct Daemon<'a> {
     /// The unit, as its package named it: `unbound.service`.
     pub unit: &'a str,
+    /// The layer it stands in, and so the slice it runs in (decision 0152):
+    /// said for every daemon, as nothing a package ships knows atomos's
+    /// layers.
+    pub layer: Layer,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
     /// The socket families it opens: `AF_UNIX`, `AF_INET`, `AF_NETLINK` …
@@ -148,6 +153,9 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
          # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
     );
+    // The layer's slice, as every unit atomos writes is placed (decision
+    // 0152).
+    let _ = writeln!(out, "Slice={}", daemon.layer.slice());
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
@@ -364,6 +372,18 @@ pub enum Failed {
 /// The input of a step that makes a check, [`Failed`] as a word.
 const FAILED: &str = "a check that fails for good";
 
+/// What a service atomos writes does as it fails, where it fails as a
+/// boot's check does: the one word the configuration says, for a check laid
+/// over a package's unit and a unit of atomos's alike (decision 0152 §7).
+impl From<Failed> for super::Failing {
+    fn from(failed: Failed) -> Self {
+        match failed {
+            Failed::Said => Self::Said,
+            Failed::FallsBack => Self::FallsBack,
+        }
+    }
+}
+
 impl Failed {
     /// What a failed check does on a machine of `config`.
     #[must_use]
@@ -548,6 +568,11 @@ pub struct Changed<'a> {
     /// The drop-in, without `.conf`: `20-atomos-ed25519`. Read after the
     /// conditions' `10-atomos` and before the hardening's `90-atomos-hardening`.
     pub name: &'a str,
+    /// The layer the service stands in (decision 0152), its slice said
+    /// (`Slice=`) in place of the package's: a package's service atomos runs
+    /// as shipped, placed as each unit of atomos's own is. `None` leaves it
+    /// where it stands.
+    pub slice: Option<Layer>,
     /// Why, written into the drop-in, a line each.
     pub because: &'a [&'a str],
     /// What systemd says the unit is, on the console and in the journal, in
@@ -631,6 +656,47 @@ fn unsayable_drop_in<'a>(
         .map(|line| format!("{line:?} is not one line"))
 }
 
+/// The drop-in, without its directory or `.conf`, that places a package's unit in its
+/// layer's slice.
+pub const PLACED: &str = "40-atomos-layer";
+
+/// Place a service a package ships, which a module runs as the package wrote
+/// it -- neither written by atomos nor confined by [`super::harden`], each of
+/// which says the slice itself -- in `layer`'s slice, in a drop-in of this
+/// project's own.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is no service's; [`Error::Tree`],
+/// naming the drop-in.
+pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error> {
+    change(
+        rootfs,
+        &Changed {
+            unit,
+            name: PLACED,
+            slice: Some(layer),
+            because: &[
+                "The layer this service stands in (decision 0152): a package's unit,",
+                "run as the package wrote it, placed as every unit of atomos's is.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            start: &[],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[],
+        },
+    )
+}
+
 /// What a [`Changed`] cannot say as it was given, if anything.
 fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
     if let Some(problem) = unsayable_drop_in(
@@ -639,6 +705,9 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         changed.because.iter().chain(changed.description.iter()),
     ) {
         return Some(problem);
+    }
+    if changed.slice.is_some() && !changed.unit.ends_with(".service") {
+        return Some("a layer said of no service".to_owned());
     }
     if let Some(unit) = changed
         .requires
@@ -847,7 +916,8 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
             let _ = writeln!(out, "After={}", changed.after.join(" "));
         }
     }
-    if !changed.start.is_empty()
+    if changed.slice.is_some()
+        || !changed.start.is_empty()
         || !changed.start_before.is_empty()
         || !changed.then.is_empty()
         || !changed.credentials.is_empty()
@@ -856,6 +926,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.reloaded.is_empty()
     {
         out.push_str("[Service]\n");
+        if let Some(layer) = changed.slice {
+            let _ = writeln!(out, "Slice={}", layer.slice());
+        }
         for before in changed.start_before {
             let _ = writeln!(out, "ExecStartPre={}", command(before));
         }
@@ -1089,7 +1162,22 @@ pub struct Carried<'a> {
     /// How long the service it is laid over may run, as systemd says a span
     /// (`RuntimeMaxSec=`).
     pub runs_at_most: Option<&'a str>,
+    /// The settings of a slice's memory, each written with no value, which
+    /// `atomos-init` fills in at every start from the memory the machine has
+    /// (decision 0152): `MemoryMin` of the base's slice. Laid over a slice,
+    /// the drop-in says nothing else. Empty for none.
+    pub memory: &'a [&'a str],
 }
+
+/// The settings of a slice's memory a [`Carried`] leaves for `atomos-init`
+/// to fill in, as systemd.resource-control(5) names them.
+const MEMORY_SETTINGS: [&str; 5] = [
+    "MemoryMin",
+    "MemoryLow",
+    "MemoryHigh",
+    "MemoryMax",
+    "MemorySwapMax",
+];
 
 /// Write a [`Carried`] drop-in.
 ///
@@ -1098,7 +1186,8 @@ pub struct Carried<'a> {
 /// [`Error::Unsupported`] for a path not absolute, inside a directory
 /// systemd reads units from or under `/run` -- where the image keeps
 /// nothing -- or with a `..` in it; a line that is not one line; a span
-/// systemd does not read as it is written; [`Error::Tree`], naming it.
+/// systemd does not read as it is written; a setting of memory that is no
+/// slice's, or one beside what a service does; [`Error::Tree`], naming it.
 pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> {
     if !carried.path.starts_with('/')
         || systemfile::in_a_unit_directory(carried.path)
@@ -1123,9 +1212,45 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
             ),
         });
     }
+    if carried
+        .memory
+        .iter()
+        .any(|setting| !MEMORY_SETTINGS.contains(setting))
+        || (!carried.memory.is_empty()
+            && (carried.success_restarts
+                || carried.failure_restarts
+                || carried.runs_at_most.is_some()))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the drop-in carried at {:?}: settings of a slice's memory, {}, and nothing a \
+                 service does beside them",
+                carried.path,
+                MEMORY_SETTINGS.join(", ")
+            ),
+        });
+    }
     let mut out = String::new();
     for line in carried.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+    }
+    if !carried.memory.is_empty() {
+        out.push_str("[Slice]\n");
+        for setting in carried.memory {
+            let _ = writeln!(out, "{setting}=");
+        }
+        return super::write_unit(
+            rootfs,
+            &SystemFile {
+                path: carried.path.to_owned(),
+                contents: out,
+                because: format!(
+                    "a slice's bounds of memory atomos-init fills in, {}",
+                    carried.path
+                ),
+            },
+        );
     }
     out.push_str("[Unit]\n");
     if carried.success_restarts {
@@ -1160,7 +1285,7 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::step::Step;
 
-    use super::{BOOT_CHECK, Carried, Failed, boot_critical, carried};
+    use super::{BOOT_CHECK, Carried, Failed, PLACED, boot_critical, carried, place};
 
     /// The text of `path` in `rootfs`, past the two lines that say who wrote
     /// it.
@@ -1347,6 +1472,7 @@ mod tests {
                 success_restarts: true,
                 failure_restarts: true,
                 runs_at_most: Some("15min"),
+                memory: &[],
             },
         )
         .expect("written");
@@ -1372,10 +1498,38 @@ mod tests {
                 success_restarts: false,
                 failure_restarts: false,
                 runs_at_most: None,
+                memory: &[],
             },
         )
         .expect("written");
         assert_eq!(body(&rootfs, path), "[Unit]\n");
+    }
+
+    /// Requirement: decision 0152 §5 -- the bounds of a slice's memory are
+    /// the machine's, so the image carries each setting with its value left
+    /// out, under the slice's section, for `atomos-init` to fill in.
+    /// Technique: one case of two settings, the whole text compared.
+    /// Oracle: systemd.resource-control(5), `[Slice]` and its `Memory*=`.
+    #[test]
+    fn a_carried_drop_in_of_a_slice_s_memory_leaves_each_number_out() {
+        let path = "/usr/lib/atomos/layers/workload.conf";
+        let mut rootfs = Rootfs::new();
+        carried(
+            &mut rootfs,
+            &Carried {
+                path,
+                because: &["Its bounds."],
+                success_restarts: false,
+                failure_restarts: false,
+                runs_at_most: None,
+                memory: &["MemoryHigh", "MemoryMax"],
+            },
+        )
+        .expect("written");
+        assert_eq!(
+            body(&rootfs, path),
+            "# Its bounds.\n[Slice]\nMemoryHigh=\nMemoryMax=\n"
+        );
     }
 
     /// Requirement: decision 0067 -- the drop-in is carried, never laid
@@ -1395,6 +1549,7 @@ mod tests {
             success_restarts: true,
             failure_restarts: false,
             runs_at_most: None,
+            memory: &[],
         };
         for refused in [
             Carried {
@@ -1453,6 +1608,17 @@ mod tests {
                 runs_at_most: Some("0min"),
                 ..base
             },
+            // A slice's memory: a setting that is none of it, and one beside
+            // what a service does.
+            Carried {
+                success_restarts: false,
+                memory: &["CPUWeight"],
+                ..base
+            },
+            Carried {
+                memory: &["MemoryMin"],
+                ..base
+            },
         ] {
             let mut rootfs = Rootfs::new();
             let said = carried(&mut rootfs, &refused)
@@ -1462,6 +1628,40 @@ mod tests {
                 said.contains(&format!("the drop-in carried at {:?}", refused.path)),
                 "{said}"
             );
+            assert!(rootfs.changes().is_empty(), "{said}");
+        }
+    }
+
+    /// Requirement: decision 0152 §2 -- a package's service run as shipped
+    /// is placed in its layer's slice by a drop-in that says that alone,
+    /// and nothing that is no service's name is placed. Technique:
+    /// equivalence partitioning -- a service, a unit of another kind, a
+    /// name no unit has. Oracle: systemd.resource-control(5), `Slice=` under
+    /// `[Service]`, and systemd.unit(5)'s drop-in directories.
+    #[test]
+    fn a_package_s_service_is_placed_in_its_layer_s_slice_and_nothing_else_is() {
+        use atomos_config::layers::Layer;
+        let mut rootfs = Rootfs::new();
+        place(&mut rootfs, "nftables.service", Layer::Network).expect("placed");
+        let drop_in = body(
+            &rootfs,
+            &format!("/etc/systemd/system/nftables.service.d/{PLACED}.conf"),
+        );
+        let directives: Vec<&str> = drop_in
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        assert_eq!(
+            directives,
+            ["[Service]", "Slice=base-network.slice"],
+            "{drop_in}"
+        );
+        for unit in ["nftables.timer", "nft tables.service", "../x.service"] {
+            let mut rootfs = Rootfs::new();
+            let said = place(&mut rootfs, unit, Layer::Agent)
+                .expect_err("refused")
+                .to_string();
+            assert!(said.contains(&format!("the change of {unit}")), "{said}");
             assert!(rootfs.changes().is_empty(), "{said}");
         }
     }

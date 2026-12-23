@@ -86,6 +86,7 @@ After=tpm2.target
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/bin/sh -c "mkdir -p /run/atomos-brake; { echo \"$$ATOMOS_BOOT\"; tpm2_readclock 2>/dev/null; } > /run/atomos-brake/sensed.new; mv -f /run/atomos-brake/sensed.new /run/atomos-brake/sensed; exit 0"
 ExecStart=-/bin/sh -c "mkdir -p /run/atomos-brake/anchor; if [ ! -e /dev/tpmrm0 ]; then rm -f /run/atomos-brake/anchor/public /run/atomos-brake/anchor/count /run/atomos-brake/anchor/undefined; printf \"reached\\n/dev/tpmrm0 is not there\\n\" >/run/atomos-brake/anchor/failed; exit 0; fi; set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; r=0x1a70004; first_read() { rm -f \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\"; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; grep -qx \"$$r:\" \"$$d/listed\" || { : >\"$$d/first-absent\"; return 0; }; /usr/bin/tpm2_nvreadpublic \"$$r\" >\"$$d/first-public\" 2>\"$$d/said\" || return 1; if grep -q \"[|]written\" \"$$d/first-public\"; then /usr/bin/tpm2_nvread -C \"$$r\" -s 8 -o \"$$d/first\" \"$$r\" 2>\"$$d/said\"; else : >\"$$d/first-unwritten\"; fi; }; reset=; first_reset() { [ -z \"$$reset\" ] || return 0; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; if grep -qx \"$$r:\" \"$$d/listed\"; then /usr/bin/tpm2_nvundefine \"$$r\" -C o 2>\"$$d/said\" || return 1; fi; /usr/bin/tpm2_nvdefine \"$$r\" -C o -s 8 -a 0x2040004 >/dev/null 2>\"$$d/said\" && reset=done; }; first_known() { waited=0; pause=1; until first_read; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; }; first_written() { [ -e \"$$d/first-unwritten\" ] || return 0; waited=0; pause=1; until /usr/bin/tpm2_nvwrite -C \"$$r\" -i \"$$d/count\" \"$$r\" 2>\"$$d/said\"; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; first_known; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/undefined\" \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\" \"$$d/first-failed\" \"$$d/said\" \"$$d/listed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then : >\"$$d/undefined\"; break; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if ! grep -q \"[|]written\" \"$$d/public\"; then rm -f \"$$d/public\"; : >\"$$d/undefined\"; break; fi; step=read; /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\" && break; fi; fi; rest && continue; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$d/failed\"; break; done; [ ! -s \"$$d/count\" ] || first_known; rm -f \"$$d/said\" \"$$d/listed\"; what=$$(/usr/lib/atomos/atomos-update brake anchor) || what=none; case \"$$what\" in none) ;; begin) set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; r=0x1a70004; first_read() { rm -f \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\"; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; grep -qx \"$$r:\" \"$$d/listed\" || { : >\"$$d/first-absent\"; return 0; }; /usr/bin/tpm2_nvreadpublic \"$$r\" >\"$$d/first-public\" 2>\"$$d/said\" || return 1; if grep -q \"[|]written\" \"$$d/first-public\"; then /usr/bin/tpm2_nvread -C \"$$r\" -s 8 -o \"$$d/first\" \"$$r\" 2>\"$$d/said\"; else : >\"$$d/first-unwritten\"; fi; }; reset=; first_reset() { [ -z \"$$reset\" ] || return 0; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; if grep -qx \"$$r:\" \"$$d/listed\"; then /usr/bin/tpm2_nvundefine \"$$r\" -C o 2>\"$$d/said\" || return 1; fi; /usr/bin/tpm2_nvdefine \"$$r\" -C o -s 8 -a 0x2040004 >/dev/null 2>\"$$d/said\" && reset=done; }; first_known() { waited=0; pause=1; until first_read; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; }; first_written() { [ -e \"$$d/first-unwritten\" ] || return 0; waited=0; pause=1; until /usr/bin/tpm2_nvwrite -C \"$$r\" -i \"$$d/count\" \"$$r\" 2>\"$$d/said\"; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; first_known; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/said\" \"$$d/listed\" \"$$d/undefined\" \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\" \"$$d/first-failed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then step=defined; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null 2>\"$$d/said\" && continue; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if grep -q \"[|]written\" \"$$d/public\"; then step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then break; fi; else step=counted; step=first; first_reset && step=counted && /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && continue; fi; fi; fi; rest && continue; f=\"$$d/failed\"; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$f\"; break; done; [ ! -s \"$$d/count\" ] || { first_known && first_written; }; rm -f \"$$d/said\" \"$$d/listed\" ;; *) set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; r=0x1a70004; first_read() { rm -f \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\"; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; grep -qx \"$$r:\" \"$$d/listed\" || { : >\"$$d/first-absent\"; return 0; }; /usr/bin/tpm2_nvreadpublic \"$$r\" >\"$$d/first-public\" 2>\"$$d/said\" || return 1; if grep -q \"[|]written\" \"$$d/first-public\"; then /usr/bin/tpm2_nvread -C \"$$r\" -s 8 -o \"$$d/first\" \"$$r\" 2>\"$$d/said\"; else : >\"$$d/first-unwritten\"; fi; }; reset=; first_reset() { [ -z \"$$reset\" ] || return 0; /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" || return 1; if grep -qx \"$$r:\" \"$$d/listed\"; then /usr/bin/tpm2_nvundefine \"$$r\" -C o 2>\"$$d/said\" || return 1; fi; /usr/bin/tpm2_nvdefine \"$$r\" -C o -s 8 -a 0x2040004 >/dev/null 2>\"$$d/said\" && reset=done; }; first_known() { waited=0; pause=1; until first_read; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; }; first_written() { [ -e \"$$d/first-unwritten\" ] || return 0; waited=0; pause=1; until /usr/bin/tpm2_nvwrite -C \"$$r\" -i \"$$d/count\" \"$$r\" 2>\"$$d/said\"; do rest && continue; { echo first; cat \"$$d/said\"; } >\"$$d/first-failed\"; return 1; done; first_known; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/said\" \"$$d/listed\" \"$$d/undefined\" \"$$d/first-public\" \"$$d/first\" \"$$d/first-unwritten\" \"$$d/first-absent\" \"$$d/first-failed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then step=defined; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null 2>\"$$d/said\" && continue; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if grep -q \"[|]written\" \"$$d/public\"; then step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then break; fi; else step=counted; step=first; first_reset && step=counted && /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && continue; fi; fi; fi; rest && continue; f=\"$$d/failed\"; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$f\"; break; done; [ ! -s \"$$d/count\" ] || { first_known && first_written; }; rm -f \"$$d/said\" \"$$d/listed\"; if [ -e /run/atomos-brake/anchor/failed ]; then echo \"<4>atomos-update: the velocity brake\'s ledger anchor is not raised: the TPM did not read it\" >&2; exit 1; fi; if [ -e /run/atomos-brake/anchor/first-failed ] || { [ ! -s /run/atomos-brake/anchor/first ] && [ ! -e /run/atomos-brake/anchor/first-absent ]; }; then echo \"<4>atomos-update: the velocity brake\'s ledger anchor is not raised: the record of the count it was begun at is not read written\" >&2; exit 1; fi; set -u; d=/run/atomos-brake/anchor; i=0x1a70003; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 10 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; target=$$(echo \"$$what\") || exit 1; first=; count=; while :; do step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then count=$$(od -An -tu8 --endian=big \"$$d/count\" | tr -d \" \"); first=$${first:-$$count}; [ \"$$count\" -lt \"$$target\" ] || break; step=count; /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && { pause=1; continue; }; fi; rest && continue; if [ \"$${count:-0}\" -gt \"$${first:-0}\" ]; then echo \"<4>atomos-update: the velocity brake\'s ledger anchor was raised by $$((count - first)) of $$((target - first)) count(s) before the TPM stopped answering, and the next start raises it on: $$(cat \"$$d/said\")\" >&2; break; fi; echo \"<3>atomos-update: the TPM refused to $$step the velocity brake\'s ledger anchor for 10 seconds of tries, and it is not raised: $$(cat \"$$d/said\")\" >&2; exit 1; done; rm -f \"$$d/said\"; /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" ;; esac"
 Restart=no
@@ -140,6 +141,11 @@ OnSuccess=atomos-update-reboot.service
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
+# Outside the sandbox (+): it reads the firmware's variables and the ESP, which the sandbox keeps from it.
+ExecCondition=+/usr/lib/atomos/atomos-update trial
+# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches.
+ExecStart=+/usr/bin/systemctl reboot --no-block
 ExecStart=/usr/lib/atomos/atomos-update trial
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
@@ -207,6 +213,7 @@ Before=boot-complete.target
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 RemainAfterExit=yes
 ExecStart=/bin/sh -c "set -u; d=/run/atomos-update-floor; i=0x1a70001; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 60 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; pol() { /usr/bin/tpm2_createpolicy --policy-pcr -l sha256:7 -L \"$$d/proven-policy\" >/dev/null 2>\"$$d/said\" || return 1; /usr/bin/tpm2_flushcontext -l >/dev/null 2>&1; return 0; }; prove() { rm -f \"$$d/proven-absent\" \"$$d/proven-public\" \"$$d/proven\"; pol || return 1; if ! grep -qx \"$$p:\" \"$$d/listed\"; then : >\"$$d/proven-absent\"; return 0; fi; /usr/bin/tpm2_nvreadpublic \"$$p\" >\"$$d/proven-public\" 2>\"$$d/said\" || return 1; grep -qx \"    value: 0x22040008\" \"$$d/proven-public\" || return 0; /usr/bin/tpm2_nvread -C \"$$p\" -s 8 -o \"$$d/proven\" \"$$p\" 2>\"$$d/said\"; }; rm -f \"$$d/public\" \"$$d/count\" \"$$d/failed\" \"$$d/said\" \"$$d/listed\" \"$$d/proven-public\" \"$$d/proven\" \"$$d/proven-absent\" \"$$d/proven-failed\"; while :; do step=reached; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$i:\" \"$$d/listed\"; then step=defined; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null 2>\"$$d/said\" && continue; elif /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\" 2>\"$$d/said\"; then if grep -q \"[|]written\" \"$$d/public\"; then step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then step=proven; prove && break; fi; else step=counted; /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && continue; fi; fi; fi; rest && continue; if [ \"$$step\" = proven ]; then f=\"$$d/proven-failed\"; else f=\"$$d/failed\"; fi; { echo \"$$step\"; cat \"$$d/said\"; } >\"$$f\"; break; done; rm -f \"$$d/said\" \"$$d/listed\""
 ExecStart=-/usr/lib/atomos/atomos-time wait 0
@@ -275,6 +282,7 @@ After=atomos-update-floor.service
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-update hardware
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
@@ -343,6 +351,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -424,6 +433,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -490,6 +500,9 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
+# Outside the sandbox (+): it reads the firmware's variables and the ESP, which the sandbox keeps from it.
+ExecCondition=+/bin/sh -c "status=$$(SYSTEMD_RELAX_ESP_CHECKS=1 /usr/lib/systemd/systemd-bless-boot status) && [ -n \"$$status\" ] || { echo \"<1>atomos-update: systemd-bless-boot could not say whether the version that runs is marked good, so the minimum is not raised\" >&2; exit 255; }; case \"$$status\" in good|clean) ;; *) exit 1;; esac"
 ExecCondition=/usr/lib/atomos/atomos-update marked-good
 ExecCondition=/usr/lib/atomos/atomos-time wait 0
 ExecStart=/usr/lib/atomos/atomos-update floor record
@@ -551,6 +564,9 @@ ConditionDirectoryNotEmpty=/run/atomos-update-restart
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
+# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches.
+ExecStart=+/bin/sh -c "[ \"$$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot --no-block"
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
 User=root
@@ -611,6 +627,7 @@ After=atomos-keyring.service
 
 [Service]
 Type=simple
+Slice=base-agent.slice
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -681,6 +698,7 @@ After=atomos-update-floor.service
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

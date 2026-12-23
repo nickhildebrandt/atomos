@@ -6,6 +6,7 @@ Description=The service echo, which the configuration declares
 
 [Service]
 Type=exec
+Slice=workload.slice
 ExecStart=/usr/bin/socat TCP-LISTEN:7000,fork EXEC:/usr/bin/cat
 Restart=on-failure
 DynamicUser=yes

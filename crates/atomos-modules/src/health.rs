@@ -57,6 +57,7 @@
 //!
 //! [V5]: ../../../docs/planning/health.md
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -218,6 +219,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
         build.image,
         &Daemon {
             unit: UNIT,
+            layer: Layer::Agent,
             because: &[
                 "smartd asks every disk for its health and its self-tests' results.",
                 "It keeps CAP_SYS_RAWIO, which an ATA or SCSI command passed through takes, and",
@@ -265,6 +267,7 @@ fn sensors_watched(build: &mut Build<'_>) -> Result<(), Error> {
         SENSORS,
         "Watch the temperatures and fans against their limits",
     )
+    .in_layer(Layer::Agent)
     .running(&["/bin/sh", "-c", SENSORS_WATCHED])
     .wanted_by("multi-user.target");
     systemd::install(build.image, ID, &service)
@@ -277,6 +280,7 @@ fn memory_errors_counted(build: &mut Build<'_>) -> Result<(), Error> {
         MEMORY_ERRORS,
         "Check the memory controllers' error counters",
     )
+    .in_layer(Layer::Agent)
     .running(&["/bin/sh", "-c", COUNTED]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;

@@ -980,6 +980,7 @@ fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
             image,
             &systemd::Changed {
                 unit,
+                slice: None,
                 name: CONSOLES_DROP_IN,
                 because: &[
                     "The consoles on the screen first (decision 0269): the shell's prompt,",

@@ -454,7 +454,8 @@ fn run() -> Result<(), Failure> {
             Priority::Warning,
             &format!(
                 "atomos-init: /run is not mounted in the new root, so systemd is told neither \
-                 the disk the root was laid over nor the image's signed PCR policy: {why}\n"
+                 the disk the root was laid over, the image's signed PCR policy nor the layers' \
+                 bounds of memory: {why}\n"
             ),
         );
     }
@@ -482,6 +483,11 @@ fn run() -> Result<(), Failure> {
     // (decisions 0065, 0258).
     if run.is_ok() {
         handed_the_sealed_secrets(booted.as_ref());
+    }
+    // And the base's floor and the workload's bounds, on `/run` before
+    // systemd reads the slices (decision 0152).
+    if run.is_ok() {
+        layers_memory(Path::new(MERGED));
     }
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
@@ -1001,6 +1007,26 @@ fn free_the_initramfs() {
                 ),
             );
         }
+    }
+}
+
+/// The base's floor of memory and the workload's bounds on this machine,
+/// laid over the two slices under `root`'s `/run` where the image carries
+/// them ([`atomos_init::layers`]). Bounds that cannot be worked out are
+/// said, and the slices start without them -- the claims `layers:floor` and
+/// `layers:workload_bounded` fail there.
+fn layers_memory(root: &Path) {
+    use atomos_init::layers;
+    if let Some(laid) = layers::lay(root, std::fs::read_to_string("/proc/meminfo")) {
+        let (warned, said) = layers::told(&laid);
+        say(
+            if warned {
+                Priority::Warning
+            } else {
+                Priority::Info
+            },
+            &said,
+        );
     }
 }
 
