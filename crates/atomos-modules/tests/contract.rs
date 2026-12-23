@@ -593,6 +593,22 @@ const ROWS: &[Row] = &[
         ]),
     },
     Row {
+        id: "k3s",
+        claims: Claimed::Ids(&["k3s:"]),
+        // The cluster's authorities read by OpenSSL as the roots k3s takes
+        // them for: CA, path length zero, certificates alone.
+        oracle: Tests(&["openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone"]),
+        // Three servers booted beside each other, every claim held; then one
+        // of them stopped where it is a minute, and every claim asked again
+        // while it is gone.
+        scenario: Tests(&[
+            "a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone",
+        ]),
+        faults: Tests(&[
+            "a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone",
+        ]),
+    },
+    Row {
         id: "services",
         claims: Claimed::Ids(&[
             "services:enabled/",
@@ -664,6 +680,8 @@ fn sources() -> String {
         "tests",
         "tests/common",
         "../atomos-settings/tests",
+        // The cluster's authorities, held to OpenSSL where they are made.
+        "../atomos-vault/tests",
         "../atomos-cli/tests",
         "../atomos-cli/tests/qemu",
     ] {

@@ -1,0 +1,9 @@
+flush ruleset
+
+table inet t {
+	chain c {
+		type filter hook input priority 0; policy accept;
+		iifname "veth*" accept
+		oifname { "a", "p*i" } drop
+	}
+}

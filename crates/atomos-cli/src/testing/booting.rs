@@ -53,6 +53,7 @@ fn beside_it<'a>(
         disk,
         sector,
         memory: carried.memory,
+        processors: carried.processors,
         clock: qemu::Clock::under_test(),
         firmware,
         cards,
@@ -134,6 +135,30 @@ fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
                 if name == network && address.parse() != Ok(Addressing::Pppoe)
         )
     })
+}
+
+/// What a booted image's test is handed beside the machines: the providers
+/// it dials, each with the network it is in front of, the links of its
+/// wires, and a member of its cluster booted beside it, where one is
+/// (decision 0148).
+pub(super) type Alongside<'a> = (
+    &'a [(&'a str, &'a atomos_provider_simulator::Concentrator)],
+    &'a Conditions,
+    Option<&'a qemu::Running>,
+);
+
+/// Of the machines started beside the image, in the order of their
+/// `names`, the first that is a member of `cluster` and not the `hub` that
+/// pulls the image's backups: the member a disturbance stops a while, kept
+/// apart from the hub's line, which is asked meanwhile (decision 0148).
+pub(super) fn member_of<'n>(
+    names: impl IntoIterator<Item = &'n str>,
+    cluster: &[String],
+    hub: Option<&str>,
+) -> Option<usize> {
+    names
+        .into_iter()
+        .position(|name| Some(name) != hub && cluster.iter().any(|member| member == name))
 }
 
 /// Whether the networks a machine's image carries say it runs `network`.
@@ -363,8 +388,7 @@ impl Boot<'_> {
         waited: impl FnOnce(
             &qemu::Machine<'_>,
             Option<&qemu::Machine<'_>>,
-            &[(&str, &atomos_provider_simulator::Concentrator)],
-            &Conditions,
+            Alongside<'_>,
         ) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let carried = self.carried;
@@ -470,9 +494,13 @@ impl Boot<'_> {
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
         // The neighbours down once it is waited for, and the switches
-        // between them with them, and those on the image's other wires.
-        let wait = || waited(&image, prober.as_ref(), &dialled, &conditions);
-        let waited = self.pulled_meanwhile(neighbours, wait);
+        // between them with them, and those on the image's other wires; a
+        // member of its cluster beside it, where one is, which a
+        // disturbance takes away a while (decision 0148).
+        let wait = |member: Option<&qemu::Running>| {
+            waited(&image, prober.as_ref(), (&dialled, &conditions, member))
+        };
+        let waited = self.pulled_meanwhile(neighbours, super::pulling::LINE, wait);
         drop(besides);
         drop(own);
         // What each provider saw, beside what both machines said: why a
@@ -748,6 +776,7 @@ fn machines<'a>(
         disk,
         sector,
         memory: memory.unwrap_or(carried.memory),
+        processors: carried.processors,
         clock: qemu::Clock::under_test(),
         firmware,
         cards: carried
@@ -790,6 +819,7 @@ fn machines<'a>(
             // The disk the test laid around the prober's UKI.
             sector: super::building::SECTOR,
             memory: PROBER_MEMORY,
+            processors: std::num::NonZeroU32::MIN,
             clock: qemu::Clock::Real,
             firmware,
             cards: probers_cards(carried, &wiring)?,
@@ -874,10 +904,7 @@ pub(super) fn asked_by_both(
     carried: &Carried,
     (run, windows): (&Path, &mut Windows),
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
-    (dialled, links): (
-        &[(&str, &atomos_provider_simulator::Concentrator)],
-        &Conditions,
-    ),
+    (dialled, links, member): Alongside<'_>,
     listening: Option<Listening<'_>>,
 ) -> Result<(String, String, Vec<Disturbed>), Error> {
     let route = output.route(format!("Test {display}"));
@@ -958,6 +985,7 @@ pub(super) fn asked_by_both(
                 cards: image.cards.len(),
                 prober: prober_running.as_mut(),
                 dialled,
+                member,
                 failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
                 links,
                 claims: &carried.claims,
@@ -1123,6 +1151,25 @@ mod tests {
             "fibre dials a provider whose password is in a vault the test does not open: one \
              a TPM opens, or an image fitted for a test already"
         );
+    }
+
+    #[test]
+    fn the_member_beside_the_image_is_the_first_neighbour_of_its_cluster_but_its_hub() {
+        // Technique: partition -- members of the cluster in another order
+        // than the neighbours, the hub among them, none beside it, and no
+        // cluster. Oracle: decision 0148, a member stopped a while while the
+        // hub that pulls the image is asked meanwhile.
+        let cluster = ["node2".to_owned(), "node3".to_owned()];
+        assert_eq!(
+            super::member_of(["gw", "node3", "node2"], &cluster, None),
+            Some(1)
+        );
+        assert_eq!(
+            super::member_of(["gw", "node3", "node2"], &cluster, Some("node3")),
+            Some(2)
+        );
+        assert_eq!(super::member_of(["gw", "desk"], &cluster, None), None);
+        assert_eq!(super::member_of(["node2"], &[], None), None);
     }
 
     #[test]

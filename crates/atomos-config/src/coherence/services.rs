@@ -336,9 +336,10 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                 ),
             }),
         // A link is the project's, a machine's backup the project derives,
-        // a pair's failover its entry's in the project file, and a service
+        // a pair's failover its entry's in the project file, a cluster's
+        // openings its site's block there, and a service
         // is another service's, which the caller anchors itself.
-        Of::Link(_) | Of::Failover(_) | Of::Service(_) => None,
+        Of::Link(_) | Of::Failover(_) | Of::Cluster(_) | Of::Service(_) => None,
     }
 }
 

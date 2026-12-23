@@ -1,0 +1,126 @@
+== /etc/systemd/system/atomos-early-unlock.service  file, 0644, 0:0
+# Written by atomos: the atomos-early-unlock service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open this machine's early key, which its vault needs first (Q-399)
+DefaultDependencies=no
+FailureAction=halt
+Requires=atomos-pool-import-data.service
+Conflicts=shutdown.target
+After=atomos-pool-import-data.service
+Before=atomos-early-key.service shutdown.target
+
+[Service]
+Type=notify
+Slice=base-storage.slice
+StandardError=journal+console
+ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
+ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor /run/atomos-early/sealed
+Restart=no
+TimeoutStartSec=1min
+# As root (§12b): this unit opens the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
+User=root
+Group=root
+X-AtomosMachinePIDs=it reads which unit asks it for the early key from /proc/<pid>, the process the kernel names by its pidfd
+ImportCredential=atomos.vault
+RuntimeDirectory=atomos-early
+RuntimeDirectoryMode=0700
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
+# Written by atomos: the atomos-keyring service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open this machine's vault and hold it
+Wants=var-lib-atomos\x2dkeyring-vault.mount
+After=var-lib-atomos\x2dkeyring-vault.mount
+
+[Service]
+Type=notify
+Slice=base-trust.slice
+StandardError=journal+console
+ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault
+Restart=no
+TimeoutStartSec=infinity
+# As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
+User=root
+Group=root
+X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+ImportCredential=atomos.vault
+RuntimeDirectory=atomos-keyring
+RuntimeDirectoryMode=0700
+ReadWritePaths=-/var/lib/atomos-keyring/vault
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0

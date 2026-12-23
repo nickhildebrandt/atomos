@@ -204,6 +204,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
             position: None,
             rooms: Vec::new(),
             people: Some(nowhere(1)),
+            cluster: None,
         }),
         Fill::People(index) => {
             if let Some(site) = project.sites.get_mut(index) {

@@ -300,6 +300,17 @@ impl Purpose {
     }
 }
 
+/// The service accounts' key, in SEC 1's form (`EC PRIVATE KEY`), held as a
+/// secret: the API server reads the public half of its service accounts'
+/// key from the private key's file, and its reader takes an EC key in
+/// SEC 1's form alone, never PKCS #8's -- k3s's own is RSA, where both
+/// pass (measured: "data does not contain any valid RSA or ECDSA public
+/// keys", decision 0148).
+fn service_key(key: &PrivateKey) -> Result<SecretString, Error> {
+    key.sec1_pem()
+        .map_err(failed("writing the service accounts' key"))
+}
+
 impl Root {
     /// A root nobody has seen before, for the instance `instance` and its
     /// `domain` -- as the configuration's check accepted it, which is what
@@ -496,6 +507,394 @@ impl Root {
     }
 }
 
+/// What the vault entry of a site's Kubernetes cluster's authorities begins
+/// with, before the site's name (roadmap M5.1, decision 0148): the token its
+/// members join with, the five authorities k3s signs its own certificates
+/// with and the key its service accounts' tokens are signed with -- a set of
+/// the cluster's own, never the internal CA's, whose name constraints would
+/// refuse the names Kubernetes gives itself (`kubernetes.default.svc`) and
+/// whose machines' certificates must never log in to the API server
+/// (roadmap M18.13). One entry, as the token names its servers' authority's
+/// hash: the one made anew is the other made anew.
+pub const CLUSTER_ENTRY: &str = "k3s_";
+
+/// The vault entry of the authorities of the cluster of `site`.
+#[must_use]
+pub fn cluster_entry(site: &str) -> String {
+    format!("{CLUSTER_ENTRY}{site}")
+}
+
+/// One file of a cluster's authorities, as k3s finds it under its servers'
+/// `tls` directory ([k3s's custom certificate authorities]): each
+/// authority's certificate and key, and the service accounts' key, which has
+/// no certificate.
+///
+/// [k3s's custom certificate authorities]: https://docs.k3s.io/cli/certificate
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ClusterFile {
+    /// The authority of the API server's and the supervisor's certificates.
+    ServerCertificate,
+    /// Its key.
+    ServerKey,
+    /// The authority of every client of the API server: the kubelets, the
+    /// controllers, an administrator.
+    ClientCertificate,
+    /// Its key.
+    ClientKey,
+    /// The authority of the front proxy, whose requests the API server takes
+    /// in the name of a user the request header names.
+    RequestHeaderCertificate,
+    /// Its key.
+    RequestHeaderKey,
+    /// The authority of etcd's peers, each voter to every other.
+    EtcdPeerCertificate,
+    /// Its key.
+    EtcdPeerKey,
+    /// The authority of etcd as a server, which the API servers ask.
+    EtcdServerCertificate,
+    /// Its key.
+    EtcdServerKey,
+    /// The key the service accounts' tokens are signed with.
+    ServiceKey,
+}
+
+impl ClusterFile {
+    /// Every file, in the order the entry holds them.
+    pub const ALL: [Self; 11] = [
+        Self::ServerCertificate,
+        Self::ServerKey,
+        Self::ClientCertificate,
+        Self::ClientKey,
+        Self::RequestHeaderCertificate,
+        Self::RequestHeaderKey,
+        Self::EtcdPeerCertificate,
+        Self::EtcdPeerKey,
+        Self::EtcdServerCertificate,
+        Self::EtcdServerKey,
+        Self::ServiceKey,
+    ];
+
+    /// Its path below k3s's servers' `tls` directory.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::ServerCertificate => "server-ca.crt",
+            Self::ServerKey => "server-ca.key",
+            Self::ClientCertificate => "client-ca.crt",
+            Self::ClientKey => "client-ca.key",
+            Self::RequestHeaderCertificate => "request-header-ca.crt",
+            Self::RequestHeaderKey => "request-header-ca.key",
+            Self::EtcdPeerCertificate => "etcd/peer-ca.crt",
+            Self::EtcdPeerKey => "etcd/peer-ca.key",
+            Self::EtcdServerCertificate => "etcd/server-ca.crt",
+            Self::EtcdServerKey => "etcd/server-ca.key",
+            Self::ServiceKey => "service.key",
+        }
+    }
+
+    /// Whether it is a key, which nobody but k3s may read.
+    #[must_use]
+    pub fn secret(self) -> bool {
+        !matches!(
+            self,
+            Self::ServerCertificate
+                | Self::ClientCertificate
+                | Self::RequestHeaderCertificate
+                | Self::EtcdPeerCertificate
+                | Self::EtcdServerCertificate
+        )
+    }
+
+    /// The certificate a key is the key of: none for a certificate, or for
+    /// the service accounts' key.
+    fn certified_by(self) -> Option<Self> {
+        AUTHORITIES
+            .into_iter()
+            .find(|(_, key)| *key == self)
+            .map(|(certificate, _)| certificate)
+    }
+
+    /// The name an authority's certificate carries, after the cluster's: a
+    /// certificate's own.
+    fn named(self) -> &'static str {
+        match self {
+            Self::ServerCertificate | Self::ServerKey => "server-ca",
+            Self::ClientCertificate | Self::ClientKey => "client-ca",
+            Self::RequestHeaderCertificate | Self::RequestHeaderKey => "request-header-ca",
+            Self::EtcdPeerCertificate | Self::EtcdPeerKey => "etcd-peer-ca",
+            Self::EtcdServerCertificate | Self::EtcdServerKey => "etcd-server-ca",
+            Self::ServiceKey => "service-account",
+        }
+    }
+}
+
+/// The five authorities, each its certificate's file and its key's, in the
+/// order of [`ClusterFile::ALL`].
+const AUTHORITIES: [(ClusterFile, ClusterFile); 5] = [
+    (ClusterFile::ServerCertificate, ClusterFile::ServerKey),
+    (ClusterFile::ClientCertificate, ClusterFile::ClientKey),
+    (
+        ClusterFile::RequestHeaderCertificate,
+        ClusterFile::RequestHeaderKey,
+    ),
+    (ClusterFile::EtcdPeerCertificate, ClusterFile::EtcdPeerKey),
+    (
+        ClusterFile::EtcdServerCertificate,
+        ClusterFile::EtcdServerKey,
+    ),
+];
+
+/// What the line before each file of the entry begins with, before the
+/// file's word.
+const FILE_LINE: &str = "file ";
+
+/// What the entry's first line begins with, before the token.
+const TOKEN_LINE: &str = "token ";
+
+/// A cluster's authorities (decision 0148): the five k3s signs with, each a
+/// root of its own over P-384 lasting [`ROOT_DAYS`] -- k3s's own defaults
+/// are its own roots too, one per purpose, so that a certificate of one
+/// purpose is never taken for another's -- and the service accounts' key,
+/// P-384, which the API server signs their tokens with as ES384 -- and the
+/// token its members join with ([`Cluster::token`]). Made once by a build
+/// into the project's vault, and given to k3s by the keyring.
+pub struct Cluster {
+    /// The token, in k3s's secure form.
+    token: SecretString,
+    /// Each file, in [`ClusterFile::ALL`]'s order, in PEM.
+    files: Vec<(ClusterFile, SecretString)>,
+}
+
+impl std::fmt::Debug for Cluster {
+    /// Without the keys.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Cluster").finish_non_exhaustive()
+    }
+}
+
+impl Cluster {
+    /// The authorities of a cluster nobody has seen before, called `site`
+    /// after its site, valid from `now`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] if a key cannot be made or a certificate signed.
+    pub fn made(site: &str, now: SystemTime) -> Result<Self, Error> {
+        let from = seconds(now)? - SKEW;
+        let mut files = Vec::with_capacity(ClusterFile::ALL.len());
+        for (certificate_file, key_file) in AUTHORITIES {
+            let key = key()?;
+            let request = Request {
+                subject: &format!("atomos {site} {}", certificate_file.named()),
+                serial: Serial::Random,
+                from,
+                until: from + ROOT_DAYS * DAY,
+                role: Role::AuthorityAndSigner { path_length: 0 },
+                purpose: None,
+                names: &[],
+                permitted: None,
+            };
+            let certificate = issued(&request, &key, Issuer::Itself(&key))
+                .map_err(failed("signing a cluster's authority"))?
+                .pem()
+                .map_err(failed("writing a cluster's authority"))?;
+            files.push((certificate_file, SecretString::from(certificate)));
+            let written = key.pem().map_err(failed("writing an authority's key"))?;
+            files.push((key_file, written));
+        }
+        files.push((ClusterFile::ServiceKey, service_key(&key()?)?));
+        let servers = files
+            .first()
+            .map_or("", |(_, certificate)| certificate.expose_secret());
+        let token = token(servers)?;
+        Ok(Self { token, files })
+    }
+
+    /// The authorities as [`Cluster::entry`] wrote them into the vault: a
+    /// line `token <token>`, then for each file of [`ClusterFile::ALL`] a
+    /// line `file <word>` and its PEM.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for an entry that is not text, does not begin with a token
+    /// in k3s's secure form, holds a file twice, one k3s does not take or
+    /// not every one, or a file that is not what its word says -- a
+    /// certificate signed by its own key, a P-384 key -- a key that is not
+    /// its certificate's, or a token that names another authority's hash.
+    pub fn read(entry: &[u8]) -> Result<Self, Error> {
+        let unreadable = |why: String| Error {
+            what: "reading a cluster's authorities from the vault",
+            why,
+        };
+        let text =
+            std::str::from_utf8(entry).map_err(|_| unreadable("it is not text".to_owned()))?;
+        let (first, text) = text.split_once('\n').unwrap_or((text, ""));
+        let token = first
+            .strip_prefix(TOKEN_LINE)
+            .filter(|token| secure(token).is_some())
+            .ok_or_else(|| {
+                unreadable("it does not begin with a token in k3s's secure form".to_owned())
+            })?;
+        let mut files: Vec<(ClusterFile, String)> = Vec::with_capacity(ClusterFile::ALL.len());
+        for line in text.split_inclusive('\n') {
+            if let Some(word) = line.strip_prefix(FILE_LINE) {
+                let word = word.trim_end_matches('\n');
+                let file = ClusterFile::ALL
+                    .into_iter()
+                    .find(|file| file.word() == word)
+                    .ok_or_else(|| unreadable(format!("{word:?} is no file k3s takes")))?;
+                if files.iter().any(|(held, _)| *held == file) {
+                    return Err(unreadable(format!("{word} is in it twice")));
+                }
+                files.push((file, String::new()));
+                continue;
+            }
+            let Some((_, contents)) = files.last_mut() else {
+                return Err(unreadable("no file follows its token".to_owned()));
+            };
+            contents.push_str(line);
+        }
+        if let Some(missing) = ClusterFile::ALL
+            .into_iter()
+            .find(|file| files.iter().all(|(held, _)| held != file))
+        {
+            return Err(unreadable(format!("{} is not in it", missing.word())));
+        }
+        for (file, contents) in &files {
+            checked(&files, *file, contents)?;
+        }
+        files.sort_by_key(|(file, _)| {
+            ClusterFile::ALL
+                .iter()
+                .position(|other| other == file)
+                .unwrap_or(usize::MAX)
+        });
+        let servers = files
+            .first()
+            .map_or("", |(_, certificate)| certificate.as_str());
+        if secure(token)
+            != Some(hex::encode(atomos_cryptography::digest::sha256(servers.as_bytes())).as_str())
+        {
+            return Err(unreadable(
+                "its token names the hash of another servers' authority".to_owned(),
+            ));
+        }
+        Ok(Self {
+            token: SecretString::from(token.to_owned()),
+            files: files
+                .into_iter()
+                .map(|(file, contents)| (file, SecretString::from(contents)))
+                .collect(),
+        })
+    }
+
+    /// What the vault keeps of them: a line `token <token>`, then for each
+    /// file a line `file <word>` and its PEM.
+    #[must_use]
+    pub fn entry(&self) -> SecretBox<Vec<u8>> {
+        let mut out = format!("{TOKEN_LINE}{}\n", self.token.expose_secret()).into_bytes();
+        for (file, contents) in &self.files {
+            out.extend_from_slice(format!("{FILE_LINE}{}\n", file.word()).as_bytes());
+            out.extend_from_slice(contents.expose_secret().as_bytes());
+        }
+        SecretBox::new(Box::new(out))
+    }
+
+    /// The token its members join with, in k3s's secure form
+    /// (`K10<hash>::server:<password>`): the SHA-256 of the servers'
+    /// authority's certificate, as the file k3s serves at `/cacerts` holds
+    /// it -- which a joining member holds the certificate it is handed to --
+    /// and [`TOKEN_BYTES`] of OpenSSL's private randomness in hexadecimal,
+    /// the password it is admitted with.
+    #[must_use]
+    pub fn token(&self) -> &SecretString {
+        &self.token
+    }
+
+    /// Each file and what it holds, in [`ClusterFile::ALL`]'s order.
+    pub fn files(&self) -> impl Iterator<Item = (ClusterFile, &SecretString)> {
+        self.files.iter().map(|(file, contents)| (*file, contents))
+    }
+
+    /// The servers' authority's certificate, in PEM: what a member asks
+    /// another's API server against, and what the token names the hash of.
+    #[must_use]
+    pub fn servers(&self) -> &str {
+        self.files
+            .iter()
+            .find(|(file, _)| *file == ClusterFile::ServerCertificate)
+            .map_or("", |(_, contents)| contents.expose_secret())
+    }
+}
+
+/// A file of a cluster's authorities, held to what its word says: an
+/// authority's certificate, a P-384 key, and a key its certificate's.
+fn checked(
+    files: &[(ClusterFile, String)],
+    file: ClusterFile,
+    contents: &str,
+) -> Result<(), Error> {
+    let wrong = |why: &str| Error {
+        what: "reading a cluster's authorities from the vault",
+        why: format!("{} {why}", file.word()),
+    };
+    if !file.secret() {
+        let certificate =
+            Certificate::read_pem(contents.as_bytes()).map_err(|_| wrong("is no certificate"))?;
+        if !certificate.signed_itself().unwrap_or(false) {
+            return Err(wrong("is not signed by its own key"));
+        }
+        return Ok(());
+    }
+    let key = PrivateKey::read_pem(contents.as_bytes()).map_err(|_| wrong("is no key"))?;
+    if key.kind() != Some(Kind::EcdsaP384) {
+        return Err(wrong("is no P-384 key"));
+    }
+    let Some(certified) = file.certified_by() else {
+        return Ok(());
+    };
+    let certificate = files
+        .iter()
+        .find(|(held, _)| *held == certified)
+        .and_then(|(_, pem)| Certificate::read_pem(pem.as_bytes()).ok())
+        .ok_or_else(|| wrong("has no certificate beside it"))?;
+    if !certificate.certifies(&key) {
+        return Err(wrong("is not its certificate's key"));
+    }
+    Ok(())
+}
+
+/// How many bytes of randomness a cluster's token's password is.
+pub const TOKEN_BYTES: usize = 32;
+
+/// A new token for the cluster whose servers' authority's certificate is
+/// `servers` ([`Cluster::token`]).
+fn token(servers: &str) -> Result<SecretString, Error> {
+    let digest = atomos_cryptography::digest::sha256(servers.as_bytes());
+    let mut secret = SecretBox::new(Box::new([0_u8; TOKEN_BYTES]));
+    atomos_cryptography::random::private(secret.expose_secret_mut())
+        .map_err(failed("drawing a cluster's token"))?;
+    Ok(SecretString::from(format!(
+        "K10{}::server:{}",
+        hex::encode(digest),
+        hex::encode(secret.expose_secret())
+    )))
+}
+
+/// The hash a token in k3s's secure form names, where it is one: `K10`, 64
+/// lower-case hexadecimal digits, `::server:`, and a password of
+/// [`TOKEN_BYTES`] in lower-case hexadecimal.
+fn secure(token: &str) -> Option<&str> {
+    let (hash, password) = token.strip_prefix("K10")?.split_once("::server:")?;
+    let hexadecimal = |text: &str, length: usize| {
+        text.len() == length
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    };
+    (hexadecimal(hash, 64) && hexadecimal(password, 2 * TOKEN_BYTES)).then_some(hash)
+}
+
 /// When the first certificate of `pem` ends, in seconds since 1970: what a
 /// build reads of a machine's certificate it keeps beside the project's
 /// keys, to issue it again before it does (roadmap M7.5).
@@ -587,9 +986,38 @@ fn key() -> Result<PrivateKey, Error> {
 }
 
 /// What the cryptography could not do, while doing `what`.
-fn failed(what: &'static str) -> impl Fn(Refused) -> Error {
+fn failed<E: std::error::Error>(what: &'static str) -> impl Fn(E) -> Error {
     move |error| Error {
         what,
-        why: error.to_string(),
+        why: atomos_error::said(&error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ClusterFile;
+
+    #[test]
+    fn each_file_is_named_after_the_authority_it_is_part_of() {
+        let named: Vec<&str> = ClusterFile::ALL
+            .into_iter()
+            .map(ClusterFile::named)
+            .collect();
+        assert_eq!(
+            named,
+            [
+                "server-ca",
+                "server-ca",
+                "client-ca",
+                "client-ca",
+                "request-header-ca",
+                "request-header-ca",
+                "etcd-peer-ca",
+                "etcd-peer-ca",
+                "etcd-server-ca",
+                "etcd-server-ca",
+                "service-account",
+            ]
+        );
     }
 }

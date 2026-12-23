@@ -11,6 +11,7 @@
 //! reads it as it always read one.
 
 mod backups;
+mod cluster;
 mod host_keys;
 mod introduce;
 mod links;
@@ -33,6 +34,14 @@ use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
 use crate::substitution::Scope;
 
+pub use cluster::{
+    API_PORT, AUTHORITIES_UNIT, Block as ClusterBlock, CLUSTER_DATA, CLUSTER_DATASET,
+    CLUSTER_RESERVATION, CLUSTER_RESOLVER, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT, K3S_PROGRAM,
+    K3S_SHA256, K3S_SIZE, K3S_UNIT, K3S_VERSION, KUBELET_PORT, MOST_VOTERS,
+    Member as ClusterMember, POD_INTERFACE_PREFIX, POD_RANGE, POD_TUNNEL_PORT, PODS_FILE,
+    PODS_ROOT, PODS_SET, PODS_SLICE, POLICY_MANIFEST, SERVICE_RANGE,
+    added_nothing as cluster_adds_nothing, runs as cluster_runs,
+};
 pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
@@ -230,6 +239,11 @@ pub struct Site {
     /// Read through [`crate::choices`], which refuses a site without it.
     #[serde(default)]
     pub people: Option<Spanned<u32>>,
+    /// The machines of the site that run its Kubernetes cluster together
+    /// (roadmap M5.1, decision 0148): one cluster per site at most, never
+    /// across sites (Q-361).
+    #[serde(default)]
+    pub cluster: Option<Spanned<cluster::Block>>,
 }
 
 /// A network, as the project declares it: what is the network's own.
@@ -678,6 +692,7 @@ impl Project {
         self.check_networks(path)?;
         self.check_machines(path)?;
         self.check_host_keys(path)?;
+        cluster::check(self, path)?;
         self.names_apart(path)?;
         self.check_links(path)?;
         self.check_plane(path)?;
@@ -1563,6 +1578,9 @@ fn assemble_one(
         pair,
         ssh_hosts,
         management,
+        // Its cluster and the members' names; their network and addresses
+        // once every machine is assembled (`cluster::clustered`).
+        cluster: cluster::provisional(project, entry),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -2449,6 +2467,7 @@ pub fn assemble_every<'p>(
     network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
     network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
     pair::partnered(&mut assembled);
+    cluster::clustered(project, project_path, &mut assembled)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
     backups::derived(

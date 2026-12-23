@@ -58,6 +58,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(services(config));
     out.extend(backed_up(config));
     out.extend(velocity_brake(config));
+    out.extend(cluster(config));
     out.push(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -91,6 +92,47 @@ fn ingress(config: &Config) -> Option<Decision> {
                   0086)"
             .to_owned(),
     })
+}
+
+/// A member of its site's cluster (decision 0148): how it starts, the
+/// network its members speak on -- a consequence where they share one, the
+/// block's choice where they share several -- and, for an even number of
+/// servers, what the last of them adds: nothing to the losses the cluster
+/// survives, said for the operator to know, never refused.
+fn cluster(config: &Config) -> Vec<Decision> {
+    let Some(cluster) = &config.cluster else {
+        return Vec::new();
+    };
+    let count = cluster.members.len();
+    let starts = if cluster.founder() == config.name.value {
+        "founding it where no other member answers"
+    } else {
+        "joining whichever member answers"
+    };
+    let mut out = vec![Decision {
+        about: "cluster",
+        decided: format!(
+            "a server of {}'s cluster of {count}, a voter of its etcd, {starts}, on {} at {}",
+            cluster.name, cluster.network, cluster.address
+        ),
+        because: if cluster.network_written {
+            "the site's `cluster` block names this machine, and the network its members speak \
+             on"
+            .to_owned()
+        } else {
+            "the site's `cluster` block names this machine, and every member is on that network \
+             at a fixed address"
+                .to_owned()
+        },
+    }];
+    if let Some(note) = crate::project::cluster_adds_nothing(count) {
+        out.push(Decision {
+            about: "cluster size",
+            decided: format!("{count} servers, as the block names them"),
+            because: note,
+        });
+    }
+    out
 }
 
 /// The velocity brake a machine that takes updates counts each update by

@@ -123,6 +123,7 @@ impl Project {
                 NETWORK_NAME,
                 "becomes the tunnel's interface on both ends",
             )?;
+            units::not_a_pod_s(path, "links.name", &link.name)?;
             if let Some(port) = &link.port
                 && port.value == 0
             {

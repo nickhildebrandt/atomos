@@ -182,7 +182,7 @@ const PUBLIC: &str =
 /// [`EVERYTHING`], assembled in its project, with what the build reads from
 /// beside the project bound, and built in process, what it copies read from
 /// `tests/fixtures/state/`; and [`DESK`] beside it.
-fn everything() -> (common::Built, common::Built) {
+fn everything() -> (common::Built, common::Built, common::Built) {
     let mut config = common::projects::every(PROJECT, &[EVERYTHING, KEEPER])
         .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)))
         .swap_remove(0);
@@ -202,6 +202,8 @@ fn everything() -> (common::Built, common::Built) {
     (
         common::built_config(config, &sources),
         common::built_config(common::alone(DESK), &sources),
+        // A server of a site's cluster, which no router is (decision 0148).
+        common::built_config(common::cluster().swap_remove(0), &sources),
     )
 }
 
@@ -233,7 +235,7 @@ fn state_directories(image: &Rootfs) -> Vec<String> {
 
 #[test]
 fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
-    let (built, desk) = everything();
+    let (built, desk, member) = everything();
 
     // Every module of the registry planned a step, but the base modules,
     // which plan none of their own: a module added without this
@@ -249,7 +251,7 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
         "a base module that is none: {BASE:?}"
     );
     let planned = |id: &str| {
-        [&built, &desk].iter().any(|machine| {
+        [&built, &desk, &member].iter().any(|machine| {
             machine
                 .plan
                 .steps
@@ -300,7 +302,7 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
 
     // And the audit's own rule holds every one of them, as it holds a
     // finished image: the desk's too.
-    for image in [&built.image, &desk.image] {
+    for image in [&built.image, &desk.image, &member.image] {
         atomos_engine::audit::every_state_is_classified(image).unwrap_or_else(|error| {
             panic!(
                 "{}\nthe units' state directories: {:?}",

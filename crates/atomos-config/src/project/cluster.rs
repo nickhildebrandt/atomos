@@ -1,0 +1,686 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A site's Kubernetes cluster (roadmap M5.1, [decision 0148]): the
+//! machines of one site that run k3s together, its control plane and its
+//! datastore, said once in the site's block of the project file.
+//!
+//! ```yaml
+//! sites:
+//!   - name: berlin
+//!     timezone: Europe/Berlin
+//!     cluster:
+//!       machines: [node1, node2, node3]
+//! ```
+//!
+//! What is decided here:
+//!
+//! - **One cluster per site, and never across sites** (Q-361, the owner's
+//!   F10 of 2026-12-20): the cluster is a property of the site, so that a
+//!   member of another site's cluster cannot be written. Inside a site a
+//!   write of etcd costs 1.4 to 2.6 ms; across sites 40 to 200 ms
+//!   (measured, replication review §3.8).
+//! - **One server, or three to seven; never two** (the owner, 2026-12-06,
+//!   decision 4, Q-580; roadmap M5.14): every machine of the cluster is a
+//!   server and a voter of its embedded etcd, which a cluster of one runs
+//!   too (decision 0047, the owner's decision 3 of 2026-12-06). Two voters
+//!   lose their quorum with either, as one does, and fail twice as often:
+//!   there is no witness. An even number is the operator's to run, and said
+//!   when the machine is built: four tolerate the loss of one, as three do,
+//!   and six the loss of two, as five do ([`added_nothing`]). More than seven
+//!   are refused until machines beyond the voters can join as agents
+//!   (roadmap M16.5): every voter more is one more etcd confirms each write
+//!   with, and seven is etcd's own most recommended.
+//! - **Any machine may be a member, a router too** (Q-622, R-101; Q-623):
+//!   what keeps the machine's own services apart from k3s is the layer k3s
+//!   runs in, below the base (decision 0152), not a rule of its role.
+//! - **What a member keeps**: etcd's data, on the member's pool -- a member
+//!   that lost it is a voter the others no longer know -- and the vault
+//!   opened at boot, from which the keyring gives k3s the cluster's
+//!   authorities and its token.
+//! - **The network the members speak on**: the one network every member is
+//!   on at a fixed address -- a consequence, printed as a decision; where
+//!   they share several, which is a choice, `network:` written.
+//! - **The founder**: the first machine the block names. It founds the
+//!   cluster where its own data is empty and no other member answers; any
+//!   other joins a member that answers (`atomos-node cluster-join`).
+//!
+//! [decision 0148]: ../../../../docs/decisions/0148-k3s-the-cluster-of-a-site.md
+
+use atomos_yaml::Spanned;
+use serde::Deserialize;
+
+use super::{Entry, Instances, Project, refused};
+use crate::error::{Error, Location};
+use crate::schema::networks::{mask, parse_cidr};
+use crate::schema::{Config, at};
+
+/// The addresses k3s gives its pods: its own default, said once, and
+/// refused where a network of the project is within them.
+pub const POD_RANGE: &str = "10.42.0.0/16";
+
+/// What the name of each pod's interface on a member begins with: the host's
+/// end of the pod's link, which flannel's bridge plugin names `veth` and
+/// eight random hexadecimal digits and puts on the pods' bridge. A member's
+/// firewall holds every interface so named to the member's own pods'
+/// addresses (decision 0309, amended 2026-12-24), and so no interface the
+/// configuration names begins so, on any machine
+/// ([`crate::schema::units::not_a_pod_s`]).
+pub const POD_INTERFACE_PREFIX: &str = "veth";
+
+/// The addresses k3s gives its services: its own default.
+pub const SERVICE_RANGE: &str = "10.43.0.0/16";
+
+/// [`POD_RANGE`], as its address and prefix length.
+const PODS: ([u8; 4], u8) = ([10, 42, 0, 0], 16);
+
+/// [`SERVICE_RANGE`], as its address and prefix length.
+const SERVICES: ([u8; 4], u8) = ([10, 43, 0, 0], 16);
+
+/// The address of the cluster's resolver among the services': k3s's own.
+pub const CLUSTER_RESOLVER: &str = "10.43.0.10";
+
+/// The port of k3s's API server and supervisor, which every member asks
+/// every other on.
+pub const API_PORT: u16 = 6443;
+
+/// etcd's port for its clients: the API servers of the other members.
+pub const ETCD_CLIENT_PORT: u16 = 2379;
+
+/// etcd's port for its peers: the other members' etcd.
+pub const ETCD_PEER_PORT: u16 = 2380;
+
+/// The kubelet's port, which the API servers ask for a pod's logs and
+/// exec.
+pub const KUBELET_PORT: u16 = 10250;
+
+/// The UDP port flannel's `WireGuard` backend carries the pods' traffic
+/// between members on, encrypted (flannel's `wireguard-native`).
+pub const POD_TUNNEL_PORT: u16 = 51820;
+
+/// The release of k3s a member runs, as a literal: the newest stable when it
+/// was pinned (2026-12-16). Said once, here, and read where a literal is
+/// needed -- the address its binary is downloaded from, joined at compile
+/// time -- and as [`K3S_VERSION`] everywhere else.
+#[macro_export]
+macro_rules! k3s_version {
+    () => {
+        "v1.37.4+k3s1"
+    };
+}
+
+/// The release of k3s a member runs ([`k3s_version`]).
+pub const K3S_VERSION: &str = k3s_version!();
+
+/// The SHA-256 of the release's binary for x86-64, as the release's own
+/// `sha256sum-amd64.txt` lists it: what the binary a build downloads is
+/// held to beside the lock list's pin -- k3s signs nothing a build could
+/// check -- and what a member's claim asks of the binary it runs.
+pub const K3S_SHA256: &str = "ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107";
+
+/// The binary's size, in bytes.
+pub const K3S_SIZE: u64 = 81_477_794;
+
+/// Where the binary is in the image.
+pub const K3S_PROGRAM: &str = "/usr/bin/k3s";
+
+/// k3s's unit.
+pub const K3S_UNIT: &str = "k3s.service";
+
+/// The unit that lays the cluster's authorities down before k3s starts.
+pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
+
+/// Where k3s keeps the cluster's state on a member: etcd's data under
+/// `server/db`, what k3s unpacks of itself under `data`, and containerd's
+/// images under `agent` -- k3s's own place, which a member keeps on its
+/// pool.
+pub const CLUSTER_DATA: &str = "/var/lib/rancher/k3s";
+
+/// Below [`CLUSTER_DATA`], where `atomos-node cluster-join` lays the policy
+/// of the Pod Security labels for k3s to apply at its start (decision
+/// 0148): among the manifests its deploy controller applies.
+pub const POLICY_MANIFEST: &str = "server/manifests/atomos-pod-security-labels.yaml";
+
+/// The set of atomos's table that a frame from a pod's interface is held
+/// to: the member's own subnet of [`POD_RANGE`], as flannel gives it at
+/// k3s's start (decision 0148).
+pub const PODS_SET: &str = "pods_own";
+
+/// Where k3s's unit writes that set's element once flannel has said it,
+/// and loads it from -- as every load of the ruleset includes it.
+pub const PODS_FILE: &str = "/run/atomos-k3s-pods/own.nft";
+
+/// The dataset [`CLUSTER_DATA`] is, below the pool's root: a name with a
+/// hyphen, which no dataset a configuration declares can have.
+pub const CLUSTER_DATASET: &str = "atomos-k3s";
+
+/// The room [`CLUSTER_DATASET`] keeps of its own (Q-287): a GiB, so that
+/// etcd -- whose database a cluster of a site keeps at tens of MiB, and
+/// whose log it cuts into 64 MiB files and keeps five of -- is never
+/// stopped by what else fills the pool, as etcd stops writing where its
+/// disk is full and the cluster with it.
+pub const CLUSTER_RESERVATION: u64 = 1 << 30;
+
+/// The workload's slice, [`crate::layers::WORKLOAD`] -- where k3s and every
+/// pod it starts run, below the base (decision 0152; Q-623) -- as the
+/// kubelet names a root of its control groups:
+/// with systemd's driver, `/workload` is the slice `workload.slice`, and the
+/// pods' slice below it `workload-kubepods.slice`.
+pub const PODS_ROOT: &str = "/workload";
+
+/// The pods' slice under [`crate::layers::WORKLOAD`], as the kubelet makes it from
+/// [`PODS_ROOT`].
+pub const PODS_SLICE: &str = "workload.slice/workload-kubepods.slice";
+
+/// The most voters a cluster may have, until machines beyond them can join
+/// as agents (roadmap M16.5): seven, the most etcd recommends.
+pub const MOST_VOTERS: usize = 7;
+
+/// Whether a cluster of `count` servers is one atomos runs: one, or three
+/// to [`MOST_VOTERS`] (roadmap M5.14).
+#[must_use]
+pub fn runs(count: usize) -> bool {
+    count == 1 || (3..=MOST_VOTERS).contains(&count)
+}
+
+/// What an even number of `count` servers adds over the odd number below
+/// it: nothing to the losses the cluster survives, said as it is built.
+/// `None` for an odd number, and for one.
+#[must_use]
+pub fn added_nothing(count: usize) -> Option<String> {
+    (count >= 4 && count.is_multiple_of(2)).then(|| {
+        let below = count - 1;
+        format!(
+            "{count} servers keep etcd's quorum through the loss of {}, as {below} do: the \
+             {count}th adds no fault tolerance, and one more voter for every write to wait for",
+            (below - 1) / 2
+        )
+    })
+}
+
+/// A site's cluster, as the project file writes it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Block {
+    /// The machines that run it, each a server of its control plane: the
+    /// first named founds it.
+    pub machines: Vec<Spanned<String>>,
+    /// The network its members speak on, where they share several at
+    /// fixed addresses: a choice there, and a consequence elsewhere.
+    #[serde(default)]
+    pub network: Option<Spanned<String>>,
+}
+
+/// A member of a cluster, as the others know it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// Its name, which is its node's.
+    pub name: String,
+    /// Its address on the cluster's network, without the prefix length.
+    pub address: String,
+}
+
+/// What a member of a cluster is told of it, as the project is assembled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cluster {
+    /// The cluster's name: its site's.
+    pub name: String,
+    /// The network its members speak on.
+    pub network: String,
+    /// Whether the network is written in the block, rather than the one
+    /// network every member shares at a fixed address.
+    pub network_written: bool,
+    /// Every member, in the order the block names them: the first the
+    /// founder.
+    pub members: Vec<Member>,
+    /// This machine's address on the network, without the prefix length.
+    pub address: String,
+    /// Where the block is in the project file: what everything of the
+    /// cluster is derived from.
+    pub entered: Location,
+}
+
+impl Cluster {
+    /// The founder's name: the first member the block names.
+    #[must_use]
+    pub fn founder(&self) -> &str {
+        self.members
+            .first()
+            .map_or("", |member| member.name.as_str())
+    }
+
+    /// Every member but `machine`, in the block's order.
+    pub fn others<'a>(&'a self, machine: &'a str) -> impl Iterator<Item = &'a Member> {
+        self.members
+            .iter()
+            .filter(move |member| member.name != machine)
+    }
+}
+
+/// What a member is told of its cluster as it is assembled, before every
+/// other machine is: the cluster's name and its members', in the block's
+/// order -- their network and addresses follow from all of them, and
+/// [`clustered`] tells them once every machine is assembled. None for a
+/// machine of no cluster.
+pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
+    let (site, block) = project.sites.iter().find_map(|site| {
+        let block = site.cluster.as_ref()?;
+        block
+            .value
+            .machines
+            .iter()
+            .any(|named| named.value == entry.name.value)
+            .then_some((site, block))
+    })?;
+    Some(Cluster {
+        name: site.name.value.clone(),
+        network: String::new(),
+        network_written: false,
+        members: block
+            .value
+            .machines
+            .iter()
+            .map(|named| Member {
+                name: named.value.clone(),
+                address: String::new(),
+            })
+            .collect(),
+        address: String::new(),
+        entered: at(block),
+    })
+}
+
+/// Each site's cluster on its own terms, as the project file is read: its
+/// machines the project's, each at the site and a single machine, none
+/// twice, and as many as can vote.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at what is refused.
+pub(super) fn check(project: &Project, path: &str) -> Result<(), Error> {
+    for site in &project.sites {
+        let Some(block) = &site.cluster else {
+            continue;
+        };
+        let machines = &block.value.machines;
+        crate::schema::once(path, machines, "sites.cluster.machines", "member")?;
+        for named in machines {
+            let entry = project
+                .machines
+                .iter()
+                .find(|entry| entry.name.value == named.value)
+                .ok_or_else(|| {
+                    refused(
+                        path,
+                        at(named),
+                        "sites.cluster.machines",
+                        (
+                            "a member the project does not have",
+                            "one of the project's machines",
+                        ),
+                        format!("{:?}", named.value),
+                        "a cluster's members are machines of its project: declare it under \
+                         `machines`, or name one that is there",
+                    )
+                })?;
+            single(path, named, entry)?;
+            at_its_site(project, path, &site.name.value, named, entry)?;
+        }
+        voters(path, block)?;
+    }
+    Ok(())
+}
+
+/// A member is one machine: a class's devices are many, which a voter of
+/// etcd cannot be, and a pair is two machines of one entry.
+fn single(path: &str, named: &Spanned<String>, entry: &Entry) -> Result<(), Error> {
+    if entry.instances.value == Instances::One {
+        return Ok(());
+    }
+    Err(refused(
+        path,
+        at(named),
+        "sites.cluster.machines",
+        (
+            "a member that is not one machine",
+            "a machine of `instances: one`",
+        ),
+        format!("{:?}, of {:?}", named.value, entry.instances.value),
+        "each member is a voter of the cluster's etcd, known by its name and its address: a \
+         class's devices are any number of one image, and a pair is two machines under one \
+         name. Name a machine of `instances: one`",
+    ))
+}
+
+/// A member is at the cluster's site: a cluster never spans sites (Q-361).
+fn at_its_site(
+    project: &Project,
+    path: &str,
+    site: &str,
+    named: &Spanned<String>,
+    entry: &Entry,
+) -> Result<(), Error> {
+    let its = project.site_of(path, entry)?;
+    if its.is_none_or(|its| its.name.value == site) {
+        return Ok(());
+    }
+    Err(refused(
+        path,
+        at(named),
+        "sites.cluster.machines",
+        (
+            "a member at another site",
+            "a machine at the cluster's site",
+        ),
+        format!(
+            "{:?}, at {:?}",
+            named.value,
+            its.map_or("", |its| its.name.value.as_str())
+        ),
+        "a cluster never spans sites (Q-361): etcd over a WAN is slow, and without quorum \
+         where the sites part. Each site runs a cluster of its own",
+    ))
+}
+
+/// One voter, or three to [`MOST_VOTERS`]: never two, which lose their
+/// quorum with either (roadmap M5.14), and never more than seven, until
+/// agents are built (roadmap M16.5).
+fn voters(path: &str, block: &Spanned<Block>) -> Result<(), Error> {
+    let count = block.value.machines.len();
+    if runs(count) {
+        return Ok(());
+    }
+    let location = block.value.machines.last().map_or_else(|| at(block), at);
+    let remedy = match count {
+        0 => "name the machines that run it, or take the block out",
+        2 => {
+            "two servers lose etcd's quorum when either fails, as one does, and fail twice as \
+             often; there is no witness (the owner, 2026-12-06). Run one server, or three"
+        }
+        _ => {
+            "a cluster has at most seven voters, the most etcd recommends: every voter more is \
+             one more every write waits for, and the machines beyond the voters join as agents, \
+             which are not built yet (roadmap M16.5). Run seven servers at most"
+        }
+    };
+    Err(refused(
+        path,
+        location,
+        "sites.cluster.machines",
+        (
+            "a cluster of a size that cannot keep its quorum as well as a smaller one",
+            "one machine, or three to seven",
+        ),
+        format!("{count} machines"),
+        remedy,
+    ))
+}
+
+/// Each member of each site's cluster told of it, once every machine of the
+/// project is assembled: its network, every member's address on it and its
+/// own -- and each member held to what a member keeps.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the block in the project file `path`: a member not
+/// read with the others, one that has no pool, members that share no network at fixed addresses,
+/// or several where the block names none, a network written that is one
+/// consequence or none of theirs, or a network within the pods' or the
+/// services' addresses.
+pub(super) fn clustered(
+    project: &Project,
+    path: &str,
+    machines: &mut [(&Entry, String, Config)],
+) -> Result<(), Error> {
+    for site in &project.sites {
+        let Some(block) = &site.cluster else {
+            continue;
+        };
+        let mut members = Vec::with_capacity(block.value.machines.len());
+        for named in &block.value.machines {
+            let config = machines
+                .iter()
+                .find(|(entry, _, _)| entry.name.value == named.value)
+                .map(|(_, _, config)| config)
+                .ok_or_else(|| {
+                    refused(
+                        path,
+                        at(named),
+                        "sites.cluster.machines",
+                        (
+                            "a member read without the others",
+                            "every member of the cluster read together",
+                        ),
+                        format!("{:?}", named.value),
+                        "what a member is told of its cluster is every member's address: \
+                         read the whole project",
+                    )
+                })?;
+            kept(path, named, config)?;
+            members.push((named, config));
+        }
+        let (network, written) = network(path, block, &members)?;
+        outside_the_pods(project, path, block)?;
+        let addresses: Vec<Member> = members
+            .iter()
+            .map(|(named, config)| Member {
+                name: named.value.clone(),
+                address: fixed(config, network)
+                    .map_or_else(String::new, |address| address.to_string()),
+            })
+            .collect();
+        let network = network.to_owned();
+        for (_, _, config) in machines.iter_mut() {
+            let Some(own) = addresses
+                .iter()
+                .find(|member| member.name == config.name.value)
+            else {
+                continue;
+            };
+            config.cluster = Some(Cluster {
+                name: site.name.value.clone(),
+                network: network.clone(),
+                network_written: written,
+                members: addresses.clone(),
+                address: own.address.clone(),
+                entered: at(block),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// What a member keeps: a pool for etcd's data. Its vault, which the
+/// cluster's entry is read from at every start, is held as every machine's
+/// that reads from one (`coherence::vault`).
+fn kept(path: &str, named: &Spanned<String>, config: &Config) -> Result<(), Error> {
+    let refusal = |(problem, expected): (&str, &str), found: String, remedy: &str| {
+        refused(
+            path,
+            at(named),
+            "sites.cluster.machines",
+            (problem, expected),
+            found,
+            remedy,
+        )
+    };
+    if config.state_holder().is_none() {
+        return Err(refusal(
+            (
+                "a member without a pool that holds its state",
+                "a machine with a pool, or of several the one that `holds: state`",
+            ),
+            format!("{:?}", named.value),
+            "a member keeps etcd's data, the cluster's state, on its pool: a member that lost \
+             it at a start is a voter the others no longer know. Give it a pool",
+        ));
+    }
+    Ok(())
+}
+
+/// A member's fixed address on `network`, without the prefix length: none
+/// where it is not on it, or takes its address by DHCP or a session.
+fn fixed(config: &Config, network: &str) -> Option<std::net::Ipv4Addr> {
+    let on = config
+        .networks
+        .iter()
+        .find(|there| there.name.value == network)?;
+    on.address
+        .value
+        .fixed()
+        .map(crate::schema::networks::Fixed::host)
+}
+
+/// The networks every member is on at a fixed address, in the first
+/// member's order.
+fn shared<'c>(members: &[(&Spanned<String>, &'c Config)]) -> Vec<&'c str> {
+    members
+        .iter()
+        .take(1)
+        .flat_map(|(_, first)| first.networks.iter())
+        .map(|network| network.name.value.as_str())
+        .filter(|network| {
+            members
+                .iter()
+                .all(|(_, config)| fixed(config, network).is_some())
+        })
+        .collect()
+}
+
+/// The network the members speak on, and whether the block writes it: the
+/// one they share at fixed addresses, or the one written among several.
+fn network<'c>(
+    path: &str,
+    block: &Spanned<Block>,
+    members: &[(&Spanned<String>, &'c Config)],
+) -> Result<(&'c str, bool), Error> {
+    let shared = shared(members);
+    let listed = || {
+        shared
+            .iter()
+            .map(|network| format!("{network:?}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match (&block.value.network, shared.as_slice()) {
+        (_, []) => Err(refused(
+            path,
+            at(block),
+            "sites.cluster.machines",
+            (
+                "members that share no network at fixed addresses",
+                "a network every member is on, each at an address of its own",
+            ),
+            "none".to_owned(),
+            "etcd's voters and the API servers know each other by their addresses, which a \
+             lease could move: put every member on one network, each at an address written \
+             or derived from its name",
+        )),
+        (None, [one]) => Ok((one, false)),
+        (None, _) => Err(refused(
+            path,
+            at(block),
+            "sites.cluster.network",
+            (
+                "a cluster whose members share several networks, and none named",
+                "`network:`, the one they speak on",
+            ),
+            listed(),
+            "which network carries the cluster is a choice where there are several: write \
+             `network:` in the block",
+        )),
+        (Some(written), [one]) => Err(refused(
+            path,
+            at(written),
+            "sites.cluster.network",
+            (
+                "a network written where it follows from the members",
+                "no `network:`: the one network they share is it",
+            ),
+            format!("{:?}, where {one:?} is the only one", written.value),
+            "the members share one network at fixed addresses, and that is the cluster's: take \
+             `network:` out",
+        )),
+        (Some(written), several) => several
+            .iter()
+            .find(|network| **network == written.value)
+            .map(|network| (*network, true))
+            .ok_or_else(|| {
+                refused(
+                    path,
+                    at(written),
+                    "sites.cluster.network",
+                    (
+                        "a network not every member is on at a fixed address",
+                        "one of the networks they share",
+                    ),
+                    format!("{:?}; they share {}", written.value, listed()),
+                    "name a network every member is on, each at an address of its own",
+                )
+            }),
+    }
+}
+
+/// Whether two ranges, each an address and a prefix length, overlap.
+fn overlap((first, first_length): ([u8; 4], u8), (second, second_length): ([u8; 4], u8)) -> bool {
+    let shorter = first_length.min(second_length);
+    let mask = mask(shorter);
+    u32::from_be_bytes(first) & mask == u32::from_be_bytes(second) & mask
+}
+
+/// No network of the project within the pods' or the services' addresses,
+/// which every member routes to itself or its peers.
+fn outside_the_pods(project: &Project, path: &str, block: &Spanned<Block>) -> Result<(), Error> {
+    for declared in &project.networks {
+        let Some(range) = declared
+            .range
+            .as_ref()
+            .and_then(|range| parse_cidr(&range.value).map(|parsed| (range, parsed)))
+        else {
+            continue;
+        };
+        for (written, kept, what) in [
+            (POD_RANGE, PODS, "pods'"),
+            (SERVICE_RANGE, SERVICES, "services'"),
+        ] {
+            if overlap(range.1, kept) {
+                return Err(refused(
+                    path,
+                    at(block),
+                    "sites.cluster",
+                    (
+                        "a cluster beside a network within its own addresses",
+                        "networks outside 10.42.0.0/16 and 10.43.0.0/16",
+                    ),
+                    format!(
+                        "{:?}, {}, within the {what} {written}",
+                        declared.name.value, range.0.value
+                    ),
+                    "a member routes the pods' and the services' addresses to itself and its \
+                     peers, and a network among them could not be reached from it: give the \
+                     network another range",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{POD_RANGE, PODS, SERVICE_RANGE, SERVICES, overlap};
+    use crate::schema::networks::parse_cidr;
+
+    #[test]
+    fn the_ranges_said_are_the_ranges_compared() {
+        assert_eq!(parse_cidr(POD_RANGE), Some(PODS));
+        assert_eq!(parse_cidr(SERVICE_RANGE), Some(SERVICES));
+    }
+
+    #[test]
+    fn ranges_overlap_where_the_shorter_prefix_covers_both() {
+        assert!(overlap(([10, 42, 0, 0], 16), ([10, 42, 7, 0], 24)));
+        assert!(overlap(([10, 0, 0, 0], 8), ([10, 43, 0, 0], 16)));
+        assert!(!overlap(([10, 44, 0, 0], 16), ([10, 42, 0, 0], 16)));
+        assert!(!overlap(([192, 168, 1, 0], 24), ([10, 42, 0, 0], 16)));
+    }
+}

@@ -32,6 +32,7 @@ pub mod hostname;
 pub mod identity;
 pub mod ingress;
 pub mod journal;
+pub mod k3s;
 pub mod kea;
 pub mod kernel;
 pub mod keyboard;
@@ -131,6 +132,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(journal::Journal),
             Box::new(dyndns::Dyndns),
             Box::new(telemetry::Telemetry),
+            Box::new(k3s::K3s),
             Box::new(keyring::Keyring),
             Box::new(services::Services),
             Box::new(trust::TrustModule),

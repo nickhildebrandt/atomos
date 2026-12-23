@@ -71,13 +71,18 @@ pub(crate) enum Disturbance {
     Reset,
     /// Started again cleanly, as an operator restarts it.
     Reboot,
+    /// Another member of its cluster booted beside it gone for [`GONE`] --
+    /// stopped where it is, its cards answering nothing -- every claim
+    /// asked while it is, and back (decision 0148): a cluster of three
+    /// keeps its quorum with two.
+    Member,
 }
 
 impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::Time,
         Self::Degraded(Impairment::DELAY),
         Self::Degraded(Impairment::LOSS),
@@ -88,6 +93,7 @@ impl Disturbance {
         Self::Dhcp,
         Self::Dns,
         Self::Disk,
+        Self::Member,
         Self::Reset,
         Self::Reboot,
     ];
@@ -122,6 +128,7 @@ impl Disturbance {
             Self::Uplink => world.ways_out,
             Self::Dhcp => world.leases,
             Self::Dns => world.resolves,
+            Self::Member => world.member,
         }
     }
 
@@ -140,6 +147,7 @@ impl Disturbance {
             Self::Disk => LeftOut::Disk,
             Self::Reset => LeftOut::Reset,
             Self::Reboot => LeftOut::Reboot,
+            Self::Member => LeftOut::Member,
         }
     }
 
@@ -171,6 +179,10 @@ impl Disturbance {
             }
             Self::Reset => "Press its reset button, and ask every claim again",
             Self::Reboot => "Reboot it, and ask every claim again",
+            Self::Member => {
+                "Stop another member of its cluster where it is for a minute, and ask every claim \
+                 again"
+            }
         }
     }
 
@@ -188,6 +200,7 @@ impl Disturbance {
             Self::Disk => "its writable layer and each pool filled and emptied".to_owned(),
             Self::Reset => "its reset button pressed".to_owned(),
             Self::Reboot => "rebooted".to_owned(),
+            Self::Member => "a member of its cluster gone".to_owned(),
         }
     }
 }
@@ -220,6 +233,13 @@ const SILENT: Duration = Duration::from_mins(1);
 /// How long DHCP stays gone: the prober's lease, a minute, and half a minute
 /// more, so that the machine's runs out without a server to renew it.
 const LEASELESS: Duration = Duration::from_secs(90);
+
+/// How long a member of the cluster stays gone before every claim is asked
+/// again: longer than etcd's election and the API server's notice that a
+/// member does not answer (a few seconds each), and than the kubelet's
+/// lease of the node gone (forty seconds), so that what is asked is the
+/// cluster that lost one, settled.
+const GONE: Duration = Duration::from_mins(1);
 
 /// How long the world's resolvers stay gone.
 const UNANSWERED: Duration = Duration::from_secs(30);
@@ -360,6 +380,9 @@ pub(crate) struct Machines<'a> {
     pub(crate) cards: usize,
     pub(crate) prober: Option<&'a mut Running>,
     pub(crate) dialled: &'a [(&'a str, &'a Concentrator)],
+    /// A member of its cluster booted beside it, where one is, which is
+    /// taken away a while.
+    pub(crate) member: Option<&'a Running>,
     /// What is failed of several ways out, where it has them (Q-272).
     pub(crate) failover: Option<super::plan::Failover>,
     /// The links of every wired segment the image is on, which a delay or a loss
@@ -406,6 +429,28 @@ fn lived(image: &mut Running) -> Result<(), Error> {
     image.tell("ask")
 }
 
+/// Another member of its cluster, `member`, stopped where it is and gone
+/// [`GONE`], every claim asked after: brought back once they were answered
+/// ([`once`]).
+fn member_stopped(member: Option<&Running>) -> Result<(), Error> {
+    let member =
+        member.ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
+    member.paused(true)?;
+    #[expect(clippy::disallowed_methods, reason = "the member is gone this while")]
+    std::thread::sleep(GONE);
+    Ok(())
+}
+
+/// The member [`member_stopped`] stopped, for `what` stopped it, going on
+/// where it was.
+fn member_back(what: Disturbance, member: Option<&Running>) -> Result<(), Error> {
+    match (what, member) {
+        (Disturbance::Member, Some(member)) => member.paused(false),
+        _ => Ok(()),
+    }
+}
+
+/// One disturbance, and the rounds after it.
 /// One disturbance, and the rounds after it -- what both machines said in
 /// them, a degraded link's rounds first, which the run's record reads.
 fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
@@ -454,18 +499,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
             image.tell("ask")?;
         }
         Disturbance::Dhcp | Disturbance::Dns => {
-            let (service, gone) = match what {
-                Disturbance::Dhcp => ("dhcp", LEASELESS),
-                _ => ("dns", UNANSWERED),
-            };
-            let prober = machines
-                .prober
-                .as_deref_mut()
-                .ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
-            served(prober, "gone", service)?;
-            #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
-            std::thread::sleep(gone);
-            served(prober, "back", service)?;
+            served_away(what, machines.prober.as_deref_mut())?;
             image.tell("ask")?;
         }
         Disturbance::Disk => {
@@ -482,6 +516,10 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         Disturbance::Reboot => {
             image.reboots_in_place(true)?;
             image.tell("reboot")?;
+        }
+        Disturbance::Member => {
+            member_stopped(machines.member)?;
+            image.tell("ask")?;
         }
     }
     told_early(
@@ -500,6 +538,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
     }
+    member_back(what, machines.member)?;
     let round = said.get(from..).unwrap_or_default();
     let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
     Ok(Disturbed {
@@ -759,6 +798,21 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
         );
     }
     Ok(format!("filled: {}", places.join(", ")))
+}
+
+/// The world's DHCP taken away by `prober` for longer than a lease, or its
+/// resolvers for a while, as `what` says, and given back.
+fn served_away(what: Disturbance, prober: Option<&mut Running>) -> Result<(), Error> {
+    let (service, gone) = match what {
+        Disturbance::Dhcp => ("dhcp", LEASELESS),
+        _ => ("dns", UNANSWERED),
+    };
+    let prober =
+        prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
+    served(prober, "gone", service)?;
+    #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
+    std::thread::sleep(gone);
+    served(prober, "back", service)
 }
 
 /// What the prober serves of the world taken away, or given back: `word`
@@ -1205,6 +1259,63 @@ mod tests {
     }
 
     #[test]
+    fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_own() {
+        let refused = super::member_stopped(None).expect_err("none beside it");
+        assert_eq!(
+            refused.to_string(),
+            "no member of its cluster is booted beside it"
+        );
+        // Nothing to bring back after any other disturbance, or where none
+        // was stopped.
+        super::member_back(Disturbance::Disk, None).expect("nothing to do");
+        super::member_back(Disturbance::Member, None).expect("none was stopped");
+        // A member beside it whose hypervisor cannot be asked: neither
+        // stopped nor brought back, and said so by its name.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
+        for refused in [
+            super::member_stopped(Some(&member)),
+            super::member_back(Disturbance::Member, Some(&member)),
+        ] {
+            let said = atomos_error::said(refused.expect_err("not asked").as_ref());
+            assert!(said.starts_with("gw's hypervisor: "), "{said}");
+        }
+        // Its wire's checks keep the test's own clock, and a pause of none
+        // goes on at once.
+        let wire: &mut dyn crate::testing::failing_over::Wire = &mut member;
+        let before = std::time::Instant::now();
+        wire.pause(std::time::Duration::ZERO);
+        assert!(wire.now() >= before);
+        drop(member);
+    }
+
+    #[test]
+    fn a_member_of_a_cluster_beside_another_is_taken_away_unless_left_out() {
+        // A member of a cluster beside another (decision 0148), that member
+        // taken away -- and left in, by its word.
+        let clustered = World {
+            member: true,
+            ..World::default()
+        };
+        let done = [
+            LeftOut::Cables,
+            LeftOut::Disk,
+            LeftOut::Reset,
+            LeftOut::Reboot,
+        ];
+        assert_eq!(Disturbance::chosen(&done, clustered), [Disturbance::Member]);
+        let mut and_member = done.to_vec();
+        and_member.push(LeftOut::Member);
+        assert_eq!(Disturbance::chosen(&and_member, clustered), []);
+        assert_eq!(Disturbance::Member.done(), "a member of its cluster gone");
+        assert!(
+            Disturbance::Member
+                .step()
+                .starts_with("Stop another member of its cluster")
+        );
+    }
+
+    #[test]
     fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         // What the world does to the machine where it depends on it, then
         // what is done to the machine itself.
@@ -1215,6 +1326,7 @@ mod tests {
             resolves: true,
             ways_out: true,
             wired: true,
+            member: true,
         };
         assert_eq!(
             Disturbance::chosen(&[], everything),
@@ -1228,6 +1340,7 @@ mod tests {
                 Disturbance::Dhcp,
                 Disturbance::Dns,
                 Disturbance::Disk,
+                Disturbance::Member,
                 Disturbance::Reset,
                 Disturbance::Reboot
             ]
@@ -1249,6 +1362,7 @@ mod tests {
                 Disturbance::Provider,
                 Disturbance::Dns,
                 Disturbance::Disk,
+                Disturbance::Member,
                 Disturbance::Reboot
             ]
         );

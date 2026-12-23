@@ -1,0 +1,243 @@
+== /etc/atomos/time.yaml  file, 0644, 0:0
+# Written by atomos: the clock's sources and bounds, read by atomos-time
+# (decision 0207). Rebuilt with every image; changes here are lost.
+servers: []
+hypervisor: kvm
+epoch: 1754697600
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-ingress:x:487:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-ingress:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-ingress:!:::::::
+== /etc/systemd/system/atomos-time-steer.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-steer service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Set the clock as the time service asks, within the image's bounds
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Requires=atomos-time-steer.socket
+After=atomos-time-steer.socket
+
+[Service]
+Type=exec
+Slice=base.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-time steer
+Restart=no
+DynamicUser=yes
+ReadOnlyPaths=/etc/atomos/time.yaml
+MemoryMax=32M
+TasksMax=2
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_SYS_TIME
+AmbientCapabilities=CAP_SYS_TIME
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: setting the clock is what this unit is for; the real-time clock's device stays closed to it.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-time-steer.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-time-steer service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Set the clock as the time service asks, within the image's bounds
+
+[Socket]
+ListenSequentialPacket=/run/atomos-time/steer
+SocketMode=0600
+SocketUser=atomos-time
+SocketGroup=atomos-time
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-time-wait.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-wait service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Wait until the kernel says the clock is set
+DefaultDependencies=no
+Conflicts=shutdown.target
+Wants=time-sync.target
+After=atomos-time.service
+Before=time-sync.target shutdown.target
+
+[Service]
+Type=oneshot
+Slice=base-network.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-time wait 180
+Restart=no
+SuccessExitStatus=3
+DynamicUser=yes
+TimeoutStartSec=200s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-time.service  file, 0644, 0:0
+# Written by atomos: the atomos-time service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the clock over NTS from servers that prove who they are
+Wants=network-online.target modprobe@ptp_kvm.service
+After=network-online.target nss-lookup.target modprobe@ptp_kvm.service
+
+[Service]
+Type=exec
+Slice=base-network.slice
+ExecStart=/usr/lib/atomos/atomos-time synchronise
+Restart=on-failure
+User=atomos-time
+Group=atomos-time
+RuntimeDirectory=atomos-time
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=-/var/lib/systemd/timesync
+ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+DeviceAllow=char-ptp r
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-time.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: atomos-time.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+
+[Service]
+RestartMode=direct
+== /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
+== /etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: the conditions of modprobe@ptp_kvm.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# The hypervisor's clock, which the time service reads on a virtual machine
+# (time): its driver loads where the hypervisor is KVM, and is not asked
+# anywhere else, where it refuses to load.
+#
+# An empty condition resets every condition the unit had, of every kind;
+# each one it is to ask is written again after it.
+ConditionPathExists=
+ConditionCapability=CAP_SYS_MODULE
+ConditionVirtualization=kvm
+== /etc/systemd/system/multi-user.target.wants/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0
