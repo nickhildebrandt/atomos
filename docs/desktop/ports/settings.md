@@ -270,9 +270,10 @@ without Night Light, which 23 and 10 older catalogues still translate.
 - The Date & Time page shows whether the clock is synchronised, not yet
   each time source's part, which the time service of roadmap M5.133 writes
   once it lands.
-- The helpers copied from the other apps -- the menu button's name, the
-  settings action a window removes, the translations' test -- go into the
-  kit and its test kit (M22.125).
+- The menu button's toggle is named by the kit's
+  `accessible::name_toggle`, as in every app; the helpers still copied
+  from the other apps -- the settings action a window removes, the
+  translations' test -- go into the kit and its test kit (M22.125).
 
 ## 11. Improvement list
 
