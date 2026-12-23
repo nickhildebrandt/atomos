@@ -1140,7 +1140,9 @@ inherited from the workspace, each by the crate it is:
   file system -- on `atomos-vault`, whose reader of keys and signatures
   checks an update's manifest, on `atomos-cryptography`, whose SHA-256
   checks its parts, on `atomos-init`, whose reader of systemd-boot's
-  variables PID 1 reads the entry it started with, on `atomos-ledger`, whose
+  variables PID 1 reads the entry it started with, and whose one reader of
+  a boot's state on trial PID 1 decides its start again by, on
+  `atomos-ledger`, whose
   protocol holds the brake's ledger to its anchor in the TPM, and on
   `atomos-journal`. It runs on the target, as the units of the `updates`
   module ask it (decision 0067).

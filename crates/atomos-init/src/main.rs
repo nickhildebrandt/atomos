@@ -181,33 +181,51 @@ const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// update wrote, on trial (decision 0067). One that cannot start is started
 /// again by itself, a try counted off each time, until systemd-boot starts
 /// the version before -- no person needed. Not known -- the firmware's
-/// variables unreadable -- is not on trial: the machine stops, as for a
-/// version that is not. Nor is a boot whose start again would start no
-/// version with a try left ([`atomos_init::esp::a_try_left`]): every
-/// version's UKI out of tries, systemd-boot starts the newest of them, this
-/// one or no better, and the machine stops where it is, said, rather than
-/// start again for ever. An ESP that does not read is taken to have one.
+/// variables unreadable, or naming no file -- is not on trial: the machine
+/// stops, as for a version that is not. Nor is a boot whose start again
+/// would start no version with a try left: every version's UKI out of
+/// tries, systemd-boot starts the newest of them, this one or no better,
+/// and the machine stops where it is, said, rather than start again for
+/// ever; nor one whose file is renamed already. The boot's state is read by
+/// the one reader `atomos-update` asks too
+/// ([`atomos_init::esp::trial::Trial::of`]), over the names atomos's own
+/// FAT reader lists. An ESP that does not read is taken to have a try left;
+/// a file counted in that the reader refuses -- no version's UKI under a
+/// count -- is counted all the same, said, and on trial where a version's
+/// UKI keeps a try ([`atomos_init::esp::trial::Trial::counted`]).
 fn on_trial() -> bool {
+    use atomos_init::esp::trial::Trial;
     let Ok(modules) = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)) else {
         return false;
     };
-    let counted = machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
+    let Some(counted) = machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
         .ok()
         .flatten()
-        .is_some();
-    if !counted {
+        .and_then(|variable| atomos_init::slot::counted_file(&variable))
+    else {
         return false;
-    }
-    if machine_id::a_try_left(&modules) == Some(false) {
+    };
+    let state = machine_id::boot_images(&modules).map_or(Trial::Restarted, |names| {
+        Trial::of(Some(&counted), &names).unwrap_or_else(|error| {
+            say(
+                Priority::Warning,
+                &format!(
+                    "atomos-init: {}, and it is counted all the same\n",
+                    atomos_error::said(&error)
+                ),
+            );
+            Trial::counted(&names)
+        })
+    });
+    if state == Trial::Exhausted {
         say(
             Priority::Critical,
             "atomos-init: the version is counted, and no version on the ESP has a try left: \
              starting the machine again would start this one again, or one no better, so it is \
              not on trial and stops where it stops -- a person decides\n",
         );
-        return false;
     }
-    true
+    state == Trial::Restarted
 }
 
 /// Whether `atomos.rescue` is on the kernel's command line or the image's
