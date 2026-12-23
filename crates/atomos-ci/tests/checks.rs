@@ -530,7 +530,7 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
             .insert((*check).to_owned());
     }
     // Blessed from the shell at f5c315f82, which had none of them.
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some();
+    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (stage, check) in ADDED {
         let set = sets.get_mut(*stage).expect("a stage of the driver's");
         assert!(

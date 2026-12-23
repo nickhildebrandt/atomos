@@ -172,11 +172,6 @@ mod tests {
     /// again when it changes.
     const SURFACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli/surface.txt");
 
-    /// Whether this run writes the golden file anew.
-    fn blessing() -> bool {
-        std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1")
-    }
-
     /// Verifies: CLI-095.
     #[test]
     fn the_surface_file_is_the_one_the_grammar_writes() {
@@ -184,7 +179,7 @@ mod tests {
         // the one writer; a difference is a change to the command line no
         // review has read as one.
         let now = written(&crate::command_line::command());
-        if blessing() {
+        if atomos_testkit::golden::Mode::asked().blesses() {
             std::fs::write(SURFACE, &now).expect("docs/cli/surface.txt written");
         }
         let kept = std::fs::read_to_string(SURFACE).expect("docs/cli/surface.txt is readable");

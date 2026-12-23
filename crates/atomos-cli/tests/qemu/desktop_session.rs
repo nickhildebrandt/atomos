@@ -454,10 +454,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // session's components counted afresh. Last of all its compositor is
     // killed: every app runs again for the one started after it, and the
     // unit that finds what the machine draws with runs again with its
-    // unit's own restart.
+    // unit's own restart. The machine is handed nothing of the test's
+    // environment, so that a run that blesses its pictures draws what one
+    // that does not draws (CONTRIBUTING.md §5d rule 32).
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let powered_on = std::time::Instant::now();
+    acceptance::desktop::the_machine_has_nothing_of_the_test_s_environment(&machine);
     acceptance::building::say_what_was_built(&at);
     // The time is said for the reader of the run, and judged by nothing:
     // what a person waits is measured on a quiet machine (CONTRIBUTING.md

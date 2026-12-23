@@ -280,7 +280,9 @@ atomos-report-oracles = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,
-# decision 0072): a development dependency only (§5d rule 3).
+# decision 0072); and whether the run compares with its golden files or
+# blesses them, the one reading of `ATOMOS_BLESS` (§5d rule 32): a
+# development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
 # The compositor's bounds the desktop's acceptance holds hostile clients
 # to: the objects a client may hold, how often they are counted, and the

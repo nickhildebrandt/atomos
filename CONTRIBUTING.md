@@ -3188,11 +3188,21 @@ again to write it (`atomos_syscall_process::file::openat2`,
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`, and only from
-    what the code settles in: a picture that differs as the machine is
-    quick or slow is a fault to find before any blessing (the Document
-    Scanner's turned page was blessed in the cell of the page upright, as
-    its view was never told of the turn; 2026-12-23). A reference picture
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`, which one
+    function reads: `atomos_testkit::golden::Mode::asked()`, the mode every
+    test that compares with a golden or writes it takes, and no other code
+    reads the variable. A machine a test starts is handed nothing of the
+    test's environment (`atomos_testkit::run::cleared`). A golden is blessed
+    only from what the code settles in: a picture that differs as the
+    machine is quick or slow is a fault to find before any blessing (the
+    Document Scanner's turned page was blessed in the cell of the page
+    upright, as its view was never told of the turn; 2026-12-23). A blessing
+    run holds each output to its golden as a run that does not bless holds
+    it, and says what it found; it then writes every output that is not its
+    golden byte for byte -- a reference picture within the test's slack
+    too, the count still said at the slack -- so that every golden is one
+    real output, never one assembled from several or kept from an earlier
+    run. A reference picture
     that a drawing does not match keeps the drawing, its reference and
     where they differ in the CI driver's run (`atomos-pictures/` of
     `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), each test

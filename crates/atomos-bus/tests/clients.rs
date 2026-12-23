@@ -69,7 +69,7 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
         hex::encode(&transcript.bus),
         "{name}: replayed, the bus writes back what it wrote"
     );
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(golden(name), transcript.write()).expect("written");
     }
     bus.stop();

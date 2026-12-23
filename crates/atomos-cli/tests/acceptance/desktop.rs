@@ -52,6 +52,32 @@ pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
     a_desktop_machine_showing(at, machine::Display::Vga)
 }
 
+/// The machine was handed nothing of the test's environment: QEMU's own,
+/// as the kernel keeps it for its process, is exactly what
+/// [`atomos_testkit::run::cleared`] writes -- both D-Bus buses closed --
+/// so that no variable of the run, `ATOMOS_BLESS` among them, reaches the
+/// machine or what it draws.
+pub(crate) fn the_machine_has_nothing_of_the_test_s_environment(machine: &Machine) {
+    use atomos_testkit::bus::{CLOSED, SESSION_BUS, SYSTEM_BUS};
+    let file = format!("/proc/{}/environ", machine.pid());
+    let environment = std::fs::read(&file)
+        .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
+    let mut variables: Vec<String> = environment
+        .split(|byte| *byte == 0)
+        .filter(|variable| !variable.is_empty())
+        .map(|variable| String::from_utf8_lossy(variable).into_owned())
+        .collect();
+    variables.sort();
+    assert_eq!(
+        variables,
+        vec![
+            format!("{SESSION_BUS}={CLOSED}"),
+            format!("{SYSTEM_BUS}={CLOSED}")
+        ],
+        "QEMU was handed the test's variables"
+    );
+}
+
 /// [`a_desktop_machine`], its screen on `display`.
 pub(crate) fn a_desktop_machine_showing(
     at: &Path,
@@ -2014,24 +2040,24 @@ pub(crate) fn every_app_draws(
         };
         let reference = references.join(format!("{}.ppm.gz", app.name));
         let drawn = unmeasured(drawn, app.name);
-        let differing = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
+        let kept = kept_picture(app.name, &drawn);
+        let held = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         screens_kept(screens, app.name, &drawn, &reference);
         // How long it took to be still, for the record: a caret blinking
         // keeps a window from being still until GTK ends its blink, ten
         // seconds after the focus.
         println!(
-            "{}: {differing:?} pixel(s) differ from its reference, still {:?} after its start",
+            "{}: {held}, still {:?} after its start",
             app.name,
             started.elapsed()
         );
-        assert_eq!(
-            differing,
-            Some(0),
-            "{} drew other than {}: look at the screen with ATOMOS_BLESS=1, and keep it \
-             where it is meant",
+        assert!(
+            held.holds(),
+            "{} drew other than {}: {held}; {}",
             app.name,
-            reference.display()
+            reference.display(),
+            look_at(&kept)
         );
         // The breakers once, on the first app.
         memory_budgets::an_app_s_memory(&budgets, (app, unit), index == 0, &ask, &read);
@@ -2491,17 +2517,18 @@ fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let shown = unmeasured(settled(machine, name), name);
-        let differing = atomos_testkit::screen::held_to(&shown, &reference, SLACK)
+        let kept = kept_picture(name, &shown);
+        let held = atomos_testkit::screen::held_to(&shown, &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        println!("{name}: {differing:?} pixel(s) differ from the reference");
-        if differing == Some(0) {
+        println!("{name}: {held}");
+        if held.holds() {
             return;
         }
         assert!(
             Instant::now() < deadline,
-            "{name} is drawn other than {}: look at the screen with ATOMOS_BLESS=1, and keep \
-             it where it is meant",
-            reference.display()
+            "{name} is drawn other than {}: {held}; {}",
+            reference.display(),
+            look_at(&kept)
         );
     }
 }
@@ -2556,6 +2583,34 @@ pub(crate) fn differ_where(one: &Picture, other: &Picture) -> Option<([usize; 4]
         }
     }
     found
+}
+
+/// `picture`, what the screen showed of `what`, kept as `<what>.ppm` in
+/// the directory the run's captures are kept in, to be looked at whatever
+/// its reference says. Its file.
+pub(crate) fn kept_picture(what: &str, picture: &Picture) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
+    let file = directory.join(format!("{what}.ppm"));
+    std::fs::create_dir_all(&directory)
+        .and_then(|()| std::fs::write(&file, picture.ppm()))
+        .unwrap_or_else(|error| {
+            panic!(
+                "{} could not be kept: {}",
+                file.display(),
+                atomos_error::said(&error)
+            )
+        });
+    file
+}
+
+/// What a picture held to its reference and found other is to be done
+/// with: looked at where it is kept, and blessed where its change is meant.
+pub(crate) fn look_at(kept: &Path) -> String {
+    format!(
+        "look at the picture drawn, kept at {}, and where the change is meant, write it as \
+         the reference with ATOMOS_BLESS=1",
+        kept.display()
+    )
 }
 
 /// The screen's size, as the compositor serves it ([`SERVING`]).
@@ -2653,15 +2708,15 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let arranged = unmeasured(settled(machine, "the two apps"), "arranged");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
-    let differing = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
+    let kept = kept_picture("arranged", &arranged);
+    let held = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    println!("the two apps arranged: {differing:?} pixel(s) differ from the reference");
-    assert_eq!(
-        differing,
-        Some(0),
-        "the two apps arranged are drawn other than {}: look at the screen with \
-         ATOMOS_BLESS=1, and keep it where it is meant",
-        reference.display()
+    println!("the two apps arranged: {held}");
+    assert!(
+        held.holds(),
+        "the two apps arranged are drawn other than {}: {held}; {}",
+        reference.display(),
+        look_at(&kept)
     );
     arranged
 }

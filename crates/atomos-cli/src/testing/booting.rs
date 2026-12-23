@@ -1372,7 +1372,7 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/golden/machine")
             .join(case);
-        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        if atomos_testkit::golden::Mode::asked().blesses() {
             std::fs::write(&path, written).expect("the golden copy");
             return;
         }
