@@ -143,6 +143,9 @@ msgstr "Opțiuni"
 msgid "Export"
 msgstr "Exportă"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

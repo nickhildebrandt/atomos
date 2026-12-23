@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Илова кардани сабтҳо"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Барои сабт кардани садо, тугмаи <b>Сабт</b>-ро истифода баред"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

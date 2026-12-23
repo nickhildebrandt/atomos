@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Προσθήκη εγγραφών"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Χρησιμοποιήστε το πλήκτρο <b>Εγγραφή</b> για εγγραφή ήχου"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

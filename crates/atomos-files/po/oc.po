@@ -368,6 +368,9 @@ msgstr "Cargament…"
 msgid "Searching…"
 msgstr "Recèrca en cors…"
 
+msgid "_Reload"
+msgstr ""
+
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"
 msgstr "« %s » desplaçat a l'escobilhièr"

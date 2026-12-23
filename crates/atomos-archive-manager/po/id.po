@@ -152,9 +152,6 @@ msgstr "Tidak Ada Arsip yang Dibuka"
 msgid "Open an archive or create a new one."
 msgstr "Buka arsip atau buat arsip baru."
 
-msgid "New Archive"
-msgstr "Arsip Baru"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -675,6 +672,9 @@ msgstr "Terjadi galat."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Tambah"
+
+msgid "New Archive"
+msgstr "Arsip Baru"
 
 msgid "_Open the Archive"
 msgstr "_Buka Arsip"

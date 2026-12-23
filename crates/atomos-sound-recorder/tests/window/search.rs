@@ -2,13 +2,14 @@
 
 //! The search of the recordings (the rulebook, R23.4): opened by its
 //! toggle or `Ctrl+F`, and by typing where there are recordings; the rows
-//! it finds shown, a status page where it finds none, a rename followed;
-//! no search where there is nothing to search or a recording is being
-//! made, and none left open over a new recording; `Ctrl+F` at the compact
-//! width too, where the toggle hides; no handler left behind by a row the
-//! search hid.
+//! it finds shown, the kit's no-results state where it finds none, a
+//! rename followed; no search where there is nothing to search or a
+//! recording is being made, and none left open over a new recording;
+//! `Ctrl+F` at the compact width too, where the toggle hides; no handler
+//! left behind by a row the search hid.
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::layout;
@@ -45,9 +46,9 @@ fn found_names(window: &Window) -> Vec<String> {
 }
 
 /// `Ctrl+F` opens the search with the focus in it; what is typed filters
-/// the rows by name, any case; nothing found is the status page, drawn; a
-/// rename into the search shows its row; closed, every row shows again,
-/// and Space typed into it is the search's.
+/// the rows by name, any case; nothing found is the kit's no-results state
+/// in upstream's words, drawn; a rename into the search shows its row;
+/// closed, every row shows again, and Space typed into it is the search's.
 fn searched() {
     let root = scratch("search-");
     let places = places(root.path());
@@ -73,6 +74,18 @@ fn searched() {
     assert_eq!(window.page(), "recordings");
     entry.set_text("Interviews");
     until("nothing is found", || window.page() == "no-results");
+    let none = part::<adw::ViewStack>(&window, "main_stack")
+        .visible_child()
+        .and_then(|child| child.downcast::<EmptyState>().ok())
+        .unwrap_or_else(|| panic!("no empty state where nothing is found"));
+    assert_eq!(
+        (none.kind(), none.title(), none.description()),
+        (
+            Kind::NoResults,
+            "No Results Found".to_owned(),
+            "Try a different search".to_owned()
+        )
+    );
     drawn_and_named(&window, "no-results");
     super::interaction::narrowest(&window, "no-results");
     window.set_default_size(780, 480);

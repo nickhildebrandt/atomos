@@ -62,6 +62,12 @@ name = "patterns"
 harness = false
 name = "choice_row"
 
+# Selection and the Undo toast: a list's selection, its items taken out
+# and put back, and the toast's Undo, on its own display.
+[[test]]
+harness = false
+name = "selection"
+
 # The one motion: each kind of change given and read back, a crossfade's
 # input, a reload's fade, and the frames each transition draws, on its own
 # display.

@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "Nuevo archivador"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -666,6 +663,9 @@ msgstr "Habió una error."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "Nuevo archivador"
 
 msgid "_Open the Archive"
 msgstr "_Ubrir l'archivador"

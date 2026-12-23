@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "નવી પેટી"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -666,6 +663,9 @@ msgstr "ભૂલ ઉત્પન્ન થયેલ છે."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "નવી પેટી"
 
 msgid "_Open the Archive"
 msgstr "પેટીને ખોલો (_O)"

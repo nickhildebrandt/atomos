@@ -126,10 +126,13 @@ fn compact_header(window: &Window, topic: &str) {
         .into_iter()
         .filter(gtk::Widget::is_mapped)
         .collect();
+    // The header's: the empty page's Record button, which starts the same
+    // recording (R23.6), is the empty state's own.
     let records: Vec<&gtk::Button> = shown
         .iter()
         .filter_map(|widget| widget.downcast_ref::<gtk::Button>())
         .filter(|button| button.action_name().as_deref() == Some("recorder.start"))
+        .filter(|button| button.ancestor(adw::HeaderBar::static_type()).is_some())
         .collect();
     let [record] = records.as_slice() else {
         panic!("{topic}: {} Record buttons shown", records.len());

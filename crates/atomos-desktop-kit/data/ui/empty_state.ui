@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The empty state (src/empty_state): a large icon, the title that says
-     what is not there, and the one button that adds the first of it. No
-     text is written here: the app gives every word in its own domain. -->
+<!-- The empty state (src/empty_state): a large icon, or a spinner while
+     the view loads; the title that says what is not there, what failed or
+     what is loading; a hint under it; and the one button that adds the
+     first, or mends what failed. Which of them shows, and the words the
+     status page writes, are set in code, by the state's kind or the
+     operation it follows. No text is written here: the app gives every
+     word in its own domain. -->
 <interface>
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosKitEmptyState" parent="AdwBin">
     <property name="child">
       <object class="AdwStatusPage" id="status_page">
-        <binding name="icon-name">
-          <lookup name="icon-name">AtomosKitEmptyState</lookup>
-        </binding>
-        <binding name="title">
-          <lookup name="title">AtomosKitEmptyState</lookup>
-        </binding>
         <property name="child">
           <object class="GtkButton" id="button">
             <property name="halign">center</property>

@@ -191,6 +191,11 @@
                 </accessibility>
               </object>
             </child>
+            <child type="end">
+              <!-- The search for scanners is the startup page's operation (the
+                   rulebook, R23.5, R23.6), shown here while it runs past a second. -->
+              <object class="AtomosKitIndicator" id="indicator"/>
+            </child>
           </object>
         </child>
         <child type="top">
@@ -205,51 +210,47 @@
                   <object class="AdwViewStackPage">
                     <property name="name">startup</property>
                     <property name="child">
-                      <object class="AdwStatusPage" id="status_page">
-                        <property name="icon-name">de.ts13.atomos.DocumentScanner-symbolic</property>
-                        <property name="child">
-                          <object class="GtkBox">
-                            <property name="orientation">vertical</property>
-                            <property name="spacing">12</property>
+                      <!-- The startup page: the search for the scanners, which it
+                           follows as the search's operation; none found, which it
+                           says as a failure with the search again as its button
+                           (`Window::status`); or ready to scan. The kit's empty
+                           state carries one button: the scanners' choice is set
+                           under it. -->
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <child>
+                          <object class="AtomosKitEmptyState" id="status_page">
+                            <property name="vexpand">True</property>
+                            <property name="icon-name">de.ts13.atomos.DocumentScanner-symbolic</property>
+                            <property name="label" translatable="yes">_Refresh Device List</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox" id="device_box">
+                            <property name="visible">False</property>
+                            <property name="halign">center</property>
+                            <property name="margin-bottom">24</property>
+                            <property name="spacing">10</property>
                             <child>
-                              <object class="GtkLabel" id="status_label">
-                                <property name="visible">False</property>
-                                <property name="wrap">True</property>
-                                <property name="wrap-mode">word-char</property>
-                                <property name="justify">center</property>
-                                <style>
-                                  <class name="body"/>
-                                  <class name="description"/>
-                                </style>
+                              <object class="GtkDropDown" id="device_drop_down">
+                                <property name="width-request">200</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Scanner</property>
+                                </accessibility>
                               </object>
                             </child>
                             <child>
-                              <object class="GtkBox" id="device_box">
-                                <property name="visible">False</property>
-                                <property name="halign">center</property>
-                                <property name="spacing">10</property>
-                                <child>
-                                  <object class="GtkDropDown" id="device_drop_down">
-                                    <property name="width-request">200</property>
-                                    <accessibility>
-                                      <property name="label" translatable="yes">Scanner</property>
-                                    </accessibility>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkButton">
-                                    <property name="icon-name">view-refresh-symbolic</property>
-                                    <property name="action-name">win.refresh-devices</property>
-                                    <property name="tooltip-text" translatable="yes">Refresh Device List</property>
-                                    <accessibility>
-                                      <property name="label" translatable="yes">Refresh Device List</property>
-                                    </accessibility>
-                                  </object>
-                                </child>
+                              <object class="GtkButton">
+                                <property name="icon-name">view-refresh-symbolic</property>
+                                <property name="action-name">win.refresh-devices</property>
+                                <property name="tooltip-text" translatable="yes">Refresh Device List</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Refresh Device List</property>
+                                </accessibility>
                               </object>
                             </child>
                           </object>
-                        </property>
+                        </child>
                       </object>
                     </property>
                   </object>

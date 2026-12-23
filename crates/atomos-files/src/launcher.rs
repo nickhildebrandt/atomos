@@ -88,7 +88,7 @@ fn open_at(
         } else {
             filled(messages::NO_APP, &[kind])
         };
-        window.toast(&message, None);
+        window.toast(&message);
         return;
     };
     let file = gio::File::for_path(path);
@@ -110,7 +110,7 @@ fn open_at(
         async move {
             let asked = activation::ask(&bus_name, Request::Open(&uris), token.as_deref()).await;
             if asked.is_err() {
-                window.toast(&filled(messages::COULD_NOT_OPEN, &[&name]), None);
+                window.toast(&filled(messages::COULD_NOT_OPEN, &[&name]));
             }
         }
     ));

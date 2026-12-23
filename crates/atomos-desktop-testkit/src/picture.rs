@@ -10,7 +10,8 @@
 //! compare-or-bless, [`atomos_testkit::golden`] (§5d rule 32), blessed only
 //! by `ATOMOS_BLESS=1`, which writes every picture that is not its
 //! reference byte for byte -- one within the tolerance too -- and leaves
-//! one that is.
+//! one that is. A page that loads has its spinner's place [`stilled`]
+//! first.
 //!
 //! Two pictures are the same when no channel of any pixel differs by more
 //! than [`TOLERANCE`]: the display's fonts are pinned and unhinted and the
@@ -237,6 +238,16 @@ pub(crate) fn painted(
     limit: &wait::Bound,
 ) -> bool {
     wait::next_frame(window).heard_on(context, limit) == wait::Waited::Held
+}
+
+/// Empties the icon's place of `page`, the status page of a state that
+/// loads, where its spinner turns: a picture holds no turning -- a spinner
+/// is drawn by the clock's time, at another angle in every frame, with or
+/// without a widget to drive it -- so the page around it is what a loading
+/// page's picture holds, its size, title and colours. That a spinner stands
+/// there is held by the state's own tests, which ask for one.
+pub fn stilled(page: &adw::StatusPage) {
+    page.set_paintable(Some(&gdk::Paintable::new_empty(0, 0)));
 }
 
 /// Returns once `dialog`, presented, has opened: once it holds the focus of

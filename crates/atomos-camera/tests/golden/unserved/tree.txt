@@ -7,15 +7,16 @@ Window AtomosCameraWindow [named]
             Group AdwViewStack
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
-                Group AdwStatusPage [named] [described]
-                  Generic GtkScrolledWindow
-                    Generic GtkViewport
-                      Generic GtkBox
-                        Group AdwClamp
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Label GtkLabel "No Camera Portal" [named]
-                            Label GtkLabel "This system has no service that gives apps access to cameras" [named]
+                Generic AtomosKitEmptyState
+                  Group AdwStatusPage [named] [described]
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
+                        Generic GtkBox
+                          Group AdwClamp
+                            Generic GtkBox
+                              Presentation GtkImage
+                              Label GtkLabel "No Camera Portal" [named]
+                              Label GtkLabel "This system has no service that gives apps access to cameras" [named]
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage

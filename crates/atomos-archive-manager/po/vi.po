@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "Kho mới"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -669,6 +666,9 @@ msgstr "Có lỗi xảy ra."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "Kho mới"
 
 msgid "_Open the Archive"
 msgstr "Mở kh_o"

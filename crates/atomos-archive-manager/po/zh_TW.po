@@ -152,9 +152,6 @@ msgstr "未開啟封存檔"
 msgid "Open an archive or create a new one."
 msgstr "開啟封存檔或建立新的封存檔。"
 
-msgid "New Archive"
-msgstr "新封存檔"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -673,6 +670,9 @@ msgstr "發生錯誤。"
 msgctxt "Window title"
 msgid "Add"
 msgstr "加入"
+
+msgid "New Archive"
+msgstr "新封存檔"
 
 msgid "_Open the Archive"
 msgstr "開啟封存檔(_O)"

@@ -104,6 +104,11 @@
                     </accessibility>
                   </object>
                 </child>
+                <child type="end">
+                  <!-- The forecast's load is the view's operation (the rulebook,
+                       R23.5, R23.6), shown here while it runs past a second. -->
+                  <object class="AtomosKitIndicator" id="indicator"/>
+                </child>
               </object>
             </child>
             <child type="top">
@@ -124,49 +129,42 @@
                   <object class="AdwViewStackPage">
                     <property name="name">welcome</property>
                     <property name="child">
-                      <object class="AdwStatusPage" id="welcome">
-                        <property name="icon-name">de.ts13.atomos.Weather</property>
-                        <property name="title" translatable="yes">Welcome to Weather!</property>
-                        <property name="description" translatable="yes">To get started, select a location.</property>
-                        <property name="child">
-                          <object class="GtkBox">
-                            <property name="orientation">vertical</property>
-                            <property name="spacing">12</property>
-                            <property name="halign">center</property>
-                            <child>
-                              <object class="GtkMenuButton" id="search_button">
-                                <property name="label" translatable="yes">Search for a city or country</property>
-                                <property name="halign">center</property>
-                                <property name="popover">
-                                  <object class="AtomosWeatherPlacesPopover" id="welcome_popover">
-                                    <binding name="places">
-                                      <lookup name="places">AtomosWeatherWindow</lookup>
-                                    </binding>
-                                  </object>
-                                </property>
-                                <style>
-                                  <class name="pill"/>
-                                  <class name="suggested-action"/>
-                                </style>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkButton" id="offer_button">
-                                <property name="halign">center</property>
-                                <property name="action-name">win.show-offer</property>
-                                <binding name="label">
-                                  <lookup name="offer">AtomosWeatherWindow</lookup>
-                                </binding>
-                                <binding name="visible">
-                                  <lookup name="offered">AtomosWeatherWindow</lookup>
-                                </binding>
-                                <style>
-                                  <class name="pill"/>
-                                </style>
-                              </object>
-                            </child>
+                      <!-- No place kept: the owner's empty state (R23.6, decision
+                           0267), whose button opens the places search, as Ctrl+F
+                           does (win.search); the search's popover points at it
+                           (`Window::wire`). The city of the system's zone is
+                           offered under it (D5): a second button, which the
+                           empty state does not carry. -->
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <child>
+                          <object class="AtomosKitEmptyState" id="welcome">
+                            <property name="vexpand">True</property>
+                            <property name="icon-name">de.ts13.atomos.Weather-symbolic</property>
+                            <property name="title" translatable="yes">No Places</property>
+                            <property name="label" translatable="yes">_Add Place</property>
+                            <property name="action-name">win.search</property>
                           </object>
-                        </property>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="offer_button">
+                            <property name="halign">center</property>
+                            <property name="margin-start">12</property>
+                            <property name="margin-end">12</property>
+                            <property name="margin-bottom">24</property>
+                            <property name="can-shrink">True</property>
+                            <property name="action-name">win.show-offer</property>
+                            <binding name="label">
+                              <lookup name="offer">AtomosWeatherWindow</lookup>
+                            </binding>
+                            <binding name="visible">
+                              <lookup name="offered">AtomosWeatherWindow</lookup>
+                            </binding>
+                            <style>
+                              <class name="pill"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </property>
                   </object>
@@ -175,12 +173,8 @@
                   <object class="AdwViewStackPage">
                     <property name="name">loading</property>
                     <property name="child">
-                      <object class="AdwSpinner" id="spinner">
-                        <property name="halign">center</property>
-                        <property name="valign">center</property>
-                        <property name="width-request">32</property>
-                        <property name="height-request">32</property>
-                      </object>
+                      <!-- Follows the forecast's load (`Window::fetch`). -->
+                      <object class="AtomosKitEmptyState" id="loading_page"/>
                     </property>
                   </object>
                 </child>

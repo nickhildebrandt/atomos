@@ -152,9 +152,6 @@ msgstr "Не відкрито жодного архіву"
 msgid "Open an archive or create a new one."
 msgstr "Відкрийте архів або створіть його."
 
-msgid "New Archive"
-msgstr "Створити архів"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -684,6 +681,9 @@ msgstr "Помилка."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Додати"
+
+msgid "New Archive"
+msgstr "Створити архів"
 
 msgid "_Open the Archive"
 msgstr "_Відкрити архів"

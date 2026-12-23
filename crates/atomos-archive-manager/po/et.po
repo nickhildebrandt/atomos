@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "Uus arhiiv"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -672,6 +669,9 @@ msgstr "Tekkis viga."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "Uus arhiiv"
 
 msgid "_Open the Archive"
 msgstr "_Ava arhiiv"

@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "నమోదనలను జతచేయి"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "శబ్ద నమోదనల కోసం <b>నమోదించు</b> బొత్తాన్ని వాడండి"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

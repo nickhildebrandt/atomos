@@ -152,9 +152,6 @@ msgstr "Aucune archive ouverte"
 msgid "Open an archive or create a new one."
 msgstr "Ouvrir une archive ou en créer une nouvelle."
 
-msgid "New Archive"
-msgstr "Nouvelle archive"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -687,6 +684,9 @@ msgstr "Une erreur s’est produite."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Ajouter"
+
+msgid "New Archive"
+msgstr "Nouvelle archive"
 
 msgid "_Open the Archive"
 msgstr "_Ouvrir l’archive"

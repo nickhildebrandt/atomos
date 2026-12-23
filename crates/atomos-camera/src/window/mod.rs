@@ -301,12 +301,13 @@ impl Window {
             "the camera portal could not be asked",
             error,
         );
-        self.imp()
-            .failed_page
-            .set_description(Some(&translated(match error {
+        self.imp().failed_page.set_description(
+            translated(match error {
                 portal::Error::Disconnected => messages::NO_SESSION_BUS,
                 _ => messages::PORTAL_FAILED,
-            })));
+            })
+            .as_str(),
+        );
         self.happen(Event::Failure);
     }
 

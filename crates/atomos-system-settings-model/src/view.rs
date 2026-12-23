@@ -23,8 +23,8 @@ use crate::text::Text;
 pub struct View {
     /// The groups.
     pub groups: Vec<Group>,
-    /// A status shown in the groups' place: `AdwStatusPage`'s icon, title
-    /// and description.
+    /// A status shown in the groups' place: the icon, title and
+    /// description of the desktop kit's empty state, of the kind failed.
     pub status: Option<Status>,
 }
 

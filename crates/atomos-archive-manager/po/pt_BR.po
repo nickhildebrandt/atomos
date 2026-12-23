@@ -152,9 +152,6 @@ msgstr "Nenhum pacote aberto"
 msgid "Open an archive or create a new one."
 msgstr "Abra um pacote ou crie um novo."
 
-msgid "New Archive"
-msgstr "Novo pacote"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -690,6 +687,9 @@ msgstr "Ocorreu um erro."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Adicionar"
+
+msgid "New Archive"
+msgstr "Novo pacote"
 
 msgid "_Open the Archive"
 msgstr "_Abrir o pacote"

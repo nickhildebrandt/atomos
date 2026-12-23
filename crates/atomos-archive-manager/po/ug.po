@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "يېڭى ئارخىپ"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -663,6 +660,9 @@ msgstr "خاتالىق كۆرۈلدى."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "يېڭى ئارخىپ"
 
 msgid "_Open the Archive"
 msgstr "ئارخىپ ئاچ(_O)"

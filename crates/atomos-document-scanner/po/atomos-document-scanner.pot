@@ -139,6 +139,9 @@ msgstr ""
 msgid "Export"
 msgstr ""
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

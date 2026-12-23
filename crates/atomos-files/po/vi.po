@@ -357,6 +357,9 @@ msgstr "Đang tải…"
 msgid "Searching…"
 msgstr "Tìm kiếm…"
 
+msgid "_Reload"
+msgstr ""
+
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"
 msgstr "Đã chuyển “%s” vào thùng rác"

@@ -143,6 +143,9 @@ msgstr "Főmenü"
 msgid "Export"
 msgstr "Exportálás"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

@@ -18,6 +18,7 @@ use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::{Calculation, LIMIT, SCREENFUL};
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::layout::PANE_MINIMUM_WIDTH;
 use atomos_desktop_kit::program;
 use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
@@ -25,9 +26,7 @@ use atomos_desktop_testkit::{accessibility, layout, picture, translations};
 use gtk::gdk::{Key, ModifierType};
 
 use super::converter::clipboard_text;
-use super::{
-    descendants, drained, golden, key_pressed, on, part, registered, said, solved, window,
-};
+use super::{drained, golden, key_pressed, on, part, registered, said, solved, window};
 
 /// A width at which the pane sits beside the keys.
 const WIDE: (i32, i32) = (1100, 700);
@@ -318,6 +317,12 @@ pub(crate) fn searched() {
     entry.set_text("zzz");
     drained();
     assert_eq!(shown_page(&window), history::NO_RESULTS);
+    let none: EmptyState = part(&view, "no_results");
+    assert_eq!(
+        (none.kind(), none.title(), none.compact()),
+        (Kind::NoResults, String::from("No Results"), true)
+    );
+    assert!(none.is_drawable(), "the search's no results is shown");
     on(&window).history().rewrite(&on(&window).equation());
     assert_eq!(shown_page(&window), history::NO_RESULTS);
     entry.set_text("");
@@ -336,20 +341,34 @@ pub(crate) fn searched() {
 }
 
 /// A new window without a tape says there is no history, with the first
-/// thing to do.
+/// thing to do: the kit's empty state, small as the pane is, and without a
+/// button, for solving adds to the history.
 pub(crate) fn empty() {
     let window = sized(View::Basic, WIDE);
     assert!(on(&window).history().is_empty());
     assert_eq!(shown_page(&window), history::EMPTY);
-    let status = descendants(on(&window).history_view().upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<adw::StatusPage>().ok())
-        .find(WidgetExt::is_child_visible)
-        .unwrap_or_else(|| panic!("no page shown"));
+    let state: EmptyState = part(&on(&window).history_view(), "empty_state");
     assert_eq!(
-        (status.title().as_str(), status.description().as_deref()),
-        ("No History", Some("Solved calculations appear here"))
+        (
+            state.kind(),
+            state.icon_name(),
+            state.title(),
+            state.description(),
+            state.label(),
+            state.action_name(),
+            state.compact()
+        ),
+        (
+            Kind::Empty,
+            String::from("document-open-recent-symbolic"),
+            String::from("No History"),
+            String::from("Solved calculations appear here"),
+            String::new(),
+            None,
+            true
+        )
     );
+    assert!(state.is_drawable(), "the empty history is shown");
     window.destroy();
 }
 

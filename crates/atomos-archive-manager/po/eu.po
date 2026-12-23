@@ -152,9 +152,6 @@ msgstr "Ez da artxiborik ireki"
 msgid "Open an archive or create a new one."
 msgstr "Ireki artxibo bat edo sortu berria"
 
-msgid "New Archive"
-msgstr "Artxibo berria"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -675,6 +672,9 @@ msgstr "Errorea gertatu da."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Gehitu"
+
+msgid "New Archive"
+msgstr "Artxibo berria"
 
 msgid "_Open the Archive"
 msgstr "_Ireki artxiboa"

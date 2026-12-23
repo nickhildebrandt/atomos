@@ -13,6 +13,7 @@ use atomos_camera::application::PROGRAM;
 use atomos_camera::keys;
 use atomos_camera::messages::{self, translated};
 use atomos_camera::settings::{self, keys as setting};
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
@@ -159,10 +160,10 @@ fn disconnected() {
     assert_eq!(window.page(), "failed");
     // No portal was asked: the page says what is missing, not that a
     // portal failed.
-    let page: adw::StatusPage = part(&window, "failed_page");
+    let page: EmptyState = part(&window, "failed_page");
     assert_eq!(
-        page.description().as_deref(),
-        Some(translated(messages::NO_SESSION_BUS).as_str())
+        (page.kind(), page.description()),
+        (Kind::Failed, translated(messages::NO_SESSION_BUS))
     );
     window.destroy();
     drained();

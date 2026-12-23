@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "새 압축 파일"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -675,6 +672,9 @@ msgstr "오류가 발생했습니다."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "새 압축 파일"
 
 msgid "_Open the Archive"
 msgstr "압축 파일 열기(_O)"

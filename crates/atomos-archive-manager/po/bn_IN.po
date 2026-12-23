@@ -151,9 +151,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "নতুন আর্কাইভ"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -669,6 +666,9 @@ msgstr "সমস্যা দেখা দিয়েছে।"
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "নতুন আর্কাইভ"
 
 msgid "_Open the Archive"
 msgstr "আর্কাইভ খুলুন (_O)"

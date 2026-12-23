@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "新壓縮檔"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -665,6 +662,9 @@ msgstr "發生錯誤。"
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "新壓縮檔"
 
 msgid "_Open the Archive"
 msgstr "開啟壓縮檔(_O)"

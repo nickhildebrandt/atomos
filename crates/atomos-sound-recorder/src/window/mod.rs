@@ -46,9 +46,8 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::journal;
-use atomos_desktop_kit::label;
 use atomos_desktop_kit::search::Search;
+use atomos_desktop_kit::{journal, toast};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_microphones::Microphones;
@@ -659,26 +658,27 @@ impl Window {
     }
 
     /// Defers the deletion of `recording`, which is not listed: carried
-    /// out when its toast is dismissed, and undone, the recording listed
-    /// in its place by time, by the toast's Undo.
+    /// out when its toast goes, and undone, the recording listed in its
+    /// place by time, by the toast's Undo -- the kit's Undo toast
+    /// (`toast::undoable`, R23.19).
     fn deferred(&self, recording: &Recording) {
         let number = self.imp().deletions.borrow_mut().defer(recording.clone());
-        let toast = adw::Toast::builder()
-            .title(messages::text(&Text::with(
-                messages::DELETED,
-                &[&recording.name()],
-            )))
-            .use_markup(false)
-            .action_name("win.undo")
-            .action_target(&number.to_variant())
-            .build();
-        label::set_toast_button(&toast, messages::UNDO, translated);
-        toast.connect_dismissed(glib::clone!(
-            #[weak(rename_to = window)]
+        toast::undoable(
             self,
-            move |_| window.confirm(number)
-        ));
-        self.imp().toasts.add_toast(toast);
+            &messages::text(&Text::with(messages::DELETED, &[&recording.name()])),
+            messages::UNDO,
+            translated,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move || window.undo(number)
+            ),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move || window.confirm(number)
+            ),
+        );
     }
 
     /// Puts deletion `number`'s recording back in its place by time,

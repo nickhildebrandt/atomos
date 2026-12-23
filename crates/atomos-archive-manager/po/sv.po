@@ -152,9 +152,6 @@ msgstr "Inget arkiv öppnat"
 msgid "Open an archive or create a new one."
 msgstr "Öppna ett arkiv eller skapa ett nytt."
 
-msgid "New Archive"
-msgstr "Nytt arkiv"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -683,6 +680,9 @@ msgstr "Ett fel inträffade."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Lägg till"
+
+msgid "New Archive"
+msgstr "Nytt arkiv"
 
 msgid "_Open the Archive"
 msgstr "_Öppna arkivet"

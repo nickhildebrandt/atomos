@@ -1545,6 +1545,22 @@ fn toastless() {
         );
     }
     window.destroy();
+    // A part of the window with an overlay of its own -- a dialog's page
+    // -- shows the toast over itself: the overlay sought at and below the
+    // widget given, not the window's.
+    let window = gtk::Window::new();
+    let outer = adw::ToastOverlay::new();
+    let page = adw::Bin::new();
+    let inner = adw::ToastOverlay::new();
+    page.set_child(Some(&inner));
+    outer.set_child(Some(&page));
+    window.set_child(Some(&outer));
+    assert!(toast::show(&page, "Over the page"));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    until_undrained("the toast over the page", || {
+        toasted(&inner, "Over the page")
+    });
+    window.destroy();
 }
 
 fn preferences_shown() {

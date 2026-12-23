@@ -152,9 +152,6 @@ msgstr "Няма адкрытых архіваў"
 msgid "Open an archive or create a new one."
 msgstr "Адкрыйце архіў або стварыце новы."
 
-msgid "New Archive"
-msgstr "Новы архіў"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -685,6 +682,9 @@ msgstr "Узнікла памылка."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Дадаць"
+
+msgid "New Archive"
+msgstr "Новы архіў"
 
 msgid "_Open the Archive"
 msgstr "_Адкрыць архіў"

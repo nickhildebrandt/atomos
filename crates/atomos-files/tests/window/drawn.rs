@@ -10,6 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
+use atomos_desktop_kit::operations::{Operation, Scope};
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
@@ -31,6 +33,10 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
         Test::new("a_folder_is_drawn_and_named_in_the_grid", grid),
         Test::new("a_folder_is_drawn_and_named_in_the_list", list),
         Test::new("an_empty_folder_says_so", empty),
+        Test::new(
+            "every_page_of_a_place_without_items_is_drawn_and_named",
+            pages,
+        ),
         Test::new(
             "the_keyboard_reaches_every_control_of_the_window",
             keyboard_walk,
@@ -131,11 +137,67 @@ fn empty() {
     let window = window_at(Location::Folder(folder.clone()), |settings| {
         let _ = settings.set_boolean(setting::SIDEBAR, true);
     });
-    let page: adw::StatusPage = super::part(&window, "empty_page");
+    let page: EmptyState = super::part(&window, "empty_page");
+    assert_eq!(page.kind(), Kind::Empty);
     assert_eq!(page.title(), "Folder is Empty");
     compared(&window, "empty", &folder);
     window.destroy();
     let _ = std::fs::remove_dir(&folder);
+}
+
+/// Each page of a place without items is the kit's empty state (R23.6),
+/// drawn and named as its goldens hold it: a search that found nothing, a
+/// read cancelled, a place that is no folder, and a read past a second --
+/// its spinner's place emptied, as a picture holds no turning. Oracle: the
+/// goldens, looked at as they were blessed; technique: one golden per page.
+fn pages() {
+    let home = glib::home_dir();
+    let folder = home.join("Pages");
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(folder.join("notes.txt"), "Notes.\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window_at(Location::Folder(folder.clone()), |settings| {
+        let _ = settings.set_boolean(setting::SIDEBAR, true);
+    });
+    let browser = window.browser();
+    let page: EmptyState = super::part(&window, "empty_page");
+    // A search that found nothing.
+    browser.set_query("nothing-is-called-so");
+    super::loaded(&window);
+    assert_eq!(page.kind(), Kind::NoResults);
+    compared(&window, "no-results", &folder);
+    browser.set_query("");
+    super::loaded(&window);
+    // A read cancelled before its answer is taken.
+    browser.reload();
+    let read = browser
+        .operation()
+        .unwrap_or_else(|| panic!("the read is no operation"));
+    read.cancel();
+    until("the read ends", || !read.running());
+    assert_eq!(page.status_page().title(), "Cancelled");
+    compared(&window, "cancelled", &folder);
+    // A place that is no folder.
+    browser.go(Location::Folder(folder.join("notes.txt")));
+    super::loaded(&window);
+    assert_eq!(page.kind(), Kind::Failed);
+    compared(&window, "failed", &folder);
+    // A read past a second: the loading page following the read, as the
+    // window shows it once the read has run a second.
+    browser.go(Location::Folder(folder.clone()));
+    super::loaded(&window);
+    let loading: EmptyState = super::part(&window, "loading_page");
+    let unfinished = glib::Object::builder::<Operation>()
+        .property("title", "Loading\u{2026}")
+        .property("scope", Scope::View)
+        .build();
+    loading.follow(&unfinished);
+    super::part::<adw::ViewStack>(&window, "pages").set_visible_child_name("loading");
+    picture::stilled(&loading.status_page());
+    compared(&window, "loading", &folder);
+    unfinished.finish();
+    window.destroy();
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Whether a widget is a control a person acts on, shown and enabled.

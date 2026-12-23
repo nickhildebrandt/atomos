@@ -367,6 +367,9 @@ msgstr "Caricamento…"
 msgid "Searching…"
 msgstr "Ricerca…"
 
+msgid "_Reload"
+msgstr ""
+
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"
 msgstr "«%s» è stato spostato nel cestino"

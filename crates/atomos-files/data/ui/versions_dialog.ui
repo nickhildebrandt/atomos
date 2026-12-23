@@ -42,7 +42,7 @@
               <object class="AdwViewStackPage">
                 <property name="name">none</property>
                 <property name="child">
-                  <object class="AdwStatusPage" id="none_page">
+                  <object class="AtomosKitEmptyState" id="none_page">
                     <property name="icon-name">document-open-recent-symbolic</property>
                   </object>
                 </property>

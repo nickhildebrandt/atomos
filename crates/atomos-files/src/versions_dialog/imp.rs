@@ -2,7 +2,9 @@
 
 //! The versions dialog's subclass.
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 
 /// The versions dialog's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate)]
@@ -18,9 +20,10 @@ pub struct VersionsDialog {
     /// The versions, a group a day.
     #[template_child]
     pub(super) versions_page: TemplateChild<adw::PreferencesPage>,
-    /// Why there are none.
+    /// Why there are none: the kit's empty state, failed where they could
+    /// not be read (R23.6).
     #[template_child]
-    pub(super) none_page: TemplateChild<adw::StatusPage>,
+    pub(super) none_page: TemplateChild<EmptyState>,
 }
 
 #[glib::object_subclass]
@@ -30,6 +33,7 @@ impl ObjectSubclass for VersionsDialog {
     type ParentType = adw::Dialog;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
     }
 

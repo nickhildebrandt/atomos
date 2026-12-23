@@ -369,6 +369,9 @@ msgstr "Lastar …"
 msgid "Searching…"
 msgstr "Søkjer …"
 
+msgid "_Reload"
+msgstr ""
+
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"
 msgstr "«%s» er flytta til papirkorga"

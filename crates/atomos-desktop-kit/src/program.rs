@@ -432,7 +432,9 @@ fn transformations_registered() {
 ///
 /// GDK's types that register a value transformation as they are first
 /// used are registered first, before the application exists. The
-/// program's windows are its own to make, in what it connects.
+/// program's windows are its own to make, in what it connects, each
+/// given the application's operations ([`Operations::for_windows`])
+/// where it loads or writes.
 #[must_use]
 pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
     transformations_registered();

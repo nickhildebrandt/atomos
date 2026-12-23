@@ -142,6 +142,9 @@ msgstr "ເມນູຫຼັກ"
 msgid "Export"
 msgstr "ສົ່ງອອກ"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

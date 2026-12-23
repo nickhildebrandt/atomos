@@ -20,6 +20,7 @@ use std::process::ExitCode;
 
 use adw::prelude::*;
 use atomos_desktop_kit::layout as widths;
+use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 // The app's tests read the state a wait ended on, before what else was
@@ -148,6 +149,12 @@ pub(crate) fn launched() -> gio::Settings {
         .unwrap_or_else(|| panic!("the tests' application holds no settings"))
 }
 
+/// The work the tests' application shows, which its windows are given.
+pub(crate) fn operations() -> Operations {
+    Operations::of(&registered())
+        .unwrap_or_else(|| panic!("the Weather's application is the kit's"))
+}
+
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
     let settings = gio::Settings::new(settings::SCHEMA);
@@ -213,6 +220,14 @@ pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), top
     {
         picture::presented(&window).unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
     }
+    drawn_as(widget, topic);
+}
+
+/// Compares a widget's picture, as the last frame drew it, and its
+/// accessibility tree with the goldens of `topic`, and finds no control
+/// unnamed: for a window that never settles while a load turns a spinner
+/// in its header.
+pub(crate) fn drawn_as(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topic: &str) {
     let drawn = picture::rendered(widget).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "window.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));

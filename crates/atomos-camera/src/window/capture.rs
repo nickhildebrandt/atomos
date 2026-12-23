@@ -498,7 +498,7 @@ impl Window {
             Happened::Undecoded(error) if self.decoded_again(&error) => return,
             Happened::Failed(error) | Happened::Undecoded(error) => {
                 journal::failed(Priority::Error, "the camera's stream failed", &error);
-                self.imp().failed_page.set_description(None);
+                self.imp().failed_page.set_description("");
                 self.imp().failed.replace(self.current());
                 self.stop_camera();
                 self.happen(Event::Failure);

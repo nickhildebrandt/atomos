@@ -6,7 +6,9 @@
 use std::cell::{OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_system_settings_model::view::View;
+use glib::prelude::StaticTypeExt;
 
 use crate::sources::Sources;
 
@@ -21,9 +23,9 @@ pub struct Page {
     /// Where its groups are.
     #[template_child]
     pub(super) groups: TemplateChild<adw::PreferencesPage>,
-    /// Its status.
+    /// Its status: the kit's empty state, of the kind failed.
     #[template_child]
-    pub(super) status: TemplateChild<adw::StatusPage>,
+    pub(super) status: TemplateChild<EmptyState>,
     /// Where its view's pictures are decoded: the window's sources, which
     /// [`super::Page::new`] sets, and nothing else; a page made another
     /// way decodes no picture.
@@ -48,6 +50,7 @@ impl ObjectSubclass for Page {
     type ParentType = adw::NavigationPage;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
     }
 

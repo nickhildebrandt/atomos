@@ -152,9 +152,6 @@ msgstr "Nėra atverto archyvo"
 msgid "Open an archive or create a new one."
 msgstr "Atverkite archyvą arba sukurkite naują."
 
-msgid "New Archive"
-msgstr "Naujas archyvas"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -683,6 +680,9 @@ msgstr "Įvyko klaida."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Pridėti"
+
+msgid "New Archive"
+msgstr "Naujas archyvas"
 
 msgid "_Open the Archive"
 msgstr "_Atverti archyvą"

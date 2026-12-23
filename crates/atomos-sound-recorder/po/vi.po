@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Thêm bản thu"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Dùng nút <b>Thu</b> để có thể tạo bản thu âm"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

@@ -22,6 +22,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
@@ -61,6 +62,10 @@ pub(crate) fn version_tests() -> Vec<Test> {
         Test::new(
             "a_file_without_earlier_versions_says_since_when_they_are_kept",
             none,
+        ),
+        Test::new(
+            "versions_that_cannot_be_read_are_shown_as_a_failure",
+            unread,
         ),
         Test::new(
             "a_folder_s_version_is_browsed_read_only_and_a_deleted_file_copied_back",
@@ -566,14 +571,43 @@ fn none() {
     let shown = versions_dialog(&window);
     let pages: adw::ViewStack = part(&shown, "pages");
     assert_eq!(pages.visible_child_name().as_deref(), Some("none"));
-    let page: adw::StatusPage = part(&shown, "none_page");
-    assert_eq!(page.title(), "No Earlier Versions");
+    let page: EmptyState = part(&shown, "none_page");
     assert_eq!(
-        page.description().map(String::from),
-        Some(format!(
-            "Earlier versions are kept from {}.",
-            local(0, "%A, %-e %B %Y, %R")
-        ))
+        (page.kind(), page.title(), page.description()),
+        (
+            Kind::Empty,
+            String::from("No Earlier Versions"),
+            format!(
+                "Earlier versions are kept from {}.",
+                local(0, "%A, %-e %B %Y, %R")
+            )
+        )
+    );
+    dismissed(&window);
+    window.destroy();
+}
+
+/// Versions that cannot be read -- the mount table gone once the file was
+/// selected and Earlier Versions offered -- are shown as the kit's failed
+/// state, in the app's words (R23.6). Technique: error guessing. Oracle:
+/// the message the port gives a read that fails, `VERSIONS_UNREAD`.
+fn unread() {
+    let dataset = Dataset::laid_out();
+    let window = dataset.window("");
+    select(&window, &["report.txt"]);
+    std::fs::remove_file(dataset.table()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.versions", None);
+    let shown = versions_dialog(&window);
+    let pages: adw::ViewStack = part(&shown, "pages");
+    assert_eq!(pages.visible_child_name().as_deref(), Some("none"));
+    let page: EmptyState = part(&shown, "none_page");
+    assert_eq!(
+        (page.kind(), page.title(), page.description()),
+        (
+            Kind::Failed,
+            String::from("No Earlier Versions"),
+            String::from("The earlier versions could not be read.")
+        )
     );
     dismissed(&window);
     window.destroy();

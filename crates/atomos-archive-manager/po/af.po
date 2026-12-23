@@ -151,9 +151,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "Nuwe argief"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -676,6 +673,9 @@ msgstr "'n Fout het plaasgevind."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "Nuwe argief"
 
 msgid "_Open the Archive"
 msgstr "_Open die argief"

@@ -140,6 +140,8 @@ pub const NO_RECENT: Message = Message::new("No Recent Files");
 pub const LOADING: Message = Message::new("Loading…");
 /// A search running, past a second.
 pub const SEARCHING: Message = Message::new("Searching…");
+/// The button of a place whose read was cancelled, which reads it again.
+pub const RELOAD: Label = Label::new("_Reload");
 
 /// One file put in the trash, its toast.
 pub const MOVED_TO_TRASH: Message = Message::new("“%s” moved to trash");
@@ -284,7 +286,7 @@ pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "New Window"
 /// translations, whose catalogues end it in no ellipsis in any language
 /// (the desktop's rulebook, R23.6); the shortcuts' names are
 /// [`crate::application::PROGRAM`]'s.
-pub const LABELS: [Label; 9] = [
+pub const LABELS: [Label; 10] = [
     ABOUT,
     CANCEL,
     UNDO,
@@ -294,6 +296,7 @@ pub const LABELS: [Label; 9] = [
     EMPTY_TRASH_RESPONSE,
     RESTORE,
     REPLACE,
+    RELOAD,
 ];
 
 /// Every message of the program's own code, for the template.
@@ -338,6 +341,7 @@ fn states() -> Vec<Message> {
         NO_RECENT,
         LOADING,
         SEARCHING,
+        RELOAD.message(),
     ]
 }
 

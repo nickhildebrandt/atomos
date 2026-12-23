@@ -512,3 +512,9 @@ Departures from upstream main's layout, each with its reason:
 - **Properties, Memory Maps and Open Files are dialogs** (`AdwDialog`), not
   windows of their own (R23.8), and the properties have no signal buttons
   of their own: the signals stay with the list, where they are confirmed.
+- **The action bar's button is "_End Process"**, not upstream's "_End
+  Process…" (R5.4): the owner's rule of 2026-12-21, no button label ends
+  in an ellipsis (R23.6, decision 0267). Its translations are upstream's
+  without the ellipsis, which the catalogues' blessing drops. The menu's
+  "_End", "_Force Stop" and "_Pause" lost theirs too, by the owner's
+  ruling of 2026-12-22 21:50 (menuellipsis, roadmap M12.91).

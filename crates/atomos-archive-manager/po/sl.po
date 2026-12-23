@@ -152,9 +152,6 @@ msgstr "Noben arhiv ni odprt"
 msgid "Open an archive or create a new one."
 msgstr "Odprite arhiv ali ustvarite novega."
 
-msgid "New Archive"
-msgstr "Nov arhiv"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -691,6 +688,9 @@ msgstr "Prišlo je do napake."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Dodaj"
+
+msgid "New Archive"
+msgstr "Nov arhiv"
 
 msgid "_Open the Archive"
 msgstr "_Odpri arhiv"

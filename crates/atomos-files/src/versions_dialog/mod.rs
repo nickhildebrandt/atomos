@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::Kind as EmptyKind;
 use atomos_desktop_kit::label::{self, Label};
 use atomos_files_model::location::Location;
 use atomos_files_model::trash::Trash;
@@ -77,11 +78,17 @@ pub fn show(window: &Window, path: PathBuf) {
             .await;
             match read {
                 Ok(Ok(found)) => dialog.listed(&window, &path, &found),
-                Ok(Err(Some(Error::Unkept(why)))) => dialog.none(unkept(why), None),
+                Ok(Err(Some(Error::Unkept(why)))) => {
+                    dialog.none(EmptyKind::Empty, unkept(why), None);
+                }
                 // A table or snapshots that cannot be read, or work that
                 // panicked (R12.2).
                 Ok(Err(_)) | Err(_) => {
-                    dialog.none(translated(messages::VERSIONS_UNREAD), None);
+                    dialog.none(
+                        EmptyKind::Failed,
+                        translated(messages::VERSIONS_UNREAD),
+                        None,
+                    );
                 }
             }
         }
@@ -134,17 +141,19 @@ fn local(seconds: i64, format: &str) -> String {
 
 impl VersionsDialog {
     /// Shows why there are no versions, `why`, and since when they are kept
-    /// where `kept` says it.
-    fn none(&self, why: String, kept: Option<String>) {
+    /// where `kept` says it, as the kit's empty state of `kind`: empty, or
+    /// failed where they could not be read (R23.6).
+    fn none(&self, kind: EmptyKind, why: String, kept: Option<String>) {
         let imp = self.imp();
+        imp.none_page.set_kind(kind);
         imp.none_page
-            .set_title(&translated(messages::NO_EARLIER_VERSIONS));
+            .set_title(translated(messages::NO_EARLIER_VERSIONS));
         let said = [why, kept.unwrap_or_default()]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
-        imp.none_page.set_description(Some(&said));
+        imp.none_page.set_description(said);
         imp.pages.set_visible_child_name("none");
     }
 
@@ -153,7 +162,7 @@ impl VersionsDialog {
     fn listed(&self, window: &Window, path: &Path, found: &Versions) {
         let said = description(found);
         if found.versions.is_empty() {
-            self.none(String::new(), Some(said));
+            self.none(EmptyKind::Empty, String::new(), Some(said));
             return;
         }
         let imp = self.imp();

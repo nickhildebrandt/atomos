@@ -37,12 +37,12 @@ use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::{LIMIT, Named};
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::selection::{self, Selection};
 use atomos_journal::Priority;
 use atomos_palette::Accent;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::clock::Clock;
-use crate::selection::Selection;
 use crate::stopwatch_item::StopwatchItem;
 use crate::stopwatch_row::StopwatchRow;
 use crate::stopwatch_setup_dialog::StopwatchSetupDialog;
@@ -199,7 +199,7 @@ impl StopwatchFace {
 
     /// Deletes the stopwatches selected.
     pub fn delete_selected(&self) {
-        drop(self.delete(&overview::selected(self.store())));
+        drop(self.delete(&selection::selected(self.store())));
     }
 
     /// Whether it selects, and how many of its items are selected.
@@ -219,7 +219,7 @@ impl StopwatchFace {
     /// until the toast ends.
     #[must_use]
     pub fn delete(&self, items: &[StopwatchItem]) -> Option<adw::Toast> {
-        let taken = overview::take_out(self.store(), items);
+        let taken = selection::take_out(self.store(), items);
         if taken.is_empty() {
             return None;
         }
@@ -261,7 +261,7 @@ impl StopwatchFace {
         };
         let listed = usize::try_from(self.store().n_items()).unwrap_or(usize::MAX);
         taken.truncate(LIMIT.saturating_sub(listed));
-        overview::put_back(self.store(), &taken);
+        selection::put_back(self.store(), &taken);
         self.changed();
     }
 

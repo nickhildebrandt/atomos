@@ -23,12 +23,12 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::selection::{self, Selection};
 use atomos_journal::Priority;
 use atomos_places::Place;
 
 use crate::clock::Clock;
 use crate::location_dialog::LocationDialog;
-use crate::selection::Selection;
 use crate::settings::{self, keys};
 use crate::world_item::WorldItem;
 use crate::world_row::WorldRow;
@@ -224,7 +224,7 @@ impl WorldFace {
     #[must_use]
     pub fn delete(&self, items: &[WorldItem]) -> Option<adw::Toast> {
         let clocks = self.imp().clocks.get()?.clone();
-        let taken = overview::take_out(&clocks, items);
+        let taken = selection::take_out(&clocks, items);
         if taken.is_empty() {
             return None;
         }
@@ -235,7 +235,7 @@ impl WorldFace {
             glib::clone!(
                 #[weak]
                 clocks,
-                move || overview::put_back(&clocks, &absent(&clocks, &taken))
+                move || selection::put_back(&clocks, &absent(&clocks, &taken))
             ),
             || {},
         )
@@ -243,7 +243,7 @@ impl WorldFace {
 
     /// Deletes the clocks selected.
     pub fn delete_selected(&self) {
-        let selected = self.imp().clocks.get().map_or_default(overview::selected);
+        let selected = self.imp().clocks.get().map_or_default(selection::selected);
         drop(self.delete(&selected));
     }
 

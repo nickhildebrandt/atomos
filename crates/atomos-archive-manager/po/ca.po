@@ -152,9 +152,6 @@ msgstr "No s'ha obert cap arxiu"
 msgid "Open an archive or create a new one."
 msgstr "Obre un arxiu o en crea un de nou."
 
-msgid "New Archive"
-msgstr "Arxiu nou"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -680,6 +677,9 @@ msgstr "S'ha produït un error."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Afegeix"
+
+msgid "New Archive"
+msgstr "Arxiu nou"
 
 msgid "_Open the Archive"
 msgstr "_Obre l'arxiu"

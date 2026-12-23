@@ -152,9 +152,6 @@ msgstr "Κανένα ανοικτό συμπιεσμένο αρχείο"
 msgid "Open an archive or create a new one."
 msgstr "Ανοίξτε ένα συμπιεσμένο αρχείο ή δημιουργήστε ένα νέο."
 
-msgid "New Archive"
-msgstr "Νέο συμπιεσμένο αρχείο"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -684,6 +681,9 @@ msgstr "Παρουσιάστηκε ένα σφάλμα."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Προσθήκη"
+
+msgid "New Archive"
+msgstr "Νέο συμπιεσμένο αρχείο"
 
 msgid "_Open the Archive"
 msgstr "Άν_οιγμα συμπιεσμένου αρχείου"

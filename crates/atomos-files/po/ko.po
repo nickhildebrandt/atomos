@@ -360,6 +360,9 @@ msgstr "읽는 중…"
 msgid "Searching…"
 msgstr "검색하는 중…"
 
+msgid "_Reload"
+msgstr ""
+
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"
 msgstr "“%s” 휴지통으로 이동"

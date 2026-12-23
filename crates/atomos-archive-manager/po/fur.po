@@ -152,9 +152,6 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "Gnûf Archivi"
-
 msgid "Show Sidebar"
 msgstr ""
 
@@ -677,6 +674,9 @@ msgstr "Si è presentât un erôr."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "Gnûf Archivi"
 
 msgid "_Open the Archive"
 msgstr "_Vierç l'archivi"
