@@ -1,0 +1,131 @@
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf: file is damaged
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (offset 39790): xref not found
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf: Attempting to reconstruct cross-reference table
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39211): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39316): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39322): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39449): unexpected >
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39269): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39454): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39461): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39488): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39507): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39507): too many errors; giving up on reading object
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 52 0, offset 39510): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (trailer, offset 40520): recovered trailer has no /Root entry
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 1 0, offset 962): treating unexpected array close token as null
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 1 0, offset 935): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 5 0, offset 19202): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 5 0, offset 19123): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 5 0, offset 19123): expected dictionary key but found non-name object; inserting key /QPDFFake2
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 5 0, offset 19532): expected endstream
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 5 0, offset 19253): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 5 0, offset 19253): recovered stream length: 278
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 300): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 654): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 679): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 703): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 728): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 743): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 743): too many errors; giving up on reading object
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 8 0, offset 748): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 9 0, offset 909): expected endstream
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 9 0, offset 529): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 9 0, offset 529): recovered stream length: 379
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 10 0, offset 19090): expected endstream
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 10 0, offset 1457): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 10 0, offset 1457): recovered stream length: 17505
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 12 0, offset 22961): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 13 0, offset 23897): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 13 0, offset 23941): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 24889): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 24866): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25041): unexpected dictionary close token
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25095): unexpected dictionary close token
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25098): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25110): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25265): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25272): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25282): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25292): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25306): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25329): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25329): too many errors; giving up on reading object
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 14 0, offset 25332): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 15 0, offset 25664): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 15 0, offset 25748): EOF while reading token
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 15 0, offset 40662): parse error while reading object
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 15 0, offset 40662): unexpected EOF
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 15 0, offset 40662): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 15 0, offset 40662): EOF after endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26655): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26723): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26727): invalid character (/) in hexstring
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26730): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26722): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26722): expected dictionary key but found non-name object; inserting key /QPDFFake2
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26722): expected dictionary key but found non-name object; inserting key /QPDFFake3
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26722): expected dictionary key but found non-name object; inserting key /QPDFFake4
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26722): expected dictionary key but found non-name object; inserting key /QPDFFake5
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26523): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 16 0, offset 26758): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 19 0, offset 29203): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 19 0, offset 29083): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 20 0, offset 29724): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 22 0, offset 30531): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 22 0, offset 30726): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 22 0, offset 30725): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 22 0, offset 30725): expected dictionary key but found non-name object; inserting key /QPDFFake2
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 22 0, offset 31006): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32532): unexpected >
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32555): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32540): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32540): expected dictionary key but found non-name object; inserting key /QPDFFake2
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32799): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32521): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32890): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 32902): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 33162): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 33174): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 34120): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 34132): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 34132): too many errors; giving up on reading object
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 24 0, offset 34137): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 32 0, offset 22280): stream dictionary lacks /Length key
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 32 0, offset 22434): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 32 0, offset 22434): recovered stream length: 61
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 33 0, offset 22749): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 34 0, offset 23211): stream dictionary lacks /Length key
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 34 0, offset 23369): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 34 0, offset 23369): recovered stream length: 61
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 36 0, offset 24266): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 39 0, offset 25362): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 28940): unexpected >
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 28942): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 28949): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 28954): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 29022): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 29027): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 29027): too many errors; giving up on reading object
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 44 0, offset 29044): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 45 0, offset 29698): expected endstream
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 45 0, offset 29585): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 45 0, offset 29585): recovered stream length: 111
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 46 0, offset 30281): expected endobj
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 47 0, offset 31154): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 47 0, offset 31023): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 47 0, offset 31387): expected endstream
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 47 0, offset 31178): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 47 0, offset 31178): recovered stream length: 208
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 48 0, offset 31945): stream dictionary lacks /Length key
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 48 0, offset 32103): attempting to recover stream length
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 48 0, offset 32103): recovered stream length: 207
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34672): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34673): unexpected >
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34675): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34681): invalid character (?) in hexstring
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34683): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34691): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34691): too many errors; giving up on reading object
+WARNING: fixture-repair-poppler-742-0-fuzzed.pdf (object 51 0, offset 34703): expected endobj
+qpdf: fixture-repair-poppler-742-0-fuzzed.pdf: unable to find trailer dictionary while recovering damaged file
