@@ -400,8 +400,9 @@ run as parallel lanes.
 
 - `ci/run-all.sh` is a shim that hands its arguments to `cargo xtask ci`
   until CI-8; `ci/legacy.sh` is the script, run by stage, refusing to run
-  but under the driver; vm-gate, vm-qemu and the commit hook are
-  unchanged.
+  but under the driver (*Amended 2026-12-23*: and one check's breakers
+  alone, `--breakers`, see the amendment of that day); vm-gate, vm-qemu
+  and the commit hook are unchanged.
 - The first run on a machine compiles the driver once -- 12.5 s cold for a
   light crate, as the research measured -- and every run after that starts
   in a fraction of a second; [the CI](../ci.md) says what this block
@@ -520,3 +521,17 @@ coordinator, 2026-12-22), so that one row owns it.
   link, to be read and again to be written.
 - **A fold compares links too**: `repository::files` lists each link with
   the files, its object the path it points at.
+
+## Amendment of 2026-12-23: one check's breakers alone (M0.222)
+
+`bash ci/legacy.sh --breakers <check>` asks one check's breakers as its
+stage asks them first, and nothing of the check over the tree: the entry
+the driver's tests prove the breakers' closed environment through
+(atomos-xtask's `tests/breakers.rs`, REQ-CI-586), and the one a check's
+mender runs. It runs under the driver alone, as a stage: without
+`ATOMOS_CI_DRIVER` it refuses with a usage error, since the test steps'
+breakers ask the driver and would otherwise say their check cannot fail.
+It is the only entry besides the stages and the sweep, and goes with the
+port of the shell's breaker runner (CI-5, the contract stage's rules, at
+the latest with the script at CI-8, M0.89), where its test becomes one of
+the driver's own (the coordinator, 2026-12-23, review of breakerenv).
