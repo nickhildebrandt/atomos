@@ -10,7 +10,7 @@ use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use atomos_time::hypervisor::{self, Device};
 use atomos_time::kernel::{self, Clock};
@@ -70,12 +70,7 @@ fn main() -> ExitCode {
                             .collect(),
                         machine: PathBuf::from(MACHINE_ID),
                     },
-                    &mut kernel::synchronisation,
-                    SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .map_or(0, |since| {
-                            u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
-                        }),
+                    &mut Clock,
                     journal,
                 ),
                 _ => usage(),
