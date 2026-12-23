@@ -107,3 +107,11 @@ crates/atomos-openssl/src/raw/ssl/callbacks.rs:ERR	OpenSSL's tls1.h constants SS
 crates/atomos-openssl/src/raw/ssl/mod.rs:ERR	OpenSSL's tls1.h constant SSL_TLSEXT_ERR_ALERT_FATAL, the refusal a server's ALPN choice answers (decision 0261)
 crates/atomos-openssl/src/raw/ssl/error.rs:ERR	OpenSSL's err.h library code ERR_LIB_SSL, whose reason SSL_R_UNEXPECTED_EOF_WHILE_READING is a stream's end without the closure (decision 0261, amended 2026-12-23)
 crates/atomos-cryptography/src/tls/audit.rs:err	std's Result::err, passed as a function
+crates/atomos-pdf-syntax/src/object/keys.rs:catalog	ISO 32000-2's name /Catalog, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:center	ISO 32000-2's name /CenterWindow, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:color	ISO 32000-2's names /Color, /ColorBurn, /ColorDodge and /ColorTransform, which the constants spell as the file writes them
+crates/atomos-pdf-syntax/src/object/keys.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGray and /DeviceGray, which the constants spell as the file writes them
+crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
+crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant

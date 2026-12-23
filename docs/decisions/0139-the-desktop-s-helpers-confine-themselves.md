@@ -9,7 +9,9 @@ SC-13, and the crate's first calls of its own beyond rustix's) · **Settled:**
 rules (2026-12-20) · **Amended by:** [0247](0247-the-decode-helper.md)
 (`clone` for a thread, `clone3` answered `ENOSYS`, SC-12's new kinds),
 [0293](0293-the-graphics-device-s-five-rules.md) (SC-12's load of the low
-half of a call's second argument)
+half of a call's second argument),
+[0254](0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
+(the PDF renderer helper's threads, as the decode helper's)
 
 ## Context
 
