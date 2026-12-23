@@ -1724,6 +1724,22 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// written over, as `/etc` is on a running machine, before anything reads
 /// them; and `systemctl restart` of Kea's unit, which a breaker runs,
 /// restarts the Kea the script started.
+///
+/// Kea is started again as systemd starts it again: once the Kea before it
+/// has ended -- told to stop itself, and waited for through bubblewrap,
+/// which ends with it. Bubblewrap stopped instead leaves Kea to the
+/// kernel's death signal, and Kea still held its port when the next one
+/// bound it: "failed to bind fallback socket to address 192.168.10.1, port
+/// 67 ... Address already in use", and no socket again for the five seconds
+/// of `service-sockets-retry-wait-time`, which 44 of 56 restarts on a build
+/// machine waited out and the client's five tries a second apart did not
+/// always (`mail-broken=` in 14 stage-2 runs of 9 lanes, 2026-12-21/22).
+/// And a Kea started is one that listens: its socket at 192.168.10.1:67,
+/// as the kernel lists the namespace's sockets. Unbound and the naming
+/// service are stopped the same way, waited for to their end: Unbound
+/// started again while the one before still held port 53 would not bind
+/// it, and the naming service still running would see what it is to find
+/// when it starts again.
 fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
     let unbound = confined(image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
     let kea = confined(
@@ -1732,15 +1748,19 @@ fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
         &at.join("kea.bpf"),
     );
     let naming = confined(image, NAMING, &at.join("naming.bpf"));
+    // A tenth of a second each, within a program's start.
+    let tries = Timeout::Start.duration().as_millis() / 100;
     format!(
         "\
-start() {{ {unbound} unbound -d >/run/unbound.log 2>&1 & i=0; until unbound-control status >/dev/null \
-2>&1; do i=$((i + 1)); [ $i -lt 100 ] || {{ cat /run/unbound.log; exit 1; }}; sleep 0.1; done; }}
+start() {{ {unbound} unbound -d >/run/unbound.log 2>&1 & unbound=$!; i=0; until unbound-control \
+status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || {{ cat /run/unbound.log; exit 1; }}; \
+sleep 0.1; done; }}
+stop() {{ unbound-control stop >/dev/null && {{ wait $unbound || :; }}; }}
 name() {{ setsid {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
 /usr/lib/atomos/lease-names >>/run/names.log 2>&1 & naming=$!; }}
 renamed() {{ {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
 /usr/lib/atomos/lease-names again; }}
-unname() {{ kill -s TERM -- -$naming; }}
+unname() {{ kill -s TERM -- -$naming; wait $naming || :; }}
 client() {{ nsenter -t $client -n \"$@\"; }}
 lease() {{ client ip address flush dev client && client ip link set client address $1 && client \
 busybox udhcpc -i client -q -n -t 5 -T 1 -x hostname:$2 -s /run/bound >/dev/null 2>&1; }}
@@ -1769,9 +1789,13 @@ ip address add 192.168.10.1/24 dev lan && ip link set lan up
 nsenter -t $client -n ip link set lo up && nsenter -t $client -n ip link set client up
 dhcp() {{ {kea} env KEA_LOCKFILE_DIR=none KEA_PIDFILE_DIR=/run/kea/lan \
 kea-dhcp4 -c /etc/kea/kea-dhcp4-lan.conf \
->>/run/kea.log 2>&1 & kea=$!; }}
-systemctl() {{ [ \"$*\" = 'restart atomos-kea@lan.service' ] || return 1; kill $kea; wait $kea || :; \
-rm -f /run/kea/lan/*.pid; dhcp; sleep 1; }}
+>>/run/kea.log 2>&1 & kea=$!; i=0; until grep -q ' 010AA8C0:0043 ' /proc/net/udp; do \
+i=$((i + 1)); [ $i -lt {tries} ] || {{ echo 'kea: not listening at 192.168.10.1:67'; \
+cat /run/kea.log; exit 1; }}; sleep 0.1; done; }}
+systemctl() {{ [ \"$*\" = 'restart atomos-kea@lan.service' ] || return 1; \
+own=$(cat /proc/$kea/task/$kea/children 2>/dev/null); [ -n \"$own\" ] || {{ \
+echo 'kea: ended before it was restarted'; cat /run/kea.log; exit 1; }}; kill $own; \
+wait $kea || :; rm -f /run/kea/lan/*.pid; dhcp; }}
 start
 dhcp
 sleep 1 && name"
@@ -1806,8 +1830,20 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
         "server:\n    username: \"\"\n",
     )
     .expect("written");
+    // Released: Kea's last line for the address -- its first field the
+    // address itself, compared whole -- says the lease is no longer held
+    // -- no lifetime, or a state but the default's --, as the naming
+    // service reads it, so that the service starts after the release is
+    // written, not before. A tenth of a second each, within a program's
+    // start; a release never written is said as that, with the file.
+    let tries = Timeout::Start.duration().as_millis() / 100;
     let script = format!(
         "{}\n\
+         released() {{ i=0; until awk -F, -v address=\"$1\" '$1 == address {{ seen = 1; \
+         released = $4 == 0 || $10 != 0 }} END {{ exit !(seen && released) }}' \
+         /var/lib/kea/kea-leases4-lan.csv; do i=$((i + 1)); [ $i -lt {tries} ] || {{ echo \
+         \"kea: the lease of $1 was never released\"; tail -n 5 /var/lib/kea/kea-leases4-lan.csv; \
+         exit 1; }}; sleep 0.1; done; }}\n\
          lease 02:00:00:00:00:0a desk\n\
          until_asked desk desk.lan.office.example.com '192.168.10.100 '\n\
          until_asked whole desk.office.example.com '192.168.10.100 '\n\
@@ -1834,9 +1870,9 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
          held public '^mail\\.office\\.example\\.com\\.[[:space:]]'\n\
          unbound-control reload >/dev/null && renamed\n\
          until_asked reloaded desk.lan.office.example.com '192.168.10.100 '\n\
-         unbound-control stop >/dev/null && unname && sleep 0.5 && start && name\n\
+         stop && unname && start && name\n\
          until_asked restarted desk.lan.office.example.com '192.168.10.100 '\n\
-         unname && sleep 0.2 && release 02:00:00:00:00:0a desk && sleep 1 && name\n\
+         unname && release 02:00:00:00:00:0a desk && released 192.168.10.100 && name\n\
          until_asked released desk.lan.office.example.com ''\n\
          until_asked unaliased desk.office.example.com ''\n\
          echo \"refusals=$(grep -c '^<4>refused' /run/names.log)\"\n\
@@ -1876,6 +1912,24 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
         ],
         "{said}"
     );
+}
+
+/// What a script of [`serving_router_script`]'s runs last to keep its
+/// Kea's and its naming service's logs in `at`, beside the test's own.
+fn keeping_logs(at: &std::path::Path) -> String {
+    format!("cp /run/kea.log /run/names.log {}/; ", at.display())
+}
+
+/// The logs [`keeping_logs`] kept in `at`, for a failure to say.
+fn kept_logs(at: &std::path::Path) -> String {
+    use std::fmt::Write as _;
+
+    let mut said = String::new();
+    for log in ["kea.log", "names.log"] {
+        let kept = std::fs::read_to_string(at.join(log)).unwrap_or_default();
+        let _ = write!(said, "--- {log}:\n{kept}");
+    }
+    said
 }
 
 #[test]
@@ -1968,10 +2022,12 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
             script.push_str(&drifted);
         }
     }
+    script.push_str(&keeping_logs(at));
     script.push_str("unbound-control stop >/dev/null; unname; kill $client $kea");
     let (ran, said) = contained(&[at], &script);
+    let logs = || kept_logs(at);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
-    assert!(ran, "{said}");
+    assert!(ran, "{said}\n{}", logs());
     // Each claim's client leased an address of its own, and given the
     // name while broken alone.
     let leased = |label: &str| {
@@ -1981,7 +2037,8 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
             .unwrap_or_default();
         assert!(
             leased.starts_with("192.168.10."),
-            "{label} not given while broken: {said}"
+            "{label} not given while broken: {said}\n{}",
+            logs()
         );
         leased
     };
@@ -1998,7 +2055,8 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
             format!("wpad-broken={wpad}"),
             "wpad-mended=".to_owned(),
         ],
-        "{said}"
+        "{said}\n{}",
+        logs()
     );
 }
 

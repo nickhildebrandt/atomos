@@ -184,8 +184,21 @@ fn main() -> ExitCode {
 fn run() -> Result<Infallible, Error> {
     let written = std::fs::read_to_string(settings::FILE).map_err(|why| Error::Unread { why })?;
     let settings = settings::read(&written)?;
-    let mut keeper = Keeper::new(&settings, &secret(credential::directory().as_deref())?)?;
+    let keeper = Keeper::new(&settings, &secret(credential::directory().as_deref())?)?;
     say!(Priority::Info, "{}", settings.said());
+    serve(&settings, keeper, &Instant::now, &mut Journald)
+}
+
+/// The loop itself, timed by `clock`: the machine's monotonic clock in the
+/// service; in a test, a clock of the test's own, which stands still until
+/// the test moves it on -- a minute of the service's is then as long as the
+/// test takes to say it is over, rather than a minute of the machine's.
+fn serve(
+    settings: &Settings,
+    mut keeper: Keeper,
+    clock: &dyn Fn() -> Instant,
+    journal: &mut dyn Journal,
+) -> Result<Infallible, Error> {
     let watch = match &settings.source {
         Source::Interface(_) => {
             Some(address::Watch::new().map_err(|why| Error::Unwatched { why })?)
@@ -202,22 +215,22 @@ fn run() -> Result<Infallible, Error> {
         record.looked(
             learn(&settings.source, &agent),
             kept,
-            Instant::now(),
+            clock(),
             &mut |address| keeper.keep(&settings.domain, address, &agent),
-            &mut Journald,
+            journal,
         );
-        let until_retry = record
-            .not_before
-            .map(|when| when.saturating_duration_since(Instant::now()));
         match (&settings.source, &watch) {
             (Source::Interface(_), Some(watch)) => {
-                let patience = until_retry.map_or(RECHECK, |wait| wait.min(RECHECK));
                 watch
-                    .wait(patience.max(Duration::from_secs(1)))
+                    .wait(
+                        record
+                            .patience(clock(), RECHECK)
+                            .max(Duration::from_secs(1)),
+                    )
                     .map_err(|why| Error::Unwaited { why })?;
             }
             (Source::Asked { every, .. }, _) => {
-                std::thread::sleep(until_retry.map_or(*every, |wait| wait.min(*every)));
+                std::thread::sleep(record.patience(clock(), *every));
             }
             (Source::Interface(_), None) => unreachable!("an interface is watched"),
         }
@@ -253,6 +266,18 @@ enum Seen {
 type Keep<'a> = dyn FnMut(Ipv4Addr) -> Result<Outcome, Error> + 'a;
 
 impl Record {
+    /// How long the loop waits after a look at `now`: until the provider may
+    /// be asked again, where that is still to come, and `longest` at most --
+    /// the loop wakes for an update that falls due rather than for its next
+    /// look. A time already past waits for nothing: the address came back to
+    /// the record's before it, or could not be learned when it came, and the
+    /// next look is the loop's own.
+    fn patience(&self, now: Instant, longest: Duration) -> Duration {
+        self.not_before
+            .filter(|when| *when > now)
+            .map_or(longest, |when| (when - now).min(longest))
+    }
+
     /// One look at the address, `learned` at `now`: what changed said once,
     /// a private address or one that could not be learned said each time,
     /// and a public one that is not the record's handed to [`Self::learned`].
@@ -506,7 +531,9 @@ mod tests {
     use atomos_dyndns::settings::Source;
     use atomos_journal::Priority;
 
-    use super::{Error, Journal, Kept, RETRY, Record, SPACING, secret};
+    use super::{
+        Error, Journal, Keeper, Kept, PATIENCE, RECHECK, RETRY, Record, SPACING, secret, serve,
+    };
 
     /// The lines said, each with its priority's digits in front.
     #[derive(Default)]
@@ -625,6 +652,10 @@ mod tests {
         );
         assert_eq!((record.address, asked.get()), (Some(PUBLIC), 1));
         assert_eq!(record.not_before, Some(now + SPACING));
+        // The loop wakes for it, as the update is due before its next look;
+        // where the next look comes first, for that.
+        assert_eq!(record.patience(soon, RECHECK) + (soon - now), SPACING);
+        assert_eq!(record.patience(soon, SPACING / 2), SPACING / 2);
         // Before the spacing is over, asked again: nothing.
         record.looked(Ok(Some(NEXT)), kept, soon, &mut keep, &mut heard);
         assert_eq!(asked.get(), 1);
@@ -632,6 +663,50 @@ mod tests {
         assert_eq!(
             (record.address, asked.get(), record.not_before),
             (Some(NEXT), 2, None)
+        );
+        assert_eq!(record.patience(now + SPACING, RECHECK), RECHECK);
+    }
+
+    /// An address that changes within the spacing and comes back to the
+    /// record's before it is over leaves nothing to wait for: once the time
+    /// it would have been kept has passed, the loop waits for its next look,
+    /// not for nothing -- a look at once, every time, would ask
+    /// `address_from` without a pause (boundary value: the spacing's end
+    /// itself; the oracle is the wait).
+    #[test]
+    fn an_address_back_to_the_record_s_within_the_spacing_leaves_no_wait_behind() {
+        let source = source();
+        let kept = Kept {
+            source: &source,
+            domain: "home.example.org",
+        };
+        let (mut keep, asked) = provider(vec![Ok(Outcome::Kept)]);
+        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
+        let soon = now + Duration::from_secs(1);
+        record.looked(Ok(Some(NEXT)), kept, soon, &mut keep, &mut heard);
+        record.looked(Ok(Some(PUBLIC)), kept, soon, &mut keep, &mut heard);
+        assert_eq!(record.patience(soon, RECHECK) + (soon - now), SPACING);
+        let over = now + SPACING;
+        record.looked(Ok(Some(PUBLIC)), kept, over, &mut keep, &mut heard);
+        assert_eq!((record.address, asked.get()), (Some(PUBLIC), 1));
+        assert_eq!(record.patience(over, RECHECK), RECHECK);
+        assert_eq!(record.patience(over + RECHECK, RECHECK), RECHECK);
+    }
+
+    /// The service's own pace, which the namespace test below does not wait
+    /// out: an update no sooner than a minute after the last -- what a record
+    /// lives -- an address looked at again every ten minutes with nothing
+    /// announced, a provider out of reach asked again after a minute, and
+    /// waited for half of one.
+    #[test]
+    fn the_pace_is_a_minute_between_updates_and_ten_between_looks() {
+        assert_eq!(SPACING, Duration::from_mins(1));
+        assert_eq!(SPACING.as_secs(), u64::from(atomos_dyndns::update::TTL));
+        assert_eq!(RECHECK, Duration::from_mins(10));
+        assert_eq!(
+            (RETRY, PATIENCE),
+            (Duration::from_mins(1), Duration::from_secs(30))
         );
     }
 
@@ -727,5 +802,394 @@ mod tests {
             ]
         );
         assert_eq!((record.address, asked.get()), (None, 0));
+    }
+
+    /// The loop over `source`, in a thread of its own on the machine's clock:
+    /// what it says, as it says it. The thread waits on after its first look
+    /// -- ten minutes, or the source's own pause -- and ends with the test's
+    /// process.
+    fn looping(source: Source) -> std::sync::mpsc::Receiver<String> {
+        let (said, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let settings = atomos_dyndns::settings::Settings {
+                domain: "home.example.org".to_owned(),
+                keeping: atomos_dyndns::settings::Keeping::Dyndns2 {
+                    server: "https://dyndns.example.org/nic/update".to_owned(),
+                    username: "home".to_owned(),
+                },
+                source,
+            };
+            let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
+            serve(&settings, keeper, &Instant::now, &mut Told(said))
+        });
+        lines
+    }
+
+    /// The loop's first look at an interface the network does not have:
+    /// no address yet, said, and nothing asked of the provider -- the
+    /// interface watched, as one that comes later is announced (equivalence
+    /// class: the interface absent; the oracle is what the loop says).
+    #[test]
+    fn a_loop_on_an_interface_not_there_says_it_has_no_address_yet() {
+        let lines = looping(Source::Interface("atomos-none0".to_owned()));
+        let first = lines
+            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("the loop's first look");
+        assert_eq!(first, "program: the public network has no address yet");
+    }
+
+    /// The loop's first look at an address it asks for, where nothing
+    /// answers: said as not learned, the record as it was, and asked again
+    /// after the source's pause rather than at once (equivalence class: the
+    /// source unreachable; the oracle is what the loop says).
+    #[test]
+    fn a_loop_whose_address_cannot_be_asked_says_so_and_keeps_the_record() {
+        let lines = looping(Source::Asked {
+            url: "https://127.0.0.1:9/".to_owned(),
+            every: RECHECK,
+        });
+        let first = lines
+            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("the loop's first look");
+        assert!(
+            first.starts_with("program: the address could not be learned: ")
+                && first.ends_with("; the record stays as it was"),
+            "{first}"
+        );
+    }
+
+    /// The variable that tells the test it runs inside its namespace, and
+    /// where its directory is.
+    const INSIDE: &str = "ATOMOS_DYNDNS_ORACLE_INSIDE";
+
+    /// The test's full name, for it to run itself again inside.
+    const NAMESPACED: &str =
+        "tests::namespace_changes_within_the_spacing_are_kept_once_when_it_is_over";
+
+    /// What the loop says, handed to the test as it says it.
+    struct Told(std::sync::mpsc::Sender<String>);
+
+    impl Journal for Told {
+        fn line(&mut self, _: Priority, text: std::fmt::Arguments<'_>) {
+            // The test gone, nobody listens: the loop goes on unheard.
+            self.0.send(format!("program: {text}")).unwrap_or(());
+        }
+    }
+
+    /// What the provider and the loop said, in the order the test heard it,
+    /// each line written out as it comes with the seconds since the start:
+    /// a test that fails, or that its bound ends, shows how far it came.
+    struct Events {
+        lines: std::sync::mpsc::Receiver<String>,
+        log: Vec<String>,
+        start: Instant,
+        /// When every wait of the test ends: one bound for all, below the
+        /// outer one, so that a test that never hears something says what
+        /// it heard.
+        end: Instant,
+    }
+
+    impl Events {
+        /// Until a line `wanted` is heard.
+        fn until(&mut self, wanted: impl Fn(&str) -> bool) {
+            loop {
+                let left = self.end.saturating_duration_since(Instant::now());
+                let Ok(line) = self.lines.recv_timeout(left) else {
+                    panic!(
+                        "never heard what was waited for; heard:\n{}",
+                        self.log.join("\n")
+                    );
+                };
+                let said = format!("{:7.3} {line}", self.start.elapsed().as_secs_f64());
+                eprintln!("{said}");
+                self.log.push(said);
+                if wanted(&line) {
+                    return;
+                }
+            }
+        }
+
+        /// Until the provider wrote down `count` updates: it writes one once
+        /// it has answered it, so heard before the loop said it, or after.
+        fn asked(&mut self, count: usize) {
+            while self.updates().len() < count {
+                self.until(|line| line.starts_with("provider: /"));
+            }
+        }
+
+        /// The updates the loop said it made, as heard so far: in its
+        /// order, which the provider's lines may come after.
+        fn kept(&self) -> Vec<&str> {
+            self.log
+                .iter()
+                .filter_map(|line| line.split_once(" program: office.example.com is "))
+                .map(|(_, address)| address)
+                .collect()
+        }
+
+        /// The updates the provider was asked for, as heard so far.
+        fn updates(&self) -> Vec<&str> {
+            self.log
+                .iter()
+                .filter_map(|line| line.split_once(" provider: /").map(|(_, path)| path))
+                .collect()
+        }
+    }
+
+    fn ip(arguments: &[&str]) {
+        let out = atomos_testkit::run::command("ip")
+            .args(arguments)
+            .output()
+            .expect("ip runs");
+        assert!(
+            out.status.success(),
+            "ip {arguments:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// The loop itself, in a network of its own, against a dyndns2 provider
+    /// on the loopback (`tests/fixtures/dyndns2/provider.py`, over HTTPS with
+    /// a certificate the loop is told to trust): an address the kernel
+    /// announces is kept no sooner than the spacing after the last update,
+    /// as the address it is then -- once, however many changes and
+    /// announcements come within it, a flood among them that neither stops
+    /// the loop nor is kept -- and when the spacing is over the loop wakes
+    /// for it by itself. The loop's clock is the test's, and stands still
+    /// until the test moves it: nothing falls due while the addresses
+    /// change. Before the last change the test sets it [`LEFT`] short of
+    /// the spacing's end; once the loop has said it learned the last
+    /// address, the test sets it running from there and announces nothing.
+    /// A look the kernel's announcements still make -- a change can land
+    /// after the loop read them and before it looked at the addresses, and
+    /// wake it once more -- sees the spacing not yet over and keeps nothing,
+    /// so the update comes no sooner than [`LEFT`] after the clock runs:
+    /// from the loop's own wait ending, which the test asserts. Each step
+    /// waits on what the loop or the provider says, never on a time.
+    #[test]
+    #[ignore = "an oracle: needs unshare, ip, python3 and openssl, and the mechanism stage runs it"]
+    fn namespace_changes_within_the_spacing_are_kept_once_when_it_is_over() {
+        use atomos_testkit::timeout::Timeout;
+
+        if let Some(at) = std::env::var_os(INSIDE) {
+            inside(std::path::Path::new(&at));
+            return;
+        }
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        // The provider's certificate, for its address, which the loop trusts.
+        let made = atomos_testkit::run::command("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+            ])
+            .args(["-nodes", "-days", "2", "-subj", "/CN=127.0.0.1"])
+            .args(["-addext", "subjectAltName=IP:127.0.0.1"])
+            .arg("-keyout")
+            .arg(at.join("provider.key"))
+            .arg("-out")
+            .arg(at.join("provider.crt"))
+            .output()
+            .expect("openssl runs");
+        assert!(
+            made.status.success(),
+            "{}",
+            String::from_utf8_lossy(&made.stderr)
+        );
+        // A process namespace of its own as well: the provider goes with the
+        // test, however it ends.
+        let out = atomos_testkit::run::command("timeout")
+            .arg(Timeout::Start.duration().as_secs().to_string())
+            .args([
+                "unshare",
+                "--user",
+                "--map-root-user",
+                "--mount",
+                "--net",
+                "--pid",
+                "--fork",
+                "--kill-child",
+                "--mount-proc",
+                "sh",
+                "-c",
+            ])
+            .arg(format!(
+                "set -e; ip link set lo up; ip link add uplink type dummy; \
+                 ip link set uplink up; ip addr add 203.0.113.7/24 dev uplink; \
+                 exec \"$0\" --exact {NAMESPACED} --ignored --nocapture --test-threads=1"
+            ))
+            .arg(std::env::current_exe().expect("the test's own binary"))
+            .env(INSIDE, at)
+            .env("SSL_CERT_FILE", at.join("provider.crt"))
+            .output()
+            .expect("timeout and unshare are installed");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{said}");
+        assert!(said.contains("1 passed"), "{said}");
+        print!("{said}");
+    }
+
+    /// The provider, started with the certificate in `at`: each line it
+    /// writes on standard error handed to `said`.
+    fn https_provider(
+        at: &std::path::Path,
+        said: std::sync::mpsc::Sender<String>,
+    ) -> std::process::Child {
+        use std::io::BufRead as _;
+
+        let mut provider = atomos_testkit::run::command("python3")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/dyndns2/provider.py"
+            ))
+            .arg(at.join("provider.crt"))
+            .arg(at.join("provider.key"))
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("python3 runs");
+        let asked = provider.stderr.take().expect("its standard error");
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(asked).lines().map_while(Result::ok) {
+                if said.send(format!("provider: {line}")).is_err() {
+                    break;
+                }
+            }
+        });
+        provider
+    }
+
+    /// How far short of the spacing's end the test sets the loop's clock
+    /// before the last change: the wait the loop is left with once the clock
+    /// runs, which ends by itself.
+    const LEFT: Duration = Duration::from_secs(2);
+
+    /// The test inside its namespace, in `at`.
+    fn inside(at: &std::path::Path) {
+        use std::sync::{Arc, Mutex};
+
+        use atomos_testkit::timeout::Timeout;
+
+        let (said, lines) = std::sync::mpsc::channel();
+        let start = Instant::now();
+        let mut heard = Events {
+            lines,
+            log: Vec::new(),
+            start,
+            end: start + Timeout::Answer.duration(),
+        };
+        let mut provider = https_provider(at, said.clone());
+        heard.until(|line| line == "provider: listening");
+
+        // The loop, on a clock of the test's: `base`, as far on from it as
+        // the test set it, and, once the test sets it running, as far again
+        // as has passed since.
+        let base = Instant::now();
+        let moved: Arc<Mutex<(Duration, Option<Instant>)>> = Arc::default();
+        let clock = Arc::clone(&moved);
+        let program = std::thread::spawn(move || {
+            let settings = atomos_dyndns::settings::read(
+                "protocol dyndns2\nserver https://127.0.0.1:8053/nic/update\nusername office\n\
+                 domain office.example.com\ninterface uplink\n",
+            )
+            .expect("the settings");
+            let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
+            let now = move || {
+                let (set, running) = *clock.lock().expect("the test's clock");
+                base + set + running.map_or(Duration::ZERO, |since| since.elapsed())
+            };
+            let ended = said.clone();
+            match serve(&settings, keeper, &now, &mut Told(said)) {
+                Ok(never) => match never {},
+                // Said where the test listens, which would otherwise wait
+                // for its bound and say only what it did not hear.
+                Err(error) => ended
+                    .send(format!("program ended: {}", atomos_error::said(&error)))
+                    .unwrap_or(()),
+            }
+        });
+        let set = |at: Duration, running: Option<Instant>| {
+            *moved.lock().expect("the test's clock") = (at, running);
+        };
+        heard.until(|line| line == "program: office.example.com is 203.0.113.7");
+        heard.asked(1);
+
+        // Within the spacing: the new address before the old one goes, two
+        // announcements, one change -- said once, and when it is kept.
+        ip(&["addr", "add", "198.51.100.9/24", "dev", "uplink"]);
+        ip(&["addr", "del", "203.0.113.7/24", "dev", "uplink"]);
+        let waits = format!(
+            "program: the address is 198.51.100.9, kept {} seconds from now",
+            SPACING.as_secs()
+        );
+        heard.until(|line| line.starts_with(&waits));
+        // Then a flood, three thousand private addresses coming and going,
+        // more announcements than a netlink socket holds unread, none of
+        // them the public address -- and then the address it ends up as,
+        // with the clock short of the spacing's end.
+        let added: Vec<String> = (1..=3000_u32)
+            .map(|n| {
+                format!(
+                    "addr add 10.{}.{}.{}/32 dev uplink",
+                    n >> 16,
+                    (n >> 8) & 255,
+                    n & 255
+                )
+            })
+            .collect();
+        let taken = added
+            .iter()
+            .map(|line| line.replacen("addr add", "addr del", 1));
+        let flood: Vec<String> = added.iter().cloned().chain(taken).collect();
+        std::fs::write(at.join("flood"), flood.join("\n") + "\n").expect("the flood written");
+        ip(&["-batch", &at.join("flood").to_string_lossy()]);
+        let short = SPACING
+            .checked_sub(LEFT)
+            .expect("a spacing longer than what is left of it");
+        set(short, None);
+        ip(&["addr", "add", "192.0.2.44/24", "dev", "uplink"]);
+        ip(&["addr", "del", "198.51.100.9/24", "dev", "uplink"]);
+        heard.until(|line| line.starts_with("program: the address is 192.0.2.44, "));
+        assert_eq!(
+            heard.kept(),
+            ["203.0.113.7"],
+            "kept before the spacing was over"
+        );
+
+        // The clock running, and nothing announced: the update comes when the
+        // loop's own wait ends, the spacing over.
+        let running = Instant::now();
+        set(short, Some(running));
+        heard.until(|line| line == "program: office.example.com is 192.0.2.44");
+        assert!(
+            running.elapsed() >= LEFT,
+            "kept {:?} after the clock ran, before the spacing was over",
+            running.elapsed()
+        );
+        heard.asked(2);
+        // Twice: the address at the start, and the one the spacing ended
+        // with -- not the one between, nor anything for the flood.
+        assert_eq!(heard.kept(), ["203.0.113.7", "192.0.2.44"]);
+        assert_eq!(
+            heard.updates(),
+            [
+                "nic/update?hostname=office.example.com&myip=203.0.113.7",
+                "nic/update?hostname=office.example.com&myip=192.0.2.44",
+            ]
+        );
+        assert!(
+            !program.is_finished(),
+            "the loop ended: {:?}",
+            program.join()
+        );
+        provider.kill().expect("the provider stopped");
+        provider.wait().expect("the provider waited for");
     }
 }
