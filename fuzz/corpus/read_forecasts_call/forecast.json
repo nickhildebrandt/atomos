@@ -1,1 +1,1 @@
-{"method":"org.atomos.Forecasts.Forecast","parameters":{"latitude":59.913868,"longitude":10.752245}}
+{"method":"de.ts13.atomos.Forecasts.Forecast","parameters":{"latitude":59.913868,"longitude":10.752245}}

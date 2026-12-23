@@ -11,7 +11,7 @@
 //! ([`super::Outcome::status`]) and `rawStatus` the outcome's own word,
 //! `message` the reason, CTRF's `assertionFailures` for the values expected
 //! and found, its `attachments` for the evidence kept, `parameters` the
-//! phase, and the rest under `extra`, in the key `org.atomos.test` (§4.6.1:
+//! phase, and the rest under `extra`, in the key `de.ts13.atomos.test` (§4.6.1:
 //! a namespace of the producer's own). A test whose duration was not
 //! measured -- one nobody asked, the run's own, the breaking run's -- has a
 //! `duration` of 0, which CTRF requires present.
@@ -24,7 +24,7 @@ use super::{Entry, Record};
 pub(super) const VERSION: &str = "0.4.0";
 
 /// The key of atomos's own fields in each `extra` (CTRF §4.6.1).
-pub(super) const EXTRA: &str = "org.atomos.test";
+pub(super) const EXTRA: &str = atomos_namespace::reverse_domain!("test");
 
 /// The tool that wrote it, as CTRF's `results.tool` and CTRF Stream's
 /// `tool` name it.

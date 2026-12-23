@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces"
+description = "The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
@@ -33,6 +33,9 @@ atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
 # The scanners of the local network, asked by DNS-SD over multicast DNS.
 atomos-mdns = { workspace = true }
+# Its interface's name and its socket's, built from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
@@ -49,7 +52,7 @@ atomos-syscall-process = { workspace = true }
 # The machine's USB: the devices attached, their descriptors, and the
 # interfaces of IPP over USB claimed as channels (roadmap M22.95).
 atomos-usb = { workspace = true }
-# org.atomos.Scanner: Varlink, atomos's own (decision 0136).
+# de.ts13.atomos.Scanner: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }

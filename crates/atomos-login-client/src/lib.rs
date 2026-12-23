@@ -2,7 +2,7 @@
 
 //! The login daemon's client of the atomos Desktop: what the greeter (roadmap
 //! M22.17) and the lock screen (M22.109) both are to the daemon,
-//! `io.atomos.Login`, so that each is built the one way.
+//! `de.ts13.atomos.Login`, so that each is built the one way.
 //!
 //! - [`connection`]: the connection a session's leader -- the compositor --
 //!   hands on at descriptor 3, watched on GLib's main loop: each call

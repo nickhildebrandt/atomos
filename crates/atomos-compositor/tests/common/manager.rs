@@ -10,6 +10,7 @@ use std::time::Instant;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -36,7 +37,11 @@ pub(crate) fn manager(
     let mut connection =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("a manager");
     let taken = connection
-        .request_name("org.freedesktop.systemd1", 4, Timeout::Answer.duration())
+        .request_name(
+            const { ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1") },
+            4,
+            Timeout::Answer.duration(),
+        )
         .expect("asked for the name");
     assert_eq!(taken, 1, "the manager's name taken");
     let (sender, asked) = mpsc::channel();

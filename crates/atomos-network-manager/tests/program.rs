@@ -438,7 +438,7 @@ fn a_fact_is_answered_with_the_generation_that_carried_it_and_kept() {
     client
         .send(
             &call(
-                "org.atomos.NetworkManager.Ingest",
+                "de.ts13.atomos.NetworkManager.Ingest",
                 json!({ "facts": [served_lease("192.168.10.50")] }),
             ),
             Vec::new(),
@@ -473,7 +473,7 @@ fn a_fact_refused_at_validation_is_answered_with_why() {
     client
         .send(
             &call(
-                "org.atomos.NetworkManager.Ingest",
+                "de.ts13.atomos.NetworkManager.Ingest",
                 json!({ "facts": [served_lease("192.168.99.50")] }),
             ),
             Vec::new(),
@@ -496,7 +496,7 @@ fn a_fact_refused_at_validation_is_answered_with_why() {
             &Call {
                 oneway: true,
                 ..call(
-                    "org.atomos.NetworkManager.Ingest",
+                    "de.ts13.atomos.NetworkManager.Ingest",
                     json!({ "facts": [served_lease("192.168.99.51")] }),
                 )
             },
@@ -518,7 +518,7 @@ fn a_tightening_committed_before_the_kernel_stopped_the_round_is_kept_and_told()
             &Call {
                 more: true,
                 ..call(
-                    "org.atomos.NetworkManager.Subscribe",
+                    "de.ts13.atomos.NetworkManager.Subscribe",
                     json!({ "kinds": ["enforcement"] }),
                 )
             },
@@ -530,7 +530,7 @@ fn a_tightening_committed_before_the_kernel_stopped_the_round_is_kept_and_told()
     client
         .send(
             &call(
-                "org.atomos.NetworkManager.Enforce",
+                "de.ts13.atomos.NetworkManager.Enforce",
                 json!({ "elements": [{
                     "set": "respond.quarantined",
                     "element": "192.168.10.66/32",
@@ -574,7 +574,7 @@ fn a_model_that_cannot_be_kept_is_said_and_its_lineage_ends() {
             &Call {
                 more: true,
                 ..call(
-                    "org.atomos.NetworkManager.Subscribe",
+                    "de.ts13.atomos.NetworkManager.Subscribe",
                     json!({ "kinds": ["servedLease"] }),
                 )
             },
@@ -591,7 +591,7 @@ fn a_model_that_cannot_be_kept_is_said_and_its_lineage_ends() {
     let mut client = around.client();
     let ingest = |address: &str| {
         call(
-            "org.atomos.NetworkManager.Ingest",
+            "de.ts13.atomos.NetworkManager.Ingest",
             json!({ "facts": [served_lease(address)] }),
         )
     };
@@ -668,7 +668,7 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
             &Call {
                 more: true,
                 ..call(
-                    "org.atomos.NetworkManager.Subscribe",
+                    "de.ts13.atomos.NetworkManager.Subscribe",
                     json!({ "kinds": ["enforcement"] }),
                 )
             },
@@ -680,7 +680,7 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
     client
         .send(
             &call(
-                "org.atomos.NetworkManager.Enforce",
+                "de.ts13.atomos.NetworkManager.Enforce",
                 json!({ "elements": [{
                     "set": "respond.quarantined",
                     "element": "192.168.10.66/32",
@@ -720,7 +720,7 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
     firewall
         .send(
             &call(
-                "org.atomos.NetworkManager.Acknowledge",
+                "de.ts13.atomos.NetworkManager.Acknowledge",
                 json!({ "generation": generation + 1 }),
             ),
             Vec::new(),
@@ -738,7 +738,7 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
     firewall
         .send(
             &call(
-                "org.atomos.NetworkManager.Acknowledge",
+                "de.ts13.atomos.NetworkManager.Acknowledge",
                 json!({ "generation": generation }),
             ),
             Vec::new(),
