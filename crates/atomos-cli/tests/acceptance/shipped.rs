@@ -255,14 +255,11 @@ pub(crate) fn refused_within(
     patience: Duration,
 ) -> Duration {
     let started = Instant::now();
-    while received.refused() == 0 {
-        assert!(
-            started.elapsed() < patience,
-            "no connection refused within {patience:?}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    assert!(
+        received.refused_within(1, patience) >= 1,
+        "no connection refused within {patience:?}\n{}",
+        tail(&plain(&machine.said()))
+    );
     started.elapsed()
 }
 
