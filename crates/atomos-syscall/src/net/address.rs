@@ -15,6 +15,7 @@
 //! padding to leave unwritten or a union to read in the wrong variant.
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+use std::num::NonZeroU16;
 use std::path::Path;
 
 use atomos_syscall_process::Errno;
@@ -372,6 +373,69 @@ impl SocketAddress for SocketAddrLink {
     }
 }
 
+/// The bytes of a network card's name, its NUL included: `IFNAMSIZ`.
+const CARD_NAME: usize = 16;
+
+/// `PX_PROTO_OE`: PPPoE, the protocol of `AF_PPPOX` this address is of.
+const PPPOE: u32 = 0;
+
+/// A PPPoE session's address, `struct sockaddr_pppox` of `PX_PROTO_OE`
+/// (`if_pppox.h`): the session's number, the access concentrator's Ethernet
+/// address and the card the session runs on -- what `connect` on an
+/// `AF_PPPOX` socket makes a channel of the kernel's PPP of, which carries
+/// the session's frames with that number to that concentrator out of that
+/// card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketAddrPppoe {
+    session: NonZeroU16,
+    concentrator: [u8; 6],
+    card: [u8; CARD_NAME],
+}
+
+impl SocketAddrPppoe {
+    /// The session `session` with the access concentrator `concentrator`
+    /// on the card named `card`. Session nought is none: the kernel reads
+    /// a connect to it as the end of the socket's session.
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::NODEV`] for a name no card can have: empty, 16 bytes or
+    /// more, or with a NUL.
+    pub fn new(session: NonZeroU16, concentrator: [u8; 6], card: &str) -> Result<Self, Errno> {
+        let name = card.as_bytes();
+        if name.is_empty() || name.len() >= CARD_NAME || name.contains(&0) {
+            return Err(Errno::NODEV);
+        }
+        let mut address = Self {
+            session,
+            concentrator,
+            card: [0; CARD_NAME],
+        };
+        address.card[..name.len()].copy_from_slice(name);
+        Ok(address)
+    }
+}
+
+impl sealed::Sealed for SocketAddrPppoe {}
+
+impl SocketAddress for SocketAddrPppoe {
+    fn encoded(&self) -> Encoded {
+        // The structure is packed: `sa_protocol` right after the family,
+        // then `struct pppoe_addr` -- the session's number in the network's
+        // order, the concentrator's address, the card's name -- inside a
+        // union no longer than it.
+        Encoded::of(
+            AddressFamily::PPPOX,
+            &[
+                &PPPOE.to_ne_bytes(),
+                &self.session.get().to_be_bytes(),
+                &self.concentrator,
+                &self.card,
+            ],
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::mem::{offset_of, size_of};
@@ -381,7 +445,8 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrUnix, SocketAddress,
+        LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix,
+        SocketAddress,
     };
     use crate::net::AddressFamily;
     use crate::net::netlink::SocketAddrNetlink;
@@ -442,6 +507,43 @@ mod tests {
         assert_eq!(&link.bytes()[2..4], &[0x88, 0x63], "in the network's order");
         assert_eq!(&link.bytes()[4..8], &3_i32.to_ne_bytes());
         assert_eq!(&link.bytes()[8..20], &[0, 0, 0, 6, 2, 0, 0, 0, 0, 9, 0, 0]);
+    }
+
+    /// Verifies: REQ-SYSCALL-4. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_pppoe_session_s_address_is_the_packed_sockaddr_pppox() {
+        // if_pppox.h: `struct sockaddr_pppox` is packed -- `sa_family_t`,
+        // `unsigned int sa_protocol`, then the union, whose largest member
+        // is `struct pppoe_addr`: `sid_t sid` (big-endian), `unsigned char
+        // remote[ETH_ALEN]`, `char dev[IFNAMSIZ]` -- 30 bytes, the length
+        // `pppoe_connect` refuses any other than. The kernel's own reading
+        // of it is the QEMU test of `ppp` (atomos-testkit).
+        let session = std::num::NonZeroU16::new(0x1234).expect("a session");
+        let concentrator = [0x02, 0, 0, 0, 0, 0x0a];
+        let address = SocketAddrPppoe::new(session, concentrator, "eth0").expect("a card's name");
+        let encoded = address.encoded();
+        let bytes = encoded.bytes();
+        assert_eq!(bytes.len(), 30);
+        assert_eq!(&bytes[..2], &AddressFamily::PPPOX.raw().to_ne_bytes());
+        assert_eq!(&bytes[2..6], &[0; 4], "PX_PROTO_OE");
+        assert_eq!(&bytes[6..8], &[0x12, 0x34], "in the network's order");
+        assert_eq!(&bytes[8..14], &concentrator);
+        assert_eq!(&bytes[14..18], b"eth0");
+        assert_eq!(&bytes[18..], &[0; 12]);
+        // The longest name a card has, fifteen bytes, and none longer or
+        // shorter: the kernel reads the field up to its NUL.
+        assert!(SocketAddrPppoe::new(session, concentrator, &"c".repeat(15)).is_ok());
+        for refused in ["", "c".repeat(16).as_str(), "e\0th"] {
+            assert_eq!(
+                SocketAddrPppoe::new(session, concentrator, refused),
+                Err(Errno::NODEV),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(
+            AddressFamily::PPPOX.raw(),
+            u16::try_from(linux_raw_sys::net::AF_PPPOX).expect("small")
+        );
     }
 
     /// An address is read from the bytes in its wire form, and bytes longer
