@@ -58,14 +58,14 @@ use atomos_config::schema::time::{self, PROGRAM};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::systemd::{self, ClockAccess, Kind, Restart, Root, Service, Timer, User};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "journal";
+pub const ID: ModuleId = ModuleId::new("journal");
 
 /// Where journald reads what this project decides.
 const CONFIGURATION: &str = "/etc/systemd/journald.conf.d/atomos.conf";
@@ -122,11 +122,11 @@ const JOURNALS: u64 = 100;
 pub struct Journal;
 
 impl Module for Journal {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The convention it writes through has to be registered, or the
         // declaration that this module calls it is only a comment. Where its
         // step runs is worked out from what it reads and writes (Q-106).

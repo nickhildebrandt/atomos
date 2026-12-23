@@ -30,7 +30,9 @@ use std::collections::BTreeMap;
 use atomos_config::schema::Config;
 use atomos_cryptography::digest::Framed;
 use atomos_modulekit::download::{Pin, Wanted};
+use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
 use atomos_modulekit::step::{Declared, Step};
@@ -44,7 +46,7 @@ pub struct Planned {
     /// What to do.
     pub step: Step,
     /// The module that will do it.
-    pub module: &'static str,
+    pub module: ModuleId,
     /// Where its result is stored.
     pub key: Key,
     /// Whether the module can install packages, which decides whether this
@@ -124,7 +126,7 @@ pub enum Error {
     )]
     Duplicate {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it asked for twice.
         summary: String,
         /// Where the configuration asked for it the second time.
@@ -152,7 +154,7 @@ pub enum Error {
     )]
     Download {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// The download, by its name.
         name: String,
         /// What is wrong with it.
@@ -185,7 +187,7 @@ pub enum Error {
     )]
     Ungathered {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it says it reads.
         name: String,
     },
@@ -371,8 +373,8 @@ fn fold(digest: &mut Framed, name: &str, source: &Source) {
 /// taken into `downloads` -- each name with what wanted it first, since one
 /// name is one file.
 fn wanted_once(
-    downloads: &mut BTreeMap<&'static str, (Wanted, &'static str)>,
-    module: &'static str,
+    downloads: &mut BTreeMap<&'static str, (Wanted, ModuleId)>,
+    module: ModuleId,
     step: &Step,
 ) -> Result<(), Error> {
     for wanted in step.downloads.iter().map(|download| download.wanted) {
@@ -409,11 +411,11 @@ fn wanted_once(
 pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
     let mut candidates: Vec<(&dyn atomos_modulekit::module::Module, Derived, usize, Step)> =
         Vec::new();
-    let mut seen: BTreeMap<&'static str, Vec<Vec<u8>>> = BTreeMap::new();
+    let mut seen: BTreeMap<ModuleId, Vec<Vec<u8>>> = BTreeMap::new();
     // In the registry's order, which it was refused without: every `after`
     // list names a module that is there, and the lists go round nowhere.
     // Each download's name with what wants it first: one name is one file.
-    let mut downloads: BTreeMap<&'static str, (Wanted, &'static str)> = BTreeMap::new();
+    let mut downloads: BTreeMap<&'static str, (Wanted, ModuleId)> = BTreeMap::new();
     for (module, derived) in registry.derived() {
         for (index, mut step) in module
             .steps(config, aux.generated())?
@@ -450,7 +452,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             declared: step.declared.is_some(),
         })
         .collect();
-    let after = |module: &str| before_in_registry(registry, module);
+    let after = |module: ModuleId| registry.before(module);
     let order = crate::order::order(&nodes, &after).map_err(|circle| Error::Contradiction {
         waits: circle
             .waits
@@ -499,27 +501,33 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
     Ok(Plan { steps })
 }
 
-/// Every module a module's `after` list names, and every module those name in
-/// theirs: a module with no steps of its own does not break the chain.
-fn before_in_registry(
+/// A machine's modules (Q-464): every module `config` asks for work -- one
+/// that plans a step of it, as [`derive()`] plans them -- and every module
+/// those need on their machine, each pulled one with the chain of needs that
+/// brought it ([`Registry::instances`], the one computation of them). Read
+/// from the configuration alone, so that a project's every machine is had
+/// without building or gathering for any (`Registry::in_project`).
+///
+/// # Errors
+///
+/// [`Error`], where a module refuses the configuration, as [`derive()`] would.
+pub fn modules(
+    config: &Config,
     registry: &Registry,
-    module: &str,
-) -> std::collections::BTreeSet<&'static str> {
-    let mut found = std::collections::BTreeSet::new();
-    let mut asking: Vec<&str> = vec![module];
-    while let Some(next) = asking.pop() {
-        for &earlier in registry.get(next).map_or(&[][..], |module| module.after()) {
-            if found.insert(earlier) {
-                asking.push(earlier);
-            }
+    generated: &Generated,
+) -> Result<Instances, Error> {
+    let mut asked = std::collections::BTreeSet::new();
+    for module in registry.ordered() {
+        if !module.steps(config, generated)?.is_empty() {
+            asked.insert(module.id());
         }
     }
-    found
+    Ok(registry.instances(|id| asked.contains(&id)))
 }
 
 /// The steps one module contributes.
 #[must_use]
-pub fn steps_of<'a>(plan: &'a Plan, module: &str) -> Vec<&'a Planned> {
+pub fn steps_of(plan: &Plan, module: ModuleId) -> Vec<&Planned> {
     plan.steps
         .iter()
         .filter(|planned| planned.module == module)

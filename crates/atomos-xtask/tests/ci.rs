@@ -299,7 +299,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-modules/src/ssh.rs",
-        "// SPDX-License-Identifier: Apache-2.0\n\n//! The module.\n\n/// Its id.\npub const ID: &str = \"ssh\";\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The module.\n\n/// Its id.\npub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
     ),
     (
         "crates/atomos-modules/tests/contract.rs",
@@ -1151,7 +1151,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     // A module, where the modules' rules read.
     fixture.write(
         "crates/atomos-modules/src/ssh.rs",
-        "pub const ID: &str = \"ssh\";\n",
+        "pub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
     );
     fixture.git(&["add", "."]);
     let said = fixture.xtask(&["ci", "lint"], &[]);

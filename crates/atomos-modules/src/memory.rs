@@ -52,7 +52,7 @@ use atomos_config::memory::{SURVIVORS, Shares};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -60,7 +60,7 @@ use crate::systemd::{self, Amount, Bounded, Protection};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "memory";
+pub const ID: ModuleId = ModuleId::new("memory");
 
 /// What makes the device at boot: systemd's generator, Debian's package.
 const PACKAGE: &str = "systemd-zram-generator";
@@ -330,11 +330,11 @@ fn lines(said: &[String]) -> Vec<&str> {
 pub struct Memory;
 
 impl Module for Memory {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 

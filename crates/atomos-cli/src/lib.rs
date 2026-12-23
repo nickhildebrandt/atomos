@@ -39,6 +39,7 @@ mod journal;
 mod lock;
 mod machine;
 mod material;
+mod module;
 mod peers;
 mod placing;
 mod proof;
