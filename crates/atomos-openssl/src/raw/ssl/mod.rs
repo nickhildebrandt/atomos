@@ -545,10 +545,15 @@ impl SslContextBuilder {
     }
 
     /// Adds `option` to the context's options (`SSL_CTX_set_options`), and
-    /// answers the options now set; none is cleared.
+    /// answers the options now set; none is cleared. OpenSSL's
+    /// `SSL_OP_IGNORE_UNEXPECTED_EOF` is never added, whatever bits
+    /// `option` holds: a stream ends only with the peer's `close_notify`
+    /// (decision 0261, amended 2026-12-23), as [`SslContextBuilder::new`]
+    /// sets it.
     pub fn set_options(&mut self, option: SslOptions) -> SslOptions {
+        let bits = option.bits() & !ffi::SSL_OP_IGNORE_UNEXPECTED_EOF;
         // SAFETY: OS-3: the context is live and ours.
-        let options = unsafe { ffi::SSL_CTX_set_options(self.as_ptr(), option.bits()) };
+        let options = unsafe { ffi::SSL_CTX_set_options(self.as_ptr(), bits) };
         SslOptions::from_bits_retain(options)
     }
 
