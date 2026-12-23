@@ -614,3 +614,127 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
         }
     }
 }
+
+/// The script of the claim that the resolver runs under atomos's own unit,
+/// run against a `systemctl` of the test's own that shows `shown` -- each
+/// property's value, as `systemctl show -P` prints it -- and with the paths
+/// it asks after under a root of the test's own, `present` there.
+fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) {
+    use std::fmt::Write as _;
+    let claim = claims_on(HOME, COHERENT)
+        .into_iter()
+        .find(|expectation| expectation.id == "hardening:own_unit/unbound.service")
+        .expect("claimed where the resolver is served");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-own-unit-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    let root = at.join("root");
+    for path in present {
+        let file = root.join(path.trim_start_matches('/'));
+        std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+        std::fs::write(&file, "").expect("written");
+    }
+    let mut fake = String::from("#!/bin/sh\ncase \"$1 $2 $3 $4\" in\n");
+    for (property, value) in shown {
+        let _ = writeln!(
+            fake,
+            "  'show -P {property} unbound.service') printf '%s\\n' '{value}' ;;"
+        );
+    }
+    fake.push_str("  *) echo ;;\nesac\n");
+    atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+    // The paths it asks after, under the test's root rather than the
+    // machine's: the build machine's own are not the image's.
+    let script = argv[2].replace("test ! -e /", &format!("test ! -e {}/", root.display()));
+    let out = atomos_testkit::run::command(&argv[0])
+        .args([&argv[1], &script])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .output()
+        .expect("sh runs");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// Requirement: the resolver runs under atomos's own unit and no other --
+/// systemd reads it from `/etc`, as the `unbound` account, reloaded through
+/// its control program, nothing run around its start -- and nothing of
+/// Debian's unit, its helper or its System V script is on the machine
+/// (Q-091, measurement 0225). Technique: decision table, one condition
+/// broken a row. Oracle: the claim's own script against a `systemctl` of
+/// the test's own, systemd 257's words for each property.
+#[test]
+fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
+    use atomos_config::expectations::{RESOLVER_NOT_UNPACKED, RESOLVER_UNIT};
+    // Claimed where the resolver is served, and nowhere else.
+    assert!(
+        !claims("")
+            .iter()
+            .any(|expectation| expectation.id.starts_with("hardening:own_unit/")),
+        "a machine that serves no network runs no resolver"
+    );
+    let claim = claims_on(HOME, COHERENT)
+        .into_iter()
+        .find(|expectation| expectation.id == "hardening:own_unit/unbound.service")
+        .expect("claimed where the resolver is served");
+    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    assert!(breaks.contains("ExecStartPre=/usr/bin/true"), "{breaks}");
+
+    let reload = "{ path=/usr/sbin/unbound-control ; argv[]=/usr/sbin/unbound-control reload ; \
+                  ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; \
+                  status=0/0 }";
+    let atomos_s = [
+        ("FragmentPath", RESOLVER_UNIT),
+        ("User", "unbound"),
+        ("ExecStartPre", ""),
+        ("ExecStopPost", ""),
+        ("ExecReload", reload),
+    ];
+    let (passed, said) = own_unit_against(&atomos_s, &[]);
+    assert!(passed, "atomos's own unit, nothing of Debian's: {said}");
+
+    let helper = "{ path=/usr/libexec/unbound-helper ; argv[]=/usr/libexec/unbound-helper \
+                  chroot_setup ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; \
+                  code=(null) ; status=0/0 }";
+    let signalled = "{ path=/usr/bin/kill ; argv[]=/usr/bin/kill -HUP $MAINPID ; ignore_errors=no ; \
+                     start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
+    for (property, value) in [
+        ("FragmentPath", "/usr/lib/systemd/system/unbound.service"),
+        ("User", ""),
+        ("User", "root"),
+        ("ExecStartPre", helper),
+        ("ExecStopPost", helper),
+        ("ExecReload", signalled),
+        ("ExecReload", ""),
+    ] {
+        let shown: Vec<(&str, &str)> = atomos_s
+            .iter()
+            .map(|&(name, atomos)| (name, if name == property { value } else { atomos }))
+            .collect();
+        let (passed, said) = own_unit_against(&shown, &[]);
+        assert!(!passed, "{property}={value} passed: {said}");
+    }
+    for path in RESOLVER_NOT_UNPACKED {
+        let (passed, said) = own_unit_against(&atomos_s, &[path]);
+        assert!(!passed, "{path} on the machine passed: {said}");
+    }
+}

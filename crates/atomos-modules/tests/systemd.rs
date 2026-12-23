@@ -122,6 +122,9 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         // The machine's own interfaces, and no socket to reach anything on
         // them with (decision 0086).
         (Network::Interfaces, "none", false),
+        // A resolver: IPv4 and the local sockets, and nothing of IPv6's,
+        // which every machine has off as a stack.
+        (Network::Ipv4, "AF_UNIX AF_INET", false),
     ] {
         let rendered = directives(&unit_of(&plain().reaching(network)));
         assert_eq!(
@@ -144,6 +147,7 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
             "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
             false,
         ),
+        (Network::Ipv4, "AF_UNIX AF_INET AF_NETLINK", false),
     ] {
         let service = Service {
             netlink: true,
@@ -1344,6 +1348,8 @@ fn every_shape() -> Vec<Service> {
         program("unix").reaching(Network::Unix),
         // A DHCP server: frames on the machine's interfaces, over IPv4.
         program("link").reaching(Network::Link),
+        // A resolver: IPv4 and the local sockets, nothing of IPv6's.
+        program("ipv4").reaching(Network::Ipv4),
         // A user of the moment that reaches ZFS, and says why it leaves
         // nothing behind, in a key systemd reads past.
         Service {

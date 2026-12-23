@@ -67,13 +67,6 @@ taken gw.lan.office.example.com
 # not known (-) -- and the names that lease is answered by besides.
 reserved desk.lan.office.example.com 02:00:00:00:00:0a
 alias desk.lan.office.example.com desk.office.example.com
-== /etc/default/unbound  file, 0644, 0:0
-# Written by atomos: what Debian's helper does before Unbound starts: nothing (Q-151, Q-053).
-# Changes here are replaced on the next build; change the configuration instead.
-# The root's keys are read where dns-root-data put them, with every image.
-ROOT_TRUST_ANCHOR_UPDATE=false
-# This machine writes its own /etc/resolv.conf.
-RESOLVCONF=false
 == /etc/kea/kea-dhcp4-lan.conf  file, 0644, 0:0
 # Written by atomos: networks.lan.dhcp, which this machine hands out.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -328,37 +321,39 @@ DevicePolicy=closed
 [Install]
 WantedBy=unbound.service
 == /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
-== /etc/systemd/system/boot-complete.target.requires/unbound.service  link to /usr/lib/systemd/system/unbound.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.requires/unbound.service  link to ../unbound.service, 0777, 0:0
 == /etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service  link to /usr/lib/systemd/system/NetworkManager-dispatcher.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/unbound.service  link to /usr/lib/systemd/system/unbound.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/unbound.service  link to ../unbound.service, 0777, 0:0
 == /etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service  link to /usr/lib/systemd/system/NetworkManager-wait-online.service, 0777, 0:0
-== /etc/systemd/system/unbound.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
-# Written by atomos: unbound.service, a check boot-complete.target is ordered after.
+== /etc/systemd/system/unbound.service  file, 0644, 0:0
+# Written by atomos: the unbound service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
+Description=Answer names for this machine and the networks it serves
+StartLimitIntervalSec=0
+Wants=nss-lookup.target
+After=network.target
+Before=nss-lookup.target
 
 [Service]
+Type=notify
+ExecStart=/usr/sbin/unbound -d -p
+ExecReload=/usr/sbin/unbound-control reload
 Restart=on-failure
-RestartSec=5s
-RestartMode=direct
-== /etc/systemd/system/unbound.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of unbound.service (Q-091).
-# Changes here are replaced on the next build; change the configuration instead.
-[Service]
-# Unbound answers DNS to every client of every network this machine serves.
-# It binds port 53 as root, makes its control socket in /run/unbound and gives it
-# to its group -- the names of DHCP's leases reach it there, from a service of
-# their own -- and then becomes the unbound user.
-# It writes nothing: what it keeps across a start is read from its configuration.
-# It lists the machine's addresses over netlink (getifaddrs) before it binds the
-# ones its configuration names, and refuses to start where it cannot.
-#
-# The unit is not atomos's -- a package's, or a generator's; this is the baseline
-# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+User=unbound
+Group=unbound
+RuntimeDirectory=unbound
+RuntimeDirectoryMode=0750
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+PrivateDevices=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -377,23 +372,23 @@ RemoveIPC=yes
 RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
-SystemCallArchitectures=
 SystemCallArchitectures=native
-SystemCallFilter=
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
-CapabilityBoundingSet=
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID
-ReadWritePaths=
-DeviceAllow=
-PrivateDevices=yes
-RuntimeDirectory=unbound
-RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/unbound.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: unbound.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+
+[Service]
+RestartMode=direct
 == /etc/systemd/system/unbound.service.wants/atomos-lease-names.service  link to ../atomos-lease-names.service, 0777, 0:0
 == /etc/unbound/atomos.d/10-lan.conf  file, 0644, 0:0
 # Written by atomos: networks.lan, which this machine serves.
@@ -434,8 +429,8 @@ server:
     ip-freebind: yes
     # IPv6 is off as a stack.
     do-ip6: no
-    # Its own user, no chroot; logged to the journal.
-    username: "unbound"
+    # Started as its own user by its unit: nobody to become, and no chroot.
+    username: ""
     chroot: ""
     # Who it is and which version it runs are nobody's business.
     hide-identity: yes
@@ -469,7 +464,7 @@ server:
     local-zone: "." refuse
 
 remote-control:
-    # Driven over a socket of its own, which root and its group alone open.
+    # Driven over a socket of its own, which its account and its group alone open.
     control-enable: yes
     control-interface: /run/unbound/control
 
