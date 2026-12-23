@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_config::schema::vault::Unlock;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
@@ -301,7 +300,7 @@ impl Boot<'_> {
                 aired: &aired,
                 // Where the TPM opens the vault, the test stands in for atomos
                 // Setup, which stages it sealed (decision 0258).
-                setup: shadow.is_some_and(|shadow| shadow.way == Unlock::Tpm),
+                setup: atomos_engine::deliver::stands_in_for_setup(shadow.map(|shadow| shadow.way)),
             },
         )
         .context("making the image a test boots")
@@ -484,7 +483,7 @@ impl Boot<'_> {
                     self.root,
                     (&neighbour.path, &carried.image.uki),
                     self.testd.with(&neighbour.fixtures),
-                    carried.vault == Some(Unlock::Tpm),
+                    atomos_engine::deliver::stands_in_for_setup(carried.vault),
                 )?)?
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
@@ -1432,7 +1431,7 @@ mod tests {
         let mut shadow = super::Shadow {
             written: String::new(),
             passphrase,
-            way: super::Unlock::Hypervisor,
+            way: atomos_config::schema::vault::Unlock::Hypervisor,
             vault,
         };
         let missing = super::providers(&carried, Some(&shadow), temporary.path())

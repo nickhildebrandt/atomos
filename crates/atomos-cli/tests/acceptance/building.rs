@@ -69,7 +69,9 @@ pub(crate) fn build_the_image(at: &Path) -> Vec<u8> {
 
 /// The flagship example's project copied into `at/office`, every file of
 /// it, with its vault made as its operator makes it: an administrator
-/// admitted, and the PPPoE password its gateway dials with put in. Its
+/// admitted, with the choices written that apply from the admission on
+/// ([`super::vaulted::admitted`]), and the PPPoE password its gateway dials
+/// with put in. Its
 /// machine's vault opens by its TPM at boot, so that a build makes the
 /// image's own vault from the project's, and asks the project's passphrase
 /// for it. Answers its machine's file, which a build is given. A build
@@ -97,6 +99,16 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
         .collect();
     let files: Vec<&str> = files.iter().map(String::as_str).collect();
     let copy = super::projects::with_its_vault(FLAGSHIP, &files, &at.join("office"));
+    let gateway = copy.join(
+        Path::new(CONFIGURATION)
+            .file_name()
+            .expect("the machine's file's name"),
+    );
+    // The gateway's journal sealed once an administrator is there to escrow
+    // its key to and its vault seals it (Q-439): the example's
+    // acknowledgement of it kept unsealed answers nothing now, and is taken
+    // out, as `atomos validate` says.
+    crate::common::administrator::unacknowledged(&gateway, "unbuilt-journal-sealing");
     super::vaulted::atomos_typed(
         &[
             "vault".as_ref(),
@@ -106,11 +118,43 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
         ],
         &[super::vaulted::PASSPHRASE, "the ISP's password"],
     );
-    copy.join(
-        Path::new(CONFIGURATION)
-            .file_name()
-            .expect("the machine's file's name"),
+    gateway
+}
+
+/// How the machine of the file `source` opens its vault at boot, as its file
+/// writes it: `None` where it writes no vault.
+pub(crate) fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock> {
+    let text =
+        std::fs::read_to_string(source).unwrap_or_else(|why| panic!("{}: {why}", source.display()));
+    atomos_config::project::machine(&source.display().to_string(), &text)
+        .unwrap_or_else(|why| panic!("{}: {why}", source.display()))
+        .vault
+        .map(|vault| vault.value.unlock.value)
+}
+
+/// What the flagship's machine, built in `at`, is handed for the test's
+/// stand-in for atomos Setup, its TPM opening its vault (decision 0258):
+/// the passphrase of the machine's own vault its build made, kept in a file
+/// of the test's own -- its path alone on QEMU's command line.
+pub(crate) fn flagship_staged(at: &Path) -> atomos_qemu::machine::Credential {
+    atomos_qemu::machine::Credential::kept(
+        &at.join("setup.credential"),
+        atomos_engine::deliver::SETUP_CREDENTIAL,
+        &super::kept::vault_secret(&at.join("office"), "passphrase_gw01"),
     )
+    .unwrap_or_else(|why| panic!("the stand-in's credential: {why}"))
+}
+
+/// What a machine said from its start after the test's stand-in for atomos
+/// Setup staged its vault's seal and started it again: the start that is
+/// held to its claims.
+pub(crate) fn after_staging(said: &str) -> &str {
+    assert!(
+        said.contains(atomos_engine::deliver::SETUP_STAGED),
+        "the stand-in for atomos Setup staged nothing:\n{}",
+        super::booted::tail(said)
+    );
+    super::slots::after_the_last(said, atomos_engine::deliver::SETUP_STAGED)
 }
 
 /// That the checkout's flagship example holds nothing a build writes beside
@@ -337,7 +381,12 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
             &atomos_engine::deliver::Daemon::alone(
                 &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
             ),
-            atomos_engine::deliver::TestParts::default(),
+            atomos_engine::deliver::TestParts {
+                // Where its TPM opens its vault, the test stands in for atomos
+                // Setup, as `atomos test` does (decision 0258).
+                setup: atomos_engine::deliver::stands_in_for_setup(its_vault_opens(&source)),
+                ..atomos_engine::deliver::TestParts::default()
+            },
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );

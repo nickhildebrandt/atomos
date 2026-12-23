@@ -48,6 +48,12 @@ fn admitting() -> &'static str {
     })
 }
 
+/// Why a test's bench acknowledges that it has one administrator
+/// (`single-administrator`, decision 0097), as [`admitted`] writes it: the
+/// bench's own acknowledgement, which answers whatever its machines weigh
+/// -- one that answers no finding is not held stale.
+pub(crate) const BENCH: &str = "a test's bench, whose one administrator is the test itself";
+
 /// The project's file `project`, with the administrator [`admitting`]
 /// admits, and the project acknowledging that it has one
 /// (`single-administrator`, decision 0097) beside what it acknowledges
@@ -56,8 +62,7 @@ fn admitting() -> &'static str {
 pub(crate) fn admitted(project: &str) -> String {
     let separated = if project.ends_with('\n') { "" } else { "\n" };
     let admitted = format!("{project}{separated}{}", admitting());
-    let entry = "  - warning: single-administrator\n    because: a test's bench, whose one \
-                 administrator is the test itself\n";
+    let entry = format!("  - warning: single-administrator\n    because: {BENCH}\n");
     match admitted.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{admitted}acknowledge:\n{entry}"),

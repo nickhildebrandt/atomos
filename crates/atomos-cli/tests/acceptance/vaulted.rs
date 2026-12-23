@@ -66,8 +66,12 @@ pub(crate) const ADMINISTRATOR_KEY: &str = concat!(
 /// The acceptance tests' administrator admitted to the project `project` --
 /// a project's directory or one of its files -- as `atomos admin init`
 /// admits a person: with [`ADMINISTRATOR_KEY`], made once, by whichever test
-/// comes first ([`admitted_at`]), the project acknowledging that it has one
-/// ([`alone_acknowledged`]).
+/// comes first ([`admitted_at`]); then, as a person writes what `atomos
+/// validate` asks for next, the choices that apply from the admission on
+/// written with the values recommended -- the networks a pushed version may
+/// arrive on (`updates.reachable_from`, decision 0098), where its files do
+/// not write them already -- and the project acknowledging that it has one
+/// administrator ([`alone_acknowledged`]).
 ///
 /// [`admitted_at`]: crate::common::administrator::admitted_at
 /// [`alone_acknowledged`]: crate::common::administrator::alone_acknowledged
@@ -103,6 +107,7 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
         );
     }
     crate::common::administrator::admitted_at(Path::new(ADMINISTRATOR_KEY), project, PASSPHRASE);
+    atomos_config::recommended::write(&file).expect("its choices written");
     crate::common::administrator::alone_acknowledged(&file);
 }
 
