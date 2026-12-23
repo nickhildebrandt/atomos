@@ -1606,14 +1606,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
 
-    // Forwarding is the one setting the configuration decides, and it decides
-    // it without a field: a machine that runs a network of its own is a
-    // router, and one that does not is not.
-    let router = config
-        .networks
-        .iter()
-        .find(|n| n.role.value == Role::Provider);
-
     // Not settings either: the periodic jobs a machine built rather than
     // administered cannot use. Asked of the machine, because a link removed
     // from a `.wants` directory is exactly what `systemctl is-enabled` reads
@@ -1631,7 +1623,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Not a setting: a promise. A private key in the image is the same key on
     // every machine built from one configuration, whether a module left it
     // there, a package shipped it as an example, or somebody copied it in with
-    // `files`. The machine looks, which is the only way any of those is found.
+    // `files`. The machine looks, which is the only way any of those is found
+    // -- passing over what is no part of the image: a cluster member's k3s
+    // data on its pool, where the cluster's authorities from the vault and
+    // the keys k3s makes of them at its start are kept, root's alone
+    // (decision 0148).
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
         id: "hardening:no_private_keys".to_owned(),
@@ -1639,6 +1635,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         origin: Origin::defaulted("hardening"),
         check: Check::NoPrivateKeyMaterial {
             root: "/".to_owned(),
+            own: config
+                .cluster
+                .as_ref()
+                .map(|_| crate::project::CLUSTER_DATA.to_owned())
+                .into_iter()
+                .collect(),
         },
     });
 
@@ -1656,22 +1658,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     root_in_its_own_pids(&mut out);
 
-    out.push(Expectation {
-        breaker: set(
-            "net.ipv4.ip_forward",
-            if router.is_some() { "1" } else { "0" },
-        ),
-        id: "hardening:ip_forward".to_owned(),
-        level: Level::Three,
-        origin: Origin::written(
-            "networks.role",
-            router.map(|network| network.role.defined.line()),
-        ),
-        check: Check::CommandOutputContains {
-            argv: sysctl("net.ipv4.ip_forward"),
-            needle: if router.is_some() { "1" } else { "0" }.to_owned(),
-        },
-    });
+    forwarding(config, &mut out);
+    kubelet(config, &mut out);
 
     out
 }
@@ -1719,6 +1707,68 @@ fn not_periodic(unit: &str) -> Expectation {
 /// Where the running kernel says which modules it refuses by name: the
 /// value of `module_blacklist=` it was booted with, root's alone to read.
 const MODULE_BLACKLIST: &str = "/sys/module/kernel/parameters/module_blacklist";
+
+/// Whether the machine forwards: the one setting the configuration decides,
+/// and it decides it without a field -- a machine that runs a network of
+/// its own is a router, and one that does not is not; a member of a
+/// cluster forwards too, between its pods, their tunnel and the cluster's
+/// network (decision 0148), said of its site's block.
+fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
+    let router = config
+        .networks
+        .iter()
+        .find(|n| n.role.value == Role::Provider);
+    let forwards = config.forwards();
+    out.push(Expectation {
+        breaker: set("net.ipv4.ip_forward", if forwards { "1" } else { "0" }),
+        id: "hardening:ip_forward".to_owned(),
+        level: Level::Three,
+        origin: match (&config.cluster, router) {
+            (Some(cluster), None) => {
+                Origin::in_the_project("sites.cluster", Some(cluster.entered.line))
+            }
+            _ => Origin::written(
+                "networks.role",
+                router.map(|network| network.role.defined.line()),
+            ),
+        },
+        check: Check::CommandOutputContains {
+            argv: sysctl("net.ipv4.ip_forward"),
+            needle: if forwards { "1" } else { "0" }.to_owned(),
+        },
+    });
+}
+
+/// What the kubelet holds the kernel to, on a member of a cluster (decision
+/// 0148): each setting a claim of its own.
+fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
+    for (key, value) in config.cluster_sysctls() {
+        out.push(Expectation {
+            // A panic for a container out of memory, the one other value,
+            // would stop the machine with the first that ran out while it
+            // was broken.
+            breaker: if *key == "vm.panic_on_oom" {
+                Breaker::Unbreakable(
+                    Why::StoodOn,
+                    "its other values make the kernel panic where a container runs out of \
+                     memory, which stops the machine and every service on it",
+                )
+            } else {
+                set(key, value)
+            },
+            id: format!("hardening:{key}"),
+            level: Level::Three,
+            origin: Origin::in_the_project(
+                "sites.cluster",
+                config.cluster.as_ref().map(|cluster| cluster.entered.line),
+            ),
+            check: Check::CommandOutputContains {
+                argv: sysctl(key),
+                needle: (*value).to_owned(),
+            },
+        });
+    }
+}
 
 /// The running kernel's module tree, as a shell names it.
 const MODULE_TREE: &str = "/usr/lib/modules/$(uname -r)";

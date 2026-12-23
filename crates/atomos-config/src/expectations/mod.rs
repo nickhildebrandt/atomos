@@ -31,6 +31,7 @@ mod hardware;
 mod health;
 mod ingress;
 pub(crate) mod journal;
+mod k3s;
 mod kiosk;
 mod layers;
 mod links;
@@ -636,6 +637,17 @@ pub enum Check {
         /// Where it records what it read.
         record: String,
     },
+    /// The memory the service `unit` has taken at its most since it
+    /// started -- its control group's `memory.peak`, every process of it
+    /// counted -- is no more than `most` bytes: what the image's hardware
+    /// requirements say it needs at the least (Q-505), answered with the
+    /// peak, measured (decision 0148).
+    MemoryPeak {
+        /// The service, as systemd names its unit.
+        unit: String,
+        /// The most bytes it may have taken.
+        most: u64,
+    },
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.
@@ -1030,10 +1042,16 @@ pub enum Check {
     /// the capture, once every round is over: neither daemon sees the wires.
     WiresEncrypted(traffic::Declared),
 
-    /// No file under this directory matches the shape of private key material.
+    /// No file under this directory matches the shape of private key
+    /// material, but under the trees `own` names.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.
         root: String,
+        /// Absolute paths, each passed over with everything under it: what
+        /// a service keeps the machine's own keys in, made or laid down at
+        /// its start on a pool and never in the image -- a cluster member's
+        /// k3s's data (decision 0148).
+        own: Vec<String>,
     },
 
     /// A claim about something the configuration says and nothing builds
@@ -1459,8 +1477,11 @@ fn reassigned(key: &str, value: &str) -> Breaker {
         "0" | "2" => "1",
         "1" => "0",
         "3" => "2",
-        // A number of seconds, or another count: none of it.
-        number if number.parse::<u32>().is_ok() => "0",
+        // A number of seconds, or another count: one of it, which the
+        // kernel takes of every such setting -- none of it it refuses of
+        // some (`kernel.keys.root_maxkeys` and `root_maxbytes`, whose
+        // least is one).
+        number if number.parse::<u32>().is_ok() => "1",
         _ => "core",
     };
     let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
@@ -1818,6 +1839,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(vault::derive(config));
     out.extend(dyndns::derive(config));
     out.extend(telemetry::derive(config));
+    out.extend(k3s::derive(config));
     out.extend(storage::derive(config));
     out.extend(state::derive(config));
     out.extend(backup::derive(config));

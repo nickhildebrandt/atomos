@@ -1,0 +1,7 @@
+== /etc/hostname  file, 0644, 0:0
+node1
+== /etc/hosts  file, 0644, 0:0
+# Written by atomos: hostname and domain, which is what `hostname -f` resolves through.
+# Changes here are replaced on the next build; change the configuration instead.
+127.0.0.1	localhost
+127.0.1.1	node1

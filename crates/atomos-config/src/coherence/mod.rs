@@ -800,8 +800,9 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
 
 /// A pool with no datasets is formatted, assigned a disk, and never mounted
 /// -- but one that holds the backups, whose datasets are the ones its hub
-/// receives (Q-454), and the one that keeps the state the machine's
-/// services require, a dataset of its own for each place (decision 0094).
+/// receives (Q-454), the one that keeps the state the machine's services
+/// require, a dataset of its own for each place (decision 0094), and a
+/// cluster member's that holds its state, k3s's among it (decision 0148).
 /// The clock's saved time, which every machine keeps where it has a pool,
 /// is no reason for one: a pool of nothing else would claim its disks for
 /// an empty file.
@@ -809,10 +810,12 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
     let keeping = config
         .state_holder()
         .filter(|_| !config.required_places().is_empty());
+    let clustered = config.state_holder().filter(|_| config.cluster.is_some());
     for pool in &config.pools {
         if !pool.datasets.is_empty()
             || pool.holds.is_some()
             || keeping.is_some_and(|kept| std::ptr::eq(kept, pool))
+            || clustered.is_some_and(|kept| std::ptr::eq(kept, pool))
         {
             continue;
         }

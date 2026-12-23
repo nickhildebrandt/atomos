@@ -203,7 +203,10 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
         panic!("{:?}", claims[0].breaker);
     };
     assert!(breaks.contains("@blocked.broken drop"), "{breaks}");
-    assert!(mends.starts_with("nft flush ruleset && nft -f "), "{mends}");
+    assert!(
+        mends.starts_with("{ echo 'add table inet atomos'; echo 'delete table inet atomos';"),
+        "{mends}"
+    );
     // One feed of addresses taken: dropped by, the other left out, and
     // nothing claimed off.
     let one = club_gateway(&club("threats:\n  - feed: feodo\n", true), true).expect("assembled");

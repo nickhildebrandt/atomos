@@ -137,11 +137,14 @@ pub enum Kind {
     /// `desktop`. A test starts the machine with a display adapter, as a
     /// machine that shows on a screen has one.
     Screen,
+    /// Another member of the machine's cluster (decision 0148): its name,
+    /// which a test that boots it beside the machine takes away a while.
+    Member,
 }
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
@@ -161,6 +164,7 @@ impl Kind {
         Self::Telemetry,
         Self::Fixture,
         Self::Screen,
+        Self::Member,
     ];
 
     /// The word a line of the kind starts with.
@@ -186,6 +190,7 @@ impl Kind {
             Self::Telemetry => "telemetry",
             Self::Fixture => "fixture",
             Self::Screen => "screen",
+            Self::Member => "member",
         }
     }
 
@@ -193,7 +198,12 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Offset | Self::Vault | Self::Telemetry | Self::Screen => 1,
+            Self::Clock
+            | Self::Offset
+            | Self::Vault
+            | Self::Telemetry
+            | Self::Screen
+            | Self::Member => 1,
             Self::Resolver | Self::Gateway | Self::Name | Self::Partition | Self::Hub => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
@@ -579,7 +589,7 @@ mod tests {
             Kind::listed(),
             "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
              `name`, `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, \
-             `telemetry`, `fixture` or `screen`"
+             `telemetry`, `fixture`, `screen` or `member`"
         );
     }
 
