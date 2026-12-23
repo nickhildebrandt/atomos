@@ -41,7 +41,7 @@ use atomos_oci::digest::Digest;
 
 use crate::lock::{Locking, Mode, Unlocked};
 use crate::plan::{Auxiliary, Plan, Planned};
-use crate::store::Cache;
+use crate::store::{Cache, Retention};
 use crate::upstream::Unfetched;
 
 /// Why a download could not be pinned.
@@ -151,7 +151,7 @@ impl Fetching<'_> {
             return Ok(kept);
         }
         crate::facility::fetched(
-            self.cache,
+            (self.cache, Retention::Collected),
             self.files,
             (&pin.url, &pin.sha256, pin.size),
             &digest,
@@ -169,7 +169,7 @@ impl Fetching<'_> {
 /// pinned.
 pub(crate) fn held(pin: &Pin, bytes: Vec<u8>) -> Result<Vec<u8>, Refusal> {
     crate::facility::kept(
-        &Cache::none(),
+        (&Cache::none(), Retention::Collected),
         (&pin.url, &pin.sha256, pin.size),
         &digest_of(pin)?,
         bytes,

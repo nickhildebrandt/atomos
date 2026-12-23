@@ -244,7 +244,10 @@ than guessing a directory the machine may clear. In it, the places that hold
 entries: `steps` for what steps produced, `blobs` for what a registry served,
 `recipes` for what the build facility built, `scan` for the feeds a scan
 fetched, `packages/pool` for Debian's packages, and `tests` for the images
-made from an image for a test. Beside them, what keeps them in bounds:
+made from an image for a test -- and `sources`, the recipes' pinned
+sources, which a collection keeps whole and only `atomos cache clean`
+empties ([the recipes](recipes.md#the-source-store)).
+Beside them, what keeps them in bounds:
 `roots` for what each record still uses and `leases` for the builds running
 now; and what is no place's, each bounded as [below](#it-does-not-grow-without-bound):
 `sandbox` for every running build's working area, `prober` for the test's
