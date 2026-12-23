@@ -43,6 +43,7 @@ use std::num::NonZeroU32;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
+use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::io::retry_on_intr;
@@ -357,14 +358,20 @@ impl Connection {
 
     /// Asks the bus for `name`, with the flags of `RequestName`: what it
     /// answered (1 the primary owner, 2 queued, 3 exists, 4 already the
-    /// owner).
+    /// owner). The name is atomos's own, built from its namespace, or one a
+    /// standard defines, which names the standard (decision 0319).
     ///
     /// # Errors
     ///
     /// As [`Connection::call`].
-    pub fn request_name(&mut self, name: &str, flags: u32, within: Duration) -> Result<u32, Error> {
+    pub fn request_name(
+        &mut self,
+        name: ReverseDomainName,
+        flags: u32,
+        within: Duration,
+    ) -> Result<u32, Error> {
         let answer = self.call(
-            &driver("RequestName", vec![name.into(), flags.into()])?,
+            &driver("RequestName", vec![name.word().into(), flags.into()])?,
             within,
         )?;
         answer

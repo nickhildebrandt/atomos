@@ -11,7 +11,7 @@
 //! - [`symbol`]: the form of MET's symbols, and no list of them.
 //! - [`forecast`]: a forecast as the service holds and answers it.
 //! - [`answer`]: MET's answer, read.
-//! - [`interface`]: `org.atomos.Forecasts`, its calls read and its replies
+//! - [`interface`]: `de.ts13.atomos.Forecasts`, its calls read and its replies
 //!   written.
 //! - [`accounts`]: the machine's accounts, whose persons forecasts are held
 //!   for.
