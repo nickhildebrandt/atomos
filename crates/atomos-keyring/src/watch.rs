@@ -36,9 +36,10 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
-use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
-use atomos_dbus::message::Message;
+use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_journal::Priority;
+use atomos_systemd_client::Error;
+use atomos_systemd_client::manager::{self, Mode};
 use atomos_vault::Vault;
 use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 
@@ -61,12 +62,6 @@ pub const EVERY: Duration = Duration::from_hours(24);
 
 /// A day, in the seconds certificates count in.
 const DAY: i64 = 24 * 60 * 60;
-
-/// systemd's name on the bus, where its manager is, and the interface that
-/// restarts a unit.
-const SYSTEMD: &str = "org.freedesktop.systemd1";
-const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
-const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 
 /// How long systemd is waited on to take a restart: it answers with the job
 /// at once, before the unit has restarted. Every D-Bus library's patience
@@ -351,11 +346,7 @@ fn intermediate(entry: &str) -> bool {
 /// not waited for.
 fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
     let mut connection = Connection::open(bus.unwrap_or(SYSTEM_BUS), PATIENCE)?;
-    let call = Message::method_call(SYSTEMD_PATH, "TryRestartUnit")?
-        .with_interface(MANAGER)?
-        .with_destination(SYSTEMD)?
-        .with_body(vec![unit.into(), "replace".into()])?;
-    connection.call(&call, PATIENCE)?;
+    manager::try_restart_unit(unit, Mode::Replace)?.on(&mut connection, PATIENCE)?;
     Ok(())
 }
 

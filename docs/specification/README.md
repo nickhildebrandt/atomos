@@ -742,6 +742,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/temporary_code.rs | critical | CONTRIBUTING §10; REQ-CI-600 | the rule that every row of the temporary code's list names code the tree holds; a false pass keeps an exception for code that is gone |
 | crates/atomos-conformance/src/test_code.rs | critical | CONTRIBUTING §7; REQ-CI-42 | which files are test code, the one predicate; a misjudged file escapes the product's rules |
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
+| crates/atomos-conformance/src/transient.rs | critical | CONTRIBUTING §3; REQ-CI-61 | the rule that one file starts a transient unit and one names its method; a false pass lets a unit start outside the one client |
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
 | crates/atomos-conformance/src/window_waits.rs | critical | CONTRIBUTING §5d | the rule that a window test makes no deadline on the clock; a false pass lets a wait the run queue spends through |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |
@@ -1809,6 +1810,7 @@ at the rates that measurement assumes.
 | crates/atomos-system-monitor/ | major | M22.3 | the System Monitor; a failure is a window that shows wrong figures or closes, visibly |
 | crates/atomos-system-settings-model/ | major | [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md), amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md); M22.18 | the Settings' model without a screen |
 | crates/atomos-system-settings/ | major | [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md), amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md); M22.18 | the Settings; each page writes through the service that owns its setting, which judges the call |
+| crates/atomos-systemd-client/ | major | [0150](../decisions/0150-atomos-dbus.md); M22.302 | systemd's service manager asked through its one client; most faults refuse a call, visibly |
 | crates/atomos-template/ | major | [0030](../decisions/0030-the-template-engine-is-ours.md); [0021](../decisions/0021-a-value-is-one-value.md) | renders a template with its values, the pure half |
 | crates/atomos-template/src/lib.rs | major | [0030](../decisions/0030-the-template-engine-is-ours.md); [0018](../decisions/0018-what-a-template-error-says.md) | renders text from a template; an error is a refused configuration, said where it is |
 | crates/atomos-test-world/ | major | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the world file `atomos test` hands the prober; a misread fails a test visibly |

@@ -1222,7 +1222,9 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
-        all.contains("crates/atomos-xtask/src/lib.rs:2:5: names StartTransientUnit"),
+        all.contains(
+            "crates/atomos-xtask/src/lib.rs:2:5: names the service manager's StartTransientUnit"
+        ),
         "{all}"
     );
     // The summary names what failed, as the rules said it (decision 0154).

@@ -476,7 +476,7 @@ pub(crate) struct Started(pub(crate) Mutex<Vec<String>>);
 struct Shared(Arc<Started>);
 
 impl Sessions for Shared {
-    fn start(&self, account: &str) -> Result<(), atomos_dbus::connection::Error> {
+    fn start(&self, account: &str) -> Result<(), atomos_systemd_client::Error> {
         self.0
             .0
             .lock()

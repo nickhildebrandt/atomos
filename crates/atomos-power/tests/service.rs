@@ -1638,8 +1638,8 @@ fn a_refused_power_off_is_asked_again_and_each_refusal_said_once() {
         &journal,
         &format!(
             "<2>atomos-power: the machine could not be powered off, and is asked again in 0.025 s \
-             while the battery stays empty: systemd's manager did not start poweroff.target: the \
-             call was refused as {REFUSAL}: refused by the test\n"
+             while the battery stays empty: systemd's manager did not start poweroff.target: \
+             the call was refused as {REFUSAL}: refused by the test\n"
         ),
     );
     let garbled = said_at(

@@ -747,6 +747,12 @@ reader integration.)*
     the codec is the one the bus broker reads every message with;
   - **zbus nowhere**.
 
+  The one client of a service -- systemd's manager's,
+  `atomos-systemd-client` -- writes and reads its message's body in a
+  GLib process too, and GDBus carries it: [decision 0150](../decisions/0150-atomos-dbus.md),
+  amended 2026-12-23. No other use of `atomos-dbus` is a GLib
+  process's.
+
   The owner accepted GDBus for GLib processes on 2026-12-18 (the
   desktop-quality research, §1.3 row 9); the D-Bus broker design put
   atomos's own client in libdbus's place for the rest (its section 7).

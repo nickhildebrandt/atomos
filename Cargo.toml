@@ -110,6 +110,7 @@ members = [
     "crates/atomos-text-editor-model",
     "crates/atomos-text-editor",
     "crates/atomos-dbus",
+    "crates/atomos-systemd-client",
     "crates/atomos-bus",
     "crates/atomos-places",
     "crates/atomos-forecasts",
@@ -474,6 +475,7 @@ atomos-console-host = { path = "crates/atomos-console-host", version = "0.1.0" }
 atomos-console-model = { path = "crates/atomos-console-model", version = "0.1.0" }
 atomos-bluetooth = { path = "crates/atomos-bluetooth", version = "0.1.0" }
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
+atomos-systemd-client = { path = "crates/atomos-systemd-client", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-dns = { path = "crates/atomos-dns", version = "0.1.0" }

@@ -19,7 +19,7 @@ role = "service"
 # The cost an early key is sealed at (decision 0001), the policy's.
 atomos-cryptography = { workspace = true }
 # NetworkManager asks for a profile's secret over D-Bus (decision 0032), and
-# systemd is asked to restart a unit: atomos's own client, synchronous, on
+# systemd is asked over the system bus: atomos's own client, synchronous, on
 # the keyring's own thread (decision 0150, amending decision 0041).
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
@@ -42,6 +42,9 @@ atomos-syscall = { workspace = true }
 # pipe nobody reads answers a writer that would not wait on it (`ENXIO`,
 # fifo(7)), by its one definition: tests/runtime.rs.
 atomos-syscall-process = { workspace = true }
+# systemd asked to restart a unit given a new intermediate, through the one
+# client of its manager.
+atomos-systemd-client = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
