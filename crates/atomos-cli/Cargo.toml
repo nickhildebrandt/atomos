@@ -83,12 +83,30 @@ section = "admin"
 name = "atomos"
 path = "src/main.rs"
 
-# The documentation's transcripts, run in a network of their own: its
-# `main` enters the network before any thread is made
-# (atomos_testkit::network_namespace).
+# The targets whose program asks the resolvers a configuration names, each
+# run in a network of its own: its `main` enters the network before any
+# thread is made (atomos_testkit::network_namespace) -- the documentation's
+# transcripts, the command line's speech, `validate`, the pairwise variants
+# and the vault.
 [[test]]
 harness = false
 name = "documented"
+
+[[test]]
+harness = false
+name = "says"
+
+[[test]]
+harness = false
+name = "validate"
+
+[[test]]
+harness = false
+name = "variants"
+
+[[test]]
+harness = false
+name = "vault"
 
 [dependencies]
 anyhow = { workspace = true }

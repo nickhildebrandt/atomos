@@ -27,10 +27,14 @@ of CONDITIONS a round, in turn:
   there, so a test that reaches past the machine fails in that row too,
   as §5d rule 33 asks it never to need. A user namespace is what lets a
   user make a network namespace, and in it the machine's set-user-ID
-  programs are no one's: a test that maps the machine's subordinate IDs
-  through `newuidmap` and `newgidmap` -- the build sandbox's, decision 0055
-  -- is named in MACHINE_BOUND's list, and runs that row on the machine's
-  network (a whole binary, `*`) or not at all (a test of libtest's).
+  programs are no one's, its owners nobody and its interfaces absent: a
+  test that maps the machine's subordinate IDs through `newuidmap` and
+  `newgidmap` -- the build sandbox's, decision 0055 -- or that needs the
+  machine's own owners or interfaces is named in MACHINE_BOUND's list, the
+  gate's (test-programs.py), and runs that row on the machine's network (a
+  whole binary, `*`) or not at all (a test of libtest's). The namespaces are
+  the gate's too: test-programs.py's `own_network`, run in the child that
+  `timeout`, and in it the binary, is executed in.
 
 Every binary of a round runs beside others, `--jobs` at a time, in an order
 drawn from `--seed` and the round's number: the load of the others is part
@@ -78,24 +82,15 @@ small programs that each fail under one condition alone, run slower alone,
 run past their bound, deaf to SIGTERM or not, are killed, fail two ways,
 need a capability, or are bound to the machine; each must be named as it
 fails, and nothing else.
-
-`--inside <low> <high> -- <command>` is this program's own part of a round
-in a network of its own: run by `unshare` in the new namespaces, with the
-capabilities a user namespace gives its creator, it brings the loopback up,
-narrows the ephemeral ports to `low`-`high`, and becomes `setpriv`, which
-drops every capability before it becomes the command -- the test runs as
-the user it is, with no capability.
 """
 
 import argparse
-import fcntl
+import importlib.util
 import json
 import os
 import random
 import re
 import signal
-import socket
-import struct
 import subprocess
 import sys
 import tempfile
@@ -121,10 +116,14 @@ CONDITIONS = [
 # that open and close hundreds of connections (measurement 0154).
 OWN_PORTS = (40000, 41023)
 
-# The tests that cannot run in a network of their own, listed with why --
-# `<crate>\t<target>\t<test, or * for the whole binary>\t<why>` -- beside
-# this program.
-MACHINE_BOUND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flakes-machine-bound.tsv")
+# The gate's runner of test programs, whose network of a binary's own and
+# list of the tests that cannot run in one (MACHINE_BOUND) are this stage's.
+_LOADED = importlib.util.spec_from_file_location(
+    "test_programs", os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-programs.py"))
+TEST_PROGRAMS = importlib.util.module_from_spec(_LOADED)
+_LOADED.loader.exec_module(TEST_PROGRAMS)
+MACHINE_BOUND = TEST_PROGRAMS.MACHINE_BOUND
+machine_bound = TEST_PROGRAMS.machine_bound
 
 # The processors' pressure stall information (some, over 10 s) from which a
 # failure is marked as under overload: nine tenths of the time at least one
@@ -281,24 +280,6 @@ def binaries(path, whole):
     return sorted(rows)
 
 
-def machine_bound(path):
-    """MACHINE_BOUND's list at `path`: (crate, target) to the tests named,
-    None for the whole binary."""
-    bound = {}
-    with open(path, encoding="utf-8") as rows:
-        for row in rows:
-            if row.startswith("#") or not row.strip():
-                continue
-            crate, target, test, why = (row.rstrip("\n").split("\t") + ["", "", "", ""])[:4]
-            if not why:
-                raise ValueError("%s: a row says no why: %r" % (path, row))
-            if test == "*":
-                bound[(crate, target)] = None
-            elif bound.get((crate, target), []) is not None:
-                bound.setdefault((crate, target), []).append(test)
-    return bound
-
-
 def stale(units, bound):
     """A FAIL line for each test the list names that a binary of `units`
     it names does not list, and for each binary it names whole of a crate
@@ -382,32 +363,6 @@ def environment(crate, directory, zone, added):
     env["CARGO_MANIFEST_DIR"] = directory
     env["CARGO_PKG_NAME"] = crate
     return env
-
-
-def in_a_network_of_its_own(command):
-    """`command` run in a user and a network namespace of its own, by this
-    program's `--inside`."""
-    return ["unshare", "--user", "--map-current-user", "--net", "--keep-caps", "--",
-            sys.executable, "-I", os.path.abspath(__file__), "--inside",
-            str(OWN_PORTS[0]), str(OWN_PORTS[1]), "--"] + command
-
-
-# SIOCGIFFLAGS, SIOCSIFFLAGS and IFF_UP, from <linux/sockios.h> and <net/if.h>.
-SIOCGIFFLAGS = 0x8913
-SIOCSIFFLAGS = 0x8914
-IFF_UP = 0x1
-
-
-def inside(low, high, command):
-    """In the new namespaces: the loopback up, the ephemeral ports `low` to
-    `high`, then `command`, by `setpriv`, without a capability."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as asking:
-        request = struct.pack("16sH22x", b"lo", 0)
-        flags = struct.unpack("16sH22x", fcntl.ioctl(asking, SIOCGIFFLAGS, request))[1]
-        fcntl.ioctl(asking, SIOCSIFFLAGS, struct.pack("16sH22x", b"lo", flags | IFF_UP))
-    with open("/proc/sys/net/ipv4/ip_local_port_range", "w", encoding="ascii") as ports:
-        ports.write("%d %d\n" % (low, high))
-    os.execvp("setpriv", ["setpriv", "--inh-caps=-all", "--ambient-caps=-all", "--"] + command)
 
 
 def pressure():
@@ -496,15 +451,16 @@ def run_round(number, units, arguments, took):
                 if count is not None:
                     command.append("--test-threads=%d" % count)
                 kept_out = arguments.bound.get((crate, target), [])
-                if own_network and kept_out is not None:
+                own = own_network and kept_out is not None
+                if own:
                     for test in kept_out:
                         command += ["--skip", test]
-                    command = in_a_network_of_its_own(command)
                 with open(log_path, "wb") as log:
                     process = subprocess.Popen(
                         ["timeout", "-k", str(arguments.grace), str(bound)] + command, cwd=cwd, stdout=log,
                         stderr=subprocess.STDOUT, env=environment(crate, cwd, zone, added),
-                        start_new_session=True)
+                        start_new_session=True,
+                        preexec_fn=TEST_PROGRAMS.own_network(OWN_PORTS) if own else None)
                 RUNNING.append(process)
                 running.append([process, log_path, unit, key, bound, time.monotonic(), pressure()])
             time.sleep(0.2)
@@ -702,8 +658,6 @@ def breakers():
 
 
 def main():
-    if sys.argv[1:2] == ["--inside"]:
-        inside(int(sys.argv[2]), int(sys.argv[3]), sys.argv[5:])
     parser = argparse.ArgumentParser()
     parser.add_argument("--breakers", action="store_true")
     parser.add_argument("--plan")
