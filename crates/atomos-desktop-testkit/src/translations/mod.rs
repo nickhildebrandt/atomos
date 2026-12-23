@@ -26,9 +26,10 @@
 //! a message for its translator -- is a line of the template's for each of
 //! its lines, trimmed, as `xgettext` writes it, wherever it comes from.
 //!
-//! `ATOMOS_BLESS=1` ([`Mode::Bless`]) writes the template, merges every
-//! catalogue with it and writes `LINGUAS`; `untranslated.tsv` is written by
-//! hand, and grows only by messages new in the port (R9.5).
+//! `ATOMOS_BLESS=1` ([`atomos_testkit::golden::Mode::Bless`]) writes the
+//! template, merges every catalogue with it and writes `LINGUAS`;
+//! `untranslated.tsv` is written by hand, and grows only by messages new in
+//! the port (R9.5).
 
 mod catalogues;
 mod template;
@@ -41,7 +42,7 @@ use tempfile::TempDir;
 
 use crate::display;
 
-pub use catalogues::{Catalogues, Mode};
+pub use catalogues::Catalogues;
 pub use template::Template;
 
 /// What went wrong reading an app's translations or their sources.

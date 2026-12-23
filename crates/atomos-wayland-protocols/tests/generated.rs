@@ -68,7 +68,7 @@ fn every_construct_generated() -> Tree {
 fn the_code_of_every_construct_is_the_generator_s_byte_for_byte() {
     let tree = every_construct_generated();
     let directory = root().join("tests/golden/every-construct");
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         if directory.exists() {
             std::fs::remove_dir_all(&directory).expect("the old code removed");
         }

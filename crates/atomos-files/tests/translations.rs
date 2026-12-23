@@ -59,9 +59,10 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use atomos_desktop_testkit::translations::{Catalogues, Error, Mode, Template};
+use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
 use atomos_files::application::PROGRAM;
 use atomos_files::messages;
+use atomos_testkit::golden::Mode;
 
 #[test]
 fn the_template_is_the_one_the_sources_make() {
@@ -118,5 +119,5 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
             |_| None,
         )?
         .descriptions(&data, PROGRAM.identifier)?;
-    Catalogues::load(&directory.join("po"), &template, Mode::from_environment())
+    Catalogues::load(&directory.join("po"), &template, Mode::asked())
 }

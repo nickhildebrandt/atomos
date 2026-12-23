@@ -725,7 +725,7 @@ mod tests {
             .split_once(GENERATED)
             .expect("the page holds the line its generated part begins with");
         let expected = format!("\n\n{}", documented());
-        if std::env::var_os("ATOMOS_BLESS").is_some() {
+        if atomos_testkit::golden::Mode::asked().blesses() {
             std::fs::write(&page, format!("{written}{GENERATED}{expected}")).expect("written");
             return;
         }

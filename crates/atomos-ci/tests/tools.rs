@@ -104,7 +104,7 @@ fn the_list_reads_and_names_every_kind_a_stage_needs() {
 fn the_page_is_what_the_list_writes() {
     let written = tools::page(&listed());
     let path = PathBuf::from(PAGE);
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&path, &written).expect("the page written");
     }
     let kept = std::fs::read_to_string(&path).unwrap_or_default();

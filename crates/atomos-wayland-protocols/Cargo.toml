@@ -16,6 +16,9 @@ wayland-server = { optional = true, workspace = true }
 [dev-dependencies]
 # A refusal said with every cause under it, as every test says one.
 atomos-error = { workspace = true }
+# Whether the run compares with its golden files or blesses them: the one
+# reading of `ATOMOS_BLESS` (§5d rule 32).
+atomos-testkit = { workspace = true }
 # The checked-in code generated again from the pinned XML, and compared
 # byte for byte (tests/generated.rs).
 atomos-wayland-scanner = { workspace = true }

@@ -764,7 +764,7 @@ mod tests {
                 written(|value| value["archive"]["releases"][0]["date"] = 1.into()),
             ),
         ];
-        let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+        let blessing = atomos_testkit::golden::Mode::asked().blesses();
         for (name, text) in &seeds {
             let path = corpus.join(name);
             if blessing {

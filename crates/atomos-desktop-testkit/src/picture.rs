@@ -293,7 +293,7 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
 ///
 /// When the reference cannot be read or written, or the pictures differ.
 pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         return blessed(drawn, reference);
     }
     let expected = gdk::Texture::from_filename(reference).map_err(|source| Error::Unreadable {
