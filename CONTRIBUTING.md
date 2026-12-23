@@ -910,6 +910,7 @@ can test.
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
+| `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller and judges each connection by its unit before its `Hello` is answered; its work is `atomos-bus`'s `launcher` |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
@@ -1029,11 +1030,20 @@ inherited from the workspace, each by the crate it is:
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
 - `atomos-bus` depends on `atomos-dbus`, whose codec reads and writes every
-  message it routes, on `atomos-syscall` and `atomos-syscall-process`,
-  whose sockets, credentials and wait it runs on and whose error number
-  they fail with, and on `atomos-error`, which says a refusal's causes.
-  It holds no `unsafe`, reads no file and starts no process: what it needs
-  its launcher hands it (decision 0228).
+  message it routes and its controller's, on `atomos-syscall` and
+  `atomos-syscall-process`, whose sockets, credentials and wait it runs on
+  and whose error number they fail with, on `atomos-error`, which says a
+  refusal's causes, on `atomos-journal`, whose priorities its programs say
+  lines at, on `atomos-peer`, the one reader of a process's unit, by which
+  each connection is judged (decision 0216), and on `atomos-confinement`,
+  by which the launcher starts the broker and the broker confines itself
+  (decision 0139). It holds no `unsafe`. Its program, the broker, reads no
+  file and starts no process: what it needs its launcher hands it over the
+  controller (decision 0228); the launcher's work, `launcher`, is the one
+  part that reads -- the socket from systemd, the machine's ID, each
+  connection's control group -- and starts the broker.
+- `atomos-bus-launch` depends on `atomos-bus` alone: its program is the
+  launcher's work, `atomos_bus::launcher`, run.
 - `atomos-pgwire` depends on nothing of this project; of the libraries, on
   `thiserror` alone. It reads and writes PostgreSQL's messages and lexes and
   classifies SQL, and does no input or output, so that the pooler, its fuzz

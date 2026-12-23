@@ -923,6 +923,15 @@ fn a_signal_a_stranger_sends_the_client_itself_is_passed_over() {
         .and_then(|signal| signal.with_destination(client.connection().unique_name().as_ref()))
         .unwrap();
     stranger.send(&forged, PATIENCE).unwrap();
+    // The bus routes one connection's messages in their order: once it
+    // answers the stranger's next call, the forged signal waits for the
+    // client before the supplicant's own is sent -- however busy the
+    // machine is, which connection the bus reads first does not decide it.
+    let asked = Message::method_call("/org/freedesktop/DBus", "GetId")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .unwrap();
+    stranger.call(&asked, PATIENCE).unwrap();
     let real = Message::signal(IFACE, INTERFACE, "ScanDone")
         .and_then(|signal| signal.with_body(vec![false.into()]))
         .unwrap();

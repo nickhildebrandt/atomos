@@ -1793,11 +1793,15 @@ check_dependency_direction() {
         # Norway's over atomos's HTTPS, served over Varlink, its caller named
         # by atomos-peer (decision 0216).
         "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
-        # atomos's own D-Bus broker, its core (decision 0228): the codec it
-        # reads and writes every message by, the sockets and the wait it
-        # runs on, and the journal's line a refusal is said in -- reached by
-        # no crate but its program (M22.37).
-        "atomos-bus: atomos-dbus atomos-syscall atomos-error atomos-syscall-process"
+        # atomos's own D-Bus broker (decision 0228): the codec it reads and
+        # writes every message by, the sockets and the wait it runs on, and
+        # the journal's line a refusal is said in; its program confined by
+        # decision 0139's layers, and its launcher judging each connection by
+        # its unit through the peer's identity (decision 0216) -- reached by
+        # no crate but the launcher's program (M22.37).
+        "atomos-bus: atomos-confinement atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
+        # The broker's launcher (M22.37): its work is atomos-bus's launcher.
+        "atomos-bus-launch: atomos-bus"
         # The confinement of the desktop's helpers (decision 0139): the
         # launcher and the layers a helper lays itself, over the kernel's
         # interface, saying a layer it could not lay as the journal reads

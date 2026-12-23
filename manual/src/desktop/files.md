@@ -133,11 +133,13 @@ channel to answer on, and waits for the answer at most five seconds.
 {{#diagram files-makes-a-thumbnail}}
 
 Before the helper reads the first byte of the picture, it locks itself in,
-in four layers:
+in five layers:
 
 - **Limits**: how much memory it may take, how many files it may hold
   open and how long it may compute; no file may grow. A helper that goes
   beyond a limit is ended by the kernel.
+- **No capabilities**: whatever special rights of the kernel it was
+  started with -- none, when the Files app starts it -- it gives up.
 - **No new privileges**: no program it could start gains rights its
   starter does not have, and no other program of yours may look into its
   memory.

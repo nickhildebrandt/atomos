@@ -30,8 +30,12 @@
 //!   (the differential tests found the bus answering an owned name
 //!   `ALREADY_RUNNING`, and one that is no name `InvalidArgs`,
 //!   2026-12-22).
-//! - `ReloadConfig` answers, there being no configuration yet to reload:
-//!   the broker's policy comes with its launcher (M22.37).
+//! - `ReloadConfig` asks whoever drives the broker -- its launcher, over
+//!   the controller -- to compile the bus's policy again, and is answered
+//!   once the new policy is handed in ([`Broker::configure`]), as
+//!   `dbus-broker` answers it once its launcher has: a call made after the
+//!   answer meets the new policy. A connection holds at most as many
+//!   waiting as it may wait for replies ([`super::Limits::pending_replies`]).
 //! - `RequestName` is held to the bus's ownership policy
 //!   ([`super::Ownership`]), refused with `AccessDenied`, as `dbus-daemon`
 //!   holds it to its configuration's `own` rules; and `RequestName`,
@@ -136,6 +140,10 @@ impl Broker {
             self.hello(peer, call);
             return;
         }
+        if member == "ReloadConfig" && interface == BUS_NAME && call.unix_fds() == 0 {
+            self.reload(peer, call);
+            return;
+        }
         if call.unix_fds() > 0 {
             self.answer(
                 peer,
@@ -211,6 +219,32 @@ impl Broker {
             (Some(connection), Ok(())) => {
                 connection.state = State::Registered;
                 self.welcome(peer, call);
+                return;
+            }
+        };
+        self.answer(peer, call, Err(refusal));
+    }
+
+    /// `ReloadConfig`: the policy to be compiled again, and the call
+    /// answered once it is ([`Broker::configure`]).
+    fn reload(&mut self, peer: PeerId, call: &Message) {
+        let limit = self.options.limits.pending_replies;
+        let waiting = self
+            .reloads
+            .iter()
+            .filter(|(waiting, _)| *waiting == peer)
+            .count();
+        let refusal = match arguments(call, "") {
+            Err(refusal) => refusal,
+            Ok(()) if waiting >= limit => limits_exceeded(format!(
+                "the connection waits for {limit} reloads of the configuration, as many as it may"
+            )),
+            Ok(()) => {
+                let reply = super::expects_reply(call)
+                    .then(|| Message::method_return(call).ok())
+                    .flatten();
+                self.reloads.push((peer, reply));
+                self.reload_asked = true;
                 return;
             }
         };
@@ -378,7 +412,6 @@ impl Broker {
                     "the bus knows no SELinux context",
                 ))
             }
-            "ReloadConfig" => arguments(call, "").and_then(|()| values(Vec::new())),
             "GetId" => {
                 arguments(call, "")?;
                 values(vec![self.options.guid.to_string().into()])

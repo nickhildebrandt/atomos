@@ -93,6 +93,7 @@ members = [
     "crates/atomos-text-editor",
     "crates/atomos-dbus",
     "crates/atomos-bus",
+    "crates/atomos-bus-launch",
     "crates/atomos-places",
     "crates/atomos-forecasts",
     "crates/atomos-weather-model",
