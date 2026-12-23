@@ -1020,7 +1020,7 @@ mod tests {
         put(
             root,
             "/usr/lib/os-release",
-            b"NAME=\"Debian GNU/Linux\"\nID=debian\nIMAGE_ID=laptop\n",
+            b"NAME=\"atomos\"\nID=atomos\nIMAGE_ID=laptop\n",
         );
         put(root, "/proc/cmdline", b"lockdown=integrity roothash=aaaa\n");
         directory
@@ -1310,17 +1310,17 @@ mod tests {
         // The image's ID, where it names no image ID, quoted as os-release
         // may quote it.
         let laptop = a_laptop();
-        put(laptop.path(), "/usr/lib/os-release", b"ID=\"debian\"\n");
+        put(laptop.path(), "/usr/lib/os-release", b"ID=\"atomos\"\n");
         assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
         let written = std::fs::read_to_string(laptop.path().join("efi/loader/entries").join(ARMED))
             .expect("written");
-        assert!(written.contains("\nsort-key debian\n"), "{written}");
+        assert!(written.contains("\nsort-key atomos\n"), "{written}");
         // Indented and single-quoted, as os-release(5) allows.
         let laptop = a_laptop();
         put(
             laptop.path(),
             "/usr/lib/os-release",
-            b"ID=debian\n  IMAGE_ID='laptop'  \n",
+            b"ID=atomos\n  IMAGE_ID='laptop'  \n",
         );
         assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
         let written = std::fs::read_to_string(laptop.path().join("efi/loader/entries").join(ARMED))

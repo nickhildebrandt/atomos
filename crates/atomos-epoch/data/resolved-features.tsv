@@ -6,11 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-<<<<<<< HEAD
-inputs	f7feaeeafacf1960
-=======
-inputs	13eb75c0c97b029e
->>>>>>> 063409fc6f (feat(ssh)!: no diagnostics principal on any machine)
+inputs	aed40a72c8ea113d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
