@@ -29,18 +29,18 @@
 //!   allowed its partitions by. Asked the same way, and broken by a drop-in
 //!   that takes back the read-only bind over `/dev`.
 //! - `updates:writer_clock` (decision 0098): and it sees, in its sandbox,
-//!   that chrony set the clock it judges a manifest's days and its
+//!   that the clock is set it judges a manifest's days and its
 //!   signer's by, as the clock's unit it starts after asked just before.
 //!   Asked the same way, and broken the same way: without the bind, it sees
 //!   no clock set, and refuses every push.
 //!
 //!   Each of these four starts an instance of the writer, which starts
-//!   after the clock's unit: answered at once where chrony set the clock,
-//!   after its five minutes where it did not. So they are claimed after
-//!   `updates:units`, which waits for chrony to set the clock and says where
-//!   it did not, and after the claims of the minimum, which wait for its
-//!   raise. Each asks chrony first, as the clock's unit does, and fails at
-//!   once where it did not set the clock -- a push there waits five minutes
+//!   after the clock's unit: answered at once where the clock is set,
+//!   after its five minutes where it is not. So they are claimed after
+//!   `updates:units`, which waits for the clock to be set and says where
+//!   it is not, and after the claims of the minimum, which wait for its
+//!   raise. Each asks the kernel first, as the clock's unit does, and fails
+//!   at once where the clock is not set -- a push there waits five minutes
 //!   and is refused -- and waits for its start as long as the clock's unit
 //!   may take, `CLOCK_TIMEOUT`: the instance stopped, should it not have
 //!   started by then, and its drop-in taken away all the same.
@@ -52,8 +52,8 @@
 //!   accounts. Broken by a push socket of the moment under `/run`.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
-//!   fails each start of the unit that requires it -- and chrony says it
-//!   set the clock, as the raise asks it before it judges a version's day.
+//!   fails each start of the unit that requires it -- and the kernel says
+//!   the clock is set, as the raise asks it before it judges a version's day.
 //!   The names `systemctl show` says are read as the shell reads them: it
 //!   quotes one with a character the shell would read otherwise, as the
 //!   slice of a template's instances, `system-atomos\x2dupdate\x2dpush\x2da.slice`,
@@ -116,12 +116,12 @@ const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
 const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
      { echo \"$at is writable to the writer\" >&2; exit 1; }; done";
 
-/// And that it sees, in it, that chrony set the clock it judges a
-/// manifest's days and its signer's by, as the clock's unit it starts after
-/// asked (decision 0098) -- on a machine whose claims chrony set the clock
-/// for, as `updates:units` asks.
+/// And that it sees, in it, that the clock it judges a manifest's days and
+/// its signer's by is set, as the clock's unit it starts after asked
+/// (decision 0098) -- on a machine whose claims the clock is set for, as
+/// `updates:units` asks.
 const CLOCK_SEEN: &str = "[ -e /run/atomos-update-clock/synchronised ] || \
-     { echo \"the writer sees no clock chrony set\" >&2; exit 1; }";
+     { echo \"the writer sees no clock set\" >&2; exit 1; }";
 
 /// Or, on a machine whose clock nothing it reaches can set
 /// ([`crate::schema::time::settable`]), that it sees the clock's unit's
@@ -137,16 +137,15 @@ const CLOCK_UNSET_SEEN: &str = "[ -d /run/atomos-update-clock ] || \
 /// instance's in place of.
 const ASKED_DROP_IN: &str = "atomos-asked";
 
-/// Where a machine has chrony's client.
-const CHRONYC: &str = "/usr/bin/chronyc";
-
 /// What `updates:units` asks: each of the updater's units, and each unit
 /// one of them requires or wants, loaded -- the first that is not said --
-/// and the question the writer's clock is asked answered, `chronyc` asked a
-/// while at most. The names `systemctl show` says are read back by the shell
-/// (`eval`), as systemd quotes them for it: a name with a backslash in
-/// it, as a template's slice has, is said in double quotes.
-fn resolved(chronyc: &str, settable: bool) -> String {
+/// and the question the writer's clock is asked answered, `waited` -- the
+/// command that waits for the kernel to say the clock is set,
+/// [`crate::schema::time::waited`] -- asked two minutes at most. The names
+/// `systemctl show` says are read back by the shell (`eval`), as systemd
+/// quotes them for it: a name with a backslash in it, as a template's slice
+/// has, is said in double quotes.
+fn resolved(waited: &str, settable: bool) -> String {
     let units: Vec<String> = [
         RECEIVER_SOCKET,
         REPORT_SOCKET,
@@ -165,12 +164,12 @@ fn resolved(chronyc: &str, settable: bool) -> String {
     .chain(SLOTS.map(|slot| REBOOT.replace("@.", &format!("@atomos-update-push-{slot}-claim."))))
     .collect();
     // Where nothing the machine reaches can set its clock, nothing is
-    // asked of chrony: the claims of the minimum hold it to what it does
-    // without a clock.
+    // asked: the claims of the minimum hold it to what it does without a
+    // clock.
     let clock = if settable {
         format!(
-            " {chronyc} -n waitsync 12 1 0 10 >/dev/null || \
-             {{ echo 'chrony did not set the clock within two minutes'; exit 1; }}"
+            " {waited} || \
+             {{ echo 'the clock was not set within two minutes'; exit 1; }}"
         )
     } else {
         String::new()
@@ -206,7 +205,7 @@ pub(super) fn units(origin: Origin, settable: bool) -> Expectation {
                 "150".to_owned(),
                 "bash".to_owned(),
                 "-c".to_owned(),
-                resolved(CHRONYC, settable),
+                resolved(&crate::schema::time::waited(120), settable),
             ],
         },
     }
@@ -461,18 +460,19 @@ struct Waits<'a> {
 }
 
 /// What a writer's start waits for: the clock's unit, which answers at once
-/// where chrony set the clock -- as the unit asks it, a second at most left
-/// to correct -- and after five minutes where it did not. Where it did not,
+/// where the clock is set -- as the unit asks the kernel, a second of error
+/// at most ([`crate::schema::time::waited`]) -- and after five minutes
+/// where it is not. Where it did not,
 /// a writer's claim fails at once and says so: every push waits those five
 /// minutes and is refused (decision 0098), and `updates:units` says why.
-const CLOCK_SET: &str = "/usr/bin/chronyc -n waitsync 1 1 0 1 >/dev/null || { echo \
-     \"chrony has not set the clock, which every start of the writer waits five minutes for \
+const CLOCK_SET: &str = "/usr/lib/atomos/atomos-time wait 0 || { echo \
+     \"the clock is not set, which every start of the writer waits five minutes for \
      (updates:units)\" >&2; exit 1; }";
 
 /// Slot A's writer, standing for both: a oneshot, what held ending as a
 /// refusal does -- a success, which the reboot the writer's success starts
 /// reads and starts nothing for. Where nothing the machine reaches can set
-/// its clock (`settable` false), the clock's unit asks chrony once and
+/// its clock (`settable` false), the clock's unit asks the kernel once and
 /// answers at once, and nothing is asked first.
 fn the_writer(template: &str, settable: bool) -> Sandboxed<'_> {
     Sandboxed {
@@ -704,7 +704,7 @@ mod tests {
         // Pushed to and receiving: the writer's claims, which each start a
         // writer, after what a writer starts after -- the minimum's claims,
         // which wait for its raise, and `updates:units`, which waits for
-        // chrony to set the clock the clock's unit asks of.
+        // the clock to be set, as the clock's unit asks.
         assert_eq!(
             claims
                 .iter()
@@ -824,15 +824,18 @@ mod tests {
             ),
             0o755,
         );
-        let chronyc = at.join("chronyc");
-        atomos_testkit::executable::write(&chronyc, "#!/bin/sh\nexit 0\n", 0o755);
+        let waiter = at.join("atomos-time");
+        atomos_testkit::executable::write(&waiter, "#!/bin/sh\nexit 0\n", 0o755);
         let path = format!(
             "{}:{}",
             at.display(),
             std::env::var("PATH").unwrap_or_default()
         );
         let out = atomos_testkit::run::command("bash")
-            .args(["-c", &super::resolved(&chronyc.display().to_string(), true)])
+            .args([
+                "-c",
+                &super::resolved(&format!("{} wait 120", waiter.display()), true),
+            ])
             .env("PATH", path)
             .output()
             .expect("bash runs");
@@ -882,8 +885,8 @@ mod tests {
     fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
         let config = receiving();
         let claims = super::super::derive(&config);
-        // Alone in its PID namespace, /dev read-only, and the clock chrony
-        // set seen: each asked in an instance of its own, each broken by
+        // Alone in its PID namespace, /dev read-only, and the clock set
+        // seen: each asked in an instance of its own, each broken by
         // taking back what holds it.
         for (claim, id, instance, asked, undone) in [
             (
@@ -906,7 +909,7 @@ mod tests {
                 "updates:writer_clock",
                 "clock",
                 "[ -e /run/atomos-update-clock/synchronised ] || { echo \"the writer sees no \
-                 clock chrony set\" >&2; exit 1; }",
+                 clock set\" >&2; exit 1; }",
                 "BindReadOnlyPaths=\n",
             ),
         ] {
@@ -968,8 +971,19 @@ mod tests {
     }
 
     #[test]
+    fn the_writer_s_claims_ask_the_clock_as_every_unit_does() {
+        // One command waits for the clock, the time service's own: what the
+        // writer's claims ask first is it, asked once.
+        assert!(
+            super::CLOCK_SET.starts_with(&format!("{} || ", crate::schema::time::waited(0))),
+            "{}",
+            super::CLOCK_SET
+        );
+    }
+
+    #[test]
     fn a_writer_whose_clock_nothing_can_set_is_claimed_to_see_none_set() {
-        // Its claims ask chrony nothing first, as the clock's unit answers
+        // Its claims ask nothing of the clock first, as the clock's unit answers
         // at once; and the writer sees the clock's unit's answer, which is
         // no clock set -- every push refused (decision 0098). Broken as on
         // any machine: without the bind it sees no answer at all.
@@ -989,7 +1003,7 @@ mod tests {
                 "{id}: {}",
                 argv[4]
             );
-            assert!(!argv[4].contains("chronyc"), "{id}: {}", argv[4]);
+            assert!(!argv[4].contains("atomos-time"), "{id}: {}", argv[4]);
         }
         let clock = claimed(&claims, "updates:writer_clock");
         let Check::CommandSucceeds { argv } = &clock.check else {
@@ -1086,20 +1100,20 @@ mod tests {
         );
         assert!(
             argv[4].ends_with(
-                "done; done; /usr/bin/chronyc -n waitsync 12 1 0 10 >/dev/null || { echo 'chrony \
-                 did not set the clock within two minutes'; exit 1; }"
+                "done; done; /usr/lib/atomos/atomos-time wait 120 || { echo 'the clock was not \
+                 set within two minutes'; exit 1; }"
             ),
             "{}",
             argv[4]
         );
-        // Where nothing can set the clock, chrony is asked nothing: the
+        // Where nothing can set the clock, nothing is asked of it: the
         // minimum's claims hold the machine to what it does without one.
         let unclocked = super::super::derive(&unclocked());
         let Check::CommandSucceeds { argv } = &claimed(&unclocked, "updates:units").check else {
             panic!("a command");
         };
         assert!(
-            argv[4].ends_with("done; done;") && !argv[4].contains("chronyc"),
+            argv[4].ends_with("done; done;") && !argv[4].contains("atomos-time"),
             "{}",
             argv[4]
         );
@@ -1203,8 +1217,8 @@ echo '{said}'
         )
     }
 
-    /// What `updates:writer_unreached` asks on a machine whose chrony set
-    /// the clock where `set`, and whose `systemctl` starts an instance in
+    /// What `updates:writer_unreached` asks on a machine whose clock is set
+    /// where `set`, and whose `systemctl` starts an instance in
     /// `start` seconds, ending `ended`:
     /// its drop-ins under a directory of the test's own in place of
     /// systemd's, and the start waited for a second in place of the clock's
@@ -1225,7 +1239,7 @@ echo '{said}'
         let at = directory.path();
         let asked = at.join("asked");
         atomos_testkit::executable::write(
-            at.join("chronyc"),
+            at.join("atomos-time"),
             format!("#!/bin/sh\nexit {}\n", u8::from(!set)),
             0o755,
         );
@@ -1249,8 +1263,8 @@ echo '{said}'
                 &at.join("units").display().to_string(),
             )
             .replace(
-                "/usr/bin/chronyc",
-                &at.join("chronyc").display().to_string(),
+                crate::schema::time::PROGRAM,
+                &at.join("atomos-time").display().to_string(),
             )
             .replace(&super::CLOCK_TIMEOUT.to_string(), "1");
         let out = atomos_testkit::run::command("bash")
@@ -1309,19 +1323,19 @@ echo '{said}'
                 false
             )
         );
-        // No clock chrony set: said at once, and nothing started.
+        // No clock set: said at once, and nothing started.
         assert_eq!(
             writer_started(false, 0, 0),
             (
                 Some(1),
-                "chrony has not set the clock, which every start of the writer waits five \
-                 minutes for (updates:units)\n"
+                "the clock is not set, which every start of the writer waits five minutes for \
+                 (updates:units)\n"
                     .to_owned(),
                 String::new(),
                 false
             )
         );
-        // Where nothing can set the clock, chrony is not asked first: the
+        // Where nothing can set the clock, nothing is asked first: the
         // clock's unit answers at once, and the writer is started.
         assert_eq!(
             writer_started_on(&unclocked(), false, 0, 0),

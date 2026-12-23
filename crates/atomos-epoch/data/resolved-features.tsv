@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	aed40a72c8ea113d
+inputs	4b4d34075dd09e54
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -111,6 +111,7 @@ workspace	atomos-network-plan 0.1.0	-
 workspace	atomos-network-pppoe 0.1.0	-
 workspace	atomos-node 0.1.0	-
 workspace	atomos-notifications 0.1.0	-
+workspace	atomos-ntp 0.1.0	-
 workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
@@ -132,6 +133,7 @@ workspace	atomos-portal 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
+workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
@@ -169,6 +171,7 @@ workspace	atomos-testkit 0.1.0	-
 workspace	atomos-text-editor 0.1.0	-
 workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
+workspace	atomos-time 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-update 0.1.0	-
@@ -558,6 +561,7 @@ workspace-tests	atomos-network-plan 0.1.0	-
 workspace-tests	atomos-network-pppoe 0.1.0	-
 workspace-tests	atomos-node 0.1.0	-
 workspace-tests	atomos-notifications 0.1.0	-
+workspace-tests	atomos-ntp 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
@@ -579,6 +583,7 @@ workspace-tests	atomos-portal 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
+workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
@@ -616,6 +621,7 @@ workspace-tests	atomos-testkit 0.1.0	-
 workspace-tests	atomos-text-editor 0.1.0	-
 workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
+workspace-tests	atomos-time 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
@@ -950,6 +956,7 @@ atomos-cli	atomos-mounts 0.1.0	-
 atomos-cli	atomos-netlink 0.1.0	-
 atomos-cli	atomos-network-plan 0.1.0	-
 atomos-cli	atomos-node 0.1.0	-
+atomos-cli	atomos-ntp 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
 atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
@@ -958,6 +965,7 @@ atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
+atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-reflect 0.1.0	-
@@ -971,6 +979,7 @@ atomos-cli	atomos-syscall 0.1.0	-
 atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
+atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
@@ -1101,6 +1110,7 @@ atomos-manual-build	atomos-mounts 0.1.0	-
 atomos-manual-build	atomos-netlink 0.1.0	-
 atomos-manual-build	atomos-network-plan 0.1.0	-
 atomos-manual-build	atomos-node 0.1.0	-
+atomos-manual-build	atomos-ntp 0.1.0	-
 atomos-manual-build	atomos-oci 0.1.0	-
 atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-
@@ -1110,6 +1120,7 @@ atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
+atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
@@ -1123,6 +1134,7 @@ atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
+atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-

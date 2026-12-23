@@ -204,8 +204,9 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
 
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,
-/// only the init and how much the cache may keep. Never the project's keys,
-/// nor its keyring, settings or programs: the prober is no machine of the
+/// only the init, the time service, which every image carries as it does
+/// the init, and how much the cache may keep. Never the project's keys, nor
+/// its keyring, settings or other programs: the prober is no machine of the
 /// project ([`own_keys`]).
 fn prober_where<'a>(
     building: &Where<'a>,
@@ -216,6 +217,7 @@ fn prober_where<'a>(
     Where {
         output: Some(named),
         init: building.init,
+        time: building.time,
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
@@ -1408,7 +1410,7 @@ mod tests {
     }
 
     #[test]
-    fn the_prober_is_built_with_nothing_of_the_project_s_but_the_init() {
+    fn the_prober_is_built_with_nothing_of_the_project_s_but_what_every_image_carries() {
         // Review of f5fd66de, m5: the prober built with the project's
         // `--keys` would pass every other test here, and only stage 3
         // would see its UKI signed with the project's db key.
@@ -1416,17 +1418,19 @@ mod tests {
 
         use crate::program::Where;
 
-        let (project, named, cache, keys, init, other) = (
+        let (project, named, cache, keys, init, time, other) = (
             PathBuf::from("/project/keys"),
             PathBuf::from("/cache/prober/prober"),
             PathBuf::from("/cache/prober/cache"),
             PathBuf::from("/cache/prober/prober.atomos.keys"),
             PathBuf::from("/bin/init"),
+            PathBuf::from("/bin/time"),
             PathBuf::from("/project/elsewhere"),
         );
         let building = Where {
             output: Some(&other),
             init: Some(&init),
+            time: Some(&time),
             keyring: Some(&other),
             dyndns: Some(&other),
             node: Some(&other),
@@ -1451,7 +1455,10 @@ mod tests {
         );
         assert_eq!(prober.cache, Some(&cache));
         assert_eq!(prober.output, Some(&named));
-        assert_eq!((prober.init, prober.cache_size), (Some(&init), Some(7)));
+        assert_eq!(
+            (prober.init, prober.time, prober.cache_size),
+            (Some(&init), Some(&time), Some(7))
+        );
         assert_eq!(
             (
                 prober.keyring,

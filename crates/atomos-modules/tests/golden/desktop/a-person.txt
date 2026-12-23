@@ -13,6 +13,7 @@ shadow:x:42:
 video:x:44:
 kvm:x:993:
 nogroup:x:65534:
+atomos-time:x:823:
 atomos-realtime:x:513:
 ada:x:36398:
 == /etc/gshadow  file, 0640, 0:42
@@ -24,6 +25,7 @@ shadow:*::
 video:*::
 kvm:*::
 nogroup:*::
+atomos-time:!::
 atomos-realtime:!::
 ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
@@ -37,6 +39,7 @@ root:x:0:0:root:/root:/bin/bash
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
 == /etc/shadow  file, 0640, 0:42
@@ -44,6 +47,7 @@ root:*:20714:0:99999:7:::
 daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
 atomos-realtime:!:::::::
 ada:!:::::::
 == /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
