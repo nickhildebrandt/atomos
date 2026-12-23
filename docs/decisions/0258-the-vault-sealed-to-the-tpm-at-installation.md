@@ -137,7 +137,14 @@ this section.
    the staged one, by its own FAT writer in one write of the directory
    entry, before anything mounts them; another machine's ESP or another
    system's is read and left. What could not be written is said, and the
-   mark keeps that ESP's staged form shut.
+   mark keeps that ESP's staged form shut. Removable disks are not passed
+   over, as the boot set may lie on one; what a crafted one attached at
+   boot can make PID 1 do is bounded instead -- its table read no further
+   than its own clusters need and 256 MiB at most, every chain walked no
+   further than its clusters, and no file read past its bound whatever its
+   directory entry says: the ID past `esp::ID_LONGEST`, 33 bytes (larger
+   is another's ESP), and the seal past the largest sealed key, 64 KiB
+   (larger is replaced).
 7. Decision 0065's barrier on `systemd-pcrphase-sysinit.service` holds the
    moment shut.
 

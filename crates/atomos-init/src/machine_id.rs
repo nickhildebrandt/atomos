@@ -937,6 +937,10 @@ mod tests {
     /// The size of the ESP the tests make.
     const BYTES: u64 = 1 << 30;
 
+    /// The most a test reads of a file on a volume it made itself: FAT's
+    /// largest, as the test knows every file there.
+    const WHOLE: u32 = u32::MAX;
+
     /// An ESP at `path` made by atomos's own writer, holding the machine's
     /// ID, open to read and write.
     fn an_esp(path: &Path) -> File {
@@ -1037,9 +1041,9 @@ mod tests {
         assert_eq!(done.forgot, [short, alias]);
         assert!(done.left.is_empty());
         let esp = Shared::open(&file, 0, BYTES).expect("FAT32");
-        assert_eq!(esp.file(placed[0]).expect("read"), Some(first));
-        assert_eq!(esp.file(placed[1]).expect("read"), Some(second));
-        assert_eq!(esp.file(staged[0]).expect("read"), None);
+        assert_eq!(esp.file(placed[0], WHOLE).expect("read"), Some(first));
+        assert_eq!(esp.file(placed[1], WHOLE).expect("read"), Some(second));
+        assert_eq!(esp.file(staged[0], WHOLE).expect("read"), None);
         // Again: nothing.
         let done = repairs(&path, &none).expect("looked at");
         assert!(done.forgot.is_empty() && done.strays.is_empty() && done.left.is_empty());

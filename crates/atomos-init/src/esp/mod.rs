@@ -61,6 +61,11 @@ pub const RUNNING_OPTIONS: &str = "umask=0077";
 /// (Q-130, V4).
 pub const ID_FILE: &str = "EFI/atomos/machine.id";
 
+/// The most of [`ID_FILE`] that is read: a machine ID's 32 characters and
+/// its newline, as [`machine_id`] takes one. A larger file is no machine ID,
+/// and nothing of it is read -- on another volume it may say any size.
+pub const ID_LONGEST: u32 = 33;
+
 /// The drivers that read the ESP once its disk is there: FAT, its long names,
 /// and the two character sets Debian's kernel mounts it with by default.
 pub const FAT_MODULES: &[&str] = &["nls_cp437", "nls_ascii", "fat", "vfat"];

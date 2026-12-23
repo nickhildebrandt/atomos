@@ -115,6 +115,10 @@ struct Parts {
 /// The package whose dependency is the kernel an image of the release gets.
 const KERNEL: &str = "linux-image-amd64";
 
+/// The most a test reads of a file on an ESP it made itself: FAT's
+/// largest, as the test knows every file there.
+const WHOLE: u32 = u32::MAX;
+
 /// The package systemd's EFI stub is in, and where in it.
 const STUB: (&str, &str) = (
     "systemd-boot-efi",
@@ -1797,7 +1801,7 @@ fn laid_out_in(medium: &Path, sector: atomos_image::sector::Size, said: &str) {
             atomos_image::installer::entry(machine),
         ] {
             assert!(
-                shared.file(&path).expect("read").is_some(),
+                shared.file(&path, WHOLE).expect("read").is_some(),
                 "{path} is not on the medium's ESP:\n{said}"
             );
         }
@@ -2551,7 +2555,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     let file = std::fs::File::open(&disk).expect("the disk");
     let esp = atomos_init::esp::shared::Shared::open(&file, THEIR_ESP.0 * 512, THEIR_ESP.1 * 512)
         .expect("FAT32");
-    let read = |path: &str| esp.file(path).expect("read");
+    let read = |path: &str| esp.file(path, WHOLE).expect("read");
     assert_eq!(read("EFI/OTHER/NEW.TXT"), Some(b"written\n".to_vec()));
     assert_eq!(read("EFI/OTHER/OLD.TXT"), None);
     assert_eq!(

@@ -102,6 +102,11 @@ const LOADER_ON_THE_ESP: &str = disk::BESIDE_LOADER;
 const PREVIOUS_ON_THE_ESP: &str = "EFI/ATOMOS/PREVIOUS.EFI";
 const FALLBACK: &str = "EFI/BOOT/BOOTX64.EFI";
 
+/// The most read of a file on a shared ESP to tell whether it is atomos's:
+/// none of atomos's is larger than atomos's own ESP ([`disk::ESP`]), and
+/// another system's volume may say any size for its files.
+const LARGEST_OF_OURS: u32 = 1 << 30;
+
 /// Where each is written first, whole, before it is put in place: under
 /// eight-and-three names nothing starts -- systemd-boot takes only `.efi`
 /// files under `EFI/Linux/` for UKIs.
@@ -633,10 +638,12 @@ impl Ours {
     /// Looked for on the ESP at `esp` of `plan`.
     fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self> {
         let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
-        let id = volume.file(super::ID_ON_THE_ESP)?;
-        let loader = volume.file(LOADER_ON_THE_ESP)?;
-        let fallback =
-            disk::owns_the_fallback(volume.file(FALLBACK)?.as_deref(), loader.as_deref());
+        let id = within(volume.file(super::ID_ON_THE_ESP, atomos_init::esp::ID_LONGEST))?;
+        let loader = within(volume.file(LOADER_ON_THE_ESP, LARGEST_OF_OURS))?;
+        let fallback = disk::owns_the_fallback(
+            within(volume.file(FALLBACK, LARGEST_OF_OURS))?.as_deref(),
+            loader.as_deref(),
+        );
         Ok(Self { id, fallback })
     }
 }
@@ -669,18 +676,40 @@ fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<()> {
 /// The UKI and the boot loader of `files` read back from the ESP at `esp`.
 fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<()> {
     let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
-    if volume.file(files.uki.0)?.as_deref() != Some(files.uki.1) {
+    if !read_back(&volume, files.uki.0, files.uki.1)? {
         anyhow::bail!("the UKI read back from the ESP is not the one built");
     }
     if let Some((at, proof)) = &files.proof
-        && volume.file(at)?.as_deref() != Some(*proof)
+        && !read_back(&volume, at, proof)?
     {
         anyhow::bail!("the manifest read back from the ESP is not the one the build signed");
     }
-    if volume.file(LOADER_ON_THE_ESP)?.as_deref() != Some(files.loader) {
+    if !read_back(&volume, LOADER_ON_THE_ESP, files.loader)? {
         anyhow::bail!("the boot loader read back from the ESP is not the one built");
     }
     Ok(())
+}
+
+/// Whether the file at `path` on `volume` holds `expected`, read no further
+/// than its length.
+fn read_back(
+    volume: &Shared<'_>,
+    path: &str,
+    expected: &[u8],
+) -> Result<bool, atomos_init::esp::shared::Error> {
+    let most = u32::try_from(expected.len()).unwrap_or(u32::MAX);
+    Ok(within(volume.file(path, most))?.as_deref() == Some(expected))
+}
+
+/// What a bounded read found, a file larger than its bound counted as none
+/// of the reader's.
+fn within(
+    read: Result<Option<Vec<u8>>, atomos_init::esp::shared::Error>,
+) -> Result<Option<Vec<u8>>, atomos_init::esp::shared::Error> {
+    match read {
+        Err(atomos_init::esp::shared::Error::Larger { .. }) => Ok(None),
+        other => other,
+    }
 }
 
 /// A configuration with a pool is installed on disks of its own: the pool's
@@ -1007,6 +1036,10 @@ pub(crate) mod tests {
     /// a little more.
     pub(crate) const SECTORS: u64 = 2_101_248 + 34_603_008 + 4096;
 
+    /// The most a test reads of a file on a volume it made itself: FAT's
+    /// largest, as the test knows every file there.
+    const WHOLE: u32 = u32::MAX;
+
     /// A project of the machine `laptop`, its configuration `configured`,
     /// its settings naming it, in `at`.
     fn laptop(at: &Path, configured: &str) -> (reading::Place, PathBuf) {
@@ -1151,7 +1184,7 @@ pub(crate) mod tests {
     /// was.
     fn atomos_s_files_and_no_others(file: &File, uki: Vec<u8>, windows: Vec<u8>) {
         let esp = Shared::open(file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
-        let read = |path: &str| esp.file(path).expect("read");
+        let read = |path: &str| esp.file(path, WHOLE).expect("read");
         assert_eq!(
             read("EFI/ATOMOS/ATOMOS.EFI"),
             Some(b"MZ, systemd-boot".to_vec())
@@ -1345,12 +1378,12 @@ pub(crate) mod tests {
         let file = File::open(&disk).expect("opened");
         let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
         assert_eq!(
-            esp.file("EFI/Linux/atomos_20261209T0130Z.manifest")
+            esp.file("EFI/Linux/atomos_20261209T0130Z.manifest", WHOLE)
                 .expect("read"),
             Some(signed.into_bytes())
         );
         assert_eq!(
-            esp.file("EFI/Linux/atomos_20261209T0130Z.efi")
+            esp.file("EFI/Linux/atomos_20261209T0130Z.efi", WHOLE)
                 .expect("read"),
             Some(uki)
         );
@@ -1574,7 +1607,7 @@ pub(crate) mod tests {
         finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
         let file = File::open(&disk).expect("opened");
         let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
-        let read = |path: &str| esp.file(path).expect("read");
+        let read = |path: &str| esp.file(path, WHOLE).expect("read");
         assert_eq!(
             read("EFI/BOOT/BOOTX64.EFI"),
             Some(b"MZ, systemd-boot".to_vec())
@@ -1673,6 +1706,8 @@ pub(crate) mod tests {
         table_read_back(&file, &plan).expect("read back");
         slots_read_back(&file, &plan, system).expect("read back");
         esp_read_back(esp, &plan, &files).expect("read back");
+        // Each compared with one shorter than what the ESP holds, which is
+        // read no further than that length: another.
         let another = Files {
             uki: (&image_at, b"another"),
             proof: files.proof.clone(),
@@ -1877,7 +1912,7 @@ pub(crate) mod tests {
             "what was written over goes with the run"
         );
         let esp = Shared::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
-        let read = |path: &str| esp.file(path).expect("read");
+        let read = |path: &str| esp.file(path, WHOLE).expect("read");
         let loader = b"MZ, systemd-boot".to_vec();
         assert_eq!(read("EFI/BOOT/BOOTX64.EFI"), Some(loader.clone()));
         assert_eq!(read("EFI/ATOMOS/ATOMOS.EFI"), Some(loader));
@@ -1950,27 +1985,34 @@ pub(crate) mod tests {
         let own = File::open(&partition).expect("opened");
         let through = Shared::open(&own, 0, LAPTOP_ESP.1 * 512).expect("FAT32");
         assert_eq!(
-            through.file("EFI/BOOT/BOOTX64.EFI").expect("read"),
+            through.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
             Some(b"MZ, systemd-boot".to_vec())
         );
         assert_eq!(
             through
-                .file("EFI/Linux/atomos_20261209T0130Z.efi")
+                .file("EFI/Linux/atomos_20261209T0130Z.efi", WHOLE)
                 .expect("read"),
             Some(uki)
         );
         assert_eq!(
-            through.file("EFI/ATOMOS/PREVIOUS.EFI").expect("read"),
+            through
+                .file("EFI/ATOMOS/PREVIOUS.EFI", WHOLE)
+                .expect("read"),
             Some(earlier.clone())
         );
         let whole = File::open(&disk).expect("opened");
         let untouched =
             Shared::open(&whole, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
         assert_eq!(
-            untouched.file("EFI/BOOT/BOOTX64.EFI").expect("read"),
+            untouched.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
             Some(earlier)
         );
-        assert_eq!(untouched.file("EFI/ATOMOS/ATOMOS.EFI").expect("read"), None);
+        assert_eq!(
+            untouched
+                .file("EFI/ATOMOS/ATOMOS.EFI", WHOLE)
+                .expect("read"),
+            None
+        );
         // What is written over is kept in a file of the directory's that has
         // no name; a directory that is not there has none.
         let missing = super::spooled(&directory.path().join("missing"))
@@ -2272,16 +2314,16 @@ pub(crate) mod tests {
         // The run in which no write failed: installed.
         let esp = Shared::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
         assert_eq!(
-            esp.file("EFI/ATOMOS/PREVIOUS.EFI").expect("read"),
+            esp.file("EFI/ATOMOS/PREVIOUS.EFI", WHOLE).expect("read"),
             Some(earlier)
         );
         assert_eq!(
-            esp.file("EFI/BOOT/BOOTX64.EFI").expect("read"),
+            esp.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
             Some(b"MZ, systemd-boot".to_vec())
         );
-        assert_eq!(esp.file(&image_at).expect("read"), Some(uki.clone()));
+        assert_eq!(esp.file(&image_at, WHOLE).expect("read"), Some(uki.clone()));
         assert_eq!(
-            esp.file(&proof_at).expect("read"),
+            esp.file(&proof_at, WHOLE).expect("read"),
             Some(b"atomos-update 1\n".to_vec())
         );
         // Where putting it back fails too, said.

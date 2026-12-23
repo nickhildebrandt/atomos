@@ -55,6 +55,10 @@ const DELETED: u8 = 0xE5;
 /// a sector is eight mebibytes of it, so this is far beyond any ESP.
 const LARGEST_TABLE: u64 = 256 << 20;
 
+/// How much of the table is read at once: a mebibyte, a multiple of every
+/// sector size FAT32 has.
+const TABLE_PIECE: usize = 1 << 20;
+
 /// The longest a directory is, in bytes: FAT's 65,536 entries of 32 bytes.
 /// A chain longer than that is no directory's, and is never read into
 /// memory -- PID 1 reads the ESP before it is mounted.
@@ -103,6 +107,18 @@ pub enum Error {
     /// A file of four gibibytes or more, which FAT cannot hold.
     #[error("a file of four gibibytes or more, which FAT cannot hold")]
     TooLarge,
+    /// A file whose directory entry says it is larger than the most a
+    /// reader takes of it.
+    #[error(
+        "a file on the EFI System Partition is {size} bytes by its directory entry, more than \
+         the {most} read of it; nothing of it is read"
+    )]
+    Larger {
+        /// The size its directory entry says.
+        size: u32,
+        /// The most the reader takes.
+        most: u32,
+    },
     /// A volume whose own numbers or chains do not hold.
     #[error("the EFI System Partition is damaged: {why}; nothing is written to it")]
     Damaged {
@@ -229,14 +245,25 @@ impl<'f> Shared<'f> {
         let needed = ((clusters + 2) * 4)
             .next_multiple_of(sector)
             .min(table_bytes);
-        let mut raw = vec![0u8; usize::try_from(needed).unwrap_or(usize::MAX)];
-        medium.load(&mut raw, at + table_at).map_err(Error::Io)?;
-        let mut table: Vec<u32> = raw
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|entry| u32::from_le_bytes(*entry))
-            .collect();
+        // Read a piece at a time, so that no more than the table and one
+        // piece are held at once: a large removable disk's table may fill
+        // [`LARGEST_TABLE`].
+        let needed = usize::try_from(needed).unwrap_or(usize::MAX);
+        let mut table = Vec::with_capacity(needed / 4);
+        let mut piece = vec![0u8; needed.min(TABLE_PIECE)];
+        for from in (0..needed).step_by(TABLE_PIECE) {
+            let piece = &mut piece[..(needed - from).min(TABLE_PIECE)];
+            medium
+                .load(piece, at + table_at + from as u64)
+                .map_err(Error::Io)?;
+            table.extend(
+                piece
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|entry| u32::from_le_bytes(*entry)),
+            );
+        }
         let written_entries = table.len();
         let own = u32::try_from(clusters).unwrap_or(LAST_CLUSTER);
         let clusters = own;
@@ -294,12 +321,23 @@ impl<'f> Shared<'f> {
         self.clusters
     }
 
-    /// What the file at `path` holds; nothing where there is none.
+    /// What the file at `path` holds, at most `most` bytes of it; nothing
+    /// where there is none.
+    ///
+    /// The size the directory entry says is compared with `most` before its
+    /// chain is walked or anything is allocated: a volume not atomos's own
+    /// -- a second ESP read in PID 1, a disk attached at boot -- may say
+    /// four gibibytes for any file. The walk then takes as many clusters as
+    /// that size needs and no more, and a chain that comes back on itself
+    /// among them is damaged, as FAT's specification has no cluster in two
+    /// places of a chain.
     ///
     /// # Errors
     ///
-    /// [`Error`]: a name atomos does not write, a damaged chain, or the disk.
-    pub fn file(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
+    /// [`Error::Larger`] where the entry says more than `most`, and
+    /// otherwise [`Error`]: a name atomos does not write, a damaged chain,
+    /// or the disk.
+    pub fn file(&self, path: &str, most: u32) -> Result<Option<Vec<u8>>, Error> {
         let (directories, name) = split(path)?;
         let mut directory = self.root;
         for part in &directories {
@@ -314,16 +352,30 @@ impl<'f> Shared<'f> {
         else {
             return Ok(None);
         };
-        // As many clusters as its length takes, and never more read.
-        let clusters = self.chain(found.cluster)?;
+        if found.size > most {
+            return Err(Error::Larger {
+                size: found.size,
+                most,
+            });
+        }
+        // As many clusters as its length takes, and never more walked or
+        // read.
         let needed =
             usize::try_from(u64::from(found.size).div_ceil(self.cluster)).unwrap_or(usize::MAX);
-        let Some(clusters) = clusters.get(..needed) else {
+        let clusters = self.walked(found.cluster, needed)?;
+        if clusters.len() < needed {
             return Err(Error::Damaged {
                 why: "a file is longer than its chain",
             });
-        };
-        let mut out = self.contents(clusters)?;
+        }
+        let mut seen = clusters.clone();
+        seen.sort_unstable();
+        if seen.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(Error::Damaged {
+                why: "a chain comes back on itself",
+            });
+        }
+        let mut out = self.contents(&clusters)?;
         out.truncate(found.size as usize);
         Ok(Some(out))
     }
