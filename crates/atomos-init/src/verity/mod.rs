@@ -16,7 +16,9 @@
 //! superblock is not read, and every number the table names is the signed
 //! line's.
 //!
-//! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
+//! [decision 0061]: ../../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
+
+pub mod identifier;
 
 /// The size of a block of the image and of the tree, the one size atomos
 /// writes (`atomos_image::verity::BLOCK`).
@@ -217,6 +219,16 @@ impl Root {
         &self.hash
     }
 
+    /// The identifier the verified root's device is made with:
+    /// [`identifier::PREFIX`] and the root hash its table is loaded with
+    /// ([`Root::table`]) -- one value both are written from, so that what
+    /// the kernel shows of the mapping is what dm-verity verifies against
+    /// ([`identifier::read`]).
+    #[must_use]
+    pub fn identifier(&self) -> String {
+        format!("{}{}", identifier::PREFIX, self.hash)
+    }
+
     /// The salt, as lower-case hexadecimal.
     #[must_use]
     pub fn salt(&self) -> &str {
@@ -381,6 +393,17 @@ pub enum Holding<T> {
 /// with.
 pub const HEADER: usize = 312;
 
+/// Where `struct dm_ioctl` holds the device's name, `name[128]`.
+const NAMED: usize = 48;
+
+/// Where it holds the device's identifier, `uuid[129]`.
+const IDENTIFIED: usize = 176;
+
+/// The most of a name or an identifier written into the header: `name[128]`
+/// holds 127 bytes before its nought (`uuid[129]` would hold 128, and the
+/// identifier `atomos-init` writes is 78).
+const LONGEST: usize = 127;
+
 /// `struct dm_target_spec`'s size.
 const TARGET: usize = 40;
 
@@ -397,16 +420,25 @@ fn request(name: &str, flags: u32, targets: u32, body: &[u8]) -> Vec<u8> {
     out[16..20].copy_from_slice(&u32::try_from(HEADER).unwrap_or(u32::MAX).to_ne_bytes());
     out[20..24].copy_from_slice(&targets.to_ne_bytes());
     out[28..32].copy_from_slice(&flags.to_ne_bytes());
-    let name = name.as_bytes();
-    out[48..48 + name.len().min(127)].copy_from_slice(&name[..name.len().min(127)]);
+    written(&mut out, NAMED, name);
     out[HEADER..HEADER + body.len()].copy_from_slice(body);
     out
 }
 
-/// `DM_DEV_CREATE`'s request: a device of this name, read-only.
+/// `text` into the header `out` at `at`, cut at [`LONGEST`] bytes: the
+/// nought after it is the header's own.
+fn written(out: &mut [u8], at: usize, text: &str) {
+    let text = &text.as_bytes()[..text.len().min(LONGEST)];
+    out[at..at + text.len()].copy_from_slice(text);
+}
+
+/// `DM_DEV_CREATE`'s request: a device of this name and this identifier,
+/// read-only ([`Root::identifier`]).
 #[must_use]
-pub fn create(name: &str) -> Vec<u8> {
-    request(name, READ_ONLY, 0, &[])
+pub fn create(name: &str, identifier: &str) -> Vec<u8> {
+    let mut out = request(name, READ_ONLY, 0, &[]);
+    written(&mut out, IDENTIFIED, identifier);
+    out
 }
 
 /// `DM_TABLE_LOAD`'s request: one verity target of `sectors` with `table`.
@@ -432,7 +464,9 @@ pub fn resume(name: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, HEADER, Holding, Root, create, holding, load, read, resume, slots};
+    use super::{
+        Error, HEADER, Holding, Root, create, holding, identifier, load, read, resume, slots,
+    };
 
     /// What a build of atomos writes, for an image of 60,251 blocks: the
     /// words of `atomos_image::verity::Verity::cmdline`.
@@ -835,6 +869,13 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
                 written.parity_offset() / super::BLOCK
             );
             proptest::prop_assert!(root.table("d", "h").ends_with(&parity));
+            // The identifier the device is made with names the root hash
+            // the table is loaded with, as the kernel shows it.
+            proptest::prop_assert_eq!(
+                identifier::read(&format!("{}\n", root.identifier())),
+                Ok(digest)
+            );
+            proptest::prop_assert!(root.table("d", "h").contains(&hex::encode(digest)));
         }
 
         /// Partitions of every part against `veritytab(5)` and decision
@@ -891,11 +932,24 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
 
     #[test]
     fn each_request_is_a_device_mapper_header_with_its_name_and_its_body() {
-        let created = create("root");
+        // `struct dm_ioctl` (include/uapi/linux/dm-ioctl.h): `name[128]` at
+        // 48, `uuid[129]` at 176, each ended by a nought.
+        let created = create("root", &root().identifier());
         assert_eq!(created.len(), HEADER);
         assert_eq!(&created[..4], &4u32.to_ne_bytes(), "version 4");
         assert_eq!(&created[28..32], &1u32.to_ne_bytes(), "read-only");
         assert_eq!(&created[48..53], b"root\0");
+        let identifier =
+            b"ATOMOS-VERITY-3f0c7a0b5e6d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a29180f7e6d5c4b3\0";
+        assert_eq!(&created[176..176 + identifier.len()], identifier);
+        // A name or an identifier longer than the header holds is cut,
+        // the nought after it kept: never written over the next field.
+        let long = "x".repeat(200);
+        let created = create(&long, &long);
+        assert_eq!(&created[48..175], &long.as_bytes()[..127]);
+        assert_eq!(created[175], 0);
+        assert_eq!(&created[176..303], &long.as_bytes()[..127]);
+        assert_eq!(created[303..].iter().filter(|byte| **byte != 0).count(), 0);
         let loaded = load("root", 64, "1 a b");
         assert_eq!(loaded.len() % 8, 0);
         assert_eq!(

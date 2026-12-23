@@ -392,6 +392,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 # (`edit`). The workspace's floor: 1.0.157 fixed the three advisories of
 # 2026-12-06.
 serde_json = "1.0.157"
+# A root hash written as the command line names it, to hold the verified
+# root's identifier to the root `atomos-init` reads (`read_verity_identifier`).
+hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).
 atomos-keyring = { path = "../crates/atomos-keyring" }
@@ -1384,6 +1387,10 @@ path = "targets/read_ssh_host_certificate.rs"
 [[bin]]
 name = "read_verity_parameters"
 path = "targets/read_verity_parameters.rs"
+
+[[bin]]
+name = "read_verity_identifier"
+path = "targets/read_verity_identifier.rs"
 
 [[bin]]
 name = "read_secret_table"
