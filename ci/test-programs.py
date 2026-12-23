@@ -42,11 +42,14 @@ Four parts:
       the tier there, in any tree, one not timed yet before all of them --
       and as many at once as the machine has cores for, <jobs> at most: each
       program needs the most cores it kept busy in those runs (its
-      processes' CPU time over its wall time, as wait4 counts it), the whole
-      machine where it never passed, and the next that fits starts where the
-      next in order does not, while the cores the running programs need, or
-      else the threads the whole machine ran or waited for in the last half
-      second, leave room for it; one always runs. So the programs never ask
+      processes' CPU time over its wall time, as wait4 counts it), and where
+      it never passed the share of the machine each of <jobs> programs at
+      once is given -- its cores divided by <jobs>, whole, one at the least
+      (shared_out), started once the one never measured before it has
+      settled (settled) -- and the next that fits starts where the next in
+      order does not, while the cores the running programs need, or else the
+      threads the whole machine ran or waited for in the last half second,
+      leave room for it; one always runs. So the programs never ask
       more of the machine than it has, as `make -l` keeps a build, and no
       test -- a window's least of all -- waits long for a core. A program
       runs in a process group of its own, its standard input closed, killed
@@ -66,8 +69,13 @@ Four parts:
       out (`ok`, `failed`, `hung`, or `ended` where a signal to the run cut
       it short), the seconds its programs took together, the seconds of the
       slowest, how many programs it has, the deadline it passed (its step's
-      where none did), and what the first program that ran past its
-      deadline, or else was cut short, said (`-` where none did). A program
+      where none did), the seconds the program named in the last field had
+      run (`-` where none is), how many of its programs a signal left
+      unstarted, and what the first program that ran past its deadline said,
+      or else the one a signal cut short after it had run longest (`-` where
+      none is): the program a hang is to be looked for in, never one the
+      order of the programs reached just before the signal
+      (cut_short_longest). A program
       whose binaries another build replaced since it was recorded is not
       started, and fails its step, saying so. Then each program's time and
       cores are kept in <history> and in <times>, a line a run: when, the
@@ -119,6 +127,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 MEDIAN_OF = 5
@@ -491,6 +500,21 @@ def kept_in(history, lines):
         compacted(history)
 
 
+def shared_out(cores, jobs):
+    """The cores each of `jobs` programs at once is given of `cores`, whole,
+    one at the least: what a program the machine never measured needs. It
+    needed the whole machine before, and a machine that had measured none of
+    a step's programs -- a new build VM, a lane's own user on one, a history
+    lost -- ran them one at a time in cargo's order: coverage's 841
+    programs, whose median times add up to 2,443 s, past the half hour of a
+    step never measured, and the step's bound named the program the order
+    had come to as though it hung (measurement 0133, addendum of
+    2026-12-23). Given its share, and started once the one before it
+    settled (settled), the first run is side by side, the machine's
+    runnable threads holding the room, and it measures what it needs."""
+    return max(1, cores // jobs)
+
+
 class Measured:
     """What the history says of one program in a tier."""
 
@@ -503,11 +527,12 @@ class Measured:
         the order, the slowest first."""
         return statistics.median(seconds for seconds, _ in self.passed[-MEDIAN_OF:])
 
-    def need(self, cores):
+    def need(self, share):
         """The most cores one of its last MEDIAN_OF passing runs kept busy;
-        the whole machine where it never passed."""
+        `share` where it never passed: the cores each of the most programs
+        at once is given (shared_out)."""
         if not self.passed:
-            return float(cores)
+            return float(share)
         return max(LEAST_NEED, max(busy for _, busy in self.passed[-MEDIAN_OF:]))
 
     def deadline(self, floor, unmeasured, ceiling):
@@ -570,12 +595,16 @@ class Program:
         self.took = 0.0
         self.cores = 0.0
         self.need = 0.0
+        # Whether the machine's history has a passing run of it.
+        self.measured = False
         self.deadline = 0.0
         self.ended_at = None
         self.status = None
         self.signalled = False
-        # Ended by a signal to the whole run, not by its own deadline.
+        # Ended by a signal to the whole run, not by its own deadline, and
+        # how long it had run when the signal came.
         self.cut_short = False
+        self.ran = 0.0
         self.started = False
 
     def start(self):
@@ -673,10 +702,40 @@ class Step:
                         f"{program.status}\n".encode("utf-8")
                     )
         outcome = HUNG if late else ENDED if cut_short else "failed" if failed else "ok"
-        named = late[0].log if late else cut_short[0].log if cut_short and cut_short[0].started else "-"
+        longest = cut_short_longest(cut_short)
+        if late:
+            named, ran = late[0].log, f"{late[0].ended_at - late[0].began:.1f}"
+        elif longest:
+            named, ran = longest.log, f"{longest.ran:.1f}"
+        else:
+            named, ran = "-", "-"
+        unstarted = sum(1 for program in self.programs if not program.started)
         deadline = late[0].deadline if late else self.deadline
         with open(os.path.join(self.results, f"{self.number}.done"), "w", encoding="utf-8") as done:
-            done.write(f"{outcome} {took:.1f} {slowest:.1f} {len(self.programs)} {deadline:.0f} {named}\n")
+            done.write(f"{outcome} {took:.1f} {slowest:.1f} {len(self.programs)} {deadline:.0f} {ran} {unstarted} "
+                       f"{named}\n")
+
+
+def cut_short_longest(cut_short):
+    """Of the programs a signal to the run cut short, the one that had run
+    longest when it came, none where none had started: where a program
+    hangs, it is that one -- a program that had run a few seconds was where
+    the order of the programs had come to, as the first of them in cargo's
+    order was, which a step's bound named as though it hung (the wake
+    program's in the coverage of 2026-12-22)."""
+    return max((program for program in cut_short if program.started), key=lambda program: program.ran, default=None)
+
+
+def settled(program, now):
+    """Whether the program never measured that was started last, `program`,
+    has settled: ended, or run for as long as the machine's runnable
+    threads are looked at (ROOM_SAMPLES looks, TICK apart), so that its own
+    threads are among them -- none started yet is settled. Such a program's
+    need is a share, not a measure: started in one moment, sixteen of them
+    would ask the machine for what their threads, come a moment later, need
+    whole, as a fixed number of programs at once did (decision 0144, "Why
+    not"); one at a time, the room the machine has left decides the next."""
+    return program is None or program.status is not None or now - program.began >= ROOM_SAMPLES * TICK
 
 
 def runnable_now():
@@ -707,9 +766,11 @@ def run(jobs, floor, ceiling, history, times, tier, commit, results, lines, runn
     known = measured(history, tier)
     own = measured(times, tier)
     cores = len(os.sched_getaffinity(0))
+    share = shared_out(cores, jobs)
     pending = [program for step in steps for program in step.programs]
     for program in pending:
-        program.need = known.get(program.key, Measured()).need(cores)
+        program.measured = bool(known.get(program.key, Measured()).passed)
+        program.need = known.get(program.key, Measured()).need(share)
         program.deadline = own.get(program.key, Measured()).deadline(floor, program.step.deadline, ceiling)
     # The slowest first, one never timed before all of them; the order cargo
     # started them in among equals.
@@ -730,9 +791,11 @@ def run(jobs, floor, ceiling, history, times, tier, commit, results, lines, runn
         # own -- no program it started outlives it: each group sent TERM,
         # then every one left KILL at once, and none waited for without a
         # bound -- a process the kernel holds (state D) ends when it lets go.
+        signalled_at = time.monotonic()
         for program in running:
             program.signalled = True
             program.cut_short = program.ended_at is None
+            program.ran = signalled_at - program.began
             program.end(signal.SIGTERM)
         for how, grace in ((None, ENDED_GRACE), (signal.SIGKILL, ENDED_GRACE)):
             if how is not None:
@@ -774,8 +837,12 @@ def run(jobs, floor, ceiling, history, times, tier, commit, results, lines, runn
 
 def admitted(jobs, cores, pending, running, ended, runnable_now):
     """Start `pending`'s programs as the machine has room, end each past its
-    deadline, and return once all have ended or a signal came."""
+    deadline, and return once all have ended or a signal came. A program
+    never measured starts once the one started before it has settled
+    (settled): its threads are then in the machine's runnable threads, which
+    no share of a guess stands in for."""
     runnable = []
+    unmeasured = None
     while (pending or running) and ended["by"] is None:
         # The cores in use: what the running programs need, or what the
         # machine's threads asked of it in the last half second -- another
@@ -783,7 +850,8 @@ def admitted(jobs, cores, pending, running, ended, runnable_now):
         runnable = (runnable + [runnable_now()])[-ROOM_SAMPLES:]
         free = cores - max(sum(program.need for program in running), max(runnable))
         while pending and len(running) < jobs and ended["by"] is None:
-            fits = next((p for p in pending if p.need <= free), None)
+            ready = settled(unmeasured, time.monotonic())
+            fits = next((p for p in pending if p.need <= free and (p.measured or ready)), None)
             if fits is None and not running:
                 fits = pending[0]
             if fits is None:
@@ -792,6 +860,8 @@ def admitted(jobs, cores, pending, running, ended, runnable_now):
             if fits.start():
                 running.append(fits)
                 free -= fits.need
+                if not fits.measured:
+                    unmeasured = fits
         time.sleep(TICK)
         now = time.monotonic()
         for program in list(running):
@@ -843,6 +913,42 @@ def planted(directory, name, script):
     )
 
 
+def has_ended(pid, within=5):
+    """Whether the process `pid` has ended, waited for `within` seconds at
+    the most: gone, or a zombie its reaper has yet to take. A process its
+    group's SIGKILL reached runs on until the kernel ends it, and one whose
+    parent went first is a zombie until whoever adopts it reaps it; a
+    signal of nought reaches it all that time. Looked at at once after such
+    a kill, 226 of 300 orphans still took one -- 96 of them running, 119
+    zombies, and 11 gone by the time /proc was read -- and an ended process
+    was taken for one left running (the
+    program deaf to TERM, 2026-12-22 and 23, in 13 stage-2 runs of 11
+    lanes)."""
+    deadline = time.monotonic() + within
+    while True:
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as stat:
+                state = stat.read().rsplit(") ", 1)[-1][:1]
+        except (FileNotFoundError, ProcessLookupError):
+            return True
+        if state == "Z":
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+
+
+def most_at_once(spans):
+    """The most programs of a planted step that ran at once, by the `start`
+    and `end` each wrote to the file `spans`."""
+    at_once = highest = 0
+    with open(spans, encoding="ascii") as went:
+        for word in went.read().split():
+            at_once += 1 if word == "start" else -1
+            highest = max(highest, at_once)
+    return highest
+
+
 def breakers():
     """What of the rules the planted steps find broken, a FAIL line each."""
     # Shortened for a case each, and given back.
@@ -867,7 +973,7 @@ def breakers():
             said = []
             for number in range(len(steps)):
                 with open(os.path.join(results, f"{number}.done"), encoding="utf-8") as done:
-                    outcome = done.read().split()
+                    outcome = done.read().rstrip("\n").split(maxsplit=7)
                 with open(os.path.join(results, f"{number}.ran"), encoding="utf-8") as log:
                     said.append((outcome, log.read()))
             return status, said
@@ -897,16 +1003,14 @@ def breakers():
         began = time.monotonic()
         status, said = ran(4, os.path.join(root, "history"), [(1, hanging)])
         took = time.monotonic() - began
-        if said[0][0][0] != HUNG or said[0][0][5] == "-" or took > 30:
+        if said[0][0][0] != HUNG or said[0][0][7] == "-" or said[0][0][5] == "-" or took > 30:
             wrong.append(f"FAIL\ttest-programs.py ended a program past its deadline as {said[0][0]} after {took:.0f} s")
         with open(orphan, encoding="ascii") as left:
             pid = int(left.read())
-        try:
-            os.kill(pid, 0)
+        if not has_ended(pid):
             wrong.append("FAIL\ttest-programs.py left a process of an ended program's group running")
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
 
         # The slowest first by the history, one never timed before it.
         history = os.path.join(root, "timed")
@@ -923,7 +1027,7 @@ def breakers():
             wrong.append(f"FAIL\ttest-programs.py started {started}, not the untimed and then the slowest first")
 
         # No room: one program at a time, whatever the jobs; room: several,
-        # where each needs little; one never measured needs the machine.
+        # where each needs little, started at once.
         spans = os.path.join(root, "spans")
         span = f"echo start >> {spans}; sleep 1; echo end >> {spans}"
         timing = plant("timing", [span] * 3)
@@ -932,24 +1036,59 @@ def breakers():
             for index in range(3):
                 key = key_of("/bin/sh", ["-c", span, f"timing{index}"], {})
                 kept.write(f"1\tfeature\tplanted\t1.0\tok\t0.01\t{key}\n")
-        for runs, runnable, most in ((history, lambda: 10_000, 1), (history, lambda: 0, 3),
-                                     (os.path.join(root, "none"), lambda: 0, 1)):
+        for runs, runnable, most in ((history, lambda: 10_000, 1), (history, lambda: 0, 3)):
             if os.path.exists(spans):
                 os.unlink(spans)
             ran(3, runs, [(60, timing)], runnable)
-            at_once = highest = 0
-            with open(spans, encoding="ascii") as went:
-                for word in went.read().split():
-                    at_once += 1 if word == "start" else -1
-                    highest = max(highest, at_once)
+            highest = most_at_once(spans)
             if highest != most:
                 wrong.append(f"FAIL\ttest-programs.py ran {highest} at once where the room allowed {most}")
+
+        # Never measured: each needs its share of the machine, a third of
+        # its cores here, so three fit wherever there are three cores, and
+        # one at a time where the room left is less than a share; each
+        # started once the one before it has run for the half second the
+        # machine's runnable threads are looked at over, or has ended.
+        cores = len(os.sched_getaffinity(0))
+        share = max(1, cores // 3)
+        stamps = os.path.join(root, "stamps")
+        fresh = plant("fresh", [f"date +%s.%N >> {stamps}; echo start >> {spans}; sleep 2; echo end >> {spans}"] * 3)
+        settling = ROOM_SAMPLES * TICK
+        for name, runnable, most in (("none", lambda: 0, min(3, cores)),
+                                     ("none-short", lambda: cores - share + 1, 1),
+                                     ("none-busy", lambda: 10_000, 1)):
+            for path in (spans, stamps):
+                if os.path.exists(path):
+                    os.unlink(path)
+            ran(3, os.path.join(root, name), [(60, fresh)], runnable)
+            highest = most_at_once(spans)
+            with open(stamps, encoding="ascii") as went:
+                began = sorted(float(word) for word in went.read().split())
+            apart = min((later - earlier for earlier, later in zip(began, began[1:])), default=settling)
+            if highest != most or apart < settling - TICK:
+                wrong.append(f"FAIL\ttest-programs.py ran {highest} never measured at once, {apart:.2f} s apart at "
+                             f"the least, where the room allowed {most}, each {settling} s after the one before")
+        os.unlink(stamps)
+        # One that has ended has settled: beside a measured program that
+        # runs on, three never measured that end at once start one after
+        # another as each ends, not each half a second after the last.
+        scripts = ["sleep 3"] + [f"date +%s.%N >> {stamps}"] * 3
+        quick = plant("settling", scripts)
+        history = os.path.join(root, "settling")
+        with open(history, "w", encoding="utf-8") as kept:
+            key = key_of("/bin/sh", ["-c", scripts[0], "settling0"], {})
+            kept.write(f"1\tfeature\tplanted\t3.0\tok\t0.01\t{key}\n")
+        ran(4, history, [(60, quick)])
+        with open(stamps, encoding="ascii") as went:
+            began = sorted(float(word) for word in went.read().split())
+        if len(began) != 3 or began[-1] - began[0] >= 2 * settling - TICK:
+            wrong.append(f"FAIL\ttest-programs.py started never measured programs that had ended "
+                         f"{began[-1] - began[0]:.2f} s apart, as though each had run for {settling} s")
 
         # A program that needs the whole machine runs alone; those that need
         # little run beside each other once it has ended.
         whole = plant("whole", [span] * 3)
         history = os.path.join(root, "needs")
-        cores = len(os.sched_getaffinity(0))
         with open(history, "w", encoding="utf-8") as kept:
             for index, (seconds, need) in enumerate(((9.0, cores), (1.0, 0.1), (1.0, 0.1))):
                 key = key_of("/bin/sh", ["-c", span, f"whole{index}"], {})
@@ -1055,12 +1194,10 @@ def breakers():
             wrong.append(f"FAIL\ttest-programs.py ended a program deaf to TERM as {said[0][0]} after {took:.0f} s")
         with open(orphan, encoding="ascii") as left:
             pid = int(left.read())
-        try:
-            os.kill(pid, 0)
+        if not has_ended(pid):
             wrong.append("FAIL\ttest-programs.py left a process of a program deaf to TERM running")
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
 
         # The cores a program kept busy, kept with its time: a second of
         # CPU, however long the machine took to give it.
@@ -1188,12 +1325,10 @@ def breakers():
         killed.wait(timeout=30)
         with open(alive, encoding="ascii") as left:
             pid = int(left.read())
-        waited = time.monotonic() + 5
-        while os.path.exists(f"/proc/{pid}") and time.monotonic() < waited:
-            time.sleep(0.05)
-        if os.path.exists(f"/proc/{pid}"):
+        if not has_ended(pid):
             wrong.append("FAIL\ttest-programs.py, killed outright, left a program running")
-            os.kill(pid, signal.SIGKILL)
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
 
         # Each program in a network of its own: another namespace than the
         # runner's, the loopback up and answering, no route past it, and no
@@ -1291,12 +1426,44 @@ def breakers():
             wrong.append(f"FAIL\ttest-programs.py, signalled, ended {status} with the step {outcome}")
         with open(orphan, encoding="ascii") as left:
             pid = int(left.read())
-        try:
-            os.kill(pid, 0)
+        if not has_ended(pid):
             wrong.append("FAIL\ttest-programs.py, signalled, left a program's group running")
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+
+        # A step a signal ended is named by the program cut short that had
+        # run longest, with how long it had run -- not by the first of them
+        # in cargo's order, which here the order reached a moment before.
+        # In cargo's order: the one started last (measured, the quickest),
+        # the one that runs longest (never measured, so first), and one that
+        # ends after a second (measured, the slowest) to make room for the
+        # last. The signal is this process's own, once the last has started.
+        results = tempfile.mkdtemp(dir=root)
+        reached = os.path.join(root, "reached")
+        scripts = [f"echo $$ > {reached}; exec sleep 60", "exec sleep 60", "sleep 1"]
+        ordered = plant("named", scripts)
+        history = os.path.join(root, "named")
+        with open(history, "w", encoding="utf-8") as kept:
+            for index, seconds in ((0, 1.0), (2, 9.0)):
+                key = key_of("/bin/sh", ["-c", scripts[index], f"named{index}"], {})
+                kept.write(f"1\tfeature\tplanted\t{seconds}\tok\t0.10\t{key}\n")
+
+        def signalled_once_reached():
+            waited = time.monotonic() + 30
+            while (not os.path.exists(reached) or os.path.getsize(reached) == 0) and time.monotonic() < waited:
+                time.sleep(0.05)
+            time.sleep(0.2)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        threading.Thread(target=signalled_once_reached, daemon=True).start()
+        status = run(2, 1, 1800, history, os.path.join(results, "times"), "feature", "planted", results,
+                     [f"0\t60\t{ordered}\n"], lambda: 0)
+        with open(os.path.join(results, "0.done"), encoding="utf-8") as done:
+            fields = done.read().rstrip("\n").split(maxsplit=7)
+        if status != 128 + signal.SIGTERM or fields[0] != ENDED or fields[7] != os.path.join(results, "0.1.program") \
+                or not 1.0 <= float(fields[5]) < 30 or fields[6] != "0":
+            wrong.append(f"FAIL\ttest-programs.py named a step a signal ended as {fields}, status {status}, not by "
+                         f"{os.path.join(results, '0.1.program')}, the program that had run longest")
     return wrong
 
 
