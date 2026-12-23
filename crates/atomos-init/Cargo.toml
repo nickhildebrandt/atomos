@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names"
+description = "PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310)"
 
 [dependencies]
 atomos-error = { workspace = true }

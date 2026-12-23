@@ -587,7 +587,7 @@ fn name(module: &str) -> String {
 }
 
 /// The module a file is, by its name without its directory and its endings.
-fn name_of_file(path: &str) -> String {
+pub(crate) fn name_of_file(path: &str) -> String {
     let file = path.rsplit('/').next().unwrap_or(path);
     name(file.split(".ko").next().unwrap_or(file))
 }

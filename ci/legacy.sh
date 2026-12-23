@@ -1542,6 +1542,11 @@ check_dependency_direction() {
         # version, the judgment of a caller by its pidfd, and the timers and
         # poll(2) it holds a wake by; nothing from the build side.
         "atomos-wake: atomos-journal atomos-peer atomos-syscall atomos-version atomos-error atomos-syscall-process"
+        # The service that decides which interface of a USB device gets its
+        # driver (decision 0310): PID 1's decision and switches, logind over
+        # the one D-Bus client, what it says, its version, and the netlink
+        # socket and poll(2) it waits in; nothing from the build side.
+        "atomos-hotplug: atomos-init atomos-dbus atomos-journal atomos-syscall atomos-version atomos-error atomos-syscall-process"
         # A peer's identity by its pidfd (rulebook R22.35, decision 0216):
         # the kernel's interface alone, and the files it reads.
         "atomos-peer: atomos-syscall atomos-syscall-process"
@@ -6795,7 +6800,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|hotplug|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

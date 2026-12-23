@@ -54,6 +54,7 @@ crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	the claim: a run p
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
 crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	the claim: a refusal takes no registry's time
 crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	the claim: a command past its bound is stopped, not waited for
+crates/atomos-hotplug/tests/common/logind.rs	Duration::from_millis(20)	how long the played logind waits for a call before it sends a signal the test handed it: a moment, so that the signal follows soon
 crates/atomos-https/src/lib.rs	Duration::from_millis(20)	how often a peer under test gives or takes a byte, well inside each read's bound
 crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the agent's timeout under test, which a dripping server outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
