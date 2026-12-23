@@ -384,7 +384,7 @@ fn the_wall_breaks_and_mends(router: &mut Machine) {
             broke.trim_end(),
             format!(
                 "TESTD broke {wall} {}",
-                atomos_test_world::answer::Outcome::Otherwise.word()
+                atomos_test_answer::Outcome::Otherwise.word()
             )
         );
         let broken = router.asked_once(wall, patience);

@@ -30,11 +30,11 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_test_world::answer::{Judged, Takes, astray};
+use atomos_test_answer::{Judged, Takes, astray, unescape};
+use atomos_test_world::claim::{Check, Claim, NetworkRole};
 use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer, Asking, Outcome};
-use crate::claim::{Claim, unescape};
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
 use crate::refusals::{Mark, Unexcused};
@@ -502,7 +502,7 @@ enum ByItsKind {
     },
     /// A `WireGuard` device's port moved, its key or a peer taken away
     /// ([`crate::wireguard::broken`]).
-    Wireguard { kind: String, fields: Vec<String> },
+    Wireguard(Check),
     /// Each run of the service ended a moment after it starts, by a copy
     /// of the test image's drop-in ([`ended::ENDED_AFTER`]), and the
     /// service started again over it: its `Restart=` starts it again each
@@ -517,45 +517,50 @@ enum ByItsKind {
 /// setting the claim reads makes another answer; what drops a question on
 /// its way, no answer; what refuses it with a reset, a refusal; what lets in
 /// or answers what is to be turned away, another answer.
-fn by_its_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome), String> {
-    let fault = match (kind, fields) {
+fn by_its_kind(check: &Check) -> Result<(ByItsKind, Outcome), String> {
+    // The kinds the prober asks: what their fault makes of them is the
+    // network's to say.
+    if let Some(broken) = network::by_check(check) {
+        return broken;
+    }
+    let fault = match check {
         // Not built yet, and holding all the same: as the claim inside it.
-        ("unbuilt", [_, inner, rest @ ..]) => return by_its_kind(inner, rest),
+        Check::Unbuilt { claim, .. } => return by_its_kind(claim),
         // A probe refused on purpose, or a claim asked once its unit's start
         // is over: as the claim inside it.
-        (crate::refusals::PROVOKING, [_, _, _, inner, rest @ ..])
-        | (atomos_test_world::patience::ONCE_STARTED, [_, _, inner, rest @ ..]) => {
-            return by_its_kind(inner, rest);
+        Check::Provoking { claim, .. } | Check::OnceStarted { claim, .. } => {
+            return by_its_kind(claim);
         }
-        ("file-equals" | "file-contains", [path, _]) => {
+        Check::FileEquals { path, .. } | Check::FileContains { path, .. } => {
             ByItsKind::Replaced(PathBuf::from(path), BROKEN)
         }
         // A copied tree (roadmap M3.227) as well: moved aside, since a tree
         // may hold more than its source and every entry of it is the
         // source's to say.
-        ("path-is", [path, _]) | ("tree-matches-source", [path, _, _]) => {
+        Check::PathIs { path, .. } | Check::TreeMatchesSource { path, .. } => {
             ByItsKind::MovedAside(PathBuf::from(path))
         }
-        ("symlink-ends-with", [path, _]) => {
+        Check::SymlinkTargetEndsWith { path, .. } => {
             ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
         }
-        ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
-        (crate::mount_table::HELD, _) => {
-            ByItsKind::Unconfined(PathBuf::from(crate::mount_table::HOMES))
+        Check::FileMode { path, .. } => ByItsKind::Flipped(PathBuf::from(path)),
+        Check::MountsHeld { .. } => ByItsKind::Unconfined(PathBuf::from(crate::mount_table::HOMES)),
+        Check::NothingRaised { place } => ByItsKind::Unconfined(PathBuf::from(place)),
+        Check::FileOwner { path, .. } | Check::FileGroup { path, .. } => {
+            ByItsKind::Reowned(PathBuf::from(path))
         }
-        (crate::mount_table::RAISED, [place]) => ByItsKind::Unconfined(PathBuf::from(place)),
-        ("file-matches-source" | "mode-from-source", [path, _]) => copies::by_kind(kind, path),
-        ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
-        ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
-        ("no-private-keys", [root, ..]) => ByItsKind::Planted(
+        Check::FileMatchesSource { path, .. } => copies::by_kind("file-matches-source", path),
+        Check::FileModeFromSource { path, .. } => copies::by_kind("mode-from-source", path),
+        Check::FileAcl { path, .. } => ByItsKind::Unlisted(PathBuf::from(path)),
+        Check::NoPrivateKeyMaterial { root, .. } => ByItsKind::Planted(
             PathBuf::from(root),
             "atomos-broken.key",
             b"-----BEGIN PRIVATE KEY-----\nbroken by a test\n-----END PRIVATE KEY-----\n",
         ),
-        ("no-log-files", [root, ..]) => {
+        Check::NoLogFiles { root, .. } => {
             ByItsKind::Planted(PathBuf::from(root), "atomos-broken.log", BROKEN)
         }
-        ("timezone", [zone]) => {
+        Check::TimeZoneIs { zone } => {
             // A zone whose offset is no other zone's: Chatham, or Kathmandu
             // where Chatham is the zone claimed.
             let other = if zone.ends_with("Chatham") {
@@ -568,60 +573,46 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome), Stri
                 Path::new("/usr/share/zoneinfo").join(other),
             )
         }
-        ("keymap", [_]) => ByItsKind::Keymap,
-        (kind @ ("kernel-setting" | "kernel-setting-not"), [name, value]) => ByItsKind::Set {
+        Check::ConsoleKeymapIs { .. } => ByItsKind::Keymap,
+        Check::KernelSetting { name, value, held } => ByItsKind::Set {
             root: PathBuf::from(atomos_testd::setting::ROOT),
-            name: (*name).to_owned(),
-            value: (*value).to_owned(),
-            held: kind == "kernel-setting",
+            name: name.clone(),
+            value: value.clone(),
+            held: *held,
         },
         // What the start wrote, as recorded when the daemon started,
         // given a path no model declares.
-        (crate::written::KIND, _) => ByItsKind::Replaced(
+        Check::WritesDeclared { .. } => ByItsKind::Replaced(
             PathBuf::from(crate::written::RECORD),
             b"/etc/atomos-broken\n",
         ),
-        ("listeners-declared", _) => undeclared_listener(fields)?,
-        ("unit-steady", [unit]) => ByItsKind::Ended((*unit).to_owned()),
-        ("sockets-attributed", _) => unowned_socket(fields)?,
-        (kind @ ("wireguard-listens" | "wireguard-keyed" | "wireguard-peer"), _) => {
-            ByItsKind::Wireguard {
-                kind: kind.to_owned(),
-                fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-            }
-        }
-        ("machine-id-kept", []) => ByItsKind::Replaced(
+        Check::ListenersDeclared { networks } => undeclared_listener(networks)?,
+        Check::UnitSteady { unit } => ByItsKind::Ended(unit.clone()),
+        Check::SocketsAttributed { tunnels } => unowned_socket(tunnels)?,
+        Check::WireguardListens { .. }
+        | Check::WireguardKeyed { .. }
+        | Check::WireguardPeer { .. } => ByItsKind::Wireguard(check.clone()),
+        Check::MachineIdKept => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
         ),
-        // The kinds the prober asks: what their fault makes of them is
-        // the network's to say.
-        (
-            kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "echoed" | "not-echoed" | "http" | "http-node" | "tls" | "tls-audited"
-            | "clocked" | "leased" | "exposed" | "exposed-not" | "encrypted"
-            | "answers-not-for" | "latency"),
-            _,
-        ) => return network::by_kind(kind, fields),
-        // An echo, broken as a port is, by the prober's word for it (Q-255):
-        // dropped on its way in where it is answered, and let in ahead of
-        // atomos's rules, for the kernel to answer, where it is not.
-        (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
-            let open = if kind == "echo-answered" {
-                "port-open"
-            } else {
-                "port-closed"
-            };
-            return network::by_kind(open, &[network, "icmp", network]);
-        }
-        (kind, _) => {
+        other => {
             return Err(format!(
-                "no breaker for a {kind} claim: its module says how to break it, or why it \
-                 cannot"
+                "no breaker for a {} claim: its module says how to break it, or why it \
+                 cannot",
+                kind_of(other)
             ));
         }
     };
     Ok((fault, Outcome::Otherwise))
+}
+
+/// The word of `check`'s kind, as the claims file writes it.
+fn kind_of(check: &Check) -> String {
+    atomos_test_world::claim::fields(check)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
 }
 
 /// Break a claim as its kind says to, and how to put it back: a unit's
@@ -638,6 +629,8 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
         }
         ByItsKind::MovedAside(path) => {
             let aside = aside_of(&path);
+            // Moved as rename(2) moves: what an earlier break left aside
+            // under the name gives way to what is moved now.
             match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
                 Ok(()) => Ok(Undo::Rename { aside, back: path }),
                 // A directory the image itself holds, which the overlay over
@@ -719,12 +712,9 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
                 }
             }
         }
-        ByItsKind::Wireguard { kind, fields } => {
-            let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
-            crate::wireguard::broken(&kind, &fields)
-                .unwrap_or_else(|| Err(format!("no breaker for a {kind} claim")))
-                .map(Undo::Wireguard)
-        }
+        ByItsKind::Wireguard(check) => crate::wireguard::broken(&check)
+            .unwrap_or_else(|| Err(format!("no breaker for a {} claim", kind_of(&check))))
+            .map(Undo::Wireguard),
         ByItsKind::Ended(unit) => ended::ended(unit, units, ended::ENDED_AFTER).map(Undo::Ended),
     }
 }
@@ -763,8 +753,8 @@ const BROKEN_UNIT: &str = "atomos-broken-sockets";
 /// declares, served or not -- the first from 9 up --, the daemon's own
 /// `listen` run as a service of the system's slice, which no rule counts as
 /// the harness's: what `listeners-declared` refuses. Stopped to mend it.
-fn undeclared_listener(fields: &[&str]) -> Result<ByItsKind, String> {
-    let declared = crate::sockets::networks(fields)?;
+fn undeclared_listener(networks: &[(String, NetworkRole, Vec<u16>)]) -> Result<ByItsKind, String> {
+    let declared = crate::sockets::networks(networks);
     let port = (9..=u16::MAX)
         .find(|port| {
             !declared
@@ -805,8 +795,8 @@ fn undeclared_listener(fields: &[&str]) -> Result<ByItsKind, String> {
 /// is at: a tunnel's port would count the VXLAN's socket as that
 /// interface's, and the claim would hold while broken. The device taken
 /// away by the daemon's own `unlink` to mend it.
-fn unowned_socket(fields: &[&str]) -> Result<ByItsKind, String> {
-    let tunnels = crate::sockets::tunnels(fields)?;
+fn unowned_socket(tunnels: &[(String, u16)]) -> Result<ByItsKind, String> {
+    let tunnels = crate::sockets::tunnels(tunnels);
     let port = (4799..=u16::MAX)
         .find(|port| !tunnels.contains_key(port))
         .ok_or("every port from 4799 up is a tunnel's")?;
@@ -940,18 +930,16 @@ impl<'a> OneByOne<'a> {
     /// How `claim` is broken by its kind: by the first of its faults, and
     /// after that by the other, where it has one.
     fn by_kind(&self, claim: &Claim) -> Result<(ByItsKind, Outcome), String> {
-        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-        match network::another(&claim.kind, &fields) {
+        match network::another(&claim.check) {
             Some(another) if self.another(&claim.id) => another,
-            _ => by_its_kind(&claim.kind, &fields),
+            _ => by_its_kind(&claim.check),
         }
     }
 
     /// `claim` broken by its kind: its other fault the next to plant where
     /// this was the first, and the first again where it was the other.
     fn planted_by_kind(&mut self, claim: &Claim) {
-        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-        if !self.another.remove(&claim.id) && network::another(&claim.kind, &fields).is_some() {
+        if !self.another.remove(&claim.id) && network::another(&claim.check).is_some() {
             self.another.insert(claim.id.clone());
         }
     }
@@ -961,7 +949,7 @@ impl<'a> OneByOne<'a> {
     /// asks it holds its answer to (M3.226) -- or why not, where it was
     /// not, none of the machine's among them.
     pub(crate) fn broke(&mut self, claims: &[Claim], id: &str) -> Result<Outcome, String> {
-        let claim = crate::claim::by_id(claims, id).ok_or("no such claim")?;
+        let claim = atomos_test_world::claim::by_id(claims, id).ok_or("no such claim")?;
         if self.mending.contains_key(&claim.id) {
             return Err("it is broken already".to_owned());
         }
@@ -1107,7 +1095,7 @@ impl Broken {
             self.word(),
             claim.id,
             claim.origin,
-            atomos_test_world::escape(&why)
+            atomos_test_answer::escape(&why)
         )
     }
 }
@@ -1172,8 +1160,7 @@ fn broken(
         // A kind that says how and a breaking that does not work is a
         // breaker that is wrong, as a module's script that fails is.
         None => {
-            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            match by_its_kind(&claim.kind, &fields).map(|(planned, outcome)| {
+            match by_its_kind(&claim.check).map(|(planned, outcome)| {
                 systemd::forget(machine)
                     .and_then(|()| applied(planned, machine.units))
                     .map(|undo| (undo, outcome))
@@ -1234,7 +1221,13 @@ fn broken(
 /// The claim `claim` is asked as: the claim inside one about what is not
 /// built, which holds where it does -- and the claim itself otherwise.
 fn inside(claim: &Claim) -> Claim {
-    crate::answer::unbuilt_inside(claim).map_or_else(|| claim.clone(), |(_, inside)| inside)
+    match &claim.check {
+        Check::Unbuilt { claim: inner, .. } => Claim {
+            check: (**inner).clone(),
+            ..claim.clone()
+        },
+        _ => claim.clone(),
+    }
 }
 
 /// What a claim's last answer while it was broken, `answer`, shows of a
@@ -1335,7 +1328,7 @@ pub(crate) fn run_over(
             // Read and kept, so that what the attack pushes out of the
             // journal had been judged; the answer is the claim's own, asked
             // later, and none of this one's: nothing is excused here.
-            let _ = crate::refusals::about(&[], None);
+            let _ = crate::refusals::about(None);
         }
         let before = crate::refusals::excused();
         let (came, timed) = timed(|| {

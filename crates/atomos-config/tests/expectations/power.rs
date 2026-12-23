@@ -3,9 +3,8 @@
 //! The power service: claimed on every machine, whatever its image
 //! (decision 0202, roadmap M12.104), and claimed alike on each.
 
-use atomos_config::expectations::{
-    Argv, Breaker, Check, Expectation, Level, Origin, POWER_SOCKET, POWER_UNIT,
-};
+use atomos_config::expectations::{Breaker, Expectation, Origin, POWER_SOCKET, POWER_UNIT};
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use super::common::claims::{claims, claims_on, held_under_its_ceiling};
 use super::{COHERENT, HOME};
@@ -65,7 +64,7 @@ fn a_machine_of_no_declaration_claims_its_power_service_answers_on_its_socket() 
         Breaker::Commands {
             breaks: "systemctl stop atomos-power.socket atomos-power.service".to_owned(),
             mends: "systemctl start atomos-power.socket atomos-power.service".to_owned(),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         }
     );
 }

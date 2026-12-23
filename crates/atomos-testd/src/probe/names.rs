@@ -8,6 +8,8 @@
 
 use std::net::Ipv4Addr;
 
+use atomos_test_world::claim::Check;
+
 use super::dhcp::{Runner, Waiter, client, given_within, leased, name_refused};
 use super::{Prober, Stand};
 use crate::answer::Answer;
@@ -44,25 +46,30 @@ fn name_kept(
 
 impl Prober {
     /// The answer to a name's claim -- `name-refused`, `name-held` or
-    /// `names-reloaded` -- read from its `kind` and `fields` and asked on
-    /// its network as a client the machine hands addresses to there, by
-    /// `doing`: or none where they are none of its lines.
+    /// `names-reloaded` -- asked on its network as a client the machine
+    /// hands addresses to there, by `doing`: from the prober's own hardware
+    /// addresses, the one that holds the name first, where one is to, and
+    /// the one that asks after. None where `check` is no name's claim.
     pub(super) fn name_asked(
         &self,
-        kind: &str,
-        fields: &[&str],
+        check: &Check,
         doing: (Runner<'_>, Waiter<'_>),
     ) -> Option<Answer> {
-        Some(match (kind, fields) {
-            ("name-refused", [network, name, asking]) => {
-                self.as_a_client(network, |at| name_refused(at, name, &[asking], doing))
+        Some(match check {
+            Check::NameRefused {
+                network,
+                name,
+                holder,
+                asking,
+            } => {
+                let asking: Vec<&str> = holder.iter().chain([asking]).map(String::as_str).collect();
+                self.as_a_client(network, |at| name_refused(at, name, &asking, doing))
             }
-            ("name-held", [network, name, first, then]) => {
-                self.as_a_client(network, |at| name_refused(at, name, &[first, then], doing))
-            }
-            ("names-reloaded", [network, name, asking]) => {
-                self.as_a_client(network, |at| name_kept(at, name, asking, doing))
-            }
+            Check::NamesReloaded {
+                network,
+                name,
+                asking,
+            } => self.as_a_client(network, |at| name_kept(at, name, asking, doing)),
             _ => return None,
         })
     }
@@ -87,6 +94,8 @@ impl Prober {
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_world::claim::Check;
+
     use super::name_kept;
     use crate::answer::{Answer, value};
     use crate::probe::dhcp::ASKED_EVERY;
@@ -186,7 +195,8 @@ mod tests {
         // claims file writes it, asked by the probe its kind names, from the
         // hardware addresses its fields name. Technique: a claims file read
         // by the daemon's own reader, each claim asked of a stand-in router
-        // that names the leases as the claim wants; a line of another shape.
+        // that names the leases as the claim wants; a line of another shape
+        // no claim at all.
         // Oracle: docs/boot/testd.md, the three kinds' lines.
         use super::super::Wire;
         use super::super::layout::{networks, plan};
@@ -203,7 +213,7 @@ mod tests {
             "private".to_owned(),
             "192.168.10.1".parse().expect("an address"),
         );
-        let (claims, unread) = crate::claim::read(
+        let (claims, unread) = atomos_test_world::claim::read(
             "networks:lease_name_never_given/private\t3\tnetworks.dhcp:4\tname-refused\tprivate\t\
              wpad.example.org\t02:00:00:00:4e:02\n\
              networks:lease_name_held/private\t3\tnetworks.dhcp:4\tname-held\tprivate\t\
@@ -213,52 +223,53 @@ mod tests {
              networks:lease_names_reloaded/short\t3\tnetworks.dhcp:4\tnames-reloaded\tprivate\t\
              atomos-reloaded.example.org\n",
         );
-        assert!(unread.is_empty(), "{unread:?}");
+        assert_eq!(
+            unread
+                .iter()
+                .map(atomos_test_world::claim::Error::line)
+                .collect::<Vec<_>>(),
+            [4],
+            "{unread:?}"
+        );
         // What the router's resolver answers each claim's questions with, in
         // turn, and what the claim comes to.
-        let worlds: [(Vec<Vec<&'static str>>, Option<Answer>); 4] = [
+        let worlds: [(Vec<Vec<&'static str>>, Answer); 3] = [
             (
                 vec![vec![]],
-                Some(Answer::Ok(value(
-                    "wpad.example.org is answered with nothing",
-                ))),
+                Answer::Ok(value("wpad.example.org is answered with nothing")),
             ),
             (
                 vec![vec![], vec!["192.0.2.150"], vec!["192.0.2.150"]],
-                Some(Answer::Ok(value(
+                Answer::Ok(value(
                     "atomos-prober.example.org is answered with 192.0.2.150",
-                ))),
+                )),
             ),
             (
                 vec![vec![], vec!["192.0.2.155"]],
-                Some(Answer::Measured(
+                Answer::Measured(
                     "atomos-reloaded.example.org is answered with 192.0.2.155, which keeps it"
                         .to_owned(),
-                )),
+                ),
             ),
-            (Vec::new(), None),
         ];
         for (claim, (answers, expected)) in claims.iter().zip(worlds) {
             let world = World::new(answers);
-            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            let answer = prober.name_asked(
-                &claim.kind,
-                &fields,
-                (&|argv: &[&str]| world.run(argv), &|_| {}),
-            );
-            assert_eq!(answer, expected, "{}", claim.id);
+            let answer =
+                prober.name_asked(&claim.check, (&|argv: &[&str]| world.run(argv), &|_| {}));
+            assert_eq!(answer, Some(expected), "{}", claim.id);
             // Each asked from the hardware addresses its line names, the
             // last of them asking.
-            let asking = claim
-                .fields
-                .last()
-                .map_or_else(String::new, |mac| mac.replace(':', ""));
-            assert_eq!(
+            let (Check::NameRefused { asking, .. } | Check::NamesReloaded { asking, .. }) =
+                &claim.check
+            else {
+                panic!("{} is a name's claim", claim.id);
+            };
+            let asking = asking.replace(':', "");
+            assert!(
                 world
                     .asked()
                     .iter()
                     .any(|line| line.contains(&format!("ip netns add probe0-ask{asking}"))),
-                expected.is_some(),
                 "{}: {:?}",
                 claim.id,
                 world.asked()

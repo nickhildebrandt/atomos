@@ -656,7 +656,8 @@ fn locale(config: &Config) -> Vec<Expectation> {
 /// through the one file that takes it away ([`command_line_broken`]): into
 /// `LC_MESSAGES`, `LC_NUMERIC` or `LC_TIME`.
 fn command_line(locale: &str, origin: &Origin) -> Vec<Expectation> {
-    let session = |command: &[&str]| argv(&[&["run0"], command].concat());
+    let session =
+        |command: &[&str]| Argv::new(std::iter::once("run0").chain(command.iter().copied()));
     let mut out = vec![Expectation {
         breaker: command_line_broken(&["LC_MESSAGES"], locale),
         id: "system:locale/command_line/environment".to_owned(),

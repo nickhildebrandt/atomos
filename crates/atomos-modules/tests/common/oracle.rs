@@ -434,7 +434,8 @@ pub(crate) fn held_broken_mended(
 ) -> String {
     use std::fmt::Write as _;
 
-    use atomos_config::expectations::{Breaker, Check};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Check;
     let file = tempfile::Builder::new()
         .suffix(".conf")
         .tempfile_in(env!("CARGO_TARGET_TMPDIR"))

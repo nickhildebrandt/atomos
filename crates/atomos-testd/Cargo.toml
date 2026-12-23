@@ -206,6 +206,8 @@ atomos-pdf-font = { workspace = true }
 # 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right
 # to the `bpf` call.
 atomos-peer = { workspace = true }
+# A port with its protocol, as a claim carries it and the prober asks it.
+atomos-port = { workspace = true }
 # Where the kernel's AppArmor policy lists its profiles, said once with the
 # unit writer that grants a profile's loader the policy and the claims'
 # breakers that take a profile out of it (`profile-enforced`, roadmap
@@ -263,12 +265,16 @@ atomos-systemd-client = { workspace = true }
 # value, its tabs and controls escaped and read back whole, by the one form
 # of another's text (§6b).
 atomos-terminal-text = { workspace = true }
+# The answer line the daemon says of each claim, and the escaping of a
+# field every line of a test shares: one definition with `atomos test`,
+# which reads them (§5d rule 28).
+atomos-test-answer = { workspace = true }
 # What a test hands a machine, packed on the host and unpacked in it,
 # its name and its bounds read by both sides from one place.
 atomos-test-handed = { workspace = true }
 # The world file the prober is handed and the line the claims are written
-# in: each kind of line and its fields, and a field's escaping, one
-# definition with the build that writes them; and the slice the test's own
+# in: each kind of line and its fields, one definition with the build that
+# writes them; and the slice the test's own
 # units run in, which the build places them in (§5d rule 28).
 atomos-test-world = { workspace = true }
 # The record the world's time servers -- `atomos-time serve` itself --

@@ -18,6 +18,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_port::{Port, Protocol};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testd::segment;
@@ -388,12 +389,12 @@ impl Prober {
     pub(super) fn proven(
         &self,
         network: &str,
-        port: &str,
+        port: Port,
         (runner, handshaking): (Runner<'_>, Handshaking<'_>),
     ) -> Answer {
         let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-        match port.split_once('/') {
-            Some(("tcp", _)) => match self.facing(network, port) {
+        match port.protocol {
+            Protocol::Tcp => match self.facing(network, port) {
                 Ok((side, own, machine, program)) => {
                     let (own, address, number) = (
                         own.to_string(),
@@ -418,11 +419,9 @@ impl Prober {
                 }
                 Err(why) => unasked(why),
             },
-            Some(("udp", number)) => match number.parse() {
-                Ok(number) => self.answered_in_its_name(network, number, (runner, handshaking)),
-                Err(_) => unasked(format!("{port} is no port")),
-            },
-            _ => unasked(format!("{port} is no port")),
+            Protocol::Udp => {
+                self.answered_in_its_name(network, port.number.get(), (runner, handshaking))
+            }
         }
     }
 
@@ -500,6 +499,7 @@ mod tests {
     use std::process::ExitCode;
     use std::time::Duration;
 
+    use atomos_port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::tests::standing;
@@ -965,7 +965,7 @@ mod tests {
         let never = |_: &Joined| Answer::Failed("not asked".to_owned());
         let still = |_: Duration| {};
         assert!(matches!(
-            prober.proven("uplink", "tcp/22", (&runner, (&never, &still))),
+            prober.proven("uplink", Port::tcp(22), (&runner, (&never, &still))),
             Answer::Ok(_)
         ));
         let asked = asked.into_inner();
@@ -977,19 +977,13 @@ mod tests {
         );
         let refused = |_: &[&str]| Err("refused".to_owned());
         assert_eq!(
-            prober.proven("uplink", "tcp/22", (&refused, (&never, &still))),
+            prober.proven("uplink", Port::tcp(22), (&refused, (&never, &still))),
             Answer::Unasked("not asked: refused".to_owned())
         );
         assert_eq!(
-            prober.proven("office", "tcp/22", (&refused, (&never, &still))),
+            prober.proven("office", Port::tcp(22), (&refused, (&never, &still))),
             Answer::Unasked("not asked: no wire is on office".to_owned())
         );
-        for port in ["22", "sctp/22", "udp/many"] {
-            assert_eq!(
-                prober.proven("uplink", port, (&refused, (&never, &still))),
-                Answer::Unasked(format!("not asked: {port} is no port"))
-            );
-        }
     }
 
     #[test]
@@ -1010,12 +1004,12 @@ mod tests {
         // No device handed, and none at the port.
         prober.joined = Err("no device handed".to_owned());
         assert_eq!(
-            prober.proven("uplink", "udp/51820", (&flooded, (&made, &still))),
+            prober.proven("uplink", Port::udp(51820), (&flooded, (&made, &still))),
             Answer::Unasked("not asked: no device handed".to_owned())
         );
         prober.joined = Ok(vec![joined(51821)]);
         assert!(matches!(
-            prober.proven("uplink", "udp/51820", (&flooded, (&made, &still))),
+            prober.proven("uplink", Port::udp(51820), (&flooded, (&made, &still))),
             Answer::Unasked(why) if why.contains("stands as no device at udp/51820 on uplink")
         ));
         prober.joined = Ok(vec![joined(51821), joined(51820)]);
@@ -1023,7 +1017,7 @@ mod tests {
         let paused = std::sync::Mutex::new(Vec::new());
         let lead = |pause: Duration| paused.lock().expect("held").push(pause.as_millis());
         assert!(matches!(
-            prober.proven("uplink", "udp/51820", (&flooded, (&made, &lead))),
+            prober.proven("uplink", Port::udp(51820), (&flooded, (&made, &lead))),
             Answer::Ok(_)
         ));
         assert_eq!(paused.into_inner().expect("held"), [2_000]);
@@ -1031,7 +1025,7 @@ mod tests {
         let never = |_: &Joined| Answer::Silent("none".to_owned());
         let unsent = |_: &[&str]| -> Result<String, String> { panic!("nothing is sent") };
         assert_eq!(
-            prober.proven("uplink", "udp/51820", (&unsent, (&never, &still))),
+            prober.proven("uplink", Port::udp(51820), (&unsent, (&never, &still))),
             Answer::Unasked(
                 "udp/51820: no handshake before anything was sent in the device's own name: none"
                     .to_owned()
@@ -1047,7 +1041,7 @@ mod tests {
             }
         };
         assert!(matches!(
-            prober.proven("uplink", "udp/51820", (&flooded, (&once, &still))),
+            prober.proven("uplink", Port::udp(51820), (&flooded, (&once, &still))),
             Answer::Failed(why) if why.contains("no handshake was made anew")
         ));
         // An endpoint that is none, and no way out.
@@ -1055,7 +1049,7 @@ mod tests {
         unreached.endpoint = "vpn.example.org:51820".to_owned();
         prober.joined = Ok(vec![unreached]);
         assert!(matches!(
-            prober.proven("uplink", "udp/51820", (&flooded, (&made, &still))),
+            prober.proven("uplink", Port::udp(51820), (&flooded, (&made, &still))),
             Answer::Unasked(why) if why.contains("which the prober is not the machine's way to")
         ));
     }

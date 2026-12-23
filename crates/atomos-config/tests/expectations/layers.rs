@@ -6,8 +6,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Expectation, derive};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Expectation, derive};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 use indoc::{formatdoc, indoc};
 
 use super::built;

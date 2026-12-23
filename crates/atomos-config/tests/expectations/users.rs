@@ -2,7 +2,7 @@
 
 //! The accounts a file declares: their passwords, keys, groups and shells.
 
-use atomos_config::expectations::{Check, Level};
+use atomos_test_world::claim::{Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};

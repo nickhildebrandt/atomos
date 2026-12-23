@@ -21,7 +21,7 @@ use atomos_config::openings::{
     Counting, ECHO, HANDSHAKES_BEGUN, Limit, Of, Opening, Ports, Source, declared_markdown, kinds,
     openings, table_markdown,
 };
-use atomos_config::schema::firewall::Protocol;
+use atomos_port::Protocol;
 
 use common::files::rules;
 use common::oracle::without;
@@ -228,13 +228,13 @@ fn written_ports(config: &atomos_config::schema::Config, of: &Of, protocol: Prot
             .wireguard
             .iter()
             .filter(|access| access.network.value == *network)
-            .map(atomos_config::schema::wireguard::WireGuard::port_or_default)
+            .map(|access| access.port_or_default().get())
             .collect(),
         Of::Link(name) => config
             .links
             .iter()
             .filter(|link| link.name == *name)
-            .map(|link| link.port)
+            .map(|link| link.port.get())
             .collect(),
         Of::Service(name) => config
             .services
@@ -242,7 +242,7 @@ fn written_ports(config: &atomos_config::schema::Config, of: &Of, protocol: Prot
             .filter(|service| service.name.value == *name)
             .flat_map(|service| service.ports().map(|(port, _)| port).collect::<Vec<_>>())
             .filter(|port| port.protocol == protocol)
-            .map(|port| port.number)
+            .map(|port| port.number.get())
             .collect(),
         _ => Vec::new(),
     }
@@ -492,7 +492,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
         };
         let (mut unanswered_asked, mut uncookied_asked) = (String::new(), String::new());
         for claim in &claims {
-            let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+            let atomos_test_world::claim::Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{} is a command's: {:?}", claim.id, claim.check);
             };
             let [sh, dash_c, command] = &argv[..] else {
@@ -587,7 +587,7 @@ fn commands(claim: &atomos_config::expectations::Expectation) -> (&str, &str) {
     };
     assert_eq!(
         *outcome,
-        atomos_test_world::answer::Outcome::Otherwise,
+        atomos_test_answer::Outcome::Otherwise,
         "{}",
         claim.id
     );

@@ -25,6 +25,8 @@ use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
 use atomos_ip_address::Family;
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::WindowScale;
 
 use super::{
     Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why, kernel_setting,
@@ -35,11 +37,14 @@ use crate::machine::Subsystem;
 use crate::openings::Counting;
 use crate::schema::Config;
 use crate::schema::firewall::{
-    Connections, Port, Protocol, RULESET_FILE, RULESET_UNIT, Rated, Route, Way,
-    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
-    peer_attempts_set, route_limit,
+    Connections, RULESET_FILE, RULESET_UNIT, Rated, Route, Way, network_concurrent_set,
+    network_limit, network_new_set, nft_named_limit, peer_attempts_set, route_limit,
 };
 use crate::schema::networks::{Fixed, Isolation, Network, Role, Served};
+
+/// The window scale the SYN proxy offers ([`WINDOW_SCALE`]), as a claim
+/// asks it.
+const SCALE: WindowScale = WindowScale::of(WINDOW_SCALE);
 
 /// The services atomos runs on a network it provides, each by the port a
 /// client there asks it on -- the resolver, the same over TLS (Q-634), and
@@ -290,7 +295,7 @@ fn proven(config: &Config) -> Vec<Expectation> {
                         quoted(&before)
                     ),
                     mends: PUT_BACK.to_owned(),
-                    outcome: atomos_test_world::answer::Outcome::Otherwise,
+                    outcome: atomos_test_answer::Outcome::Otherwise,
                 },
                 id: format!(
                     "firewall:proven/{}/{}/{port}",
@@ -403,19 +408,18 @@ fn rest_of_the_count(opening: &crate::openings::Opening) -> String {
 /// network it joins names where it runs none ([`Config::resolution`]) --
 /// and the links it provides, by its own address on each: a wire's, never
 /// a tunnel's, whose peers are reached over another network.
-fn declared_traffic(config: &Config) -> super::traffic::Declared {
-    use super::traffic::{Declared, NamesAsked, Speaks};
+fn declared_traffic(config: &Config) -> atomos_test_world::claim::wires::Declared {
+    use atomos_test_world::claim::wires::{Declared, NamesAsked, Speaks};
+
     use crate::schema::dns::Resolution;
+
     let mut answers: Vec<(Port, Speaks)> = crate::openings::openings(config)
         .iter()
-        .map(|opening| {
-            (
-                Port {
-                    protocol: opening.protocol(),
-                    number: opening.port(),
-                },
-                Speaks::of(opening.of(), opening.protocol()),
-            )
+        .filter_map(|opening| {
+            Some((
+                Port::new(opening.protocol(), opening.port())?,
+                super::traffic::speaks(opening.of(), opening.protocol()),
+            ))
         })
         .collect();
     answers.sort();
@@ -466,7 +470,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 check: Check::Synproxied {
                     network: opening.network.clone(),
                     port: Port::tcp(opening.port),
-                    scale: WINDOW_SCALE,
+                    scale: SCALE,
                     crowd: crowd(config, opening),
                 },
             });
@@ -476,7 +480,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 breaker: Breaker::Commands {
                     breaks: setting_written(RECEIVE_BUFFER_MOST, &LARGER_BUFFER.to_string()),
                     mends: setting_written(RECEIVE_BUFFER_MOST, &RECEIVE_BUFFER_ASKED.to_string()),
-                    outcome: atomos_test_world::answer::Outcome::Otherwise,
+                    outcome: atomos_test_answer::Outcome::Otherwise,
                 },
                 id: format!("firewall:window_scale/{}/{}", opening.network, opening.port),
                 level: Level::Four,
@@ -484,7 +488,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 check: Check::WindowScaled {
                     network: opening.network.clone(),
                     port: Port::tcp(opening.port),
-                    scale: WINDOW_SCALE,
+                    scale: SCALE,
                 },
             });
         }
@@ -917,8 +921,9 @@ fn proxied_to_the_prober(config: &Config) -> Vec<crate::filtering::Proxied> {
     crate::filtering::proxied(config)
         .into_iter()
         .filter(|opening| {
-            crate::threats::narrowed_on(config, &opening.network, Protocol::Tcp, opening.port)
-                .is_none()
+            Port::new(Protocol::Tcp, opening.port).is_none_or(|port| {
+                crate::threats::narrowed_on(config, &opening.network, port).is_none()
+            })
         })
         .collect()
 }
@@ -1097,7 +1102,7 @@ fn accounting(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: written("0"),
             mends: written("1"),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         },
         id,
         level: Level::Three,
@@ -1246,10 +1251,7 @@ fn answering(config: &Config) -> Vec<Expectation> {
             let mut ports: Vec<Port> = openings
                 .iter()
                 .filter(|opening| opening.network() == name && opening.answers_a_scanner(config))
-                .map(|opening| Port {
-                    protocol: opening.protocol(),
-                    number: opening.port(),
-                })
+                .filter_map(|opening| Port::new(opening.protocol(), opening.port()))
                 .collect();
             ports.sort();
             ports.dedup();
@@ -1359,7 +1361,7 @@ fn narrowing(route: &Route) -> Vec<Expectation> {
     let ports = route
         .ports
         .iter()
-        .filter_map(|declared| parse_port(&declared.value).map(|port| (declared, port)));
+        .filter_map(|declared| Port::read(&declared.value).map(|port| (declared, port)));
     for (declared, port) in ports {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,

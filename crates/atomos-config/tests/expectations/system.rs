@@ -6,8 +6,9 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Argv, Breaker, Check, Level, MachineName, derive};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Argv, Check, Level, MachineName};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};

@@ -169,15 +169,15 @@ fn authorised(authority: &Authority) -> Vec<Expectation> {
     let [_, cross] = authority.laid_in();
     let origin = || Origin::in_the_project("authorities", Some(authority.entered));
     let verify = |bundle: &str| {
-        vec![
-            "/usr/bin/openssl".to_owned(),
-            "verify".to_owned(),
-            "-no-CApath".to_owned(),
-            "-no-CAstore".to_owned(),
-            "-CAfile".to_owned(),
-            bundle.to_owned(),
-            cross.clone(),
-        ]
+        Argv::from([
+            "/usr/bin/openssl",
+            "verify",
+            "-no-CApath",
+            "-no-CAstore",
+            "-CAfile",
+            bundle,
+            cross.as_str(),
+        ])
     };
     let bound = |over: &str, under: &str| Breaker::Commands {
         breaks: format!("mount --bind {over} {under}"),
@@ -191,7 +191,7 @@ fn authorised(authority: &Authority) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin(),
             check: Check::CommandSucceeds {
-                argv: Argv::new(verify(Trust::BUNDLE)),
+                argv: verify(Trust::BUNDLE),
             },
             breaker: bound(ATOMOS, Trust::BUNDLE),
         },
@@ -200,7 +200,7 @@ fn authorised(authority: &Authority) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin(),
             check: Check::CommandRefused {
-                argv: Argv::new(verify(ATOMOS)),
+                argv: verify(ATOMOS),
                 needle: UNANCHORED.to_owned(),
             },
             breaker: bound(Trust::BUNDLE, ATOMOS),

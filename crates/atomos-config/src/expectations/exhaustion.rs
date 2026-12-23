@@ -441,7 +441,8 @@ fn none_killed_outside(what: &str) -> String {
 /// The attacks of the catalogue, each by the words its claim's id ends
 /// with: `exhaustion:fork_bomb`. The claims' family, `Scripted::Exhaustion`,
 /// writes these and no other (D-20261227-1526-3: no new script).
-pub(super) const ATTACKS: [&str; 4] = ["fork_bomb", "memory_bomb", "memory_files", "thread_bomb"];
+#[cfg(test)]
+const ATTACKS: [&str; 4] = ["fork_bomb", "memory_bomb", "memory_files", "thread_bomb"];
 
 /// An attack of the catalogue, or one whose claim holds more of the base.
 struct Attack<'a> {
@@ -1406,7 +1407,7 @@ mod tests {
             else {
                 continue;
             };
-            for word in argv {
+            for word in argv.iter() {
                 read.extend(daemon_words_in(word, &[("\"$each\"", "4096"), ("$$", "1")]));
             }
         }
@@ -1422,5 +1423,45 @@ mod tests {
             );
         }
         held_by_the_daemon("attackers", &read);
+    }
+
+    /// Technique: specification -- each script family whose id another
+    /// part of the configuration names by its own words, the fence's row in
+    /// `atomos-test-world` written apart from them. Oracle: those words.
+    #[test]
+    fn a_script_family_other_code_names_is_named_by_the_same_words() {
+        use crate::expectations::Scripted;
+
+        let words = ["sh", "-c", "true"];
+        assert_eq!(
+            Scripted::OperatorsTests.claim("smoke", words).0,
+            crate::expectations::operators_test("smoke")
+        );
+        assert_eq!(
+            Scripted::NetworksPppoeDialsWithItsPassword
+                .claim("wan", words)
+                .0,
+            format!("{}wan", crate::expectations::DIALS_WITH_ITS_PASSWORD)
+        );
+        assert_eq!(
+            Scripted::BackupPulled.claim("files", words).0,
+            crate::schema::backup::pulled_claim("files")
+        );
+        assert_eq!(
+            Scripted::UpdatesFloor.claim("", words).0,
+            crate::schema::update::FLOOR_CLAIM
+        );
+        assert_eq!(
+            Scripted::HardeningApparmorParserRunByLoadersAlone
+                .claim("", words)
+                .0,
+            crate::expectations::PARSER_RUN_BY_THE_LOADER_ALONE
+        );
+        for attack in super::ATTACKS {
+            assert_eq!(
+                Scripted::Exhaustion.claim(attack, words).0,
+                format!("exhaustion:{attack}")
+            );
+        }
     }
 }

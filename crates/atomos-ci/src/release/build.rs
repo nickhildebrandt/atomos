@@ -74,7 +74,7 @@ use atomos_release_record::provenance::{Environment, Made, Source, Statement};
 use atomos_release_record::sums::{Digest, Entry, Sums, valid_name};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_syscall_process::supervision::{self, Stop, Waited};
-use atomos_test_world::answer::{Answer, Verdict};
+use atomos_test_answer::{Answer, Verdict};
 
 use crate::continuous::tables::Second;
 use crate::machine;
@@ -1413,14 +1413,14 @@ mod tests {
         assert_eq!(FAILED_ASIDE, ".failed");
         assert_eq!(
             atomos_release_record::claims::HELD,
-            atomos_test_world::answer::Verdict::Ok.word()
+            atomos_test_answer::Verdict::Ok.word()
         );
-        for verdict in atomos_test_world::answer::Verdict::ALL {
+        for verdict in atomos_test_answer::Verdict::ALL {
             let claims = atomos_release_record::claims::Claims::of("r")
                 .with("desktop:lock/idle", verdict.word());
             assert_eq!(
                 claims.held("desktop:lock/idle"),
-                verdict == atomos_test_world::answer::Verdict::Ok,
+                verdict == atomos_test_answer::Verdict::Ok,
                 "{verdict:?}"
             );
         }

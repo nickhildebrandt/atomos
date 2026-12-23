@@ -8,11 +8,11 @@
 use std::fmt::Write as _;
 
 use atomos_config::error::Location;
-use atomos_config::expectations::{Argv, Check, Level};
 use atomos_config::schema::Config;
 use atomos_cryptography::certificate::Issuer;
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_pki::profile::{self, DAY, Profile};
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use crate::common::projects::on;
 use crate::common::refusals::expect_invalid_on;

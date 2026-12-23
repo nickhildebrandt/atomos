@@ -17,12 +17,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use atomos_config::expectations::traffic::Clear;
-use atomos_config::expectations::{Check, Expectation, derive};
+use atomos_config::expectations::{Expectation, derive};
 use atomos_config::openings::internet_reachable;
 use atomos_config::protection::matrix::{self, Cell, Class, Matrix, Need};
 use atomos_config::protection::{Built, Fixture, Layer, TOPOLOGIES, Topology, holding};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Port;
+use atomos_port::Port;
+use atomos_test_world::claim::Check;
 use proptest::prelude::*;
 
 /// What one cell of a topology's row is.
@@ -173,10 +174,7 @@ fn the_scan_from_outside_is_made_from_the_list_of_what_the_internet_reaches() {
                 .filter(|opening| {
                     opening.network() == network && opening.answers_a_scanner(&config)
                 })
-                .map(|opening| Port {
-                    protocol: opening.protocol(),
-                    number: opening.port(),
-                })
+                .filter_map(|opening| Port::new(opening.protocol(), opening.port()))
                 .collect();
             listed.sort();
             listed.dedup();
@@ -904,10 +902,7 @@ impl Generated {
             .filter(|config| config.name.value == "gw")
             .flat_map(atomos_config::openings::openings)
             .filter(|opening| !matches!(opening.of(), atomos_config::openings::Of::Service(_)))
-            .map(|opening| Port {
-                protocol: opening.protocol(),
-                number: opening.port(),
-            })
+            .filter_map(|opening| Port::new(opening.protocol(), opening.port()))
             .collect()
     }
 
@@ -1185,9 +1180,8 @@ fn generated_projects() -> impl Strategy<Value = Generated> {
                         .into_iter()
                         .filter(|(port, _)| {
                             !own.iter().any(|taken| {
-                                taken.overlaps(Port {
-                                    protocol: atomos_config::schema::firewall::Protocol::Tcp,
-                                    number: *port,
+                                Port::new(atomos_port::Protocol::Tcp, *port).is_some_and(|port| {
+                                    atomos_config::schema::firewall::overlaps(*taken, port)
                                 })
                             })
                         })

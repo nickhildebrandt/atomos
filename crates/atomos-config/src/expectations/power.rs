@@ -39,7 +39,7 @@ fn answers() -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl stop {UNITS}"),
             mends: format!("systemctl start {UNITS}"),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         },
         id: "power:answers".to_owned(),
         level: Level::Three,

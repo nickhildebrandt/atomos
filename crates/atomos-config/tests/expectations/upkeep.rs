@@ -6,7 +6,7 @@
 //! (roadmap M4.9, M19.76; the block enforcedonly).
 
 use atomos_config::expectations::Breaker;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims};

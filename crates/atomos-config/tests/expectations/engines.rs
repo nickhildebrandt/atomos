@@ -3,7 +3,8 @@
 //! What a machine whose links the atomos Network Manager owns claims of its
 //! links' engines (roadmap M21.6).
 
-use atomos_config::expectations::{Breaker, Check, ENGINE_UNIT, Expectation, engines};
+use atomos_config::expectations::{Breaker, ENGINE_UNIT, Expectation, engines};
+use atomos_test_world::claim::Check;
 
 use super::common::claims::held_under_its_ceiling;
 use super::common::projects::on;

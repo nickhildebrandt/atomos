@@ -983,7 +983,7 @@ fn a_service_s_credentials_are_given_by_the_keyring_and_never_in_the_image() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("services:given/"))
     {
-        let atomos_config::expectations::Check::FileContains { path, needle } = &claim.check else {
+        let atomos_test_world::claim::Check::FileContains { path, needle } = &claim.check else {
             panic!("{}: {:?}", claim.id, claim.check)
         };
         assert!(text(&image, path).contains(needle.as_str()), "{}", claim.id);

@@ -1487,7 +1487,7 @@ fn testing((processor, kept): (&str, Kept), status: u8) -> Planted {
     let mut records: String = said
         .iter()
         .zip(1..)
-        .map(|(line, number)| atomos_test_world::transcript::record(number, line))
+        .map(|(line, number)| atomos_test_answer::transcript::record(number, line))
         .collect();
     if kept == Kept::Cut {
         // QEMU ended in the middle of the last record.

@@ -189,7 +189,7 @@ fn breaker() -> Breaker {
     Breaker::Commands {
         breaks: drop_in.laid(&[(Section::Service, &one_missing())]),
         mends: drop_in.taken(),
-        outcome: atomos_test_world::answer::Outcome::Otherwise,
+        outcome: atomos_test_answer::Outcome::Otherwise,
     }
 }
 

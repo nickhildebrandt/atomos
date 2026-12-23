@@ -6,8 +6,9 @@
 //! every confined unit's closures -- a part of the hardening claims' tests
 //! (`hardening.rs`), apart by its seam.
 
-use atomos_config::expectations::{Breaker, Check, Level, Origin};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Origin};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::claims;
 

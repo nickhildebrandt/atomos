@@ -9,6 +9,7 @@ use std::path::Path;
 use atomos_cryptography::certificate::Certificate;
 use atomos_cryptography::tls::GROUPS;
 use atomos_error::said;
+use atomos_port::{Port, Protocol};
 
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, Ran, Unran, content, output_within, value};
@@ -152,8 +153,8 @@ impl Prober {
     pub(super) fn certified(
         &self,
         (network, on): (&str, &str),
-        (name, port): (&str, &str),
-        horizon: Option<(&str, When)>,
+        (name, port): (&str, u16),
+        horizon: Option<(u64, When)>,
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
@@ -179,22 +180,22 @@ impl Prober {
     /// from `network`, speaks TLS -- whatever its certificate -- or, where
     /// not `should`, answers in the clear. One that does not answer at all
     /// is neither.
-    pub(super) fn spoken(&self, (network, on): (&str, &str), port: &str, should: bool) -> Answer {
+    pub(super) fn spoken(&self, (network, on): (&str, &str), port: Port, should: bool) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
             Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
-        let Some(number) = port.strip_prefix("tcp/") else {
-            return Answer::Unasked(format!("not asked: {port:?} is no TCP port"));
-        };
-        let connect = format!("{address}:{number}");
+        if port.protocol != Protocol::Tcp {
+            return Answer::Unasked(format!("not asked: {} is no TCP port", port.written()));
+        }
+        let connect = format!("{address}:{}", port.number);
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(s_client_speaking(&connect));
         let ran = match output_within(&argv, PATIENCE) {
             Ok(ran) => ran,
             Err(why) => return why.into(),
         };
-        let asked = format!("{port} at {address} from {network}");
+        let asked = format!("{} at {address} from {network}", port.written());
         // What OpenSSL's client said last, for whoever reads a failure: the
         // line that tells a plaintext reply from a closed connection.
         let heard = ran
@@ -301,10 +302,11 @@ impl<'a> Whence<'a> {
 fn certificate_asked(
     run: &Running<'_>,
     whence: Whence<'_>,
-    (host, name, port): (&str, &str, &str),
-    (roots, horizon): (&str, Option<(&str, When)>),
+    (host, name, port): (&str, &str, u16),
+    (roots, horizon): (&str, Option<(u64, When)>),
     should: bool,
 ) -> Answer {
+    let port = port.to_string();
     let connect = format!("{host}:{port}");
     let asked = whence.asked(name, &connect);
     let trusted = match run(&whence.argv(s_client_asking(&connect, name, roots))) {
@@ -318,15 +320,17 @@ fn certificate_asked(
         Ok(program) => program,
         Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
+    let lasts = i64::try_from(seconds).ok();
+    let seconds = seconds.to_string();
     let lasting = |at: Option<&str>| {
         let mut argv = whence.argv([
             program.as_str(),
             "horizon",
             host,
-            port,
+            &port,
             name,
             roots,
-            seconds,
+            &seconds,
         ]);
         argv.extend(at.map(|at| ["--at", at]).into_iter().flatten());
         match run(&argv) {
@@ -349,7 +353,7 @@ fn certificate_asked(
         .trim()
         .parse::<i64>()
         .ok()
-        .zip(seconds.parse::<i64>().ok())
+        .zip(lasts)
         .map(|(ends, seconds)| (ends - seconds + 1).to_string());
     let Some(beyond) = beyond else {
         return Answer::Failed(format!("{asked}: the horizon said no end: {}", ends.trim()));
@@ -381,15 +385,11 @@ pub(crate) fn asked_here(
 ) -> std::process::ExitCode {
     let patience = std::time::Duration::from_secs(seconds.get());
     let run = |argv: &[&str]| output_within(argv, patience).map(told);
-    let horizon = horizon.map(|seconds| seconds.to_string());
     let answer = certificate_asked(
         &run,
         Whence::Here,
-        (host, host, &port.to_string()),
-        (
-            roots,
-            horizon.as_deref().map(|seconds| (seconds, When::Now)),
-        ),
+        (host, host, port),
+        (roots, horizon.map(|seconds| (seconds.get(), When::Now))),
         !untrusted,
     );
     crate::program::exited(
@@ -589,6 +589,7 @@ fn certificates<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Certificate> {
     reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
 )]
 pub(super) mod tests {
+    use atomos_port::Port;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
@@ -611,7 +612,7 @@ pub(super) mod tests {
         let expired: Said = Ok((false, "verify error:num=10:certificate has expired\n"));
         let unstarted = |why: &str| Said::Err(Unran::Unstarted(why.to_owned()));
         let trace = traced(&[&["site.test"]]);
-        let asked = |s_client: &Said, verb: &Said, horizon: Option<&str>, should: bool| {
+        let asked = |s_client: &Said, verb: &Said, horizon: Option<u64>, should: bool| {
             let commands = std::cell::RefCell::new(Vec::new());
             let run = |argv: &[&str]| {
                 commands.borrow_mut().push(argv.join(" "));
@@ -629,7 +630,7 @@ pub(super) mod tests {
             let answer = super::certificate_asked(
                 &run,
                 super::Whence::Inside("probe0", "lan"),
-                ("192.0.2.1", "site.test", "443"),
+                ("192.0.2.1", "site.test", 443),
                 (
                     "/run/roots.pem",
                     horizon.map(|seconds| (seconds, super::When::Now)),
@@ -639,7 +640,7 @@ pub(super) mod tests {
             (answer, commands.into_inner())
         };
         let program = crate::probe::itself().expect("this program");
-        let (answer, commands) = asked(&established, &Ok((true, "")), Some("86400"), true);
+        let (answer, commands) = asked(&established, &Ok((true, "")), Some(86_400), true);
         assert_eq!(answer, Answer::Ok(value("")));
         assert!(
             commands[0].starts_with("ip netns exec probe0 ")
@@ -657,7 +658,7 @@ pub(super) mod tests {
             "horizon: the certificate ends in 1d, within its horizon of 3d\n",
         ));
         assert_eq!(
-            asked(&established, &short, Some("259200"), true).0,
+            asked(&established, &short, Some(259_200), true).0,
             Answer::Failed(
                 "site.test on 192.0.2.1:443 from lan: horizon: the certificate ends in 1d, within \
                  its horizon of 3d"
@@ -668,16 +669,16 @@ pub(super) mod tests {
             asked(
                 &established,
                 &unstarted("ip: no such namespace"),
-                Some("60"),
+                Some(60),
                 true
             )
             .0,
             Answer::Failed("ip: no such namespace".to_owned())
         );
         for (s_client, horizon, should, holds) in [
-            (&expired, Some("60"), true, false),
+            (&expired, Some(60), true, false),
             (&established, None, true, true),
-            (&expired, Some("60"), false, true),
+            (&expired, Some(60), false, true),
         ] {
             let (answer, commands) = asked(s_client, &unstarted("never asked"), horizon, should);
             assert_eq!(matches!(answer, Answer::Ok(_)), holds, "{answer:?}");
@@ -690,7 +691,7 @@ pub(super) mod tests {
             asked(
                 &unanswered("openssl did not answer within 30 seconds"),
                 &unstarted("never asked"),
-                Some("60"),
+                Some(60),
                 true
             )
             .0,
@@ -700,7 +701,7 @@ pub(super) mod tests {
             asked(
                 &established,
                 &unanswered("horizon did not answer within 30 seconds"),
-                Some("60"),
+                Some(60),
                 true
             )
             .0,
@@ -734,8 +735,8 @@ pub(super) mod tests {
             let answer = super::certificate_asked(
                 &run,
                 super::Whence::Inside("probe0", "lan"),
-                ("192.0.2.1", "site.test", "443"),
-                ("/run/roots.pem", Some(("86400", super::When::Beyond))),
+                ("192.0.2.1", "site.test", 443),
+                ("/run/roots.pem", Some((86_400, super::When::Beyond))),
                 true,
             );
             (answer, commands.into_inner())
@@ -802,8 +803,8 @@ pub(super) mod tests {
             let answer = super::certificate_asked(
                 &run,
                 super::Whence::Here,
-                ("db.example", "db.example", "4460"),
-                ("/roots.pem", Some(("86400", super::When::Now))),
+                ("db.example", "db.example", 4460),
+                ("/roots.pem", Some((86_400, super::When::Now))),
                 should,
             );
             (answer, commands.into_inner())
@@ -953,13 +954,12 @@ pub(super) mod tests {
         // every port sends SYNs of its own, which only a privileged nmap
         // may, and is held to its options by its own unit test.
         let open = |port: u16| {
-            let argv = reaching("tcp", port, std::net::Ipv4Addr::LOCALHOST, false)
-                .expect("TCP's arguments");
+            let argv = reaching(Port::tcp(port), std::net::Ipv4Addr::LOCALHOST, false);
             let reached = atomos_testkit::run::command(&argv[0])
                 .args(&argv[1..])
                 .output()
                 .expect("nmap runs");
-            open_in(&String::from_utf8_lossy(&reached.stdout), port, "tcp")
+            open_in(&String::from_utf8_lossy(&reached.stdout), Port::tcp(port))
         };
         let found = [open(clear), open(nothing)];
         let heard = [
@@ -1185,6 +1185,31 @@ pub(super) mod tests {
             ),
             Answer::Failed(why) if why.contains("wrong version number")
         ));
+    }
+
+    #[test]
+    fn a_client_that_reached_nothing_is_nothing_and_one_answered_otherwise_the_clear() {
+        // Partition of a client that did not finish a handshake: nothing
+        // answered it -- refused, or no route -- or something answered in
+        // no TLS; oracle: the lines OpenSSL's client prints for each.
+        assert_eq!(
+            spoke(
+                false,
+                "40C7:error:8000006F:system library:BIO_connect:Connection refused\nconnect:errno=111\n"
+            ),
+            Spoke::Unmet(Unmet::Refused)
+        );
+        assert_eq!(
+            spoke(false, "No route to host\n"),
+            Spoke::Unmet(Unmet::Refused)
+        );
+        assert_eq!(
+            spoke(
+                false,
+                "CONNECTED(00000003)\n40C7:error:0A00010B:SSL routines::wrong version number\n"
+            ),
+            Spoke::Clear
+        );
     }
 
     #[test]

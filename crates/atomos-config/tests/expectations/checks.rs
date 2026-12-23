@@ -2,7 +2,7 @@
 
 //! The words a claim looks for: whole answers, files and programs.
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::Check;
 use indoc::indoc;
 
 use super::check_of;
@@ -61,7 +61,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     assert_eq!(
         check_of(&expectations, "networks:way_out/external"),
         Check::Routed {
-            asked: vec![atomos_config::expectations::RouteAsked {
+            asked: vec![atomos_test_world::claim::RouteAsked {
                 destination: std::net::IpAddr::from([192, 0, 2, 1]),
                 arriving: None,
                 mark: None,
@@ -79,7 +79,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
 fn a_claim_about_a_file_names_the_file_and_one_about_a_program_does_not() {
     // What decides whether a copy that replaces a file is a second answer in
     // it (Q-099): only the claims about a file's contents or shape name one.
-    use atomos_config::expectations::{Argv, Check, PathKind};
+    use atomos_test_world::claim::{Argv, Check, PathKind};
 
     for (check, file) in [
         (

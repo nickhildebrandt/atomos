@@ -13,10 +13,16 @@
 //! the owner spoke are the members of [`Scripted`], a closed set of claim
 //! families, each its last day's debt to the block that types it; only
 //! [`Scripted::claim`] writes their scripts, with the claim's id.
+//!
+//! One argument vector, beside the claim types it is a field of: the
+//! build's claims and the tests' are the same [`Argv`], and the doors that
+//! take a script -- [`Scripted`]'s, a person's own test's, and the claims
+//! file's reader, which reads back what was written -- are private to this
+//! crate, so that no other crate writes a script into a claim (the
+//! coordinator's ruling of 2027-01-02 08:50 on claimtyped3: the fence stays
+//! closed, with no public door).
 
-use crate::schema::units::Program;
-
-pub(crate) use self::scripted::Scripted;
+pub use self::scripted::Scripted;
 
 mod scripted;
 
@@ -107,18 +113,59 @@ impl Argv {
     /// A person's own command, as an operator's test writes it (Q-186):
     /// limited to `seconds` by `timeout`, and run as written, whatever
     /// program it names -- a person's command stays a person's command
-    /// (decision 0277), never refused and never typed. Made of a `Program`
-    /// alone, the words a person's file holds, and for
+    /// (decision 0277), never refused and never typed. Made of the words a
+    /// person's file holds alone, their program first, and for
     /// `Scripted::persons_test` alone, which gives it its family's id.
-    fn persons(program: &Program, seconds: u32) -> Self {
+    fn persons(program: &[String], seconds: u32) -> Self {
         let mut words = vec!["timeout".to_owned(), seconds.to_string()];
-        words.extend(program.words().iter().cloned());
+        words.extend(program.iter().cloned());
         Self(words)
     }
 
     /// `words` as a script's command, which `Scripted::claim` alone makes.
     fn scripted(words: Vec<String>) -> Self {
         Self(words)
+    }
+
+    /// `words` as a claim's line carries them, read back whatever program
+    /// they name: the claim was judged as it was written
+    /// ([`crate::claim::read`]), and a reader refusing it would only lose
+    /// the claim. Never none, which [`crate::claim::read`] refuses first.
+    pub(crate) fn read(words: Vec<String>) -> Self {
+        debug_assert!(!words.is_empty(), "a claim's command names a program");
+        Self(words)
+    }
+
+    /// The program it runs.
+    #[must_use]
+    pub fn program(&self) -> &str {
+        &self.0[0]
+    }
+}
+
+impl<const N: usize> From<[&str; N]> for Argv {
+    /// The words, the program first, as [`Argv::new`] takes them; no word at
+    /// all does not compile.
+    #[track_caller]
+    fn from(words: [&str; N]) -> Self {
+        const { assert!(N > 0, "an argument vector names a program") };
+        Self::new(words)
+    }
+}
+
+impl Extend<String> for Argv {
+    /// More arguments, after the ones it has: refused as [`Argv::new`]
+    /// refuses words, so that no interpreter comes in behind a runner.
+    ///
+    /// # Panics
+    ///
+    /// Where the words it then has are ones [`Argv::new`] refuses.
+    #[track_caller]
+    fn extend<I: IntoIterator<Item = String>>(&mut self, arguments: I) {
+        self.0.extend(arguments);
+        if let Some(refused) = refusal(&self.0) {
+            panic!("{refused}");
+        }
     }
 }
 

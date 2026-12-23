@@ -10,7 +10,7 @@
 
 mod common;
 
-use atomos_config::expectations::{self, Check};
+use atomos_config::expectations;
 use atomos_config::project::Trust;
 use atomos_config::schema::telemetry::{
     AUTHORITY, METRICS_UNIT, PROGRAM, SECURITY_AUTHORITY, SECURITY_UNIT, UNIT,
@@ -22,6 +22,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, SECURITY_FILE, Settings, VOLATILE};
+use atomos_test_world::claim::Check;
 
 use common::files::{line, text};
 use common::sandboxes::Recording;

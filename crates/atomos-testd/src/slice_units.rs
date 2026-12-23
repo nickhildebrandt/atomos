@@ -25,11 +25,10 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_test_world::claim::SliceUnits;
+
 use crate::answer::{Answer, output_within};
 use crate::units::{Placed, counted, placed_here};
-
-/// The kind of the claim it answers.
-pub(crate) const KIND: &str = "slice-units-hold";
 
 /// Where the machine's control groups are, cgroup v2's one tree.
 const GROUPS: &str = "/sys/fs/cgroup";
@@ -107,21 +106,45 @@ fn run_here(argv: &[String]) -> Result<(), String> {
     }
 }
 
-/// `slice-units-hold` asked with `fields`: none where they are not the
-/// slice, the controller, the property, its value, the file and the
-/// stand-in, with its placement after it.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    about_on(kind, fields, this_machine())
+/// `slice-units-hold` asked of `units`, on this machine.
+pub(crate) fn about(units: &SliceUnits) -> Answer {
+    about_on(&fields_of(units), this_machine())
 }
 
-/// [`about`], of `machine`.
-fn about_on(kind: &str, fields: &[&str], machine: Machine<'_>) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [_, _, _, _, _, _, ..]) => Some(match asked_of(fields) {
-            Ok(asked) => held(&asked, machine),
-            Err(why) => Answer::Failed(why),
-        }),
-        _ => None,
+/// What `units` asks, field by field as its line says it: the slice, the
+/// controller, the property, its value, the file and the stand-in, `-`
+/// where there is none, with each directive it is placed by after it,
+/// `<name>=<value>` -- each held to what it may be ([`asked_of`]) before
+/// anything is asked, as a name the daemon makes a path or a command of.
+fn fields_of(units: &SliceUnits) -> Vec<String> {
+    let mut fields = vec![
+        units.slice.clone(),
+        units.controller.clone(),
+        units.property.clone(),
+        units.value.to_string(),
+        units.file.clone(),
+    ];
+    match &units.stand_in {
+        None => fields.push("-".to_owned()),
+        Some(stand_in) => {
+            fields.push(stand_in.unit.clone());
+            fields.extend(
+                stand_in
+                    .placement
+                    .iter()
+                    .map(|(directive, value)| format!("{directive}={value}")),
+            );
+        }
+    }
+    fields
+}
+
+/// [`about`], of `machine`, with the claim's `fields`.
+fn about_on(fields: &[String], machine: Machine<'_>) -> Answer {
+    let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+    match asked_of(&fields) {
+        Ok(asked) => held(&asked, machine),
+        Err(why) => Answer::Failed(why),
     }
 }
 
@@ -478,8 +501,8 @@ mod tests {
     use atomos_systemd_client::unit::ActiveState;
 
     use super::{
-        Asked, KIND, Machine, StandIn, UNSET, about_on, asked_of, beneath, run_here, slice_group,
-        starting,
+        Asked, Machine, StandIn, UNSET, about_on, asked_of, beneath, fields_of, run_here,
+        slice_group, starting,
     };
     use crate::answer::Answer;
     use crate::units::Placed;
@@ -639,13 +662,15 @@ mod tests {
 
     /// [`LINE`]'s fields, read as the daemon reads the claims file.
     fn fields() -> Vec<String> {
-        let (claims, unreadable) = crate::claim::read(LINE);
+        let (claims, unreadable) = atomos_test_world::claim::read(LINE);
         assert!(unreadable.is_empty(), "{unreadable:?}");
         let [claim] = claims.as_slice() else {
             panic!("one claim: {claims:?}");
         };
-        assert_eq!(claim.kind, KIND);
-        claim.fields.clone()
+        let atomos_test_world::claim::Check::SliceUnitsHold(units) = &claim.check else {
+            panic!("a claim of a slice's units: {claim:?}");
+        };
+        fields_of(units)
     }
 
     /// The claim asked with `fields` of the played machine at `groups`,
@@ -658,16 +683,15 @@ mod tests {
     ) -> Answer {
         SERVICES.set(services);
         RAN.set(Vec::new());
+        let fields: Vec<String> = fields.iter().map(|field| (*field).to_owned()).collect();
         about_on(
-            KIND,
-            fields,
+            &fields,
             Machine {
                 placed,
                 groups,
                 run: ran,
             },
         )
-        .expect("answered")
     }
 
     /// Verifies: REQ-BOOT-271. Technique: syntax. Oracle: specification,
@@ -1010,8 +1034,8 @@ mod tests {
             fields[at] = field;
             SERVICES.set(Vec::new());
             RAN.set(Vec::new());
+            let fields: Vec<String> = fields.iter().map(|field| (*field).to_owned()).collect();
             let answer = about_on(
-                KIND,
                 &fields,
                 Machine {
                     placed: unreachable,
@@ -1019,7 +1043,7 @@ mod tests {
                     run: ran,
                 },
             );
-            assert_eq!(answer, Some(Answer::Failed(why.to_owned())), "{field}");
+            assert_eq!(answer, Answer::Failed(why.to_owned()), "{field}");
             assert_eq!(
                 RAN.take(),
                 Vec::<Vec<String>>::new(),
@@ -1033,13 +1057,13 @@ mod tests {
             asked_of(&placed_alone),
             Err("a placement, Slice=workload.slice, is given with no stand-in to place".to_owned())
         );
-        let machine = Machine {
-            placed: unreachable,
-            groups: Path::new("/nonexistent"),
-            run: ran,
-        };
-        assert_eq!(about_on(KIND, &line[..5], machine), None);
-        assert_eq!(about_on("memory-peak", &line, machine), None);
+        assert_eq!(
+            asked_of(&line[..5]),
+            Err(
+                "5 field(s) are no slice, controller, property, value, file and stand-in"
+                    .to_owned()
+            )
+        );
     }
 
     /// Technique: partition -- the root slice, one of the root's, one

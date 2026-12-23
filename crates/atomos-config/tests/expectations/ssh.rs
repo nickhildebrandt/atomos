@@ -3,9 +3,10 @@
 //! The ssh block: who may log in, from where, and with which key.
 
 use atomos_config::error::Location;
-use atomos_config::expectations::{Argv, Breaker, Check, Level, Stopped, derive};
-use atomos_config::schema::firewall::{Port, Protocol};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Stopped, derive};
+use atomos_port::Port;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Argv, Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -35,12 +36,9 @@ fn reachability_is_claimed_from_both_sides() {
     assert!(matches!(
         reachable.check,
         Check::PortReachableFrom {
-            port: Port {
-                protocol: Protocol::Tcp,
-                number: 22
-            },
+            port,
             ..
-        }
+        } if port == Port::tcp(22)
     ));
 
     let unreachable = expectations
@@ -50,12 +48,9 @@ fn reachability_is_claimed_from_both_sides() {
     assert!(matches!(
         unreachable.check,
         Check::PortNotReachableFrom {
-            port: Port {
-                protocol: Protocol::Tcp,
-                number: 22
-            },
+            port,
             ..
-        }
+        } if port == Port::tcp(22)
     ));
     assert_eq!(
         unreachable.level,

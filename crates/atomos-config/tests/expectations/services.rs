@@ -3,8 +3,9 @@
 //! The daemons a machine runs: measured, confined, and broken by stopping
 //! them.
 
-use atomos_config::expectations::{Breaker, Check, Stopped};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Stopped};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 
 use super::common::claims::{claims, claims_on, held_under_its_ceiling};
 use super::{COHERENT, HOME};

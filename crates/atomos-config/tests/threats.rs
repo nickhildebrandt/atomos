@@ -11,10 +11,12 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Argv, Breaker, Check, Stopped, derive};
+use atomos_config::expectations::{Breaker, Stopped, derive};
 use atomos_config::threats::{Allowed, Layer, Rule, of};
 use atomos_feeds::feed::Feed;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::Check;
 
 use common::places::written;
 use common::projects::{alone, machine, named, on};

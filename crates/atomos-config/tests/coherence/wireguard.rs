@@ -258,7 +258,7 @@ fn every_interface_the_receiver_is_bound_to_is_claimed_up() {
 /// `networks:pppoe_session/<network>` -- a PPPoE network has no
 /// `networks:up` of its own. Technique: the one case of the kind. Oracle:
 /// the derivation's names of the claims, and the session claim's own
-/// device, `ip -o link show dev '<network>'`.
+/// device, its link held as a PPPoE session (`link-held`).
 #[test]
 fn a_receiver_on_a_pppoe_network_is_told_up_by_its_session() {
     let project = PROJECT.to_owned();
@@ -283,7 +283,14 @@ fn a_receiver_on_a_pppoe_network_is_told_up_by_its_session() {
         .find(|claim| claim.id == "networks:pppoe_session/uplink")
         .expect("the session claimed up");
     assert!(
-        format!("{:?}", session.check).contains("ip -o link show dev 'uplink'"),
+        matches!(
+            &session.check,
+            atomos_test_world::claim::Check::LinkHeld {
+                interface,
+                layer: atomos_test_world::claim::LinkLayer::Session,
+                ..
+            } if interface == "uplink"
+        ),
         "{:?}",
         session.check
     );

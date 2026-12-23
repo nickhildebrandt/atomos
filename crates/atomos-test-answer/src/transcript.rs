@@ -440,8 +440,8 @@ mod tests {
         // an earlier start said is none of them.
         assert_eq!(read.last_start(), "TESTD rebooted\n");
         // One start: all of it.
-        let one = super::read(transcribed(1, &["TESTD round 1", SUMMARY]).as_bytes())
-            .expect("whole");
+        let one =
+            super::read(transcribed(1, &["TESTD round 1", SUMMARY]).as_bytes()).expect("whole");
         assert_eq!(one.last_start(), one.said());
     }
 

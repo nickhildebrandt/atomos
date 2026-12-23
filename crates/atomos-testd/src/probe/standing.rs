@@ -9,16 +9,18 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use atomos_port::Port;
+use atomos_test_world::claim::{Check, Claim};
+
 use super::clock::Keeping;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, resolver, timekept};
 use super::{
-    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
+    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, run,
 };
 use crate::answer::start;
 use crate::asked::Service;
-use crate::claim::Claim;
 
 impl Prober {
     /// Stand on every wire: a namespace for each, the card in it, an address
@@ -450,22 +452,27 @@ fn arriving(sides: &[Side]) -> (Vec<usize>, Vec<usize>) {
 /// machine holds of a link's neighbours, the LLDP agent on its card, which
 /// tells the network's name ([`super::announcing`]).
 fn listener(side: &Side, own: Ipv4Addr, claims: &[Claim], itself: &str) -> Vec<String> {
-    let mut ports = vec![CROSSING.to_owned()];
-    for claim in claims
-        .iter()
-        .filter(|claim| matches!(claim.kind.as_str(), "forwards-port" | "no-route"))
-    {
-        if let [_, to, written, ..] = &claim.fields[..]
-            && *to == side.network.name
-            && port(written).is_some()
-            && !ports.contains(written)
-        {
-            ports.push(written.clone());
+    let mut crossed = vec![CROSSING];
+    let not_crossing = claims.iter().filter_map(|claim| match &claim.check {
+        Check::DoesNotRouteFrom {
+            to,
+            port: Some(port),
+            ..
+        } => Some((to.as_str(), *port)),
+        _ => None,
+    });
+    let asked = forwarded(claims)
+        .map(|(_, to, port)| (to, port))
+        .chain(not_crossing);
+    for (to, port) in asked {
+        if to == side.network.name && !crossed.contains(&port) {
+            crossed.push(port);
         }
     }
+    let mut ports: Vec<String> = crossed.iter().map(|port| port.written()).collect();
     if claims
         .iter()
-        .any(|claim| matches!(claim.kind.as_str(), "neighbour-told" | "neighbour-untold"))
+        .any(|claim| matches!(claim.check, Check::NeighbourTold { .. }))
     {
         ports.push(format!("{}{}", super::announcing::WORD, side.network.name));
     }
@@ -486,17 +493,21 @@ fn listener(side: &Side, own: Ipv4Addr, claims: &[Claim], itself: &str) -> Vec<S
 
 /// The first port each crossing the claims name is let through on, by its two
 /// networks: the port a route narrowed to ports is crossed on.
-pub(super) fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
+pub(super) fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), Port> {
     let mut out = BTreeMap::new();
-    for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-        if let [from, to, written] = &claim.fields[..]
-            && port(written).is_some()
-        {
-            out.entry((from.clone(), to.clone()))
-                .or_insert_with(|| written.clone());
-        }
+    for (from, to, port) in forwarded(claims) {
+        out.entry((from.to_owned(), to.to_owned())).or_insert(port);
     }
     out
+}
+
+/// Each port a route forwards, as the claims say it: the two networks, and
+/// the port.
+fn forwarded(claims: &[Claim]) -> impl Iterator<Item = (&str, &str, Port)> {
+    claims.iter().filter_map(|claim| match &claim.check {
+        Check::ForwardsPort { from, to, port } => Some((from.as_str(), to.as_str(), *port)),
+        _ => None,
+    })
 }
 
 #[cfg(test)]
@@ -506,8 +517,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_monotonic::Moved;
-
-    use crate::claim::Claim;
+    use atomos_port::Port;
+    use atomos_test_world::claim::Claim;
 
     #[test]
     fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {
@@ -887,7 +898,12 @@ mod tests {
         for (from, to) in [("private", "uplink"), ("uplink", "private")] {
             for should in [true, false] {
                 assert_eq!(
-                    prober.crossing(from, to, super::super::CROSSING, should),
+                    prober.crossing(
+                        from,
+                        to,
+                        super::super::Asked::Port(super::super::CROSSING),
+                        should
+                    ),
                     crate::answer::Answer::Unasked(format!("not asked: {why}")),
                     "{from} -> {to}, should cross: {should}"
                 );
@@ -1086,13 +1102,7 @@ mod tests {
     }
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {
-        Claim {
-            id: format!("firewall:{kind}"),
-            origin: "firewall:-".to_owned(),
-            live: true,
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        }
+        crate::program::tests::claimed(&format!("firewall:{kind}"), kind, fields)
     }
 
     #[test]
@@ -1125,8 +1135,8 @@ mod tests {
             claim("forwards-port", &["uplink", "private", "tcp/443"]),
             claim("forwards-port", &["uplink", "private", "tcp/443"]),
             claim("forwards-port", &["uplink", "dmz", "tcp/22"]),
-            claim("forwards-port", &["uplink", "private", "echo"]),
         ];
+        let crossing = CROSSING.written();
         let heading = [
             "ip",
             "netns",
@@ -1138,7 +1148,7 @@ mod tests {
         ];
         assert_eq!(
             super::listener(&side, own, &claims, "/testd"),
-            [&heading[..], &[CROSSING, "tcp/443"]].concat()
+            [&heading[..], &[crossing.as_str(), "tcp/443"]].concat()
         );
         // A port a claim says does not cross to the side is listened on
         // too: only a listener there makes the claim one of the ruleset
@@ -1148,13 +1158,17 @@ mod tests {
         claims.push(claim("no-route", &["lan", "private"]));
         assert_eq!(
             super::listener(&side, own, &claims, "/testd"),
-            [&heading[..], &[CROSSING, "tcp/443", "tcp/25"]].concat()
+            [&heading[..], &[crossing.as_str(), "tcp/443", "tcp/25"]].concat()
         );
         claims.truncate(4);
         claims.push(claim("neighbour-untold", &["private", "uplink"]));
         assert_eq!(
             super::listener(&side, own, &claims, "/testd"),
-            [&heading[..], &[CROSSING, "tcp/443", "lldp/private"]].concat()
+            [
+                &heading[..],
+                &[crossing.as_str(), "tcp/443", "lldp/private"]
+            ]
+            .concat()
         );
         claims.pop();
         claims.push(claim("neighbour-told", &["uplink", "uplink"]));
@@ -1180,16 +1194,20 @@ mod tests {
         let narrowed = super::narrowed(&[
             claim("forwards-port", &["lan", "wan", "tcp/443"]),
             claim("forwards-port", &["lan", "wan", "tcp/22"]),
-            claim("forwards-port", &["lan", "dmz", "udp/53", "10.0.0.9"]),
-            claim("forwards-port", &["lan", "dmz", "echo"]),
-            claim("forwards-port", &["lan"]),
-            claim("routes", &["lan", "dmz", "tcp/80"]),
+            claim("routes", &["lan", "dmz"]),
+            claim("forwards-port", &["dmz", "lan", "udp/53"]),
         ]);
+        // Technique: equivalence partitioning -- two crossings of one pair,
+        // a route, a crossing of another pair; oracle: the first port each
+        // pair's claims name, in the claims' order. A crossing with no port
+        // or more fields is no claim at all: its line is not read.
         assert_eq!(
             narrowed.into_iter().collect::<Vec<_>>(),
-            [(("lan".to_owned(), "wan".to_owned()), "tcp/443".to_owned()),],
-            "the first port each crossing names; nothing for one with no port, nor for a \
-             route, nor for a crossing of more fields than its two networks and a port"
+            [
+                (("dmz".to_owned(), "lan".to_owned()), Port::udp(53)),
+                (("lan".to_owned(), "wan".to_owned()), Port::tcp(443)),
+            ],
+            "the first port each crossing names; nothing for a route"
         );
     }
 

@@ -43,10 +43,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_graph::{Builder, Direction, Graph, Relation, Strength};
+use atomos_port::Protocol;
 
 use super::{Entry, Instances, Project};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::{Network, Role};
 use crate::workload::objectives::Objectives;
 use crate::workload::placement::Placement;
@@ -558,7 +558,7 @@ impl Drawing {
                 );
                 let ports: Vec<(Protocol, u16)> = service
                     .ports()
-                    .map(|(port, _)| (port.protocol, port.number))
+                    .map(|(port, _)| (port.protocol, port.number.get()))
                     .collect();
                 for network in &service.reachable_from {
                     let direct = Why::of(

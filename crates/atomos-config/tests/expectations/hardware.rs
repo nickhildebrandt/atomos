@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Argv, Check};
+use atomos_test_world::claim::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -111,7 +111,7 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     let Check::CommandOutputContains { argv, needle } = &claim.check else {
         panic!("a command claim");
     };
-    assert_eq!(argv, &["iw", "reg", "get"]);
+    assert_eq!(argv[..], ["iw", "reg", "get"]);
     assert_eq!(needle, "country AT:");
 
     // Where the country was written, the claim points at that line, because
@@ -156,7 +156,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
         .iter()
         .find(|expectation| expectation.id == "hardware:wifi/supplicant_callers")
         .expect("the callers' claim");
-    assert_eq!(claim.level, atomos_config::expectations::Level::Three);
+    assert_eq!(claim.level, atomos_test_world::claim::Level::Three);
     assert_eq!(
         (claim.origin.field(), claim.origin.line()),
         ("hardware", Some(1))
@@ -196,7 +196,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
             mends: "rm /etc/dbus-1/system.d/zz-atomos-broken.conf && systemctl reload \
                     dbus.service"
                 .to_owned(),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         }
     );
 }

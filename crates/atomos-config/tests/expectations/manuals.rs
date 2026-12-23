@@ -3,8 +3,9 @@
 //! The claim that every image's documentation can be read: `man nft`
 //! formats the firewall's page on the running machine.
 
-use atomos_config::expectations::{Breaker, Check, derive};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 
 use super::built;
 

@@ -2,8 +2,9 @@
 
 //! What a machine built from a file is asked.
 
-use atomos_config::expectations::{Breaker, CEILING, Check, Expectation, derive};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, CEILING, Expectation, derive};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 
 use super::projects::{alone, on};
 

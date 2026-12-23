@@ -21,7 +21,7 @@
 //! claims files name it (`desktop:lock/idle`), written as it is, with no
 //! tab and no line's end in it;
 //! a verdict the word the test daemon's answer says it by
-//! (`atomos_test_world::answer::Verdict`, docs/boot/testd.md): `ok` alone
+//! (`atomos_test_answer::Verdict`, docs/boot/testd.md): `ok` alone
 //! is a claim that held ([`HELD`]); every other word is one that did not.
 //!
 //! ```
@@ -54,7 +54,7 @@ pub const CLAIMS: &str = "claims";
 pub const RUN: &str = "run";
 
 /// The verdict of a claim that held: the word of
-/// `atomos_test_world::answer::Verdict::Ok`, held equal to it by a test of
+/// `atomos_test_answer::Verdict::Ok`, held equal to it by a test of
 /// atomos-ci, which reads both.
 pub const HELD: &str = "ok";
 

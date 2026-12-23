@@ -14,7 +14,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use anyhow::Error;
-use atomos_test_world::answer::Speaker;
+use atomos_test_answer::Speaker;
 
 use super::plan::Failover;
 use super::qemu::Asked;

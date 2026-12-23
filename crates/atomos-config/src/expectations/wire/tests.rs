@@ -7,6 +7,8 @@
 
 #![cfg(test)]
 
+use atomos_test_world::claim::{NetworkRole, WindowScale};
+
 use super::super::{
     Addressed, Argv, Beside, Breaker, Check, Expectation, Flood, Level, LinkLayer, MachineName,
     Origin, Outcome, PathKind, Shared,
@@ -15,7 +17,6 @@ use super::write;
 use crate::error::Error;
 use crate::recommended::on;
 use crate::schema::Config;
-use crate::schema::networks::Role;
 
 /// The machine `gw`'s file `source`, as the one machine of a project
 /// that declares nothing else.
@@ -56,7 +57,7 @@ fn a_test_of_steps_and_its_acts_are_written_as_the_specification_says() {
         Check::Act(Action::Disturb("dhcp".to_owned())),
         Check::Act(Action::Upgrade("sensor01".to_owned())),
     ]
-    .map(|check| super::fields(&check).join("\t"));
+    .map(|check| atomos_test_world::claim::fields(&check).join("\t"));
     assert_eq!(
         lines,
         [
@@ -85,6 +86,7 @@ fn the_new_lines_are_written_as_the_specification_says() {
         body: Some(Body {
             from: "tests/a reading.json".to_owned(),
             media_type: "application/json",
+            content: None,
         }),
         status: 201,
         holds: Holding::Status,
@@ -153,7 +155,7 @@ fn a_port_is_written_with_its_protocol() {
     let written = write(&[claim(Check::PortNotReachableFrom {
         network: "guests".to_owned(),
         on: "private".to_owned(),
-        port: crate::schema::firewall::Port::udp(123),
+        port: atomos_port::Port::udp(123),
     })]);
     assert!(
         written.contains("\tport-closed\tguests\tudp/123\tprivate"),
@@ -1449,7 +1451,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
     // alone, the voter), over the breakers that take it and that do not,
     // and over each outcome. Oracle: docs/boot/testd.md's table and its
     // breakers file.
-    use atomos_test_world::answer::Takes;
+    use atomos_test_answer::Takes;
     for (takes, word) in [(Takes::Workload, "workload"), (Takes::Voter, "voter")] {
         assert!(
             write(&[claim(Check::Attack {
@@ -1463,7 +1465,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         super::breakers(&[Expectation {
             breaker,
             ..claim(Check::CommandSucceeds {
-                argv: Argv::new(["true"]),
+                argv: Argv::new(["true".to_owned()]),
             })
         }])
     };
@@ -1533,7 +1535,7 @@ fn a_client_kept_apart_reaching_the_machine_is_its_network_and_then_the_port() {
     assert!(
         write(&[claim(Check::ReachedApart {
             network: "lan".to_owned(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
         })])
         .ends_with("\treached-apart\tlan\ttcp/22\n")
     );
@@ -1632,7 +1634,7 @@ fn the_pods_tasks_are_the_member_the_group_and_the_division_s_figures_in_order()
 /// specification, docs/boot/testd.md.
 #[test]
 fn a_name_asked_here_is_the_resolver_then_the_name_then_its_addresses() {
-    use crate::expectations::{Lookup, Resolver};
+    use atomos_test_world::claim::{Lookup, Resolver};
     let lookup = |of: Resolver| {
         write(&[claim(Check::ResolvedHere(Lookup {
             name: "gw.lan.office.example.com".to_owned(),
@@ -1682,13 +1684,13 @@ fn a_network_told_of_no_proxy_is_its_name_alone() {
 
 #[test]
 fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
-    let port = crate::schema::firewall::Port::tcp(443);
+    let port = atomos_port::Port::tcp(443);
     let line = |check: Check| write(&[claim(check)]);
     assert!(
         line(Check::Synproxied {
             network: "uplink".to_owned(),
             port,
-            scale: 7,
+            scale: WindowScale::of(7),
             crowd: 20,
         })
         .ends_with("\tsynproxied\tuplink\ttcp/443\t7\t20\n")
@@ -1697,7 +1699,7 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         line(Check::WindowScaled {
             network: "uplink".to_owned(),
             port,
-            scale: 7,
+            scale: WindowScale::of(7),
         })
         .ends_with("\twindow-scaled\tuplink\ttcp/443\t7\n")
     );
@@ -1719,7 +1721,7 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
     assert!(
         line(Check::Proven {
             network: "uplink".to_owned(),
-            port: crate::schema::firewall::Port::udp(51820),
+            port: atomos_port::Port::udp(51820),
         })
         .ends_with("\tproven\tuplink\tudp/51820\n")
     );
@@ -1833,7 +1835,7 @@ fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash
         port,
         host: host.map(str::to_owned),
     };
-    let tcp = crate::schema::firewall::Port::tcp;
+    let tcp = atomos_port::Port::tcp;
     let written = write(&[claim(Check::Reflected {
         protocol: Discovery::Mdns,
         announcer: "dmz".to_owned(),
@@ -1861,7 +1863,7 @@ fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash
         announcer: "private".to_owned(),
         listener: "dmz".to_owned(),
         seen: None,
-        unseen: Some(at(crate::schema::firewall::Port::udp(5060), None)),
+        unseen: Some(at(atomos_port::Port::udp(5060), None)),
     })]);
     assert!(
         written.ends_with("\treflected\tssdp\tprivate\tdmz\t-\tudp/5060\n"),
@@ -1930,8 +1932,10 @@ fn the_machine_s_table_of_mounts_is_written_four_fields_a_row() {
         },
     ];
     assert!(
-        write(&[claim(Check::MountsHeld { rows: ROWS })])
-            .ends_with("\tmounts-held\t/\tbeneath\tautofs\t-\t/home\tat\t-\tnosuid,nodev\n")
+        write(&[claim(Check::MountsHeld {
+            rows: ROWS.iter().map(Held::claimed).collect(),
+        })])
+        .ends_with("\tmounts-held\t/\tbeneath\tautofs\t-\t/home\tat\t-\tnosuid,nodev\n")
     );
     assert!(
         write(&[claim(Check::NothingRaised {
@@ -1956,7 +1960,7 @@ fn a_forwarded_port_is_its_two_networks_and_then_the_port() {
     let written = write(&[claim(Check::ForwardsPort {
         from: "private".to_owned(),
         to: "external".to_owned(),
-        port: crate::schema::firewall::Port::tcp(443),
+        port: atomos_port::Port::tcp(443),
     })]);
     assert!(
         written.ends_with("\tforwards-port\tprivate\texternal\ttcp/443\n"),
@@ -2005,7 +2009,7 @@ fn a_crossing_is_its_two_networks_and_then_the_port_where_it_names_one() {
         claim(Check::DoesNotRouteFrom {
             from: "private".to_owned(),
             to: "external".to_owned(),
-            port: Some(crate::schema::firewall::Port::tcp(443)),
+            port: Some(atomos_port::Port::tcp(443)),
         }),
     ]);
     let lines: Vec<&str> = written.lines().collect();
@@ -2067,9 +2071,9 @@ fn the_sockets_claims_are_their_tunnels_and_networks_with_their_ports() {
     );
     let written = write(&[claim(Check::ListenersDeclared {
         networks: vec![
-            ("lan".to_owned(), Role::Provider, vec![22, 53]),
-            ("guests".to_owned(), Role::Provider, Vec::new()),
-            ("uplink".to_owned(), Role::Consumer, vec![8443]),
+            ("lan".to_owned(), NetworkRole::Provider, vec![22, 53]),
+            ("guests".to_owned(), NetworkRole::Provider, Vec::new()),
+            ("uplink".to_owned(), NetworkRole::Consumer, vec![8443]),
         ],
     })]);
     assert!(
@@ -2106,7 +2110,7 @@ fn the_claims_of_a_unit_s_run_are_its_unit_and_where_it_is_to_listen() {
     );
     let written = write(&[claim(Check::UnitListens {
         unit: unit(),
-        port: crate::schema::firewall::Port::udp(5683),
+        port: atomos_port::Port::udp(5683),
         declared: "coap".to_owned(),
     })]);
     assert!(
@@ -2212,10 +2216,10 @@ fn a_mode_is_written_the_way_it_is_read() {
 
 /// A declaration of a machine that answers on no port, asks names over
 /// TLS and provides no link.
-fn declaring_nothing() -> crate::expectations::traffic::Declared {
-    crate::expectations::traffic::Declared {
+fn declaring_nothing() -> atomos_test_world::claim::wires::Declared {
+    atomos_test_world::claim::wires::Declared {
         answers: Vec::new(),
-        names: crate::expectations::traffic::NamesAsked::OverTls,
+        names: atomos_test_world::claim::wires::NamesAsked::OverTls,
         provides: Vec::new(),
     }
 }
@@ -2245,13 +2249,6 @@ fn of_what_it_lacks() -> Vec<Check> {
         },
         Check::AddressFamilyUnsupported { family: 0 },
     ]
-}
-
-/// A claim that a command ends well, for a kind that wraps one.
-fn succeeds() -> Check {
-    Check::CommandSucceeds {
-        argv: Argv::new(["true"]),
-    }
 }
 
 /// One of every kind that is about the machine itself.
@@ -2328,23 +2325,6 @@ fn of_the_machine() -> Vec<Check> {
         Check::Apart {
             network: String::new(),
         },
-        Check::Unbuilt {
-            why: String::new(),
-            claim: Box::new(Check::PathIs {
-                path: String::new(),
-                kind: PathKind::Anything,
-            }),
-        },
-        Check::Provoking {
-            provoked: atomos_test_world::refusal::Provoked::of("seccomp", "errno", "socket")
-                .expect("declared"),
-            claim: Box::new(succeeds()),
-        },
-        Check::OnceStarted {
-            unit: String::new(),
-            within: 0,
-            claim: Box::new(succeeds()),
-        },
         Check::PathIs {
             path: String::new(),
             kind: PathKind::Anything,
@@ -2358,18 +2338,45 @@ fn of_the_machine() -> Vec<Check> {
     ]
 }
 
+/// One of every kind that wraps another claim.
+fn around_a_claim() -> Vec<Check> {
+    vec![
+        Check::unbuilt(
+            String::new(),
+            Check::PathIs {
+                path: String::new(),
+                kind: PathKind::Anything,
+            },
+        ),
+        Check::Provoking {
+            provoked: atomos_test_world::refusal::Provoked::of("seccomp", "errno", "socket")
+                .expect("declared"),
+            claim: Box::new(Check::CommandSucceeds {
+                argv: Argv::new(["true".to_owned()]),
+            }),
+        },
+        Check::OnceStarted {
+            unit: String::new(),
+            within: 0,
+            claim: Box::new(Check::CommandSucceeds {
+                argv: Argv::from(["true"]),
+            }),
+        },
+    ]
+}
+
 /// One of every kind that asks a name as a program of the machine asks it.
 fn of_its_resolvers() -> Vec<Check> {
-    let lookup = |of: crate::expectations::Resolver| {
-        Check::ResolvedHere(crate::expectations::Lookup {
+    let lookup = |of: atomos_test_world::claim::Resolver| {
+        Check::ResolvedHere(atomos_test_world::claim::Lookup {
             name: String::new(),
             of,
             among: Vec::new(),
         })
     };
     vec![
-        lookup(crate::expectations::Resolver::Told),
-        lookup(crate::expectations::Resolver::OverTls {
+        lookup(atomos_test_world::claim::Resolver::Told),
+        lookup(atomos_test_world::claim::Resolver::OverTls {
             address: String::new(),
             name: String::new(),
         }),
@@ -2454,22 +2461,22 @@ fn at_its_ports() -> Vec<Check> {
 fn asked_of_a_command() -> Vec<Check> {
     vec![
         Check::CommandOutputContains {
-            argv: Argv::new(["true"]),
+            argv: Argv::from(["true"]),
             needle: String::new(),
         },
         Check::CommandOutputExcludes {
-            argv: Argv::new(["true"]),
+            argv: Argv::from(["true"]),
             needle: String::new(),
         },
         Check::CommandSucceeds {
-            argv: Argv::new(["true"]),
+            argv: Argv::from(["true"]),
         },
         Check::Attack {
-            takes: atomos_test_world::answer::Takes::Workload,
-            argv: Argv::new(["true"]),
+            takes: atomos_test_answer::Takes::Workload,
+            argv: Argv::from(["true"]),
         },
         Check::CommandRefused {
-            argv: Argv::new(["true"]),
+            argv: Argv::from(["true"]),
             needle: String::new(),
         },
         Check::NothingRefused,
@@ -2526,32 +2533,32 @@ fn met_from_outside() -> Vec<Check> {
         Check::Latency {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
             within: 5,
             answered: true,
         },
         Check::Latency {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
             within: 5,
             answered: false,
         },
         Check::Synproxied {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(443),
-            scale: 7,
+            port: atomos_port::Port::tcp(443),
+            scale: WindowScale::of(7),
             crowd: 20,
         },
         Check::WindowScaled {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(443),
-            scale: 7,
+            port: atomos_port::Port::tcp(443),
+            scale: WindowScale::of(7),
         },
         Check::Unspoofed {
             network: String::new(),
             forged: String::new(),
-            port: crate::schema::firewall::Port::tcp(53),
+            port: atomos_port::Port::tcp(53),
         },
         Check::DhcpFloodWithstood {
             network: String::new(),
@@ -2566,15 +2573,15 @@ fn met_from_outside() -> Vec<Check> {
         },
         Check::BogonRefused {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(443),
+            port: atomos_port::Port::tcp(443),
         },
         Check::Proven {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
         },
         Check::AnsweredAfar {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
         },
         Check::Reflected {
             protocol: crate::expectations::Discovery::Mdns,
@@ -2587,7 +2594,7 @@ fn met_from_outside() -> Vec<Check> {
             announcer: String::new(),
             listener: String::new(),
             announced: crate::expectations::Announced {
-                port: crate::schema::firewall::Port::tcp(22),
+                port: atomos_port::Port::tcp(22),
                 host: None,
             },
         },
@@ -2600,12 +2607,12 @@ fn around_it() -> Vec<Check> {
         Check::PortReachableFrom {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::PortNotReachableFrom {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::EchoAnswered {
             network: String::new(),
@@ -2622,7 +2629,7 @@ fn around_it() -> Vec<Check> {
         Check::ForwardsPort {
             from: String::new(),
             to: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::DoesNotRouteFrom {
             from: String::new(),
@@ -2671,7 +2678,7 @@ fn around_it() -> Vec<Check> {
         },
         Check::ReachedApart {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::IsolationLeakSaid {
             network: String::new(),
@@ -2791,7 +2798,7 @@ fn asked_by_the_operator() -> Vec<Check> {
                 Check::Encrypted {
                     network: String::new(),
                     on: String::new(),
-                    port: crate::schema::firewall::Port::tcp(443),
+                    port: atomos_port::Port::tcp(443),
                     answered,
                 },
                 Check::Audited {
@@ -2807,11 +2814,12 @@ fn asked_by_the_operator() -> Vec<Check> {
 
 #[test]
 fn every_kind_has_a_name_and_they_are_all_different() {
-    // The enumeration is exhaustive in `check`, so what is left to check
-    // is that two kinds did not end up with one name -- which would make
-    // the daemon read one claim as another.
+    // The enumeration is exhaustive in the claim's writer, so what is left
+    // to check is that two kinds did not end up with one name -- which
+    // would make the daemon read one claim as another.
     let kinds: Vec<Check> = of_the_machine()
         .into_iter()
+        .chain(around_a_claim())
         .chain(of_its_settings())
         .chain(of_what_it_lacks())
         .chain(of_its_cluster())
@@ -2825,33 +2833,11 @@ fn every_kind_has_a_name_and_they_are_all_different() {
         .chain(met_from_outside())
         .chain(asked_by_the_operator())
         .collect();
-    let mut names: Vec<String> = kinds
-        .iter()
-        .map(|check| super::check(check)[0].clone())
-        .collect();
+    let mut names: Vec<String> = kinds.iter().map(|check| check.word().to_owned()).collect();
     let seen = names.len();
     names.sort();
     names.dedup();
     assert_eq!(names.len(), seen, "two kinds share a name: {names:?}");
-}
-
-#[test]
-fn a_fully_qualified_name_is_written_with_whose_name_it_is() {
-    // Oracle: docs/boot/testd.md's row of `fully-named`.
-    let line = |name: MachineName| {
-        write(&[claim(Check::FullyNamed {
-            name,
-            domain: "office.example.com".to_owned(),
-        })])
-    };
-    assert!(
-        line(MachineName::Host("gw01".to_owned()))
-            .ends_with("\tfully-named\thost\tgw01\toffice.example.com\n")
-    );
-    assert!(
-        line(MachineName::Device("kiosk".to_owned()))
-            .ends_with("\tfully-named\tdevice\tkiosk\toffice.example.com\n")
-    );
 }
 
 #[test]
@@ -2885,17 +2871,6 @@ fn a_link_s_claim_says_its_layer_and_its_addresses() {
 }
 
 #[test]
-fn a_network_no_kea_serves_is_written_by_its_interface() {
-    // Oracle: docs/boot/testd.md's row of `kea-serves-not`.
-    assert!(
-        write(&[claim(Check::KeaServesNot {
-            interface: "external".to_owned(),
-        })])
-        .ends_with("\tkea-serves-not\texternal\n")
-    );
-}
-
-#[test]
 fn a_share_of_the_memory_says_what_it_measures_and_its_bounds() {
     // Oracle: docs/boot/testd.md's row of `memory-share`.
     let line = |check: Check| write(&[claim(check)]);
@@ -2918,6 +2893,17 @@ fn a_share_of_the_memory_says_what_it_measures_and_its_bounds() {
 }
 
 #[test]
+fn a_network_no_kea_serves_is_written_by_its_interface() {
+    // Oracle: docs/boot/testd.md's row of `kea-serves-not`.
+    assert!(
+        write(&[claim(Check::KeaServesNot {
+            interface: "external".to_owned(),
+        })])
+        .ends_with("\tkea-serves-not\texternal\n")
+    );
+}
+
+#[test]
 fn a_time_source_s_answering_is_written_with_its_name() {
     // Oracle: docs/boot/testd.md's row of `time-source-answers`.
     assert!(
@@ -2925,6 +2911,39 @@ fn a_time_source_s_answering_is_written_with_its_name() {
             name: "gw.home.arpa".to_owned(),
         })])
         .ends_with("\ttime-source-answers\tgw.home.arpa\n")
+    );
+}
+
+#[test]
+fn what_sshd_is_to_read_is_written_a_keyword_and_its_value_at_a_time() {
+    // Oracle: docs/boot/testd.md's row of `sshd-reads`.
+    assert!(
+        write(&[claim(Check::SshdReads {
+            read: vec![
+                ("hostkey".to_owned(), "/run/a/key".to_owned()),
+                ("hostkeyagent".to_owned(), "/run/a/socket".to_owned()),
+            ],
+        })])
+        .ends_with("\tsshd-reads\thostkey\t/run/a/key\thostkeyagent\t/run/a/socket\n")
+    );
+}
+
+#[test]
+fn a_fully_qualified_name_is_written_with_whose_name_it_is() {
+    // Oracle: docs/boot/testd.md's row of `fully-named`.
+    let line = |name: MachineName| {
+        write(&[claim(Check::FullyNamed {
+            name,
+            domain: "office.example.com".to_owned(),
+        })])
+    };
+    assert!(
+        line(MachineName::Host("gw01".to_owned()))
+            .ends_with("\tfully-named\thost\tgw01\toffice.example.com\n")
+    );
+    assert!(
+        line(MachineName::Device("kiosk".to_owned()))
+            .ends_with("\tfully-named\tdevice\tkiosk\toffice.example.com\n")
     );
 }
 
@@ -2946,19 +2965,5 @@ fn a_unit_s_capabilities_are_written_as_the_kernel_writes_a_set() {
             held: 0,
         })
         .ends_with("\tcapabilities\tx.service\t0000000000000000\n")
-    );
-}
-
-#[test]
-fn what_sshd_is_to_read_is_written_a_keyword_and_its_value_at_a_time() {
-    // Oracle: docs/boot/testd.md's row of `sshd-reads`.
-    assert!(
-        write(&[claim(Check::SshdReads {
-            read: vec![
-                ("hostkey".to_owned(), "/run/a/key".to_owned()),
-                ("hostkeyagent".to_owned(), "/run/a/socket".to_owned()),
-            ],
-        })])
-        .ends_with("\tsshd-reads\thostkey\t/run/a/key\thostkeyagent\t/run/a/socket\n")
     );
 }

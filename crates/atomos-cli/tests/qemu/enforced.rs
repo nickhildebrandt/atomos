@@ -150,7 +150,7 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
             broke.trim_end(),
             format!(
                 "TESTD broke {claim} {}",
-                atomos_test_world::answer::Outcome::Otherwise.word()
+                atomos_test_answer::Outcome::Otherwise.word()
             )
         );
         let asked = machine.asked_once(&claim, patience);
@@ -396,7 +396,7 @@ fn a_pool_s_upkeep_profiles_are_loaded_at_the_start_before_any_timer_fires() {
             broke.trim_end(),
             format!(
                 "TESTD broke {claim} {}",
-                atomos_test_world::answer::Outcome::Otherwise.word()
+                atomos_test_answer::Outcome::Otherwise.word()
             )
         );
         let asked = machine.asked_once(&claim, patience);

@@ -27,6 +27,7 @@ use atomos_netlink::wireguard::{
     PublicKey, Setting,
 };
 use atomos_secret::Key;
+use atomos_test_world::claim::Check;
 
 use crate::answer::Answer;
 use kernel::Kernel;
@@ -103,27 +104,16 @@ struct Asked {
 }
 
 impl Asked {
-    /// The claim's fields after its device: the key or `-`, `exactly` or
-    /// `among`, the prefixes.
-    fn read(fields: &[&str]) -> Result<Self, String> {
-        let [key, how, prefixes @ ..] = fields else {
-            return Err("a WireGuard peer claim without its key and its prefixes".to_owned());
-        };
-        if prefixes.is_empty() {
+    /// What a claim asks of a peer: the key, none for any peer; whether its
+    /// prefixes are these and no other; the prefixes, one at least.
+    fn of(key: Option<&str>, exactly: bool, allowed: &[String]) -> Result<Self, String> {
+        if allowed.is_empty() {
             return Err("a WireGuard peer claim that names no prefix".to_owned());
         }
-        let exactly = match *how {
-            "exactly" => true,
-            "among" => false,
-            other => return Err(format!("{other:?} is neither exactly nor among")),
-        };
         Ok(Self {
-            key: match *key {
-                "-" => None,
-                key => Some(public(key)?),
-            },
+            key: key.map(public).transpose()?,
             exactly,
-            allowed: prefixes
+            allowed: allowed
                 .iter()
                 .map(|text| prefix(text))
                 .collect::<Result<_, _>>()?,
@@ -173,68 +163,43 @@ impl Asked {
     }
 }
 
-/// A port of a claim's.
-fn port(text: &str) -> Result<u16, String> {
-    text.parse().map_err(|_| format!("{text:?} is no port"))
+/// `wireguard-listens`: the device `name` answers on `port`.
+pub(crate) fn listens(name: &str, port: u16) -> Answer {
+    match device(name) {
+        Ok((_, device)) if device.port == port => {
+            Answer::Ok(crate::answer::value(port.to_string()))
+        }
+        Ok((_, device)) => Answer::Failed(format!("{name} answers on {}", device.port)),
+        Err(why) => Answer::Failed(why),
+    }
 }
 
-/// A `wireguard-listens` claim's fields: its device, its port and the other
-/// port its breaking moves the device to.
-fn listening<'a>(fields: &[&'a str]) -> Result<(&'a str, u16, u16), String> {
-    let [name, own, another] = fields else {
-        return Err("a WireGuard port claim names its device, its port and another".to_owned());
-    };
-    Ok((name, port(own)?, port(another)?))
+/// `wireguard-keyed`: the device `name` holds a private key.
+pub(crate) fn keyed(name: &str) -> Answer {
+    match device(name) {
+        Ok((_, device)) => match device.public_key {
+            Some(public) => Answer::Ok(crate::answer::value(printed(&public))),
+            None => Answer::Failed(format!("{name} holds no private key")),
+        },
+        Err(why) => Answer::Failed(why),
+    }
 }
 
-/// A `wireguard-keyed` claim's field: its device.
-fn keyed<'a>(fields: &[&'a str]) -> Result<&'a str, String> {
-    let [name] = fields else {
-        return Err("a WireGuard key claim names its device alone".to_owned());
-    };
-    Ok(name)
-}
-
-/// A `wireguard-peer` claim's fields: its device and what it asks.
-fn peered<'a>(fields: &[&'a str]) -> Result<(&'a str, Asked), String> {
-    let [name, rest @ ..] = fields else {
-        return Err("a WireGuard peer claim without its device".to_owned());
-    };
-    Ok((name, Asked::read(rest)?))
-}
-
-/// The answer to a claim of WireGuard's kinds; none for another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let answered = match kind {
-        "wireguard-listens" => listening(fields).and_then(|(name, port, _)| {
-            let (_, device) = device(name)?;
-            Ok(if device.port == port {
-                Answer::Ok(crate::answer::value(port.to_string()))
-            } else {
-                Answer::Failed(format!("{name} answers on {}", device.port))
-            })
-        }),
-        "wireguard-keyed" => keyed(fields).and_then(|name| {
-            let (_, device) = device(name)?;
-            Ok(match device.public_key {
-                Some(public) => Answer::Ok(crate::answer::value(printed(&public))),
-                None => Answer::Failed(format!("{name} holds no private key")),
-            })
-        }),
-        "wireguard-peer" => peered(fields).and_then(|(name, asked)| {
-            let (_, device) = device(name)?;
-            Ok(match asked.found(name, &device) {
-                Ok(peer) => Answer::Ok(crate::answer::value(format!(
-                    "{} {}",
-                    printed(&peer.public_key),
-                    listed(&peer.allowed)
-                ))),
-                Err(why) => Answer::Failed(why),
-            })
-        }),
-        _ => return None,
-    };
-    Some(answered.unwrap_or_else(Answer::Failed))
+/// `wireguard-peer`: the device `name` lets the peer of `key` -- any peer,
+/// where none -- in from `allowed`, `exactly` those or each among its own.
+pub(crate) fn peer(name: &str, key: Option<&str>, exactly: bool, allowed: &[String]) -> Answer {
+    let asked = Asked::of(key, exactly, allowed).and_then(|asked| {
+        let (_, device) = device(name)?;
+        Ok(match asked.found(name, &device) {
+            Ok(peer) => Answer::Ok(crate::answer::value(format!(
+                "{} {}",
+                printed(&peer.public_key),
+                listed(&peer.allowed)
+            ))),
+            Err(why) => Answer::Failed(why),
+        })
+    });
+    asked.unwrap_or_else(Answer::Failed)
 }
 
 /// What a breaking took of a device, to be put back.
@@ -291,45 +256,60 @@ impl Taken {
 
 /// A claim of WireGuard's kinds broken: what it took; none for another
 /// kind.
-pub(crate) fn broken(kind: &str, fields: &[&str]) -> Option<Result<Taken, String>> {
-    Some(match kind {
-        "wireguard-listens" => listening(fields).and_then(|(name, _, another)| {
-            let (mut kernel, device) = device(name)?;
-            set(
-                &mut kernel,
-                &Setting {
-                    port: Some(another),
-                    ..setting(name, &[])
-                },
-            )?;
-            Ok(Taken::Port {
-                device: name.to_owned(),
-                port: device.port,
-            })
-        }),
-        "wireguard-keyed" => keyed(fields).and_then(|name| {
-            let (mut kernel, device) = device(name)?;
-            let key = device
-                .private_key
-                .ok_or_else(|| format!("{name} holds no private key to take away"))?;
-            set(
-                &mut kernel,
-                &Setting {
-                    private_key: KeyChange::Removed,
-                    ..setting(name, &[])
-                },
-            )?;
-            Ok(Taken::Key {
-                device: name.to_owned(),
-                key,
-            })
-        }),
-        "wireguard-peer" => peered(fields).and_then(|(name, asked)| {
+pub(crate) fn broken(check: &Check) -> Option<Result<Taken, String>> {
+    Some(match check {
+        Check::WireguardListens {
+            device: name,
+            another,
+            ..
+        } => moved(name, *another),
+        Check::WireguardKeyed { device: name } => unkeyed(name),
+        Check::WireguardPeer {
+            device: name,
+            key,
+            exactly,
+            allowed,
+        } => Asked::of(key.as_deref(), *exactly, allowed).and_then(|asked| {
             let (kernel, device) = device(name)?;
             let key = asked.found(name, &device)?.public_key;
             removed(kernel, name, device, key)
         }),
         _ => return None,
+    })
+}
+
+/// The device `name` moved to the port `another`: what it answered on.
+fn moved(name: &str, another: u16) -> Result<Taken, String> {
+    let (mut kernel, device) = device(name)?;
+    set(
+        &mut kernel,
+        &Setting {
+            port: Some(another),
+            ..setting(name, &[])
+        },
+    )?;
+    Ok(Taken::Port {
+        device: name.to_owned(),
+        port: device.port,
+    })
+}
+
+/// The private key of the device `name` taken away: the key it held.
+fn unkeyed(name: &str) -> Result<Taken, String> {
+    let (mut kernel, device) = device(name)?;
+    let key = device
+        .private_key
+        .ok_or_else(|| format!("{name} holds no private key to take away"))?;
+    set(
+        &mut kernel,
+        &Setting {
+            private_key: KeyChange::Removed,
+            ..setting(name, &[])
+        },
+    )?;
+    Ok(Taken::Key {
+        device: name.to_owned(),
+        key,
     })
 }
 

@@ -12,13 +12,14 @@
 //! ceilings and the narrowing to a subnet on a network the internet is behind
 //! are the firewall's claims, made from the same openings.
 
+use atomos_port::Protocol;
+
 use super::hardening::UNCONFINED;
 use super::{
     Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, answers,
     dropped_in, installed, off_the_list, quoted,
 };
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::services::{KeptAt, Service};
 
 /// Every service's claims.
@@ -339,7 +340,7 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                 .reachable_from
                 .iter()
                 .find(|wanted| wanted.value == *network);
-            let narrowed = crate::threats::narrowed_on(config, network, port.protocol, port.number)
+            let narrowed = crate::threats::narrowed_on(config, network, port)
                 .and_then(|service| service.countries.first());
             match (wanted, narrowed) {
                 // Narrowed to countries (decision 0092): the prober stands at

@@ -5,8 +5,9 @@
 //! realtime scheduling beside the catalogue's fork bomb: answering within
 //! its canary's bound, the same run throughout.
 
-use atomos_config::expectations::{Breaker, Check, GRANT_ANSWERS_WITHIN_MS, Level, derive};
-use atomos_test_world::answer::Taken;
+use atomos_config::expectations::{Breaker, GRANT_ANSWERS_WITHIN_MS, derive};
+use atomos_test_answer::Taken;
+use atomos_test_world::claim::{Check, Level};
 
 use super::built;
 

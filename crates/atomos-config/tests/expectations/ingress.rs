@@ -3,9 +3,12 @@
 //! Where the XDP ingress program is attached and what it does there,
 //! derived from the networks (decision 0086), and what it claims.
 
-use atomos_config::expectations::{Argv, Beside, Breaker, Check, Expectation, Flood, Level};
+use atomos_config::expectations::{Breaker, Expectation};
 use atomos_ingress_definition::attachment::Protection;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::Beside;
+use atomos_test_world::claim::{Check, Flood, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on, held_under_its_ceiling};
@@ -1796,9 +1799,7 @@ fn the_rule_and_the_late_port_s_claim_read_a_network_s_port_alike() {
         atomos_config::expectations::derive(config)
             .into_iter()
             .find_map(|claim| match claim.check {
-                atomos_config::expectations::Check::IngressLatePort { networks, .. } => {
-                    Some(networks)
-                }
+                Check::IngressLatePort { networks, .. } => Some(networks),
                 _ => None,
             })
             .expect("a late port's claim")

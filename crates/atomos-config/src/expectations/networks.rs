@@ -17,6 +17,7 @@
 
 use atomos_journal::message::keyring::{dial_let_line, network_secret_given_line};
 use atomos_network_plan::{pppoe_port, pppoe_vlan};
+use atomos_test_world::claim::LeaseAside;
 
 use super::{
     Addressed, Argv, Breaker, Check, Expectation, Level, LinkLayer, Origin, Outcome, Scripted, Why,
@@ -410,20 +411,20 @@ fn paired(config: &Config) -> Vec<Expectation> {
          channel, the partner and the certificate",
     );
     let journal = |unit: String, grep: &str| {
-        vec![
+        Argv::new(vec![
             "journalctl".to_owned(),
             "--boot".to_owned(),
             "--output=cat".to_owned(),
             format!("--unit={unit}"),
             format!("--grep={grep}"),
-        ]
+        ])
     };
     config
         .failovers()
         .map(|shared| &shared.network)
         .flat_map(|network| {
             let mut last = journal(kea_unit(network), "HA_STATE_TRANSITION");
-            last.push("--lines=1".to_owned());
+            last.extend(["--lines=1".to_owned()]);
             [
                 // In hot standby now -- the last state Kea reached, not the
                 // first: both have each other's lease database, the partner
@@ -436,7 +437,7 @@ fn paired(config: &Config) -> Vec<Expectation> {
                     level: Level::Three,
                     origin: origin.clone(),
                     check: Check::CommandOutputContains {
-                        argv: Argv::new(last),
+                        argv: last,
                         needle: "to HOT-STANDBY state".to_owned(),
                     },
                 },
@@ -449,7 +450,7 @@ fn paired(config: &Config) -> Vec<Expectation> {
                     level: Level::Three,
                     origin: origin.clone(),
                     check: Check::CommandOutputExcludes {
-                        argv: Argv::new(journal(kea_unit(network), REFUSED_HANDSHAKE)),
+                        argv: journal(kea_unit(network), REFUSED_HANDSHAKE),
                         needle: REFUSED_HANDSHAKE.to_owned(),
                     },
                 },
@@ -2041,39 +2042,6 @@ pub const KEA_SUBNETS: &str = "/etc/kea/subnets";
 /// loopback's, which every name under `localhost` is (RFC 6761).
 pub const NEVER_GIVEN: &[&str] = &["wpad", "isatap", "localhost"];
 
-/// A lease on `network`, a network that is no way out, answers for no
-/// more than it may (Q-330; finding acts-r5-1): the address it gave the
-/// machine lies in the private ranges or in `range`, the subnet the
-/// configuration says the network is numbered from, and that range is
-/// no wider than the lease's own subnet; `away`, an address only a
-/// default route leads to, and the router it leads to are answered by
-/// the machine's first way out, `way_out` -- each asked of the kernel's
-/// rules and tables as a packet would be -- or, on a machine with no
-/// way out, `away` by no route at all.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LeaseAside {
-    /// The network the lease is on, by its link's name.
-    pub network: String,
-    /// The machine's first way out, by its link's name; none where it
-    /// has none.
-    pub way_out: Option<String>,
-    /// An address only a default route leads to.
-    pub away: std::net::IpAddr,
-    /// The network's written range, where it says one.
-    pub range: Option<atomos_ip_address::Prefix>,
-    /// The machine's other networks learnt by DHCP that are no way out,
-    /// by their links' names: the only links but its own that may
-    /// answer its own subnet -- by a wider private route of theirs,
-    /// asked first on today's NetworkManager path (decision 0137's note
-    /// of 2026-12-31, G3, accepted until 12-netswitch).
-    pub beside: Vec<String>,
-    /// The networks the machine serves, by their links' names: a packet
-    /// arriving on each, from a host of it, to the address only a
-    /// default route leads to is forwarded by the way out -- or, with
-    /// none, by no route.
-    pub served: Vec<String>,
-}
-
 /// The hardware addresses the prober asks for names from, a claim's own
 /// each ([`ASKING`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2113,10 +2081,6 @@ pub const HELD: &str = "atomos-prober";
 /// The label the prober asks for, and keeps, while the machine reloads its
 /// resolver ([`Check::NamesReloaded`]).
 pub const RELOADED: &str = "atomos-reloaded";
-
-/// The kind [`Check::NamesReloaded`] is written as, which `atomos test`
-/// finds the claims it tells the machine `reloaded` of by.
-pub const NAMES_RELOADED: &str = "names-reloaded";
 
 /// A label the instance's domain commonly publishes a service under, which
 /// the prober asks for to be named under its network's subdomain instead.

@@ -2,7 +2,8 @@
 
 //! The vault: the way it opens at boot and the secrets it gives.
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_world::claim::{Check, Level};
 use indoc::indoc;
 
 use super::check_of;
@@ -376,7 +377,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
     let Check::CommandSucceeds { argv } = &shut.check else {
         panic!("{:?}", shut.check);
     };
-    assert_eq!(argv, &["/usr/lib/atomos/atomos-keyring", "shut"]);
+    assert_eq!(argv[..], ["/usr/lib/atomos/atomos-keyring", "shut"]);
     // A machine without a vault claims none.
     let derived = claims("");
     assert!(
@@ -478,7 +479,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     // that property as decision 0031 had it: the claim decided with
     // systemd's answer stood in for, healthy and as its own breaker leaves
     // it, and the others' breakers leaving it whole.
-    use atomos_test_world::answer::Outcome;
+    use atomos_test_answer::Outcome;
     let failed = atomos_config::schema::update::CHECK_FAILED;
     let healthy = [
         ("FailureAction", "none"),

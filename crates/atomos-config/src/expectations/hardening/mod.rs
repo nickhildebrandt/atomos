@@ -1797,10 +1797,10 @@ const REACHING: &str = "/etc/systemd/system/atomos-broken-manager.service";
 /// every capability and the machine's `/proc`, and reaches PID 1 whatever
 /// is hidden from it (decision 0327's table).
 fn manager_out_of_reach(config: &Config) -> Expectation {
-    let mut argv = vec![
+    let mut argv = Argv::new(vec![
         super::reading::TESTD.to_owned(),
         "manager-out-of-reach".to_owned(),
-    ];
+    ]);
     argv.extend(
         Excepted::on(config)
             .into_iter()
@@ -1822,9 +1822,7 @@ fn manager_out_of_reach(config: &Config) -> Expectation {
         id: "hardening:manager_out_of_reach".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: Argv::new(argv),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

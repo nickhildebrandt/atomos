@@ -12,7 +12,7 @@
 //! is never handed to one. [`Said`] holds both, and reads as its console
 //! where a text is asked for, for the lines of everything but the daemon.
 
-use atomos_test_world::transcript::{self, Torn};
+use atomos_test_answer::transcript::{self, Torn};
 
 use super::appended::Appended;
 
@@ -27,7 +27,7 @@ pub const DAEMON: &str = "TESTD ";
 
 /// The daemon's lines, as its transcript holds them: each whole record's
 /// line, in order, each ended by a line feed -- read by the one reader of
-/// the transcript ([`atomos_test_world::transcript::read`]), and never from
+/// the transcript ([`atomos_test_answer::transcript::read`]), and never from
 /// a console.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Transcript {

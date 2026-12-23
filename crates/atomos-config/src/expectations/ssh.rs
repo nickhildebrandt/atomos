@@ -12,6 +12,7 @@
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
 
+use atomos_port::Port;
 // The SSH lists are the cryptography register's (its rows
 // `SshKeyAgreement`, `SshCiphersAndMacs` and `SshSignatures`), each read
 // from its profile as OpenSSH's configuration writes it: what the
@@ -25,7 +26,6 @@ use super::{
 };
 use crate::error::Location;
 use crate::openings::SSH_PORT;
-use crate::schema::firewall::Port;
 use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
 
 /// SFTP as every account is given it but those `ssh.users` names: `sshd`'s

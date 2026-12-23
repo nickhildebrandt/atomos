@@ -11,10 +11,12 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Argv, Breaker, Check, Level, Stopped, derive};
+use atomos_config::expectations::{Breaker, Stopped, derive};
 use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
 use atomos_feeds::feed::Feed;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::{Check, Level};
 
 use common::projects::{machine, on};
 use common::refusals::{expect_contradiction_on, expect_invalid_on};
@@ -487,7 +489,10 @@ fn a_narrowed_port_is_asked_refused_to_the_prober_and_nothing_before_it() {
     let Check::Exposed { ports, .. } = &scanned.check else {
         panic!("{:?}", scanned.check);
     };
-    assert!(!ports.iter().any(|port| port.number == 8080), "{ports:?}");
+    assert!(
+        !ports.iter().any(|port| port.number.get() == 8080),
+        "{ports:?}"
+    );
     // Not narrowed, the same port is asked answered over the internet.
     let ids: Vec<String> = derive(&forwarding(GATEWAY))
         .into_iter()

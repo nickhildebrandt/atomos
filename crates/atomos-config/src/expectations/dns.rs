@@ -14,6 +14,7 @@
 // The ports a resolver is asked on: in the clear (RFC 1035 section 4.2),
 // and over TLS (RFC 7858).
 use atomos_dns::{PORT, TLS_PORT};
+use atomos_test_world::claim::{Lookup, Resolver};
 
 use super::{
     Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, answers,
@@ -1263,60 +1264,6 @@ fn unanswered(breaker: Breaker) -> Breaker {
         },
         other => other,
     }
-}
-
-/// Whom a name is asked of, as a program of this machine asks it
-/// ([`Check::ResolvedHere`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Resolver {
-    /// The resolver `/etc/resolv.conf` names first, over UDP on port 53,
-    /// as the C library asks it.
-    Told,
-    /// A resolver over TLS on port 853 (RFC 7858), its certificate
-    /// verified against the machine's store.
-    OverTls {
-        /// Its address.
-        address: String,
-        /// The name its certificate is to prove.
-        name: String,
-    },
-}
-
-/// A name, whom it is asked of, and the addresses one of which its answer
-/// is to hold: what [`Check::ResolvedHere`] asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Lookup {
-    /// The name, asked for its IPv4 addresses (`A`).
-    pub name: String,
-    /// Whom it is asked of.
-    pub of: Resolver,
-    /// The addresses, one of which the answer is to hold.
-    pub among: Vec<String>,
-}
-
-/// A name, asked from a network of this machine's resolver as a client
-/// asks: what [`Check::Resolves`] asks of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NameFrom {
-    /// The network it is asked from.
-    pub network: String,
-    /// The network whose address of this machine is asked.
-    pub on: String,
-    /// The name.
-    pub name: String,
-    /// An address it is to be answered with, among any others.
-    pub address: Option<String>,
-    /// Whether the answer is to be authenticated.
-    pub dnssec: bool,
-    /// Whether it is to resolve: answered with an address, or `address`
-    /// among them -- else answered with no address, or not `address`.
-    pub answered: bool,
-    /// The resolver it is asked of, where it is not this machine at its
-    /// address on `on`: one beyond the machine, whose questions from
-    /// `network` the firewall turns to the machine's own resolver
-    /// (roadmap M5.61) -- so that only the machine's answer is the one
-    /// asked for.
-    pub at: Option<String>,
 }
 
 /// How **this machine** resolves a name, as its one derived answer says

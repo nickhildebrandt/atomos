@@ -1065,15 +1065,15 @@ fn zfs_device(first: &Pool, device: ZfsDevice) -> [Expectation; 4] {
             },
             match device {
                 ZfsDevice::RootsAlone => mode,
-                ZfsDevice::OpenForTheBackup => Check::Unbuilt {
-                    why: "the backup's accounts act on the pools as themselves, through ZFS's \
-                          delegations, which they use through /dev/zfs: it stays open to every \
-                          account, as OpenZFS's rule leaves it, until they act through a service \
-                          of root's that grants each act by a declared right \
-                          (00-backupzfsright, zfs-device-open)"
+                ZfsDevice::OpenForTheBackup => Check::unbuilt(
+                    "the backup's accounts act on the pools as themselves, through ZFS's \
+                     delegations, which they use through /dev/zfs: it stays open to every \
+                     account, as OpenZFS's rule leaves it, until they act through a service of \
+                     root's that grants each act by a declared right (00-backupzfsright, \
+                     zfs-device-open)"
                         .to_owned(),
-                    claim: Box::new(mode),
-                },
+                    mode,
+                ),
             },
         ),
         claim(

@@ -1418,10 +1418,10 @@ mod tests {
         // its own layer's claim by construction.
         let claim = |id: &str| Expectation {
             id: id.to_owned(),
-            level: crate::expectations::Level::Two,
+            level: atomos_test_world::claim::Level::Two,
             origin: crate::expectations::Origin::defaulted("networks"),
-            check: crate::expectations::Check::CommandOutputContains {
-                argv: crate::expectations::Argv::new(["nft"]),
+            check: atomos_test_world::claim::Check::CommandOutputContains {
+                argv: atomos_test_world::claim::Argv::new(["nft"]),
                 needle: "x".to_owned(),
             },
             breaker: Breaker::OfItsKind,

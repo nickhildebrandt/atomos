@@ -5,9 +5,11 @@
 //! slice (D-20261223-0822), each under its ceiling as the hardening holds
 //! every unit, and GStreamer's plugins where a desktop session is.
 
-use atomos_config::expectations::{Argv, Breaker, Check, Level, PathKind};
+use atomos_config::expectations::Breaker;
 use atomos_config::media::{CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, sound_units};
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::{Check, Level, PathKind};
 
 use super::common::claims::{claim, claims, claims_on, held_under_its_ceiling};
 

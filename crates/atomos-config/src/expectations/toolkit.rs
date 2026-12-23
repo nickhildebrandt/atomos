@@ -268,7 +268,7 @@ pub(super) fn claims(locale: &str, carried: &[&Program], origin: &Origin) -> Vec
             breaker: Breaker::Commands {
                 breaks: breaks.join(" && "),
                 mends: mends.join(" && "),
-                outcome: atomos_test_world::answer::Outcome::Otherwise,
+                outcome: atomos_test_answer::Outcome::Otherwise,
             },
             id: format!("desktop:translated/{domain}"),
             level: Level::Two,

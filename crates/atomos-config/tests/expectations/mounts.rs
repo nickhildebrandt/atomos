@@ -5,8 +5,9 @@
 //! (`storage::a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed`);
 //! `mounts` is no key any more (D-20261229-1348).
 
-use atomos_config::expectations::{Breaker, Check, Held, MACHINE_MOUNTS};
+use atomos_config::expectations::{Breaker, Held, MACHINE_MOUNTS};
 use atomos_mounts::Reach;
+use atomos_test_world::claim::Check;
 
 use super::built;
 
@@ -31,7 +32,7 @@ fn every_machine_holds_its_mounts_to_the_table_and_tries_each_place_it_names() {
         assert_eq!(
             held.check,
             Check::MountsHeld {
-                rows: MACHINE_MOUNTS
+                rows: MACHINE_MOUNTS.iter().map(Held::claimed).collect()
             }
         );
         assert_eq!(held.breaker, Breaker::OfItsKind);

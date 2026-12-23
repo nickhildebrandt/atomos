@@ -2758,10 +2758,7 @@ mod tests {
             interface: "lan.5".to_owned(),
             remaking: "nmcli connection up x".to_owned(),
         };
-        let unbuilt = Check::Unbuilt {
-            why: "M0.1".to_owned(),
-            claim: Box::new(remade.clone()),
-        };
+        let unbuilt = Check::unbuilt("M0.1".to_owned(), remade.clone());
         for (check, programs, scripts) in [
             (
                 restarted,

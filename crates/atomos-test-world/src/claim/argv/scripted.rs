@@ -28,7 +28,6 @@
 //! (D-20261223-0745).
 
 use super::Argv;
-use crate::schema::units::Program;
 
 /// The block that types a family's claims and removes its member.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +47,11 @@ pub(crate) enum Carrier {
     /// kernel setting, an account, a kernel module, a tmpfiles line.
     ResourceExpect,
 }
+
+/// The attacks of the catalogue whose claim is `exhaustion:<attack>`, as
+/// the configuration's derivation names them: the words
+/// [`Scripted::Exhaustion`] writes a claim of, and no other.
+const ATTACKS: [&str; 4] = ["fork_bomb", "memory_bomb", "memory_files", "thread_bomb"];
 
 /// What may stand in the place of a family's `{}`, which [`Scripted::claim`]
 /// holds the variable it is given to: so that a family writes the claims it
@@ -82,7 +86,7 @@ impl Variable {
 /// word (the module's documentation): one member each, its id's pattern and
 /// the block that types it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Scripted {
+pub enum Scripted {
     /// `backup:append_only/{}`: the receive account is refused a rollback, holds its powers
     /// exactly, and the parent is read-only. 03-claimsrunner3 types it.
     BackupAppendOnly,
@@ -900,7 +904,7 @@ impl Scripted {
     /// claim of an id the family never wrote is a new script claim, a
     /// programming error (D-20261227-1526-3).
     #[track_caller]
-    pub(crate) fn claim<W: Into<String>>(
+    pub fn claim<W: Into<String>>(
         self,
         variable: &str,
         words: impl IntoIterator<Item = W>,
@@ -921,7 +925,7 @@ impl Scripted {
     ///
     /// Where `test` is no name the family takes ([`Variable::Given`]).
     #[track_caller]
-    pub(crate) fn persons_test(test: &str, program: &Program, seconds: u32) -> (String, Argv) {
+    pub fn persons_test(test: &str, program: &[String], seconds: u32) -> (String, Argv) {
         (
             Self::OperatorsTests.id(test),
             Argv::persons(program, seconds),
@@ -951,7 +955,7 @@ impl Scripted {
     /// The claim of `variable` whose command is `sh -c script`, as
     /// [`Scripted::claim`] writes it: its id and its command.
     #[track_caller]
-    pub(crate) fn sh(self, variable: &str, script: impl Into<String>) -> (String, Argv) {
+    pub fn sh(self, variable: &str, script: impl Into<String>) -> (String, Argv) {
         self.claim(variable, ["sh".to_owned(), "-c".to_owned(), script.into()])
     }
 
@@ -1051,7 +1055,7 @@ impl Scripted {
             Self::Exhaustion => (
                 "exhaustion:{}",
                 Carrier::ClaimsRunner2,
-                Variable::Among(&super::super::exhaustion::ATTACKS),
+                Variable::Among(&ATTACKS),
             ),
             Self::ExhaustionDiskFill => (
                 "exhaustion:disk_fill",
@@ -1155,7 +1159,7 @@ impl Scripted {
                 Variable::Given,
             ),
             Self::HardeningApparmorParserRunByLoadersAlone => (
-                crate::expectations::PARSER_RUN_BY_THE_LOADER_ALONE,
+                "hardening:apparmor/parser_run_by_the_loader_alone",
                 Carrier::ClaimsRunner3,
                 Variable::None,
             ),
@@ -1702,11 +1706,7 @@ impl Scripted {
                 Carrier::ClaimsRunner2,
                 Variable::None,
             ),
-            Self::UpdatesFloor => (
-                crate::schema::update::FLOOR_CLAIM,
-                Carrier::ClaimsRunner2,
-                Variable::None,
-            ),
+            Self::UpdatesFloor => ("updates:floor", Carrier::ClaimsRunner2, Variable::None),
             Self::UpdatesFloorPassed => (
                 "updates:floor_passed",
                 Carrier::ClaimsRunner2,
@@ -1844,8 +1844,7 @@ impl Scripted {
 
 #[cfg(test)]
 mod tests {
-    use super::{Carrier, Scripted, Variable};
-    use crate::schema::units::Program;
+    use super::{ATTACKS, Carrier, Scripted, Variable};
 
     /// The members when the fence was built, 2027-01-01 (finding
     /// ordersheld-r12-1): the families whose claims were scripts at the
@@ -2462,22 +2461,16 @@ mod tests {
 
     #[test]
     fn a_persons_test_runs_their_command_as_written_under_the_tests_id_and_its_timeout() {
-        let program = Program::from_words(vec![
-            "/bin/sh".to_owned(),
-            "-c".to_owned(),
-            "test -d /srv".to_owned(),
-        ])
-        .expect("a program by its absolute path");
+        let program = ["/bin/sh", "-c", "test -d /srv"].map(str::to_owned);
         let (id, argv) = Scripted::persons_test("site", &program, 30);
-        assert_eq!(id, crate::expectations::operators_test("site"));
+        assert_eq!(id, format!("{}site", crate::claim::OPERATORS));
         assert_eq!(argv, ["timeout", "30", "/bin/sh", "-c", "test -d /srv"]);
     }
 
     #[test]
     #[should_panic(expected = "OperatorsTests writes no claim of ``")]
     fn a_persons_test_of_no_name_is_refused() {
-        let program = Program::from_words(vec!["/bin/true".to_owned()]).expect("a program");
-        let _ = Scripted::persons_test("", &program, 5);
+        let _ = Scripted::persons_test("", &["/bin/true".to_owned()], 5);
     }
 
     #[test]
@@ -2513,23 +2506,13 @@ mod tests {
     }
 
     #[test]
-    fn a_pattern_other_code_names_by_its_own_words_is_those_words() {
+    fn the_attacks_family_writes_a_claim_of_each_attack_and_the_operators_one_of_each_test() {
         let words = ["sh", "-c", "true"];
         assert_eq!(
             Scripted::OperatorsTests.claim("smoke", words).0,
-            crate::expectations::operators_test("smoke")
+            format!("{}smoke", crate::claim::OPERATORS)
         );
-        assert_eq!(
-            Scripted::NetworksPppoeDialsWithItsPassword
-                .claim("wan", words)
-                .0,
-            format!("{}wan", crate::expectations::DIALS_WITH_ITS_PASSWORD)
-        );
-        assert_eq!(
-            Scripted::BackupPulled.claim("files", words).0,
-            crate::schema::backup::pulled_claim("files")
-        );
-        for attack in super::super::super::exhaustion::ATTACKS {
+        for attack in ATTACKS {
             assert_eq!(
                 Scripted::Exhaustion.claim(attack, words).0,
                 format!("exhaustion:{attack}")

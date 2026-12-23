@@ -5,9 +5,10 @@
 //! answers itself (`slice-units-hold`), its line as the build writes it,
 //! and its breaker, a share said by nobody.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, SliceUnits, StandIn, wire};
+use atomos_config::expectations::{Breaker, Expectation, wire};
 use atomos_config::layers::{Layer, WORKLOAD, WORKLOAD_UNIT_CPU};
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Check, SliceUnits, StandIn};
 
 use super::layered;
 

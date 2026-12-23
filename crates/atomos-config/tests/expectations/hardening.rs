@@ -6,11 +6,12 @@ use std::collections::BTreeSet;
 
 use atomos_config::error::Location;
 use atomos_config::expectations::{
-    Argv, Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PTRACE_SCOPE, PtraceScope,
-    UDF_SIGNATURES, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
+    Breaker, GRAPHICS_DEVICE_RULES, Origin, PTRACE_SCOPE, PtraceScope, UDF_SIGNATURES,
+    UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
     kernel_command_line, udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Argv, Check, Level};
 use indoc::indoc;
 use proptest::prelude::*;
 
@@ -1058,7 +1059,7 @@ fn every_service_unit_systemd_knows_is_claimed_stopped_by_a_signal_that_reaches_
         .expect("every image claims it");
     assert!(matches!(
         claim.level,
-        atomos_config::expectations::Level::Three
+        atomos_test_world::claim::Level::Three
     ));
     let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
@@ -1955,14 +1956,14 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
         .expect("every image claims it");
     assert!(matches!(
         claim.level,
-        atomos_config::expectations::Level::Three
+        atomos_test_world::claim::Level::Three
     ));
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command: {:?}", claim.check);
     };
     assert_eq!(
-        argv,
-        &["/usr/lib/atomos/atomos-testd", "manager-out-of-reach"]
+        argv[..],
+        ["/usr/lib/atomos/atomos-testd", "manager-out-of-reach"]
     );
     let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
@@ -2929,7 +2930,7 @@ fn the_founding_s_unit_is_enforced_on_every_member() {
     assert_eq!(
         ordered.check,
         Check::CommandOutputContains {
-            argv: Argv::new([
+            argv: atomos_test_world::claim::Argv::from([
                 "systemctl",
                 "show",
                 "--property=After",

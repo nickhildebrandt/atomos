@@ -78,7 +78,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
                     quoted(&format!("{ENGINE_UNIT}@*.service"))
                 ),
                 mends: format!("systemctl start {ENGINE_UNIT}.socket"),
-                outcome: atomos_test_world::answer::Outcome::Otherwise,
+                outcome: atomos_test_answer::Outcome::Otherwise,
             },
             id: format!("networks:neighbour_heard/{link}"),
             level: Level::Four,
@@ -112,7 +112,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
                     link = quoted(link)
                 ),
                 mends: format!("tc qdisc del dev {} handle ffff: ingress", quoted(other)),
-                outcome: atomos_test_world::answer::Outcome::Otherwise,
+                outcome: atomos_test_answer::Outcome::Otherwise,
             },
             id: format!("networks:neighbour_apart/{link}"),
             level: Level::Four,

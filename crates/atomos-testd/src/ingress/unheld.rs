@@ -16,16 +16,13 @@ use atomos_ingress_definition::units::UNIT;
 use super::units::{Units, answered};
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "bpf-unheld";
-
 /// What the names of the units that attach the program begin with: a
 /// network's, and a bond's card's.
 const ATTACHING: [&str; 2] = ["atomos-ingress@", "atomos-ingress-card@"];
 
-/// `bpf-unheld` asked with `fields`: none where there are any.
-pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
-    fields.is_empty().then(|| answered(unheld(units)))
+/// `bpf-unheld`, asked of `units`.
+pub(crate) fn about(units: &mut dyn Units) -> Answer {
+    answered(unheld(units))
 }
 
 /// No process of the machine's units of atomos's holding a right to the
@@ -85,14 +82,11 @@ mod tests {
         }
     }
 
-    fn asked(processes: Result<Vec<Process>, String>) -> Option<Answer> {
-        about(
-            &[],
-            &mut Machine {
-                processes: Some(processes),
-                ..Machine::default()
-            },
-        )
+    fn asked(processes: Result<Vec<Process>, String>) -> Answer {
+        about(&mut Machine {
+            processes: Some(processes),
+            ..Machine::default()
+        })
     }
 
     #[test]
@@ -102,10 +96,10 @@ mod tests {
                 process("atomos-ingress-clients.service", 41, false),
                 process("atomos-lease-names.service", 42, false),
             ])),
-            Some(Answer::Ok(crate::answer::value(
+            Answer::Ok(crate::answer::value(
                 "2 processes of atomos's units, none holding CAP_BPF or CAP_SYS_ADMIN and none of \
                  a loading unit"
-            )))
+            ))
         );
     }
 
@@ -116,12 +110,12 @@ mod tests {
                 process("atomos-ingress-clients.service", 41, true),
                 process("atomos-held-bpf.service", 43, true),
             ])),
-            Some(Answer::Failed(
+            Answer::Failed(
                 "CAP_BPF or CAP_SYS_ADMIN is held by atomos-ingress-clients.service (41), atomos-held-bpf.service \
                  (43): a process of atomos's that may load a program into the kernel, once the \
                  program is loaded and attached"
                     .to_owned()
-            ))
+            )
         );
         assert_eq!(
             asked(Ok(vec![
@@ -129,21 +123,16 @@ mod tests {
                 process("atomos-ingress@lan.service", 8, false),
                 process("atomos-ingress-card@52:54:00:00:01:02.service", 9, false),
             ])),
-            Some(Answer::Failed(
+            Answer::Failed(
                 "the units that load and attach the ingress program have processes left: \
                  atomos-ingress.service (7), atomos-ingress@lan.service (8), \
                  atomos-ingress-card@52:54:00:00:01:02.service (9)"
                     .to_owned()
-            ))
+            )
         );
         assert_eq!(
             asked(Err("no /proc".to_owned())),
-            Some(Answer::Failed("no /proc".to_owned()))
+            Answer::Failed("no /proc".to_owned())
         );
-    }
-
-    #[test]
-    fn asked_with_fields_it_is_no_claim_of_this_kind() {
-        assert_eq!(about(&["lan"], &mut Machine::default()), None);
     }
 }

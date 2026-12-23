@@ -198,7 +198,7 @@ fn broken_by_one_less(claims: &[atomos_config::expectations::Expectation], key: 
         "{:?}",
         claim.breaker
     );
-    let atomos_config::expectations::Check::KernelSetting { value, .. } = &claim.check else {
+    let atomos_test_world::claim::Check::KernelSetting { value, .. } = &claim.check else {
         panic!("{:?}", claim.check);
     };
     assert!(
@@ -306,7 +306,7 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         atomos_config::expectations::derive(config)
             .into_iter()
             .find_map(|claim| match claim.check {
-                atomos_config::expectations::Check::NoPrivateKeyMaterial { root, own } => {
+                atomos_test_world::claim::Check::NoPrivateKeyMaterial { root, own } => {
                     Some((root, own))
                 }
                 _ => None,
@@ -356,7 +356,7 @@ fn a_member_reserves_no_huge_page_and_each_count_is_claimed_whole() {
         // is no 0.
         assert_eq!(
             claim.check,
-            atomos_config::expectations::Check::KernelSetting {
+            atomos_test_world::claim::Check::KernelSetting {
                 name: key.to_owned(),
                 value: "0".to_owned(),
                 held: true,
@@ -1357,7 +1357,7 @@ fn a_member_of_the_cluster_ends_a_link_beside_the_pods_tunnel() {
         node2
             .links
             .iter()
-            .map(|link| (link.name.as_str(), link.port))
+            .map(|link| (link.name.as_str(), link.port.get()))
             .collect::<Vec<_>>(),
         [("lab-branch", 62_277)]
     );

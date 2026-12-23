@@ -6,16 +6,15 @@
 use std::net::IpAddr;
 
 use atomos_config::error::Location;
-use atomos_config::expectations::{
-    Addressed, Breaker, Check, LeaseAside, LinkLayer, RouteAsked, Stop, Why,
-};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Stop, Why};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Addressed, Argv, Check, LeaseAside, LinkLayer, RouteAsked};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
 use super::common::places::written;
 use super::common::projects::project_of;
-use super::{COHERENT, HOME, argv, check_of, decides};
+use super::{COHERENT, HOME, check_of, decides};
 
 #[test]
 fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
@@ -140,14 +139,14 @@ fn network_manager_s_script_runner_is_claimed_unknown_to_systemd_and_to_the_bus(
     assert_eq!(
         check_of(&gateway, &unit),
         Check::CommandOutputContains {
-            argv: argv(&["systemctl", "show", "--property=LoadState", DISPATCHER]),
+            argv: Argv::from(["systemctl", "show", "--property=LoadState", DISPATCHER]),
             needle: "LoadState=not-found".to_owned(),
         }
     );
     assert_eq!(
         check_of(&gateway, &bus),
         Check::CommandRefused {
-            argv: argv(&[
+            argv: Argv::from([
                 "busctl",
                 "--system",
                 "--timeout=5",
@@ -284,7 +283,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
         .iter()
         .find(|expectation| expectation.id == "networks:serves_nothing/external")
         .expect("claimed");
-    assert_eq!(claim.level, atomos_config::expectations::Level::Three);
+    assert_eq!(claim.level, atomos_test_world::claim::Level::Three);
     let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
     assert_eq!(outcome, Outcome::Otherwise);
     // The first served network's Kea told to serve it too, the edit held to
@@ -1063,7 +1062,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&apart, "networks:isolation/lan"),
         Check::CommandOutputExcludes {
-            argv: argv(&["nft", "-t", "list", "ruleset"]),
+            argv: Argv::from(["nft", "-t", "list", "ruleset"]),
             needle: rule.clone(),
         }
     );
@@ -1098,7 +1097,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&together, "networks:isolation/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "-t", "list", "ruleset"]),
+            argv: Argv::from(["nft", "-t", "list", "ruleset"]),
             needle: rule,
         }
     );
@@ -1128,7 +1127,7 @@ fn a_wired_network_kept_apart_counts_its_clients_and_is_never_answered_for_by_pr
     assert_eq!(
         check_of(&claims, "networks:peers_counted/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "-t", "list", "ruleset"]),
+            argv: Argv::from(["nft", "-t", "list", "ruleset"]),
             needle: "update @network.lan.peer_attempts { ip saddr counter".to_owned(),
         }
     );
@@ -2016,8 +2015,8 @@ fn a_member_s_network_manager_explains_a_pod_s_packet_by_its_own_pods() {
         panic!("the service's answer");
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             "varlinkctl",
             "--json=short",
             "call",

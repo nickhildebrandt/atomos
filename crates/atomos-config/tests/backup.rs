@@ -16,7 +16,7 @@ use atomos_config::schema::backup::{
     Source, host_entry, pull_entry, pull_unit, restore_entry, signer_entry, snapshot_unit,
 };
 use atomos_config::schema::units::Duration;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
 
 use common::places::written;
 
@@ -592,7 +592,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
             .expect("claimed")
     };
     let script = |claim: &atomos_config::expectations::Expectation| match &claim.check {
-        atomos_config::expectations::Check::CommandSucceeds { argv } => argv.clone(),
+        atomos_test_world::claim::Check::CommandSucceeds { argv } => argv.clone(),
         other => panic!("a script: {other:?}"),
     };
     // The moment asked, as the marker says it -- fetched once the hub, which
@@ -696,7 +696,7 @@ fn a_machine_backed_up_claims_each_dataset_bounded_below_the_pool_s_headroom() {
         .into_iter()
         .find(|claim| claim.id == "backup:headroom/data")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &headroom.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &headroom.check else {
         panic!("a script: {:?}", headroom.check);
     };
     let text = argv.join(" ");
@@ -739,7 +739,7 @@ fn a_hub_claims_its_pull_its_append_only_receiving_and_its_current_backups() {
             .expect("claimed")
     };
     let script = |claim: &atomos_config::expectations::Expectation| match &claim.check {
-        atomos_config::expectations::Check::CommandSucceeds { argv } => argv.clone(),
+        atomos_test_world::claim::Check::CommandSucceeds { argv } => argv.clone(),
         other => panic!("a script: {other:?}"),
     };
     // The hub's: pulled as its run says it, by the claim a test asks each
@@ -816,7 +816,7 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
         .into_iter()
         .find(|claim| claim.id == atomos_config::schema::backup::pulled_claim("files"))
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
         panic!("a script: {:?}", claim.check);
     };
     let asked = |state: &str, result: &str, first: bool| {
@@ -939,7 +939,7 @@ fn a_hub_s_quota_and_its_newest_backups_say_why_they_fail() {
             .into_iter()
             .find(|claim| claim.id == id)
             .expect("claimed");
-        let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+        let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
             panic!("a script: {:?}", claim.check);
         };
         argv.join(" ")
@@ -979,7 +979,7 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         .into_iter()
         .find(|claim| claim.id == "backup:thinned/data")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script: {:?}", claim.check);
     };
     let text = argv.join(" ");
@@ -1037,7 +1037,7 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         .into_iter()
         .find(|claim| claim.id == "backup:moment/data")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &moment.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &moment.check else {
         panic!("a script: {:?}", moment.check);
     };
     let text = argv.join(" ");
@@ -1296,8 +1296,8 @@ fn a_pool_sends_its_declared_datasets_the_journal_k3s_and_the_services_and_never
 /// away.
 #[test]
 fn a_machine_backed_up_and_its_hub_leave_zfs_s_device_open_and_say_so() {
-    use atomos_config::expectations::Check;
     use atomos_config::schema::storage::ZfsDevice;
+    use atomos_test_world::claim::Check;
     let desks = file("dhcp", "passphrase", false, "").replace("    address: dhcp\n", "");
     let machines = site_assembled(
         &site_project(""),

@@ -6,8 +6,9 @@
 //! asked where the prober can ask it, with a breaker that takes the rule
 //! away.
 
-use atomos_config::expectations::{Argv, Check, Level, NameFrom};
-use atomos_config::schema::firewall::Port;
+use atomos_port::Port;
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::{Check, Level, NameFrom};
 use indoc::indoc;
 
 use super::common::claims::{breaks, claim, claims_on};

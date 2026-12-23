@@ -4,9 +4,11 @@
 //! integrity, health and encryption, their datasets mounted -- and what a
 //! machine with a pool is beside them: its host ID, its ARC, and `zed`.
 
-use atomos_config::expectations::{Argv, Breaker, Check, Expectation, PathKind, Stopped, derive};
+use atomos_config::expectations::{Breaker, Expectation, Stopped, derive};
 use atomos_config::schema::storage::RECORD;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::{Check, PathKind};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
@@ -1379,11 +1381,7 @@ fn hers_and_closed(asked: &[Expectation], hers: [&str; 3]) {
         assert_eq!(home.check, check, "{id}");
         assert_eq!(home.origin.field(), "users.name", "{id}");
         assert_eq!(home.origin.line(), Some(2), "{id}");
-        assert_eq!(
-            home.level,
-            atomos_config::expectations::Level::Three,
-            "{id}"
-        );
+        assert_eq!(home.level, atomos_test_world::claim::Level::Three, "{id}");
         assert_eq!(home.breaker, Breaker::OfItsKind, "{id}");
     }
 }

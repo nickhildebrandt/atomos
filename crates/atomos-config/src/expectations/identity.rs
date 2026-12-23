@@ -5,7 +5,7 @@
 //! greeting of an SSH login -- claims of no one block's, read from the
 //! machine's own fields.
 
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
 
 use super::{Argv, Breaker, Check, Expectation, Level, Origin, Scripted, ssh};
 use crate::schema::Config;
@@ -207,7 +207,7 @@ pub(super) fn derive_identity(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: name.clone(),
             check: Check::CommandOutputContains {
-                argv: Argv::new(["hostnamectl"]),
+                argv: Argv::new(["hostnamectl".to_owned()]),
                 needle: format!("Operating System: {pretty}"),
             },
         },

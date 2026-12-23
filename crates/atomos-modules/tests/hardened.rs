@@ -1268,9 +1268,10 @@ fn systemd_verifies_and_scores_the_resolver_s_service_of_dns_over_tls() {
 /// reads them, which a transient unit takes resolved.
 #[test]
 fn the_places_the_write_xor_execute_claim_closes_are_those_the_unit_writer_names() {
-    use atomos_config::expectations::{self, Check};
+    use atomos_config::expectations::{self};
     use atomos_modules::systemd::Service;
     use atomos_program_manifest::{Directories, Network, ProgramManifest};
+    use atomos_test_world::claim::Check;
 
     let name = "atomos-write-execute";
     let program = ProgramManifest {

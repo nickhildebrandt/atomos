@@ -489,7 +489,8 @@ pub(crate) fn attacks_asked_again_measured(
     rounds: usize,
     shape: Shape,
 ) {
-    use atomos_config::expectations::{Breaker, Check};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Check;
     // What the variables name, before a build that a slip in one would cost.
     let (standstill, load) = host_inputs();
     let warm = warm_named();
@@ -921,7 +922,7 @@ fn every_ask_s_unit_is_given_the_daemon_s_word_on_the_machine() {
     let told = super::told_as_the_daemon_tells_it();
     assert_eq!(
         told.split_once('='),
-        Some((atomos_test_world::answer::HOSTED, "1")),
+        Some((atomos_test_answer::HOSTED, "1")),
         "the pooled machine is a QEMU guest, a virtual one"
     );
     let words: Vec<String> = step_asked("exhaustion:fork_bomb", 0, 1, "first")

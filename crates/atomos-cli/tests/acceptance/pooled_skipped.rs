@@ -98,7 +98,7 @@ echo "ASKED exit ${ended:-none} held ${held:-none} now ${now:-none} result ${res
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn keeps_serving_beside_a_run_its_condition_skips(at: &Path) {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     // Built after the project is laid, which a second laying would take its
     // administrator from again.
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);

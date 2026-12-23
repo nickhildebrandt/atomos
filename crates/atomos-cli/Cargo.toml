@@ -360,11 +360,15 @@ atomos-syscall-process = { workspace = true }
 # commands, their statuses and their output where the notation is read
 # (CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }
+# The answer line every test daemon says of a claim, and the escaping of a
+# field every line of a test shares: the run's record read from the one
+# definition the daemons write it by (§5d rule 28).
+atomos-test-answer = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
 atomos-test-image = { workspace = true }
-# A field escaped as the line the prober reads it in: the public keys a
-# test hands it (§5d rule 28).
+# The claims file and the world as their one definition reads and writes
+# them (§5d rule 28).
 atomos-test-world = { workspace = true }
 # The keys a write took out of the project's vault, kept beside its
 # copies, and the tables the tests read -- the fixtures built without an
@@ -515,6 +519,9 @@ atomos-peer = { workspace = true }
 # The place an image carries the pools' program at, which the build's
 # test holds the checker it names to.
 atomos-pools-model = { workspace = true }
+# A port with its protocol, which the tests build a configuration's and a
+# claim's ports by: a development dependency only (§5d rule 3).
+atomos-port = { workspace = true }
 # The waits after a refused session (quirk Q-11), which the vault's QEMU
 # test counts at the provider (decision 0032, amended 2026-12-27).
 atomos-pppoe = { workspace = true }

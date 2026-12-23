@@ -118,15 +118,18 @@ fn crossed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
 /// on, as the kernel lets the tunnel move to any.
 fn another_port(config: &Config, link: &LinkEnd) -> u16 {
     (1..=u16::MAX)
-        .map(|step| link.port.wrapping_add(step).max(1))
+        .map(|step| link.port.get().wrapping_add(step).max(1))
         .find(|candidate| {
             !config
                 .wireguard
                 .iter()
-                .any(|access| access.port_or_default() == *candidate)
-                && !config.links.iter().any(|link| link.port == *candidate)
+                .any(|access| access.port_or_default().get() == *candidate)
+                && !config
+                    .links
+                    .iter()
+                    .any(|link| link.port.get() == *candidate)
         })
-        .unwrap_or(link.port)
+        .unwrap_or(link.port.get())
 }
 
 /// The lookups of a link's `routed` claim: the other end's address, sent,
@@ -212,7 +215,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             // Another port for a moment, and the one it was.
             Check::WireguardListens {
                 device: device.to_owned(),
-                port: link.port,
+                port: link.port.get(),
                 another: other,
             },
             Breaker::OfItsKind,
@@ -258,7 +261,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             Breaker::Commands {
                 breaks: format!("nmcli connection down {device}"),
                 mends: format!("nmcli connection up {device}"),
-                outcome: atomos_test_world::answer::Outcome::Otherwise,
+                outcome: atomos_test_answer::Outcome::Otherwise,
             },
         ),
         // Its reverse path, the firewall's to filter loosely.
@@ -334,7 +337,7 @@ fn tabled(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectati
                 )])
                 .collect::<Vec<_>>()
                 .join(" && "),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         },
     })
 }
@@ -372,7 +375,7 @@ fn allowed(link: &LinkEnd, between: &Origin) -> Expectation {
                 "sed -i 's#^allowed-ips=\\(.*\\);$#allowed-ips=\\1;{BEYOND};#' {file} && {up}"
             ),
             mends: format!("sed -i 's#;{BEYOND};$#;#' {file} && {up}"),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         },
     }
 }

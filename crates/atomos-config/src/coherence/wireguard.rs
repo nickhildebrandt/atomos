@@ -4,10 +4,12 @@
 //! access joins, where its peers' addresses fall, and
 //! where it is reached from.
 
+use atomos_port::{Port, Protocol};
+
 use super::{Anchor, Contradiction, Error, Location, location};
 use crate::openings::Of;
 use crate::schema::Config;
-use crate::schema::firewall::Port;
+use crate::schema::firewall::overlaps;
 use crate::schema::networks::{Network, parse_octets, parse_range};
 use crate::schema::wireguard::{Tunnel, WireGuard};
 
@@ -319,7 +321,7 @@ fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<
 /// One port is one access: two on the same port would be one socket asked to
 /// be two servers, and an access on a port one of atomos's programs answers
 /// on would find it taken and not start. Whether they would is the kernel's
-/// rule ([`Port::overlaps`]): an access binds its UDP port on every address
+/// rule ([`overlaps`]): an access binds its UDP port on every address
 /// of both families. A query over the judgement ([`super::claims`]): the
 /// access's claim on its port contradicts another's, or a program's behind
 /// atomos's openings, said by its [`crate::conflicts::Conflict`] as every
@@ -354,18 +356,18 @@ fn one_access_a_port(
                  as good",
             ));
         }
-        let port = Port::udp(access.port_or_default());
+        let port = Port {
+            protocol: Protocol::Udp,
+            number: access.port_or_default(),
+        };
         let Some((opening, finding)) = judged.openings.iter().find_map(|opening| {
             met.iter()
                 .find(|(holder, _)| {
                     matches!(holder, Holder::Opening(program) if *program == super::claims::program(opening.of()))
                 })
                 .filter(|_| {
-                    Port {
-                        protocol: opening.protocol(),
-                        number: opening.port(),
-                    }
-                    .overlaps(port)
+                    Port::new(opening.protocol(), opening.port())
+                        .is_some_and(|theirs| overlaps(theirs, port))
                 })
                 .map(|(_, finding)| (opening, *finding))
         }) else {
@@ -425,11 +427,15 @@ fn a_written_link_port_is_its_own(
             let end = config.links.iter().find(|end| end.name == *link)?;
             let opening = judged.openings.iter().find(|opening| {
                 super::claims::program(opening.of()) == *other
-                    && Port {
-                        protocol: opening.protocol(),
-                        number: opening.port(),
-                    }
-                    .overlaps(Port::udp(end.port))
+                    && Port::new(opening.protocol(), opening.port()).is_some_and(|port| {
+                        overlaps(
+                            port,
+                            Port {
+                                protocol: Protocol::Udp,
+                                number: end.port,
+                            },
+                        )
+                    })
             })?;
             Some((link, end, opening))
         });

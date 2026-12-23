@@ -9,9 +9,10 @@
 
 use atomos_test_world::steps::read;
 
-/// One run: the bytes read as a claims file.
+/// One run: the bytes read as a claims file, its claims' tests of steps
+/// read from what the claims' reader takes of it.
 fn exercise(data: &[u8]) {
-    let claims = String::from_utf8_lossy(data);
+    let (claims, _) = atomos_test_world::claim::read(&String::from_utf8_lossy(data));
     if let Ok(tests) = read(&claims) {
         for test in tests {
             assert!(!test.steps.is_empty(), "{}", test.id);

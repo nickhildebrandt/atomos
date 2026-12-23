@@ -180,7 +180,7 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                 .filter(|line| !line.starts_with('#'))
                 .map(|line| as_a_property(&line))
                 .collect();
-            let argv: Vec<String> = [
+            let mut argv = Argv::from([
                 "systemd-run",
                 "--quiet",
                 "--wait",
@@ -188,16 +188,13 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                 "--collect",
                 &format!("--unit={unit}.service"),
                 "--property=DynamicUser=yes",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .chain(walls)
-            .chain([
+            ]);
+            argv.extend(walls);
+            argv.extend([
                 super::super::reading::TESTD.to_owned(),
                 "confinement".to_owned(),
                 layer.to_owned(),
-            ])
-            .collect();
+            ]);
             Expectation {
                 breaker: refusing_a_call(
                     &format!("{unit}.service"),
@@ -207,12 +204,7 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                 id: format!("hardening:confined_helpers/{layer}"),
                 level: Level::Three,
                 origin: Origin::defaulted("hardening"),
-                check: provoked(
-                    layer,
-                    Check::CommandSucceeds {
-                        argv: Argv::new(argv),
-                    },
-                ),
+                check: provoked(layer, Check::CommandSucceeds { argv }),
             }
         })
         .collect()

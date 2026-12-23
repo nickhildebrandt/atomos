@@ -25,7 +25,7 @@
 //! address only a default route leads to -- and the router that answer goes
 //! through -- leaves by the way out, by the same lookup as `routed`'s.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::flags::ACKNOWLEDGE;
@@ -33,98 +33,10 @@ use atomos_netlink::route::{KernelRoute, Lookup, RouteNetlinkMessage, lookup_mes
 use atomos_netlink::{Answer as Heard, Requests};
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink};
+use atomos_test_world::claim::{LeaseAside, RouteAsked};
 
 use crate::answer::Answer;
 use crate::sockets::machine::{PART, every_address, every_link, held_whole, netlink};
-
-/// The kind of claim this module answers.
-pub(crate) const KIND: &str = "routed";
-
-/// How many fields one lookup is written in.
-const FIELDS: usize = 8;
-
-/// One lookup of a `routed` claim, as its fields say it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Asked<'a> {
-    /// The address the packet is for.
-    destination: IpAddr,
-    /// The link a forwarded packet arrives on, by name, and its source.
-    arriving: Option<(&'a str, IpAddr)>,
-    /// The mark it carries.
-    mark: Option<u32>,
-    /// The link it must leave by.
-    leaves: &'a str,
-    /// The router it must go through.
-    via: Option<IpAddr>,
-    /// The table of the route that must answer, and its metric where the
-    /// claim names one.
-    found: Option<(u32, Option<u32>)>,
-}
-
-/// `field`, or none where it is `-`, read by `parse`, `what` naming it in a
-/// refusal.
-fn optional<T: std::str::FromStr>(field: &str, what: &str) -> Result<Option<T>, String> {
-    if field == "-" {
-        return Ok(None);
-    }
-    field
-        .parse()
-        .map(Some)
-        .map_err(|_| format!("a routed claim's {what} is {field:?}"))
-}
-
-/// A `routed` claim's lookups, each of [`FIELDS`] fields: at least one, and
-/// none of a field it cannot read.
-fn read<'a>(fields: &[&'a str]) -> Result<Vec<Asked<'a>>, String> {
-    if fields.is_empty() || !fields.len().is_multiple_of(FIELDS) {
-        return Err(format!(
-            "a routed claim names one lookup or more, of {FIELDS} fields each, and has {}",
-            fields.len()
-        ));
-    }
-    fields
-        .as_chunks::<FIELDS>()
-        .0
-        .iter()
-        .map(|chunk| {
-            let [destination, link, source, mark, leaves, via, table, metric] = chunk;
-            let destination = destination
-                .parse()
-                .map_err(|_| format!("a routed claim's destination is {destination:?}"))?;
-            let arriving = match (*link, optional::<IpAddr>(source, "source")?) {
-                ("-", None) => None,
-                (link, Some(source)) if link != "-" => Some((link, source)),
-                _ => {
-                    return Err(format!(
-                        "a routed claim's arriving link {link:?} and source {source:?}: both or \
-                         neither"
-                    ));
-                }
-            };
-            let found = match (optional(table, "table")?, optional(metric, "metric")?) {
-                (None, None) => None,
-                (Some(table), metric) => Some((table, metric)),
-                (None, Some(_)) => {
-                    return Err(format!(
-                        "a routed claim's metric {metric:?} is of no table: its table is {table:?}"
-                    ));
-                }
-            };
-            Ok(Asked {
-                destination,
-                arriving,
-                mark: optional(mark, "mark")?,
-                leaves,
-                via: optional(via, "router")?,
-                found,
-            })
-        })
-        .collect()
-}
-
-/// The kind of claim that what the machine sends by a link to an address is
-/// refused before it leaves (`sent-refused`; docs/boot/testd.md).
-pub(crate) const SENT_REFUSED: &str = "sent-refused";
 
 /// The port a refused datagram is sent to: discard's (RFC 863), which
 /// nothing answers should one leave after all.
@@ -179,21 +91,26 @@ fn route_said(route: &KernelRoute, link: Option<&str>) -> String {
     )
 }
 
-/// The answer to a claim of this module's kinds; none for another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match kind {
-        KIND => Some(answered(fields).unwrap_or_else(Answer::Failed)),
-        SENT_REFUSED => Some(refused(fields).unwrap_or_else(Answer::Failed)),
-        LEASE_ASIDE => Some(aside_answered(fields, NETWORK_MANAGER).unwrap_or_else(Answer::Failed)),
-        _ => None,
-    }
+/// `lease-aside`, as `claim` says it: [`aside_answered`], the way out's
+/// resolvers asked of NetworkManager.
+pub(crate) fn lease_aside(claim: &LeaseAside) -> Answer {
+    with_aside(claim, |aside| aside_answered(aside, NETWORK_MANAGER)).unwrap_or_else(Answer::Failed)
 }
 
-/// The kind of claim that a lease on a network that is no way out answers
-/// for no more than it may (`lease-aside`; docs/boot/testd.md).
-pub(crate) const LEASE_ASIDE: &str = "lease-aside";
+/// `then` of the [`Aside`] `claim` says, its lists joined by commas.
+fn with_aside<T>(claim: &LeaseAside, then: impl FnOnce(&Aside<'_>) -> T) -> T {
+    let (beside, served) = (claim.beside.join(","), claim.served.join(","));
+    then(&Aside {
+        network: &claim.network,
+        way_out: claim.way_out.as_deref(),
+        away: claim.away,
+        range: claim.range,
+        beside: &beside,
+        served: &served,
+    })
+}
 
-/// A `lease-aside` claim, as its fields say it.
+/// A `lease-aside` claim, as [`with_aside`] lends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Aside<'a> {
     /// The network the lease is on, by its link's name.
@@ -228,31 +145,6 @@ impl Aside<'_> {
     fn served(&self) -> impl Iterator<Item = &str> {
         self.served.split(',').filter(|link| !link.is_empty())
     }
-}
-
-/// A `lease-aside` claim's six fields -- the network, the way out or `-`,
-/// the address, the range or `-`, the other networks that are no way out
-/// and the networks the machine serves, each joined by commas, or `-` --,
-/// or why they are none.
-fn aside_read<'a>(fields: &[&'a str]) -> Result<Aside<'a>, String> {
-    let [network, way_out, away, range, beside, served] = fields else {
-        return Err(format!(
-            "a lease-aside claim names a network, its way out or -, an address, a range or -, \
-             the networks beside it or - and the networks it serves or -, and has {} field(s)",
-            fields.len()
-        ));
-    };
-    Ok(Aside {
-        network,
-        way_out: (*way_out != "-").then_some(*way_out),
-        away: away
-            .parse()
-            .map_err(|_| format!("a lease-aside claim's address is {away:?}"))?,
-        range: optional::<Prefix>(range, "range")
-            .map_err(|_| format!("a lease-aside claim's range is {range:?}"))?,
-        beside: if *beside == "-" { "" } else { beside },
-        served: if *served == "-" { "" } else { served },
-    })
 }
 
 /// Whether the lease on the network of `aside` numbers the machine where
@@ -428,8 +320,7 @@ fn unheld(why: String, range: Option<Prefix>, neighbour: IpAddr) -> String {
 /// the way out's lease names -- read through `program`, which asks
 /// NetworkManager ([`learnt_resolvers`]) --, which are to leave by the way
 /// out too; or, with none, the lookup that is to be refused.
-fn aside_answered(fields: &[&str], program: &str) -> Result<Answer, String> {
-    let aside = aside_read(fields)?;
+fn aside_answered(aside: &Aside<'_>, program: &str) -> Result<Answer, String> {
     let links = every_link()?;
     let index = links
         .iter()
@@ -444,7 +335,7 @@ fn aside_answered(fields: &[&str], program: &str) -> Result<Answer, String> {
         .map(|address| address.local)
         .collect();
     aside_judged(
-        &aside,
+        aside,
         &held,
         |destination| sent_to(destination, &links),
         |served| {
@@ -621,7 +512,7 @@ fn found_for<'a>(
         .map_err(|refusal| atomos_error::said(&refusal)))
 }
 
-/// A `sent-refused` claim, its fields the link and the address: one UDP
+/// A `sent-refused` claim, of the link and the address: one UDP
 /// datagram sent to the address's discard port from a socket bound to the
 /// link (`SO_BINDTODEVICE`), so that it leaves by that link whatever the
 /// routes say, holds where the kernel refuses the send as the firewall's
@@ -634,19 +525,10 @@ fn found_for<'a>(
     clippy::disallowed_methods,
     reason = "the test daemon sends a datagram out of a link the firewall refuses, the refusal its claim judges (ci/raw-datagram-senders.tsv)"
 )]
-fn refused(fields: &[&str]) -> Result<Answer, String> {
+pub(crate) fn sent_refused(link: &str, destination: Ipv4Addr) -> Answer {
     use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
     use atomos_syscall_process::Errno;
 
-    let [link, address] = fields else {
-        return Err(format!(
-            "a sent-refused claim names a link and an address, and has {} field(s)",
-            fields.len()
-        ));
-    };
-    let destination: std::net::Ipv4Addr = address
-        .parse()
-        .map_err(|_| format!("a sent-refused claim's address is {address:?}"))?;
     let sent = net::socket(AddressFamily::INET, SocketType::DGRAM, None).and_then(|socket| {
         sockopt::set_socket_bindtodevice(&socket, Some(link))?;
         net::sendto(
@@ -656,11 +538,11 @@ fn refused(fields: &[&str]) -> Result<Answer, String> {
         )
     });
     match sent {
-        Err(errno) if errno == Errno::PERM => Ok(Answer::Ok(crate::answer::value(format!(
+        Err(errno) if errno == Errno::PERM => Answer::Ok(crate::answer::value(format!(
             "a datagram to {destination} by {link}: refused"
-        )))),
-        Ok(_) => Err(format!("a datagram to {destination} by {link} was sent")),
-        Err(errno) => Err(format!(
+        ))),
+        Ok(_) => Answer::Failed(format!("a datagram to {destination} by {link} was sent")),
+        Err(errno) => Answer::Failed(format!(
             "a datagram to {destination} by {link}: {}",
             atomos_error::said(&errno)
         )),
@@ -905,9 +787,14 @@ pub(crate) fn looked(destination: IpAddr, arriving: Option<(&str, Option<IpAddr>
     }
 }
 
-/// Every lookup of the claim `fields` asked, and judged.
-fn answered(fields: &[&str]) -> Result<Answer, String> {
-    let asked = read(fields)?;
+/// A `routed` claim: each of its lookups, `asked`, asked of the kernel and
+/// judged; the first that does not hold is what it fails by.
+pub(crate) fn routed(asked: &[RouteAsked]) -> Answer {
+    answered(asked).unwrap_or_else(Answer::Failed)
+}
+
+/// Every lookup of `asked` asked, and judged.
+fn answered(asked: &[RouteAsked]) -> Result<Answer, String> {
     let links = every_link()?;
     let index = |name: &str| {
         links
@@ -925,12 +812,13 @@ fn answered(fields: &[&str]) -> Result<Answer, String> {
         })
     };
     let mut said = Vec::new();
-    for each in &asked {
+    for each in asked {
         let lookup = Lookup {
             destination: each.destination,
             arriving: each
                 .arriving
-                .map(|(link, source)| index(link).map(|index| (index, source)))
+                .as_ref()
+                .map(|(link, source)| index(link).map(|index| (index, *source)))
                 .transpose()?,
             mark: each.mark,
         };
@@ -947,10 +835,13 @@ fn answered(fields: &[&str]) -> Result<Answer, String> {
 }
 
 /// `asked` as a claim's failure names it.
-fn asked_as(asked: &Asked<'_>) -> String {
-    let from = asked.arriving.map_or_else(String::new, |(link, source)| {
-        format!(" from {source} on {link}")
-    });
+fn asked_as(asked: &RouteAsked) -> String {
+    let from = asked
+        .arriving
+        .as_ref()
+        .map_or_else(String::new, |(link, source)| {
+            format!(" from {source} on {link}")
+        });
     let marked = asked
         .mark
         .map_or_else(String::new, |mark| format!(" marked {mark}"));
@@ -960,9 +851,13 @@ fn asked_as(asked: &Asked<'_>) -> String {
 /// Whether `found`, the route that answered `asked`, leaving by the link
 /// `leaving`, is the one the claim names: the line said of it where it is,
 /// else why not.
-fn judged(asked: &Asked<'_>, found: &KernelRoute, leaving: Option<&str>) -> Result<String, String> {
+fn judged(
+    asked: &RouteAsked,
+    found: &KernelRoute,
+    leaving: Option<&str>,
+) -> Result<String, String> {
     let answered = said_route(&asked_as(asked), found, leaving);
-    let holds = leaving == Some(asked.leaves)
+    let holds = leaving == Some(asked.leaves.as_str())
         && asked.via.is_none_or(|via| found.gateway == Some(via))
         && asked.found.is_none_or(|(table, metric)| {
             found.table == table && metric.is_none_or(|metric| found.metric == metric)
@@ -1016,7 +911,7 @@ fn kernel_answer(lookup: &Lookup) -> Result<Result<KernelRoute, atomos_netlink::
             .map_err(|error| atomos_error::said(&error))?;
         let copied = held_whole(copied, whole).map_err(|error| atomos_error::said(&error))?;
         let heard = answer.read(&buffer[..copied], |message: RouteNetlinkMessage| {
-            found = found.take().or_else(|| routed(message));
+            found = found.take().or_else(|| route_of(message));
         });
         // The kernel's refusal is its answer; an answer that cannot be read
         // is none.
@@ -1033,7 +928,7 @@ fn kernel_answer(lookup: &Lookup) -> Result<Result<KernelRoute, atomos_netlink::
 }
 
 /// The route `message` carries, where it is one.
-fn routed(message: RouteNetlinkMessage) -> Option<KernelRoute> {
+fn route_of(message: RouteNetlinkMessage) -> Option<KernelRoute> {
     match message {
         RouteNetlinkMessage::NewRoute(message) => route(&message),
         _ => None,
@@ -1046,16 +941,26 @@ mod tests {
 
     use atomos_ip_address::Prefix;
     use atomos_netlink::route::KernelRoute;
+    use atomos_test_world::claim::{Check, LeaseAside, RouteAsked};
 
     use super::{
-        Aside, LEASE_ASIDE, SENT_REFUSED, about, aside_read, by_the_way_out, numbered,
-        refused_with_no_way_out,
+        Aside, by_the_way_out, judged, lease_aside, numbered, refused_with_no_way_out, route_said,
+        routed, sent_refused, with_aside,
     };
-    use super::{Asked, judged, read, route_said};
     use crate::answer::Answer;
 
-    /// The fields of one lookup.
-    const SENT: [&str; 8] = ["192.168.20.1", "-", "-", "-", "ber-ham", "-", "-", "-"];
+    /// A lookup the machine sends of `destination`, which must leave by
+    /// `leaves`, naming nothing more.
+    fn sent(destination: Ipv4Addr, leaves: &str) -> RouteAsked {
+        RouteAsked {
+            destination: destination.into(),
+            arriving: None,
+            mark: None,
+            leaves: leaves.to_owned(),
+            via: None,
+            found: None,
+        }
+    }
 
     fn route(table: u32, destination: &str, gateway: Option<&str>, metric: u32) -> KernelRoute {
         KernelRoute {
@@ -1070,85 +975,6 @@ mod tests {
         }
     }
 
-    /// Technique: equivalence partitioning over each field's forms -- none,
-    /// written, malformed -- and the count. Oracle: the wire format.
-    #[test]
-    fn a_routed_claim_s_lookups_are_read_whole_or_refused_naming_the_field() {
-        let source: IpAddr = Ipv4Addr::new(192, 168, 10, 254).into();
-        assert_eq!(
-            read(&SENT),
-            Ok(vec![Asked {
-                destination: Ipv4Addr::new(192, 168, 20, 1).into(),
-                arriving: None,
-                mark: None,
-                leaves: "ber-ham",
-                via: None,
-                found: None,
-            }])
-        );
-        let forwarded = [
-            "192.168.20.254",
-            "lan-ber",
-            "192.168.10.254",
-            "1002",
-            "uplink",
-            "198.51.100.1",
-            "1002",
-            "200",
-        ];
-        let both: Vec<&str> = SENT.iter().chain(&forwarded).copied().collect();
-        let read_both = read(&both).expect("two lookups");
-        assert_eq!(read_both.len(), 2);
-        // A table alone: its metric the writer's.
-        let tabled = ["192.168.20.1", "-", "-", "-", "ber-ham", "-", "3000", "-"];
-        assert_eq!(
-            read(&tabled).map(|asked| asked[0].found),
-            Ok(Some((3000, None)))
-        );
-        assert_eq!(
-            read_both[1],
-            Asked {
-                destination: Ipv4Addr::new(192, 168, 20, 254).into(),
-                arriving: Some(("lan-ber", source)),
-                mark: Some(1002),
-                leaves: "uplink",
-                via: Some(Ipv4Addr::new(198, 51, 100, 1).into()),
-                found: Some((1002, Some(200))),
-            }
-        );
-        for (fields, said) in [
-            (&[][..], "one lookup or more, of 8 fields each, and has 0"),
-            (&SENT[..7], "and has 7"),
-            (
-                &["nowhere", "-", "-", "-", "x", "-", "-", "-"][..],
-                "destination is \"nowhere\"",
-            ),
-            (
-                &["10.0.0.1", "lan", "-", "-", "x", "-", "-", "-"][..],
-                "both or neither",
-            ),
-            (
-                &["10.0.0.1", "-", "10.0.0.2", "-", "x", "-", "-", "-"][..],
-                "both or neither",
-            ),
-            (
-                &["10.0.0.1", "-", "-", "a mark", "x", "-", "-", "-"][..],
-                "mark is \"a mark\"",
-            ),
-            (
-                &["10.0.0.1", "-", "-", "-", "x", "-", "-", "50"][..],
-                "metric \"50\" is of no table: its table is \"-\"",
-            ),
-            (
-                &["10.0.0.1", "-", "-", "-", "x", "router", "-", "-"][..],
-                "router is \"router\"",
-            ),
-        ] {
-            let why = read(fields).expect_err("refused");
-            assert!(why.contains(said), "{why}");
-        }
-    }
-
     /// Technique: decision table over the link, the router and the table and
     /// metric, each as named and otherwise. Oracle: specification (a lookup
     /// holds where every part it names holds), and the line names the route
@@ -1156,7 +982,7 @@ mod tests {
     #[test]
     fn a_lookup_holds_where_the_route_that_answered_is_the_one_it_names() {
         let tunnel = route(3000, "192.168.20.0/24", None, 50);
-        let sent = read(&SENT).expect("read")[0];
+        let sent = sent(Ipv4Addr::new(192, 168, 20, 1), "ber-ham");
         assert_eq!(
             judged(&sent, &tunnel, Some("ber-ham")),
             Ok(
@@ -1178,9 +1004,9 @@ mod tests {
         assert!(judged(&sent, &tunnel, None).is_err(), "no link");
         // Of the tunnel's table, at whatever metric its writer gave it: its
         // route in `main` instead, as develop wrote it, is refused.
-        let tabled = Asked {
+        let tabled = RouteAsked {
             found: Some((3000, None)),
-            ..sent
+            ..sent.clone()
         };
         assert!(judged(&tabled, &tunnel, Some("ber-ham")).is_ok());
         let flattened = route(254, "192.168.20.0/24", None, 50);
@@ -1192,11 +1018,11 @@ mod tests {
                     .to_owned()
             )
         );
-        let placed = Asked {
+        let placed = RouteAsked {
             destination: Ipv4Addr::new(192, 0, 2, 1).into(),
-            arriving: Some(("lan", Ipv4Addr::new(192, 168, 10, 9).into())),
+            arriving: Some(("lan".to_owned(), Ipv4Addr::new(192, 168, 10, 9).into())),
             mark: Some(1002),
-            leaves: "spare",
+            leaves: "spare".to_owned(),
             via: Some(Ipv4Addr::new(198, 51, 100, 1).into()),
             found: Some((1002, Some(200))),
         };
@@ -1257,15 +1083,12 @@ mod tests {
     /// refused before the kernel is asked.
     #[test]
     fn the_kernel_answers_a_lookup_by_the_route_that_matched() {
-        let answer = about("routed", &["127.0.0.1", "-", "-", "-", "lo", "-", "-", "-"]);
+        let answer = routed(&[sent(Ipv4Addr::LOCALHOST, "lo")]);
         assert!(
-            matches!(answer, Some(Answer::Ok(_))),
+            matches!(answer, Answer::Ok(_)),
             "the loopback leaves by lo: {answer:?}"
         );
-        let Some(Answer::Failed(why)) = about(
-            "routed",
-            &["127.0.0.1", "-", "-", "-", "eth9", "-", "-", "-"],
-        ) else {
+        let Answer::Failed(why) = routed(&[sent(Ipv4Addr::LOCALHOST, "eth9")]) else {
             panic!("the loopback leaves by lo");
         };
         assert!(
@@ -1273,49 +1096,31 @@ mod tests {
                 && why.ends_with("where it is routed by eth9"),
             "{why}"
         );
-        let Some(Answer::Failed(why)) = about(
-            "routed",
-            &[
-                "127.0.0.1",
-                "nowhere0",
-                "10.0.0.1",
-                "-",
-                "lo",
-                "-",
-                "-",
-                "-",
-            ],
-        ) else {
+        let Answer::Failed(why) = routed(&[RouteAsked {
+            arriving: Some(("nowhere0".to_owned(), Ipv4Addr::new(10, 0, 0, 1).into())),
+            ..sent(Ipv4Addr::LOCALHOST, "lo")
+        }]) else {
             panic!("no such link");
         };
         assert_eq!(why, "no link nowhere0 to arrive on");
-        assert!(about("wireguard-peer", &[]).is_none());
-        assert!(matches!(about("routed", &[]), Some(Answer::Failed(_))));
     }
 
     /// Technique: the kernel as oracle, and error guessing: a datagram by
     /// the loopback to its own address is sent, which fails the claim; a
-    /// link no namespace has is the kernel's refusal, said; fields that are
-    /// no link and address are refused before anything is sent.
+    /// link no namespace has is the kernel's refusal, said.
     #[test]
     fn a_send_the_firewall_does_not_refuse_fails_the_claim() {
-        let Some(Answer::Failed(why)) = about(SENT_REFUSED, &["lo", "127.0.0.1"]) else {
+        let Answer::Failed(why) = sent_refused("lo", Ipv4Addr::LOCALHOST) else {
             panic!("the loopback's own address is reached");
         };
         assert_eq!(why, "a datagram to 127.0.0.1 by lo was sent");
-        let Some(Answer::Failed(why)) = about(SENT_REFUSED, &["nowhere0", "127.0.0.1"]) else {
+        let Answer::Failed(why) = sent_refused("nowhere0", Ipv4Addr::LOCALHOST) else {
             panic!("no such link");
         };
         assert!(
             why.starts_with("a datagram to 127.0.0.1 by nowhere0: "),
             "{why}"
         );
-        for fields in [&["lo"][..], &["lo", "localhost"][..]] {
-            assert!(
-                matches!(about(SENT_REFUSED, fields), Some(Answer::Failed(_))),
-                "{fields:?}"
-            );
-        }
     }
 
     /// Verifies: REQ-NET-876. Technique: partition, boundary. Oracle: specification.
@@ -1324,49 +1129,54 @@ mod tests {
     /// Decided by: the wire format (docs/boot/testd.md, `lease-aside`).
     #[test]
     fn a_lease_aside_claim_is_read_whole_or_refused_naming_the_field() {
-        assert_eq!(
-            aside_read(&["lab", "uplink", "192.0.2.1", "-", "-", "-"]),
-            Ok(Aside {
-                network: "lab",
-                way_out: Some("uplink"),
-                away: Ipv4Addr::new(192, 0, 2, 1).into(),
-                range: None,
-                beside: "",
-                served: "",
-            })
-        );
-        let read = aside_read(&[
+        let lab = claimed(&["lab", "uplink", "192.0.2.1", "-", "-", "-"]);
+        with_aside(&lab, |read| {
+            assert_eq!(
+                *read,
+                Aside {
+                    network: "lab",
+                    way_out: Some("uplink"),
+                    away: Ipv4Addr::new(192, 0, 2, 1).into(),
+                    range: None,
+                    beside: "",
+                    served: "",
+                }
+            );
+        });
+        let public = claimed(&[
             "public",
             "-",
             "192.0.2.1",
             "11.2.0.0/24",
             "lab,storage",
             "private,voice",
-        ])
-        .expect("read whole");
-        assert_eq!(read.served().collect::<Vec<_>>(), ["private", "voice"]);
-        assert_eq!(
-            (read.way_out, read.range.map(|range| range.to_string())),
-            (None, Some("11.2.0.0/24".to_owned()))
-        );
-        assert!(read.beside("lab") && read.beside("storage"));
-        assert!(!read.beside("public") && !read.beside("uplink") && !read.beside(""));
-        for (fields, said) in [
-            (
-                &["lab", "uplink", "192.0.2.1", "-", "-"][..],
-                "and has 5 field(s)",
-            ),
-            (
-                &["lab", "uplink", "away", "-", "-", "-"][..],
-                "address is \"away\"",
-            ),
-            (
-                &["lab", "uplink", "192.0.2.1", "11.2.0.0", "-", "-"][..],
-                "range is \"11.2.0.0\"",
-            ),
+        ]);
+        with_aside(&public, |read| {
+            assert_eq!(read.served().collect::<Vec<_>>(), ["private", "voice"]);
+            assert_eq!(
+                (read.way_out, read.range.map(|range| range.to_string())),
+                (None, Some("11.2.0.0/24".to_owned()))
+            );
+            assert!(read.beside("lab") && read.beside("storage"));
+            assert!(!read.beside("public") && !read.beside("uplink") && !read.beside(""));
+        });
+        for fields in [
+            &["lab", "uplink", "192.0.2.1", "-", "-"][..],
+            &["lab", "uplink", "away", "-", "-", "-"][..],
+            &["lab", "uplink", "192.0.2.1", "11.2.0.0", "-", "-"][..],
         ] {
-            let why = aside_read(fields).expect_err("refused");
-            assert!(why.contains(said), "{why}");
+            assert!(
+                crate::program::tests::read("networks:lab", "lease-aside", fields).is_err(),
+                "{fields:?}"
+            );
+        }
+    }
+
+    /// The `lease-aside` claim `fields` write, as the daemon reads it.
+    fn claimed(fields: &[&str]) -> LeaseAside {
+        match crate::program::tests::claimed("networks:lease", "lease-aside", fields).check {
+            Check::LeaseAside(aside) => aside,
+            other => panic!("{other:?} is no lease-aside claim"),
         }
     }
 
@@ -1518,8 +1328,7 @@ mod tests {
             line.starts_with("127.0.0.2 by lo through none, table "),
             "{line}"
         );
-        let Some(Answer::Failed(why)) =
-            about(LEASE_ASIDE, &["lo", "lo", "127.0.0.2", "-", "-", "-"])
+        let Answer::Failed(why) = lease_aside(&claimed(&["lo", "lo", "127.0.0.2", "-", "-", "-"]))
         else {
             panic!("no range written for a public address");
         };
@@ -1527,20 +1336,20 @@ mod tests {
             why.starts_with("lo's lease numbers it ") && why.contains("networks.range"),
             "{why}"
         );
-        let Some(Answer::Failed(why)) =
-            about(LEASE_ASIDE, &["nowhere0", "-", "192.0.2.1", "-", "-", "-"])
+        let Answer::Failed(why) =
+            lease_aside(&claimed(&["nowhere0", "-", "192.0.2.1", "-", "-", "-"]))
         else {
             panic!("no such link");
         };
         assert_eq!(why, "no link nowhere0");
-        assert!(matches!(about(LEASE_ASIDE, &[]), Some(Answer::Failed(_))));
         // Its range written, the loopback's lease is judged whole: its
         // neighbour and the address by it, no router, and forwarded from
         // it -- a packet from 127.0.0.2 arriving on lo, which the kernel
         // refuses as a martian, is no packet by the way out.
-        let Ok(Answer::Failed(why)) =
-            super::aside_answered(&["lo", "lo", "127.0.0.2", "127.0.0.0/8", "-", "lo"], "true")
-        else {
+        let Ok(Answer::Failed(why)) = with_aside(
+            &claimed(&["lo", "lo", "127.0.0.2", "127.0.0.0/8", "-", "lo"]),
+            |aside| super::aside_answered(aside, "true"),
+        ) else {
             panic!("refused as a martian");
         };
         assert!(
@@ -1877,7 +1686,7 @@ mod tests {
         use atomos_netlink::route::{RouteMessage, RouteNetlinkMessage};
 
         assert_eq!(
-            super::routed(RouteNetlinkMessage::GetRoute(RouteMessage::default())),
+            super::route_of(RouteNetlinkMessage::GetRoute(RouteMessage::default())),
             None
         );
         assert_eq!(super::nmcli("true", &[]), Ok(String::new()));

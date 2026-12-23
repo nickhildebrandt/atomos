@@ -12,9 +12,11 @@ mod common;
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::kept::STOP_REFUSED;
-use atomos_config::expectations::{Argv, Breaker, Check, Level, derive, wire};
+use atomos_config::expectations::{Breaker, derive, wire};
 use atomos_config::protection::{Held, Layer, Taken, held};
 use atomos_config::schema::firewall::RULESET_UNIT;
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::{Check, Level};
 
 use common::claims::claim;
 
@@ -302,7 +304,7 @@ fn no_claim_an_image_carries_stops_restarts_or_flushes_anything() {
                 }
                 // The id, the level and the origin, then what is asked.
                 let asked_for: Vec<String> =
-                    fields.skip(2).map(atomos_test_world::unescape).collect();
+                    fields.skip(2).map(atomos_test_answer::unescape).collect();
                 Some((id, line, shell_words(&asked_for.join(" "))))
             })
             .collect();
@@ -337,7 +339,7 @@ fn no_claim_an_image_carries_stops_restarts_or_flushes_anything() {
 /// and alone names taken away again.
 #[test]
 fn a_claim_s_words_are_read_as_a_shell_reads_them_and_its_stops_found() {
-    let script = atomos_test_world::unescape(
+    let script = atomos_test_answer::unescape(
         "a && { /usr/sbin/nft flush ruleset; }\\nsystemctl show 'nftables.service'",
     );
     assert_eq!(

@@ -24,18 +24,8 @@ use std::path::Path;
 
 use anyhow::{Error, anyhow};
 use atomos_modulekit::sources::{Source, Sources};
+use atomos_test_world::claim::{Check, Claim};
 use atomos_test_world::sources::{Content, Laid};
-
-/// The claims of a copy whose line names a file's source: its place and
-/// its source after the kind.
-const OF_A_FILE: [&str; 2] = ["file-matches-source", "mode-from-source"];
-
-/// The claim of a copied tree: its place, its source and its dot-file
-/// answer after the kind.
-const OF_A_TREE: &str = "tree-matches-source";
-
-/// What a tree's claim says where the copy takes the source's dot files.
-const DOT_FILES: &str = "dotfiles";
 
 /// The record of what each copy `claims` -- the image's claims file --
 /// holds to was copied from, read beside `machine`, the machine's own file;
@@ -46,27 +36,27 @@ const DOT_FILES: &str = "dotfiles";
 /// A source that is not there or cannot be read, said with the claim and
 /// the source, before anything is booted: the project changed since its
 /// image was built.
-pub(super) fn recorded(claims: &str, machine: &Path) -> Result<Option<String>, Error> {
+pub(super) fn recorded(claims: &[Claim], machine: &Path) -> Result<Option<String>, Error> {
     let sources = crate::program::sources_beside(machine);
     let mut copies: BTreeMap<String, Vec<Laid>> = BTreeMap::new();
-    for line in claims.lines() {
-        let fields: Vec<String> = line.split('\t').map(atomos_test_world::unescape).collect();
-        let at = super::requests::kind_at(&fields);
-        let (Some(kind), Some(place), Some(from)) =
-            (fields.get(at), fields.get(at + 1), fields.get(at + 2))
-        else {
-            continue;
-        };
-        let tree = match kind.as_str() {
-            kind if OF_A_FILE.contains(&kind) => None,
-            OF_A_TREE => Some(fields.get(at + 3).is_some_and(|answer| answer == DOT_FILES)),
+    for claim in claims {
+        // A copied file's claims name its place and its source; a copied
+        // tree's, whether it takes the source's dot files as well.
+        let (place, from, tree) = match &claim.check {
+            Check::FileMatchesSource { path, source }
+            | Check::FileModeFromSource { path, source } => (path, source, None),
+            Check::TreeMatchesSource {
+                path,
+                source,
+                dot_files,
+            } => (path, source, Some(*dot_files)),
             _ => continue,
         };
         if copies.contains_key(place) {
             continue;
         }
         let laid = read(&sources, (place.as_str(), from.as_str()), tree)
-            .map_err(|why| anyhow!("the claim {} copies from {from:?}, and {why}", fields[0]))?;
+            .map_err(|why| anyhow!("the claim {} copies from {from:?}, and {why}", claim.id))?;
         copies.insert(place.clone(), laid);
     }
     Ok((!copies.is_empty()).then(|| {
@@ -145,13 +135,21 @@ mod tests {
     use atomos_test_world::sources::{Content, Laid, read};
 
     use super::recorded;
+    use atomos_test_world::claim::Claim;
 
     /// A claim's line as the build writes it (docs/boot/testd.md): its id,
     /// level and origin, then the kind and its fields.
+    /// The claims a claims file's `text` holds, each line read.
+    fn of(text: &str) -> Vec<Claim> {
+        let (claims, unreadable) = atomos_test_world::claim::read(text);
+        assert_eq!(unreadable, Vec::new(), "{text}");
+        claims
+    }
+
     fn claim(id: &str, kind_and_fields: &[&str]) -> String {
         let escaped: Vec<String> = kind_and_fields
             .iter()
-            .map(|field| atomos_test_world::escape(field))
+            .map(|field| atomos_test_answer::escape(field))
             .collect();
         format!("{id}\t1\tfiles.from:3\t{}\n", escaped.join("\t"))
     }
@@ -229,7 +227,7 @@ mod tests {
             ),
         ]
         .concat();
-        let record = recorded(&claims, &machine)
+        let record = recorded(&of(&claims), &machine)
             .expect("read")
             .expect("a record");
         let directory = |copy: &str, relative: &str| Laid {
@@ -284,8 +282,8 @@ mod tests {
             ),
         ]
         .concat();
-        assert_eq!(recorded(&claims, &machine).expect("read"), None);
-        assert_eq!(recorded("", &machine).expect("read"), None);
+        assert_eq!(recorded(&of(&claims), &machine).expect("read"), None);
+        assert_eq!(recorded(&[], &machine).expect("read"), None);
     }
 
     /// Verifies: REQ-TEST-861. Technique: fault-injection. Oracle: specification.
@@ -303,7 +301,7 @@ mod tests {
             "files:content/etc/ssl/key.pem",
             &["file-matches-source", "/etc/ssl/key.pem", "key.pem"],
         );
-        let record = recorded(&secret, &machine)
+        let record = recorded(&of(&secret), &machine)
             .expect("read")
             .expect("a record");
         assert!(
@@ -337,7 +335,7 @@ mod tests {
                 "the claim files:tree/srv/gone copies from \"gone\", and ",
             ),
         ] {
-            let said = recorded(&[secret.clone(), claims].concat(), &machine)
+            let said = recorded(&of(&[secret.clone(), claims].concat()), &machine)
                 .expect_err("not there")
                 .to_string();
             assert!(said.starts_with(why), "{said}");
@@ -353,7 +351,7 @@ mod tests {
             "files:tree/srv/www",
             &["tree-matches-source", "/srv/www", "site", "dotfiles"],
         );
-        let said = recorded(&tree, &machine)
+        let said = recorded(&of(&tree), &machine)
             .expect_err("not copied")
             .to_string();
         assert!(

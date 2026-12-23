@@ -16,11 +16,11 @@
 //! not answered, a certificate served and not trusted, a page answered
 //! otherwise, a name not answered so.
 
+use atomos_port::Port;
 use atomos_yaml::Spanned;
 
 use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why};
 use crate::error::Location;
-use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, at};
 
@@ -150,7 +150,7 @@ fn given(test: &Test) -> (String, String) {
 
 /// A port of the machine `on` names, at its whole name.
 fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made> {
-    let number = parse_port(&written.value)?.number;
+    let number = Port::read(&written.value)?.number;
     let host = whole_name(config, &test.on.as_ref()?.value);
     let (seconds, flag) = given(test);
     Some((
@@ -187,7 +187,7 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
         argv.extend(["--valid-for".to_owned(), horizon.to_string()]);
     }
     if test.negated() {
-        argv.push("--untrusted".to_owned());
+        argv.extend(["--untrusted".to_owned()]);
     }
     argv.extend([name.clone(), port.to_string(), seconds, BUNDLE.to_owned()]);
     (

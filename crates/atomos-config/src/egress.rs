@@ -40,9 +40,10 @@
 //!
 //! This is IPv4's: no IPv6 crosses a machine atomos builds (Q-570, F06).
 
+use atomos_port::{Port, Protocol};
+
 use crate::protocols::{DENIED_OUTWARD, registered};
 use crate::schema::Config;
-use crate::schema::firewall::{Port, Protocol};
 use crate::schema::networks::{Network, Role, Served};
 
 /// The port a client asks a resolver on in the clear, over UDP and TCP:
@@ -130,7 +131,7 @@ impl Denied<'_> {
         self.ports
             .iter()
             .filter(|port| port.protocol == protocol)
-            .map(|port| port.number)
+            .map(|port| port.number.get())
             .collect()
     }
 }

@@ -26,7 +26,7 @@ use atomos_layer_memory::{
     FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PROCESS_COST, SWAP_PARTS,
     TASKS_OF_THE_THROTTLE, THROTTLE_PARTS,
 };
-use atomos_test_world::answer::{HOSTED, Taken};
+use atomos_test_answer::{HOSTED, Taken};
 
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
@@ -852,7 +852,7 @@ fn workload_unpressed() -> Expectation {
             mends: format!(
                 "{PRESSED} /sys/fs/cgroup/workload.slice/memory.events > /run/atomos-layers-pressed"
             ),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         },
         id,
         level: Level::Two,
@@ -959,7 +959,7 @@ fn killed_in_order(takes: Takes) -> Expectation {
                  2>/dev/null); do [ \"$(cat \"/proc/$pid/oom_score_adj\" 2>/dev/null)\" != 1000 ] \
                  || echo \"$weight\" > \"/proc/$pid/oom_score_adj\"; done; rm {WEIGHED}"
             ),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         },
         id,
         level: Level::Three,

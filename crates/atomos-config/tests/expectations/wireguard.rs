@@ -4,10 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{
-    Addressed, Breaker, Check, Level, LinkLayer, RouteAsked, derive,
-};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Addressed, Check, Level, LinkLayer, RouteAsked};
 use indoc::indoc;
 
 use super::check_of;

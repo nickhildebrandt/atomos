@@ -16,16 +16,14 @@ use atomos_program_manifest::WRITE_XOR_EXECUTE;
 use crate::answer::{Answer, value};
 use crate::early::Systemctl;
 
-/// The kind of the claim it answers.
-pub(crate) const KIND: &str = "write-xor-execute-held";
-
 /// The directive the closures hold.
 const DIRECTIVE: &str = "MemoryDenyWriteExecute";
 
-/// `write-xor-execute-held` asked of the units in `fields`: none where no
-/// unit is named.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    (kind == KIND && !fields.is_empty()).then(|| judged(fields, &crate::early::on_the_machine))
+/// Whether every unit of `units` that holds `MemoryDenyWriteExecute=yes`
+/// holds `WRITE_XOR_EXECUTE` on this machine, one at least: the answer of
+/// [`Check::WriteXorExecuteHeld`](atomos_test_world::claim::Check).
+pub(crate) fn of_units(units: &[&str]) -> Answer {
+    judged(units, &crate::early::on_the_machine)
 }
 
 /// Whether every unit of `units` that holds the directive holds each
@@ -102,7 +100,7 @@ fn closed(value: &str, closure: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, about, closed, judged};
+    use super::{closed, judged};
     use crate::answer::{Answer, value};
 
     /// A manager that shows `units`, each with its properties, and fails an
@@ -196,13 +194,5 @@ mod tests {
         assert!(closed("accept brk", "~shmat shmget"));
         assert!(!closed("accept shmget", "~shmat shmget"));
         assert!(!closed("", "~shmat shmget"));
-    }
-
-    /// Verifies: M4.330. Technique: partition. Oracle: specification: the
-    /// kind with a unit at least is this claim's; any other is not.
-    #[test]
-    fn the_claim_is_asked_with_a_unit_at_least() {
-        assert_eq!(about(KIND, &[]), None);
-        assert_eq!(about("profile-enforced", &["a"]), None);
     }
 }

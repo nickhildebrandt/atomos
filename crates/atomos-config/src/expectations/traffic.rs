@@ -47,10 +47,12 @@ use atomos_mdns::browse::{MULTICAST, MULTICAST_V6};
 use atomos_mdns::link::{Datagram, Link, Way};
 use atomos_packet::frame::{self, Network};
 use atomos_packet::{capture, ethernet, ipv4, ipv6, tcp, udp};
+use atomos_port::{Port, Protocol};
 use atomos_pppoe::{ppp, session};
+use atomos_test_world::claim::wires::{Declared, NamesAsked, Speaks};
+use atomos_test_world::claim::{Check, Claim};
 
 use crate::openings::{REFLECTOR_SEARCH_PORT, SSDP_PORT};
-use crate::schema::firewall::{Port, Protocol, parse_port};
 
 /// The claim the classification answers: the run answers it itself, as
 /// neither daemon sees the wires.
@@ -365,228 +367,27 @@ impl std::fmt::Display for Verdict {
     }
 }
 
-/// The protocol a machine answers in on a port it opens, by what the
-/// opening is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Speaks {
-    /// SSH: its own access, the backup's endpoint.
-    Ssh,
-    /// TLS: NTS's key exchange, the receiver of pushed versions, a pair's
-    /// DHCP failover.
-    Tls,
-    /// The resolver it serves ([`Clear::DnsServed`]).
-    Dns,
-    /// The clock it serves: NTS where the client asks it so, else
-    /// [`Clear::NtpServed`].
-    Ntp,
-    /// The addresses it hands out ([`Clear::Dhcp`]).
-    Dhcp,
-    /// A `WireGuard` access or link.
-    WireGuard,
-    /// A service of the operator's own, in its own protocol: declared, and
-    /// warned of where the internet reaches it (Q-200).
-    Service,
-    /// The reflector's multicast DNS and SSDP ([`Clear::Mdns`],
-    /// [`Clear::MdnsUnicast`], [`Clear::Ssdp`]): to their groups, and to a
-    /// device on a link it provides.
-    Discovery,
-}
-
-impl Speaks {
-    /// The word the claim's line says it with.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Ssh => "ssh",
-            Self::Tls => "tls",
-            Self::Dns => "dns",
-            Self::Ntp => "ntp",
-            Self::Dhcp => "dhcp",
-            Self::WireGuard => "wireguard",
-            Self::Service => "service",
-            Self::Discovery => "discovery",
-        }
-    }
-
-    /// The protocol an opening of `of` over `protocol` answers in: another
-    /// member of a cluster's ports by TLS -- the API server, etcd's two,
-    /// the kubelet -- and its pods' tunnel by `WireGuard` (decision 0148).
-    #[must_use]
-    pub const fn of(of: &crate::openings::Of, protocol: Protocol) -> Self {
-        use crate::openings::Of;
-        match of {
-            Of::Resolver | Of::ResolverOverTcp => Self::Dns,
-            Of::Dhcp => Self::Dhcp,
-            Of::Clock => Self::Ntp,
-            // DNS over TLS is TLS on the wire (RFC 7858), its handshake
-            // first, as NTS's key exchange is.
-            Of::ResolverOverTls | Of::ClockKeys | Of::Receiver | Of::Failover(_) => Self::Tls,
-            Of::Ssh | Of::Backup(_) => Self::Ssh,
-            Of::WireGuard(_) | Of::Link(_) => Self::WireGuard,
-            Of::Service(_) => Self::Service,
-            Of::Reflector => Self::Discovery,
-            Of::Cluster(_) => match protocol {
-                Protocol::Tcp => Self::Tls,
-                Protocol::Udp => Self::WireGuard,
-            },
-        }
-    }
-}
-
-impl std::str::FromStr for Speaks {
-    type Err = Error;
-
-    /// The protocol `word` names, as [`Speaks::word`] says it.
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        [
-            Self::Ssh,
-            Self::Tls,
-            Self::Dns,
-            Self::Ntp,
-            Self::Dhcp,
-            Self::WireGuard,
-            Self::Service,
-            Self::Discovery,
-        ]
-        .into_iter()
-        .find(|speaks| speaks.word() == word)
-        .ok_or_else(|| Error::Declared(format!("{word:?} is no protocol")))
-    }
-}
-
-/// How the machine asks for names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NamesAsked {
-    /// Its own resolver asks the upstreams over TLS (RFC 7858): a question
-    /// of its own in the clear is a finding, to a resolver it declares as to
-    /// any other.
-    OverTls,
-    /// It runs no resolver and asks one a network it joins names
-    /// ([`Clear::DnsJoined`]): a question to any other is a finding.
-    OfTheNetwork,
-}
-
-impl NamesAsked {
-    /// The word the claim's line says it with.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::OverTls => "over-tls",
-            Self::OfTheNetwork => "of-the-network",
-        }
-    }
-}
-
-impl std::str::FromStr for NamesAsked {
-    type Err = Error;
-
-    /// The way `word` names, as [`NamesAsked::word`] says it.
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        [Self::OverTls, Self::OfTheNetwork]
-            .into_iter()
-            .find(|asked| asked.word() == word)
-            .ok_or_else(|| Error::Declared(format!("{word:?} is no way of asking")))
-    }
-}
-
-/// What the configuration declares of the machine's traffic: what it
-/// answers on each port it opens, how it asks for names, and the links it
-/// provides. The resolvers of its project it asks over TLS alone (Q-634),
-/// so that nothing of them is declared: what it says to them is judged by
-/// its bytes, as every encrypted conversation is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Declared {
-    /// Each port the machine answers on, and the protocol it answers in.
-    pub answers: Vec<(Port, Speaks)>,
-    /// How it asks for names.
-    pub names: NamesAsked,
-    /// The links it provides: its own address on each network it is the
-    /// provider of, with the network's prefix. A network it is a client
-    /// of, or whose address it takes by DHCP or a session, is none -- the
-    /// reflector's discovery reaches no further than these (decision 0284).
-    pub provides: Vec<(Ipv4Addr, u8)>,
-}
-
-impl Declared {
-    /// The declaration as the claim's line says it, one field: the answers
-    /// as `tcp/22=ssh,udp/53=dns`, a semicolon, the way names are asked, a
-    /// semicolon, and the links provided as `192.168.10.1/24` -- each list
-    /// `-` for none: `tcp/22=ssh;over-tls;-`.
-    #[must_use]
-    pub fn written(&self) -> String {
-        let answers = listed(
-            self.answers
-                .iter()
-                .map(|(port, speaks)| format!("{}={}", port.written(), speaks.word())),
-        );
-        let provides = listed(
-            self.provides
-                .iter()
-                .map(|(address, prefix)| format!("{address}/{prefix}")),
-        );
-        format!("{answers};{};{provides}", self.names.word())
-    }
-
-    /// The declaration as [`Declared::written`] says it, read back.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Declared`]: a port, a protocol, a way of asking or a link
-    /// that is none of those written, or not three fields.
-    pub fn read(text: &str) -> Result<Self, Error> {
-        let (answers, rest) = text
-            .split_once(';')
-            .ok_or_else(|| Error::Declared(format!("{text:?} says no way of asking")))?;
-        let (names, provides) = rest
-            .split_once(';')
-            .filter(|(_, provides)| !provides.contains(';'))
-            .ok_or_else(|| Error::Declared(format!("{text:?} is not three fields")))?;
-        let names: NamesAsked = names.parse()?;
-        let mut out = Vec::new();
-        if answers != "-" {
-            for entry in answers.split(',') {
-                let (port, speaks) = entry
-                    .split_once('=')
-                    .ok_or_else(|| Error::Declared(format!("{entry:?} says no protocol")))?;
-                let speaks: Speaks = speaks.parse()?;
-                let port = parse_port(port)
-                    .ok_or_else(|| Error::Declared(format!("{port:?} is no port")))?;
-                out.push((port, speaks));
-            }
-        }
-        let mut links = Vec::new();
-        if provides != "-" {
-            for link in provides.split(',') {
-                links.push(
-                    link.split_once('/')
-                        .and_then(|(address, prefix)| {
-                            let prefix =
-                                prefix.parse::<u8>().ok().filter(|prefix| *prefix <= 32)?;
-                            Some((address.parse::<Ipv4Addr>().ok()?, prefix))
-                        })
-                        // Only as written: `/+24` or `/024` is no link of
-                        // the form, though a number reads it.
-                        .filter(|(address, prefix)| format!("{address}/{prefix}") == link)
-                        .ok_or_else(|| Error::Declared(format!("{link:?} is no link")))?,
-                );
-            }
-        }
-        Ok(Self {
-            answers: out,
-            names,
-            provides: links,
-        })
-    }
-}
-
-/// `items` joined by commas, as a field of the declaration says a list:
-/// `-` for none.
-fn listed(items: impl Iterator<Item = String>) -> String {
-    let items: Vec<String> = items.collect();
-    if items.is_empty() {
-        "-".to_owned()
-    } else {
-        items.join(",")
+/// The protocol an opening of `of` over `protocol` answers in: another
+/// member of a cluster's ports by TLS -- the API server, etcd's two, the
+/// kubelet -- and its pods' tunnel by `WireGuard` (decision 0148).
+#[must_use]
+pub const fn speaks(of: &crate::openings::Of, protocol: Protocol) -> Speaks {
+    use crate::openings::Of;
+    match of {
+        Of::Resolver | Of::ResolverOverTcp => Speaks::Dns,
+        Of::Dhcp => Speaks::Dhcp,
+        Of::Clock => Speaks::Ntp,
+        // DNS over TLS is TLS on the wire (RFC 7858), its handshake first,
+        // as NTS's key exchange is.
+        Of::ResolverOverTls | Of::ClockKeys | Of::Receiver | Of::Failover(_) => Speaks::Tls,
+        Of::Ssh | Of::Backup(_) => Speaks::Ssh,
+        Of::WireGuard(_) | Of::Link(_) => Speaks::WireGuard,
+        Of::Service(_) => Speaks::Service,
+        Of::Reflector => Speaks::Discovery,
+        Of::Cluster(_) => match protocol {
+            Protocol::Tcp => Speaks::Tls,
+            Protocol::Udp => Speaks::WireGuard,
+        },
     }
 }
 
@@ -657,8 +458,8 @@ pub struct Answered {
 
 /// What the captures of a machine's cards -- each card's hardware address,
 /// as the plan writes it, with its capture in pcap's format -- come to,
-/// against what the image's claims, in the format the daemon reads them
-/// ([`super::wire::write`]), declare of its traffic.
+/// against what the image's claims -- read once, as the daemon reads them
+/// ([`atomos_test_world::claim::read`]) -- declare of its traffic.
 ///
 /// A card on whose capture the machine said nothing is a finding of its
 /// own: every wire carries a network the machine joins, so the address
@@ -668,7 +469,7 @@ pub struct Answered {
 ///
 /// A card's address or its capture unread ([`Error::Of`]), or claims that
 /// declare nothing of the machine's traffic ([`declared_in`]).
-pub fn answered(cards: &[(&str, Vec<u8>)], claims: &str) -> Result<Answered, Error> {
+pub fn answered(cards: &[(&str, Vec<u8>)], claims: &[Claim]) -> Result<Answered, Error> {
     let mut machine = Vec::with_capacity(cards.len());
     let mut captured = Capture::default();
     let mut silent = Vec::new();
@@ -713,23 +514,23 @@ pub fn answered(cards: &[(&str, Vec<u8>)], claims: &str) -> Result<Answered, Err
     })
 }
 
-/// What the image's claim of its wires, among `claims` in the format the
-/// daemon reads them, declares of its traffic: its line's field after the
-/// kind, `wires-encrypted`.
+/// What the image's claim of its wires, among `claims`, declares of its
+/// traffic: its line's field after the kind, `wires-encrypted`.
 ///
 /// # Errors
 ///
-/// [`Error::Declared`]: no line of [`CLAIM`], one of another kind, or a
-/// declaration unread.
-pub fn declared_in(claims: &str) -> Result<Declared, Error> {
-    let line = claims
-        .lines()
-        .find(|line| line.split('\t').next() == Some(CLAIM))
-        .ok_or_else(|| Error::Declared("the image claims nothing of its wires".to_owned()))?;
-    match line.split('\t').collect::<Vec<_>>().as_slice() {
-        [_, _, _, "wires-encrypted", declared] => Declared::read(declared),
-        _ => Err(Error::Declared(format!(
-            "the image's claim of its wires is not one this program reads: {line}"
+/// [`Error::Declared`]: no claim of [`CLAIM`], or one of another kind.
+pub fn declared_in(claims: &[Claim]) -> Result<Declared, Error> {
+    let Some(claim) = claims.iter().find(|claim| claim.id == CLAIM) else {
+        return Err(Error::Declared(
+            "the image claims nothing of its wires".to_owned(),
+        ));
+    };
+    match &claim.check {
+        Check::WiresEncrypted(declared) => Ok(declared.clone()),
+        other => Err(Error::Declared(format!(
+            "the image's claim of its wires is a `{}` claim, which this program does not read",
+            other.word()
         ))),
     }
 }
@@ -1154,10 +955,15 @@ pub fn taken(capture: &Capture, Card(card): Card, Card(prober): Card) -> Vec<Tak
                 if !opened.contains(&(from, to)) {
                     continue;
                 }
-                Port::udp(from)
+                Port::new(Protocol::Udp, from)
             }
-            Protocol::Tcp if answering && segment.accepts => Port::tcp(from),
+            Protocol::Tcp if answering && segment.accepts => Port::new(Protocol::Tcp, from),
             Protocol::Tcp | Protocol::Udp => continue,
+        };
+        // A capture is outside input: a segment from port 0, which no kernel
+        // sends, took no connection at any port.
+        let Some(port) = port else {
+            continue;
         };
         if own.contains(source) {
             out.push(Taken {
@@ -1792,7 +1598,7 @@ fn judged(
         // SSDP, the reflector's, from a port it declares, whichever end
         // began: toward its group or a link the machine provides alone.
         let reflects = declared.answers.iter().any(|(port, speaks)| {
-            *speaks == Speaks::Discovery && port.protocol == protocol && port.number == end.1
+            *speaks == Speaks::Discovery && port.protocol == protocol && port.number.get() == end.1
         });
         if reflects && discovery(end.1, peer, &declared.provides) {
             return Verdict::Clear(Clear::Ssdp);
@@ -1818,7 +1624,7 @@ fn judged(
     let speaks = declared
         .answers
         .iter()
-        .find(|(port, _)| port.protocol == protocol && port.number == end.1)
+        .find(|(port, _)| port.protocol == protocol && port.number.get() == end.1)
         .map(|(_, speaks)| *speaks);
     let held = match speaks {
         // The reflector's port, answering a peer beyond the links the

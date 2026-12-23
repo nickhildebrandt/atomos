@@ -5,9 +5,10 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level};
-use atomos_config::schema::firewall::{Port, Protocol};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::Breaker;
+use atomos_port::Port;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -289,13 +290,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
         .expect("the closed half");
     assert!(matches!(
         closed.check,
-        Check::PortNotReachableFrom {
-            port: Port {
-                protocol: Protocol::Udp,
-                number: 67
-            },
-            ..
-        }
+        Check::PortNotReachableFrom { port, .. } if port == Port::udp(67)
     ));
 
     let expectations = claims_on(
