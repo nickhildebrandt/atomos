@@ -1,0 +1,19 @@
+# Specification: Unbound's control
+
+The requirements of atomos's own client of Unbound's remote control
+(`atomos-unbound-control`, decision 0313) and of the threat feeds'
+loader that tells Unbound through it (`atomos-feeds reload`, decision
+0089), each once, with a stable identifier that is never reused (decision
+0259). A test names the requirement it verifies in the first line of its
+doc comment, as `Verifies: REQ-UNBOUND-<n>`. The client writes into the
+process that answers every name the machine asks, over a socket its group
+reaches: a command written otherwise than meant changes what the resolver
+holds, so its writing is critical; the rest is major.
+
+| ID | Requirement | Source | Status | Quality | Level | Verified by |
+| --- | --- | --- | --- | --- | --- | --- |
+| REQ-UNBOUND-1 | The client shall write each command as the six bytes `UBCT1 ` and the one line of at most 1,023 bytes Unbound reads as that command, and each record it carries as one line of at most 2,047 bytes followed by the line of the byte 0x04, every byte of a name that is no ASCII letter, digit, `-` or `_` written as `\DDD`, so that no name ends its argument, a field or the line, or adds a command or a record. | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); Unbound 1.26.3, `daemon/remote.c` (`handle_req`, `MAX_CMD_STRLINE`) | in force | security.integrity | critical | test: partition, boundary, syntax |
+| REQ-UNBOUND-2 | When Unbound answers `ok` alone, the client shall report the command done; when the first line of its answer begins with `error`, refused with the whole answer; and otherwise done with what it said -- as Unbound's own client tells them; but a command that carries records it shall report done only where the answer is `added <n> datas` or `removed <n> datas` for every record given, and refused with the whole answer otherwise. | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); Unbound 1.26.3, `smallapp/unbound-control.c` (`go_cmd`) | in force | functional.correctness | major | test: partition, property |
+| REQ-UNBOUND-3 | The client shall read at most 64 KiB of an answer and, once connected, wait at most the time its caller gives for the rest of the exchange -- the connect itself waits only while Unbound's queue of connections is full, which the standard library's local socket gives no bound; if the socket cannot be reached, the exchange breaks off, no whole answer comes in time, or the answer is empty, longer, cut within a line or holds a byte that is no text, then it shall fail, saying which. | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); CONTRIBUTING §12 (every input bounded) | in force | reliability.fault-tolerance | major | test: partition, boundary, fault-injection, property |
+| REQ-UNBOUND-4 | The reader of an answer shall end on any bytes in a reply or a reason, never a panic or a loop, a reply holding the very text of the bytes. | CONTRIBUTING §7 (a fuzz target for every parser); [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | in force | reliability.faultlessness | major | test: property; analysis: fuzz target `read_unbound_control_reply` |
+| REQ-UNBOUND-5 | When the threat feeds' loader runs, it shall tell Unbound to read each zone its unit names again, in the unit's order with the versions' zone last, each apart; where Unbound does not read one or cannot be told, it shall say so at `error`, tell the zones after it all the same, and fail; and it shall refuse a reload that names no zone, or a word that is no name, before anything is told. | [0089](../decisions/0089-dns-threat-feeds.md), amended by [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | in force | functional.correctness | major | test: partition, fault-injection |
