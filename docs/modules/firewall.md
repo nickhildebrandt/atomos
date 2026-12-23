@@ -506,6 +506,36 @@ would then drop a guest's traffic on a subnet the host does not route.
 Exempting them by `meta ibrname` is not to be had: Linux 6.12 refuses it in
 an `inet` table (`Operation not supported`, tried in a network namespace).
 The exemption is due with the block that brings bridges (roadmap M4.55).
+On a member of a site's cluster (decision 0148) the pods' frames arrive on
+their `veth` ports: the strict rule of the member's own networks passes
+over `iifname "veth*"`, and in its place a frame from a `veth` whose source
+is outside the member's own subnet of the pods' range is dropped -- so
+that no pod sends as an address of the machine's networks, nor as another
+member's pod. The subnet is flannel's to give at k3s's start and never
+known to the build: the ruleset declares the set `pods_own` and includes
+`/run/atomos-k3s-pods/*.nft` after its table, which k3s's unit writes once
+flannel has said the subnet and loads at once; until k3s's first start
+the set is empty, and no pod exists to send. What a pod sends up through
+the bridge arrives on `cni0` and is held by the strict check: another
+member's subnet routes by the pods' tunnel. A pod reaches its own API
+server on 6443 from the pods' range on `cni0`, and pod to pod is
+forwarded -- from the pods' range to it, in and out by the pods'
+interfaces alone: their bridge `cni0`, their own `veth` ports and the
+pods' tunnel `flannel-wg`, so that the proof before the version holds
+every such crossing to the plan (decision 0309, amended 2026-12-24); anything
+else a pod sends waits for NetworkPolicies (M5.13).
+A pod sending as another pod of the same member still passes; each pod's
+interface held to its pod's own address is roadmap M5.157. The restricted
+standard takes `NET_RAW` from every container, and WireGuard's allowed
+addresses refuse such a frame between members. kube-proxy and flannel
+write tables of their own beside `atomos`; `flush ruleset` at a restart of
+`nftables.service` takes them away, and both write them again within
+their own periods (kube-proxy's check, flannel's), as they do after any
+other loss of them. A claim's breaker saves and puts back atomos's table
+alone, never the whole ruleset: nft lists the tables kube-proxy writes
+through iptables-nft in words it cannot load again, and a ruleset put back
+whole failed on a member and left it with none (the QEMU test of a
+cluster, 2026-12-21).
 
 **What it cannot do.** A flood larger than the line fills the line before
 it reaches the machine: only the provider can take it away. Below that,
@@ -765,7 +795,7 @@ prober asks a pair it stands on both of.
 | `firewall:network_rate_counts/<network>/<way>` | L2 | The routes' rules drop through it |
 | `firewall:connection_table` | L3 | The kernel holds the connection table, entries and buckets, at the size the image gave it -- on a machine that carries other machines' connections worked out on the machine from `MemTotal` as `atomos-init` works it out, its buckets rounded up to a whole page of them as the kernel rounds them. Broken by a smaller one |
 | `firewall:tracking/whole` | L3 | Where a port is proxied, the tracker takes up no connection in its middle, as `sysctl -n` says |
-| `firewall:handshake_thresholds` | L3 | Where a port is proxied, each port's limit is the rate `atomos-init` derives from the table it sized, worked out on the machine as it works it out: a sixteenth of the table over 120 s over the proxied ports, at least one. Broken by every limit at one a second, the ruleset loaded again |
+| `firewall:handshake_thresholds` | L3 | Where a port is proxied, each port's limit is the rate `atomos-init` derives from the table it sized, worked out on the machine as it works it out: a sixteenth of the table over 120 s over the proxied ports, at least one. Broken by every limit at one a second, atomos's table loaded again |
 | `firewall:tracking/routed` | L3 | Where the machine carries other machines' connections, an idle established one it routes is kept the kernel's five days, as `sysctl -n` says: nothing global lowers it. Broken by the translator's 7,440 seconds, as it once was everywhere |
 | `firewall:tracking/translated` | L3 | Where the machine translates, the timeout object holds 7,440 seconds of an idle established connection, and the `translation` chain sets it on each connection it translates. Broken by the rule taken out of `translation` |
 | `firewall:synproxy/<network>/<port>` | L4 | On a network the internet reaches into, while SYNs from forged sources flood the port, the SYN proxy answers them -- its SYN-ACKs, seen where the machine sends them, offer no window and the scale it announces -- and a client of the prober's own connects ten times in ten ([`synproxied`](../boot/testd.md#the-file-it-reads)); and the flood, asked once more between two counts of the machine's table (`tracked` on its daemon's line), leaves no more in it than a sixteenth of it. Broken by keeping the SYN from the tracker no longer |

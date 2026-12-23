@@ -1,0 +1,173 @@
+== /etc/default/smartmontools  file, 0644, 0:0
+# Written by atomos: what smartd is started with.
+# Changes here are replaced on the next build; change the configuration instead.
+smartd_opts="-q never"
+== /etc/smartd.conf  file, 0644, 0:0
+# Written by atomos: what smartd watches, and when each disk tests itself.
+# Changes here are replaced on the next build; change the configuration instead.
+DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+== /etc/systemd/pstore.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: a panic's record read into the journal, and the firmware's store kept clear.
+# Changes here are replaced on the next build; change the configuration instead.
+[PStore]
+# A panic's record into the journal, kept where the journal is; nothing beside it in memory.
+Storage=journal
+# And out of the firmware's store, which keeps room for the next.
+Unlink=yes
+== /etc/systemd/system.conf.d/90-atomos-watchdog.conf  file, 0644, 0:0
+# Written by atomos: the hardware watchdog systemd keeps, which resets a hung machine.
+# Changes here are replaced on the next build; change the configuration instead.
+[Manager]
+RuntimeWatchdogSec=1min
+== /etc/systemd/system/atomos-memory-errors.service  file, 0644, 0:0
+# Written by atomos: the atomos-memory-errors service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the memory controllers' error counters
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+ExecStart=/bin/sh -c "found=0; for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do [ -e \"$$count\" ] || continue; errors=$$(cat \"$$count\"); [ \"$$errors\" = 0 ] || { echo \"$$count: $$errors\"; found=1; }; done; exit $$found"
+Restart=no
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-memory-errors.timer  file, 0644, 0:0
+# Written by atomos: when atomos-memory-errors runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the memory controllers' error counters every day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=atomos-memory-errors.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/atomos-sensors.service  file, 0644, 0:0
+# Written by atomos: the atomos-sensors service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Watch the temperatures and fans against their limits
+
+[Service]
+Type=simple
+Slice=base-agent.slice
+ExecStart=/bin/sh -c "said=\'|\'; while :; do critical=\'\'; high=\'\'; for alarm in /sys/class/hwmon/hwmon*/*_alarm; do [ -r \"$$alarm\" ] || continue; read -r raised < \"$$alarm\" || continue; [ \"$$raised\" = 1 ] || continue; read -r device < \"$${alarm%%/*}/name\" || device=\'\'; case \"$${alarm##*/}\" in *_crit_alarm|*_lcrit_alarm|*_emergency_alarm|fan*_alarm|temp[0-9]_alarm|temp[0-9][0-9]_alarm) critical=\"$$critical $$device:$${alarm##*/}\" ;; *) high=\"$$high $$device:$${alarm##*/}\" ;; esac; done; for input in /sys/class/hwmon/hwmon*/temp*_input; do limited=\"$${input%%_input}_crit\"; [ -r \"$$input\" ] && [ -r \"$$limited\" ] || continue; read -r reading < \"$$input\" && read -r limit < \"$$limited\" || continue; [ \"$$reading\" -ge \"$$limit\" ] 2>/dev/null || continue; read -r device < \"$${input%%/*}/name\" || device=\'\'; critical=\"$$critical $$device:$${input##*/}=$$reading/$$limit\"; done; now=\"$$critical|$$high\"; if [ \"$$now\" != \"$$said\" ]; then [ -z \"$$critical\" ] || echo \"<2>past its critical limit:$$critical\"; [ -z \"$$high\" ] || echo \"<4>past its limit:$$high\"; [ -n \"$$critical$$high\" ] || echo \'<5>every sensor back within its limits\'; said=$$now; fi; sleep 60; done"
+Restart=on-failure
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-sensors.service  link to ../atomos-sensors.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
+== /etc/systemd/system/smartd.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
+== /etc/systemd/system/smartmontools.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of smartmontools.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# smartd asks every disk for its health and its self-tests' results.
+# It keeps CAP_SYS_RAWIO, which an ATA or SCSI command passed through takes, and
+# CAP_SYS_ADMIN, which NVMe's administrative commands take; it reads the disks
+# and writes nothing, and opens only the local sockets the journal and systemd
+# are told over.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-agent.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO
+ReadWritePaths=
+DeviceAllow=
+DeviceAllow=block-sd r
+DeviceAllow=char-nvme r
+== /etc/systemd/system/timers.target.wants/atomos-memory-errors.timer  link to ../atomos-memory-errors.timer, 0777, 0:0

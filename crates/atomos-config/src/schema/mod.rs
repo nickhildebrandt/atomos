@@ -336,6 +336,11 @@ pub struct Config {
     /// the machine is assembled -- and the authority's public half and this
     /// machine's certificate, bound by the build from the project's keys.
     pub ssh_hosts: crate::project::SshHosts,
+    /// The site's Kubernetes cluster this machine is a member of, where it
+    /// is one (roadmap M5.1, decision 0148): its network, every member's
+    /// address on it and its own. Never in a machine's file, derived from
+    /// its site's `cluster` block as the project is assembled.
+    pub cluster: Option<crate::project::Cluster>,
 }
 
 impl Config {
@@ -617,6 +622,39 @@ impl Config {
         self.vault.as_ref().and(self.state_holder())
     }
 
+    /// Whether this machine forwards packets, and so says so to the kernel:
+    /// it runs a network of its own -- a router -- or is a member of a
+    /// cluster, which forwards between its pods, the pods' tunnel and the
+    /// cluster's network (decision 0148). One that only joins other
+    /// people's networks, and runs no pods, is not a router nobody asked
+    /// for.
+    #[must_use]
+    pub fn forwards(&self) -> bool {
+        self.cluster.is_some() || self.provides_a_network()
+    }
+
+    /// The sysctls a member of a cluster sets beside every machine's
+    /// (decision 0148): what the kubelet holds the kernel to and is not let
+    /// change itself (`protect-kernel-defaults`, CIS Kubernetes 4.2.6) --
+    /// memory overcommitted, as a container's runtime expects; the OOM
+    /// killer, never a panic, for a container out of memory; an oops a
+    /// panic, which the machine starts again from ten seconds after
+    /// (`kernel.panic`, every machine's); and room in root's keyring for a
+    /// key each container's runtime asks. Nothing for any other machine.
+    #[must_use]
+    pub fn cluster_sysctls(&self) -> &'static [(&'static str, &'static str)] {
+        if self.cluster.is_none() {
+            return &[];
+        }
+        &[
+            ("vm.overcommit_memory", "1"),
+            ("vm.panic_on_oom", "0"),
+            ("kernel.panic_on_oops", "1"),
+            ("kernel.keys.root_maxkeys", "1000000"),
+            ("kernel.keys.root_maxbytes", "25000000"),
+        ]
+    }
+
     /// Whether this machine hands addresses out: a network it serves with a
     /// pool of addresses, which Kea serves.
     #[must_use]
@@ -662,6 +700,16 @@ impl Config {
             && self.domain.is_some()
             && self.device_of().is_none()
             && self.vault.is_some()
+    }
+
+    /// Whether its image carries `atomos-node`, the agent every machine of
+    /// a project runs where it has a job for it: shipping the journal
+    /// ([`Self::ships_its_journal`]), or, on a member of a site's cluster,
+    /// laying the cluster's authorities down and telling k3s how it joins
+    /// (decision 0148) -- whose vault opens at boot, as a member's must.
+    #[must_use]
+    pub fn runs_node(&self) -> bool {
+        self.ships_its_journal() || self.cluster.is_some()
     }
 
     /// How many days the journal keeps an entry, as its file says.
@@ -1322,6 +1370,16 @@ impl Config {
                 field: "machines.instances",
                 at: pair.entered,
                 entry: vault::pair_authority_entry(&pair.name).into(),
+            });
+        }
+        // Its cluster's authorities and token, which the build makes in the
+        // project's vault where it lacks them, and the keyring gives k3s
+        // (roadmap M5.1, decision 0148).
+        if let Some(cluster) = &self.cluster {
+            out.push(Reference {
+                field: "sites.cluster",
+                at: cluster.entered,
+                entry: vault::cluster_entry(&cluster.name).into(),
             });
         }
         // The key its receiver answers with, which the build makes in the

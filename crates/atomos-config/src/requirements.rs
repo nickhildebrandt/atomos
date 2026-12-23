@@ -62,7 +62,9 @@ pub struct Image {
 
 /// What one part contributes: its need at the minimum and at the
 /// recommended level, each in addition to the others'
-/// ([`Level::joined`]).
+/// ([`Level::joined`]); its recommended level is never below its own
+/// minimum, so a part that recommends nothing beyond its minimum
+/// recommends that.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contribution {
     /// Below it, refused.
@@ -171,9 +173,15 @@ pub static CONTRIBUTORS: &[Contributor] = &[
     },
     Contributor {
         name: "containers",
-        basis: "k3s's memory and processors: measured when the module is built",
-        waits: Waits::Building("M5.1"),
-        contributes: nothing,
+        basis: "k3s's memory and processors on a member of a site's cluster, its control plane \
+                and etcd beside the system's gibibyte: the highest peak of k3s's unit -- the \
+                founder's, at its first start -- in a cluster of three `atomos test` boots, \
+                each member asked every claim and one of them taken away and back, and a \
+                quarter of a gibibyte beside it, in quarters of a gibibyte, and two \
+                processors, k3s's own least for a server (measurement 0136); twice that \
+                recommended, for the workloads a cluster runs",
+        waits: Waits::Nothing,
+        contributes: containers,
     },
     Contributor {
         name: "virtual machines",
@@ -242,7 +250,9 @@ pub fn documented() -> String {
 }
 
 /// What the image of the machine `config` describes, built as `image`,
-/// needs: every contributor's need, joined, and the memory asked for in
+/// needs: every contributor's need, joined -- each one's recommended level
+/// at least its minimum, so one part's recommendation adds to the others'
+/// minimums rather than hiding in them -- and the memory asked for in
 /// quarters of a gibibyte.
 #[must_use]
 pub fn derived(config: &Config, image: &Image) -> Requirements {
@@ -250,7 +260,7 @@ pub fn derived(config: &Config, image: &Image) -> Requirements {
     for contributor in CONTRIBUTORS {
         let contribution = (contributor.contributes)(config, image);
         minimum = minimum.joined(&contribution.minimum);
-        recommended = recommended.joined(&contribution.recommended);
+        recommended = recommended.joined(&contribution.recommended.at_least(&contribution.minimum));
     }
     for level in [&mut minimum, &mut recommended] {
         level.memory = level
@@ -491,6 +501,33 @@ fn networks(config: &Config, _: &Image) -> Contribution {
             ..Level::default()
         },
         recommended: Level::default(),
+    }
+}
+
+/// The memory k3s needs on a member at its least, beside the system's
+/// ([`TO_RUN_IN`]): its unit's highest peak measured, 669 MiB, and a
+/// quarter of a gibibyte beside it, in quarters of a gibibyte (measurement
+/// 0136).
+pub const CLUSTER_MEMORY: u64 = 1 << 30;
+
+/// What a member of a site's cluster needs for k3s (measurement 0136):
+/// [`CLUSTER_MEMORY`] and two processors at the least, twice each
+/// recommended; nothing for any other machine.
+fn containers(config: &Config, _: &Image) -> Contribution {
+    if config.cluster.is_none() {
+        return Contribution::default();
+    }
+    Contribution {
+        minimum: Level {
+            memory: CLUSTER_MEMORY,
+            cores: 2,
+            ..Level::default()
+        },
+        recommended: Level {
+            memory: 2 * CLUSTER_MEMORY,
+            cores: 4,
+            ..Level::default()
+        },
     }
 }
 
