@@ -3,16 +3,22 @@
 //! The versions `atomos publish` keeps of a machine (decision 0098), and
 //! the chain of them a machine is pushed along.
 //!
-//! A version is of a *generation*: the Debian release its root was laid
-//! from, as its build's record says. Debian is upgraded one release at a
-//! time, and so is a machine: a version of one generation is taken only by
-//! a machine that runs the generation before it or this one. The first
-//! version published of each generation is its *barrier*, kept for as long
-//! as the store is: a machine further behind is pushed each barrier in
-//! turn, each signed again as it is pushed, before the version asked for.
-//! Generations are ordered by when their barrier was built -- a later
-//! build never lays an older release -- so no list of Debian's releases is
+//! A version is of a *generation*, atomos's release. A machine moves
+//! between generations by that release's step rule in atomos's one table
+//! of them ([`atomos_modules::generations::ATOMOS_RELEASE`], roadmap
+//! M16.1): one release at a time, so a version of one generation is taken
+//! only by a machine that runs the generation before it or this one. The
+//! first version published of each generation is its *barrier*, kept for
+//! as long as the store is: a machine further behind is pushed each
+//! barrier in turn, each signed again as it is pushed, before the version
+//! asked for. Generations are ordered by when their barrier was built -- a
+//! later build never lays an older release -- so no list of releases is
 //! needed here.
+//!
+//! Today a version's release is read as the Debian release its root was
+//! laid from, as its build's record says. When atomos leaves Debian, the
+//! record names atomos's own release and only that reading changes; the
+//! rule and the chain stay as they are.
 //!
 //! Each version is kept in a directory of its name: its three files under
 //! the names a machine asks for, its build's record, and the manifest its
@@ -487,6 +493,21 @@ fn pruning(kept: &[Kept], newest: &str) -> Vec<String> {
     taken
 }
 
+/// The chain reads atomos's release's step rule by its skipping alone, since
+/// the store orders releases by their barriers and knows no release's
+/// number: a floor or a denied release on that row would go unread. So the
+/// row has neither, or atomos does not compile.
+const _: () = assert!(
+    atomos_modules::generations::ATOMOS_RELEASE
+        .floors
+        .is_empty()
+        && atomos_modules::generations::ATOMOS_RELEASE
+            .denied
+            .is_empty(),
+    "atomos's release has no floor and no denied release: the publish chain reads its skipping \
+     alone"
+);
+
 /// The pushes that bring a machine running `running` to `target`, which
 /// `kept` holds: `target`, after the barrier it requires where the machine
 /// runs an older version, after the barrier that one requires where the
@@ -509,14 +530,15 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
         "the machine runs {running}, which is not older than {target}: nothing is pushed"
     );
     // A version's generation is the last barrier not after it; it requires
-    // the barrier of the generation before.
+    // the barrier of the generation atomos's release's step rule names.
+    let skipping = atomos_modules::generations::ATOMOS_RELEASE.skipping;
     let hop = |version: &str| Hop {
         version: version.to_owned(),
         target: target.to_owned(),
         requires: barriers
             .iter()
             .rposition(|barrier| barrier.version.as_str() <= version)
-            .and_then(|of| of.checked_sub(1))
+            .and_then(|of| skipping.requires(of))
             .and_then(|before| barriers.get(before))
             .map(|barrier| barrier.version.clone()),
     };
@@ -1128,6 +1150,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-MIGRATIONS-7. Technique: scenario. Oracle: specification.
     #[test]
     fn a_machine_generations_behind_is_pushed_each_barrier_in_turn() {
         let kept = kept(STORE);
