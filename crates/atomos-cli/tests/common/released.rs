@@ -16,13 +16,14 @@ use std::path::Path;
 /// builds nothing, and whose neighbours, where an earlier build left some,
 /// are not the programs a release ships (2026-12-17). `tests/released.rs`
 /// holds the table to the package's assets and to the command line's grammar.
-pub(crate) const PROGRAMS: [(&str, &str); 9] = [
+pub(crate) const PROGRAMS: [(&str, &str); 10] = [
     ("init", "atomos-init"),
     ("testd", "atomos-testd"),
     ("keyring", "atomos-keyring"),
     ("dyndns", "atomos-dyndns"),
     ("node", "atomos-node"),
     ("pools", "atomos-pools"),
+    ("setup", "atomos-setup"),
     ("update", "atomos-update"),
     ("threats", "atomos-feeds"),
     ("ingress", "atomos-ingress"),

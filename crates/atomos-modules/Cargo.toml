@@ -93,12 +93,18 @@ atomos-image = { workspace = true }
 # The XDP program's sources, compiled by the ingress module, and the
 # names its units and its program share (decision 0086).
 atomos-ingress = { workspace = true }
+# What an image declares its installation lays out, which the setup module
+# writes into every image for atomos Setup (roadmap M8.29).
+atomos-installer = { workspace = true }
 atomos-modulekit = { workspace = true }
 # The journal shipper's settings, written by the writer its program reads
 # them with, and the credential's name its unit is given: one format
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# Who names a machine, which what an image declares of its installation
+# says (roadmap M8.29).
+atomos-settings = { workspace = true }
 atomos-template = { workspace = true }
 # The journal's sealing (Q-439): the keys its verification key is escrowed
 # to, written as the keyring's `escrow` reads them, the escrow's name and
@@ -144,6 +150,9 @@ atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# How the machine finds a pool's member by its partition's name, held to
+# the image crate's and the configuration's names for it.
+atomos-pools = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); and a server an oracle starts, on a port proven its own.

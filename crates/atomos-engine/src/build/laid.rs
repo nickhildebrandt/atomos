@@ -2,8 +2,9 @@
 
 //! What atomos laid into an image itself, rather than a package installing
 //! it, for the record and the bill of materials (roadmap M4.102): its
-//! programs -- `atomos-init` in the initramfs, each program of
-//! `/usr/lib/atomos` the configuration takes, the atomos Desktop's -- the
+//! programs -- `atomos-init` in the initramfs, atomos Setup's install
+//! program, which every image carries, each program of `/usr/lib/atomos`
+//! the configuration takes, the atomos Desktop's -- the
 //! XDP ingress program's object a step compiled from atomos's own source,
 //! and the trees of the atomos Manual and of the atomos Desktop's data.
 //!
@@ -21,11 +22,13 @@ use crate::manifest::{Kind, Laid, LaidFile, digest};
 use crate::manual::Manual;
 use crate::sbom::crates::Lists;
 
-/// The places of the programs of `/usr/lib/atomos` a configuration may
-/// take, each laid by the build where it takes it: the pools' checker, the
-/// updater, the feeds' fetcher, the XDP program's loader, and the vault's
-/// keyring with the two programs it gives their secrets.
-const PROGRAMS: [&str; 7] = [
+/// The places of the programs of `/usr/lib/atomos` an image carries, each
+/// laid by the build where it carries it: atomos Setup's install program,
+/// in every image, and of those a configuration may take, the pools'
+/// checker, the updater, the feeds' fetcher, the XDP program's loader, and
+/// the vault's keyring with the two programs it gives their secrets.
+const PROGRAMS: [&str; 8] = [
+    atomos_config::schema::SETUP_PROGRAM,
     atomos_config::schema::storage::CHECKER,
     atomos_config::schema::update::PROGRAM,
     atomos_config::threats::PROGRAM,
@@ -139,6 +142,8 @@ mod tests {
 
     /// SHA-256 of the bytes `init`, as `sha256sum` says it.
     const INIT: &str = "bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66";
+    /// Of `setup`.
+    const SETUP: &str = "8fb6d5f37e8055ce720bd0b1d56587f88c0071f285966ba17e72b2b12672aa73";
     /// Of `pools`.
     const POOLS: &str = "ab92f3d518a594b55b82981e23968dd78073e73ba91f434a5c6910a736d1d620";
     /// Of `keyring`.
@@ -183,8 +188,8 @@ mod tests {
             .unwrap_or_else(|| panic!("{name} is not named"))
     }
 
-    /// A tree fitted out as a build with a desktop session fits it: two
-    /// programs of `/usr/lib/atomos`, the XDP object, the atomos Desktop and
+    /// A tree fitted out as a build with a desktop session fits it: three
+    /// programs of `/usr/lib/atomos` -- atomos Setup's among them -- the XDP object, the atomos Desktop and
     /// the atomos Manual; and the desktop and the manual it was handed.
     fn fitted() -> (Rootfs, Desktop, Manual, [tempfile::TempDir; 2]) {
         let config = atomos_config::recommended::alone(
@@ -195,6 +200,7 @@ mod tests {
         .expect("assembles");
         let mut rootfs = Rootfs::new();
         for (place, bytes) in [
+            (atomos_config::schema::SETUP_PROGRAM, &b"setup"[..]),
             (atomos_config::schema::storage::CHECKER, &b"pools"[..]),
             (atomos_config::schema::vault::PROGRAM, &b"keyring"[..]),
             (atomos_ingress::xdp::layout::OBJECT, &b"\x7fELF object"[..]),
@@ -233,6 +239,7 @@ mod tests {
             ("/init", INIT)
         );
         for (name, place, sha256) in [
+            ("atomos-setup", "/usr/lib/atomos/atomos-setup", SETUP),
             ("atomos-pools", "/usr/lib/atomos/atomos-pools", POOLS),
             ("atomos-keyring", "/usr/lib/atomos/atomos-keyring", KEYRING),
         ] {
@@ -306,7 +313,7 @@ mod tests {
         );
         assert_eq!(
             laid.len(),
-            1 + 2 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
+            1 + 3 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
             "{names:?}"
         );
     }

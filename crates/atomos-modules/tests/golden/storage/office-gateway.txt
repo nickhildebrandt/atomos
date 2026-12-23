@@ -77,6 +77,7 @@ WantedBy=timers.target
 Description=Create the pool system at the machine's first start
 DefaultDependencies=no
 After=systemd-modules-load.service systemd-udev-trigger.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -100,6 +101,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -135,6 +137,7 @@ Description=Import the pool system
 DefaultDependencies=no
 Requires=atomos-pool-create-system.service
 After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-system.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -157,6 +160,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -192,6 +196,7 @@ Description=Keep room on the pool system for what atomos keeps on it
 DefaultDependencies=no
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -424,6 +429,7 @@ WantedBy=timers.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The dataset srv of the pool system
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -445,6 +451,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=the threat feeds' zones and lists and what the fetcher knows of each, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -462,6 +469,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Kea's leases, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -479,6 +487,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The journal, in a dataset of its own on the pool system
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -548,6 +557,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 RuntimeDirectory=zfs-zed
 RuntimeDirectoryPreserve=yes
 == /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0

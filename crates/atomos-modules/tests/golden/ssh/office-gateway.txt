@@ -161,6 +161,7 @@ DefaultDependencies=no
 After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
 Before=sysinit.target sshd-keygen.service
 ConditionPathExists=/run/atomos-init/ssh-host-key.tpm
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot

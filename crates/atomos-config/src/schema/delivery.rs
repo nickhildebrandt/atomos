@@ -19,6 +19,11 @@ use serde::Deserialize;
 /// `boot::SETUP_TARGET`, held equal to it.
 pub const SETUP_TARGET: &str = "atomos-setup.target";
 
+/// Where every image carries atomos Setup's install program (roadmap
+/// M8.29), which the build puts there and the `setup` module's service
+/// runs once [`SETUP_TARGET`] is reached.
+pub const SETUP_PROGRAM: &str = "/usr/lib/atomos/atomos-setup";
+
 /// How this system reaches the machine it runs on: the one machine type
 /// atomos supports, an x86-64 PC booting by UEFI from its disks (Q-405,
 /// decision 0063), delivered by the installer or as a virtual machine's disk.

@@ -21,7 +21,7 @@ fn a_system(blocks: u32, seed: u32) -> (Vec<u8>, verity::Written) {
     let image: Vec<u8> = (0..blocks * 4096)
         .map(|n| u8::try_from((n + seed) % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let written = verity::write(&image, [7; 32]).expect("held");
     (image, written)
 }
 

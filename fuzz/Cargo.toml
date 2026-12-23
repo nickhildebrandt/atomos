@@ -92,6 +92,9 @@ atomos-error = { path = "../crates/atomos-error" }
 atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
+# What an image declares its installation lays out, which atomos Setup's
+# install program reads (`read_installation`, roadmap M8.29).
+atomos-installer = { path = "../crates/atomos-installer" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
 # (`read_places_table`), and which matches any text (`match_text`,
@@ -380,6 +383,9 @@ serde_json = "1.0.157"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).
 atomos-keyring = { path = "../crates/atomos-keyring" }
+# A root hash and a salt written as the line says them, as the workspace
+# writes them (`read_verity_parameters`).
+hex = "0.4.3"
 
 [[bin]]
 name = "check_machine"
@@ -508,6 +514,10 @@ path = "targets/check_boot_entry.rs"
 [[bin]]
 name = "read_boot_count"
 path = "targets/read_boot_count.rs"
+
+[[bin]]
+name = "read_installation"
+path = "targets/read_installation.rs"
 
 [[bin]]
 name = "read_mountinfo"

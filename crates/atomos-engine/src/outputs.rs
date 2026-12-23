@@ -6,7 +6,7 @@
 //! is the installer's, laid out for where it goes -- a virtual machine's
 //! disk too, in the format its hypervisor takes and the sectors it
 //! presents, its pools' members marked by GUIDs the installer draws as it
-//! writes it (Q-543, [`crate::disks`]).
+//! writes it (Q-543, `atomos_installer::layout`).
 
 use std::io::Write as _;
 

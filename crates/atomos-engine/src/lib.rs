@@ -17,7 +17,6 @@ pub mod deliver;
 mod der;
 pub mod desktop;
 pub mod disabled;
-pub mod disks;
 pub mod download;
 pub mod facility;
 mod fetcher;

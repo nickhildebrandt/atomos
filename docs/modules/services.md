@@ -337,6 +337,8 @@ alone -- serving `/srv/work/releases`, with its configuration from `files`:
 # laptop.atomos.yaml
 networks:
   - network: home
+    socket: pci-0000:00:10.0
+    tagged: false
 
 files:
   - from: ./releases-nginx.conf
@@ -402,6 +404,8 @@ needs no capability and no package:
 # laptop.atomos.yaml
 networks:
   - network: home
+    socket: pci-0000:00:10.0
+    tagged: false
 
 services:
   - name: echo

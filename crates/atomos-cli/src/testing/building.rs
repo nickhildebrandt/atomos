@@ -135,6 +135,9 @@ fn prober_where<'a>(
     Where {
         output: Some(named),
         init: building.init,
+        // Every image carries atomos Setup's install program, the
+        // prober's as every other.
+        setup: building.setup,
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
@@ -419,12 +422,12 @@ pub(super) fn around(
         .into_iter()
         .collect();
     disk::write(
-        &atomos_engine::disks::around_the_uki(
+        &atomos_installer::layout::around_the_uki(
             machine,
             (uki, &beside),
             system,
             data.to_vec(),
-            SECTOR,
+            (SECTOR, atomos_config::requirements::BOOT_DISK),
         ),
         &mut file,
     )
@@ -638,7 +641,7 @@ mod tests {
         let mut uki = vec![0x5A; 3 * 4096 + 17];
         uki[..2].copy_from_slice(b"MZ");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let system = a_system(&image, &written);
         let path = around(temporary.path(), "gw", &uki, (b"", system), &[]).expect("written");
         assert_eq!(path, temporary.path().join("gw.disk.qcow2"));
@@ -727,11 +730,12 @@ mod tests {
         assert_eq!(world.partitions, config.virtual_partitions());
         assert_eq!(world.partitions.len(), 2, "{:?}", world.partitions);
         let data = crate::testing::stand_in::partitions(&world.partitions).expect("drawn");
-        let listed = atomos_engine::disks::listed(&data, atomos_image::disk::Transport::Internal);
+        let listed =
+            atomos_installer::layout::listed(&data, atomos_image::disk::Transport::Internal);
         let mut uki = vec![0x5A; 3 * 4096 + 17];
         uki[..2].copy_from_slice(b"MZ");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let system = a_system(&image, &written);
         let tested = around(
             temporary.path(),
@@ -747,12 +751,12 @@ mod tests {
         }];
         let installed = temporary.path().join("installed.raw");
         atomos_image::disk::write(
-            &atomos_engine::disks::around_the_uki(
+            &atomos_installer::layout::around_the_uki(
                 &config.name.value,
                 (&uki, &beside),
                 system,
                 data,
-                super::SECTOR,
+                (super::SECTOR, atomos_config::requirements::BOOT_DISK),
             ),
             &mut std::fs::File::create(&installed).expect("created"),
         )
@@ -778,7 +782,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let updated = [atomos_image::fat::File {
             path: "EFI/Linux/atomos_20261215T0900Z+3-0.efi",
             contents: b"MZ, the update's UKI",
@@ -1165,7 +1169,7 @@ mod tests {
         // Its system, as its build wrote it beside its UKI.
         let system = || {
             let root = vec![7; atomos_image::verity::BLOCK];
-            let written = atomos_image::verity::write(&root, [1; 32], [2; 16]).expect("held");
+            let written = atomos_image::verity::write(&root, [1; 32]).expect("held");
             std::fs::write(temporary.path().join("prober.root.raw"), &root).expect("written");
             std::fs::write(
                 temporary.path().join("prober.root-verity.raw"),
@@ -1339,6 +1343,7 @@ mod tests {
             dyndns: Some(&other),
             node: Some(&other),
             pools: Some(&other),
+            setup: Some(&init),
             update: Some(&other),
             threats: Some(&other),
             ingress: Some(&other),
@@ -1359,6 +1364,7 @@ mod tests {
         assert_eq!(prober.cache, Some(&cache));
         assert_eq!(prober.output, Some(&named));
         assert_eq!((prober.init, prober.cache_size), (Some(&init), Some(7)));
+        assert_eq!(prober.setup, Some(&init), "the one every image carries");
         assert_eq!(
             (
                 prober.keyring,

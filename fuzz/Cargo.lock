@@ -485,6 +485,7 @@ dependencies = [
  "atomos-image-viewer-model",
  "atomos-ingress",
  "atomos-init",
+ "atomos-installer",
  "atomos-jinja",
  "atomos-journal",
  "atomos-keyring",
@@ -550,6 +551,7 @@ dependencies = [
  "atomos-xml",
  "atomos-yaml",
  "flate2",
+ "hex",
  "serde",
  "serde_json",
  "syn 3.0.10",
@@ -668,6 +670,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-installer"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-init",
+ "atomos-mounts",
+ "atomos-output",
+ "atomos-pools",
+ "atomos-settings",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-update",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-jinja"
 version = "0.1.0"
 
@@ -777,8 +799,10 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-installer",
  "atomos-modulekit",
  "atomos-node",
+ "atomos-settings",
  "atomos-template",
  "atomos-vault",
  "atomos-wake",

@@ -455,7 +455,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
 │ Expectations  150                                                                                │
-│ Build steps   18                                                                                 │
+│ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
@@ -501,7 +501,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  311                                                                                │
-│ Build steps   34                                                                                 │
+│ Build steps   35                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -633,6 +633,19 @@ anything is built, and without a VM.
 | --- | --- |
 | `--expectations` | List the claims, each with its level and the declaration it came from |
 | `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest — and the limit each declares ([decision 0051](decisions/0051-every-step-has-a-time-limit.md)) |
+| `--settings <file>` | The settings of the one machine the image is for, as [`atomos build --settings`](#atomos-build-config) takes them: its networks bound to their sockets as the build binds them |
+
+A machine is bound to its sockets here as its build binds it, by the one
+function: what its file names itself, and the settings where `--settings`
+names them. So what a build of the same files would refuse is refused here,
+at the line: a **stateless** image -- one without a pool, which nothing
+installs -- whose network neither its file nor the settings bind,
+`the network staff is bound to no socket, and this image is stateless`. A
+class binds its networks by the PCI slot its cards are in, as udev names it
+(`pci-0000:00:10.0`), which every device of the class has alike -- never by a
+card's hardware address, which is one device's
+([the schema](schema/README.md)). A machine that is installed leaves what its
+file does not bind to the installer.
 
 The count of build steps is always shown, because a configuration that plans no steps
 builds nothing and that is worth seeing without asking for it. Working the plan
@@ -1384,6 +1397,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 | `--node` | The program that ships the machine's journal to the project's telemetry receiver, for a machine of a project with a `telemetry` block whose vault opens at boot. Defaults to `atomos-node` beside this program |
 | `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
+| `--setup` | atomos Setup's install program, which every image carries: it installs the image the machine started from onto the disks its settings name ([setup](modules/setup.md), roadmap M8.29). Defaults to `atomos-setup` beside this program |
 | `--update` | The program that writes a newer version into the machine's free slot and receives what an administrator pushes, for a machine of a project that admits an administrator ([updates](modules/updates.md)). Defaults to `atomos-update` beside this program |
 
 A build's version is the minute it is made (Q-325), unless
@@ -1489,7 +1503,8 @@ release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools` or `--update`. Each is asked for
+and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--setup` or `--update`. Each but
+the init and `--setup`, which every image carries, is asked for
 only by a configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
@@ -1574,7 +1589,7 @@ atomos lock update examples/office
 | --- | --- |
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--update` | The programs the images carry, as `build`'s |
+| `--init`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--setup`, `--update` | The programs the images carry, as `build`'s |
 
 ## `atomos scan --bill-of-materials <file>`
 
@@ -2206,7 +2221,7 @@ that is removed.
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
-| `--keyring`, `--dyndns`, `--node`, `--pools`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
+| `--keyring`, `--dyndns`, `--node`, `--pools`, `--setup`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, swtpm for every machine's
 TPM and swtpm-tools' `swtpm_setup`, which manufactures it as a PC's TPM is,
@@ -2516,7 +2531,9 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   `/dev/disk/by-id`, `/dev/disk/by-path` or `/dev/mapper` is measured, and
   read in sysfs, as the device it opens, by its numbers.
 - **Its disks are found by their serials**, as the settings file names them
-  pool by pool, under `/dev/disk/by-id`. `--disk <serial>=<path>` names one
+  pool by pool: the serial udev records of each whole disk (`ID_SERIAL_SHORT`,
+  else `ID_SERIAL`), exactly; one not attached yet is waited for until udev
+  records it in its database, up to 60 seconds, said before the wait. `--disk <serial>=<path>` names one
   that is not attached: a device, or a file of the disk's size, made that
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
@@ -2680,6 +2697,7 @@ before anything is asked: update them by their installer stick.
 | `--dyndns <program>` | The program that keeps the instance's domain, for a build made here. Defaults to `atomos-dyndns` beside this program |
 | `--node <program>` | The program that ships the machine's journal, for a build made here. Defaults to `atomos-node` beside this program |
 | `--pools <program>` | The program that looks at a pool's disks, for a build made here. Defaults to `atomos-pools` beside this program |
+| `--setup <program>` | atomos Setup's install program, which every image carries, for a build made here. Defaults to `atomos-setup` beside this program |
 | `--update <program>` | The program that takes the version pushed into the machine's free slot, for a build made here. Defaults to `atomos-update` beside this program |
 | `--threats <program>` | The program that fetches the DNS threat feeds, for a build made here. Defaults to `atomos-feeds` beside this program |
 | `--ingress <program>` | The program that loads, pins and attaches the XDP ingress program, for a build made here. Defaults to `atomos-ingress` beside this program |

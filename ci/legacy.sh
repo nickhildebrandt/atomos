@@ -1893,7 +1893,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-installer"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1946,7 +1946,7 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-installer atomos-settings"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1976,6 +1976,19 @@ check_dependency_direction() {
         # installer and the inventory read (atomos-hardware's leaf, decision
         # 0099), and nothing from the build side.
         "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall atomos-error"
+        # The installer's core (roadmap M8.29, M8.18), behind atomos install
+        # and atomos Setup's install program alike: the one layout and the
+        # one writer of the image crate's tables, PID 1's FAT and reader of
+        # systemd-boot's variables, the settings that name the disks, what
+        # carries a disk, a member's name as atomos-pools finds it, the
+        # mount table, the policy's digests and randomness, and how every
+        # tool shows what it does; nothing from the build side (§5).
+        "atomos-installer: atomos-cryptography atomos-error atomos-hardware atomos-image atomos-init atomos-mounts atomos-output atomos-pools atomos-settings atomos-syscall atomos-syscall-process atomos-update atomos-vault"
+        # atomos Setup's install program (roadmap M8.29): the installer's
+        # core, what the machine started as PID 1 and the image crate read
+        # it, the settings on its ESP, and what it says to --version;
+        # nothing from the build side.
+        "atomos-setup: atomos-error atomos-hardware atomos-image atomos-init atomos-installer atomos-mounts atomos-output atomos-settings atomos-update atomos-vault atomos-version"
         # The updater (decision 0067): the slots of a table by the image
         # crate's pure reader, which udev's slot-of reads the boot disk with,
         # the HTTPS client it fetches over, the vault's reader of keys and

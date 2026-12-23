@@ -26,8 +26,6 @@ mod brake;
 mod build;
 mod cache;
 mod derived;
-mod device;
-mod direct;
 mod dns;
 mod doctor;
 mod fetching;
@@ -123,7 +121,13 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             config,
             expectations,
             plan,
-        } => validate::every(config.as_deref(), *expectations, *plan, output),
+            settings,
+        } => validate::every(
+            config.as_deref(),
+            (*expectations, *plan),
+            settings.as_ref(),
+            output,
+        ),
         Command::Render { config } => render(&reading::found(config.as_deref())?),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
@@ -463,6 +467,7 @@ fn tested(
         dyndns,
         node,
         pools,
+        setup,
         update,
         threats,
         ingress,
@@ -493,6 +498,7 @@ fn tested(
             dyndns: dyndns.as_ref(),
             node: node.as_ref(),
             pools: pools.as_ref(),
+            setup: setup.as_ref(),
             update: update.as_ref(),
             threats: threats.as_ref(),
             ingress: ingress.as_ref(),
@@ -724,6 +730,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         dyndns,
         node,
         pools,
+        setup,
         update,
         threats,
         ingress,
@@ -764,6 +771,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 dyndns: dyndns.as_ref(),
                 node: node.as_ref(),
                 pools: pools.as_ref(),
+                setup: setup.as_ref(),
                 update: update.as_ref(),
                 threats: threats.as_ref(),
                 ingress: ingress.as_ref(),
@@ -810,6 +818,8 @@ struct Where<'a> {
     node: Option<&'a PathBuf>,
     /// The program that looks at a pool's disks.
     pools: Option<&'a PathBuf>,
+    /// atomos Setup's install program.
+    setup: Option<&'a PathBuf>,
     /// The program that writes a newer version into the free slot.
     update: Option<&'a PathBuf>,
     /// The program that fetches the DNS threat feeds.
@@ -1022,6 +1032,10 @@ const NODE: &str = "atomos-node";
 /// What a release calls the program that looks at a pool's disks before the
 /// machine creates it (Q-370).
 const POOLS: &str = "atomos-pools";
+
+/// And atomos Setup's install program, which every image carries (roadmap
+/// M8.29).
+const SETUP: &str = "atomos-setup";
 
 /// And the one that writes a newer version into the machine's free slot
 /// (decision 0067).

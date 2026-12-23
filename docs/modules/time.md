@@ -418,12 +418,18 @@ A gateway with two networks it runs and one it joins. chrony allows
 # gw01.atomos.yaml
 networks:
   - network: private
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
 
   - network: guests
+    socket: pci-0000:00:11.0
+    tagged: false
     role: provider
 
   - network: external
+    socket: pci-0000:00:12.0
+    tagged: false
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -461,6 +467,8 @@ machines:
 # bench.atomos.yaml
 networks:
   - network: lab
+    socket: pci-0000:00:10.0
+    tagged: false
 ```
 
 ## See also

@@ -591,8 +591,9 @@ fn sound(
     // reason (decision 0154).
     atomos_config::warnings::acknowledged(display, &config).map_err(|error| lines.of(error))?;
     // The sockets the configuration names itself are held to the settings'
-    // rules here, before anything is built: whether the rest is bound is the
-    // build's to say, which knows whether it has a file.
+    // rules here, before anything is built: whether the rest is bound is
+    // said by the binding the build and `validate` both make
+    // ([`crate::machine::bound`]), which knows whether it has a file.
     crate::machine::settings_for(display, &config, None).map_err(|error| lines.of(error))?;
     Ok(config)
 }
@@ -1207,6 +1208,16 @@ impl Lines {
             "{display} after its variables were resolved; `atomos render {display}` prints \
              the text the line numbers refer to"
         ))
+    }
+
+    /// The lines of the configuration `display` as written, rendering
+    /// having changed none: a test's configuration, read from its text.
+    #[cfg(test)]
+    pub(crate) fn as_written(display: &str) -> Self {
+        Self {
+            display: display.to_owned(),
+            rendered: false,
+        }
     }
 }
 

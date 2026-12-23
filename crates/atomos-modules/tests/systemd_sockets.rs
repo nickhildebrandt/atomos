@@ -7,7 +7,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, Listening, Service};
+use atomos_modules::systemd::{self, Listening, Output, Service};
 
 use common::units::{plain, unit_of};
 
@@ -20,6 +20,25 @@ fn listening_at(path: &str, mode: u32) -> Service {
         }),
         ..plain()
     }
+}
+
+#[test]
+fn a_service_started_by_its_socket_says_its_result_where_it_is_told_to_and_only_there() {
+    // A service handed its socket, whose output a person at the machine
+    // reads (setupinstall review, finding 2): its output to the journal and
+    // the console, said once, never also to the journal alone. Oracle:
+    // systemd.exec(5), whose last `StandardOutput=` wins.
+    let service = Service {
+        standard_output: Output::JournalAndConsole,
+        ..listening_at("/run/thing/socket", 0o666)
+    };
+    systemd::install(&mut Rootfs::new(), &service).expect("installed");
+    let unit = unit_of(&service);
+    assert_eq!(unit.matches("StandardOutput=").count(), 1, "{unit}");
+    assert!(
+        unit.contains("StandardOutput=journal+console\nStandardInput=socket\n"),
+        "{unit}"
+    );
 }
 
 #[test]

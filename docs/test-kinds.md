@@ -92,6 +92,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-picture-loader | no -- its work is the helper confined in a process of its own, run whole by its integration tests in the test's own process and under its confinement, the reference trace and the breakers | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
+| atomos-installer | yes | no -- a library of the two installers, held through its public functions by its unit tests on files and directories of the test's own, by `atomos install`'s and `atomos installer write`'s tests, and on a machine by the QEMU tests of both (`installed`, `installed_by_setup`) | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | no -- a type, a function and the journal's file format, held by their unit tests and by the programs that read and say through them | no -- the readers of the format, the vault's verifier and the shipper, hold it to any input through it | yes |
 | atomos-keyring | yes | yes | yes | yes |
@@ -113,6 +114,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | yes | yes |
+| atomos-setup | yes | yes | yes | no -- what it reads is read by its libraries' readers, each fuzzed there: the declared installation (`read_installation`), the settings (`read_settings`), the verified root's words (`read_verity_parameters`, which holds `verity::rooted` too) and systemd-boot's entry (`check_boot_entry`) |
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | no -- a process's ID, a signal, an error number and a terminal's settings, each a constant or a call held by its unit tests against the running kernel; nothing it reads a person or a file hands it | no -- it reads nothing: what it hands the kernel are numbers it is given |
 | atomos-template | yes | yes | yes | yes |

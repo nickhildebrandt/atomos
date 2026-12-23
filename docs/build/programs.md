@@ -1,7 +1,7 @@
 # The image programs, built in a clean trixie environment
 
-`atomos-dyndns`, `atomos-init`, `atomos-keyring`, `atomos-pools` and
-`atomos-testd` run inside the images atomos builds, linked dynamically
+`atomos-dyndns`, `atomos-init`, `atomos-keyring`, `atomos-pools`,
+`atomos-setup` and `atomos-testd` run inside the images atomos builds, linked dynamically
 against Debian's libraries ([CONTRIBUTING.md §3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy),
 [decision 0039](../decisions/0039-linked-against-debian.md)). Built on
 whatever machine happens to compile them, they link whatever that machine
@@ -63,7 +63,7 @@ the order a caller shows them:
    /rustup/toolchains/<release>-x86_64-unknown-linux-gnu/bin/cargo build \
        --release --locked --offline --manifest-path /atomos/Cargo.toml \
        --package atomos-dyndns --package atomos-init --package atomos-keyring \
-       --package atomos-pools --package atomos-testd
+       --package atomos-pools --package atomos-setup --package atomos-testd
    /usr/bin/install -D -m 0755 -t /usr/src/atomos-programs <each program>
    /usr/bin/rm -rf /atomos /cargo /rustup
    ```

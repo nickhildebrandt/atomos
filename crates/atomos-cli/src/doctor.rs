@@ -197,7 +197,7 @@ pub(crate) fn required(built: &Path) -> Result<Requirements> {
 /// # Errors
 ///
 /// A record that does not read, or one that does not say.
-fn acknowledged(built: &Path) -> Result<Acknowledged> {
+pub(crate) fn acknowledged(built: &Path) -> Result<Acknowledged> {
     let (at, record) = record(built)?;
     atomos_engine::manifest::acknowledged(&record).with_context(|| {
         format!(
@@ -205,6 +205,25 @@ fn acknowledged(built: &Path) -> Result<Acknowledged> {
              machine again with this atomos",
             at.display()
         )
+    })
+}
+
+/// What the build at `built` needs of a machine, as the record beside it
+/// says it ([`required`], [`acknowledged`]): what an installation holds a
+/// machine to (decision 0099), the image's own word rather than the
+/// configuration's as it is now.
+///
+/// # Errors
+///
+/// A record that does not read, or one that says neither.
+pub(crate) fn needs(built: &Path) -> Result<atomos_installer::installation::Needs> {
+    let reasons = acknowledged(built)?.reasons;
+    Ok(atomos_installer::installation::Needs {
+        requirements: required(built)?,
+        acknowledged: atomos_hardware::judged::Dimension::ALL
+            .into_iter()
+            .filter(|dimension| reasons.contains_key(&dimension.finding()))
+            .collect(),
     })
 }
 

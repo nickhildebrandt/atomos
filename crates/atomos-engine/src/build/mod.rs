@@ -229,6 +229,10 @@ pub enum Error {
     /// runs it (Q-370).
     #[error("putting atomos-pools into the image, which creates its pools: {0}")]
     Checker(Box<rootfs::Error>),
+    /// atomos Setup's install program could not be put where its service
+    /// runs it (roadmap M8.29).
+    #[error("putting atomos-setup into the image, which installs it in atomos Setup: {0}")]
+    Setup(Box<rootfs::Error>),
 
     /// The configuration has a pool and the build was handed no
     /// `atomos-pools` to create it with, or the build was handed one for a
@@ -395,6 +399,10 @@ pub enum Error {
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
+    /// atomos Setup's install program, which every image carries (Q-370 as
+    /// amended, roadmap M8.29): it installs the image the machine started
+    /// from onto the disks its settings name.
+    pub setup: &'a [u8],
     /// `atomos-pools`, which creates the pools, for a configuration that has
     /// one (Q-370).
     pub pools: Option<&'a [u8]>,
@@ -461,6 +469,7 @@ impl std::fmt::Debug for Delivery<'_> {
         formatter
             .debug_struct("Delivery")
             .field("init", &format_args!("{} bytes", self.init.len()))
+            .field("setup", &format_args!("{} bytes", self.setup.len()))
             .field(
                 "pools",
                 &format_args!("{} bytes", self.pools.map_or(0, <[u8]>::len)),
@@ -955,9 +964,10 @@ fn bootable(
 
 /// The packed `image` padded to whole verity blocks, held to its verity
 /// partition, and held to its slot: one larger than a slot is refused here,
-/// before the UKI is made, naming both sizes. The salt and the superblock's
-/// UUID are the configuration's, derived, never drawn: the same build is the
-/// same partition (§13).
+/// before the UKI is made, naming both sizes. The salt is the configuration's,
+/// derived, never drawn, and the superblock's UUID the root hash's
+/// ([`atomos_image::verity::write`]): the same build is the same partition
+/// (§13), and atomos Setup makes it again byte for byte.
 fn slotted(
     config: &Config,
     mut image: Vec<u8>,
@@ -967,9 +977,7 @@ fn slotted(
     image.resize(image.len().next_multiple_of(verity::BLOCK), 0);
     let derived =
         |role: &str| crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
-    let mut uuid = [0u8; 16];
-    uuid.copy_from_slice(&derived("verity uuid")[..16]);
-    let verity = verity::write(&image, derived("verity salt"), uuid)?;
+    let verity = verity::write(&image, derived("verity salt"))?;
     atomos_image::disk::holds(image.len() as u64, verity.partition.len() as u64)
         .map_err(Error::Slot)?;
     Ok(System {
@@ -1246,18 +1254,20 @@ fn codename(rootfs: &Rootfs) -> String {
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
-/// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
-/// administrator pushes versions to, `atomos-feeds`, for one that fetches
-/// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
-/// to, the atomos Manual and the atomos Desktop -- the Clocks' alarms among
-/// its programs -- for one with a desktop session, and the vault and the
-/// keyring, for a vault that opens at boot.
+/// atomos Setup's install program, into every image, `atomos-pools`, for a
+/// machine with a pool, `atomos-update`, for one an administrator pushes
+/// versions to, `atomos-feeds`, for one that fetches feeds, `atomos-ingress`,
+/// for one with an interface to attach the XDP program to, the atomos Manual
+/// and the atomos Desktop -- the Clocks' alarms among its programs -- for one
+/// with a desktop session, and the vault and the keyring, for a vault that
+/// opens at boot.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
     delivery: &Delivery<'_>,
     at: &progress::At,
 ) -> Result<(), Error> {
+    setup_written(rootfs, delivery.setup)?;
     checker_written(config, rootfs, delivery.pools)?;
     crate::updater::written(config, rootfs, delivery.update)?;
     crate::fetcher::written(config, rootfs, delivery.threats)?;
@@ -1271,6 +1281,18 @@ fn fit_out(
         (None, None) => Ok(()),
         (_, stage) => Err(Error::Vaulting(stage.is_some())),
     }
+}
+
+/// atomos Setup's install program written where its service runs it
+/// ([`atomos_config::schema::SETUP_PROGRAM`], roadmap M8.29), in every
+/// image: as root's alone to run, and linked against the image's own
+/// libraries (decision 0039), or the build stops here rather than the
+/// machine in Setup.
+fn setup_written(rootfs: &mut Rootfs, program: &[u8]) -> Result<(), Error> {
+    deliver::loadable(rootfs, program, "atomos-setup")?;
+    rootfs
+        .write(atomos_config::schema::SETUP_PROGRAM, program, 0o700)
+        .map_err(|error| Error::Setup(Box::new(error)))
 }
 
 /// `atomos-pools` written where the unit that creates a pool asks it
@@ -1692,6 +1714,35 @@ fn rescue_shell(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn the_verity_partition_is_made_again_byte_for_byte_from_the_system_and_its_line() {
+        // Requirement: one rule for slot A's verity partition (setupinstall
+        // review, finding 5) -- atomos Setup makes it again from the system
+        // the kernel verified and the salt the UKI's line names, and writes
+        // what the build wrote. Technique: example, two machines' names, as
+        // the salt is the configuration's. Oracle: the writer over the image
+        // and the salt `rooted` reads back from the line, as Setup calls it.
+        for name in ["gw", "desk"] {
+            let config =
+                atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, "")
+                    .expect("it reads");
+            let system = super::slotted(
+                &config,
+                vec![3; 5 * atomos_image::verity::BLOCK],
+                ("20261223T0900Z".to_owned(), b"MZ".to_vec()),
+            )
+            .expect("slotted");
+            let (root, salt) = atomos_image::verity::rooted(&system.verity.verity.cmdline())
+                .expect("the line names the root and the salt");
+            assert_eq!(root, system.verity.verity.root);
+            let again = atomos_image::verity::write(&system.image, salt).expect("whole blocks");
+            assert!(
+                again.partition == system.verity.partition,
+                "{name}: Setup's partition is not the build's"
+            );
+        }
+    }
+
+    #[test]
     fn a_machine_that_takes_updates_has_its_version_proven_and_no_other() {
         // Decision 0078: signed once the UKI is, over the UKI's bytes, the
         // version, the root hash and the parts; laid with the system; and a
@@ -2098,6 +2149,50 @@ mod tests {
             assert!(matches!(refused, Error::Checker(_)), "{refused:?}");
             assert!(
                 refused.to_string().contains("creates its pools"),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    mod setup {
+        //! atomos Setup's install program, put into every image, where its
+        //! service runs it (roadmap M8.29).
+
+        use atomos_config::schema::SETUP_PROGRAM;
+        use atomos_modulekit::rootfs::Rootfs;
+
+        use crate::build::{Error, setup_written};
+
+        #[test]
+        fn every_image_carries_setup_s_install_program_for_root_alone() {
+            // Requirement: M8.29, a program of its own in every image.
+            // Technique: example, and the two breakers -- a program the
+            // image cannot run, a directory where it goes. Oracle: the
+            // constant the `setup` module's service runs.
+            let program = super::dyndns::program();
+            let mut rootfs = Rootfs::new();
+            setup_written(&mut rootfs, &program).expect("written");
+            assert_eq!(rootfs.read(SETUP_PROGRAM), Some(&program[..]));
+            assert_eq!(
+                rootfs
+                    .entries()
+                    .get(&SETUP_PROGRAM[1..])
+                    .map(|entry| entry.mode),
+                Some(0o700)
+            );
+            assert!(matches!(
+                setup_written(&mut Rootfs::new(), b"no program"),
+                Err(Error::Deliver(_))
+            ));
+            let mut rootfs = Rootfs::new();
+            rootfs
+                .directory(SETUP_PROGRAM, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+                .expect("a directory");
+            let refused = setup_written(&mut rootfs, &program).expect_err("occupied");
+            assert!(matches!(refused, Error::Setup(_)), "{refused:?}");
+            assert!(
+                refused.to_string().contains("installs it in atomos Setup"),
                 "{}",
                 atomos_error::said(&refused)
             );

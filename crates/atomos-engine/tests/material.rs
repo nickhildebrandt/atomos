@@ -297,6 +297,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key");
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
+        setup: &[0u8; 2048],
         pools: None,
         update: None,
         threats: None,
@@ -317,6 +318,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     };
     let printed = format!("{delivery:?}");
     assert!(printed.contains("4096 bytes"), "{printed}");
+    assert!(printed.contains("setup: 2048 bytes"), "{printed}");
     assert!(!printed.contains("0, 0, 0"), "{printed}");
     // And the PCR policy key by its name alone.
     assert!(printed.contains("policy: PolicyKey { .. }"), "{printed}");

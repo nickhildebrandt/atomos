@@ -207,6 +207,8 @@ ssh:
 
 networks:
   - network: private
+    socket: pci-0000:00:10.0
+    tagged: false
 ```
 
 ### Realistic

@@ -116,6 +116,11 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
   and the **host ID**, `/etc/hostid`, made of it at every boot
   ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
+- **`atomos-setup`**, as `/usr/lib/atomos/atomos-setup`, in every image:
+  atomos Setup's install program, which installs the image the machine
+  started from onto the disks its settings name, run by
+  `atomos-setup.service` once `atomos-setup.target` is reached
+  ([setup](../modules/setup.md), roadmap M8.29).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

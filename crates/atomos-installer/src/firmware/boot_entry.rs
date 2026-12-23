@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The boot entry `atomos install` writes into the firmware of the machine
-//! it runs on (decisions 0061 and 0102): a `Boot####` that names atomos's
+//! The boot entry an installation -- `atomos install`, atomos Setup's --
+//! writes into the firmware of the machine it runs on (decisions 0061 and 0102): a `Boot####` that names atomos's
 //! systemd-boot on an ESP ([`atomos_image::load_option`]) and hands it no
 //! load options, put first in `BootOrder` ([`atomos_image::boot_order`]) --
 //! through efivarfs, where each variable is a file named for it and its
@@ -32,7 +32,6 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
 use atomos_image::boot_order;
 use atomos_image::gpt::Guid;
 use atomos_image::load_option::{self, LoadOption};
@@ -40,10 +39,76 @@ use atomos_image::load_option::{self, LoadOption};
 /// How many bytes of a variable's file are its attributes, before its value.
 const ATTRIBUTES: usize = 4;
 
+/// Why the firmware's variables were not read or written.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The directory of the variables could not be listed.
+    #[error("reading the firmware's variables in {}", at.display())]
+    Listed {
+        /// Where efivarfs has them.
+        at: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A variable's file could not be read.
+    #[error("reading {}", file.display())]
+    Read {
+        /// The variable's file.
+        file: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A variable's file could not be written.
+    #[error("writing the firmware's variable {}", file.display())]
+    Written {
+        /// The variable's file.
+        file: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A variable made by a write could not be taken away again.
+    #[error("taking {} away again", file.display())]
+    Removed {
+        /// The variable's file.
+        file: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// No number is free for another entry.
+    #[error("every boot entry from Boot0000 to BootFFFF is taken in {}", at.display())]
+    Taken {
+        /// Where efivarfs has the variables.
+        at: PathBuf,
+    },
+    /// atomos's entry does not fit a load option.
+    #[error("atomos's boot entry is longer than a load option holds")]
+    Long(#[source] load_option::Error),
+    /// The boot order is no list of entries.
+    #[error(
+        "the firmware's boot order in {} is no list of entries, and nothing of it was changed",
+        at.display()
+    )]
+    Order {
+        /// Where efivarfs has the variables.
+        at: PathBuf,
+        /// What the reader of a boot order said.
+        #[source]
+        source: boot_order::Error,
+    },
+}
+
+/// What a reading or a writing of the variables comes to.
+type Result<T> = std::result::Result<T, Error>;
+
 /// The firmware's variables, as efivarfs has them at a place -- on a
 /// machine started by UEFI, [`atomos_init::esp::EFIVARS`] -- and what was
 /// written into them.
-pub(super) struct Efivars<'a> {
+#[derive(Debug)]
+pub struct Efivars<'a> {
     at: &'a Path,
     /// Each variable's file written, in order, with what it held before:
     /// its attributes and value, or nothing where there was no variable.
@@ -52,7 +117,8 @@ pub(super) struct Efivars<'a> {
 
 impl<'a> Efivars<'a> {
     /// The variables efivarfs has at `at`, nothing written yet.
-    pub(super) const fn at(at: &'a Path) -> Self {
+    #[must_use]
+    pub const fn at(at: &'a Path) -> Self {
         Self {
             at,
             kept: RefCell::new(Vec::new()),
@@ -66,7 +132,7 @@ impl<'a> Efivars<'a> {
     /// # Errors
     ///
     /// As [`Self::all_first`].
-    pub(super) fn first(&self, option: &LoadOption, (esp, loader): (Guid, &str)) -> Result<u16> {
+    pub fn first(&self, option: &LoadOption, (esp, loader): (Guid, &str)) -> Result<u16> {
         let number = self.entry(option, (esp, loader))?;
         self.ordered(&[number])?;
         Ok(number)
@@ -85,11 +151,7 @@ impl<'a> Efivars<'a> {
     /// A variable that cannot be read or written, every number taken, or a
     /// boot order that is no list of numbers -- what was written before
     /// kept, for [`Self::undo`].
-    pub(super) fn all_first(
-        &self,
-        options: &[(LoadOption, Guid)],
-        loader: &str,
-    ) -> Result<Vec<u16>> {
+    pub fn all_first(&self, options: &[(LoadOption, Guid)], loader: &str) -> Result<Vec<u16>> {
         let numbers = options
             .iter()
             .map(|(option, esp)| self.entry(option, (*esp, loader)))
@@ -112,15 +174,10 @@ impl<'a> Efivars<'a> {
             })
             .map(|(number, _)| *number)
             .or_else(|| boot_order::free(&taken))
-            .with_context(|| {
-                format!(
-                    "every boot entry from Boot0000 to BootFFFF is taken in {}",
-                    self.at.display()
-                )
+            .ok_or_else(|| Error::Taken {
+                at: self.at.to_path_buf(),
             })?;
-        let value = option
-            .bytes()
-            .context("atomos's boot entry is longer than a load option holds")?;
+        let value = option.bytes().map_err(Error::Long)?;
         if !entries
             .iter()
             .any(|(taken, held)| *taken == number && *held == value)
@@ -134,12 +191,9 @@ impl<'a> Efivars<'a> {
     /// it changes.
     fn ordered(&self, numbers: &[u16]) -> Result<()> {
         let order = match self.global(boot_order::VARIABLE)? {
-            Some(held) => boot_order::read(&held).with_context(|| {
-                format!(
-                    "the firmware's boot order in {} is no list of entries, and nothing of it \
-                     was changed",
-                    self.at.display()
-                )
+            Some(held) => boot_order::read(&held).map_err(|source| Error::Order {
+                at: self.at.to_path_buf(),
+                source,
             })?,
             None => Vec::new(),
         };
@@ -156,35 +210,43 @@ impl<'a> Efivars<'a> {
     /// away already. Each is put back whatever became of the one after it,
     /// and every one that could not be written back or taken away is
     /// returned, said: nothing where all were put back.
-    pub(super) fn undo(&self) -> Vec<String> {
+    #[must_use]
+    pub fn undo(&self) -> Vec<String> {
         let mut kept = self.kept.borrow_mut();
         let mut failed = Vec::new();
         while let Some((file, held)) = kept.pop() {
             let undone = match held {
                 Some(held) => written(&file, &held),
                 None => match std::fs::remove_file(&file) {
-                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        Err(anyhow::Error::new(error)
-                            .context(format!("taking {} away again", file.display())))
+                    Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
+                        Err(Error::Removed {
+                            file: file.clone(),
+                            source,
+                        })
                     }
                     _ => Ok(()),
                 },
             };
             if let Err(error) = undone {
-                failed.push(atomos_error::said(error.as_ref()));
+                failed.push(atomos_error::said(&error));
             }
         }
         failed
     }
 
     /// Every boot entry, by its number, with its value, the lowest first.
-    pub(super) fn entries(&self) -> Result<Vec<(u16, Vec<u8>)>> {
+    ///
+    /// # Errors
+    ///
+    /// The variables that cannot be listed, or one that cannot be read.
+    pub fn entries(&self) -> Result<Vec<(u16, Vec<u8>)>> {
         let suffix = format!("-{}", boot_order::VENDOR);
         let mut entries = Vec::new();
         let listed: Vec<std::fs::DirEntry> = std::fs::read_dir(self.at)
             .and_then(Iterator::collect)
-            .with_context(|| {
-                format!("reading the firmware's variables in {}", self.at.display())
+            .map_err(|source| Error::Listed {
+                at: self.at.to_path_buf(),
+                source,
             })?;
         for found in listed {
             let name = found.file_name();
@@ -212,7 +274,7 @@ impl<'a> Efivars<'a> {
     /// # Errors
     ///
     /// The firmware's variables that cannot be read.
-    pub(super) fn named_by_the_firmware(&self, disk: &[load_option::Node]) -> Result<Option<u16>> {
+    pub fn named_by_the_firmware(&self, disk: &[load_option::Node]) -> Result<Option<u16>> {
         Ok(self.entries()?.into_iter().find_map(|(number, value)| {
             load_option::read(&value)
                 .is_ok_and(|entry| {
@@ -234,14 +296,22 @@ impl<'a> Efivars<'a> {
 
     /// The value of the variable `name` of `vendor`, past its attributes:
     /// nothing where there is no such variable.
-    pub(super) fn value(&self, name: &str, vendor: &str) -> Result<Option<Vec<u8>>> {
+    ///
+    /// # Errors
+    ///
+    /// A variable there that cannot be read.
+    pub fn value(&self, name: &str, vendor: &str) -> Result<Option<Vec<u8>>> {
         Ok(held(&self.file(name, vendor))?
             .map(|mut held| held.split_off(ATTRIBUTES.min(held.len()))))
     }
 
     /// The value of `EFI_GLOBAL_VARIABLE`'s variable `name`, as
     /// [`Self::value`].
-    pub(super) fn global(&self, name: &str) -> Result<Option<Vec<u8>>> {
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::value`].
+    pub fn global(&self, name: &str) -> Result<Option<Vec<u8>>> {
         self.value(name, boot_order::VENDOR)
     }
 
@@ -263,7 +333,10 @@ fn held(file: &Path) -> Result<Option<Vec<u8>>> {
     match std::fs::read(file) {
         Ok(held) => Ok(Some(held)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(anyhow::Error::new(error).context(format!("reading {}", file.display()))),
+        Err(source) => Err(Error::Read {
+            file: file.to_path_buf(),
+            source,
+        }),
     }
 }
 
@@ -280,7 +353,10 @@ fn written(file: &Path, whole: &[u8]) -> Result<()> {
         .mode(0o644)
         .open(file)
         .and_then(|mut opened| opened.write_all(whole))
-        .with_context(|| format!("writing the firmware's variable {}", file.display()))
+        .map_err(|source| Error::Written {
+            file: file.to_path_buf(),
+            source,
+        })
 }
 
 #[cfg(test)]
@@ -524,9 +600,9 @@ mod tests {
             .first(&ours(), (esp(), load_option::LOADER))
             .expect_err("no list");
         assert!(
-            atomos_error::said(refused.as_ref()).contains("is no list of entries"),
+            atomos_error::said(&refused).contains("is no list of entries"),
             "{}",
-            atomos_error::said(refused.as_ref())
+            atomos_error::said(&refused)
         );
         assert_eq!(efivars.undo(), Vec::<String>::new());
         assert_eq!(read(at, "Boot0000"), None);
@@ -540,7 +616,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let missing = at.join("missing");
-        let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
+        let said = |error: super::Error| atomos_error::said(&error);
         assert!(
             said(
                 Efivars::at(&missing)

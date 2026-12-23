@@ -243,6 +243,8 @@ needs an address from somebody's DHCP server still declares that network:
 # laptop.atomos.yaml
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 ```
 
 **On a machine that provides a network, `/etc/resolv.conf` is ours and fixed.**
@@ -262,6 +264,8 @@ A machine that only joins a network: NetworkManager is installed and takes
 # workstation.atomos.yaml
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 ```
 
 A gateway: one network it runs, one it dials. Because `private` is a `provider`
@@ -272,9 +276,13 @@ asks its own resolver.
 # gw01.atomos.yaml
 networks:
   - network: private
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
 
   - network: uplink
+    socket: pci-0000:00:11.0
+    tagged: false
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp

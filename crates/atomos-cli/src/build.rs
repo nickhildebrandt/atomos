@@ -103,8 +103,9 @@ fn desktop_tree(
 
 /// What each program handed for the image is built from, by its name: the
 /// list beside each, where the release that built it wrote one
-/// ([`atomos_engine::sbom::crates`]). Of the programs `booted`, `pools`
-/// and `vaulted` say the image takes, each where `asked` names it or
+/// ([`atomos_engine::sbom::crates`]). Of the init and atomos Setup's
+/// install program, which every image takes, of the programs `booted`,
+/// `pools` and `vaulted` say it takes, each where `asked` names it or
 /// beside this program, and of the atomos Desktop's.
 fn built_from(
     asked: &Where<'_>,
@@ -114,6 +115,7 @@ fn built_from(
         |program: fn(&Programs) -> bool| vaulted.is_some_and(|vaulted| program(&vaulted.programs));
     let taken = [
         (crate::INIT, asked.init, true),
+        (crate::SETUP, asked.setup, true),
         (crate::POOLS, asked.pools, pools),
         (crate::UPDATE, asked.update, booted.update.is_some()),
         (crate::THREATS, asked.threats, booted.threats.is_some()),
@@ -199,12 +201,14 @@ struct Signing {
 }
 
 /// The programs a build puts into the image beside the system: the init
-/// that becomes PID 1, `atomos-update`, for a machine that takes the
+/// that becomes PID 1, atomos Setup's install program, which every image
+/// carries (roadmap M8.29), `atomos-update`, for a machine that takes the
 /// versions its administrators push (decision 0098), `atomos-feeds`, for one
 /// that fetches feeds (decisions 0089 and 0092), and `atomos-ingress`, for one
 /// with an interface to attach the XDP program to (decision 0086).
 struct Booted {
     init: Vec<u8>,
+    setup: Vec<u8>,
     update: Option<Vec<u8>>,
     threats: Option<Vec<u8>>,
     ingress: Option<Vec<u8>>,
@@ -296,7 +300,7 @@ impl Carried {
     }
 }
 
-/// [`bound`], as a step of `route`, where the build was handed a settings
+/// [`crate::machine::bound`], as a step of `route`, where the build was handed a settings
 /// file or the configuration has a network to bind: nothing otherwise.
 fn bound_where_asked(
     route: &Route,
@@ -311,37 +315,8 @@ fn bound_where_asked(
         Some(settings) => format!("Bind machine settings from {}", settings.display()),
         None => "Bind networks to their sockets".to_owned(),
     };
-    route.step(step, || bound(display, read, settings))
-}
-
-/// The configuration bound to the machine it is built for (Q-052, Q-119):
-/// by the sockets it names itself, by a settings file, or both -- and, for a
-/// stateless image, every network or none of the build.
-fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
-    let naming = Some(crate::machine::naming(&read.config));
-    let file = file
-        .map(|path| reading::settings_read(path, naming).map(|settings| (path, settings)))
-        .transpose()?;
-    if let Some((path, settings)) = &file {
-        crate::machine::file_fits(path, &read.config, settings)?;
-    }
-    let settings = crate::machine::settings_for(
-        display,
-        &read.config,
-        file.as_ref().map(|(_, settings)| settings),
-    )
-    .map_err(|error| read.lines.of(error))?;
-    crate::machine::every_network_is_bound(display, &read.config, settings.as_ref())
-        .map_err(|error| read.lines.of(error))?;
-    let Some(settings) = settings else {
-        return Ok(());
-    };
-    // With a file, or on a machine nothing installs, every network is bound
-    // now; otherwise those the configuration leaves are the installer's.
-    let every = file.is_some() || !read.config.is_persistent();
-    crate::machine::bind(&mut read.config, &settings, every).with_context(|| match &file {
-        Some((path, _)) => format!("{display} for the machine in {}", path.display()),
-        None => format!("{display} on the sockets it names"),
+    route.step(step, || {
+        crate::machine::bound(display, (&mut read.config, &read.lines), settings)
     })
 }
 
@@ -538,6 +513,7 @@ fn ready(
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
                 init: crate::init_binary(asked.init)?,
+                setup: crate::shipped_program(asked.setup, crate::SETUP)?,
                 update: update_program(config, asked.update)?,
                 threats: threats_program(config, asked.threats)?,
                 ingress: ingress_program(config, asked.ingress)?,
@@ -800,6 +776,7 @@ fn delivery<'a>(
 ) -> atomos_engine::build::Delivery<'a> {
     atomos_engine::build::Delivery {
         init: &booted.init,
+        setup: &booted.setup,
         pools,
         update: booted.update.as_deref(),
         threats: booted.threats.as_deref(),
@@ -1567,6 +1544,7 @@ mod tests {
         // Beside this program, the test binary, where no release is.
         for (program, option) in [
             (crate::POOLS, "--pools"),
+            (crate::SETUP, "--setup"),
             (crate::THREATS, "--threats"),
             (crate::INGRESS, "--ingress"),
             (crate::NODE, "--node"),
@@ -1931,12 +1909,8 @@ mod tests {
             root: 2,
             system: atomos_engine::build::System {
                 image: vec![0; atomos_image::verity::BLOCK],
-                verity: atomos_image::verity::write(
-                    &[0; atomos_image::verity::BLOCK],
-                    [0; 32],
-                    [0; 16],
-                )
-                .expect("one block"),
+                verity: atomos_image::verity::write(&[0; atomos_image::verity::BLOCK], [0; 32])
+                    .expect("one block"),
                 version: "20261211T1200Z".to_owned(),
                 loader: b"MZ".to_vec(),
                 proof: None,
@@ -2345,6 +2319,7 @@ mod tests {
         // for beside the test, where no release wrote a list.
         let booted = super::Booted {
             init: Vec::new(),
+            setup: Vec::new(),
             update: Some(Vec::new()),
             threats: Some(Vec::new()),
             ingress: Some(Vec::new()),

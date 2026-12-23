@@ -12,9 +12,9 @@ use std::fs::File;
 use std::path::Path;
 
 use anyhow::Result;
+use atomos_installer::direct::{self, Alignment};
 
 use super::Plan;
-use crate::direct::{self, Alignment};
 
 /// The ESP's own partition, by its `numbers` under `nodes`, opened for
 /// this alone -- `O_EXCL`, which the kernel refuses where it is mounted or
@@ -60,7 +60,7 @@ fn held(node: &Path, error: std::io::Error) -> anyhow::Error {
 /// A disk that is a whole one: for the device opened at `at`, what the
 /// kernel says of it under `devices` by its `numbers`; a file has neither.
 /// Its sectors were held to the image's as it was opened
-/// ([`crate::install::opened`]).
+/// ([`atomos_installer::install::opened`]).
 pub(super) fn whole_disk(at: &Path, (major, minor): (u32, u32), devices: &Path) -> Result<()> {
     if devices
         .join(format!("{major}:{minor}"))
@@ -124,7 +124,7 @@ pub(super) fn unmounted(
             numbers.push(dev.trim().to_owned());
         }
     }
-    let mounted = crate::device::mounted(&numbers, mounts);
+    let mounted = atomos_installer::device::mounted(&numbers, mounts);
     if !mounted.is_empty() {
         anyhow::bail!(
             "the ESP of {} is mounted at {}, and nothing has been written: unmount it first, as \
@@ -145,12 +145,13 @@ mod tests {
     use std::fs::File;
     use std::path::{Path, PathBuf};
 
+    use atomos_installer::direct::Alignment;
+
     use super::super::Plan;
     use super::super::tests::{
         ESP, SECTORS, THEIRS, a_disk_beside_another_system, a_disk_beside_another_system_in,
     };
     use super::{esp_device, held, unmounted, whole_disk};
-    use crate::direct::Alignment;
 
     #[test]
     fn a_partition_and_a_mounted_esp_are_refused() {

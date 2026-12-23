@@ -10,7 +10,12 @@
 //! Derived, never written by hand: each part of a machine's configuration
 //! contributes a [`Level`] at each level (`atomos_config::requirements`),
 //! and [`Level::joined`] adds them up -- memory added, processors the most
-//! any part needs, capabilities together, disks listed, ports added.
+//! any part needs, capabilities together, disks listed, ports added. What
+//! the configuration asks so is known before the image is: the boot
+//! image's share, which follows from the UKI's size, is added last, by
+//! [`with_the_boot_image`] -- the one rule the build records and signs
+//! the requirements by, and the installer, on the machine itself, holds
+//! the image it started to (roadmap M8.29).
 //!
 //! Signed in the image's manifest (decisions 0067 and 0078) as two lines,
 //! the one way each is written, which [`read`] reads and nothing else:
@@ -29,6 +34,53 @@ use crate::capability::Capability;
 
 /// A mebibyte, which memory is said in.
 pub const MEBIBYTE: u64 = 1 << 20;
+
+/// What a machine runs in beyond the boot image's copies (Q-289): a
+/// gibibyte. Measured for the configurations `atomos test` boots: each
+/// machine of its acceptance runs boots in exactly this and its boot image,
+/// and holds every claim of every built module there. A configuration with
+/// more of a module -- twenty networks, each served -- is measured by that
+/// module's contributor (`atomos_config::requirements::CONTRIBUTORS`).
+pub const TO_RUN_IN: u64 = 1 << 30;
+
+/// The step memory is asked for in: a quarter of a gibibyte, which a
+/// virtual machine's memory is given in.
+const MEMORY_STEP: u64 = 256 << 20;
+
+/// The memory a machine whose UKI is `uki` bytes boots and runs in: the
+/// boot image three times at the boot's peak -- the firmware's copy, the
+/// stub's copy of its initrd, the archive the kernel unpacks -- and
+/// [`TO_RUN_IN`], in quarters of a gibibyte. What a test of an image boots
+/// it in, in bytes.
+#[must_use]
+pub fn memory(uki: u64) -> u64 {
+    uki.saturating_mul(3)
+        .saturating_add(TO_RUN_IN)
+        .div_ceil(MEMORY_STEP)
+        .saturating_mul(MEMORY_STEP)
+}
+
+/// What an image needs whose configuration asks `asked` -- every part's
+/// need but the boot image's -- once its UKI is `uki` bytes: at the
+/// minimum, the boot image's three copies at the boot's peak and the
+/// memory it boots and runs in ([`memory`]) added; and each level's memory
+/// asked for in quarters of a gibibyte.
+#[must_use]
+pub fn with_the_boot_image(asked: &Requirements, uki: u64) -> Requirements {
+    let boot = Level {
+        boot: uki.saturating_mul(3),
+        memory: memory(uki),
+        ..Level::default()
+    };
+    let (mut minimum, mut recommended) = (asked.minimum.joined(&boot), asked.recommended.clone());
+    for level in [&mut minimum, &mut recommended] {
+        level.memory = level
+            .memory
+            .div_ceil(MEMORY_STEP)
+            .saturating_mul(MEMORY_STEP);
+    }
+    Requirements::new(&minimum, &recommended)
+}
 
 /// The longest the two lines are read to: a few hundred bytes, and a
 /// machine with a hundred disks well inside it.

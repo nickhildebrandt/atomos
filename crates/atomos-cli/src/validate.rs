@@ -38,8 +38,8 @@ fn long_limits<'a>(
 /// run; anything else refused ends there.
 pub(crate) fn every(
     config: Option<&std::path::Path>,
-    show_expectations: bool,
-    show_plan: bool,
+    (show_expectations, show_plan): (bool, bool),
+    settings: Option<&std::path::PathBuf>,
     output: &Output,
 ) -> Result<()> {
     let crate::reading::Located {
@@ -51,7 +51,7 @@ pub(crate) fn every(
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
     for place in &places {
-        match validate(place, show_expectations, show_plan, output) {
+        match validate(place, (show_expectations, show_plan), settings, output) {
             Ok(validated) => {
                 public.extend(validated.exposure);
                 answered.extend(validated.answered);
@@ -122,13 +122,15 @@ pub(crate) struct Validated {
     pub(crate) answered: std::collections::BTreeSet<atomos_config::warnings::Answered>,
 }
 
-/// Check a configuration, and say what it is and what a build of it would do.
+/// Check a configuration, and say what it is and what a build of it would
+/// do -- bound by the settings at `settings` where they are named, as the
+/// build is ([`crate::machine::bound`]).
 ///
 /// Answers what of it is said of the project ([`Validated`]).
 pub(crate) fn validate(
     place: &Place,
-    show_expectations: bool,
-    show_plan: bool,
+    (show_expectations, show_plan): (bool, bool),
+    settings: Option<&std::path::PathBuf>,
     output: &Output,
 ) -> Result<Validated> {
     let route = output.route(format!("Validate {}", place.file().display()));
@@ -141,15 +143,13 @@ pub(crate) fn validate(
     reading::trusting(&mut read.config, &[&place.shared_keys()])?;
     read.lagging =
         crate::ssh_hosts::bound(&mut read.config, &[&place.shared_keys()], &place.keys())?;
-    // What the configuration binds itself is bound here as the build binds it,
-    // so that its claims and its plan are the build's; what it leaves is the
-    // installer's or a settings file's, which validating has neither of.
-    if let Some(settings) = crate::machine::settings_for(&display, &read.config, None)
-        .map_err(|error| read.lines.of(error))?
-    {
-        crate::machine::bind(&mut read.config, &settings, false)
-            .with_context(|| format!("{display} on the sockets it names"))?;
-    }
+    // Bound as the build binds it, by the one function -- what the
+    // configuration binds itself, and the settings where they are named --
+    // so that its claims and its plan are the build's, and what the build
+    // would refuse of the files is refused here: a stateless image's
+    // network bound nowhere among it. What a machine that is installed
+    // leaves is the installer's.
+    crate::machine::bound(&display, (&mut read.config, &read.lines), settings)?;
     let config = &read.config;
 
     // Everything that can still fail comes before the summary: a source the

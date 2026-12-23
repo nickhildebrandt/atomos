@@ -457,15 +457,18 @@ fn mount_unit(
                     // Not from when it is asked for: the import before it
                     // waits for the pool's disks, and a key for whoever
                     // types the vault's passphrase.
-                    Waits::For(units, false) => format!("Requires={units}\nAfter={units}\n"),
+                    Waits::For(units, false) => {
+                        format!("{}Requires={units}\nAfter={units}\n", outside_setup())
+                    }
                     // Stopped before the machine's own filesystems are, as
                     // every mount is; not ordered before them.
                     Waits::For(units, true) => format!(
-                        "DefaultDependencies=no\n\
+                        "{}DefaultDependencies=no\n\
                          Requires={units}\n\
                          After=local-fs-pre.target {units}\n\
                          Conflicts=umount.target\n\
-                         Before=umount.target\n"
+                         Before=umount.target\n",
+                        outside_setup()
                     ),
                 },
                 if kind.is_empty() {
@@ -500,6 +503,14 @@ fn mount_unit(
         .map_err(doing(format!("enabling {name}")))?;
     }
     Ok(name)
+}
+
+/// The line that keeps a dataset's mount from starting in atomos Setup,
+/// where no pool is imported ([`super::outside_setup`]): every unit of a
+/// pool's is kept from starting there alike.
+fn outside_setup() -> String {
+    let (directive, value) = super::outside_setup();
+    format!("{directive}={}\n", value.said())
 }
 
 /// The path a mount at `path` is at as systemd writes it -- no empty part,

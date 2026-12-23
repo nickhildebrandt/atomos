@@ -654,7 +654,8 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
         (Device::Zfs, "/dev/zfs rw"),
         (
             Device::Disks,
-            "block-sd rw\nDeviceAllow=block-virtblk rw\nDeviceAllow=block-blkext rw",
+            "block-sd rw\nDeviceAllow=block-virtblk rw\nDeviceAllow=block-blkext rw\n\
+             DeviceAllow=block-mmc rw",
         ),
     ] {
         let unit = unit_of(&Service {
@@ -2709,6 +2710,30 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     assert!(
         out.status.success() && said.trim().is_empty(),
         "systemd-analyze verify:\n{said}"
+    );
+}
+
+#[test]
+fn a_unit_whose_result_a_person_at_the_machine_reads_says_it_on_the_console() {
+    // atomos Setup's summary (setupinstall review, finding 2): the journal
+    // Setup keeps is in memory, and the result has to leave the machine as
+    // it is said. Oracle: systemd.exec(5)'s `StandardOutput=journal+console`.
+    let mut rootfs = Rootfs::new();
+    let mut said = Service::new("atomos-result", "Say a result").running(&["/usr/bin/true"]);
+    said.standard_output = Output::JournalAndConsole;
+    systemd::install(&mut rootfs, &said)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/atomos-result.service")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    assert_eq!(unit.matches("StandardOutput=").count(), 1, "{unit}");
+    assert!(
+        unit.contains("\nStandardOutput=journal+console\n"),
+        "{unit}"
     );
 }
 

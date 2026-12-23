@@ -28,7 +28,8 @@
 //! db certificates differ has no loader all of them start, and is refused,
 //! naming them.
 //!
-//! Writing onto a device is the installer's one way ([`crate::device`]):
+//! Writing onto a device is the installer's one way
+//! ([`atomos_installer::device`]):
 //! opened by its own name, root, a whole disk, in use by nothing, large
 //! enough, named -- its name, maker, model, size, serial -- and confirmed by
 //! typing its name, or with `--yes=<name>`, before the first byte.
@@ -42,9 +43,10 @@ use atomos_cli::arguments::Medium;
 use atomos_config::schema::Target;
 use atomos_image::installer::{Carried, Menu};
 use atomos_image::sector;
+use atomos_installer::device::{Laid, Onto};
+use atomos_installer::held::Held;
 use atomos_output::{Output, Summary};
 
-use crate::device::{Laid, Onto};
 use crate::install::{finished, proof_beside};
 use crate::reading::{self, Place};
 
@@ -125,7 +127,7 @@ fn write(
     raw_or_none(destination)?;
     let onto = Onto::opened(destination, files)?;
     asked(
-        (onto.device(), destination),
+        (onto.device().map(Named::of), destination),
         Asked::BeforeReading,
         yes,
         output,
@@ -172,7 +174,7 @@ fn laid_out_and_written(
             verity: machine.built.verity.bytes,
         })
         .collect();
-    let files: Vec<[&finished::Held; 2]> = read
+    let files: Vec<[&Held; 2]> = read
         .iter()
         .map(|machine| [&machine.built.image, &machine.built.verity])
         .collect();
@@ -187,14 +189,22 @@ fn laid_out_and_written(
     };
     let laid = Laid::medium(&medium, &files)?;
     asked(
-        (onto.device(), destination),
+        (onto.device().map(Named::of), destination),
         Asked::BeforeWriting,
         yes,
         output,
     )?;
     let started = std::time::Instant::now();
     let device = onto.device().is_some();
-    let (said, written_to) = onto.written(destination, ("medium", &laid), cache, output)?;
+    // Made only where a device is written over: a file is written into
+    // as it is.
+    let beside = || {
+        crate::install::written_beside(cache).map_err(|error| atomos_installer::Error::Said {
+            why: "making the directory a device's image is laid out in".to_owned(),
+            source: Some(error.into()),
+        })
+    };
+    let (said, written_to) = onto.written(destination, ("medium", &laid), beside, output)?;
     read_back(&written_to, destination, &carried)?;
     output.summary(&written(
         &project.display().to_string(),
@@ -223,10 +233,9 @@ enum Asked {
 ///
 /// # Errors
 ///
-/// As [`crate::device::Device::confirmed`]; nobody there to ask; a name
-/// given for a file.
+/// As [`confirmed`]; nobody there to ask; a name given for a file.
 fn asked(
-    (device, destination): (Option<&crate::device::Device>, &Path),
+    (device, destination): (Option<Named<'_>>, &Path),
     when: Asked,
     yes: (bool, Option<&str>),
     output: &Output,
@@ -236,7 +245,7 @@ fn asked(
             atomos_tui::Error::Unattended(format!("writing over {}", destination.display())).into(),
         ),
         (Some(device), (true, _), Asked::BeforeReading)
-        | (Some(device), (false, _), Asked::BeforeWriting) => device.confirmed(yes, output),
+        | (Some(device), (false, _), Asked::BeforeWriting) => confirmed(device, yes, output),
         (None, (_, Some(name)), Asked::BeforeReading) => anyhow::bail!(
             "--yes={name} names a device to write over, and {} is a file: nothing has been \
              written",
@@ -244,6 +253,77 @@ fn asked(
         ),
         _ => Ok(()),
     }
+}
+
+/// A device as writing over it is confirmed: where it was opened, its name
+/// as the kernel gives it, `sdc`, and what it is as a person recognises it
+/// ([`atomos_installer::device::Device`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Named<'a> {
+    /// Where it was opened.
+    pub(crate) path: &'a Path,
+    /// Its name as the kernel gives it.
+    pub(crate) name: &'a str,
+    /// Its maker, model, size and serial, and whether it comes out.
+    pub(crate) said: &'a str,
+}
+
+impl<'a> Named<'a> {
+    /// The device `device`, as it is confirmed.
+    pub(crate) fn of(device: &'a atomos_installer::device::Device) -> Self {
+        Self {
+            path: device.path(),
+            name: device.name(),
+            said: device.said(),
+        }
+    }
+}
+
+/// Writing over `device` confirmed by its name: given as `--yes`'s value
+/// where `yes` says nobody is there to ask -- `named`, which has to be it --
+/// and otherwise typed, it said as a person recognises it.
+///
+/// # Errors
+///
+/// Under `--yes`, no name or another; at a terminal, another typed, or
+/// nobody there to type it.
+pub(crate) fn confirmed(
+    device: Named<'_>,
+    (yes, named): (bool, Option<&str>),
+    output: &Output,
+) -> Result<()> {
+    let Named { path, name, said } = device;
+    if yes {
+        return match named {
+            Some(given) if given == name => Ok(()),
+            Some(given) => anyhow::bail!(
+                "--yes={given} names another disk than {}, which is {name} ({said}): nothing has \
+                 been written",
+                path.display()
+            ),
+            None => anyhow::bail!(
+                "writing over {} ({name}: {said}) is confirmed by its name, under --yes as well: \
+                 --yes={name} -- nothing has been written",
+                path.display()
+            ),
+        };
+    }
+    let confirmed = output.suspended(|| {
+        atomos_tui::confirm(
+            &format!(
+                "Everything on {} -- {name}: {said} -- will be overwritten.",
+                path.display()
+            ),
+            name,
+        )
+    })?;
+    if !confirmed {
+        anyhow::bail!(
+            "not confirmed, and nothing has been written to {}",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// A machine the medium carries, as its project lists it.
@@ -819,9 +899,13 @@ mod tests {
     fn writing_over_a_device_is_asked_before_a_build_is_read_and_again_before_it_is_written() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("sdx");
-        let device = crate::device::tests::stood_in(&at, 1 << 20, sector::Size::Bytes512);
+        let device = super::Named {
+            path: &at,
+            name: "sdx",
+            said: "a test's, 1 MiB, removable",
+        };
         let output = Output::new(false);
-        let on = (Some(&device), at.as_path());
+        let on = (Some(device), at.as_path());
         // Under --yes by its name, before a build is read, and not again.
         asked(on, Asked::BeforeReading, (true, Some("sdx")), &output).expect("its name");
         asked(on, Asked::BeforeWriting, (true, Some("sdx")), &output).expect("asked before");
@@ -1013,6 +1097,36 @@ mod tests {
         );
         assert!(!medium.exists(), "nothing written");
         one_db_certificate(&[]).expect("no machine, and no two keys");
+    }
+
+    #[test]
+    fn writing_over_a_device_is_confirmed_by_its_name_and_by_no_other() {
+        let at = Path::new("/dev/sdx");
+        let device = super::Named {
+            path: at,
+            name: "sdx",
+            said: "a test's, 1 MiB, removable",
+        };
+        let output = Output::new(false);
+        super::confirmed(device, (true, Some("sdx")), &output).expect("its name");
+        let other = refused(super::confirmed(device, (true, Some("sdy")), &output));
+        assert!(
+            other.starts_with(
+                "--yes=sdy names another disk than /dev/sdx, which is sdx (a test's, 1 MiB, \
+                 removable)"
+            ),
+            "{other}"
+        );
+        let none = refused(super::confirmed(device, (true, None), &output));
+        assert!(
+            none.contains("is confirmed by its name, under --yes as well: --yes=sdx"),
+            "{none}"
+        );
+        // Asked of a person, where there is one; never answered for one.
+        if !atomos_tui::attended() {
+            let unattended = refused(super::confirmed(device, (false, None), &output));
+            assert!(unattended.contains("-- sdx: a test's"), "{unattended}");
+        }
     }
 
     #[test]

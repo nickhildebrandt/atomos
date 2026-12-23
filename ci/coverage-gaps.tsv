@@ -3,11 +3,10 @@
 # column, `varies: <why>`, for a file a test reaches by its timing, or
 # `open: <row>`, for lines a later row of the roadmap is to cover.
 # Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.
-crates/atomos-cli/src/build.rs	112
-crates/atomos-cli/src/device.rs	80
+crates/atomos-cli/src/build.rs	106
 crates/atomos-cli/src/init.rs	3
-crates/atomos-cli/src/install/mod.rs	82
-crates/atomos-cli/src/machine.rs	15
+crates/atomos-cli/src/install/mod.rs	31
+crates/atomos-cli/src/installer/mod.rs	18
 crates/atomos-cli/src/main.rs	61
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
@@ -26,7 +25,7 @@ crates/atomos-cli/src/testing/running.rs	184
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/traffic.rs	19
-crates/atomos-cli/src/validate.rs	8
+crates/atomos-cli/src/validate.rs	6
 crates/atomos-cli/src/vault.rs	22
 crates/atomos-config/src/expectations/wire.rs	4
 crates/atomos-config/src/project/links.rs	4
@@ -56,6 +55,8 @@ crates/atomos-hardware-harness/src/input.rs	6	open: M22.102, the two calls the i
 crates/atomos-image/src/authenticode.rs	2
 crates/atomos-image/src/elf.rs	1
 crates/atomos-image/src/vmdk.rs	1
+crates/atomos-installer/src/device.rs	92
+crates/atomos-installer/src/install/mod.rs	6
 crates/atomos-jinja/src/compiler/ast.rs	2
 crates/atomos-jinja/src/compiler/codegen.rs	10
 crates/atomos-jinja/src/compiler/instructions.rs	1

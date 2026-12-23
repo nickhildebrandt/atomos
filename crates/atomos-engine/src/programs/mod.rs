@@ -5,8 +5,8 @@
 //! in a user namespace -- debootstrap's and mmdebstrap's way, with atomos's
 //! own machinery, and no virtual machine.
 //!
-//! `atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools` and
-//! `atomos-testd` run inside every image, linked dynamically against
+//! `atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools`,
+//! atomos Setup's `atomos-setup` and `atomos-testd` run inside every image, linked dynamically against
 //! Debian's libraries (§3, [decision 0039]). Built on the host, they link
 //! whatever the host has; built here, they link the libraries of the
 //! release the images are, at the state a lock list names, and nothing
@@ -88,11 +88,12 @@ use crate::watchdog::Bound;
 
 /// The programs every image may carry, by the names a release ships them
 /// under -- each its crate's one program.
-pub const PROGRAMS: [&str; 5] = [
+pub const PROGRAMS: [&str; 6] = [
     "atomos-dyndns",
     "atomos-init",
     "atomos-keyring",
     "atomos-pools",
+    "atomos-setup",
     "atomos-testd",
 ];
 
@@ -185,7 +186,8 @@ pub const STAGES: [(&str, Limit); 8] = [
     ),
     ("Fetch the crates Cargo.lock pins", Limit::minutes(20)),
     (
-        "Compile atomos-dyndns, atomos-init, atomos-keyring, atomos-pools, atomos-testd",
+        "Compile atomos-dyndns, atomos-init, atomos-keyring, atomos-pools, atomos-setup, \
+         atomos-testd",
         Limit::minutes(50),
     ),
     ("Check what each program links", Limit::minutes(2)),

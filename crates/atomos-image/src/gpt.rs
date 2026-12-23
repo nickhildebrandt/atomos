@@ -45,7 +45,7 @@
 //!
 //! So a [`Guid`] arrives here as **data**. Choosing it is the caller's
 //! business: the disk's and the ESP's are derived from the machine
-//! (`atomos_engine::disks`), a pool member's is the installer's or the
+//! (`atomos_installer::layout`), a pool member's is the installer's or the
 //! build's list's (Q-370, decision 0141). This crate's job is the bytes.
 //!
 //! ## The mixed endianness, which is the one real trap

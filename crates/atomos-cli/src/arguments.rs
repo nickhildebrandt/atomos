@@ -83,6 +83,14 @@ pub enum Command {
         /// Also list the steps a build would take, in order.
         #[arg(long)]
         plan: bool,
+
+        /// The settings of the one machine this image is for, as `atomos
+        /// build --settings` takes them: its networks bound to its sockets
+        /// as the build binds them (Q-052), so that what the build would
+        /// refuse is refused here -- a stateless image's network bound
+        /// nowhere among it.
+        #[arg(long)]
+        settings: Option<PathBuf>,
     },
 
     /// Make the project's installer medium: a stick or a disk carrying
@@ -153,6 +161,11 @@ pub enum Command {
         /// this program.
         #[arg(long)]
         pools: Option<PathBuf>,
+
+        /// atomos Setup's install program, which every image carries
+        /// (roadmap M8.29). Defaults to `atomos-setup` beside this program.
+        #[arg(long)]
+        setup: Option<PathBuf>,
 
         /// The program that takes a version an administrator pushes into the
         /// machine's free slot, for a machine of a project that admits one.
@@ -370,6 +383,11 @@ pub enum Command {
         /// this program.
         #[arg(long)]
         pools: Option<PathBuf>,
+
+        /// atomos Setup's install program, which every image carries
+        /// (roadmap M8.29). Defaults to `atomos-setup` beside this program.
+        #[arg(long)]
+        setup: Option<PathBuf>,
 
         /// The program that takes a version an administrator pushes into the
         /// machine's free slot, for a machine of a project that admits one.
@@ -1134,6 +1152,11 @@ pub struct PublishArguments {
     #[arg(long)]
     pub pools: Option<PathBuf>,
 
+    /// atomos Setup's install program, which every image carries (roadmap
+    /// M8.29). Defaults to `atomos-setup` beside this program.
+    #[arg(long)]
+    pub setup: Option<PathBuf>,
+
     /// The program that takes the version pushed into the machine's free
     /// slot. Defaults to `atomos-update` beside this program.
     #[arg(long)]
@@ -1380,6 +1403,11 @@ pub struct TestArguments {
     /// this program.
     #[arg(long)]
     pub pools: Option<PathBuf>,
+
+    /// atomos Setup's install program, which every image carries (roadmap
+    /// M8.29). Defaults to `atomos-setup` beside this program.
+    #[arg(long)]
+    pub setup: Option<PathBuf>,
 
     /// The program that takes a version an administrator pushes into the
     /// machine's free slot, for a machine of a project that admits one.
@@ -1658,6 +1686,11 @@ pub enum Pins {
         /// this program.
         #[arg(long)]
         pools: Option<PathBuf>,
+
+        /// atomos Setup's install program, which every image carries
+        /// (roadmap M8.29). Defaults to `atomos-setup` beside this program.
+        #[arg(long)]
+        setup: Option<PathBuf>,
 
         /// The program that takes a version an administrator pushes into the
         /// machine's free slot, for a machine of a project that admits one.

@@ -444,7 +444,7 @@ pub(crate) fn memory(uki: u64) -> std::num::NonZeroU64 {
     // Never none -- every image needs what it runs in -- and said so by
     // the type rather than by a branch no image takes.
     std::num::NonZeroU64::MIN
-        .saturating_add((atomos_config::requirements::memory(uki) >> 20).saturating_sub(1))
+        .saturating_add((atomos_hardware::requirements::memory(uki) >> 20).saturating_sub(1))
 }
 
 /// A hardware address as the settings write one, and the machine's
