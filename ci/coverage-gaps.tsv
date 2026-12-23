@@ -23,7 +23,7 @@ crates/atomos-cli/src/testing/booting.rs	385
 crates/atomos-cli/src/testing/breaking.rs	174
 crates/atomos-cli/src/testing/building.rs	45
 crates/atomos-cli/src/testing/disturbing.rs	191
-crates/atomos-cli/src/testing/handing.rs	91
+crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	121
 crates/atomos-cli/src/testing/plan.rs	3
 crates/atomos-cli/src/testing/qemu.rs	49
@@ -31,7 +31,7 @@ crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	159
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	63
-crates/atomos-cli/src/validate.rs	8
+crates/atomos-cli/src/validate.rs	7
 crates/atomos-cli/src/vault.rs	22
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/links.rs	4
@@ -119,7 +119,7 @@ crates/atomos-testd/src/probe/pages.rs	30
 crates/atomos-testd/src/probe/ports.rs	38
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	62
-crates/atomos-testd/src/probe/standing.rs	215
+crates/atomos-testd/src/probe/standing.rs	214
 crates/atomos-testd/src/probe/timing.rs	77
 crates/atomos-testd/src/probe/tls.rs	63
 crates/atomos-testd/src/probe/tunnels.rs	179

@@ -317,12 +317,7 @@ pub fn appearance(
         gio::DBusSignalFlags::NONE,
         {
             let awaited = awaited.clone();
-            move |signal| {
-                let owner = signal.parameters.try_child_get::<String>(2);
-                if matches!(owner, Ok(Some(owner)) if !owner.is_empty()) {
-                    awaited.settle(|appeared| appeared());
-                }
-            }
+            move |signal| told_where_owned(&awaited, signal.parameters)
         },
     );
     awaited.subscription.replace(Some(subscribed));
@@ -340,6 +335,24 @@ pub fn appearance(
         },
     );
     Appearance(awaited)
+}
+
+/// Whether a `NameOwnerChanged`'s `parameters` -- the name, its owner
+/// before, its owner now -- say that a connection owns the name now: one
+/// that let it go, its new owner empty, is no portal that appeared, and
+/// parameters of another shape say nothing.
+fn owned_now(parameters: &glib::Variant) -> bool {
+    matches!(parameters.try_child_get::<String>(2), Ok(Some(owner)) if !owner.is_empty())
+}
+
+/// What a watch of the portal's appearance does with a `NameOwnerChanged`
+/// of its name, by its `parameters`: tells `awaited`'s caller where a
+/// connection owns the name now ([`owned_now`]), and goes on waiting where
+/// the name was let go.
+fn told_where_owned(awaited: &Awaited<Box<dyn FnOnce()>>, parameters: &glib::Variant) {
+    if owned_now(parameters) {
+        awaited.settle(|appeared| appeared());
+    }
 }
 
 /// Whom the portal's answer is handed to, once.
@@ -433,9 +446,15 @@ fn opened(reply: Result<(glib::Variant, Option<gio::UnixFDList>), glib::Error>) 
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
+    use std::cell::Cell;
+    use std::rc::Rc;
 
-    use super::{Error, Refusal, judgment, refuses_the_name};
+    use atomos_journal::Priority;
+    use glib::prelude::*;
+
+    use super::{
+        Awaited, BUS_NAME, Error, Refusal, judgment, owned_now, refuses_the_name, told_where_owned,
+    };
 
     /// The bus's refusal of `error`, as GDBus hands it over.
     fn refusal(error: gio::DBusError) -> glib::Error {
@@ -479,6 +498,68 @@ mod tests {
                 refusal,
                 "{owned:?} {activatable:?}"
             );
+        }
+    }
+
+    /// Technique: partition (an acquisition, a release, a change of
+    /// owner) and an exhaustive sweep of owners before and now. Oracle:
+    /// the bus's `NameOwnerChanged` (the D-Bus Specification): the new owner,
+    /// the third string, is empty where the name was let go.
+    #[test]
+    fn a_name_has_an_owner_now_only_where_the_signal_names_a_new_one() {
+        let changed = |before: &str, now: &str| (BUS_NAME, before, now).to_variant();
+        assert!(owned_now(&changed("", ":1.7")), "acquired");
+        assert!(!owned_now(&changed(":1.7", "")), "let go");
+        assert!(owned_now(&changed(":1.7", ":1.8")), "handed on");
+        for before in ["", ":1.7", "x"] {
+            for now in ["", ":1.8", "x"] {
+                assert_eq!(
+                    owned_now(&changed(before, now)),
+                    !now.is_empty(),
+                    "{before:?} -> {now:?}"
+                );
+            }
+        }
+    }
+
+    /// Technique: state transition (waiting, the name let go, the name
+    /// owned, owned again). Oracle: the watch's contract -- told once, and
+    /// only by an owner.
+    #[test]
+    fn a_watch_is_told_once_by_an_owner_and_never_by_a_name_let_go() {
+        let told = Rc::new(Cell::new(0));
+        let awaited: Awaited<Box<dyn FnOnce()>> = Awaited::new(Box::new({
+            let told = told.clone();
+            move || told.set(told.get() + 1)
+        }));
+        told_where_owned(&awaited, &(BUS_NAME, ":1.7", "").to_variant());
+        assert_eq!(told.get(), 0, "a name let go is no portal that came");
+        assert!(
+            format!("{awaited:?}").contains("awaited: true"),
+            "{awaited:?}"
+        );
+        told_where_owned(&awaited, &(BUS_NAME, "", ":1.8").to_variant());
+        assert_eq!(told.get(), 1);
+        told_where_owned(&awaited, &(BUS_NAME, ":1.8", ":1.9").to_variant());
+        assert_eq!(told.get(), 1, "told once");
+        assert!(
+            format!("{awaited:?}").contains("awaited: false"),
+            "{awaited:?}"
+        );
+    }
+
+    /// Technique: error guessing (parameters of another shape). Oracle:
+    /// the signal's signature `(sss)`: whatever else comes says no owner.
+    #[test]
+    fn parameters_of_another_shape_name_no_owner() {
+        for shape in [
+            (BUS_NAME, ":1.7").to_variant(),
+            (BUS_NAME, ":1.7", 3_u32).to_variant(),
+            (7_u32,).to_variant(),
+            ":1.7".to_variant(),
+            ().to_variant(),
+        ] {
+            assert!(!owned_now(&shape), "{shape}");
         }
     }
 
