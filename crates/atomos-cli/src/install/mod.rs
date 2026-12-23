@@ -207,13 +207,22 @@ pub(crate) fn image(
     yes: bool,
     output: &Output,
 ) -> Result<PathBuf> {
-    let made = build::build(
-        place,
-        asked,
-        crate::Inputs::NOW,
-        Wanted::WhatShips,
-        (output, &vault::Asking::new(yes)),
-        build::Afterwards::Told,
+    // The command's one build: its hold on the cache, and the collection
+    // once it is done, whether it went through or not.
+    let made = crate::cache::Commanding::holding(
+        asked.cache,
+        (std::slice::from_ref(place), asked.cache_size),
+        Some(output),
+        |command| {
+            build::build(
+                place,
+                (asked, command),
+                crate::Inputs::NOW,
+                Wanted::WhatShips,
+                (output, &vault::Asking::new(yes)),
+                build::Afterwards::Told,
+            )
+        },
     )?;
     Ok(made.uki)
 }

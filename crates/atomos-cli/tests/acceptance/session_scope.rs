@@ -125,7 +125,7 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
             &machine::Machine {
                 disks: vec![booted_from(&disk)],
                 cards: vec![card(NETWORK_CARD, None, network)],
-                display: Display::Vga,
+                display: Display::for_screen(true),
                 ..described(at)
             },
         )

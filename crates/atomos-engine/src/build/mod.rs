@@ -1526,10 +1526,7 @@ fn assembled(
         Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
     })?;
     supply.unkept.extend(rescue_unkept);
-    let cache = match supply.upstream {
-        Asked::Nothing => cache.clone(),
-        _ => cache.beyond(supply.upstream.state()),
-    };
+    let cache = supply.upstream.keying(cache);
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
     let taken = (locking.as_ref(), &fetching);

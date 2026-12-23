@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use atomos_cache::collection::{Amount, Bound, Collected, Policy, RootStanding, Survey};
-use atomos_cache::roots::{Anchor, Identity, Registration, Root, Roots};
+use atomos_cache::lease::Lease;
+use atomos_cache::roots::{Anchor, Identity, Project, Registration, Root, Roots};
 use atomos_cache::usage::Reference;
 use atomos_cli::arguments::{Kept, a_cache_size};
 use atomos_engine::store::Cache;
@@ -334,27 +335,199 @@ fn registered_as(root: &Path, root_of: &Root, how: Registration) -> Result<()> {
     })
 }
 
-/// What a build is bounded by: the build machine's cap on the whole cache,
-/// and its project's on what the project's roots alone reach.
+/// What a command's builds are bounded by: the build machine's cap on the
+/// whole cache, and their project's on what the project's roots alone reach.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Caps {
     /// The build machine's operator's (Q-213).
     pub(crate) machine: Option<u64>,
-    /// The project the build is of, by its file, where it is one's.
-    pub(crate) project: Option<PathBuf>,
+    /// The project the builds are of, where they are one's.
+    pub(crate) project: Option<Project>,
     /// The project's `cache.size`, where it says.
     pub(crate) project_size: Option<u64>,
 }
 
 impl Caps {
-    /// The policy a build collects by under them.
+    /// What a command's builds of `places` are bounded by: the operator's
+    /// cap, said by `--cache-size` as `said` or else by its variable, and
+    /// that of the project they are machines of -- a command builds the
+    /// machines of one project, or files of none -- where they are one's.
+    ///
+    /// # Errors
+    ///
+    /// Where the operator's cap is no size, or the project cannot be read.
+    pub(crate) fn of(places: &[crate::reading::Place], said: Option<u64>) -> Result<Self> {
+        let read = places
+            .first()
+            .map(crate::reading::project_cache)
+            .transpose()?
+            .flatten();
+        let (project, project_size) =
+            read.map_or((None, None), |(project, size)| (Some(project), size));
+        Ok(Self {
+            machine: operator_cap(said)?,
+            project,
+            project_size,
+        })
+    }
+
+    /// Whether either cap is set.
+    fn any(&self) -> bool {
+        self.machine.is_some() || self.project_size.is_some()
+    }
+
+    /// The policy a command collects by under them.
     fn policy(&self) -> Policy {
-        Policy::reached(self.machine).bounding(
-            self.project
-                .clone()
-                .zip(self.project_size)
-                .map(|(project, bytes)| Bound { project, bytes }),
-        )
+        Policy::reached(self.machine).bounding(self.project.as_ref().zip(self.project_size).map(
+            |(project, bytes)| Bound {
+                project: project.file.clone(),
+                bytes,
+            },
+        ))
+    }
+}
+
+/// A command's hold on the cache it builds in -- `atomos build`, `atomos
+/// test`, `atomos lock update`, `atomos install` and `atomos publish`, of a
+/// machine or of each machine of a project in turn -- from when its first
+/// build opens the cache until the command ends (decision 0091 as amended
+/// 2026-12-22, measurement 0204).
+///
+/// As its first build opens the cache, it takes the cache's lease for the
+/// project, where the command builds a project's machines: from then on
+/// every root of the project, wherever its checkout was and dead or not, is
+/// wanted while the command runs ([`atomos_cache::lease`]) -- what an
+/// earlier checkout reached is what each machine is about to ask for, and no
+/// collection takes it from a machine not yet built, the command's own under
+/// a cap nor another command's beside it. Where a cap is set, room is then
+/// made once, that lease and the build's own held. And the cache is
+/// collected once, when the command ends, its lease given up first: whether
+/// its builds went through or not, as nothing of it is running any more --
+/// never between two of its builds. A command refused before any build
+/// opened the cache leaves it as it was, made or not.
+pub(crate) struct Commanding {
+    /// Where the cache is.
+    root: PathBuf,
+    /// What its builds are bounded by.
+    caps: Caps,
+    /// What the command holds of the cache, once its first build opened it.
+    opened: std::sync::Mutex<Option<Opened>>,
+}
+
+/// What a command holds of the cache once its first build opened it.
+struct Opened {
+    /// The project's lease, where the command builds a project's machines.
+    lease: Option<Lease>,
+    /// What making room took, where a cap had it made.
+    began: Option<Collected>,
+}
+
+impl Commanding {
+    /// A command's hold on the cache `cache` names, or the user's, for builds
+    /// bounded by `caps` -- nothing of it taken until a build opens it.
+    ///
+    /// # Errors
+    ///
+    /// Where the cache cannot be worked out.
+    pub(crate) fn taken(cache: Option<&PathBuf>, caps: Caps) -> Result<Self> {
+        Ok(Self {
+            root: crate::cache_root(cache)?,
+            caps,
+            opened: std::sync::Mutex::new(None),
+        })
+    }
+
+    /// `builds`, a command's builds of `places`, under one hold on the cache
+    /// `cache` names, or the user's -- bounded by the operator's cap `said`
+    /// and by the project's -- and the cache collected once they are done,
+    /// whatever became of them, said by `output` where the command says its
+    /// builds: what `builds` answered, its error as it was.
+    ///
+    /// # Errors
+    ///
+    /// Where the cache or its caps cannot be worked out, and what `builds`
+    /// said.
+    pub(crate) fn holding<T>(
+        cache: Option<&PathBuf>,
+        (places, said): (&[crate::reading::Place], Option<u64>),
+        output: Option<&Output>,
+        builds: impl FnOnce(&Self) -> Result<T>,
+    ) -> Result<T> {
+        let command = Self::taken(cache, Caps::of(places, said)?)?;
+        let built = builds(&command);
+        if let (Some(collection), Some(output)) = (command.ended(), output) {
+            output.summary(&collection.summary());
+        }
+        built
+    }
+
+    /// Where the cache is.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The cache opened by one of the command's builds: the first takes the
+    /// project's lease, and where a cap is set makes room -- what nothing
+    /// reaches, and past a cap what has gone longest unused, never what a
+    /// build of the command holds, nor what any root of its project reaches.
+    fn opening(&self) -> Result<()> {
+        let mut opened = self
+            .opened
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if opened.is_none() {
+            let lease = self
+                .caps
+                .project
+                .as_ref()
+                .map(|project| Lease::taken(&self.root, None, Some(&project.name)))
+                .transpose()
+                .context("opening the cache")?;
+            let began = self
+                .caps
+                .any()
+                .then(|| atomos_engine::store::domain(&self.root).collect(&self.caps.policy()))
+                .flatten();
+            *opened = Some(Opened { lease, began });
+        }
+        Ok(())
+    }
+
+    /// The command ended, its lease given up, and the cache collected: what
+    /// nothing reaches goes, and past each cap what has gone longest unused
+    /// of what it bounds, and the kept runs of failed tests that expired --
+    /// what making room took said with it. None where no build of it opened
+    /// the cache. Nothing it does fails: a collection that finds another
+    /// running leaves the cache to it.
+    pub(crate) fn ended(self) -> Option<Collection> {
+        let Self { root, caps, opened } = self;
+        let Opened { lease, began } = opened
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)?;
+        drop(lease);
+        let ended = atomos_engine::store::domain(&root).collect(&caps.policy());
+        tidied(&root);
+        let collected = match (began, ended) {
+            (Some(began), Some(ended)) => Some(began.then(ended)),
+            (began, ended) => ended.or(began),
+        };
+        Some(Collection { root, collected })
+    }
+}
+
+/// What a command's collection of the cache did.
+#[derive(Debug)]
+pub(crate) struct Collection {
+    /// Where the cache is.
+    pub(crate) root: PathBuf,
+    /// What it took and kept; none where another collection ran then.
+    pub(crate) collected: Option<Collected>,
+}
+
+impl Collection {
+    /// As the command says it, once its builds are said.
+    pub(crate) fn summary(&self) -> Summary {
+        collected_in(&self.root, self.collected.as_ref(), "Cache collected")
     }
 }
 
@@ -365,35 +538,28 @@ pub(crate) struct Caching {
     store: Cache,
     /// Where it is.
     root: PathBuf,
-    /// What it is bounded by.
-    caps: Caps,
-    /// What was collected of it as the build began, where a cap had it
-    /// collected then.
-    began: Option<Collected>,
+    /// The project the build is of, where it is one's.
+    project: Option<Project>,
 }
 
 impl Caching {
-    /// The cache at `root`, fresh or not, for a build whose record is
+    /// The cache `command` holds, fresh or not, for a build whose record is
     /// `record`: its lease taken, and with it what the root of that record
-    /// reaches held for it while it runs. Where a cap says how much room
-    /// there is, room is made before anything is written: what nothing
-    /// reaches, and past a cap what has gone longest unused -- never what
-    /// this build is likely to want, which the root of its record reaches.
+    /// reaches held for it while it runs -- and then, where a cap says how
+    /// much room there is and the command made none yet, room made before
+    /// the build writes anything ([`Commanding`]).
     ///
     /// # Errors
     ///
     /// Where the cache cannot be opened, or is not one a build may use.
-    pub(crate) fn opened(root: &Path, fresh: bool, record: &Path, caps: Caps) -> Result<Self> {
-        let store =
-            Cache::anchored(root, &Anchor::File(record.to_owned())).context("opening the cache")?;
-        let began = (caps.machine.is_some() || caps.project_size.is_some())
-            .then(|| atomos_engine::store::domain(root).collect(&caps.policy()))
-            .flatten();
+    pub(crate) fn opened(command: &Commanding, fresh: bool, record: &Path) -> Result<Self> {
+        let store = Cache::anchored(&command.root, &Anchor::File(record.to_owned()))
+            .context("opening the cache")?;
+        command.opening()?;
         Ok(Self {
             store: if fresh { store.fresh() } else { store },
-            root: root.to_owned(),
-            caps,
-            began,
+            root: command.root.clone(),
+            project: command.caps.project.clone(),
         })
     }
 
@@ -416,28 +582,16 @@ impl Caching {
             &Root {
                 anchor: Anchor::File(record.to_owned()),
                 identity: Some(Identity::of_bytes(bytes)),
-                project: self.caps.project.clone(),
+                project: self.project.clone(),
                 references: self.store.used(),
             },
             Registration::Replacing,
         )
     }
 
-    /// The cache collected once the build's record is in place: what
-    /// nothing reaches goes, and past each cap what has gone longest unused
-    /// of what it bounds -- what was collected as the build began said with
-    /// it; the kept runs of failed tests that expired gone; and every entry
-    /// the build used. The lease is let go with the cache, once it is
-    /// collected.
-    pub(crate) fn collected(self) -> (Option<Collected>, BTreeSet<Reference>) {
-        let used = self.store.used();
-        let ended = atomos_engine::store::domain(&self.root).collect(&self.caps.policy());
-        tidied(&self.root);
-        let collected = match (self.began, ended) {
-            (Some(began), Some(ended)) => Some(began.then(ended)),
-            (began, ended) => ended.or(began),
-        };
-        (collected, used)
+    /// Every entry the build used; its lease let go with the cache.
+    pub(crate) fn used(self) -> BTreeSet<Reference> {
+        self.store.used()
     }
 }
 
@@ -454,9 +608,12 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_cache::collection::{Amount, Collected, RootStanding, Standing, Survey};
-    use atomos_cache::roots::Anchor;
+    use atomos_cache::roots::{Anchor, Identity, Project, Registration, Root};
 
-    use super::{Caching, Caps, cap_from, kept, registered, said, shown};
+    use super::{
+        Caching, Caps, Commanding, cap_from, collected_in, kept, registered, registered_as, said,
+        shown,
+    };
 
     #[test]
     fn the_build_machine_s_cap_is_the_flag_s_or_the_variable_s() {
@@ -627,28 +784,45 @@ mod tests {
         assert!(said.contains(&root.display().to_string()), "{said}");
     }
 
-    #[test]
-    fn a_build_registers_its_root_before_its_record_and_says_both_collections_as_one() {
-        let cache = a_cache("caching");
-        let root = cache.path();
-        let record = root.join("gw.manifest.json");
-        let project = root.join("atomos.project.yaml");
-        // Something nobody uses, from long ago: the cap's collection as the
-        // build begins takes it, and the end's finds nothing more.
-        let store = atomos_cache::Store::open(root.join("steps")).expect("a store");
-        store.put("aabbcc", b"left behind").expect("kept");
-        let entry = root.join("steps/aa/bbcc");
+    /// An entry of the steps of the cache at `root` under `key`, last used
+    /// at the epoch: one nothing reaches is taken by any collection.
+    fn an_old_step(root: &Path, key: &str) -> PathBuf {
+        atomos_cache::Store::open(root.join("steps"))
+            .expect("a store")
+            .put(key, b"a step's result")
+            .expect("kept");
+        let entry = root.join("steps").join(&key[..2]).join(&key[2..]);
         std::fs::File::options()
             .write(true)
             .open(&entry)
             .and_then(|file| file.set_modified(std::time::SystemTime::UNIX_EPOCH))
             .expect("aged");
-        let caps = Caps {
-            machine: Some(1 << 30),
-            project: Some(project.clone()),
-            project_size: Some(1 << 30),
+        entry
+    }
+
+    #[test]
+    fn a_build_registers_its_root_before_its_record_and_its_command_says_both_collections_as_one() {
+        let cache = a_cache("caching");
+        let root = cache.path();
+        let record = root.join("gw.manifest.json");
+        let project = Project {
+            file: root.join("atomos.project.yaml"),
+            name: "office".to_owned(),
         };
-        let caching = Caching::opened(root, false, &record, caps).expect("opened");
+        // Something nobody uses, from long ago: the cap's room as the build
+        // begins takes it, and the end's collection finds nothing more.
+        let entry = an_old_step(root, "aabbcc");
+        let command = Commanding::taken(
+            Some(&root.to_owned()),
+            Caps {
+                machine: Some(1 << 30),
+                project: Some(project.clone()),
+                project_size: Some(1 << 30),
+            },
+        )
+        .expect("taken");
+        assert_eq!(command.root(), root);
+        let caching = Caching::opened(&command, false, &record).expect("opened");
         assert!(!entry.exists(), "taken as the build began");
         assert!(caching.store().used().is_empty());
         caching
@@ -657,21 +831,201 @@ mod tests {
         let roots = atomos_cache::roots::Roots::of(root).all();
         assert_eq!(roots.len(), 1, "the record's root");
         let registered = roots[0].root.as_ref().expect("reads");
-        assert_eq!(registered.project.as_deref(), Some(project.as_path()));
+        assert_eq!(registered.project.as_ref(), Some(&project));
         assert!(!registered.live(), "not yet: the record is not in place");
         std::fs::write(&record, b"{}").expect("the record placed");
-        let (collected, used) = caching.collected();
-        let collected = collected.expect("nobody else collecting");
+        assert!(caching.used().is_empty());
+        let collection = command.ended().expect("opened");
+        let collected = collection
+            .collected
+            .as_ref()
+            .expect("nobody else collecting");
         assert_eq!(collected.unreached.entries, 1);
         assert_eq!(collected.cap, Some(1 << 30));
         assert_eq!(collected.project_cap, Some(1 << 30));
-        assert!(used.is_empty(), "{used:?}");
+        assert_eq!(
+            collection.summary(),
+            collected_in(root, Some(collected), "Cache collected")
+        );
         assert_eq!(atomos_cache::roots::Roots::of(root).all().len(), 1, "alive");
-        // Without a cap nothing is collected as a build begins, and a fresh
+        // Without a cap no room is made as a build begins, and a fresh
         // build is a build too.
-        let caching = Caching::opened(root, true, &record, Caps::default()).expect("opened");
-        let (collected, _) = caching.collected();
-        assert_eq!(collected.expect("collected").unreached.entries, 0);
+        let command = Commanding::taken(Some(&root.to_owned()), Caps::default()).expect("taken");
+        let caching = Caching::opened(&command, true, &record).expect("opened");
+        drop(caching.used());
+        let collected = command
+            .ended()
+            .expect("opened")
+            .collected
+            .expect("collected");
+        assert_eq!(collected.unreached.entries, 0);
+    }
+
+    #[test]
+    fn a_command_s_builds_are_held_and_collected_once_done_their_error_as_it_was() {
+        // Technique: error guessing over a command's outcomes -- a build that
+        // fails once it opened the cache, a command that opens none, caps or
+        // a cache that cannot be worked out. Oracle: decision 0091 as amended
+        // 2026-12-22, point 1: collected when the command ends, whether its
+        // builds went through or not, never hiding the command's own error.
+        let cache = a_cache("holding");
+        let root = cache.path().to_owned();
+        let entry = an_old_step(&root, "445566");
+        let file = [crate::reading::Place::File(root.join("gw.atomos.yaml"))];
+        let output = atomos_output::Output::new(false);
+        let failed: anyhow::Result<()> =
+            Commanding::holding(Some(&root), (&file, None), Some(&output), |command| {
+                drop(Caching::opened(
+                    command,
+                    false,
+                    &root.join("gw.manifest.json"),
+                )?);
+                anyhow::bail!("the build's own error")
+            });
+        assert_eq!(
+            failed.map_err(|error| error.to_string()),
+            Err("the build's own error".to_owned())
+        );
+        assert!(!entry.exists(), "collected all the same");
+        // A command no build of which opened the cache: what it answered,
+        // and no cache made.
+        let nowhere = root.join("not-yet");
+        let answered = Commanding::holding(Some(&nowhere), (&file, None), None, |command| {
+            Ok(command.root().to_owned())
+        });
+        assert_eq!(answered.expect("answered"), nowhere);
+        assert!(!nowhere.exists(), "no cache made");
+        // Caps that cannot be worked out, and a cache that cannot: refused
+        // before any build.
+        let gone = [crate::reading::Place::Machine {
+            project: root.join("gone/atomos.project.yaml"),
+            name: "gw".to_owned(),
+            file: root.join("gone/gw.atomos.yaml"),
+        }];
+        let begun = std::cell::Cell::new(false);
+        let build = |_: &Commanding| {
+            begun.set(true);
+            Ok(())
+        };
+        assert!(Commanding::holding(Some(&root), (&gone, None), None, build).is_err());
+        let empty = PathBuf::new();
+        assert!(Commanding::holding(Some(&empty), (&file, None), None, build).is_err());
+        assert!(!begun.get(), "no build begun");
+    }
+
+    #[test]
+    fn a_command_makes_room_once_and_collects_once_it_ends_never_between_two_builds() {
+        // Technique: state transition over a command's builds, and a command
+        // that ends before any build. Oracle: docs/build/cache.md, "Once a
+        // command" -- room made once, where a cap is set, as the first
+        // build opens the cache; the cache collected once the command ends,
+        // whatever became of its builds (decision 0091 as amended).
+        let cache = a_cache("command");
+        let root = cache.path();
+        let capped = || Caps {
+            machine: Some(1 << 30),
+            ..Caps::default()
+        };
+        let command = Commanding::taken(Some(&root.to_owned()), capped()).expect("taken");
+        let entry = an_old_step(root, "ddeeff");
+        let first = Caching::opened(&command, false, &root.join("a.json")).expect("opened");
+        assert!(!entry.exists(), "taken as the first build began");
+        drop(first.used());
+        // Between two builds nothing is taken, under a cap or not.
+        let entry = an_old_step(root, "ddeeff");
+        let second = Caching::opened(&command, false, &root.join("b.json")).expect("opened");
+        drop(second.used());
+        assert!(entry.exists(), "kept between two builds of the command");
+        // The command ended: collected once, what was not used within the
+        // grace gone.
+        let collected = command
+            .ended()
+            .expect("opened")
+            .collected
+            .expect("collected");
+        assert_eq!(
+            collected.unreached.entries, 2,
+            "one as it began, one as it ended"
+        );
+        assert!(!entry.exists(), "taken once the command ended");
+        // A command whose build failed once it opened the cache collects as
+        // it ends all the same.
+        let entry = an_old_step(root, "ddeeff");
+        let failed = Commanding::taken(Some(&root.to_owned()), Caps::default()).expect("taken");
+        drop(Caching::opened(&failed, false, &root.join("c.json")).expect("opened"));
+        assert!(entry.exists(), "no room made without a cap");
+        assert!(failed.ended().expect("opened").collected.is_some());
+        assert!(!entry.exists(), "taken as the command ended");
+        // And one refused before any build opened the cache leaves it as it
+        // was, and makes none where there is none.
+        let entry = an_old_step(root, "ddeeff");
+        let refused = Commanding::taken(Some(&root.to_owned()), capped()).expect("taken");
+        assert!(refused.ended().is_none(), "nothing to say");
+        assert!(entry.exists(), "nothing collected");
+        let nowhere = root.join("not-yet");
+        let refused = Commanding::taken(Some(&nowhere), capped()).expect("taken");
+        assert!(refused.ended().is_none());
+        assert!(!nowhere.exists(), "no cache made");
+    }
+
+    #[test]
+    fn a_command_of_a_project_holds_what_its_earlier_checkout_reached_until_it_ends() {
+        // Technique: state transition -- a project built in one checkout,
+        // that checkout gone, built again from another under a cap. Oracle:
+        // the coordinator's decision of 2026-12-22 (decision 0091 as
+        // amended): one lease covers every machine the command is about to
+        // build, taken before any collection, and the warm build stays warm
+        // with a cap set and a checkout older than an hour.
+        let cache = a_cache("checkout");
+        let root = cache.path();
+        let earlier = root.join("earlier");
+        std::fs::create_dir_all(&earlier).expect("a checkout");
+        let record = earlier.join("files.manifest.json");
+        std::fs::write(&record, b"{}").expect("a record");
+        let wanted = an_old_step(root, "112233");
+        let office = |file: PathBuf| Project {
+            file,
+            name: "office".to_owned(),
+        };
+        registered_as(
+            root,
+            &Root {
+                anchor: Anchor::File(record),
+                identity: Some(Identity::of_bytes(b"{}")),
+                project: Some(office(earlier.join("atomos.project.yaml"))),
+                references: [atomos_cache::usage::Reference::new("steps", "112233")]
+                    .into_iter()
+                    .collect(),
+            },
+            Registration::Replacing,
+        )
+        .expect("registered");
+        std::fs::remove_dir_all(&earlier).expect("the checkout gone");
+        // The office again, from a checkout elsewhere, under a cap.
+        let command = Commanding::taken(
+            Some(&root.to_owned()),
+            Caps {
+                machine: Some(1 << 30),
+                project: Some(office(root.join("again/atomos.project.yaml"))),
+                project_size: None,
+            },
+        )
+        .expect("taken");
+        let gateway =
+            Caching::opened(&command, false, &root.join("again/gw.manifest.json")).expect("opened");
+        assert!(
+            wanted.exists(),
+            "the file server's, the next machine's, kept"
+        );
+        drop(gateway.used());
+        // Once the command ends, the earlier checkout's root is nobody's.
+        let collected = command
+            .ended()
+            .expect("opened")
+            .collected
+            .expect("collected");
+        assert_eq!(collected.roots, 1, "the earlier checkout's root");
+        assert!(!wanted.exists());
     }
 
     #[test]

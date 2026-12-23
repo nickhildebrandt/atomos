@@ -260,6 +260,20 @@ pub enum Asked {
 }
 
 impl Asked {
+    /// The cache `cache` as the steps of a build that heard this take it:
+    /// from the first that installs packages, under the archive's state it
+    /// heard (Q-079) -- for a build of a lock list, the lock list's, however
+    /// the archive moved on since, so that Debian's publishing leaves every
+    /// step of it in the cache (the prober's, M15.89). As it is for a build
+    /// that asked nothing.
+    #[must_use]
+    pub fn keying(&self, cache: &Cache) -> Cache {
+        match self {
+            Self::Nothing => cache.clone(),
+            _ => cache.beyond(self.state()),
+        }
+    }
+
     /// What the cache keeps results under: `None` when nothing is known.
     ///
     /// Only meaningful when something was asked; [`Asked::Nothing`] leaves the
