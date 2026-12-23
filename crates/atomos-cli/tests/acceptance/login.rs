@@ -2,8 +2,10 @@
 
 //! A machine to log in to over SSH, and what a login may hold.
 
+use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use atomos_qemu::machine;
@@ -32,24 +34,8 @@ pub(crate) fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
 
 /// [`logged_in`], as `user`.
 pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
-    let at = format!("{user}@127.0.0.1");
-    let out = atomos_testkit::run::command("ssh")
-        .args(["-q", "-n", "-i"])
-        .arg(key)
-        .args([
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=10",
-            "-p",
-            &port.to_string(),
-            &at,
-            script,
-        ])
+    let out = ssh_as(user, port, key, script)
+        .stdin(Stdio::null())
         .output()
         .expect("ssh runs; the effect stage checks that it is installed");
     (
@@ -60,6 +46,120 @@ pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (
             String::from_utf8_lossy(&out.stderr)
         ),
     )
+}
+
+/// SSH, to run `script` in a login of `user`'s through `port` with `key`.
+fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
+    let mut ssh = atomos_testkit::run::command("ssh");
+    ssh.args(["-q", "-i"]).arg(key).args([
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-p",
+        &port.to_string(),
+        &format!("{user}@127.0.0.1"),
+        script,
+    ]);
+    ssh
+}
+
+/// A login of an account's held open over SSH until it is [`ended`]: what
+/// keeps the account's slice. logind removes an account's slice -- its
+/// service manager, every unit of it and every counter of the kernel's for
+/// it with it -- `UserStopDelaySec=` (systemd's default, ten seconds, which
+/// atomos leaves) after the account's last login ended, whatever its
+/// manager still runs, and makes it anew, its counters at nought, at its
+/// next one: a test that reads the slice in several logins, one after
+/// another, reads one slice only while a login holds it between them.
+///
+/// [`ended`]: HeldLogin::ended
+pub(crate) struct HeldLogin {
+    /// SSH, whose command waits for the end of what it is given.
+    ssh: Child,
+    /// What SSH gives the command: closed, it ends the login.
+    input: Option<ChildStdin>,
+    /// The login's control group as the login said it.
+    scope: String,
+}
+
+impl HeldLogin {
+    /// A login of `user`'s through `port` with `key`, held open once it said
+    /// its control group.
+    pub(crate) fn opened(user: &str, port: u16, key: &Path) -> Self {
+        let mut ssh = ssh_as(
+            user,
+            port,
+            key,
+            "sed 's/^0:://' /proc/self/cgroup; exec cat >/dev/null",
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("ssh runs; the effect stage checks that it is installed");
+        let input = ssh.stdin.take();
+        let mut scope = String::new();
+        BufReader::new(ssh.stdout.take().expect("its output"))
+            .read_line(&mut scope)
+            .expect("what the login says");
+        let scope = scope.trim_end().to_owned();
+        let mut held = Self { ssh, input, scope };
+        if !(held.scope.starts_with("/user.slice/user-") && held.scope.contains(".slice/session-"))
+        {
+            let (status, said) = held.finished();
+            panic!(
+                "{user}'s login did not say its scope ({:?}); SSH ended {status}: {said}",
+                held.scope
+            );
+        }
+        held
+    }
+
+    /// The login's control group, as the login said it:
+    /// `/user.slice/user-<uid>.slice/session-<n>.scope`.
+    pub(crate) fn scope(&self) -> &str {
+        &self.scope
+    }
+
+    /// The login ended by the end of its input, as a login ends: its command
+    /// done and SSH with it, both successfully.
+    pub(crate) fn ended(mut self) {
+        let (status, said) = self.finished();
+        assert!(
+            status.success(),
+            "the login of {} ended {status}: {said}",
+            self.scope
+        );
+    }
+
+    /// The end of the login's input, and how SSH ended then, with all it
+    /// said of the login -- read to its end before SSH is waited for.
+    fn finished(&mut self) -> (ExitStatus, String) {
+        drop(self.input.take());
+        let mut said = String::new();
+        if let Some(mut errors) = self.ssh.stderr.take() {
+            errors
+                .read_to_string(&mut said)
+                .expect("what SSH said of the login");
+        }
+        let status = self.ssh.wait().expect("ssh is waited for");
+        (status, said)
+    }
+}
+
+impl Drop for HeldLogin {
+    /// A login a failed test leaves is ended with SSH.
+    fn drop(&mut self) {
+        if matches!(self.ssh.try_wait(), Ok(None)) {
+            let _ = self.ssh.kill();
+            let _ = self.ssh.wait();
+        }
+    }
 }
 
 /// The machine of [`BOUNDED_CONFIGURATION`], built with a key of its own and

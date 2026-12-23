@@ -234,3 +234,48 @@ after.
   is its floor, not its bound, and the 8 % of the slice stands behind it.
 - **The kiosk** runs Chromium in its login's scope, held to a fifth, none of
   it in swap -- a machine whose work is its seat too. Not measured here.
+
+## Amendment of 2026-12-23: one slice between two readouts, and a manager's late notice
+
+**An account's slice lives as long as a login of the account.** logind
+stops the account -- its service manager, every unit of it, whatever they
+still run, and its slice with the kernel's counters -- `UserStopDelaySec=`
+after the account's last login ended (systemd's default of ten seconds,
+which atomos leaves), and makes the slice anew, its counters at nought, at
+the account's next login. The second account's step logged in over SSH
+once for each thing it did, and line I's effect run (build9, commit
+39a365310c) read its `oom_kill` before the kills and after them in two
+different slices. On the serial console the start login ended at 48.53 s;
+the account's quarter killed four pieces between 52.22 and 55.36 s; logind
+began to stop `user@0.service` at 58.77 s, 10.24 s after that login, and
+removed `user-0.slice` (718.4 MiB at its peak) at 58.98 s; the next login
+made a new one at 60.62 s, whose readout said a peak of 10 MiB and no kill.
+With a pause of fifteen seconds after the kills -- longer than the delay,
+and only in the experiment -- the step failed so in the one run made
+(atomos-effectmemory-qemu-20261223T102019-3429055, its journal showing the
+slice removed 10.24 s after the start login), and passed with root's login
+held open and the same pause
+(atomos-effectmemory-qemu-20261223T103524-4032991). The step now holds that
+login (`HeldLogin`), every readout names each control group's id -- the
+inode the kernel gives it for its life alone -- and two readouts are
+compared only of one group, its id the same in both.
+
+**The second account's service manager noticed the kills late.** In the
+red-at-will run above the manager stopped the unit 0.15 s after the first
+kill (`Failed with result 'oom-kill'`, `OOMPolicy=stop`), and the account's
+quarter killed once. In line I's effect run it said nothing of the four
+kills until PID 1 stopped it, 3.4 s after the last one, when the slice was
+below its bound again; PID 1, outside the bound, noted each kill in
+`user@0.service` within a second. The manager learns of a kill through an
+inotify watch on the unit's `memory.events`; the kernel charges such an
+event to the listener's own control group, the account's slice, which sat
+at its bound with nothing to reclaim (`anon` 714 MiB of its 718.5, `file`
+12 KiB, no swap; 6,591 failed charges in 3.2 s), and drops an event it
+cannot allocate as a queue overflow. That reading of the kernel's and
+systemd's source is not yet checked against their text here, no run has
+shown the overflow itself, and a notice read only when the stop came fits
+the console as well. If it holds, a program can blind its own account's
+service manager to the kills its bound makes. The persons' own service
+managers go (Nick, 2026-12-23 08:22), and the work that removes them takes
+this up: the main manager, outside every login's bound, starts a person's
+programs.
