@@ -45,6 +45,10 @@ mod sealed;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;
+// A timer's run missed while the machine was off, made up once at its next
+// start (decision 0094's kept place of systemd's timer records).
+#[path = "qemu/made_up.rs"]
+mod made_up;
 // A person's desktop session: its start from power-on (decision 0269), a timer
 // waking the suspended machine (0138), sound through a card (0220), every app
 // drawing (M12.1) and its time to serve (measurement 0208), the session kept
