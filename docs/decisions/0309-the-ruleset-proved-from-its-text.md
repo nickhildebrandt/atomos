@@ -1,0 +1,215 @@
+# 0309 -- The firewall's ruleset proved from its text before a version exists
+
+**Date:** 2026-12-23 · **Status:** accepted 2026-12-23, the implementation
+details of roadmap M21.24's first slice (the evaluator, its atoms, V1 and
+V2, wired into `atomos validate` and the build), decided by the
+developer session within the owner's A-8 (a) of 2026-12-18 and the
+coordinator's brief `rulesproof` with its addenda (archreview-r6: Kani held,
+exhaustive enumeration on stable; archreview-r25 R25-5: V4 and the service
+forwards) · **Amends:** [0092](0092-ip-reputation-and-country-narrowing.md)
+(the administrators' way in exempt from the feeds' screen) · **Paragraphs:**
+§12, §12b · roadmap M21.24, M21.42, M21.43, M21.44 · [the
+specification](../specification/firewall.md) (REQ-FIREWALL-1 to
+REQ-FIREWALL-6) · [measurement
+0222](../measurements/0222-the-proof-s-run-time.md) · [the
+manual](../modules/firewall.md#the-proof-before-the-version)
+
+## Context
+
+The owner's A-8 (a) of 2026-12-18 answers "how is a version that locks the
+administrators out kept from ever existing?" with a proof at build time:
+the ruleset a version would load is held to what the plan intends before
+the version is made, and a plan whose ruleset breaks a property is refused
+the way a plan that does not read is refused. Roadmap M21.24 names the
+properties: V1 the isolation matrix, V2 the administrators' way in with
+every set filled at run time able to hold anything, V3 every interface name
+matched, V4 no route from the internet, V5 marks and route tables agreeing.
+
+On develop there is no rule IR to evaluate: the `firewall` module renders
+nftables' text from a template, and that text is what the kernel loads.
+Anteater (Mai et al., SIGCOMM 2011) and Batfish (Fogel et al., NSDI 2015)
+both learnt the same lesson: a proof of the configuration a generator meant
+proves the generator's intent, and the bugs live between the intent and the
+artefact. Header-space analysis (Kazemian et al., NSDI 2012) and atomic
+predicates (Yang and Lam, ICNP 2013) give the shape of an exact evaluator:
+cut each field at every literal any rule or the intent names, and the
+packets between two cuts are alike to every rule.
+
+## Decision
+
+**The proof reads the text the kernel will load.** A new leaf crate,
+`atomos-ruleset`, reads the subset of nftables' language the `firewall`
+module writes -- one `inet` table, its sets, limits, counters, timeout
+policies, base chains, and the rules' tests, statements and verdicts -- to
+data, and refuses everything else at its line: a construct read and
+passed over would be a construct the proof is silent about. An included
+file is what its writer says it is: declarations of the table that
+includes it (`handshakes.nft`, read as nftables would) or elements of
+named sets filled at run time (the feeds' floor), and nothing else.
+
+**Atoms from both sides.** Twenty dimensions -- the interfaces in and out,
+the family, the protocol, the addresses of either family, the ports, the
+ICMP type, the TCP flags, the connection's state and direction, the mark,
+what the destination is to the machine (`fib daddr`'s answer), whether a
+route leads back, whether the source is the machine's own, whether the
+packet is a fragment -- are each cut at every literal of the ruleset and at
+every boundary of the intent. A class is a cube, a set of atoms per
+dimension; a rule splits the cube it meets into disjoint cubes where its
+tests hold and where they do not.
+
+**First-match semantics, as the kernel runs a packet.** The prerouting
+chains in the order of their priorities (the connection tracker at -200,
+which a chain below it cannot read and above which `notrack` cannot act;
+fragments reassembled at -400, so that a fragment's offset is read only
+below it and a transport header only above), the routing decision by the
+destination's dimension, then the input chains, or the forward and
+postrouting chains; in each chain the rules in order, the first verdict
+deciding, an `accept` ending only its chain, a drop policy dropping what no
+rule decided. The SYN proxy takes a TCP segment of `syn` or `ack` alone
+among `fin`, `syn`, `rst` and `ack`, which every kernel's takes, and passes
+every other packet on to the next rule -- so that where a kernel takes
+more, the evaluation's accepted is the larger, never the smaller.
+
+**What it does not follow, it refuses.** The output hook is never followed
+-- an arriving packet does not meet it, and V2's replies leave through it
+-- so a drop there or on postrouting is refused, as is one in a chain of
+type `nat`, which the kernel runs for a connection's first packet alone.
+Also refused, each at its line: a ruleset that does not begin with `flush
+ruleset` (it would be merged with what the kernel holds), a table declared
+twice (nftables merges the two), an interface name with `*` or `\` (a
+pattern), `oifname` before the routing decision (empty there), the SYN
+proxy outside the input hook's filter chains (in forward it completes a
+crossing), and a set looked up on an arriving packet's way that a rule of
+its table writes (the answer would change on the path; a lookup on the
+output hook, such as the ways out's learnt addresses, is never on it).
+
+**What the build cannot know is never guessed.** A set is fixed only where
+it is declared `flags constant` -- the kernel then lets no program add an
+element or take one away while a rule refers to it -- no rule writes it and
+no included file fills it; its elements are those the ruleset gives. A set
+given elements but not constant may be filled further at run time by any
+program with the right to, and is not fixed: the module declares the set
+of bogons constant. Every other set may hold any value, and both answers are
+followed, each path keeping what it assumed so that the same set asked of
+the same field answers alike. A limit or meter is followed both ways under
+`Load::Any`, and held within under `Load::Within`.
+
+**V1 and V2, as properties of classes.**
+- V1 soundness: no new or invalid IPv4 conversation crossing between two
+  interfaces -- each network's and every interface the plan does not name,
+  the loopback aside -- is accepted, in any run-time state and however
+  loaded, where no crossing of the plan permits it. V1 completeness: every
+  crossing's ordinary first packet (a SYN, a route back through its
+  interface, whole, a source neither martian nor the machine's own) is
+  accepted below the limits in some state of the sets.
+- V2: every packet of each administrators' way in -- SSH on each interface
+  of a network `ssh.reachable_from` names, and the `WireGuard` access into
+  such a network -- its first and an established one, from every address
+  the plan lets an administrator come from, is accepted below the limits
+  **whatever every set filled at run time holds**. A way in with no such
+  address is itself a finding: nothing to prove is no proof.
+- Martians -- `0.0.0.0/8`, `127.0.0.0/8`, `224.0.0.0/3` (RFC 1122 §3.2.1.3,
+  RFC 1812 §5.3.7) -- are no administrator's and no crossing's.
+
+**One finding per root cause (Q-338).** V1 is refuted once for each place
+that accepts what nothing permits, naming every pair of interfaces it opens;
+once for each crossing never accepted; V2 once for each way in. Each says a
+packet of the class, the rule or policy that decided -- its line, text and
+comment -- and what the path assumed of the run-time sets and the limits.
+
+**Wired where the plan is made.** The `firewall` module proves the ruleset
+its step writes in `steps()`: `atomos validate`, `atomos render` and a
+build all derive the plan, and all refuse alike -- the module's `Unsupported` refusal
+with every finding said whole. (There is no `atomos check`; `atomos
+machine check` reads a settings file, not a plan.) The intent is said from
+the configuration's meaning, not from the ruleset: each route by what it
+carries (Q-255), each network's clients among themselves unless it keeps
+them apart (Q-199), a link by its other end's networks both ways (Q-274),
+and the administrators' sources from where the internet is (Q-330, RFC
+6890's bogons). What the configuration's words name -- the networks a
+route's ends name, the ports it carries, a network's devices, the
+administrators' openings -- the module reads once, for the rules and the
+intent alike: one reading of the schema, not two that could drift apart.
+The proof guards the reading that would leave it nothing to prove: a
+network `ssh.reachable_from` names where no way in arrives is refused.
+
+**The first-match core proved by enumeration on stable.** Kani is held
+(archreview-r6); the evaluator is compared with an interpreter of its own
+-- one packet, one state of the world, the kernel's semantics said again
+-- on every packet of a bounded domain that reaches every atom its rules
+tell apart, in every state of its sets and limits, for every ruleset of a
+generated family and every rule of it alone; and with the kernel itself:
+rulesets of a second family loaded by `nft` between network namespaces of
+a test's own, packets sent, and the rule each one ended at read from the
+rules' counters. A mutant of the oracle's input is held to be told apart.
+
+**The administrators' way in is exempt from every feed's screen.** V2 found
+it on its first run: a threat feed's address in the sets the machine fills
+itself dropped every new connection from it at the input screen, SSH from
+the administrators' network included. Each feed's rule now carries
+`iifname . meta l4proto . th dport != { "<device>" . tcp . 22, ... }`
+before its set, every way in the module lists; the threat stays
+dropped everywhere else, and a forward from it stays refused. A country's
+set is one the machine fills itself as well, so V2 honours no narrowing by
+country of the way in either (the coordinator's ruling, 2026-12-23).
+
+The cost, plainly: where `ssh.reachable_from` names a network the internet
+reaches into, an address on a feed's drop list reaches sshd there, as any
+other address does -- held by keys alone, password logins being off, and
+by the per-client meter of new connections. That is the owner's A-8 (a):
+every set filled at run time is taken as able to hold anything, so no feed
+may close the administrators' way in. `atomos validate` says it in the one
+finding it already makes of SSH reached from the internet
+([`reached-from-the-internet`](../warnings/reached-from-the-internet.md),
+Q-338), held until acknowledged; a WireGuard access keeps SSH off the
+internet altogether.
+
+## Consequences
+
+- A plan whose ruleset breaks V1 or V2 never becomes a version: validate
+  and build stop with the findings, before anything is written.
+- The proof costs every validation its run time (measurement 0222).
+- The reader refuses what it does not model, so a new construct in the
+  `firewall` module's template is read here first or it stops every build:
+  the template and the proof change together.
+- **One reading, text to data to netlink** (the coordinator's ruling,
+  2026-12-23, on roadmap M21.19, `atomos-firewall` the kernel's owner):
+  when `atomos-firewall` loads the base ruleset itself as one netlink batch
+  in place of `nft -f`, it builds that batch from this crate's
+  [`Ruleset`](../../crates/atomos-ruleset/src/rules/mod.rs) -- the
+  module's text read once, by this reader -- so that the proof evaluates
+  exactly what is loaded and no second reading exists. "Begins with `flush
+  ruleset`" then becomes "the owned table replaced whole", and the tables
+  of other writers are modelled or refused; the brief of that block says
+  so.
+- **A translation of destinations is refused today**; the block
+  `42-serviceforward`, which derives the router's `dnat` for a service the
+  internet reaches, models it in this evaluation (the destination rewritten
+  before the routing decision, V1 admitting the forwards it derives) --
+  the coordinator's ruling, 2026-12-23. Until then such a plan would be
+  refused as unmodelled, so neither lands without the other.
+- V3, V4 and V5 are roadmap M21.42, M21.43 and M21.44. V4 admits exactly
+  the forwards the block `42-serviceforward` derives for a service the
+  internet reaches, read from the same derivation function (archreview-r25
+  R25-5); with no such service it holds as written.
+- A set the machine fills at run time is fixed for the proof only where it
+  is declared constant, so a set some program will write -- a responder's,
+  a request through `atomos-firewall`'s element writer -- is never proved
+  as if it held only what the ruleset gives it.
+- IPv6 is cut but not yet held to the properties (roadmap M21.29); the
+  classes V1 and V2 ask about are IPv4's.
+
+## Alternatives considered
+
+- **A rule IR in the generator, evaluated before rendering.** It would
+  prove what the generator meant, not what the kernel loads; the template's
+  text would stay unproved, and every bug between the two would stay. Once
+  `atomos-firewall` loads by netlink, the data read here is that IR -- read
+  from the text, not beside it.
+- **An SMT solver or BDDs.** Exact and general, but a dependency the size
+  of the problem many times over, for a ruleset whose literals cut each
+  dimension into a few dozen atoms; the cube algebra is a few hundred lines
+  a reviewer can read.
+- **Kani for the first-match core.** Needs a nightly toolchain the build
+  does not otherwise carry; held by archreview-r6. Exhaustive enumeration
+  over the atoms gives the same assurance for the family it enumerates.

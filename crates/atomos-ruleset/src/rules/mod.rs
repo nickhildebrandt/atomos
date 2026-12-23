@@ -1,0 +1,493 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The ruleset as data: tables, their sets, limits and chains, and each
+//! rule as the terms nftables evaluates in order -- and [`read`], which
+//! makes it of the text.
+//!
+//! The data is the subset of nftables' language the `firewall` module
+//! writes, and no more: every term here is one the evaluation models
+//! exactly ([`crate::evaluation`]). A value is held as the evaluation needs
+//! it -- an interface by its name, everything else as the closed intervals
+//! of numbers it covers (an address as its integer, a protocol, a state or
+//! an ICMP type as the number nftables gives it) -- and every rule keeps
+//! its text and its line, which a refutation quotes.
+
+mod reading;
+mod tokens;
+
+pub(crate) use reading::declarations;
+pub use reading::{Error, read};
+
+/// What one file loads: its tables, and the files it includes outside
+/// every table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ruleset {
+    /// Whether it begins by flushing the ruleset the kernel holds, so that
+    /// it is the whole of it.
+    pub flushes: bool,
+    /// The tables, in the order the file declares them.
+    pub tables: Vec<Table>,
+    /// The files it includes after or between its tables.
+    pub includes: Vec<Include>,
+}
+
+/// One table of the `inet` family, the one family atomos writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Table {
+    /// Its name.
+    pub name: String,
+    /// The line it is declared at.
+    pub line: usize,
+    /// Its named sets.
+    pub sets: Vec<Set>,
+    /// Its named limits.
+    pub limits: Vec<Limit>,
+    /// Its named counters.
+    pub counters: Vec<String>,
+    /// Its connection-tracking timeout policies, by name.
+    pub timeouts: Vec<String>,
+    /// The files it includes inside its body.
+    pub includes: Vec<Include>,
+    /// Its chains, in the order it declares them.
+    pub chains: Vec<Chain>,
+}
+
+/// A file a ruleset includes, which nftables reads in its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Include {
+    /// The path, as the ruleset writes it.
+    pub path: String,
+    /// The line it is included at.
+    pub line: usize,
+}
+
+/// A named set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Set {
+    /// Its name.
+    pub name: String,
+    /// The line it is declared at.
+    pub line: usize,
+    /// What its elements are.
+    pub key: Key,
+    /// Whether it is declared `flags constant`: the kernel then lets no
+    /// element be added or taken away while a rule refers to it, so that
+    /// what the ruleset gives it is all it ever holds. Any other set some
+    /// program may fill at run time.
+    pub constant: bool,
+    /// Its elements, where the ruleset gives them: each the closed interval
+    /// of the key's numbers it covers. `None` for a set declared without
+    /// them.
+    pub elements: Option<Vec<Interval>>,
+}
+
+/// What a set's elements are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// IPv4 addresses, `ipv4_addr`.
+    Ipv4,
+    /// IPv6 addresses, `ipv6_addr`.
+    Ipv6,
+    /// Hardware addresses, `ether_addr`.
+    Ether,
+}
+
+/// A named limit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Limit {
+    /// Its name.
+    pub name: String,
+    /// The line it is declared at.
+    pub line: usize,
+    /// Whether it matches what goes over its rate (`rate over`), rather
+    /// than what stays within it.
+    pub over: bool,
+}
+
+/// A chain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chain {
+    /// Its name.
+    pub name: String,
+    /// The line it is declared at.
+    pub line: usize,
+    /// Where the kernel hooks it, for a base chain; `None` for a chain only
+    /// a jump reaches, which atomos writes none of.
+    pub base: Option<Base>,
+    /// Its rules, in order.
+    pub rules: Vec<Rule>,
+}
+
+/// Where a base chain hangs and what it does with what reaches its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Base {
+    /// Its type.
+    pub kind: ChainKind,
+    /// The hook.
+    pub hook: Hook,
+    /// Its priority, a number: nftables' names (`raw`, `filter`) are read
+    /// as theirs for the `inet` family.
+    pub priority: i32,
+    /// What happens to what no rule decides.
+    pub policy: Policy,
+}
+
+/// A base chain's type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChainKind {
+    /// `filter`.
+    Filter,
+    /// `nat`.
+    Nat,
+    /// `route`.
+    Route,
+}
+
+/// A netfilter hook.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hook {
+    /// Before the routing decision, for everything that arrives.
+    Prerouting,
+    /// For what is addressed to the machine.
+    Input,
+    /// For what crosses it.
+    Forward,
+    /// For what it sends.
+    Output,
+    /// For everything that leaves.
+    Postrouting,
+}
+
+/// A base chain's policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Policy {
+    /// `accept`.
+    Accept,
+    /// `drop`.
+    Drop,
+}
+
+/// One rule: its terms, which nftables evaluates left to right.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rule {
+    /// The line it is written on.
+    pub line: usize,
+    /// Its text, without its comment.
+    pub text: String,
+    /// The comment written after it, which says why it is there.
+    pub comment: Option<String>,
+    /// Its terms.
+    pub terms: Vec<Term>,
+}
+
+/// One term of a rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Term {
+    /// A test of the packet: the rule goes on only where it holds.
+    Match(Match),
+    /// Something done, after which the rule goes on.
+    Statement(Statement),
+    /// The end of the packet's way through the chain.
+    Verdict(Verdict),
+}
+
+/// A test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Match {
+    /// A field compared with values: equal to one of them, or, `negated`,
+    /// to none.
+    Field {
+        /// The field.
+        field: Field,
+        /// Whether it is `!=`.
+        negated: bool,
+        /// The values.
+        values: Values,
+    },
+    /// Several fields together, `a . b . c`, compared with tuples of
+    /// values: equal to one of them, or, `negated`, to none.
+    Concatenation {
+        /// The fields, in order.
+        fields: Vec<Field>,
+        /// Whether it is `!=`.
+        negated: bool,
+        /// The tuples, each a value of every field, in order.
+        tuples: Vec<Vec<Values>>,
+    },
+    /// A field looked up in a named set: in it, or, `negated`, not.
+    Member {
+        /// The field.
+        field: Field,
+        /// Whether it is `!=`.
+        negated: bool,
+        /// The set's name.
+        set: String,
+    },
+    /// The TCP flags under a mask compared with a value: `tcp flags &
+    /// (fin|syn) == fin|syn`; and `tcp flags syn`, which is `tcp flags &
+    /// syn != 0`.
+    Flags {
+        /// The mask, a bit for each of `fin`, `syn`, `rst`, `psh`, `ack`,
+        /// `urg`, in that order from the lowest.
+        mask: u8,
+        /// The value.
+        value: u8,
+        /// Whether it is `!=`.
+        negated: bool,
+    },
+    /// An IPv4 fragment: `ip frag-off & 0x3fff != 0`.
+    Fragment,
+    /// What the routing table says the destination is: `fib daddr type`,
+    /// and with the interface the packet came in on, `fib daddr . iif
+    /// type`.
+    Destination {
+        /// Whether the interface the packet came in on is part of the
+        /// question.
+        per_interface: bool,
+        /// Whether it is `!=`.
+        negated: bool,
+        /// The kinds compared with.
+        kinds: Vec<AddressKind>,
+    },
+    /// What the routing table says the source is: `fib saddr type`.
+    Source {
+        /// Whether it is `!=`.
+        negated: bool,
+        /// The kinds compared with.
+        kinds: Vec<AddressKind>,
+    },
+    /// No route back to the source: `fib saddr . mark . iif oif missing`,
+    /// strict, through the interface it came in on; `fib saddr oif
+    /// missing`, loose, through any.
+    ReversePathMissing {
+        /// Whether the route back must be through the interface the packet
+        /// came in on.
+        strict: bool,
+    },
+    /// A set a rule writes as packets pass, `update @set { key }` or `add
+    /// @set { key }`, which matches as long as the set takes the key -- or,
+    /// with a meter inside, where the key's meter goes over.
+    Update {
+        /// The set.
+        set: String,
+        /// What it is keyed by.
+        key: Field,
+        /// The meter inside the element, if any.
+        meter: Option<Meter>,
+    },
+    /// An anonymous limit, `limit rate [over] ...`.
+    Limit {
+        /// Whether it matches what goes over the rate.
+        over: bool,
+    },
+    /// A named limit, `limit name "x"`.
+    NamedLimit(String),
+    /// Bits of what the transport header carries, compared with a value:
+    /// `@th,64,32 0x1000000`, the first word after a UDP header. No
+    /// dimension of the header space holds a packet's content, so the
+    /// evaluation asks it as a question of run time, both answers followed.
+    Carried {
+        /// The first bit, counted from the transport header's start.
+        offset: u32,
+        /// How many bits.
+        length: u32,
+        /// The value they are compared with.
+        value: u128,
+    },
+}
+
+/// The meter inside a set's element.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Meter {
+    /// `limit rate over ...`: matches where the key's rate is over.
+    RateOver,
+    /// `limit rate ...` without `over`: matches while it is within.
+    RateWithin,
+    /// `ct count over n`: matches where the key holds more connections.
+    CountOver,
+}
+
+/// What the routing table says an address is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressKind {
+    /// One of the machine's own.
+    Local,
+    /// A broadcast address.
+    Broadcast,
+    /// A multicast address.
+    Multicast,
+    /// A unicast address elsewhere.
+    Unicast,
+}
+
+/// Something a rule does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Statement {
+    /// `counter`, or `counter name "x"`: counted, nothing changed.
+    Counter,
+    /// `log ...`: logged, nothing changed.
+    Log,
+    /// `notrack`: kept from the connection tracker, which then calls the
+    /// packet untracked.
+    Notrack,
+    /// `meta mark set <n>`.
+    Mark(u32),
+    /// `meta mark set iifname map { "a" : 1, ... }`: the mark of the
+    /// interface the packet came in on.
+    MarkByInterface(Vec<(String, u32)>),
+    /// `ct timeout set "x"`: the connection's timeouts, named.
+    Timeout(String),
+    /// `tcp option maxseg size set rt mtu`: a SYN's segment size made one
+    /// the route holds.
+    ClampSegment,
+    /// `masquerade`: what leaves takes the address of the interface it
+    /// leaves by.
+    Masquerade,
+}
+
+/// How a rule ends a packet's way through its chain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// `accept`: on to the next chain of the hook.
+    Accept,
+    /// `drop`.
+    Drop,
+    /// `synproxy ...`: answered by the SYN proxy, which takes the packet.
+    Synproxy,
+}
+
+/// A field of a packet, or of its connection, that a rule reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Field {
+    /// The interface it came in on, `iif` or `iifname`.
+    InputInterface,
+    /// The interface it leaves by, `oif` or `oifname`.
+    OutputInterface,
+    /// The address family, `meta nfproto`.
+    Family,
+    /// The transport protocol, `meta l4proto`.
+    Protocol,
+    /// `ip saddr`.
+    Ipv4Source,
+    /// `ip daddr`.
+    Ipv4Destination,
+    /// `ip6 saddr`.
+    Ipv6Source,
+    /// `ip6 daddr`.
+    Ipv6Destination,
+    /// `ether saddr`.
+    HardwareSource,
+    /// `tcp sport`.
+    TcpSourcePort,
+    /// `tcp dport`.
+    TcpDestinationPort,
+    /// `udp sport`.
+    UdpSourcePort,
+    /// `udp dport`.
+    UdpDestinationPort,
+    /// `th dport`: the transport header's destination port, whatever the
+    /// protocol.
+    TransportDestinationPort,
+    /// `icmp type`.
+    IcmpType,
+    /// `icmpv6 type`.
+    Icmpv6Type,
+    /// `ct state`.
+    ConnectionState,
+    /// `ct direction`.
+    ConnectionDirection,
+    /// `ct original proto-dst`: the port the connection began to.
+    OriginalDestinationPort,
+}
+
+impl Field {
+    /// The field as nftables writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::InputInterface => "iifname",
+            Self::OutputInterface => "oifname",
+            Self::Family => "meta nfproto",
+            Self::Protocol => "meta l4proto",
+            Self::Ipv4Source => "ip saddr",
+            Self::Ipv4Destination => "ip daddr",
+            Self::Ipv6Source => "ip6 saddr",
+            Self::Ipv6Destination => "ip6 daddr",
+            Self::HardwareSource => "ether saddr",
+            Self::TcpSourcePort => "tcp sport",
+            Self::TcpDestinationPort => "tcp dport",
+            Self::UdpSourcePort => "udp sport",
+            Self::UdpDestinationPort => "udp dport",
+            Self::TransportDestinationPort => "th dport",
+            Self::IcmpType => "icmp type",
+            Self::Icmpv6Type => "icmpv6 type",
+            Self::ConnectionState => "ct state",
+            Self::ConnectionDirection => "ct direction",
+            Self::OriginalDestinationPort => "ct original proto-dst",
+        }
+    }
+}
+
+/// The values a field is compared with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Values {
+    /// Interface names.
+    Names(Vec<String>),
+    /// Closed intervals of the field's numbers.
+    Intervals(Vec<Interval>),
+}
+
+/// A closed interval of a field's numbers, `first..=last`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Interval {
+    /// The first number in it.
+    pub first: u128,
+    /// The last number in it.
+    pub last: u128,
+}
+
+impl Interval {
+    /// The interval of one number.
+    #[must_use]
+    pub fn of(number: u128) -> Self {
+        Self {
+            first: number,
+            last: number,
+        }
+    }
+}
+
+/// The numbers nftables gives a connection's states, and that the
+/// evaluation reads [`Field::ConnectionState`] by.
+pub mod states {
+    /// `invalid`.
+    pub const INVALID: u128 = 1;
+    /// `established`.
+    pub const ESTABLISHED: u128 = 2;
+    /// `related`.
+    pub const RELATED: u128 = 4;
+    /// `new`.
+    pub const NEW: u128 = 8;
+    /// `untracked`.
+    pub const UNTRACKED: u128 = 64;
+}
+
+/// The numbers of the address families, as `meta nfproto` reads them.
+pub mod families {
+    /// `ipv4`.
+    pub const IPV4: u128 = 2;
+    /// `ipv6`.
+    pub const IPV6: u128 = 10;
+}
+
+/// The transport protocols' numbers (IANA's).
+pub mod protocols {
+    /// ICMP.
+    pub const ICMP: u128 = 1;
+    /// TCP.
+    pub const TCP: u128 = 6;
+    /// UDP.
+    pub const UDP: u128 = 17;
+    /// `ICMPv6`.
+    pub const ICMPV6: u128 = 58;
+}
