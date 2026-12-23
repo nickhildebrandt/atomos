@@ -1078,8 +1078,8 @@ fn asked_until(machine: &mut Machine, claim: &str, word: &str) {
 /// the late port, whose breaker holds the port's listener aside
 /// (expectations/ingress.rs, `held_aside`); another answer for every other
 /// claim of the two lists, as each one's row declares it.
-fn planned(claim: &str) -> atomos_test_world::answer::Outcome {
-    use atomos_test_world::answer::Outcome;
+fn planned(claim: &str) -> atomos_test_answer::Outcome {
+    use atomos_test_answer::Outcome;
     if claim == "ingress:late_port/office" {
         Outcome::Stopped
     } else {

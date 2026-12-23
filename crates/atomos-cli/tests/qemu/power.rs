@@ -14,7 +14,7 @@
 
 use atomos_config::expectations::reading;
 use atomos_qemu::machine::Display;
-use atomos_test_world::answer::{Answer, Verdict};
+use atomos_test_answer::{Answer, Verdict};
 use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 

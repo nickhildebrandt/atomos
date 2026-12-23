@@ -23,6 +23,7 @@
 //! container without root does (`mounts:own_namespace/<person>`).
 
 use atomos_mounts::Reach;
+use atomos_test_world::claim::{Argv, MountHeld};
 
 use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::{Config, HOMES};
@@ -75,6 +76,24 @@ pub struct Held {
     pub tried: Option<&'static str>,
     /// Why.
     pub why: &'static str,
+}
+
+impl Held {
+    /// The row as its claim carries it ([`Check::MountsHeld`]): its place,
+    /// its reach, its type and its options, the reasons left behind.
+    #[must_use]
+    pub fn claimed(&self) -> MountHeld {
+        MountHeld {
+            place: self.place.to_owned(),
+            reach: self.reach,
+            kind: self.kind.map(str::to_owned),
+            options: self
+                .options
+                .iter()
+                .map(|option| (*option).to_owned())
+                .collect(),
+        }
+    }
 }
 
 /// The machine's table of mounts: each mount of a running machine is held
@@ -257,7 +276,7 @@ pub(in crate::expectations) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: origin.clone(),
         check: Check::MountsHeld {
-            rows: MACHINE_MOUNTS,
+            rows: MACHINE_MOUNTS.iter().map(Held::claimed).collect(),
         },
     }];
     let held_home = config.held_homes().first().and_then(|person| person.home());
@@ -306,27 +325,29 @@ fn own_namespace(person: &str, home: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: [
-                "setpriv",
-                &format!("--reuid={person}"),
-                &format!("--regid={person}"),
-                "--init-groups",
-                "--",
-                "unshare",
-                "--user",
-                "--map-root-user",
-                "--mount",
-                "--",
-                "mount",
-                "--bind",
-                "-o",
-                "ro",
-                home,
-                home,
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            argv: Argv::new(
+                "setpriv".to_owned(),
+                [
+                    format!("--reuid={person}").as_str(),
+                    &format!("--regid={person}"),
+                    "--init-groups",
+                    "--",
+                    "unshare",
+                    "--user",
+                    "--map-root-user",
+                    "--mount",
+                    "--",
+                    "mount",
+                    "--bind",
+                    "-o",
+                    "ro",
+                    home,
+                    home,
+                ]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            ),
         },
     }
 }

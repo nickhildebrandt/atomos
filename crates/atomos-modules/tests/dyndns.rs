@@ -8,13 +8,14 @@
 
 mod common;
 
-use atomos_config::expectations::{self, Breaker, Check};
+use atomos_config::expectations::{self, Breaker};
 use atomos_config::schema::dyndns::{PROGRAM, UNIT};
 use atomos_config::schema::vault::GIVE;
 use atomos_dyndns::CREDENTIAL;
 use atomos_dyndns::settings::FILE as SETTINGS;
 use atomos_modulekit::sources::Sources;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 
 use common::files::text;
 use common::sandboxes::Recording;

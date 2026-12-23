@@ -50,7 +50,7 @@ mod users;
 mod vault;
 mod wireguard;
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::Check;
 use indoc::indoc;
 
 /// The machine `gw`, built from its file `source` alone.
@@ -127,10 +127,6 @@ fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str)
         .clone()
 }
 
-fn argv(words: &[&str]) -> Vec<String> {
-    words.iter().map(|word| (*word).to_owned()).collect()
-}
-
 /// What a claim asks, where it is about what is not built yet too: an
 /// installation's pool, which the installer makes, says so of each claim.
 fn inside(check: &Check) -> &Check {
@@ -201,7 +197,7 @@ fn held_apart(held: &[&str], check: &Check) -> bool {
             "apart",
             &count,
         ])
-        .args(argv)
+        .args(argv.iter())
         .args(held)
         .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()

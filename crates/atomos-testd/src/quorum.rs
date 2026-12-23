@@ -290,10 +290,10 @@ mod tests {
     fn a_look_takes_two_questions_time_at_most() {
         // The members, and the member's metrics: the bound
         // the harness adds to its own for a breaker that takes a voter
-        // (atomos_test_world::answer::VOTER_WAITED): the members, and
+        // (atomos_test_answer::VOTER_WAITED): the members, and
         // then the metrics.
         assert_eq!(
-            atomos_test_world::answer::VOTER_WAITED,
+            atomos_test_answer::VOTER_WAITED,
             KEPT_WITHIN + LOOKED_AGAIN + ANSWERED_WITHIN * 2
         );
     }

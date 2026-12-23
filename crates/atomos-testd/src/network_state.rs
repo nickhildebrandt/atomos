@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use atomos_test_world::escape;
+use atomos_test_answer::escape;
 
 use crate::answer::output_within;
 use crate::tracked;

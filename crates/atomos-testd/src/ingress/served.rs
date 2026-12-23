@@ -13,18 +13,11 @@
 use super::units::{Units, kea_of};
 use crate::answer::{Answer, Failing, Outcome, Said, content, value};
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "xdp-served";
-
-/// `xdp-served` asked with `fields`: none where they are not one
-/// interface.
-pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
-    match fields {
-        [interface] => Some(match served(interface, units) {
-            Ok(observed) => Answer::Ok(observed),
-            Err(why) => why.into(),
-        }),
-        _ => None,
+/// `xdp-served`, asked of `interface`.
+pub(crate) fn about(interface: &str, units: &mut dyn Units) -> Answer {
+    match served(interface, units) {
+        Ok(observed) => Answer::Ok(observed),
+        Err(why) => why.into(),
     }
 }
 
@@ -122,9 +115,9 @@ mod tests {
     }
 
     fn asked(machine: &mut Machine) -> String {
-        match about(&["lan"], machine) {
-            Some(Answer::Ok(raw)) => raw.written(),
-            Some(Answer::Failed(why)) => why,
+        match about("lan", machine) {
+            Answer::Ok(raw) => raw.written(),
+            Answer::Failed(why) => why,
             other => format!("{other:?}"),
         }
     }
@@ -138,10 +131,8 @@ mod tests {
         let mut stopped = machine(Some(3));
         stopped.keas = Looks::of([Ok(running(&[("guests", kea("b", 1, &[3]))]))]);
         assert_eq!(
-            about(&["lan"], &mut stopped),
-            Some(Answer::Stopped(
-                "no Kea runs for lan, which is there".to_owned()
-            ))
+            about("lan", &mut stopped),
+            Answer::Stopped("no Kea runs for lan, which is there".to_owned())
         );
     }
 
@@ -239,11 +230,5 @@ mod tests {
             asked(&mut unbound),
             "lan is not there, and its Kea runs: bound to nothing that is"
         );
-    }
-
-    #[test]
-    fn asked_of_no_interface_or_of_two_it_is_no_claim_of_this_kind() {
-        assert_eq!(about(&[], &mut Machine::default()), None);
-        assert_eq!(about(&["lan", "voice"], &mut Machine::default()), None);
     }
 }

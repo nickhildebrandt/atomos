@@ -84,10 +84,6 @@ use atomos_syscall_process::Errno;
 use atomos_test_world::refusal::{self, Enforcer, Provoked, Record, Refusal, Seen as Said};
 
 use crate::answer::Answer;
-use crate::claim::Claim;
-
-/// The kind it answers.
-pub(crate) const KIND: &str = "nothing-refused";
 
 /// Where the kernel keeps the printk rate limit's interval: 0 where it
 /// limits nothing.
@@ -221,22 +217,19 @@ fn journalled(units: &Units, refusal: &Refusal) -> Option<String> {
     }
 }
 
-/// `nothing-refused` asked with `fields`: none where there are any. The
-/// kernel's records it counted in the breaking round and has not said yet
-/// are said by `tell`, where it is given -- the daemon's transcript --, so
-/// that a serial line judged beside the journal passes over exactly those
-/// ([`untold`]).
-pub(crate) fn about(fields: &[&str], tell: Option<&dyn Fn(&str)>) -> Option<Answer> {
-    fields.is_empty().then(|| {
-        let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
-        let answer = judged(&Reading::of(&MACHINE), &excused(), &mut read);
-        if let Some(tell) = tell {
-            for line in untold(&mut read) {
-                tell(&line);
-            }
+/// `nothing-refused`, asked of the machine. The kernel's records it
+/// counted in the breaking round and has not said yet are said by `tell`,
+/// where it is given -- the daemon's transcript --, so that a serial line
+/// judged beside the journal passes over exactly those ([`untold`]).
+pub(crate) fn about(tell: Option<&dyn Fn(&str)>) -> Answer {
+    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    let answer = judged(&Reading::of(&MACHINE), &excused(), &mut read);
+    if let Some(tell) = tell {
+        for line in untold(&mut read) {
+            tell(&line);
         }
-        answer
-    })
+    }
+    answer
 }
 
 /// The lines of the kernel's records `read` counted in the breaking round
@@ -1253,40 +1246,6 @@ pub(crate) fn excused_line(id: &str, provoked: &Provoked, came: &[Refusal]) -> O
     })
 }
 
-/// The kind of a claim whose probe an enforcer refuses on purpose, said
-/// before the claim inside it (docs/boot/testd.md).
-pub(crate) const PROVOKING: &str = "provoking";
-
-/// The answer of `claim`, of the kind [`PROVOKING`]: its fields the refusal
-/// it declares and the claim inside it, which `about` asks -- another
-/// `provoking` where its probe provokes more than one refusal, whose
-/// records `about` says as this one's are --, the journal read by the
-/// `journalctl` at `journalctl`, the records it excused said by `say` --
-/// the daemon's transcript ([`crate::transcript::say`]).
-pub(crate) fn provoking_claim(
-    claim: &Claim,
-    journalctl: &str,
-    about: impl FnOnce(&Claim) -> Answer,
-    say: impl FnOnce(&str),
-) -> Answer {
-    let [enforcer, wall, object, inner, rest @ ..] = &claim.fields[..] else {
-        return Answer::Failed(
-            "a provoking claim with no refusal or no claim inside it".to_owned(),
-        );
-    };
-    let Some(provoked) = Provoked::of(enforcer, wall, object) else {
-        return Answer::Failed(format!(
-            "a provoking claim declares no enforcer's refusal: {enforcer} {wall} {object}"
-        ));
-    };
-    let inside = Claim {
-        kind: inner.clone(),
-        fields: rest.to_vec(),
-        ..claim.clone()
-    };
-    provoking(journalctl, (&claim.id, &provoked), || about(&inside), say)
-}
-
 /// The answer of a claim asked by `ask` whose probe provokes the refusal
 /// `provoked` (`provoking`; the coordinator's ruling of 2026-12-29 on
 /// denialsall's review): the journal read by the `journalctl` at
@@ -1371,9 +1330,7 @@ pub(crate) mod tests {
     use atomos_syscall::net::netlink::audit::Status;
     use atomos_test_world::refusal::{Provoked, Record, Refusal, Seen as Said};
 
-    use super::{
-        Kept, Mark, Places, Reading, Unexcused, about, excuse, judged, mark, mark_of, seen,
-    };
+    use super::{Kept, Mark, Places, Reading, Unexcused, excuse, judged, mark, mark_of, seen};
     use crate::answer::Answer;
 
     /// A refusal of the kernel's, as Debian's 6.12 prints it.
@@ -2777,22 +2734,13 @@ pub(crate) mod tests {
         let held = || Answer::Measured("held".to_owned());
         let (directory, read) = journalctl(&quiet());
         let printed = directory.path().join("printed");
-        // A claims file's line: the claim inside asked, its answer the
-        // claim's where it does not hold.
-        let line = crate::claim::Claim {
-            id: "updates:receiver_unix_alone".to_owned(),
-            origin: "administrators:-".to_owned(),
-            live: false,
-            kind: super::PROVOKING.to_owned(),
-            fields: ["seccomp", "errno", "socket", "file-contains", "/x", "y"]
-                .map(str::to_owned)
-                .to_vec(),
-        };
+        // The claim inside asked, its answer the claim's where it does not
+        // hold.
         assert_eq!(
-            super::provoking_claim(
-                &line,
+            super::provoking(
                 &read,
-                |inside| Answer::Failed(format!("{} {}", inside.kind, inside.fields.join(" "))),
+                (id, &provoked),
+                || Answer::Failed("file-contains /x y".to_owned()),
                 unsaid
             ),
             Answer::Failed("file-contains /x y".to_owned())
@@ -2804,26 +2752,14 @@ pub(crate) mod tests {
                 .replace(":4)", ":5)")
                 .replace("syscall=63", "syscall=41"),
         );
-        let probing = crate::claim::Claim {
-            fields: [
-                "seccomp",
-                "errno",
-                "socket",
-                "file-contains",
-                &printed.to_string_lossy(),
-                &(quiet().join("\n") + "\n" + &socket + "\n"),
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            ..line.clone()
-        };
         let mut said = Vec::new();
         assert_eq!(
-            super::provoking_claim(
-                &probing,
+            super::provoking(
                 &read,
-                |inside| {
-                    std::fs::write(&inside.fields[0], &inside.fields[1]).expect("probed");
+                (id, &provoked),
+                || {
+                    std::fs::write(&printed, quiet().join("\n") + "\n" + &socket + "\n")
+                        .expect("probed");
                     Answer::Measured("held".to_owned())
                 },
                 |line| said.push(line.to_owned())
@@ -2916,14 +2852,5 @@ pub(crate) mod tests {
             matches!(refusal.seen, Said::Audit(stamp)
                 if stamp.seconds == seconds && stamp.serial == serial)
         })
-    }
-
-    /// Verifies: docs/boot/testd.md (`nothing-refused` takes no field).
-    /// Technique: partition (no field, one). Oracle: a kind asked with
-    /// fields it does not take is not this kind's question.
-    #[test]
-    fn it_answers_its_kind_with_no_fields_alone() {
-        assert_eq!(about(&["x"], None), None);
-        assert!(about(&[], None).is_some());
     }
 }

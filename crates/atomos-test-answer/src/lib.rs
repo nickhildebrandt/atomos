@@ -26,9 +26,10 @@
 //! where they are a value of at most [`SHOWN`] bytes, and otherwise by their
 //! length and SHA-256 ([`Said`]): a file's contents or a command's output
 //! by those alone, since they may hold a secret beside what was sought.
-//! The reason and every value are escaped as a field of the claims file is
-//! ([`crate::escape`]), so that no output of the machine's -- a file's
-//! contents, a page's body -- breaks the line or reads as a field of its own.
+//! The reason and every value are escaped as a field of the claims file and
+//! of the world is ([`escape`]), so that no output of the machine's -- a
+//! file's contents, a page's body -- breaks the line or reads as a field of
+//! its own.
 //!
 //! ```text
 //! TESTD ok system:hostname/live [hostname:4]<TAB><TAB>took=2<TAB>kind=file-equals<TAB>asked=/etc/hostname\tgw<TAB>raw=gw<TAB>at=1798134594000
@@ -39,10 +40,54 @@
 //! console adds; it is read from the first `TESTD ` on it. The daemon that
 //! writes it and every reader -- `atomos test`, which builds its record of the
 //! run from it -- hold it by this one definition (§5d rule 28).
+//!
+//! ```
+//! use atomos_test_answer::{Answer, PREFIX, Speaker, Verdict};
+//!
+//! let mut answer = Answer::new(Speaker::Machine, Verdict::Failed, "tests:a", "tests.a:3");
+//! answer.reason = "two\tlines".to_owned();
+//! let line = answer.written();
+//! assert!(line.starts_with(PREFIX));
+//! assert_eq!(Answer::read(&line), Some(answer));
+//! ```
+//!
+//! ## Why it is a crate of its own
+//!
+//! The CI's driver counts the answers a run's machine tests kept in their
+//! records (`cargo xtask claims`), and builds while the product does not
+//! (decisions 0059 and 0200): it links nothing of it. The claims an answer
+//! is about are atomos-test-world's, which reads them with the journal's
+//! severities and the project's names; the line itself needs none of that.
+//! So the line is a leaf of its own, which atomos-test-world, the test
+//! daemon, `atomos test`, the test kit and the driver all take it from, and
+//! with it the one escaping of a field every line of a test shares
+//! ([`escape`], [`unescape`]): a backslash, a tab, a newline and a carriage
+//! return written as a backslash before `\`, `t`, `n` and `r`; read back, a
+//! backslash before any other character, or at the very end of a field, is
+//! itself.
+//!
+//! ## The daemon's transcript
+//!
+//! Every line the test daemon says for its judge travels on a port of its
+//! own as a numbered, framed record, which the daemon writes and every judge
+//! reads by one definition, never off the serial console the kernel shares
+//! ([`transcript`]). It is held here, beside the line, for the same reason:
+//! the driver's claims job and bench read a run's transcripts, and link
+//! nothing of the product.
+//!
+//! ## A machine the test ended
+//!
+//! A daemon's transcript that stops before the summary of its round is
+//! red, unless the harness said it ended the machine there, a word beside
+//! the transcript that the record keeps and the claims job reads: one
+//! writer and reader of the word and one judge for both ([`lost`]).
+
+#![forbid(unsafe_code)]
+
+pub mod lost;
+pub mod transcript;
 
 use std::fmt::Write as _;
-
-use crate::clock::decimal;
 
 /// What every line of a test daemon's begins with.
 pub const PREFIX: &str = "TESTD ";
@@ -446,19 +491,6 @@ pub const SHOWN: usize = 256;
 /// The length of a SHA-256 digest, in bytes.
 pub const DIGEST: usize = 32;
 
-/// The kind of a claim about what is not built, whose fields are its
-/// reason and its claim's kind before that claim's own.
-const UNBUILT: &str = "unbuilt";
-
-/// The kinds of a page claim, whose fields hold a request's content
-/// (`docs/boot/testd.md`, `http` and `http-node`).
-const PAGES: [&str; 4] = ["http", "http-not", "http-node", "http-node-not"];
-
-/// Where a page claim's request content stands among its fields:
-/// `network, on, url, status, seconds, method, media type, file, content`
-/// (`docs/boot/testd.md`, `http` and `http-node`).
-const REQUEST_CONTENT: usize = 8;
-
 /// What a daemon said of a value of an answer -- what was asked, or the raw
 /// answer: the value whole, or its length and SHA-256 (FIPS 180-4), which
 /// prove which bytes it was without holding them.
@@ -518,50 +550,6 @@ impl Said {
                 format!("{length} sha256:{}", atomos_hexadecimal::encode(sha256))
             }
         }
-    }
-
-    /// What a claim of `kind` with `fields` -- the claims file's, after its
-    /// kind, unescaped -- asked, as an answer line says it: its fields, a
-    /// tab between two, said whole where that is short and by its digest
-    /// otherwise ([`Said::value`]) -- and a page claim's request content
-    /// among them by its length and the digest `sha256` makes of it alone,
-    /// whatever its length, since it is content and may be a password
-    /// (roadmap M0.268). An unbuilt claim's fields are its reason and its
-    /// claim's kind before that claim's own, and a claim asked once a
-    /// unit's start is over its unit, its seconds and its claim's kind. The
-    /// one way both the test
-    /// daemon and `atomos test` say what a claim asked, so that neither
-    /// says a request's content the other keeps back.
-    #[must_use]
-    pub fn asked(kind: &str, fields: &[String], sha256: impl Fn(&[u8]) -> [u8; DIGEST]) -> Self {
-        // The claim a wrapper holds, however deep: the kind at `at` past
-        // the fields before it, and the wrapper's fields besides.
-        let (mut kind, mut before) = (kind, 0);
-        while let Some((at, wrapper)) = match kind {
-            UNBUILT => Some((1, 2)),
-            crate::patience::ONCE_STARTED => Some((2, 3)),
-            _ => None,
-        } {
-            let Some(inner) = fields.get(before + at) else {
-                break;
-            };
-            kind = inner;
-            before += wrapper;
-        }
-        let content = PAGES.contains(&kind).then_some(before + REQUEST_CONTENT);
-        let said: Vec<String> = fields
-            .iter()
-            .enumerate()
-            .map(|(at, field)| {
-                if Some(at) == content && field != "-" {
-                    // Its digest's written form, never the bytes.
-                    Self::content(field.as_bytes(), &sha256).written()
-                } else {
-                    field.clone()
-                }
-            })
-            .collect();
-        Self::value(said.join("\t").as_bytes(), &sha256)
     }
 
     /// The digest form `value` says, where it is one: a length in decimal
@@ -750,10 +738,10 @@ impl Answer {
             return out;
         }
         out.push('\t');
-        out.push_str(&crate::escape(&self.reason));
+        out.push_str(&escape(&self.reason));
         for (key, value) in values {
             // Into a string, which cannot fail to be written to.
-            let _ = write!(out, "\t{}={}", key.word(), crate::escape(&value));
+            let _ = write!(out, "\t{}={}", key.word(), escape(&value));
         }
         out
     }
@@ -835,7 +823,7 @@ impl Answer {
             None => return None,
         };
         let mut fields = after.split('\t');
-        answer.reason = crate::unescape(fields.next().unwrap_or_default());
+        answer.reason = unescape(fields.next().unwrap_or_default());
         let mut keys = Key::ALL.into_iter();
         // The steal said, waiting for its unaccounted time just after it.
         let mut stolen = None;
@@ -863,7 +851,7 @@ impl Answer {
     ) -> Option<()> {
         let (word, value) = field.split_once('=')?;
         let key = keys.find(|key| key.word() == word)?;
-        let value = crate::unescape(value);
+        let value = unescape(value);
         // Nothing but its unaccounted time comes between a steal and it.
         if stolen.is_some() && key != Key::Unaccounted {
             return None;
@@ -892,6 +880,58 @@ impl Answer {
         }
         Some(())
     }
+}
+
+/// A field, with the four characters that would break a line taken out.
+#[must_use]
+pub fn escape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    for character in field.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            _ => out.push(character),
+        }
+    }
+    out
+}
+
+/// A field as it was before [`escape`]: a backslash before `\`, `t`, `n`
+/// and `r` is a backslash, a tab, a newline and a carriage return; before anything else, or at the
+/// very end of a field, it is itself, and takes nothing with it.
+#[must_use]
+pub fn unescape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut characters = field.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            out.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some('\\') | None => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+        }
+    }
+    out
+}
+
+/// `text` as a number written in decimal digits alone -- none of the sign or
+/// the spaces Rust's own reading of a number takes -- where it is one in
+/// range.
+fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 #[cfg(test)]
@@ -1201,63 +1241,6 @@ mod tests {
     /// against FIPS 180-2's example "abc" and the empty input's digest).
     fn stand_in(bytes: &[u8]) -> [u8; DIGEST] {
         [u8::try_from(bytes.len() % 256).unwrap_or_default(); DIGEST]
-    }
-
-    #[test]
-    fn a_page_claim_s_request_content_is_said_asked_by_its_digest_alone() {
-        // Technique: breaker -- a password planted in a request's content
-        // short enough that a value would be said whole -- and partition
-        // by the claim's kind: each page kind, the same claim unbuilt, one
-        // with no content (`-`), and a kind whose ninth field is no
-        // content. Oracle: the specification's rule that content is said
-        // by its length and digest alone, however short
-        // (docs/boot/testd.md, "What it says").
-        let secret = "password=dummy-planted-2";
-        let fields = |content: &str| -> Vec<String> {
-            [
-                "lan",
-                "lan",
-                "https://gw/login",
-                "200",
-                "5",
-                "POST",
-                "application/x-www-form-urlencoded",
-                "login.form",
-                content,
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        };
-        let digest = Said::content(secret.as_bytes(), stand_in).written();
-        let said = |kind: &str, fields: &[String]| Said::asked(kind, fields, stand_in).written();
-        for kind in ["http", "http-not", "http-node", "http-node-not"] {
-            let asked = said(kind, &fields(secret));
-            assert!(!asked.contains(secret), "{kind}: {asked}");
-            assert_eq!(asked, fields(&digest).join("\t"), "{kind}");
-        }
-        let mut unbuilt = vec!["the pages module".to_owned(), "http".to_owned()];
-        unbuilt.extend(fields(secret));
-        let asked = said("unbuilt", &unbuilt);
-        assert!(
-            !asked.contains(secret) && asked.ends_with(&digest),
-            "{asked}"
-        );
-        // Asked once a unit's start is over, around an unbuilt claim too.
-        for (kind, inside) in [("http", fields(secret)), ("unbuilt", unbuilt.clone())] {
-            let mut started = vec!["pages.service".to_owned(), "60".to_owned(), kind.to_owned()];
-            started.extend(inside);
-            let asked = said("once-started", &started);
-            assert!(
-                !asked.contains(secret) && asked.ends_with(&digest),
-                "{asked}"
-            );
-        }
-        assert_eq!(said("http", &fields("-")), fields("-").join("\t"));
-        // Another kind's fields are what was asked, whole.
-        assert_eq!(
-            said("command-succeeds", &fields(secret)),
-            fields(secret).join("\t")
-        );
     }
 
     #[test]

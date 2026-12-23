@@ -158,7 +158,8 @@ fn settings_the_observer_of_overlaps_would_refuse_are_refused_by_the_build() {
 /// `systemd.exec(5)` (`AppArmorProfile=` without `-`).
 #[test]
 fn the_observer_of_overlaps_runs_under_its_own_profile_enforced() {
-    use atomos_config::expectations::{Check, ENFORCED, UNPROFILED, derive, profiles_loader_unit};
+    use atomos_config::expectations::{ENFORCED, UNPROFILED, derive, profiles_loader_unit};
+    use atomos_test_world::claim::Check;
     let built = common::built_assembled(common::linked_router());
     let unit = text(&built.image, &format!("/etc/systemd/system/{OVERLAP_UNIT}"));
     let profile = OVERLAP_UNIT.trim_end_matches(".service");

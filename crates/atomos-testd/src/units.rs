@@ -68,13 +68,14 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_error::said;
+use atomos_port::Port;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_systemd_client::manager::Instance;
 use atomos_systemd_client::unit::{self, ActiveState};
 use atomos_systemd_client::{manager, service};
+use atomos_test_world::claim::{Check, Claim};
 
 use crate::answer::{Answer, value};
-use crate::claim::Claim;
 use crate::journal::Said;
 use crate::sockets::{Facts, Held};
 
@@ -459,36 +460,27 @@ fn ended_from(
     }
 }
 
-/// The answer to a claim of `kind` with `fields`, where it is a claim of a
-/// unit's run.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    about_on(kind, fields, MACHINE)
+/// `unit-active`, of this machine: its manager says the unit `active`.
+pub(crate) fn about_active(unit: &str) -> Answer {
+    active(unit, MACHINE)
 }
 
-/// [`about`], of `machine`.
-fn about_on(kind: &str, fields: &[&str], machine: Machine<'_>) -> Option<Answer> {
-    Some(match (kind, fields) {
-        ("unit-active", [unit]) => active(unit, machine),
-        ("unit-inactive", [unit]) => inactive(unit, machine),
-        ("unit-steady", [unit]) => steady(unit, machine),
-        ("unit-listens", [unit, port, declared]) => match port_of(port) {
-            Ok(port) => listens(unit, &port, declared, machine),
-            Err(why) => Answer::Failed(why),
-        },
-        _ => return None,
-    })
+/// `unit-inactive`, of this machine: its manager says the unit anything
+/// but `active`, or has not loaded it.
+pub(crate) fn about_inactive(unit: &str) -> Answer {
+    inactive(unit, MACHINE)
 }
 
-/// A port as the claim writes it, `tcp/8080`, as a listener's is written
-/// ([`Held::port`]): its transport, `tcp` or `udp`, and its number.
-fn port_of(written: &str) -> Result<String, String> {
-    let refused = || format!("{written:?} is no port, tcp/<number> or udp/<number>");
-    let (transport, number) = written.split_once('/').ok_or_else(refused)?;
-    let number: u16 = number.parse().map_err(|_| refused())?;
-    match transport {
-        "tcp" | "udp" => Ok(format!("{transport}/{number}")),
-        _ => Err(refused()),
-    }
+/// `unit-steady`, of this machine: its manager started the service again
+/// on its own never within the boot.
+pub(crate) fn about_steady(unit: &str) -> Answer {
+    steady(unit, MACHINE)
+}
+
+/// `unit-listens`, of this machine: a listener of `unit`'s at `port`,
+/// `declared` the entry of `speaks` it follows from.
+pub(crate) fn about_listens(unit: &str, port: Port, declared: &str) -> Answer {
+    listens(unit, &port.written(), declared, MACHINE)
 }
 
 /// The failure of a claim of `unit` whose run could not be read.
@@ -779,26 +771,28 @@ fn said_of(said: &Result<Said, String>) -> String {
 /// once for each failure told, never at each ask while the machine settles.
 /// None for any other answer, which is told as it is.
 pub(crate) fn in_full(claim: &Claim, answer: &Answer) -> Option<Answer> {
-    in_full_on(&claim.kind, &claim.fields, answer, said_here)
+    in_full_on(&claim.check, answer, said_here)
 }
 
 /// [`in_full`], what the unit said read by `said`.
 pub(crate) fn in_full_on(
-    kind: &str,
-    fields: &[String],
+    check: &Check,
     answer: &Answer,
     said: fn(&str) -> Result<Said, String>,
 ) -> Option<Answer> {
-    if !matches!(
-        kind,
-        "unit-active" | "unit-inactive" | "unit-steady" | "unit-listens"
-    ) {
+    let (Check::UnitActive { unit }
+    | Check::UnitInactive { unit }
+    | Check::UnitSteady { unit }
+    | Check::UnitListens { unit, .. }) = check
+    else {
         return None;
-    }
+    };
     let Answer::Compared(compared) = answer else {
         return None;
     };
-    let unit = fields.first().filter(|_| !compared.holds)?;
+    if compared.holds {
+        return None;
+    }
     Some(Answer::compared(
         false,
         format!("{}; {}", compared.why, said_of(&said(unit))),
@@ -853,17 +847,46 @@ mod tests {
     use std::time::Duration;
 
     use atomos_netlink::diagnostics::{InetSocket, KernelSocket, Transport};
+    use atomos_port::Port;
     use atomos_systemd_client::unit::ActiveState;
+    use atomos_test_world::claim::{Check, Claim};
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        AUTO_RESTART, Ended, Kept, Machine, NOT_LOADED, Run, STEADY_FOR, ServiceRun, about_on,
-        in_full_on, line_said, main_ended, now_here, port_of, read, restarts, run_ended, said_of,
-        why, young,
+        AUTO_RESTART, Ended, Kept, Machine, NOT_LOADED, Run, STEADY_FOR, ServiceRun, in_full_on,
+        line_said, main_ended, now_here, read, restarts, run_ended, said_of, why, young,
     };
     use crate::answer::Answer;
     use crate::journal::Said;
     use crate::sockets::Facts;
+
+    /// What `check` says of `machine`, where it is a claim of a unit's run:
+    /// none for a claim of another kind.
+    fn about_check(check: &Check, machine: Machine<'_>) -> Option<Answer> {
+        Some(match check {
+            Check::UnitActive { unit } => super::active(unit, machine),
+            Check::UnitInactive { unit } => super::inactive(unit, machine),
+            Check::UnitSteady { unit } => super::steady(unit, machine),
+            Check::UnitListens {
+                unit,
+                port,
+                declared,
+            } => super::listens(unit, &port.written(), declared, machine),
+            _ => return None,
+        })
+    }
+
+    /// What a claim of `kind` with `fields` says of `machine`, read as its
+    /// line is: none where the reader refuses the line, or where it is a
+    /// claim of another kind.
+    fn about_on(kind: &str, fields: &[&str], machine: Machine<'_>) -> Option<Answer> {
+        about_check(
+            &crate::program::tests::read("services:any", kind, fields)
+                .ok()?
+                .check,
+            machine,
+        )
+    }
 
     /// When the main process of every stand-in's service started, in
     /// microseconds of the monotonic clock: 14.203117 s into the boot.
@@ -1559,14 +1582,14 @@ mod tests {
             "active".to_owned(),
             "failed".to_owned(),
         );
-        let unit = ["greeter.service".to_owned()];
         for kind in [
             "unit-active",
             "unit-inactive",
             "unit-steady",
             "unit-listens",
         ] {
-            let told = in_full_on(kind, &unit, &failing, said_why).expect("told in full");
+            let told = in_full_on(&crate::program::tests::sample(kind), &failing, said_why)
+                .expect("told in full");
             assert_eq!(told.values(), Some(("active", "failed")), "{kind}");
             assert!(told.fails(), "{kind}");
             assert_eq!(
@@ -1585,10 +1608,17 @@ mod tests {
             "active".to_owned(),
         );
         let failed = Answer::Failed("greeter.service's run could not be read".to_owned());
-        assert_eq!(in_full_on("unit-active", &unit, &holding, said_why), None);
-        assert_eq!(in_full_on("unit-active", &unit, &failed, said_why), None);
-        assert_eq!(in_full_on("file-equals", &unit, &failing, said_why), None);
-        assert_eq!(in_full_on("unit-active", &[], &failing, said_why), None);
+        let active = crate::program::tests::sample("unit-active");
+        assert_eq!(in_full_on(&active, &holding, said_why), None);
+        assert_eq!(in_full_on(&active, &failed, said_why), None);
+        assert_eq!(
+            in_full_on(
+                &crate::program::tests::sample("file-equals"),
+                &failing,
+                said_why
+            ),
+            None
+        );
     }
 
     /// Verifies: REQ-SERVICES-37. Technique: boundary, partition. Oracle: specification.
@@ -2123,6 +2153,7 @@ mod tests {
             "{}",
             unread.detail()
         );
+        // A port that is none is refused where the line is read.
         for port in ["8080", "sctp/8080", "tcp/eighty"] {
             assert_eq!(
                 about_on(
@@ -2130,12 +2161,13 @@ mod tests {
                     &["greeter.service", port, "http/8080"],
                     machine(steady, on_9090, &kept)
                 ),
-                Some(Answer::Failed(format!(
-                    "{port:?} is no port, tcp/<number> or udp/<number>"
-                ))),
+                None,
             );
         }
-        assert_eq!(port_of("udp/053"), Ok("udp/53".to_owned()));
+        assert_eq!(
+            Port::read("udp/053").map(Port::written),
+            Some("udp/53".to_owned())
+        );
         // A kind of another module's, or its fields miscounted: not these.
         assert_eq!(
             about_on("unit-active", &[], machine(steady, no_sockets, &kept)),
@@ -2201,8 +2233,8 @@ mod tests {
 
     /// A failure told in full as the daemon tells it, what the unit said
     /// read by [`JOURNALCTL`].
-    fn in_full_counted(claim: &crate::claim::Claim, answer: &Answer) -> Option<Answer> {
-        in_full_on(&claim.kind, &claim.fields, answer, |unit| {
+    fn in_full_counted(claim: &Claim, answer: &Answer) -> Option<Answer> {
+        in_full_on(&claim.check, answer, |unit| {
             crate::journal::said_last(
                 JOURNALCTL.get().map_or("journalctl", String::as_str),
                 unit,
@@ -2238,13 +2270,12 @@ mod tests {
              '%s\\n' '{\"MESSAGE\":\"cannot read /etc/greeter/greeter.toml\"}'",
         );
         JOURNALCTL.set(journalctl).expect("set once");
-        let (claims, _) = crate::claim::read(
+        let (claims, _) = atomos_test_world::claim::read(
             "services:steady/greeter\t3\tservices:1\tunit-steady\tgreeter.service\n",
         );
         let kept = Kept::new();
-        let ask = |claim: &crate::claim::Claim, _: &crate::answer::Asking| {
-            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            about_on(&claim.kind, &fields, machine(counted, no_sockets, &kept)).expect("answered")
+        let ask = |claim: &Claim, _: &crate::answer::Asking| {
+            about_check(&claim.check, machine(counted, no_sockets, &kept)).expect("answered")
         };
         let said = std::cell::RefCell::new(Vec::<String>::new());
         let say = |line: &str| said.borrow_mut().push(line.to_owned());

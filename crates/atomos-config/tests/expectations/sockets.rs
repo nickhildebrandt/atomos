@@ -4,10 +4,11 @@
 //! (roadmap M3.170): every socket and bus name
 //! attributed, and every TCP listener on a network's address declared.
 
-use atomos_config::expectations::{Breaker, Check, Level, Origin, derive, wire};
+use atomos_config::expectations::{Breaker, Origin, derive, wire};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::Role;
+use atomos_port::Protocol;
+use atomos_test_world::claim::{Check, Level, NetworkRole};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -47,7 +48,13 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
     roles.sort_unstable_by_key(|(name, _)| *name);
     let carried: Vec<(&str, Role)> = networks
         .iter()
-        .map(|(name, role, _)| (name.as_str(), *role))
+        .map(|(name, role, _)| {
+            let role = match role {
+                NetworkRole::Provider => Role::Provider,
+                NetworkRole::Consumer => Role::Consumer,
+            };
+            (name.as_str(), role)
+        })
         .collect();
     assert_eq!(
         carried, roles,
@@ -103,7 +110,7 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
     let config = vpn_server();
     let claims = derive(&config);
     let attributed = claim(&claims, "sockets:attributed");
-    let port = config.wireguard[0].port_or_default();
+    let port = config.wireguard[0].port_or_default().get();
     assert_eq!(
         attributed.check,
         Check::SocketsAttributed {

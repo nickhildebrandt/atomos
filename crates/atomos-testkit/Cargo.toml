@@ -207,15 +207,18 @@ atomos-systemd-client = { workspace = true }
 # The documentation's transcript notation, its markers read where its
 # rendering for readers reads them (the transcript module, CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }
+# The answer line every test daemon and prober says of a claim, read by its
+# one definition: what a QEMU test's record keeps of its machines' answers
+# (the evidence module's claims, roadmap M0.268); and the daemon's
+# transcript, the numbered records each line it says travels to its judge
+# in, read by the one definition the daemon writes them by.
+atomos-test-answer = { workspace = true }
 # The harness of a `harness = false` target whose tests run in a network of
 # their own, which the program's main thread enters before any thread is
 # made; and a performance budget's trial.
 atomos-test-harness = { workspace = true }
-# The answer line every test daemon and prober says of a claim, read by its
-# one definition: what a QEMU test's record keeps of its machines' answers
-# (the evidence module's claims, roadmap M0.268); and the kernel's audit
-# record and AppArmor's refusals in it, read on every machine's serial line
-# by the one reader both sides share (roadmap M4.97).
+# The kernel's audit record and AppArmor's refusals in it, read on every
+# machine's serial line by the one reader both sides share (roadmap M4.97).
 atomos-test-world = { workspace = true }
 # A unit's start lines read as the words its program receives, by the one
 # reader of unit files (REQ-ARG-17).

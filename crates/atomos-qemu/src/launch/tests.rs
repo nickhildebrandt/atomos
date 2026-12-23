@@ -1023,3 +1023,22 @@ fn a_tpm_whose_state_log_or_socket_cannot_be_made_is_not_started() {
         "manufactured"
     );
 }
+
+/// The words of the machines a test ended, each appended as its own line
+/// to the file beside the transcript, made at the first: what
+/// `atomos_test_answer::lost`'s reader takes a line at a time. Technique:
+/// state transition -- no file, one word, two. Oracle: the file's lines.
+#[test]
+fn each_word_that_the_test_ended_its_machine_is_a_line_added() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let beside = temporary.path().join("transcript.ended");
+    super::ended_said(&beside, "3 -").expect("the first word");
+    super::ended_said(&beside, "7 TESTD round 2").expect("the second");
+    assert_eq!(
+        std::fs::read_to_string(&beside).expect("read"),
+        "3 -\n7 TESTD round 2\n"
+    );
+    // A directory where the file would be: said, nothing written.
+    let refused = super::ended_said(temporary.path(), "3 -").expect_err("a directory");
+    assert_eq!(refused.kind(), std::io::ErrorKind::IsADirectory);
+}

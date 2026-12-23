@@ -23,9 +23,6 @@ use atomos_json::Value;
 use crate::answer::{Answer, output_within};
 use crate::attacks::KUBECONFIG;
 
-/// The kind of the claim it answers.
-pub(crate) const KIND: &str = "pods-tasks";
-
 /// k3s's program, whose `kubectl` asks the API server.
 const K3S: &str = "/usr/bin/k3s";
 
@@ -43,37 +40,12 @@ const REQUEST_TIMEOUT: &str = "--request-timeout=30s";
 /// `kubectl` to start and end.
 const ASKED_WITHIN: Duration = Duration::from_secs(40);
 
-/// `pods-tasks` asked with `fields`: none where they are not a member, a
-/// group and the division's six figures.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [member, group, figures @ ..]) => {
-            let [
-                pod_parts,
-                k3s_parts,
-                k3s_alone,
-                k3s_per_pod,
-                most_pods,
-                task_bytes,
-            ] = figures
-            else {
-                return None;
-            };
-            Some(
-                match divided([
-                    pod_parts,
-                    k3s_parts,
-                    k3s_alone,
-                    k3s_per_pod,
-                    most_pods,
-                    task_bytes,
-                ]) {
-                    Ok(division) => asked(member, group, &division, Path::new(GROUPS)),
-                    Err(why) => Answer::Failed(why),
-                },
-            )
-        }
-        _ => None,
+/// `pods-tasks` of `member`, whose pods' group is `group`, asked with the
+/// division's six `figures` in the claim's order.
+pub(crate) fn about(member: &str, group: &str, figures: [u64; 6]) -> Answer {
+    match divided(figures) {
+        Ok(division) => asked(member, group, &division, Path::new(GROUPS)),
+        Err(why) => Answer::Failed(why),
     }
 }
 
@@ -94,16 +66,10 @@ struct Division {
     task_bytes: u64,
 }
 
-/// The division `figures` say, in the claim's order; or why they are none:
-/// a figure no number, or a part, a pod's share or a task's bytes nought,
-/// which nothing is divided by.
-fn divided(figures: [&&str; 6]) -> Result<Division, String> {
-    let mut numbers = [0_u64; 6];
-    for (number, figure) in numbers.iter_mut().zip(figures) {
-        *number = figure
-            .parse()
-            .map_err(|_| format!("`{figure}` is no number of the pods' division"))?;
-    }
+/// The division `numbers` say, in the claim's order; or why they are none:
+/// a part, a pod's share or a task's bytes nought, which nothing is divided
+/// by.
+fn divided(numbers: [u64; 6]) -> Result<Division, String> {
     let [
         pod_parts,
         k3s_parts,
@@ -554,15 +520,8 @@ mod tests {
     /// docs/boot/testd.md.
     #[test]
     fn the_division_is_six_numbers_and_divides_by_none_nought() {
-        assert_eq!(
-            divided([&"4", &"8", &"27", &"13", &"110", &"573440"]),
-            Ok(DIVISION)
-        );
-        for figures in [
-            [&"4", &"8", &"27", &"13", &"110", &"many"],
-            [&"0", &"8", &"27", &"13", &"110", &"573440"],
-            [&"4", &"8", &"27", &"13", &"110", &"0"],
-        ] {
+        assert_eq!(divided([4, 8, 27, 13, 110, 573_440]), Ok(DIVISION));
+        for figures in [[0, 8, 27, 13, 110, 573_440], [4, 8, 27, 13, 110, 0]] {
             assert!(divided(figures).is_err(), "{figures:?}");
         }
     }

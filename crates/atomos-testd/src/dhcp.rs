@@ -128,8 +128,8 @@ impl Leasing {
     /// The one `word` names, if any does.
     pub(crate) fn named(word: &str) -> Option<Self> {
         match word {
-            atomos_test_world::answer::PLAIN => Some(Self::Plain),
-            atomos_test_world::answer::SITE => Some(Self::Site),
+            atomos_test_answer::PLAIN => Some(Self::Plain),
+            atomos_test_answer::SITE => Some(Self::Site),
             carrier => Carrier::named(carrier).map(Self::By),
         }
     }
@@ -137,8 +137,8 @@ impl Leasing {
     /// The word that names it.
     pub(crate) const fn word(self) -> &'static str {
         match self {
-            Self::Plain => atomos_test_world::answer::PLAIN,
-            Self::Site => atomos_test_world::answer::SITE,
+            Self::Plain => atomos_test_answer::PLAIN,
+            Self::Site => atomos_test_answer::SITE,
             Self::By(carrier) => carrier.word(),
         }
     }
@@ -895,7 +895,7 @@ mod tests {
         // The words the harness leases them by, in its order.
         assert_eq!(
             Carrier::ALL.map(Carrier::word),
-            atomos_test_world::answer::CARRIERS
+            atomos_test_answer::CARRIERS
         );
         for carrier in Carrier::ALL {
             let offer = Offer {

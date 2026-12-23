@@ -2135,7 +2135,7 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     // Done with the machine, its last start's daemon still within its
     // round -- the start was watched for a restart only, never for its
     // summary: ended as the test means it, QEMU told to quit, rather than
-    // dropped (`atomos_test_world::lost`).
+    // dropped (`atomos_test_answer::lost`).
     machine
         .quit(Timeout::Start.duration())
         .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
