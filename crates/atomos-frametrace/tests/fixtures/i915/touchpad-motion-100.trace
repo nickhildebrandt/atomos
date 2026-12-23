@@ -1,0 +1,716 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 704/704   #P:12
+#
+#                                _-----=> irqs-off/BH-disabled
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION
+#              | |         |   |||||     |         |
+ atomos-hardware-2142    [001] .....   431.447026: tracing_mark_write: frametrace start
+ atomos-hardware-2142    [001] .....   431.506281: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.507253: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.507270: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427600
+ atomos-composit-843     [002] .....   431.507450: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.521687: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25526
+          <idle>-0       [011] d.h2.   431.521704: drm_vblank_event: crtc=0, seq=25526, time=431522095048, high-prec=true
+          <idle>-0       [011] d.h2.   431.538361: drm_vblank_event: crtc=0, seq=25527, time=431538755619, high-prec=true
+ atomos-hardware-2142    [001] .....   431.570832: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.572302: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.572319: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426600
+ atomos-composit-843     [002] .....   431.572515: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.588277: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25530
+          <idle>-0       [011] d.h2.   431.588300: drm_vblank_event: crtc=0, seq=25530, time=431588731683, high-prec=true
+          <idle>-0       [011] d.h2.   431.605068: drm_vblank_event: crtc=0, seq=25531, time=431605388263, high-prec=true
+ atomos-hardware-2142    [001] .....   431.630565: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.631783: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.631812: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427600
+ atomos-composit-843     [002] .....   431.632058: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.638279: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25533
+          <idle>-0       [011] d.h2.   431.638300: drm_vblank_event: crtc=0, seq=25533, time=431638688224, high-prec=true
+          <idle>-0       [011] d.h2.   431.655381: drm_vblank_event: crtc=0, seq=25534, time=431655341626, high-prec=true
+ atomos-hardware-2142    [001] .....   431.687680: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.688791: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.688809: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426600
+ atomos-composit-843     [002] .....   431.688985: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.705065: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25537
+          <idle>-0       [011] d.h2.   431.705095: drm_vblank_event: crtc=0, seq=25537, time=431705316621, high-prec=true
+          <idle>-0       [011] d.h2.   431.721761: drm_vblank_event: crtc=0, seq=25538, time=431721975639, high-prec=true
+ atomos-hardware-2142    [001] .....   431.754188: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.755409: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.755430: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427600
+ atomos-composit-843     [002] .....   431.755625: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.771543: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25541
+          <idle>-0       [011] d.h2.   431.771568: drm_vblank_event: crtc=0, seq=25541, time=431771936081, high-prec=true
+          <idle>-0       [011] d.h2.   431.788206: drm_vblank_event: crtc=0, seq=25542, time=431788600766, high-prec=true
+ atomos-hardware-2142    [001] .....   431.809290: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.810670: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.810694: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426600
+ atomos-composit-843     [002] .....   431.810924: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.821508: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25544
+          <idle>-0       [011] d.h2.   431.821533: drm_vblank_event: crtc=0, seq=25544, time=431821901011, high-prec=true
+          <idle>-0       [011] d.h2.   431.838596: drm_vblank_event: crtc=0, seq=25545, time=431838559211, high-prec=true
+ atomos-hardware-2142    [001] .....   431.866348: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.867656: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.867677: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427600
+ atomos-composit-843     [002] .....   431.867897: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.871466: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25547
+          <idle>-0       [011] dNh2.   431.871503: drm_vblank_event: crtc=0, seq=25547, time=431871876866, high-prec=true
+          <idle>-0       [011] d.h2.   431.888121: drm_vblank_event: crtc=0, seq=25548, time=431888531190, high-prec=true
+ atomos-hardware-2142    [001] .....   431.927585: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.928908: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.928927: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424a00
+ atomos-composit-843     [002] .....   431.929092: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   431.938095: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25551
+          <idle>-0       [011] d.h2.   431.938119: drm_vblank_event: crtc=0, seq=25551, time=431938498818, high-prec=true
+          <idle>-0       [011] d.h2.   431.955186: drm_vblank_event: crtc=0, seq=25552, time=431955147961, high-prec=true
+ atomos-hardware-2142    [001] .....   431.986899: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   431.988198: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   431.988215: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427600
+ atomos-composit-843     [002] .....   431.988443: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.004738: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25555
+          <idle>-0       [011] d.h2.   432.004770: drm_vblank_event: crtc=0, seq=25555, time=432005129869, high-prec=true
+          <idle>-0       [011] d.h2.   432.021492: drm_vblank_event: crtc=0, seq=25556, time=432021780352, high-prec=true
+ atomos-hardware-2142    [001] .....   432.051716: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.053023: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.053044: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424a00
+ atomos-composit-843     [002] .....   432.053262: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.054681: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25558
+          <idle>-0       [011] d.h2.   432.054701: drm_vblank_event: crtc=0, seq=25558, time=432055091991, high-prec=true
+          <idle>-0       [011] d.h2.   432.071778: drm_vblank_event: crtc=0, seq=25559, time=432071739972, high-prec=true
+ atomos-hardware-2142    [001] .....   432.116730: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.117831: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.117850: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427600
+ atomos-composit-843     [002] .....   432.118057: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.121492: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25562
+          <idle>-0       [011] d.h2.   432.121514: drm_vblank_event: crtc=0, seq=25562, time=432121717674, high-prec=true
+          <idle>-0       [011] d.h2.   432.137959: drm_vblank_event: crtc=0, seq=25563, time=432138368444, high-prec=true
+ atomos-hardware-2142    [001] .....   432.175554: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.176826: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.176839: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424a00
+ atomos-composit-843     [002] .....   432.176999: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.188195: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25566
+          <idle>-0       [011] d.h2.   432.188217: drm_vblank_event: crtc=0, seq=25566, time=432188337287, high-prec=true
+          <idle>-0       [011] d.h2.   432.204529: drm_vblank_event: crtc=0, seq=25567, time=432204997475, high-prec=true
+ atomos-hardware-2142    [001] .....   432.231933: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.233171: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.233187: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   432.233377: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.238084: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25569
+          <idle>-0       [011] d.h2.   432.238106: drm_vblank_event: crtc=0, seq=25569, time=432238310218, high-prec=true
+          <idle>-0       [011] d.h2.   432.254991: drm_vblank_event: crtc=0, seq=25570, time=432254954172, high-prec=true
+ atomos-hardware-2142    [001] .....   432.292376: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.293508: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.293534: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424a00
+ atomos-composit-843     [002] .....   432.293740: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.304458: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25573
+          <idle>-0       [011] d.h2.   432.304478: drm_vblank_event: crtc=0, seq=25573, time=432304922249, high-prec=true
+          <idle>-0       [011] d.h2.   432.321179: drm_vblank_event: crtc=0, seq=25574, time=432321588275, high-prec=true
+ atomos-hardware-2142    [001] .....   432.343650: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.344904: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.344929: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   432.345151: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.354933: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25576
+          <idle>-0       [011] d.h2.   432.354957: drm_vblank_event: crtc=0, seq=25576, time=432354890212, high-prec=true
+          <idle>-0       [011] d.h2.   432.371584: drm_vblank_event: crtc=0, seq=25577, time=432371546522, high-prec=true
+ atomos-hardware-2142    [001] .....   432.394481: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.395744: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.395762: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424a00
+ atomos-composit-843     [002] .....   432.395974: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.404378: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25579
+          <idle>-0       [011] d.h2.   432.404397: drm_vblank_event: crtc=0, seq=25579, time=432404857381, high-prec=true
+          <idle>-0       [011] d.h2.   432.421121: drm_vblank_event: crtc=0, seq=25580, time=432421513893, high-prec=true
+ atomos-hardware-2142    [001] .....   432.451073: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.452380: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.452400: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   432.452620: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.454429: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25582
+          <idle>-0       [011] d.h2.   432.454447: drm_vblank_event: crtc=0, seq=25582, time=432454835213, high-prec=true
+          <idle>-0       [011] d.h2.   432.471535: drm_vblank_event: crtc=0, seq=25583, time=432471482478, high-prec=true
+ atomos-hardware-2142    [001] .....   432.516659: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.517702: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.517727: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424a00
+ atomos-composit-843     [002] .....   432.517896: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.521037: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25586
+          <idle>-0       [011] d.h2.   432.521053: drm_vblank_event: crtc=0, seq=25586, time=432521459110, high-prec=true
+          <idle>-0       [011] d.h2.   432.537699: drm_vblank_event: crtc=0, seq=25587, time=432538109226, high-prec=true
+ atomos-hardware-2142    [001] .....   432.570294: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.571767: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.571784: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   432.571998: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.588112: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25590
+          <idle>-0       [011] d.h2.   432.588137: drm_vblank_event: crtc=0, seq=25590, time=432588074201, high-prec=true
+          <idle>-0       [011] d.h2.   432.604300: drm_vblank_event: crtc=0, seq=25591, time=432604740390, high-prec=true
+ atomos-hardware-2142    [001] .....   432.635425: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.636709: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.636725: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426c00
+ atomos-composit-843     [002] .....   432.636924: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.637639: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25593
+          <idle>-0       [011] d.h2.   432.637657: drm_vblank_event: crtc=0, seq=25593, time=432638045085, high-prec=true
+          <idle>-0       [011] d.h2.   432.654298: drm_vblank_event: crtc=0, seq=25594, time=432654698185, high-prec=true
+ atomos-hardware-2142    [001] .....   432.693819: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.694797: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.694813: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   432.694981: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.704235: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25597
+          <idle>-0       [011] d.h2.   432.704254: drm_vblank_event: crtc=0, seq=25597, time=432704667252, high-prec=true
+          <idle>-0       [011] d.h2.   432.720997: drm_vblank_event: crtc=0, seq=25598, time=432721332937, high-prec=true
+ atomos-hardware-2142    [001] .....   432.748338: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.749689: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.749705: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181425600
+ atomos-composit-843     [002] .....   432.749888: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.754227: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25600
+          <idle>-0       [011] d.h2.   432.754244: drm_vblank_event: crtc=0, seq=25600, time=432754637977, high-prec=true
+          <idle>-0       [011] d.h2.   432.771334: drm_vblank_event: crtc=0, seq=25601, time=432771295804, high-prec=true
+ atomos-hardware-2142    [001] .....   432.805254: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.806302: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.806321: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   432.806500: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.820853: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25604
+          <idle>-0       [011] d.h2.   432.820875: drm_vblank_event: crtc=0, seq=25604, time=432821258107, high-prec=true
+          <idle>-0       [011] d.h2.   432.837512: drm_vblank_event: crtc=0, seq=25605, time=432837922222, high-prec=true
+ atomos-hardware-2142    [001] .....   432.859772: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.861119: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.861140: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181425600
+ atomos-composit-843     [002] .....   432.861368: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.870817: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25607
+          <idle>-0       [011] d.h2.   432.870837: drm_vblank_event: crtc=0, seq=25607, time=432871226291, high-prec=true
+          <idle>-0       [011] d.h2.   432.887916: drm_vblank_event: crtc=0, seq=25608, time=432887878050, high-prec=true
+ atomos-hardware-2142    [001] .....   432.920550: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.921666: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.921684: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   432.921875: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.937634: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25611
+          <idle>-0       [011] d.h2.   432.937656: drm_vblank_event: crtc=0, seq=25611, time=432937845536, high-prec=true
+          <idle>-0       [011] d.h2.   432.954538: drm_vblank_event: crtc=0, seq=25612, time=432954501303, high-prec=true
+ atomos-hardware-2142    [001] .....   432.978384: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   432.979688: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   432.979709: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181425600
+ atomos-composit-843     [002] .....   432.979938: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   432.987412: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25614
+          <idle>-0       [011] d.h2.   432.987435: drm_vblank_event: crtc=0, seq=25614, time=432987820535, high-prec=true
+          <idle>-0       [011] d.h2.   433.004208: drm_vblank_event: crtc=0, seq=25615, time=433004482488, high-prec=true
+ atomos-hardware-2142    [001] .....   433.035553: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.036890: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.036917: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427a00
+ atomos-composit-843     [002] .....   433.037135: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.054039: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25618
+          <idle>-0       [011] d.h2.   433.054064: drm_vblank_event: crtc=0, seq=25618, time=433054446223, high-prec=true
+          <idle>-0       [011] d.h2.   433.071130: drm_vblank_event: crtc=0, seq=25619, time=433071093614, high-prec=true
+ atomos-hardware-2142    [001] .....   433.099227: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.100617: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.100644: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424e00
+ atomos-composit-843     [002] .....   433.100859: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.104006: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25621
+          <idle>-0       [011] d.h2.   433.104024: drm_vblank_event: crtc=0, seq=25621, time=433104414608, high-prec=true
+          <idle>-0       [011] d.h2.   433.120614: drm_vblank_event: crtc=0, seq=25622, time=433121069702, high-prec=true
+ atomos-hardware-2142    [001] .....   433.166090: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.166888: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.166903: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.167058: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.170586: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25625
+          <idle>-0       [011] d.h2.   433.170601: drm_vblank_event: crtc=0, seq=25625, time=433171039439, high-prec=true
+          <idle>-0       [011] d.h2.   433.187236: drm_vblank_event: crtc=0, seq=25626, time=433187693301, high-prec=true
+ atomos-hardware-2142    [001] .....   433.220879: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.222379: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.222394: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424c00
+ atomos-composit-843     [002] .....   433.222568: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.237244: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25629
+          <idle>-0       [011] d.h2.   433.237261: drm_vblank_event: crtc=0, seq=25629, time=433237653762, high-prec=true
+          <idle>-0       [011] d.h2.   433.253862: drm_vblank_event: crtc=0, seq=25630, time=433254318887, high-prec=true
+ atomos-hardware-2142    [001] .....   433.277349: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.278192: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.278208: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.278371: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.287215: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25632
+          <idle>-0       [011] d.h2.   433.287233: drm_vblank_event: crtc=0, seq=25632, time=433287622579, high-prec=true
+          <idle>-0       [011] d.h2.   433.303865: drm_vblank_event: crtc=0, seq=25633, time=433304275531, high-prec=true
+ atomos-hardware-2142    [001] .....   433.329327: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.329991: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.329999: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424c00
+ atomos-composit-843     [002] .....   433.330089: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.337135: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25635
+          <idle>-0       [011] dNh2.   433.337152: drm_vblank_event: crtc=0, seq=25635, time=433337590260, high-prec=true
+          <idle>-0       [011] d.h2.   433.353837: drm_vblank_event: crtc=0, seq=25636, time=433354245992, high-prec=true
+ atomos-hardware-2142    [001] .....   433.381211: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.382199: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.382218: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.382410: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.387152: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25638
+          <idle>-0       [011] dNh2.   433.387176: drm_vblank_event: crtc=0, seq=25638, time=433387558543, high-prec=true
+          <idle>-0       [011] d.h2.   433.403809: drm_vblank_event: crtc=0, seq=25639, time=433404219048, high-prec=true
+ atomos-hardware-2142    [001] .....   433.444606: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.445734: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.445754: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424c00
+ atomos-composit-843     [002] .....   433.445952: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.453776: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25642
+          <idle>-0       [011] dNh2.   433.453801: drm_vblank_event: crtc=0, seq=25642, time=433454181726, high-prec=true
+          <idle>-0       [011] d.h2.   433.470437: drm_vblank_event: crtc=0, seq=25643, time=433470846985, high-prec=true
+ atomos-hardware-2142    [001] .....   433.499517: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.500832: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.500852: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.501088: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.503740: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25645
+          <idle>-0       [011] dNh2.   433.503766: drm_vblank_event: crtc=0, seq=25645, time=433504150332, high-prec=true
+          <idle>-0       [011] d.h2.   433.520378: drm_vblank_event: crtc=0, seq=25646, time=433520801925, high-prec=true
+ atomos-hardware-2142    [001] .....   433.561532: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.562795: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.562822: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   433.563036: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.570377: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25649
+          <idle>-0       [011] dNh2.   433.570405: drm_vblank_event: crtc=0, seq=25649, time=433570771554, high-prec=true
+          <idle>-0       [011] d.h2.   433.587023: drm_vblank_event: crtc=0, seq=25650, time=433587433226, high-prec=true
+ atomos-hardware-2142    [001] .....   433.621527: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.622761: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.622781: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.623005: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.637052: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25653
+          <idle>-0       [011] dNh2.   433.637089: drm_vblank_event: crtc=0, seq=25653, time=433637400901, high-prec=true
+          <idle>-0       [011] d.h2.   433.653646: drm_vblank_event: crtc=0, seq=25654, time=433654056415, high-prec=true
+ atomos-hardware-2142    [001] .....   433.688409: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.689489: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.689508: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   433.689699: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.704062: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25657
+          <idle>-0       [011] dNh2.   433.704101: drm_vblank_event: crtc=0, seq=25657, time=433704020338, high-prec=true
+          <idle>-0       [011] d.h2.   433.720240: drm_vblank_event: crtc=0, seq=25658, time=433720679521, high-prec=true
+ atomos-hardware-2142    [001] .....   433.740443: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.741731: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.741754: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.741965: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.753804: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25660
+          <idle>-0       [011] dNh2.   433.753839: drm_vblank_event: crtc=0, seq=25660, time=433753989071, high-prec=true
+          <idle>-0       [011] d.h2.   433.770679: drm_vblank_event: crtc=0, seq=25661, time=433770640474, high-prec=true
+ atomos-hardware-2142    [001] .....   433.791202: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.792635: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.792655: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   433.792880: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.803990: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25663
+          <idle>-0       [011] dNh2.   433.804028: drm_vblank_event: crtc=0, seq=25663, time=433803951793, high-prec=true
+          <idle>-0       [011] d.h2.   433.820212: drm_vblank_event: crtc=0, seq=25664, time=433820606842, high-prec=true
+ atomos-hardware-2142    [001] .....   433.844273: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.845525: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.845550: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.845764: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.853711: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25666
+          <idle>-0       [011] dNh2.   433.853746: drm_vblank_event: crtc=0, seq=25666, time=433853921798, high-prec=true
+          <idle>-0       [011] d.h2.   433.870620: drm_vblank_event: crtc=0, seq=25667, time=433870580553, high-prec=true
+ atomos-hardware-2142    [001] .....   433.895352: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.896714: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.896732: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   433.896958: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.903477: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25669
+          <idle>-0       [011] dNh2.   433.903504: drm_vblank_event: crtc=0, seq=25669, time=433903887346, high-prec=true
+          <idle>-0       [011] d.h2.   433.920144: drm_vblank_event: crtc=0, seq=25670, time=433920553486, high-prec=true
+ atomos-hardware-2142    [001] .....   433.958095: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   433.959070: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   433.959087: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   433.959257: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   433.970108: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25673
+          <idle>-0       [011] dNh2.   433.970137: drm_vblank_event: crtc=0, seq=25673, time=433970512567, high-prec=true
+          <idle>-0       [011] d.h2.   433.987206: drm_vblank_event: crtc=0, seq=25674, time=433987167493, high-prec=true
+ atomos-hardware-2142    [001] .....   434.011948: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.013488: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.013506: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   434.013697: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.020083: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25676
+          <idle>-0       [011] dNh2.   434.020114: drm_vblank_event: crtc=0, seq=25676, time=434020492063, high-prec=true
+          <idle>-0       [011] d.h2.   434.036732: drm_vblank_event: crtc=0, seq=25677, time=434037140865, high-prec=true
+ atomos-hardware-2142    [001] .....   434.078007: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.078954: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.078974: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   434.079155: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.086700: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25680
+          <idle>-0       [011] d.h2.   434.086723: drm_vblank_event: crtc=0, seq=25680, time=434087103117, high-prec=true
+          <idle>-0       [011] d.h2.   434.103798: drm_vblank_event: crtc=0, seq=25681, time=434103759456, high-prec=true
+ atomos-hardware-2142    [001] .....   434.131248: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.132802: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.132822: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   434.133043: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.136703: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25683
+          <idle>-0       [011] d.h2.   434.136728: drm_vblank_event: crtc=0, seq=25683, time=434137081257, high-prec=true
+          <idle>-0       [011] d.h2.   434.153325: drm_vblank_event: crtc=0, seq=25684, time=434153732687, high-prec=true
+ atomos-hardware-2142    [001] .....   434.189293: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.190296: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.190314: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   434.190500: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.203291: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25687
+          <idle>-0       [011] d.h2.   434.203314: drm_vblank_event: crtc=0, seq=25687, time=434203695693, high-prec=true
+          <idle>-0       [011] d.h2.   434.220222: drm_vblank_event: crtc=0, seq=25688, time=434220348042, high-prec=true
+ atomos-hardware-2142    [001] .....   434.241011: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.242489: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.242506: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   434.242724: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.253261: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25690
+          <idle>-0       [011] d.h2.   434.253284: drm_vblank_event: crtc=0, seq=25690, time=434253669151, high-prec=true
+          <idle>-0       [011] d.h2.   434.269917: drm_vblank_event: crtc=0, seq=25691, time=434270326473, high-prec=true
+ atomos-hardware-2142    [001] .....   434.304596: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.305650: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.305669: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   434.305856: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.319887: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25694
+          <idle>-0       [011] d.h2.   434.319909: drm_vblank_event: crtc=0, seq=25694, time=434320292024, high-prec=true
+          <idle>-0       [011] d.h2.   434.336576: drm_vblank_event: crtc=0, seq=25695, time=434336941664, high-prec=true
+ atomos-hardware-2142    [001] .....   434.371441: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.372751: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.372766: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   434.372924: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.386497: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25698
+          <idle>-0       [011] d.h2.   434.386520: drm_vblank_event: crtc=0, seq=25698, time=434386907108, high-prec=true
+          <idle>-0       [011] d.h2.   434.403604: drm_vblank_event: crtc=0, seq=25699, time=434403567378, high-prec=true
+ atomos-hardware-2142    [001] .....   434.430231: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.431489: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.431506: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   434.431736: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.436482: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25701
+          <idle>-0       [011] d.h2.   434.436506: drm_vblank_event: crtc=0, seq=25701, time=434436885325, high-prec=true
+          <idle>-0       [011] d.h2.   434.453250: drm_vblank_event: crtc=0, seq=25702, time=434453539105, high-prec=true
+ atomos-hardware-2142    [001] .....   434.484947: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.486270: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.486290: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   434.486523: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.503542: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25705
+          <idle>-0       [011] d.h2.   434.503568: drm_vblank_event: crtc=0, seq=25705, time=434503498643, high-prec=true
+          <idle>-0       [011] d.h2.   434.520191: drm_vblank_event: crtc=0, seq=25706, time=434520154258, high-prec=true
+ atomos-hardware-2142    [001] .....   434.540408: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.541731: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.541749: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426e00
+ atomos-composit-843     [002] .....   434.541989: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.553185: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25708
+          <idle>-0       [011] d.h2.   434.553216: drm_vblank_event: crtc=0, seq=25708, time=434553472062, high-prec=true
+          <idle>-0       [011] d.h2.   434.569724: drm_vblank_event: crtc=0, seq=25709, time=434570131936, high-prec=true
+ atomos-hardware-2142    [001] .....   434.594465: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   434.595629: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   434.595658: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   434.595866: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.603031: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25711
+          <idle>-0       [011] dNh2.   434.603071: drm_vblank_event: crtc=0, seq=25711, time=434603438227, high-prec=true
+          <idle>-0       [011] d.h2.   434.620140: drm_vblank_event: crtc=0, seq=25712, time=434620101582, high-prec=true
+ atomos-hardware-2142    [001] .....   434.648388: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   434.649977: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   434.650001: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321444600
+ atomos-composit-843     [011] .....   434.650262: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.653061: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25714
+          <idle>-0       [011] dNh2.   434.653108: drm_vblank_event: crtc=0, seq=25714, time=434653409100, high-prec=true
+          <idle>-0       [011] d.h2.   434.669657: drm_vblank_event: crtc=0, seq=25715, time=434670065648, high-prec=true
+ atomos-hardware-2142    [001] .....   434.714746: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   434.715883: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   434.715909: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446400
+ atomos-composit-843     [011] .....   434.716115: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.719622: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25718
+          <idle>-0       [011] dNh2.   434.719655: drm_vblank_event: crtc=0, seq=25718, time=434720028953, high-prec=true
+          <idle>-0       [011] d.H2.   434.736202: drm_vblank_event: crtc=0, seq=25719, time=434736686888, high-prec=true
+ atomos-hardware-2142    [001] .....   434.780215: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   434.781804: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   434.781827: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446600
+ atomos-composit-843     [011] .....   434.782097: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.786688: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25722
+          <idle>-0       [011] dNh2.   434.786729: drm_vblank_event: crtc=0, seq=25722, time=434786649537, high-prec=true
+          <idle>-0       [011] d.h2.   434.802904: drm_vblank_event: crtc=0, seq=25723, time=434803313302, high-prec=true
+ atomos-hardware-2142    [001] .....   434.836864: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   434.838061: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   434.838089: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446c00
+ atomos-composit-843     [011] .....   434.838299: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.852876: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25726
+          <idle>-0       [011] dNh2.   434.852921: drm_vblank_event: crtc=0, seq=25726, time=434853279704, high-prec=true
+          <idle>-0       [011] d.h2.   434.869530: drm_vblank_event: crtc=0, seq=25727, time=434869937749, high-prec=true
+ atomos-hardware-2142    [001] .....   434.889929: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   434.891495: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   434.891526: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446600
+ atomos-composit-843     [011] .....   434.891730: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.903278: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25729
+          <idle>-0       [011] dNh2.   434.903320: drm_vblank_event: crtc=0, seq=25729, time=434903239514, high-prec=true
+          <idle>-0       [011] d.h2.   434.919939: drm_vblank_event: crtc=0, seq=25730, time=434919899984, high-prec=true
+ atomos-hardware-2142    [001] .....   434.955075: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   434.956684: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   434.956701: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de316200
+ atomos-composit-843     [000] .....   434.956918: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   434.969466: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25733
+          <idle>-0       [011] d.h2.   434.969488: drm_vblank_event: crtc=0, seq=25733, time=434969874098, high-prec=true
+          <idle>-0       [011] d.h2.   434.986556: drm_vblank_event: crtc=0, seq=25734, time=434986520125, high-prec=true
+ atomos-hardware-2142    [001] .....   435.009342: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.010650: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.010671: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de314400
+ atomos-composit-843     [000] .....   435.010909: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.019424: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25736
+          <idle>-0       [011] d.h2.   435.019445: drm_vblank_event: crtc=0, seq=25736, time=435019832620, high-prec=true
+          <idle>-0       [011] d.h2.   435.036207: drm_vblank_event: crtc=0, seq=25737, time=435036496707, high-prec=true
+ atomos-hardware-2142    [001] .....   435.061610: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.062865: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.062888: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de316200
+ atomos-composit-843     [000] .....   435.063163: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.069391: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25739
+          <idle>-0       [011] d.h2.   435.069410: drm_vblank_event: crtc=0, seq=25739, time=435069800871, high-prec=true
+          <idle>-0       [011] d.h2.   435.086054: drm_vblank_event: crtc=0, seq=25740, time=435086463223, high-prec=true
+ atomos-hardware-2142    [001] .....   435.124507: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.125478: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.125503: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de314400
+ atomos-composit-843     [000] .....   435.125706: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.136200: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25743
+          <idle>-0       [011] dNh2.   435.136240: drm_vblank_event: crtc=0, seq=25743, time=435136424420, high-prec=true
+          <idle>-0       [011] d.h2.   435.152694: drm_vblank_event: crtc=0, seq=25744, time=435153089201, high-prec=true
+ atomos-hardware-2142    [001] .....   435.181255: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.182547: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.182566: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de316200
+ atomos-composit-843     [000] .....   435.182771: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.186427: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25746
+          <idle>-0       [011] dNh2.   435.186460: drm_vblank_event: crtc=0, seq=25746, time=435186389590, high-prec=true
+          <idle>-0       [011] d.h2.   435.202645: drm_vblank_event: crtc=0, seq=25747, time=435203054738, high-prec=true
+ atomos-hardware-2142    [001] .....   435.234207: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.235321: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.235342: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de314400
+ atomos-composit-843     [000] .....   435.235567: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+   kworker/u49:0-156     [011] d.h1.   435.235815: drm_vblank_event: crtc=0, seq=25749, time=435236371740, high-prec=true
+          <idle>-0       [011] d.h2.   435.252632: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25750
+          <idle>-0       [011] dNh2.   435.252670: drm_vblank_event: crtc=0, seq=25750, time=435253025328, high-prec=true
+          <idle>-0       [011] d.h2.   435.269277: drm_vblank_event: crtc=0, seq=25751, time=435269671920, high-prec=true
+ atomos-hardware-2142    [001] .....   435.288959: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.290154: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.290174: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de316200
+ atomos-composit-843     [000] .....   435.290410: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.303032: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25753
+          <idle>-0       [011] dNh2.   435.303078: drm_vblank_event: crtc=0, seq=25753, time=435302985733, high-prec=true
+          <idle>-0       [011] d.h2.   435.319675: drm_vblank_event: crtc=0, seq=25754, time=435319637762, high-prec=true
+ atomos-hardware-2142    [001] .....   435.353970: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.355165: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.355187: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de314400
+ atomos-composit-843     [000] .....   435.355425: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+       sshd-auth-2224    [011] d.h2.   435.369056: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25757
+       sshd-auth-2224    [011] d.h2.   435.369065: drm_vblank_event: crtc=0, seq=25757, time=435369615587, high-prec=true
+          <idle>-0       [011] d.h2.   435.385810: drm_vblank_event: crtc=0, seq=25758, time=435386265207, high-prec=true
+ atomos-hardware-2142    [001] .....   435.418578: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [000] .....   435.419510: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [000] .....   435.419528: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d20de316200
+ atomos-composit-843     [000] .....   435.419702: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.435821: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25761
+          <idle>-0       [011] d.h2.   435.435845: drm_vblank_event: crtc=0, seq=25761, time=435436239742, high-prec=true
+          <idle>-0       [011] d.h2.   435.452439: drm_vblank_event: crtc=0, seq=25762, time=435452893846, high-prec=true
+ atomos-hardware-2142    [000] .....   435.470000: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   435.470561: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   435.470572: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426200
+ atomos-composit-843     [002] .....   435.470668: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.485787: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25764
+          <idle>-0       [011] d.h2.   435.485804: drm_vblank_event: crtc=0, seq=25764, time=435486209278, high-prec=true
+          <idle>-0       [011] d.h2.   435.502448: drm_vblank_event: crtc=0, seq=25765, time=435502859079, high-prec=true
+ atomos-hardware-2142    [000] .....   435.534057: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [004] .....   435.534914: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [004] .....   435.534925: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d207c99a000
+ atomos-composit-843     [004] .....   435.535031: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.535719: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25767
+          <idle>-0       [011] d.h2.   435.535734: drm_vblank_event: crtc=0, seq=25767, time=435536170174, high-prec=true
+          <idle>-0       [011] d.h2.   435.552325: drm_vblank_event: crtc=0, seq=25768, time=435552827586, high-prec=true
+ atomos-hardware-2142    [000] .....   435.590654: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [004] .....   435.592294: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [004] .....   435.592316: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d207c999200
+ atomos-composit-843     [000] .....   435.592682: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.602376: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25771
+          <idle>-0       [011] d.h2.   435.602393: drm_vblank_event: crtc=0, seq=25771, time=435602786749, high-prec=true
+          <idle>-0       [011] d.h2.   435.619036: drm_vblank_event: crtc=0, seq=25772, time=435619447051, high-prec=true
+ atomos-hardware-2142    [000] .....   435.649484: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   435.650493: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   435.650519: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427c00
+ atomos-composit-843     [002] .....   435.650697: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.652322: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25774
+          <idle>-0       [011] d.h2.   435.652339: drm_vblank_event: crtc=0, seq=25774, time=435652760012, high-prec=true
+          <idle>-0       [011] d.h2.   435.669006: drm_vblank_event: crtc=0, seq=25775, time=435669414094, high-prec=true
+ atomos-hardware-2142    [000] .....   435.715850: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   435.717088: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   435.717104: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424400
+ atomos-composit-843     [002] .....   435.717267: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.718977: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25778
+          <idle>-0       [011] d.h2.   435.718993: drm_vblank_event: crtc=0, seq=25778, time=435719387096, high-prec=true
+          <idle>-0       [011] d.h2.   435.736074: drm_vblank_event: crtc=0, seq=25779, time=435736036144, high-prec=true
+ atomos-hardware-2142    [000] .....   435.778188: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   435.779297: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   435.779316: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427c00
+ atomos-composit-843     [002] .....   435.779532: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.785595: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25782
+          <idle>-0       [011] dNh2.   435.785634: drm_vblank_event: crtc=0, seq=25782, time=435786001950, high-prec=true
+          <idle>-0       [011] d.h2.   435.802696: drm_vblank_event: crtc=0, seq=25783, time=435802657649, high-prec=true
+ atomos-hardware-2142    [000] .....   435.844574: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   435.846029: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   435.846048: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446c00
+ atomos-composit-843     [011] .....   435.846260: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.H2.   435.852227: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25786
+          <idle>-0       [011] dNH2.   435.852269: drm_vblank_event: crtc=0, seq=25786, time=435852636435, high-prec=true
+          <idle>-0       [011] d.h2.   435.868881: drm_vblank_event: crtc=0, seq=25787, time=435869289836, high-prec=true
+ atomos-hardware-2142    [000] .....   435.901200: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   435.902583: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   435.902609: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321444c00
+ atomos-composit-843     [011] .....   435.902878: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.919291: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25790
+          <idle>-0       [011] dNh2.   435.919336: drm_vblank_event: crtc=0, seq=25790, time=435919249273, high-prec=true
+          <idle>-0       [011] d.h2.   435.935944: drm_vblank_event: crtc=0, seq=25791, time=435935906846, high-prec=true
+ atomos-hardware-2142    [000] .....   435.958388: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   435.960175: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   435.960208: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446c00
+ atomos-composit-843     [000] .....   435.960761: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   435.968822: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25793
+          <idle>-0       [011] d.h2.   435.968853: drm_vblank_event: crtc=0, seq=25793, time=435969227990, high-prec=true
+          <idle>-0       [011] d.h2.   435.985668: drm_vblank_event: crtc=0, seq=25794, time=435985882544, high-prec=true
+ atomos-hardware-2142    [000] .....   436.012472: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.013778: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.013797: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427c00
+ atomos-composit-843     [002] .....   436.014039: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.019229: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25796
+          <idle>-0       [011] d.h2.   436.019252: drm_vblank_event: crtc=0, seq=25796, time=436019186387, high-prec=true
+          <idle>-0       [011] d.h2.   436.035437: drm_vblank_event: crtc=0, seq=25797, time=436035847306, high-prec=true
+ atomos-hardware-2142    [000] .....   436.072446: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.073509: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.073534: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424000
+ atomos-composit-843     [002] .....   436.073731: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.085416: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25800
+          <idle>-0       [011] d.h2.   436.085442: drm_vblank_event: crtc=0, seq=25800, time=436085819718, high-prec=true
+          <idle>-0       [011] d.h2.   436.102072: drm_vblank_event: crtc=0, seq=25801, time=436102466451, high-prec=true
+ atomos-hardware-2142    [000] .....   436.130054: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.131452: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.131469: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427e00
+ atomos-composit-843     [002] .....   436.131658: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.135370: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25803
+          <idle>-0       [011] d.h2.   436.135389: drm_vblank_event: crtc=0, seq=25803, time=436135778968, high-prec=true
+          <idle>-0       [011] d.h2.   436.152020: drm_vblank_event: crtc=0, seq=25804, time=436152444512, high-prec=true
+ atomos-hardware-2142    [000] .....   436.182508: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.183763: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.183790: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424000
+ atomos-composit-843     [002] .....   436.184070: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.185567: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25806
+          <idle>-0       [011] d.h2.   436.185591: drm_vblank_event: crtc=0, seq=25806, time=436185745994, high-prec=true
+          <idle>-0       [011] d.h2.   436.201994: drm_vblank_event: crtc=0, seq=25807, time=436202402495, high-prec=true
+ atomos-hardware-2142    [000] .....   436.242557: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.243752: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.243772: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427e00
+ atomos-composit-843     [002] .....   436.243991: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.252198: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25810
+          <idle>-0       [011] d.h2.   436.252221: drm_vblank_event: crtc=0, seq=25810, time=436252378586, high-prec=true
+          <idle>-0       [011] d.h2.   436.268606: drm_vblank_event: crtc=0, seq=25811, time=436269029852, high-prec=true
+ atomos-hardware-2142    [000] .....   436.297494: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.298725: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.298744: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426000
+ atomos-composit-843     [002] .....   436.298995: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.302377: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25813
+          <idle>-0       [011] d.h2.   436.302400: drm_vblank_event: crtc=0, seq=25813, time=436302334437, high-prec=true
+          <idle>-0       [011] d.h2.   436.318590: drm_vblank_event: crtc=0, seq=25814, time=436318998637, high-prec=true
+ atomos-hardware-2142    [000] .....   436.357431: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.358424: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.358443: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427e00
+ atomos-composit-843     [002] .....   436.358635: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.368536: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25817
+          <idle>-0       [011] d.h2.   436.368559: drm_vblank_event: crtc=0, seq=25817, time=436368970222, high-prec=true
+          <idle>-0       [011] d.h2.   436.385229: drm_vblank_event: crtc=0, seq=25818, time=436385621897, high-prec=true
+ atomos-hardware-2142    [000] .....   436.414389: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.415449: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.415467: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426000
+ atomos-composit-843     [002] .....   436.415687: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.418528: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25820
+          <idle>-0       [011] d.h2.   436.418548: drm_vblank_event: crtc=0, seq=25820, time=436418933118, high-prec=true
+          <idle>-0       [011] d.h2.   436.435620: drm_vblank_event: crtc=0, seq=25821, time=436435581338, high-prec=true
+ atomos-hardware-2142    [000] .....   436.474146: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.475416: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.475442: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427e00
+ atomos-composit-843     [002] .....   436.475678: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.485298: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25824
+          <idle>-0       [011] d.h2.   436.485324: drm_vblank_event: crtc=0, seq=25824, time=436485552921, high-prec=true
+          <idle>-0       [011] d.h2.   436.502025: drm_vblank_event: crtc=0, seq=25825, time=436502209591, high-prec=true
+ atomos-hardware-2142    [000] .....   436.527465: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.528887: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.528916: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181425c00
+ atomos-composit-843     [002] .....   436.529138: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.535560: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25827
+          <idle>-0       [011] d.h2.   436.535585: drm_vblank_event: crtc=0, seq=25827, time=436535517231, high-prec=true
+          <idle>-0       [011] d.h2.   436.551768: drm_vblank_event: crtc=0, seq=25828, time=436552177631, high-prec=true
+ atomos-hardware-2142    [000] .....   436.586149: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.587270: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.587290: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181427e00
+ atomos-composit-843     [002] .....   436.587491: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.602190: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25831
+          <idle>-0       [011] d.h2.   436.602220: drm_vblank_event: crtc=0, seq=25831, time=436602145067, high-prec=true
+          <idle>-0       [011] d.h2.   436.618833: drm_vblank_event: crtc=0, seq=25832, time=436618796119, high-prec=true
+ atomos-hardware-2142    [000] .....   436.638640: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.639865: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.639886: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181424200
+ atomos-composit-843     [002] .....   436.640211: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.652151: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25834
+          <idle>-0       [011] d.h2.   436.652179: drm_vblank_event: crtc=0, seq=25834, time=436652111918, high-prec=true
+          <idle>-0       [011] d.h2.   436.668332: drm_vblank_event: crtc=0, seq=25835, time=436668771305, high-prec=true
+ atomos-hardware-2142    [000] .....   436.694324: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [002] .....   436.695554: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [002] .....   436.695573: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2181426600
+ atomos-composit-843     [002] .....   436.695795: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.701672: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25837
+          <idle>-0       [011] dNh2.   436.701713: drm_vblank_event: crtc=0, seq=25837, time=436702077595, high-prec=true
+          <idle>-0       [011] d.h2.   436.718771: drm_vblank_event: crtc=0, seq=25838, time=436718732091, high-prec=true
+ atomos-hardware-2142    [000] .....   436.749525: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   436.750931: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   436.750953: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321445a00
+ atomos-composit-843     [011] .....   436.751211: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.751631: drm_vblank_event: crtc=0, seq=25840, time=436752047217, high-prec=true
+          <idle>-0       [011] d.H2.   436.768222: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25841
+          <idle>-0       [011] dNH2.   436.768264: drm_vblank_event: crtc=0, seq=25841, time=436768705210, high-prec=true
+          <idle>-0       [011] d.h2.   436.785092: drm_vblank_event: crtc=0, seq=25842, time=436785367348, high-prec=true
+ atomos-hardware-2142    [000] .....   436.801305: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   436.802660: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   436.802683: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321447a00
+ atomos-composit-843     [011] .....   436.802941: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.818709: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25844
+          <idle>-0       [011] dNh2.   436.818753: drm_vblank_event: crtc=0, seq=25844, time=436818666559, high-prec=true
+          <idle>-0       [011] d.h2.   436.835360: drm_vblank_event: crtc=0, seq=25845, time=436835322767, high-prec=true
+ atomos-hardware-2142    [000] .....   436.857818: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   436.859378: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   436.859403: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321447000
+ atomos-composit-843     [011] .....   436.859680: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.H2.   436.868207: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25847
+          <idle>-0       [011] dNH2.   436.868252: drm_vblank_event: crtc=0, seq=25847, time=436868645252, high-prec=true
+          <idle>-0       [011] d.h2.   436.884921: drm_vblank_event: crtc=0, seq=25848, time=436885300181, high-prec=true
+ atomos-hardware-2142    [000] .....   436.921993: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   436.923114: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   436.923142: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321447a00
+ atomos-composit-843     [011] .....   436.923338: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   436.934875: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25851
+          <idle>-0       [011] dNh2.   436.934931: drm_vblank_event: crtc=0, seq=25851, time=436935264064, high-prec=true
+          <idle>-0       [011] d.h2.   436.951954: drm_vblank_event: crtc=0, seq=25852, time=436951915047, high-prec=true
+ atomos-hardware-2142    [000] .....   436.987827: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   436.989552: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   436.989573: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321447c00
+ atomos-composit-843     [011] .....   436.989810: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   437.001484: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25855
+          <idle>-0       [011] dNh2.   437.001535: drm_vblank_event: crtc=0, seq=25855, time=437001891014, high-prec=true
+          <idle>-0       [011] d.h2.   437.018579: drm_vblank_event: crtc=0, seq=25856, time=437018540142, high-prec=true
+ atomos-hardware-2142    [000] .....   437.053998: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   437.055323: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   437.055346: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321444000
+ atomos-composit-843     [011] .....   437.055604: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   437.068143: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25859
+          <idle>-0       [011] dNh2.   437.068192: drm_vblank_event: crtc=0, seq=25859, time=437068517199, high-prec=true
+          <idle>-0       [011] d.h2.   437.084790: drm_vblank_event: crtc=0, seq=25860, time=437085170516, high-prec=true
+ atomos-hardware-2142    [000] .....   437.109246: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   437.110753: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   437.110776: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446a00
+ atomos-composit-843     [011] .....   437.111058: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   437.118512: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25862
+          <idle>-0       [011] dNh2.   437.118555: drm_vblank_event: crtc=0, seq=25862, time=437118473730, high-prec=true
+          <idle>-0       [011] d.h2.   437.135167: drm_vblank_event: crtc=0, seq=25863, time=437135129514, high-prec=true
+ atomos-hardware-2142    [000] .....   437.175039: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   437.176410: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   437.176433: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321446800
+ atomos-composit-843     [011] .....   437.176694: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   437.184725: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25866
+          <idle>-0       [011] dNh2.   437.184771: drm_vblank_event: crtc=0, seq=25866, time=437185096585, high-prec=true
+          <idle>-0       [011] d.h2.   437.201356: drm_vblank_event: crtc=0, seq=25867, time=437201763678, high-prec=true
+ atomos-hardware-2142    [000] .....   437.240790: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   437.242176: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   437.242200: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321444e00
+ atomos-composit-843     [011] .....   437.242462: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   437.251328: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25870
+          <idle>-0       [011] dNh2.   437.251367: drm_vblank_event: crtc=0, seq=25870, time=437251730541, high-prec=true
+          <idle>-0       [011] d.h2.   437.268216: drm_vblank_event: crtc=0, seq=25871, time=437268385808, high-prec=true
+ atomos-hardware-2142    [000] .....   437.298656: tracing_mark_write: frametrace input motion
+ atomos-composit-843     [011] .....   437.300212: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x201
+ atomos-composit-843     [011] .....   437.300236: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8d1e47175000 framebuffer=0xffff8d2321445600
+ atomos-composit-843     [000] .....   437.300691: atomic_committed: (drm_ioctl_kernel+0xad/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [011] d.h2.   437.301293: drm_vblank_event_delivered: file=000000003a992e57, crtc=0, seq=25873
+          <idle>-0       [011] d.h2.   437.301311: drm_vblank_event: crtc=0, seq=25873, time=437301687401, high-prec=true
+          <idle>-0       [011] d.h2.   437.317941: drm_vblank_event: crtc=0, seq=25874, time=437318348528, high-prec=true
+ atomos-hardware-2142    [000] .....   437.349173: tracing_mark_write: frametrace stop

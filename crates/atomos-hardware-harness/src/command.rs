@@ -4,19 +4,23 @@
 //! takes (decision 0263).
 //!
 //! `atomos-hardware-harness <claim> [--cycles <n>] [--seconds <n>]
-//! [--samples <n>] [--root <directory>]`: the claim's record is said to the
-//! journal and written to standard output as one JSON line, and the program
-//! ends with the record's status ([`crate::record::status`]), or 2 where the
-//! command line does not read. `--root` asks the machine whose files are
-//! under the directory -- a machine's tree mounted elsewhere, or one a test
-//! lays out -- in place of the one the program runs on. `cargo xtask hardware` copies the program to the machine under
-//! test and starts it there, one claim a run; a person may start it the
-//! same way.
+//! [--samples <n>] [--root <directory>]`, or `capture <topic>` in place of
+//! the claim (decision 0263's capture, [`crate::capture`]) -- `capture
+//! frames` alone with `--samples` and `--cycles`, the numbers of the claims
+//! it runs: the claim's record is said to the journal and written to
+//! standard output as one JSON line, and the program ends with the
+//! record's status ([`crate::record::status`]), or 2 where the command
+//! line does not read. `--root` asks the machine whose files are under the
+//! directory -- a machine's tree mounted elsewhere, or one a test lays out
+//! -- in place of the one the program runs on. `cargo xtask hardware`
+//! copies the program to the machine under test and starts it there, one
+//! claim a run; a person may start it the same way.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use crate::capture::{self, Topic};
 use crate::journal;
 use crate::record::{self, Record};
 
@@ -183,7 +187,17 @@ pub enum Asked {
         /// The root the machine's files are under, where one was given.
         root: Option<PathBuf>,
     },
-    /// The claims, a word a line.
+    /// A capture of `topic`, with its numbers, of the machine under
+    /// `root` -- `/` where none is given.
+    Capture {
+        /// What it captures.
+        topic: Topic,
+        /// Its numbers.
+        settings: Settings,
+        /// The root the machine's files are under, where one was given.
+        root: Option<PathBuf>,
+    },
+    /// The claims and the captures, a line each.
     List,
 }
 
@@ -196,6 +210,24 @@ pub enum Error {
     /// The claim is unknown.
     #[error(transparent)]
     Unknown(#[from] Unknown),
+    /// `capture` was given no topic.
+    #[error("capture names no topic (firmware, display, frames, input or power)")]
+    NoTopic,
+    /// The topic is unknown.
+    #[error(transparent)]
+    UnknownTopic(#[from] capture::Unknown),
+    /// A number a capture's topic does not take: `frames` alone runs
+    /// claims, and takes their `--samples` and `--cycles`; no capture takes
+    /// `--seconds`.
+    #[error(
+        "capture {topic} takes no {option} (capture frames alone takes --samples and --cycles, for the claims it runs)"
+    )]
+    Untaken {
+        /// The topic.
+        topic: &'static str,
+        /// The option.
+        option: &'static str,
+    },
     /// An option is not one the program takes.
     #[error("{0} is no option of the program (--cycles, --seconds, --samples, --root)")]
     Option(String),
@@ -240,6 +272,7 @@ pub enum Error {
 /// [`Error`] where it does not read.
 pub fn read(words: &[String]) -> Result<Asked, Error> {
     let mut claim: Option<Claim> = None;
+    let mut topic: Option<Topic> = None;
     let mut settings = Settings::default();
     let mut root: Option<PathBuf> = None;
     let mut words = words.iter();
@@ -255,12 +288,16 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             "--cycles" => (&mut settings.cycles, MOST_CYCLES),
             "--seconds" => (&mut settings.seconds, MOST_SECONDS),
             "--samples" => (&mut settings.samples, MOST_SAMPLES),
-            "list" if claim.is_none() => return Ok(Asked::List),
+            "list" if claim.is_none() && topic.is_none() => return Ok(Asked::List),
             option if option.starts_with('-') => return Err(Error::Option(option.to_owned())),
+            other if claim.is_some() || topic.is_some() => {
+                return Err(Error::Second(other.to_owned()));
+            }
+            "capture" => {
+                topic = Some(words.next().ok_or(Error::NoTopic)?.parse()?);
+                continue;
+            }
             other => {
-                if claim.is_some() {
-                    return Err(Error::Second(other.to_owned()));
-                }
                 claim = Some(other.parse()?);
                 continue;
             }
@@ -278,6 +315,26 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             return Err(Error::Twice(word.clone()));
         }
     }
+    if let Some(topic) = topic {
+        let frames = topic == Topic::Frames;
+        for (option, given, taken) in [
+            ("--cycles", settings.cycles, frames),
+            ("--seconds", settings.seconds, false),
+            ("--samples", settings.samples, frames),
+        ] {
+            if given.is_some() && !taken {
+                return Err(Error::Untaken {
+                    topic: topic.word(),
+                    option,
+                });
+            }
+        }
+        return Ok(Asked::Capture {
+            topic,
+            settings,
+            root,
+        });
+    }
     let claim = claim.ok_or(Error::Nothing)?;
     match (claim, settings.seconds) {
         (Claim::Suspend, Some(given)) if given < LEAST_SLEEP => Err(Error::Short {
@@ -293,13 +350,19 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
     }
 }
 
-/// Every claim's word, one a line, written to `output`, as `list` asks.
+/// Every claim's word, one a line, then every capture's, `capture` and its
+/// topic, written to `output`, as `list` asks.
 /// The status the program ends with: 0, or 74 (`EX_IOERR`) where the list
 /// could not be written, said to `errors`.
 pub fn listed(output: &mut impl Write, errors: &mut impl Write) -> u8 {
     let written = Claim::ALL
         .iter()
         .try_for_each(|claim| writeln!(output, "{}", claim.word()))
+        .and_then(|()| {
+            Topic::ALL
+                .iter()
+                .try_for_each(|topic| writeln!(output, "capture {}", topic.word()))
+        })
         .and_then(|()| output.flush());
     match written {
         Ok(()) => 0,
@@ -375,6 +438,76 @@ mod tests {
             );
         }
         assert_eq!(read(&words("list")), Ok(Asked::List));
+    }
+
+    #[test]
+    fn a_capture_is_asked_by_its_topic_with_its_numbers_and_one_alone() {
+        for topic in crate::capture::Topic::ALL {
+            assert_eq!(
+                read(&words(&format!("capture {}", topic.word()))),
+                Ok(Asked::Capture {
+                    topic,
+                    settings: Settings::default(),
+                    root: None
+                })
+            );
+        }
+        assert_eq!(
+            read(&words(
+                "--samples 300 capture frames --cycles 10 --root /mnt/laptop"
+            )),
+            Ok(Asked::Capture {
+                topic: crate::capture::Topic::Frames,
+                settings: Settings {
+                    cycles: Some(10),
+                    seconds: None,
+                    samples: Some(300)
+                },
+                root: Some(PathBuf::from("/mnt/laptop"))
+            })
+        );
+        assert_eq!(read(&words("capture")), Err(Error::NoTopic));
+        for (line, topic, option) in [
+            ("capture power --samples 3", "power", "--samples"),
+            ("--cycles 2 capture firmware", "firmware", "--cycles"),
+            ("capture input --samples 3 --cycles 2", "input", "--cycles"),
+            ("capture frames --seconds 30", "frames", "--seconds"),
+            ("capture display --seconds 30", "display", "--seconds"),
+        ] {
+            assert_eq!(
+                read(&words(line)),
+                Err(Error::Untaken { topic, option }),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            Error::Untaken {
+                topic: "power",
+                option: "--samples"
+            }
+            .to_string(),
+            "capture power takes no --samples (capture frames alone takes --samples and --cycles, \
+             for the claims it runs)"
+        );
+        assert_eq!(
+            read(&words("capture camera")).map_err(|error| error.to_string()),
+            Err(
+                "no capture is called \"camera\" (firmware, display, frames, input or power)"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            read(&words("capture power suspend")),
+            Err(Error::Second("suspend".to_owned()))
+        );
+        assert_eq!(
+            read(&words("suspend capture power")),
+            Err(Error::Second("capture".to_owned()))
+        );
+        assert_eq!(
+            Error::NoTopic.to_string(),
+            "capture names no topic (firmware, display, frames, input or power)"
+        );
     }
 
     #[test]
@@ -557,14 +690,19 @@ mod tests {
     }
 
     #[test]
-    fn the_list_is_every_claim_s_word_a_line() {
+    fn the_list_is_every_claim_s_word_a_line_then_every_capture() {
         let mut output = Vec::new();
         let mut errors = Vec::new();
         assert_eq!(listed(&mut output, &mut errors), 0);
-        let expected: String = Claim::ALL
+        let mut expected: String = Claim::ALL
             .iter()
             .flat_map(|claim| [claim.word(), "\n"])
             .collect();
+        for topic in crate::capture::Topic::ALL {
+            expected.push_str("capture ");
+            expected.push_str(topic.word());
+            expected.push('\n');
+        }
         assert_eq!(String::from_utf8_lossy(&output), expected);
         assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
     }

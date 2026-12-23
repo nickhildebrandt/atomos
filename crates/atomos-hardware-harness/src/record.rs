@@ -65,6 +65,8 @@ pub enum Unit {
     PerMille,
     /// A count of things or events.
     Count,
+    /// Bytes, as a capture's archive is measured.
+    Bytes,
 }
 
 impl Unit {
@@ -79,6 +81,7 @@ impl Unit {
             Self::Millicelsius => "millicelsius",
             Self::PerMille => "per-mille",
             Self::Count => "count",
+            Self::Bytes => "bytes",
         }
     }
 }
@@ -215,6 +218,7 @@ mod tests {
             Unit::Millicelsius,
             Unit::PerMille,
             Unit::Count,
+            Unit::Bytes,
         ] {
             let written = serde_json::to_string(&unit).expect("a word");
             assert_eq!(written, format!("\"{}\"", unit.word()));

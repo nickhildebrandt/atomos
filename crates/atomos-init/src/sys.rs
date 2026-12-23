@@ -17,7 +17,6 @@ use std::path::Path;
 
 use atomos_syscall::device_mapper::Command;
 use atomos_syscall::mount::{MountFlags, UnmountFlags};
-use atomos_syscall::net::{AddressFamily, SocketAddrAlg, SocketType};
 use atomos_syscall::system::{ModuleFlags, RebootCommand};
 
 /// Mount a filesystem.
@@ -172,35 +171,6 @@ pub(crate) fn load_module(path: &Path) -> io::Result<()> {
     Ok(atomos_syscall::system::finit_module(&file, c"", flags)?)
 }
 
-/// The SHA-256 of `bytes`, as the kernel takes it: its crypto API's hash
-/// socket (`algif_hash`), the one SHA-256 PID 1 has -- it links the C
-/// library alone (decision 0039), and the kernel's is the digest dm-verity
-/// holds the system to besides.
-///
-/// # Errors
-///
-/// Whatever the kernel said: no such hash, or a socket it would not make.
-pub(crate) fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
-    use std::io::{Read as _, Write as _};
-    let mut socket = std::fs::File::from(hasher("sha256")?);
-    // One write, told nothing more follows, is hashed whole and finished.
-    // Were the kernel to take part of it, the rest would start a hash of
-    // its own: a digest that names no slot, never one that names the wrong
-    // one.
-    socket.write_all(bytes)?;
-    let mut digest = [0u8; 32];
-    socket.read_exact(&mut digest)?;
-    Ok(digest)
-}
-
-/// A socket of the kernel's crypto API, `AF_ALG`, bound to the hash `name`,
-/// and the one it accepts to take data on.
-fn hasher(name: &str) -> io::Result<std::os::fd::OwnedFd> {
-    let socket = atomos_syscall::net::socket(AddressFamily::ALG, SocketType::SEQPACKET, None)?;
-    atomos_syscall::net::bind(&socket, &SocketAddrAlg::new("hash", name)?)?;
-    Ok(atomos_syscall::net::accept(&socket)?)
-}
-
 /// One request to the device-mapper, through its control device: `request`
 /// as `atomos_init::verity` writes it.
 ///
@@ -313,44 +283,13 @@ fn wait_forever() -> ! {
 
 #[cfg(test)]
 mod tests {
-    //! What PID 1 asks of the kernel, where a test may ask it too: the hash
-    //! it reads the machine's ID with, and the refusals that come back as
-    //! errors rather than as anything worse. The calls that change the
-    //! machine -- mounting, loading a driver, changing root, halting -- are
-    //! atomos-syscall's to hold to the kernel, in namespaces of its tests'
-    //! own and under QEMU.
+    //! What PID 1 asks of the kernel, where a test may ask it too: the
+    //! refusals that come back as errors rather than as anything worse.
+    //! The calls that change the machine -- mounting, loading a driver,
+    //! changing root, halting -- are atomos-syscall's to hold to the
+    //! kernel, in namespaces of its tests' own and under QEMU.
 
     use std::path::Path;
-
-    #[test]
-    fn the_kernel_s_sha256_is_sha256_of_all_it_is_written() {
-        // FIPS 180-2's examples: one block, and a million bytes -- more than
-        // the kernel hashes in one step -- in one write.
-        let abc = hex::decode("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-            .expect("hexadecimal");
-        assert_eq!(super::sha256(b"abc").expect("hashed").to_vec(), abc);
-        let million =
-            hex::decode("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
-                .expect("hexadecimal");
-        assert_eq!(
-            super::sha256(&vec![b'a'; 1_000_000])
-                .expect("hashed")
-                .to_vec(),
-            million
-        );
-        // A hash the kernel has not, refused before anything is sent.
-        let refused = super::hasher("no such hash").expect_err("unknown");
-        assert!(
-            refused.raw_os_error().is_some(),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        let long = super::hasher(&"x".repeat(64)).expect_err("too long a name");
-        assert_eq!(
-            long.raw_os_error(),
-            Some(atomos_syscall_process::Errno::NAMETOOLONG.raw_os_error())
-        );
-    }
 
     #[test]
     fn a_string_with_a_nul_in_it_never_reaches_a_syscall() {

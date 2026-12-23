@@ -9,11 +9,18 @@
 #
 #   sh make-fixtures.sh <name> [<sysfs>]
 #
+# hp-elitebook-650-g10 is the test laptop (Core i5 of Raptor Lake,
+# intel_pstate, Linux 6.12), taken from its capture rather than on it: the
+# hardware harness's `cargo xtask hardware capture power` keeps an archive
+# of these files and more in the private archive (decision 0263), its
+# batteries' serial numbers never in it; the script ran on that archive
+# unpacked, its `sys` directory as <sysfs>.
+#
 # ryzen-8700g is this repository's development host (Debian 13, kernel
 # 6.12, amd-pstate-epp, ppd's performance in force when it was taken). The
 # build VM (Azure D64alds v7, an EPYC 9V45) lists no frequency policy, no
 # platform profile and no supply, so its tree is empty and made by the
-# tests; so are an Intel laptop's and an older desktop's, after the
+# tests; so are a second Intel laptop's and an older desktop's, after the
 # kernel's ABI documents, since no such machine was at hand.
 set -eu
 name="$1"
