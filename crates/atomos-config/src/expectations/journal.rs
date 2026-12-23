@@ -24,7 +24,7 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
-use crate::schema::journal::{DATASET, DIRECTORY, for_journald};
+use crate::schema::journal::{DATASET, DIRECTORY, RETENTION, VOLATILE_DIRECTORY, for_journald};
 use crate::schema::storage::dataset;
 
 /// The one login record a machine keeps under `/var/log` (Q-145): `sshd`'s,
@@ -32,9 +32,6 @@ use crate::schema::storage::dataset;
 /// logging to the journal (CONTRIBUTING §12d). `wtmp`, `btmp` and `lastlog`
 /// are not in the image, and nothing makes them.
 const LOGIN_RECORDS: &[&str] = &["/var/log/wtmp.db"];
-
-/// Where journald keeps the journal in memory, on a machine with no pool.
-const VOLATILE_DIRECTORY: &str = "/run/log/journal";
 
 /// Where the logs a program keeps of its own would be.
 const LOGS: &str = "/var/log";
@@ -157,23 +154,36 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 &for_journald(crate::schema::journal::IN_MEMORY),
             ),
         },
-        Expectation {
-            breaker: set(
-                "MaxRetentionSec",
-                if config.journal_keeps() == 1 {
-                    "2d"
-                } else {
-                    "1d"
-                },
-            ),
-            id: "journal:keep".to_owned(),
-            level: Level::Two,
-            origin: Origin::declared("journal.keep", config.journal.value.keep.defined.line()),
-            check: is("MaxRetentionSec", &format!("{}d", config.journal_keeps())),
-        },
+        kept_for(config),
     ];
     out.extend(where_kept(config));
     out
+}
+
+/// The journal kept for `journal.keep` by the clock as the time service set
+/// it (decision 0295): `atomos-time-retain-journal` told the days, its
+/// timer started, its last run ended well -- a run that could not remove a
+/// file, or held one its stamps say has passed its days, ends otherwise --
+/// and journald told to remove nothing by age itself -- `MaxRetentionSec=0`
+/// in effect, as systemd reads its configuration -- which would judge an
+/// entry by the clock as it read when the entry came. Broken by journald
+/// told to keep the days itself again, mended by taking that away.
+fn kept_for(config: &Config) -> Expectation {
+    let days = config.journal_keeps();
+    let program = crate::schema::time::PROGRAM;
+    let held = format!(
+        "test \"$value\" = 0 && systemctl show -P ExecStart {RETENTION}.service | grep -qF \
+         {} && systemctl is-active --quiet {RETENTION}.timer && test \"$(systemctl show -P \
+         Result {RETENTION}.service)\" = success",
+        quoted(&format!("argv[]={program} retain-journal {days} "))
+    );
+    Expectation {
+        breaker: set("MaxRetentionSec", &format!("{days}d")),
+        id: "journal:keep".to_owned(),
+        level: Level::Three,
+        origin: Origin::declared("journal.keep", config.journal.value.keep.defined.line()),
+        check: in_effect("MaxRetentionSec", &held),
+    }
 }
 
 /// Where the journal is kept: on the state pool, its dataset mounted

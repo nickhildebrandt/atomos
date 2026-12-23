@@ -31,6 +31,17 @@
 //!   tamper-evident until atomos seals it itself (roadmap M4.123), and every
 //!   command says so of a machine that keeps it on a pool
 //!   (`unbuilt-journal-sealing`).
+//! - **The days are kept by the clock as the time service set it**
+//!   (decision 0295): journald keeps nothing by age (`MaxRetentionSec=0`),
+//!   which would judge an entry by the clock as it read when the entry came
+//!   -- a clock that started a year behind had journald remove the boot's
+//!   beginning the moment the time service stepped it. `atomos-time
+//!   retain-journal` ([`RETENTION`]), hourly from its timer, removes the
+//!   archives whose newest entry was written more than `journal.keep` days
+//!   ago, each dated by the clock as the steerer recorded it set
+//!   ([`atomos_time::retention`]); journald begins a new file after a tenth
+//!   of the days at most (`MaxFileSec=`), so an entry outlives its days by
+//!   no more than that tenth.
 //!
 //! What a configuration says is how long an entry is kept, `journal.keep`,
 //! which every machine writes (decision 0100). How much of the pool the
@@ -40,13 +51,17 @@
 use std::fmt::Write as _;
 
 use atomos_config::schema::Config;
-use atomos_config::schema::journal::{IN_MEMORY, for_journald};
+use atomos_config::schema::journal::{
+    DIRECTORY, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
+};
+use atomos_config::schema::time::{self, PROGRAM};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::systemd::{self, ClockAccess, Kind, Restart, Root, Service, Timer, User};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -64,6 +79,37 @@ const KEEP: &str = "keep";
 
 /// The input naming the pool the journal is kept on, or nothing for memory.
 const POOL: &str = "pool";
+
+/// The input saying what keeps the machine's clock, as the retention is
+/// told it ([`atomos_time::program::Keeper`]).
+const KEEPER: &str = "keeper";
+
+/// When the retention runs: every hour, so that an entry is gone within an
+/// hour of its file's days.
+const RETAINED_EVERY: &str = "hourly";
+
+/// How far each run is put off at random.
+const RETAINED_SPREAD: &str = "5min";
+
+/// How long a run of the retention may take: it reads the newest entry of
+/// each file, and the steerer's records through the files' hash tables,
+/// never every entry.
+const RETAINED_WITHIN: &str = "10min";
+
+/// journald's own `MaxFileSec=`, a month as systemd counts one
+/// (`USEC_PER_MONTH`), in seconds: the longest a file is written.
+const MONTH: u64 = 2_629_800;
+
+/// What part of the days kept a file is written for at most: a tenth, so
+/// that an entry, removed with its file once the file's newest entry has
+/// passed its days, outlives them by no more than a tenth.
+const FILE_SHARE: u64 = 10;
+
+/// How many journals -- the system's, and each person's (`SplitMode=uid`)
+/// -- journald's count of files is made for, on the pool and in memory, as
+/// its own default of a hundred files is: the count never removes a file
+/// before its days.
+const JOURNALS: u64 = 100;
 
 /// The module.
 #[derive(Debug)]
@@ -96,15 +142,29 @@ impl Module for Journal {
             Some(pool) => format!("Configure the journal: on the pool {pool}, {days} days"),
             None => format!("Configure the journal: in memory, {days} days"),
         };
+        let keeper = if time::settable(config) {
+            atomos_time::program::STEERED
+        } else {
+            atomos_time::program::UNSETTABLE
+        };
         // Not conditional: every machine logs, and this is where to.
-        Ok(vec![
-            Step::new(ID, summary, crate::limits::WRITES)
-                .reads_nothing()
-                .writes(Place::path(NOT_TO_SYSLOG))
-                .writes(Place::path(CONFIGURATION))
-                .with(KEEP, days.to_string())
-                .with(POOL, pool.unwrap_or_default()),
-        ])
+        let mut step = Step::new(ID, summary, crate::limits::WRITES)
+            .reads_nothing()
+            .writes(Place::path(NOT_TO_SYSLOG))
+            .writes(Place::path(CONFIGURATION))
+            .with(KEEP, days.to_string())
+            .with(POOL, pool.clone().unwrap_or_default())
+            .with(KEEPER, keeper.to_owned());
+        for place in systemd::written_by(&retention(&days.to_string(), keeper, pool.is_some())) {
+            step = step.writes(place);
+        }
+        for timer in [
+            format!("{RETENTION}.timer"),
+            format!("timers.target.wants/{RETENTION}.timer"),
+        ] {
+            step = step.writes(Place::path(format!("{}/{timer}", systemd::DIRECTORY)));
+        }
+        Ok(vec![step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -114,7 +174,11 @@ impl Module for Journal {
                 problem: format!("a step without its {name}, which the planner always gives it"),
             })
         };
-        let (keep, pool) = (input(KEEP)?, input(POOL)?);
+        let (keep, pool, keeper) = (input(KEEP)?, input(POOL)?, input(KEEPER)?);
+        let days: u64 = keep.parse().map_err(|_| Error::Unsupported {
+            module: ID,
+            problem: format!("a step with no number of days kept in it: {keep}"),
+        })?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -151,14 +215,98 @@ impl Module for Journal {
         // journald's own default, said rather than inherited: what is kept is
         // compressed where it is long enough to gain from it.
         contents.push_str("Compress=yes\n");
-        let _ = writeln!(contents, "MaxRetentionSec={keep}d");
+        // journald's own limit by age judges an entry by the clock as it
+        // read when the entry came, and is said to be none: the journal is
+        // kept for journal.keep by the clock as the time service set it, by
+        // atomos-time-retain-journal (decision 0295), file by file -- each
+        // written for a tenth of the days at most, and as many files as the
+        // days need for every journal.
+        let (file_for, files) = files_kept(days);
+        let _ = write!(
+            contents,
+            "# Kept for journal.keep by the clock as the time service set it, by\n\
+             # atomos-time-retain-journal: never by the clock as it read when an entry came.\n\
+             MaxRetentionSec=0\n\
+             # A file spans a tenth of journal.keep at most: no entry outlives its days by more.\n\
+             MaxFileSec={file_for}s\n\
+             # Files enough for those days in every journal: a file goes by its days, not count.\n\
+             SystemMaxFiles={files}\n\
+             RuntimeMaxFiles={files}\n"
+        );
         systemfile::install(
             build.image,
             &SystemFile {
                 path: CONFIGURATION.to_owned(),
                 contents,
-                because: "journal.keep, and where the journal is kept".to_owned(),
+                because: "where the journal is kept, that journald removes nothing by age, and \
+                          how long a file is written for journal.keep"
+                    .to_owned(),
+            },
+        )?;
+        systemd::install(build.image, &retention(keep, keeper, !pool.is_empty()))?;
+        systemd::timer(
+            build.image,
+            &Timer {
+                service: RETENTION,
+                description: "Keep the journal for journal.keep by the clock the time service set, \
+                              every hour",
+                calendar: RETAINED_EVERY,
+                spread: RETAINED_SPREAD,
             },
         )
     }
+}
+
+/// For an entry kept `days`: how many seconds journald writes a file for
+/// -- a tenth of the days, at most its own month, and so at least 2.4 hours
+/// -- and how many files it keeps, enough for the days in each of
+/// [`JOURNALS`] journals: the files the days span, and the one written.
+fn files_kept(days: u64) -> (u64, u64) {
+    let kept = days.saturating_mul(86_400);
+    let file_for = (kept / FILE_SHARE).min(MONTH);
+    let files = kept.div_ceil(file_for.max(1)).saturating_add(1);
+    (file_for, files.saturating_mul(JOURNALS))
+}
+
+/// The unit that keeps the journal for `days` (`journal.keep`) by the
+/// clock as the time service set it (decision 0295): `atomos-time
+/// retain-journal`, told what keeps the machine's clock (`keeper`), over
+/// the directory of this machine's journal on the pool -- which must be
+/// there where the journal is kept on one (`pooled`), and is said where it
+/// is not -- and in memory, which journald empties once it moved the
+/// journal to the pool. journald gives its directories to root, so root
+/// removes the files (`Root::JournalRetention`), with no capability, no
+/// network and its own PIDs; it may write those two directories alone,
+/// and read the kernel's discipline of the clock. Run by its timer
+/// ([`RETAINED_EVERY`]).
+fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
+    let memory = if pooled {
+        format!("-{VOLATILE_DIRECTORY}")
+    } else {
+        VOLATILE_DIRECTORY.to_owned()
+    };
+    let mut command = vec![PROGRAM, atomos_time::program::RETAIN_JOURNAL, days, keeper];
+    if pooled {
+        command.push(DIRECTORY);
+    }
+    command.push(&memory);
+    let mut service = Service::new(
+        RETENTION,
+        "Keep the journal for journal.keep by the clock the time service set",
+    )
+    .running(&command);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Root(Root::JournalRetention);
+    service.clock = ClockAccess::Read;
+    service.private_devices = true;
+    // Either may be missing to systemd, which then starts the unit all the
+    // same: the program says a directory the journal must be in and is not.
+    service.writable = if pooled {
+        vec![format!("-{DIRECTORY}"), format!("-{VOLATILE_DIRECTORY}")]
+    } else {
+        vec![format!("-{VOLATILE_DIRECTORY}")]
+    };
+    service.limits.time = Some(RETAINED_WITHIN.to_owned());
+    service
 }

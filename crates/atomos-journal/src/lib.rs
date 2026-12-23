@@ -20,16 +20,20 @@
 //! A serving loop's failures to accept are said the same way in every
 //! program that serves a socket, and waited out the same way: [`accepting`].
 //!
-//! The journal's files are read by one reader of their format, [`file`](mod@file):
-//! the shipper of a machine's journal reads one journald is still writing,
-//! an object at a time, held to the checks systemd makes before it trusts a
-//! byte.
+//! The journal's files are read by one reader of their format,
+//! [`file`](mod@file), held to the checks systemd makes before it trusts a
+//! byte, and through it by the [`reader`], which reads a file where it lies
+//! -- one journald may still be writing -- an object at a time: the shipper
+//! of a machine's journal its entries, the time service's retention each
+//! file's first entry and the few entries holding one field, found through
+//! the file's hash table.
 
 #![forbid(unsafe_code)]
 
 pub mod accepting;
 pub mod file;
 pub mod notify;
+pub mod reader;
 
 /// How much a line matters, as syslog and the journal count it: the prefix
 /// `sd-daemon(3)` names, written before the line as `<N>`, and the name

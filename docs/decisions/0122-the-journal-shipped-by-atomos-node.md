@@ -9,7 +9,9 @@ builder's, within them · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)'
 did · **Paragraphs:** §3, §5, §7, §12f · [the module](../modules/telemetry.md),
 roadmap M7.5 · **Amended by:** the owner's voice of 2026-12-22: journald seals nothing, and the
 verifier this record names is gone; the shipper is the format's one reader
-(see the amendment at the end)
+(see the amendment at the end) · **Amended 2026-12-23**: journald removes
+nothing by age; `atomos-time retain-journal` does ([decision
+0295](0295-the-journal-kept-by-the-clock-as-set.md))
 
 > **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
 > the newest systemd's own sealing seals the journal well enough is tested
@@ -63,7 +65,8 @@ the journal is the buffer.**
    journal's fate -- on the pool where the journal is, in memory where it
    is. A receiver that is away costs nothing but the wait: the entries
    stay in journald's files, which journald rotates and removes by its own
-   limits (`MaxRetentionSec`, `SystemMaxUse`). An entry journald removed
+   limits (`MaxRetentionSec`, `SystemMaxUse`) -- by age, since 2026-12-23,
+   `atomos-time retain-journal` (amendment below). An entry journald removed
    before it was shipped is counted and said, at error, with its file; a
    file the cursor names is forgotten, and its loss said, only once two
    whole looks at the directory in a row miss it, as a listing made while
@@ -255,3 +258,19 @@ machine's own journal is in doubt: what the receiver took before a break-in
 is out of the reach of whoever became root on the machine. What was still
 waiting in journald's files -- the journal being the buffer, point 2 -- is
 not: it reaches the receiver as the machine's root left it.
+
+### 2026-12-23: removed by age by the time service's retention
+
+Since [decision 0295](0295-the-journal-kept-by-the-clock-as-set.md),
+journald removes nothing by age (`MaxRetentionSec=0`): `atomos-time
+retain-journal` removes an archived file once its newest entry has passed
+`journal.keep`, dated by the clock as the time service set it, hourly, and
+says each file it removes in the journal; journald still removes the
+oldest files by size (`SystemMaxUse=`). So where the shipper says an entry
+was removed before it was shipped, the cause is in the retention's lines
+(`journalctl -u atomos-time-retain-journal`) or in journald's size, not in
+`journald.conf`'s age. An entry is removed no earlier than its days by the
+clock as the time service set it, so a receiver away for less than
+`journal.keep` loses nothing to age -- except where 0295 says otherwise: a
+machine that serves time judges by the stamps, and a file that cannot be
+read goes by the moment its name says.

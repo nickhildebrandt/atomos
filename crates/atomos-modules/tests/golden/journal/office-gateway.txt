@@ -1,5 +1,5 @@
 == /etc/systemd/journald.conf.d/atomos.conf  file, 0644, 0:0
-# Written by atomos: journal.keep, and where the journal is kept.
+# Written by atomos: where the journal is kept, that journald removes nothing by age, and how long a file is written for journal.keep.
 # Changes here are replaced on the next build; change the configuration instead.
 [Journal]
 # Kept on the pool system, in the dataset mounted here.
@@ -10,7 +10,14 @@ SplitMode=uid
 Seal=no
 RuntimeMaxUse=64M
 Compress=yes
-MaxRetentionSec=90d
+# Kept for journal.keep by the clock as the time service set it, by
+# atomos-time-retain-journal: never by the clock as it read when an entry came.
+MaxRetentionSec=0
+# A file spans a tenth of journal.keep at most: no entry outlives its days by more.
+MaxFileSec=777600s
+# Files enough for those days in every journal: a file goes by its days, not count.
+SystemMaxFiles=1100
+RuntimeMaxFiles=1100
 == /etc/systemd/journald.conf.d/syslog.conf  file, 0644, 0:0
 # Written by atomos: an atomos machine has no syslog daemon.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -18,3 +25,66 @@ MaxRetentionSec=90d
 # No syslog daemon to hand a line to: everything stays in the journal.
 # This file takes the place of Debian's of the same name.
 ForwardToSyslog=no
+== /etc/systemd/system/atomos-time-retain-journal.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-retain-journal service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the journal for journal.keep by the clock the time service set
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/atomos/atomos-time retain-journal 90 served /var/log/journal -/run/log/journal
+Restart=no
+# As root (§12b): this unit removes the journal's files once journal.keep has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=-/var/log/journal -/run/log/journal
+TimeoutStartSec=10min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-time-retain-journal.timer  file, 0644, 0:0
+# Written by atomos: when atomos-time-retain-journal runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the journal for journal.keep by the clock the time service set, every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=yes
+Unit=atomos-time-retain-journal.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/timers.target.wants/atomos-time-retain-journal.timer  link to ../atomos-time-retain-journal.timer, 0777, 0:0
