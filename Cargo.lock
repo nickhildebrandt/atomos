@@ -793,6 +793,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-publicsuffix",
  "atomos-syscall",
  "atomos-testkit",
  "proptest",
@@ -1545,6 +1546,7 @@ dependencies = [
  "atomos-ruleset",
  "atomos-template",
  "atomos-testkit",
+ "atomos-time",
  "atomos-update",
  "atomos-vault",
  "atomos-wake",
@@ -1687,6 +1689,16 @@ dependencies = [
  "atomos-version",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ntp"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "proptest",
  "thiserror",
 ]
 
@@ -1988,6 +2000,15 @@ dependencies = [
  "atomos-secret",
  "atomos-testkit",
  "tempfile",
+]
+
+[[package]]
+name = "atomos-publicsuffix"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -2619,6 +2640,28 @@ name = "atomos-textdomain"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-time"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-ntp",
+ "atomos-peer",
+ "atomos-publicsuffix",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "atomos-yaml",
+ "proptest",
+ "serde",
+ "tempfile",
  "thiserror",
 ]
 

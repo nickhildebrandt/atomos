@@ -7,3 +7,4 @@
 # `admitted` refuses a project of these names.
 bounded	bounded	a machine its test logs in to, built from its files alone
 installed	box	what `atomos install` writes onto a disk, keyed by its test
+skewed	skewed	a machine whose clock the world's time servers alone set, built from its files alone

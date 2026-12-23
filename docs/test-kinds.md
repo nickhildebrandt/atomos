@@ -75,6 +75,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-confinement | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-node | yes | yes | yes | yes |
+| atomos-ntp | yes | yes | yes | yes |
+| atomos-time | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
 | atomos-cryptography | yes | yes | yes | yes |
@@ -155,6 +157,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |
 | atomos-secret-service | yes | yes | yes | yes |
+| atomos-publicsuffix | no -- one reader and two questions, held through its public interface by the tests of `tests/` against Debian's list | yes | yes | yes |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |

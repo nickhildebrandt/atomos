@@ -289,14 +289,15 @@ fn nothing_generated_is_not_the_same_answer_as_a_build_that_generated_nothing() 
 }
 
 #[test]
-fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
+fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
     // The material is made before the plan and kept by whoever built, so
-    // the delivery carries no private half at all; the init is said by its
-    // size, not printed byte by byte.
+    // the delivery carries no private half at all; the init and the time
+    // service are said by their sizes, not printed byte by byte.
     let signer = atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key");
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key");
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
+        time: &[0u8; 2048],
         pools: None,
         update: None,
         threats: None,
@@ -317,7 +318,8 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         ends: None,
     };
     let printed = format!("{delivery:?}");
-    assert!(printed.contains("4096 bytes"), "{printed}");
+    assert!(printed.contains("init: 4096 bytes"), "{printed}");
+    assert!(printed.contains("time: 2048 bytes"), "{printed}");
     assert!(!printed.contains("0, 0, 0"), "{printed}");
     // And the PCR policy key by its name alone.
     assert!(printed.contains("policy: PolicyKey { .. }"), "{printed}");

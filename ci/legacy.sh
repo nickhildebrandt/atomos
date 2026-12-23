@@ -1466,7 +1466,7 @@ check_dependency_direction() {
         # activation file name (decision 0253). And the reader and
         # evaluation of the ruleset the firewall module writes, which proves
         # it before the version (decision 0309).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-ruleset"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-ruleset atomos-time"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1606,6 +1606,21 @@ check_dependency_direction() {
         # format and a decision, which the build and every mediator share;
         # the one reader of an app's unit, which a person's unit is not.
         "atomos-permissions: atomos-peer"
+        # The Network Time Protocol adopted from ntp-proto (decision 0153):
+        # NTPv4's packets, NTS's key exchange and cookies, and the clock's
+        # filter, selection and control, pure -- no process, socket or clock
+        # of its own -- with the policy's AEAD its packets are proven by and
+        # its randomness. Nothing from the build side.
+        "atomos-ntp: atomos-cryptography"
+        # The time service (decision 0207): the protocol it keeps time by,
+        # the policy's TLS its key exchange is made over, a journal line,
+        # the kernel's clock and sockets, the judgment of a caller by its
+        # pidfd, what it says to --version, the YAML its configuration is
+        # read as (decision 0126), and the Public Suffix List's one reader,
+        # whose registrable domain is a time server's operator. Time depends
+        # on nothing above it: not the keyring, not the vault, nothing from
+        # the build side.
+        "atomos-time: atomos-ntp atomos-cryptography atomos-publicsuffix atomos-journal atomos-peer atomos-syscall atomos-version atomos-yaml atomos-error atomos-syscall-process"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography atomos-secret"
@@ -1676,13 +1691,17 @@ check_dependency_direction() {
         # daemon's server and the installer's probe. It decides and does
         # nothing, and says an error with its causes as every crate does.
         # Option 119's names read and written by DNS's one codec (decision
-        # 0271).
-        "atomos-dhcp: atomos-dns atomos-error"
+        # 0271), and the Public Suffix List's reader.
+        "atomos-dhcp: atomos-dns atomos-error atomos-publicsuffix"
         # DNS's wire format, read and written once (decision 0271): names
         # and their compression, the header, questions, records and a
         # transaction signature's framing, for every crate that speaks DNS.
         # It does no input or output and no cryptography: a leaf.
         "atomos-dns:"
+        # The Public Suffix List (decision 0207): one reader for the DHCP
+        # client and the time service, a leaf, so that neither inherits the
+        # other through it.
+        "atomos-publicsuffix:"
         # The location service (decision 0201): its interface over
         # atomos's own Varlink, the kernel's interface for its socket and
         # loop, a lookup over atomos's HTTPS, the machine's randomness for
@@ -6761,7 +6780,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|realtime|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|reflect)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|realtime|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|reflect|time)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

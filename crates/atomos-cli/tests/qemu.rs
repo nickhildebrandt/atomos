@@ -83,6 +83,11 @@ mod slotted;
 #[path = "qemu/slot_reads.rs"]
 mod slot_reads;
 
+// A machine started with its real-time clock off, stepped once and slewed
+// after (decision 0207, amended 2026-12-22).
+#[path = "qemu/clocked.rs"]
+mod clocked;
+
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;

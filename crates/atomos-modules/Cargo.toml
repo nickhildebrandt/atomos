@@ -120,6 +120,11 @@ atomos-reflect = { workspace = true }
 # version (decision 0309, roadmap M21.24).
 atomos-ruleset = { workspace = true }
 atomos-template = { workspace = true }
+# The time service's file, written by the writer its program reads it with,
+# and the places its units name -- its socket, its status, the lists it
+# reads: one format and one set of places between the module and the
+# program (decision 0207), as the telemetry module's are with its shipper.
+atomos-time = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.

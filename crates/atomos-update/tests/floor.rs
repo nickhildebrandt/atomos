@@ -296,7 +296,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     let tomorrow = today.days_later(1);
     let day = atomos_update::floor::day(pumped);
     // Held: the version that runs, of today, below it -- ahead, not below,
-    // by a clock chrony set: the check of a trial passes, said loudly,
+    // by a clock its keeper set: the check of a trial passes, said loudly,
     // held to the record of its own day; and by a clock nobody set, below:
     // closed.
     assert_eq!(
