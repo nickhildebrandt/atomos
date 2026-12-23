@@ -6,7 +6,10 @@
 
 //! Signatures and MACs: a [`Signer`] signs data with a private key, or
 //! computes its MAC with an HMAC key, and a [`Verifier`] checks a signature
-//! with the public key (`EVP_DigestSign*`, `EVP_DigestVerify*`).
+//! with the public key (`EVP_DigestSign*`, `EVP_DigestVerify*`). Each sets
+//! what its scheme takes beside the key on its key's context: an ECDSA
+//! signer RFC 6979's deterministic nonce, an ML-DSA signer and verifier
+//! FIPS 204's context string (`EVP_PKEY_CTX_set_params`).
 //!
 //! A signature is written only into a buffer at least as long as OpenSSL
 //! asks for: upstream's fix of 2026-12-18 (commit `9c5f077`) for MAC keys,
@@ -59,7 +62,9 @@ use std::ptr;
 
 use crate::error::ErrorStack;
 use crate::hash::MessageDigest;
+use crate::ossl_param::{OsslParamArrayRef, OsslParamBuilder};
 use crate::pkey::{HasPrivate, HasPublic, PKeyRef};
+use crate::pkey_ctx::NonceType;
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
 use crate::rsa::Padding;
@@ -96,6 +101,32 @@ impl fmt::Debug for Signer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Signer").finish_non_exhaustive()
     }
+}
+
+/// The parameters `params` set on the key's context `context`
+/// (`EVP_PKEY_CTX_set_params`).
+///
+/// # Safety
+///
+/// `context` is the live key context of a signer or a verifier, reached
+/// through its `&mut`.
+// SAFETY: OS-3: the caller's contract: a live context, used by one caller.
+unsafe fn set_params(
+    context: *mut ffi::EVP_PKEY_CTX,
+    params: &OsslParamArrayRef,
+) -> Result<(), ErrorStack> {
+    // SAFETY: OS-3: the caller's contract; the parameters are live for the
+    // call, and OpenSSL copies what it keeps of them.
+    cvt(unsafe { ffi::EVP_PKEY_CTX_set_params(context, params.as_ptr()) })?;
+    Ok(())
+}
+
+/// The parameters of FIPS 204's context string `context`
+/// (`context-string`), as an ML-DSA signer and verifier set them.
+fn context_string(context: &[u8]) -> Result<crate::ossl_param::OsslParamArray, ErrorStack> {
+    let mut builder = OsslParamBuilder::new()?;
+    builder.add_octet_string(c"context-string", context)?;
+    builder.finish()
 }
 
 /// The length of signature or MAC the digest context `context` makes, as
@@ -194,6 +225,36 @@ impl Signer<'_> {
         // is reached through `&mut`.
         cvt(unsafe { ffi::EVP_PKEY_CTX_set_rsa_padding(self.key_context, padding.as_raw()) })?;
         Ok(())
+    }
+
+    /// Sets how ECDSA chooses its nonce (`nonce-type`):
+    /// [`NonceType::DETERMINISTIC_K`], RFC 6979's, so that the same key and
+    /// message give the same signature.
+    ///
+    /// # Errors
+    ///
+    /// If OpenSSL cannot hold the parameter, or the key's scheme refuses it.
+    pub fn set_nonce_type(&mut self, nonce_type: NonceType) -> Result<(), ErrorStack> {
+        let mut builder = OsslParamBuilder::new()?;
+        builder.add_uint(c"nonce-type", nonce_type.as_raw())?;
+        let params = builder.finish()?;
+        // SAFETY: OS-3: the key's context lives as long as the signer, and
+        // is reached through `&mut`.
+        unsafe { set_params(self.key_context, &params) }
+    }
+
+    /// Sets the context string an ML-DSA signature is made under (FIPS
+    /// 204, section 5.2, `context-string`): at most 255 bytes, which the
+    /// verifier must name alike.
+    ///
+    /// # Errors
+    ///
+    /// If the key's scheme refuses it: a context longer than 255 bytes.
+    pub fn set_context_string(&mut self, context: &[u8]) -> Result<(), ErrorStack> {
+        let params = context_string(context)?;
+        // SAFETY: OS-3: the key's context lives as long as the signer, and
+        // is reached through `&mut`.
+        unsafe { set_params(self.key_context, &params) }
     }
 
     /// Feeds `data` into the signature (`EVP_DigestUpdate`).
@@ -433,6 +494,20 @@ impl<'a> Verifier<'a> {
         Ok(())
     }
 
+    /// Sets the context string the ML-DSA signature was made under (FIPS
+    /// 204, section 5.2, `context-string`): a signature made under another
+    /// does not verify.
+    ///
+    /// # Errors
+    ///
+    /// If the key's scheme refuses it: a context longer than 255 bytes.
+    pub fn set_context_string(&mut self, context: &[u8]) -> Result<(), ErrorStack> {
+        let params = context_string(context)?;
+        // SAFETY: OS-3: the key's context lives as long as the verifier, and
+        // is reached through `&mut`.
+        unsafe { set_params(self.key_context, &params) }
+    }
+
     /// Feeds `data` into the verification (`EVP_DigestUpdate`).
     ///
     /// Ed25519 and Ed448 verify the message whole:
@@ -490,11 +565,15 @@ impl<'a> Verifier<'a> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::{Signer, Verifier};
-    use crate::ec::{EcGroup, EcKey};
+    use crate::bn::{BigNum, BigNumContext};
+    use crate::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
     use crate::hash::MessageDigest;
     use crate::nid::Nid;
-    use crate::pkey::{Id, PKey, Private};
+    use crate::pkey::{Id, KeyType, PKey, Private};
+    use crate::pkey_ctx::NonceType;
     use crate::raw::sys as ffi;
     use crate::rsa::{Padding, Rsa};
 
@@ -704,5 +783,127 @@ mod tests {
             );
             assert_eq!(buffer, expected);
         }
+    }
+
+    /// RFC 6979's P-384 key of appendix A.2.6: its private scalar, and its
+    /// public point, uncompressed.
+    const RFC_6979_X: &str = "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba\
+                              9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5";
+    const RFC_6979_U: &str = "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e\
+                              06aae5286b300c64def8f0ea9055866064a254515480bc13\
+                              8015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9\
+                              f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720";
+
+    #[test]
+    fn rfc_6979_s_p_384_key_signs_sample_with_its_deterministic_nonce() {
+        // Appendix A.2.6, SHA-384, message "sample": r and s, in DER.
+        let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
+        let mut context = BigNumContext::new().expect("a context");
+        let scalar = BigNum::from_slice(&hex::decode(RFC_6979_X).expect("hex")).expect("x");
+        let mut point = EcPoint::new(&group).expect("a point");
+        point
+            .mul_generator(&group, &scalar, &mut context)
+            .expect("multiplied");
+        let key = EcKey::from_private_components(&group, &scalar, &point).expect("the key");
+        let written = key
+            .public_key()
+            .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
+            .expect("written");
+        assert_eq!(hex::encode(written), RFC_6979_U);
+        let key = PKey::from_ec_key(key).expect("a PKey");
+        let mut signer = Signer::new(MessageDigest::sha384(), &key).expect("a signer");
+        signer
+            .set_nonce_type(NonceType::DETERMINISTIC_K)
+            .expect("deterministic");
+        let signature = signer.sign_oneshot_to_vec(b"sample").expect("signed");
+        assert_eq!(
+            hex::encode(&signature),
+            "3066023100\
+             94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c\
+             81a648152e44acf96e36dd1e80fabe46\
+             023100\
+             99ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94f\
+             a329c145786e679e7b82c71a38628ac8"
+        );
+        // The public key alone, read from the point's bytes, verifies it.
+        let point =
+            EcPoint::from_bytes(&group, &hex::decode(RFC_6979_U).expect("hex"), &mut context)
+                .expect("on the curve");
+        let public = PKey::from_ec_key(EcKey::from_public_key(&group, &point).expect("the key"))
+            .expect("a PKey");
+        let mut verifier = Verifier::new(MessageDigest::sha384(), &public).expect("a verifier");
+        assert!(
+            verifier
+                .verify_oneshot(&signature, b"sample")
+                .expect("verified")
+        );
+        let mut verifier = Verifier::new(MessageDigest::sha384(), &public).expect("a verifier");
+        assert!(
+            !verifier
+                .verify_oneshot(&signature, b"samples")
+                .expect("checked")
+        );
+    }
+
+    /// RFC 10073's known answers for ML-DSA-87 with ECDSA P-384 (appendix
+    /// E), in `atomos-cryptography`'s data, the crate whose composite they
+    /// are: one field a line, its name and its base64.
+    fn rfc_10073() -> BTreeMap<&'static str, Vec<u8>> {
+        include_str!("../../../atomos-cryptography/data/composite/id-MLDSA87-ECDSA-P384-SHA512.txt")
+            .lines()
+            .map(|line| {
+                let (name, value) = line.split_once(' ').expect("a name and a value");
+                (name, crate::base64::decode_block(value).expect("base64"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ml_dsa_87_s_half_of_rfc_10073_s_answer_verifies_under_its_context_string_alone() {
+        // The composite signs M' -- its prefix, its label, the context's
+        // length and the context, SHA-512 of the message -- with ML-DSA-87
+        // under the label as FIPS 204's context string (RFC 10073, 2.2).
+        let known = rfc_10073();
+        let label = b"COMPSIG-MLDSA87-ECDSA-P384-SHA512";
+        let mut representative = b"CompositeAlgorithmSignatures2025".to_vec();
+        representative.extend_from_slice(label);
+        representative.push(0);
+        representative.extend_from_slice(&crate::sha::sha512(&known["m"]));
+        let public = PKey::public_key_from_raw_bytes_ex(KeyType::ML_DSA_87, &known["pk"][..2592])
+            .expect("the RFC's key");
+        let signature = &known["s"][..4627];
+        let holds = |context: &[u8]| {
+            let mut verifier = Verifier::new_without_digest(&public).expect("a verifier");
+            verifier.set_context_string(context).expect("a context");
+            verifier
+                .verify_oneshot(signature, &representative)
+                .unwrap_or(false)
+        };
+        assert!(holds(label));
+        assert!(!holds(b""));
+        assert!(!holds(b"COMPSIG-MLDSA87-ECDSA-P384-SHA51"));
+        // Its seed, the first 32 bytes of the private key, gives the key;
+        // what that key signs under the label verifies under it alone.
+        let private = PKey::private_key_from_seed(KeyType::ML_DSA_87, &known["sk"][..32])
+            .expect("the RFC's seed");
+        assert_eq!(
+            private.raw_public_key().expect("its public key"),
+            known["pk"][..2592]
+        );
+        let mut signer = Signer::new_without_digest(&private).expect("a signer");
+        signer.set_context_string(label).expect("a context");
+        let made = signer.sign_oneshot_to_vec(b"a message").expect("signed");
+        assert_eq!(made.len(), 4627);
+        let mut verifier = Verifier::new_without_digest(&public).expect("a verifier");
+        verifier.set_context_string(label).expect("a context");
+        assert!(
+            verifier
+                .verify_oneshot(&made, b"a message")
+                .expect("verified")
+        );
+        // FIPS 204 bounds a context string at 255 bytes: one longer is
+        // refused before anything is signed or verified.
+        assert!(signer.set_context_string(&[0; 256]).is_err());
+        assert!(verifier.set_context_string(&[0; 256]).is_err());
     }
 }

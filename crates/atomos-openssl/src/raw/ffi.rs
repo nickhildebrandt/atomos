@@ -208,8 +208,12 @@ pub type BIO_METHOD = bio_method_st;
 pub type ASN1_VALUE = ASN1_VALUE_st;
 /// OpenSSL's `CONF_METHOD`, declared in `<openssl/conf.h>`.
 pub type CONF_METHOD = conf_method_st;
+/// OpenSSL's `point_conversion_form_t`, declared in `<openssl/ec.h>`.
+pub type point_conversion_form_t = ::std::os::raw::c_uint;
 /// OpenSSL's `EC_GROUP`, declared in `<openssl/ec.h>`.
 pub type EC_GROUP = ec_group_st;
+/// OpenSSL's `EC_POINT`, declared in `<openssl/ec.h>`.
+pub type EC_POINT = ec_point_st;
 /// OpenSSL's `SHA256_CTX`, declared in `<openssl/sha.h>`.
 pub type SHA256_CTX = SHA256state_st;
 /// OpenSSL's `X509_NAME_ENTRY`, declared in `<openssl/x509.h>`.
@@ -494,6 +498,12 @@ pub struct conf_st {
 #[repr(C)]
 #[derive(Debug)]
 pub struct ec_group_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct ec_point_st`, declared (opaque) in `<openssl/ec.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct ec_point_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `SHA256state_st`, defined in `<openssl/sha.h>`.
@@ -923,6 +933,12 @@ const _: () = {
     ["Offset of field: conf_st::includedir"][::std::mem::offset_of!(conf_st, includedir) - 32usize];
     ["Offset of field: conf_st::libctx"][::std::mem::offset_of!(conf_st, libctx) - 40usize];
 };
+/// OpenSSL's `POINT_CONVERSION_COMPRESSED`, an enumerator of `point_conversion_form_t`, defined in `<openssl/ec.h>`.
+pub const point_conversion_form_t_POINT_CONVERSION_COMPRESSED: point_conversion_form_t = 2;
+/// OpenSSL's `POINT_CONVERSION_UNCOMPRESSED`, an enumerator of `point_conversion_form_t`, defined in `<openssl/ec.h>`.
+pub const point_conversion_form_t_POINT_CONVERSION_UNCOMPRESSED: point_conversion_form_t = 4;
+/// OpenSSL's `POINT_CONVERSION_HYBRID`, an enumerator of `point_conversion_form_t`, defined in `<openssl/ec.h>`.
+pub const point_conversion_form_t_POINT_CONVERSION_HYBRID: point_conversion_form_t = 6;
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of SHA256state_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
@@ -1411,10 +1427,46 @@ unsafe extern "C" {
     pub fn OSSL_PARAM_free(p: *mut OSSL_PARAM);
     /// OpenSSL's `EC_GROUP_free`, declared in `<openssl/ec.h>`.
     pub fn EC_GROUP_free(group: *mut EC_GROUP);
+    /// OpenSSL's `EC_GROUP_get_order`, declared in `<openssl/ec.h>`.
+    pub fn EC_GROUP_get_order(
+        group: *const EC_GROUP,
+        order: *mut BIGNUM,
+        ctx: *mut BN_CTX,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EC_GROUP_get_curve_name`, declared in `<openssl/ec.h>`.
     pub fn EC_GROUP_get_curve_name(group: *const EC_GROUP) -> ::std::os::raw::c_int;
     /// OpenSSL's `EC_GROUP_new_by_curve_name`, declared in `<openssl/ec.h>`.
     pub fn EC_GROUP_new_by_curve_name(nid: ::std::os::raw::c_int) -> *mut EC_GROUP;
+    /// OpenSSL's `EC_POINT_new`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_new(group: *const EC_GROUP) -> *mut EC_POINT;
+    /// OpenSSL's `EC_POINT_free`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_free(point: *mut EC_POINT);
+    /// OpenSSL's `EC_POINT_point2oct`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_point2oct(
+        group: *const EC_GROUP,
+        p: *const EC_POINT,
+        form: point_conversion_form_t,
+        buf: *mut ::std::os::raw::c_uchar,
+        len: usize,
+        ctx: *mut BN_CTX,
+    ) -> usize;
+    /// OpenSSL's `EC_POINT_oct2point`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_oct2point(
+        group: *const EC_GROUP,
+        p: *mut EC_POINT,
+        buf: *const ::std::os::raw::c_uchar,
+        len: usize,
+        ctx: *mut BN_CTX,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EC_POINT_mul`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_mul(
+        group: *const EC_GROUP,
+        r: *mut EC_POINT,
+        n: *const BIGNUM,
+        q: *const EC_POINT,
+        m: *const BIGNUM,
+        ctx: *mut BN_CTX,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EC_KEY_new`, declared in `<openssl/ec.h>`.
     pub fn EC_KEY_new() -> *mut EC_KEY;
     /// OpenSSL's `EC_KEY_free`, declared in `<openssl/ec.h>`.
@@ -1423,6 +1475,12 @@ unsafe extern "C" {
     pub fn EC_KEY_get0_group(key: *const EC_KEY) -> *const EC_GROUP;
     /// OpenSSL's `EC_KEY_set_group`, declared in `<openssl/ec.h>`.
     pub fn EC_KEY_set_group(key: *mut EC_KEY, group: *const EC_GROUP) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EC_KEY_set_private_key`, declared in `<openssl/ec.h>`.
+    pub fn EC_KEY_set_private_key(key: *mut EC_KEY, prv: *const BIGNUM) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EC_KEY_get0_public_key`, declared in `<openssl/ec.h>`.
+    pub fn EC_KEY_get0_public_key(key: *const EC_KEY) -> *const EC_POINT;
+    /// OpenSSL's `EC_KEY_set_public_key`, declared in `<openssl/ec.h>`.
+    pub fn EC_KEY_set_public_key(key: *mut EC_KEY, pub_: *const EC_POINT) -> ::std::os::raw::c_int;
     /// OpenSSL's `EC_KEY_generate_key`, declared in `<openssl/ec.h>`.
     pub fn EC_KEY_generate_key(key: *mut EC_KEY) -> ::std::os::raw::c_int;
     /// OpenSSL's `ERR_get_error_all`, declared in `<openssl/err.h>`.
@@ -1673,6 +1731,11 @@ unsafe extern "C" {
     ) -> *mut EVP_PKEY_CTX;
     /// OpenSSL's `EVP_PKEY_CTX_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_free(ctx: *mut EVP_PKEY_CTX);
+    /// OpenSSL's `EVP_PKEY_CTX_set_params`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_CTX_set_params(
+        ctx: *mut EVP_PKEY_CTX,
+        params: *const OSSL_PARAM,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_new_mac_key`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_new_mac_key(
         type_: ::std::os::raw::c_int,

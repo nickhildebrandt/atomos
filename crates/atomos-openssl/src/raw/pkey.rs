@@ -103,6 +103,10 @@ impl KeyType {
     /// ML-KEM-1024, the key encapsulation mechanism of FIPS 203.
     pub const ML_KEM_1024: KeyType = KeyType(c"ML-KEM-1024");
 
+    /// ML-DSA-87, the signature of FIPS 204 at its highest category: the
+    /// post-quantum half of atomos's composite signature (RFC 10073).
+    pub const ML_DSA_87: KeyType = KeyType(c"ML-DSA-87");
+
     /// The algorithm's name, as OpenSSL's providers spell it.
     pub(crate) fn as_cstr(self) -> &'static CStr {
         self.0
@@ -688,8 +692,8 @@ impl PKey<Public> {
     }
 
     /// The public key of the raw bytes `bytes`, of the algorithm OpenSSL
-    /// knows by name only (ML-KEM), from the default library context's
-    /// providers.
+    /// knows by name only (ML-KEM, ML-DSA), from the default library
+    /// context's providers.
     ///
     /// # Errors
     ///

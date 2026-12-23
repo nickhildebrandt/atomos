@@ -50,7 +50,8 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
 1. **The binding, generated once and checked in.** `src/raw/ffi.rs` is
    bindgen's output against Debian 13's OpenSSL 3.5 headers
    (`libssl-dev` 3.5.10), for an explicit list of symbols
-   (`crates/atomos-openssl/bindings.list`, 544 symbols: what the safe
+   (`crates/atomos-openssl/bindings.list`, 544 symbols at acceptance, 560
+   since ML-DSA-87's signing and P-384's points were added: what the safe
    layer calls and the types their declarations name) and nothing else, with the
    bindgen version, the `libssl-dev` version and the command line in its
    header, and `generate/generate.sh` beside it makes it again byte for
@@ -188,7 +189,10 @@ headers), not a dependency on rust-openssl. Requirement by requirement:
 2. **"It exposes what makes sense, not only what we need today, modern
    OpenSSL features included."** Not met: the binding is trimmed to what
    atomos calls. Roadmap M4.121 adds, through the generator, ML-DSA and
-   SLH-DSA, OpenSSL's own HPKE, the hybrid ML-KEM groups of TLS 1.3 by
+   SLH-DSA (ML-DSA-87's seed keys, signing and verifying under a context
+   string pulled forward on 2026-12-23 for RFC 10073's composite
+   signature, M4.16, with P-384's point arithmetic and RFC 6979's
+   deterministic nonce), OpenSSL's own HPKE, the hybrid ML-KEM groups of TLS 1.3 by
    name, opaque symmetric keys and QUIC where a component asks for it.
 3. **"What is insecure is impossible at that very place: no old cipher,
    digest, curve or mode is reachable through it, by construction (they

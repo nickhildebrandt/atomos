@@ -6,7 +6,9 @@
 
 //! The context of an operation with an asymmetric key (`EVP_PKEY_CTX`):
 //! key generation, and the key encapsulation and decapsulation of a KEM
-//! such as ML-KEM, which atomos added (`encapsulate`, `decapsulate`).
+//! such as ML-KEM, which atomos added (`encapsulate`, `decapsulate`); and
+//! the nonce an ECDSA signature takes ([`NonceType`]), which a
+//! [`crate::sign::Signer`] sets on its context.
 //!
 //! Every buffer OpenSSL writes is checked against the length OpenSSL
 //! itself asks for before it is handed over, so that a short one is
@@ -16,11 +18,30 @@
 use std::fmt;
 use std::ptr;
 
+use libc::c_uint;
+
 use crate::error::ErrorStack;
 use crate::pkey::{HasPrivate, HasPublic, Id, PKey, PKeyRef, Private};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, generic_foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
+
+/// How ECDSA chooses the nonce k of a signature (the parameter
+/// `nonce-type`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NonceType(c_uint);
+
+impl NonceType {
+    /// RFC 6979's deterministic k, derived from the key and the message:
+    /// the same signature for the same key and message, and no random
+    /// number generator that can fail it.
+    pub const DETERMINISTIC_K: NonceType = NonceType(1);
+
+    /// The value OpenSSL's parameter takes.
+    pub(crate) fn as_raw(self) -> c_uint {
+        self.0
+    }
+}
 
 generic_foreign_type_and_impl_send_sync! {
     type CType = ffi::EVP_PKEY_CTX;

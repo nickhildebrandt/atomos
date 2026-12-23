@@ -201,6 +201,24 @@ Added for atomos:
   ML-KEM-1024 round trip, the length probes, implicit rejection, short
   buffers refused, and draft-ietf-hpke-pq-05's appendix A.3 decapsulated to
   its shared secret (`pkey_ctx`).
+- For RFC 10073's composite signature of ML-DSA-87 and ECDSA P-384
+  (roadmap M4.16; M4.121's ML-DSA part pulled forward, 2026-12-23), taken
+  from rust-openssl 0.10.83 and trimmed as the rest: `KeyType::ML_DSA_87`;
+  `ec`'s `EcPoint` (`new`, `from_bytes`, `mul_generator`, `to_bytes`),
+  `PointConversionForm::UNCOMPRESSED` alone, `EcGroupRef::order`,
+  `EcKeyRef::public_key`, `EcKey::from_public_key` and
+  `EcKey::from_private_components`, upstream's sound `mul_generator2`
+  under the name its deprecated, unsound `mul_generator` (a shared
+  `BigNumContext` that OpenSSL mutates) left free; and `NonceType` with
+  `DETERMINISTIC_K` alone. Upstream sets a nonce type and an ML-DSA
+  context string on `PkeyCtxRef`, reached through `md_ctx`, which this
+  crate leaves out: here `Signer::{set_nonce_type, set_context_string}`
+  and `Verifier::set_context_string` set them on the key context they
+  hold, through one `EVP_PKEY_CTX_set_params`. Their tests are known
+  answers: RFC 6979's P-384 key of appendix A.2.6, its point and its
+  deterministic signature of "sample"; P-384's order and generator; RFC
+  10073's ML-DSA-87 half, its seed's key and its signature under its
+  context string alone (`ec`, `sign`).
 - From `9c5f077`: `Signer::sign` and `Signer::sign_oneshot` check the
   output buffer against the signature's length before OpenSSL writes it,
   and its tests for HMAC, Poly1305 and the one-shot form (`sign`). Its

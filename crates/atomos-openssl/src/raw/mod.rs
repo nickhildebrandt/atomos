@@ -337,7 +337,7 @@ mod tests {
         (
             "EVP_PKEY_CTX_new_from_name",
             Offered::Standard,
-            "ML-KEM-1024, Ed25519 from its seed, and the Secret Service's DH, by the crate's own names alone",
+            "ML-KEM-1024, ML-DSA-87 and Ed25519 from their seeds, and the Secret Service's DH, by the crate's own names alone",
         ),
         ("EVP_PKEY_EC", Offered::Standard, "P-384's keys"),
         ("EVP_PKEY_ED25519", Offered::Standard, "Ed25519"),
