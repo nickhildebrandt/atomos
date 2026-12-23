@@ -25,3 +25,4 @@ crates/atomos-qr	rqrr	0.11.0	0.11.0	8d084c50c5cfa397a081850da329566c8667b0b6c4e8
 crates/atomos-openssl	openssl	0.10.83	0.10.83	5afbb421262f92493420c49d81f59a59357241666f42859ed77403785685df51	OpenSSL's binding, the one implementation of atomos's cryptography, adopted as atomos's own (Q-204, decisions 0040 and 0261)
 crates/atomos-openssl	foreign-types	0.3.2	0.5.0	d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965	the binding's ownership of OpenSSL's objects, adopted with it (decision 0261)
 crates/atomos-openssl	foreign-types-shared	0.1.1	0.3.1	aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b	the types the binding's ownership shares, adopted with it (decision 0261)
+crates/atomos-ntp	ntp-proto	1.9.0	1.9.0	f73f4f1d273d1cd34c8d821c2767c949d415b91935948f97166ba27cf6628ac0	the Network Time Protocol atomos keeps time by: NTPv4's packets, NTS's key exchange and cookies, and the clock's filter, selection and control (decision 0153)

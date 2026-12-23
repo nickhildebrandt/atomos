@@ -396,9 +396,15 @@ fn a_page_the_project_asks_is_trusted_from_the_world_in_a_test_alone() {
         !asking.contains("atomos-dyndns.service.d"),
         "nothing of the domain's"
     );
+    // A world that serves a clock alone: the time service is told the
+    // authority (decision 0207), the daemon nothing.
     let unasked = layer("clock\tptbtime1.ptb.de\n");
     assert!(!unasked.contains("atomos-testd.service.d"), "{unasked}");
-    assert!(!unasked.contains("test-world/authority.pem"), "{unasked}");
+    let unclocked = layer("resolver\t192.0.2.53\t-\n");
+    assert!(
+        !unclocked.contains("test-world/authority.pem"),
+        "{unclocked}"
+    );
 }
 
 #[test]
@@ -470,6 +476,49 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
         !unshipped.contains("atomos-node-journal.service.d")
             && !unshipped.contains("test-world/hosts"),
         "{unshipped}"
+    );
+}
+
+#[test]
+fn the_world_s_clock_is_trusted_by_either_keeper_of_the_clock_in_a_test_alone() {
+    // Q-150, decision 0207: where the world serves a clock, the time
+    // service is told its authority by a drop-in over its unit, beside the
+    // machine's own -- the file the image ships the same, tested or not --
+    // and chrony, on a machine that serves time, in its own directory; a
+    // world with no clock tells the time service nothing.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let clocked = layer("clock\tptbtime1.ptb.de\n");
+    for said in [
+        "etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf",
+        "the authority the world's clock is certified by",
+        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "usr/lib/atomos/test-world/authority.pem",
+        "etc/chrony/conf.d/90-atomos-test-world.conf",
+        "ntstrustedcerts /etc/chrony/atomos-test-world.pem\n",
+    ] {
+        assert!(clocked.contains(said), "{said}");
+    }
+    let unclocked = layer("resolver\t192.0.2.53\t-\n");
+    assert!(!unclocked.contains("atomos-time.service.d"), "{unclocked}");
+    // The image that ships carries none of it.
+    let shipped = uki_of(&image, b"the root", true, "clock\tptbtime1.ptb.de\n").expect("an image");
+    let own = String::from_utf8_lossy(carried(&shipped, Section::Initrd).expect("an initrd"))
+        .into_owned();
+    assert!(
+        !own.contains("atomos-time.service.d/95-atomos-test-world"),
+        "shipped"
     );
 }
 
