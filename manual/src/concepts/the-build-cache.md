@@ -145,6 +145,13 @@ end. Every entry is checked against its hash when it is read, so a build
 that finds an entry gone or damaged does the work instead: a cache never
 fails a build.
 
+A download is held to more than a hash of atomos's own: a Debian package,
+a package index, a pinned file, a recipe's source is each kept under the
+SHA-256 its signed list or the project's lock list names, and is checked
+against it every time it is read -- by `atomos build --fresh` too, which
+runs every step again but takes its downloads from the cache. A download
+found damaged is thrown away and fetched again, never served.
+
 A collection takes only entries: in a store, a file named in hexadecimal in
 a folder of two hexadecimal characters that begins with the store's own
 header; in the packages and test images, a file of its kind whose name does

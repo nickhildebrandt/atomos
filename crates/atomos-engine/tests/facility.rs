@@ -295,16 +295,38 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     cache
         .keep_file(Retention::Retained, &digest, b"release")
         .expect("kept");
+    // Pinned as what it is: its hash and its size, seven bytes.
+    let small_release = || Pinned {
+        size: 7,
+        ..the_release(&small, KEY_SHA256)
+    };
     assert_eq!(
-        facility::source(
-            &cache,
-            (&unasked, &unasked),
-            &the_release(&small, KEY_SHA256),
-            now
-        )
-        .expect("kept"),
+        facility::source(&cache, (&unasked, &unasked), &small_release(), now).expect("kept"),
         b"release"
     );
+    // Requirement: Q-307, every download -- a recipe's source the first
+    // that is not Debian's -- from the one cache, `--fresh` included,
+    // checked on every read. Technique: state transition (kept, fresh,
+    // damaged) and fault injection. Oracle: the pin.
+    let fresh = cache.clone().fresh();
+    assert_eq!(
+        facility::source(&fresh, (&unasked, &unasked), &small_release(), now)
+            .expect("kept, and a fresh build takes it"),
+        b"release"
+    );
+    let kept = directory
+        .path()
+        .join("sources")
+        .join(&small[..2])
+        .join(&small[2..]);
+    let mut damaged = std::fs::read(&kept).expect("kept");
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0x01;
+    std::fs::write(&kept, &damaged).expect("damaged");
+    let refusal = facility::source(&fresh, (&unasked, &unasked), &small_release(), now)
+        .expect_err("never served damaged: asked for again");
+    assert!(refusal.0.contains("answered 404"), "{}", refusal.0);
+    assert!(!kept.exists(), "the damaged file taken away");
 
     let refused = |download: &Download, pinned: Pinned<'_>, why: &str| {
         let fetch = |url: &str, limit: u64| download(url, limit);

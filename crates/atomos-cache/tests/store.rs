@@ -416,6 +416,37 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
     symlink(&old, workspace.path().join(&OTHER[..2]).join(&OTHER[2..])).expect("a link");
     assert_eq!(store.get(OTHER).expect("asked"), None);
 
+    // An entry a FIFO -- a stray tool's, a cache half cleaned: a miss at
+    // once for every way of reading it, never a read that waits for a
+    // writer that never comes (the review of 2026-12-23). Technique: a
+    // partition of what lies at an entry's name. Oracle: the four ways a
+    // store reads answer within the bound a thread's answer has.
+    let piped = Workspace::new("piped");
+    fs::create_dir_all(piped.path().join(&KEY[..2])).expect("a folder of entries");
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
+        piped.path().join(&KEY[..2]).join(&KEY[2..]),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .expect("a FIFO");
+    let reading = piped.store();
+    let (said, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let answers = (
+            reading.get(KEY).expect("asked"),
+            reading.reader(KEY).expect("asked").is_none(),
+            reading.held(KEY, |_| true).expect("asked"),
+            reading.mark_used(KEY).is_ok(),
+        );
+        let _ = said.send(answers);
+    });
+    let answers = heard
+        .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+        .expect("every read answered, none waiting on the FIFO");
+    assert_eq!(answers, (None, true, None, true));
+
     // Its staging folder made a link once it is open: nothing written
     // through it.
     let turned = Workspace::new("turned");
@@ -428,6 +459,233 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
     assert!(
         elsewhere.read_dir().expect("there").count() == 1,
         "nothing added there"
+    );
+}
+
+/// Whether `bytes` are the download `KEY` names: what a reader of the blob
+/// store asks of every read.
+fn named_by_key(bytes: &[u8]) -> bool {
+    hex::encode(atomos_cryptography::digest::sha256(bytes)) == KEY_OF_A_DOWNLOAD
+}
+
+/// The SHA-256 of [`A_DOWNLOAD`], its key.
+const KEY_OF_A_DOWNLOAD: &str = "1941c6543296b90ba278991a896a43d355b8c716bf6540079d45876908e229ab";
+
+/// A download's bytes.
+const A_DOWNLOAD: &[u8] = b"a download of known digest";
+
+#[test]
+fn a_download_that_holds_is_served_marked_used_and_noted() {
+    // Requirement: Q-307, a download checked on every read; decision 0091,
+    // a read is a use. Technique: partition, the class of entries that hold.
+    // Oracle: the bytes put; the time of change set now; the build's usage.
+    assert_eq!(
+        hex::encode(atomos_cryptography::digest::sha256(A_DOWNLOAD)),
+        KEY_OF_A_DOWNLOAD
+    );
+    let workspace = Workspace::new("held");
+    let usage = Usage::new();
+    let store = Store::noted(workspace.path(), &usage, "blobs").expect("a store");
+    Store::open(workspace.path())
+        .expect("a store")
+        .put(KEY_OF_A_DOWNLOAD, A_DOWNLOAD)
+        .expect("written");
+    let path = workspace
+        .path()
+        .join(&KEY_OF_A_DOWNLOAD[..2])
+        .join(&KEY_OF_A_DOWNLOAD[2..]);
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(48);
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .and_then(|file| file.set_modified(long_ago))
+        .expect("made old");
+
+    assert_eq!(
+        store
+            .held(KEY_OF_A_DOWNLOAD, named_by_key)
+            .expect("read")
+            .as_deref(),
+        Some(A_DOWNLOAD)
+    );
+    let used = fs::metadata(&path)
+        .and_then(|found| found.modified())
+        .expect("a time");
+    assert!(used > long_ago, "read, and so used now");
+    assert_eq!(
+        usage.used(),
+        [Reference::new("blobs", KEY_OF_A_DOWNLOAD)]
+            .into_iter()
+            .collect()
+    );
+}
+
+#[test]
+fn a_download_that_does_not_hold_is_taken_away_unnoted_and_what_is_not_an_entry_is_left() {
+    // Requirement: Q-307, "kaputte verwerfen und neu laden" (the owner,
+    // 2026-12-08); decision 0091, only entries are ever taken. Technique:
+    // partition of what a read can find -- an entry whose payload does not
+    // hold, one cut short, a file of nobody's, a link. Oracle: the first two
+    // are gone and never noted; the last two are where they were.
+    let workspace = Workspace::new("broken");
+    let usage = Usage::new();
+    let store = Store::noted(workspace.path(), &usage, "blobs").expect("a store");
+    let path = workspace
+        .path()
+        .join(&KEY_OF_A_DOWNLOAD[..2])
+        .join(&KEY_OF_A_DOWNLOAD[2..]);
+
+    Store::open(workspace.path())
+        .expect("a store")
+        .put(KEY_OF_A_DOWNLOAD, b"another file under its name")
+        .expect("written");
+    assert_eq!(
+        store.held(KEY_OF_A_DOWNLOAD, named_by_key).expect("read"),
+        None
+    );
+    assert!(!path.exists(), "a payload that does not hold is taken away");
+
+    Store::open(workspace.path())
+        .expect("a store")
+        .put(KEY_OF_A_DOWNLOAD, A_DOWNLOAD)
+        .expect("written");
+    let whole = fs::read(&path).expect("the entry");
+    fs::write(&path, &whole[..whole.len() - 1]).expect("cut short");
+    assert_eq!(
+        store.held(KEY_OF_A_DOWNLOAD, named_by_key).expect("read"),
+        None
+    );
+    assert!(!path.exists(), "an entry cut short is taken away");
+
+    fs::write(&path, A_DOWNLOAD).expect("a file of nobody's, without a header");
+    assert_eq!(
+        store.held(KEY_OF_A_DOWNLOAD, named_by_key).expect("read"),
+        None
+    );
+    assert_eq!(fs::read(&path).expect("left"), A_DOWNLOAD, "not an entry");
+
+    fs::remove_file(&path).expect("removed");
+    let theirs = workspace.path().join("theirs");
+    fs::write(&theirs, b"keep me").expect("a file of theirs");
+    std::os::unix::fs::symlink(&theirs, &path).expect("a link");
+    assert_eq!(
+        store.held(KEY_OF_A_DOWNLOAD, named_by_key).expect("read"),
+        None
+    );
+    assert!(fs::symlink_metadata(&path).is_ok_and(|found| found.is_symlink()));
+    assert_eq!(fs::read(&theirs).expect("left"), b"keep me");
+
+    assert!(usage.used().is_empty(), "nothing broken is a use");
+}
+
+#[test]
+fn an_entry_marked_used_unread_is_marked_and_noted_and_an_absent_one_is_not() {
+    // Requirement: decision 0091, what a build is made of is its root's
+    // and used when it is -- an index whose table alone was read.
+    // Technique: partition, kept and not kept. Oracle: the time of change
+    // set now and the build's usage; nothing noted for what is not there.
+    let workspace = Workspace::new("marked");
+    let usage = Usage::new();
+    let store = Store::noted(workspace.path(), &usage, "blobs").expect("a store");
+    store.mark_used(OTHER).expect("nothing to mark");
+    assert!(usage.used().is_empty(), "nothing kept, nothing noted");
+    Store::open(workspace.path())
+        .expect("a store")
+        .put(KEY, b"an index")
+        .expect("written");
+    let path = workspace.path().join(&KEY[..2]).join(&KEY[2..]);
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(48);
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .and_then(|file| file.set_modified(long_ago))
+        .expect("made old");
+    store.mark_used(KEY).expect("marked");
+    let used = fs::metadata(&path)
+        .and_then(|found| found.modified())
+        .expect("a time");
+    assert!(used > long_ago, "marked used now");
+    assert_eq!(
+        usage.used(),
+        [Reference::new("blobs", KEY)].into_iter().collect()
+    );
+    assert!(matches!(
+        store.mark_used("not a key"),
+        Err(Error::BadKey { .. })
+    ));
+}
+
+#[test]
+fn a_broken_download_another_writer_has_replaced_since_it_was_read_is_left_whole() {
+    // Requirement: decision 0091, an entry is looked at again right before
+    // it is taken. Technique: state transition, a writer renaming a whole
+    // entry into place between the read and the take. Oracle: the entry
+    // the writer put is there afterwards, and served.
+    let workspace = Workspace::new("replaced");
+    let store = workspace.store();
+    store
+        .put(KEY_OF_A_DOWNLOAD, b"a broken one")
+        .expect("written");
+    let other = Workspace::new("replaced-writer");
+    let writer = other.store();
+    let read = store
+        .held(KEY_OF_A_DOWNLOAD, |_| {
+            // The other writer's whole entry renamed over the broken one,
+            // while this read holds the broken one open.
+            writer.put(KEY_OF_A_DOWNLOAD, A_DOWNLOAD).expect("written");
+            fs::rename(
+                other
+                    .path()
+                    .join(&KEY_OF_A_DOWNLOAD[..2])
+                    .join(&KEY_OF_A_DOWNLOAD[2..]),
+                workspace
+                    .path()
+                    .join(&KEY_OF_A_DOWNLOAD[..2])
+                    .join(&KEY_OF_A_DOWNLOAD[2..]),
+            )
+            .expect("renamed into place");
+            false
+        })
+        .expect("read");
+    assert_eq!(read, None, "what was read did not hold");
+    // And one another reader took away first: nothing to take, a miss.
+    let path = workspace
+        .path()
+        .join(&KEY_OF_A_DOWNLOAD[..2])
+        .join(&KEY_OF_A_DOWNLOAD[2..]);
+    let gone = Workspace::new("taken-away");
+    let elsewhere = gone.store();
+    elsewhere
+        .put(KEY_OF_A_DOWNLOAD, b"broken too")
+        .expect("written");
+    let taken = elsewhere
+        .held(KEY_OF_A_DOWNLOAD, |_| {
+            fs::remove_file(
+                gone.path()
+                    .join(&KEY_OF_A_DOWNLOAD[..2])
+                    .join(&KEY_OF_A_DOWNLOAD[2..]),
+            )
+            .expect("taken away by another");
+            false
+        })
+        .expect("read");
+    assert_eq!(taken, None, "nothing to take, a miss and no error");
+    assert!(
+        !gone
+            .path()
+            .join(&KEY_OF_A_DOWNLOAD[..2])
+            .join(&KEY_OF_A_DOWNLOAD[2..])
+            .exists(),
+        "still gone: nothing put back in its place"
+    );
+    assert!(path.exists(), "and the first store's entry untouched");
+    assert_eq!(
+        store
+            .held(KEY_OF_A_DOWNLOAD, named_by_key)
+            .expect("read")
+            .as_deref(),
+        Some(A_DOWNLOAD),
+        "the writer's entry stayed"
     );
 }
 

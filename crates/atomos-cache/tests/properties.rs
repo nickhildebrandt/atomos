@@ -90,6 +90,45 @@ proptest! {
         store.put(&key, &payload).expect("written again");
         prop_assert_eq!(store.get(&key).expect("read"), Some(payload));
     }
+
+    /// Requirement: Q-307 -- a download is checked against the digest it
+    /// is named by on every read, and a broken one is thrown away and
+    /// fetched again. Technique: fault injection, a property over every
+    /// entry and every damage -- a byte of its payload changed anywhere, or
+    /// the entry cut short anywhere past its magic. Oracle: the payload's
+    /// SHA-256 is its name; a damaged entry is never served, is gone from
+    /// the disk after the read, and the entry put in its stead is served.
+    #[test]
+    fn a_download_damaged_anywhere_is_never_served_and_taken_away(
+        payload in vec(any::<u8>(), 1..2048),
+        at in any::<usize>(),
+        flip in 1..=u8::MAX,
+        cut in any::<bool>(),
+    ) {
+        let root = place();
+        let store = Store::open(root.path()).expect("a store");
+        let key = hex::encode(atomos_cryptography::digest::sha256(&payload));
+        let named = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::sha256(bytes)) == key;
+        store.put(&key, &payload).expect("written");
+        prop_assert_eq!(store.held(&key, named).expect("read"), Some(payload.clone()));
+
+        let file = kept(root.path(), &key);
+        let mut whole = std::fs::read(&file).expect("the entry");
+        // Past the magic: the eight bytes before the length are what make it
+        // an entry at all, and a file without them is nobody's to take.
+        let at = 8 + at % (whole.len() - 8);
+        if cut {
+            whole.truncate(at.max(16));
+        } else {
+            whole[at] ^= flip;
+        }
+        std::fs::write(&file, &whole).expect("damaged");
+        prop_assert_eq!(store.held(&key, named).expect("read"), None);
+        prop_assert!(!file.exists(), "taken away, so that it is fetched again");
+
+        store.put(&key, &payload).expect("fetched again");
+        prop_assert_eq!(store.held(&key, named).expect("read"), Some(payload));
+    }
 }
 
 /// One entry of a case: in which place, how many bytes, how many seconds
