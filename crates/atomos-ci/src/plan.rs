@@ -352,9 +352,9 @@ fn jobs_of(
         Stage::Lint => vec![job("rules", Work::Rules(Set::Lint), OWN)],
         Stage::Unsafe => vec![job("rules", Work::Rules(Set::Unsafe), OWN)],
         Stage::Secrets => vec![job("scan", Work::Secrets, OWN)],
-        // The adopted crates' yanked check is the script's until the
-        // adoption's tooling moves (ci/adopted.py); the rest is the
-        // driver's, its tools started by it (CI-4).
+        // Adopted code's checks are asked by the script (its record and
+        // advisories, the driver's own `adopted` job, decision 0125 §6);
+        // the rest is the driver's, its tools started by it (CI-4).
         Stage::Deps => vec![
             job(
                 "legacy",

@@ -12,7 +12,8 @@ own syscall module, whose `execv` [0009](0009-exec-is-not-an-invocation.md)
 grants · **Amended:** by [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` module,
 and by its amendment of 2026-12-21, atomic alone, with a socket's filter
-and its sender's credentials
+and its sender's credentials; §6 changed 2026-12-22 (the coordinator;
+roadmap M0.123), the watch made a work item
 
 ## Context
 
@@ -174,11 +175,81 @@ that makes a system call depends on it, PID 1 among them.
    78 upstream files the code follows (80 since decision 0149 adopted
    rustix's epoll); each source file says so in its header. `ci/adopted.tsv` records the version taken and the version
    followed, `ci/adopted/rustix.sha256` the followed files' digests, and the
-   `deps` stage runs `ci/adopted.py`: it fails on a newer rustix release that
-   changes a followed file -- until someone reads the change, takes over
-   what matters and moves the version followed on -- and `cargo audit` fails
-   on an advisory against the version followed. crates.io out of reach fails
-   the stage rather than passing it.
+   `deps` stage judges them: it fails a record that disagrees with
+   itself or with `ATTRIBUTION.md`, and an advisory against the version
+   followed. A newer rustix release is a dated work item of a scheduled
+   job, not a failure of the tree -- read, what matters taken over, and the
+   version followed moved on by its deadline.
+
+   **Changed 2026-12-22** (the coordinator; roadmap M0.123). As first
+   decided, the `deps` stage asked crates.io for every release after the
+   version followed and failed on one that changed a followed file. On
+   2026-12-22 rustix 1.1.7 was released and every tree failed, `develop`
+   among them, with no commit: the same tree had another verdict on another
+   day. A gate whose verdict an upstream's release date decides judges the
+   calendar, not the tree; it stopped every lane at once on work none of
+   them had made, and it made the stage depend on crates.io answering. The
+   owner's demand behind the watch is that no security fix upstream makes is
+   missed, which needs the advisory to fail at once and every release to be
+   read in good time -- not every release to stop every tree. So:
+   - **The stage judges the tree as recorded, offline.** `cargo xtask
+     adopted check`, a job of the CI driver (`atomos-ci`, decision 0200:
+     a new check is written in Rust), holds `ci/adopted.tsv`,
+     `ci/adopted/<upstream>.sha256` and each crate's `ATTRIBUTION.md` to one
+     another; the driver has no network client, and nothing the stage runs
+     for adopted code asks the network: the same tree, read against the
+     same advisory database, has the same verdict on any day.
+   - **An advisory fails at once.** `cargo audit` judges the versions
+     followed against the run's advisory snapshot -- the RustSec database
+     this machine keeps, refreshed by a timer at least daily, which stages
+     1 and 2 never fetch (Q-625) -- with `--no-fetch`, and `cargo xtask
+     adopted advisories` names each advisory with the crate that follows the
+     version: a fact about the recorded version, judged as an advisory
+     against any dependency is. The stage names the snapshot's revision it
+     read, and fails one that holds no advisory, which judges nothing. A
+     version followed that upstream withdrew fails too, read offline from
+     crates.io's index entries the snapshot's refresh keeps for the crates
+     adopted code follows (the coordinator, 2026-12-22, laneuids: "the
+     advisory refresh also refreshes the yanked index entries"); no row
+     clears it, and the watch makes it an urgent item besides.
+   - **What an advisory asks of adopted code** (the coordinator,
+     2026-12-22). A vulnerability or an unsound advisory fails until the
+     version followed moves past it, or until a row of
+     `ci/adopted-advisories.tsv` says how it was read, and the check finds
+     that the row holds. A row says one of two things, with the day and a
+     line of reason. Either the fix was taken over (the upstream release or
+     commit of the fix, and atomos's commit), which holds where that
+     commit is in the history up to `HEAD` and changes the adopting crate.
+     Or its code is not in the trimmed copy (the upstream file it is in),
+     which holds where the crate does not follow that file. There is no
+     free-text exception, and one file, one path. An `unmaintained`
+     advisory or a notice is said, not failed: adopted code is atomos's own
+     and maintained here (2026-12-20), so its upstream's upkeep says nothing
+     of it. A row that clears no advisory of the snapshot is said, to be
+     removed.
+   - **A new release is a dated work item.** `ci/adopted.py watch`, a
+     scheduled job on the router's VM beside fuzzing and mutation and in
+     none of the stages, asks crates.io once a day for every release after
+     the version followed, reads each against the release before it, and
+     keeps the open items in a file: the day first found, a deadline 14
+     days later, or 2 where a line the release changes in a followed file
+     or in its changelog speaks of security -- "security", "soundness",
+     "unsound", "undefined behaviour", "vulnerability", the names of memory
+     errors, "CVE", a RustSec or GitHub advisory's identifier -- or is a
+     comment that justifies unsafe code (`// SAFETY:`, `// Safety:`, a
+     `# Safety` section). It is 2 days too where the version followed is
+     yanked or no longer the file recorded, or where the files recorded as
+     followed are not that version's, which the offline check cannot see.
+     [Measurement 0178](../measurements/0178-which-upstream-releases-of-adopted-code-are-urgent.md):
+     over rustix's 15 releases after 1.0.0 the words alone mark one, a line
+     of documentation, and miss both of its soundness fixes (1.0.8's
+     `setns`, 1.1.6's extended attributes, RUSTSEC-2026-0486); the changed
+     safety comments mark both, and 7 of the four upstreams' 29 releases
+     are urgent in all. An item closes when `develop` follows its release,
+     is withdrawn when upstream yanks the release, and stays as it was while
+     its crate's releases cannot be read. Each item opened, raised to
+     urgent, overdue, closed or withdrawn is said once, as a line the job
+     writes for the coordination's attention log and dashboard.
 
 ## Alternatives
 
@@ -189,6 +260,9 @@ that makes a system call depends on it, PID 1 among them.
 | **`nix`** | As wide again, and the same kind of review; decision 0011 weighed it already |
 | **A fork of `rustix`, kept as published** (`ci/forks.py`, decision 0112; no such kind since decision 0149) | A fork stays upstream's code with a recorded change; atomos's standards -- 100 % coverage, every call held to the kernel, SAFETY comments that name preconditions -- cannot be held over 72,000 lines kept as they were |
 | **Raw system calls of atomos's own** | Inline assembly per architecture is exactly what the owner ruled out; the C library is linked anyway (decision 0039) |
+| **The `deps` stage failing on a newer release that changes a followed file** (§6 as first decided) | The verdict of a tree changes with upstream's release dates and with crates.io answering; on 2026-12-22 it turned every tree red at once with no commit (§6, changed) |
+| **The same, failing only after a grace period** | Still a verdict decided by the calendar: the same tree passes on one day and fails on the next |
+| **A pinned advisory database, moved on by a work item** | Hermetic, but an advisory would wait for its item; an advisory gates at once, as it does for any dependency |
 
 ## Consequences
 
