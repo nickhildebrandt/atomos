@@ -34,7 +34,7 @@ atomos-confinement = { workspace = true }
 atomos-image-viewer-model = { workspace = true }
 # The protocol the helper answers in.
 atomos-picture = { workspace = true }
-# A frame's memory made, filled and sealed, and sent beside its header.
+# The request received with the frame's memory beside it.
 atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).

@@ -12,7 +12,7 @@ What it takes from upstream is behaviour, read and rewritten, not code:
 | Upstream file | What is followed | atomos file |
 | --- | --- | --- |
 | `glycin-core/src/api/loader.rs` (`validate_frame`) | a frame held to its header before a pixel is read: its size, its stride exactly a row, its memory's length | `src/client.rs` (`checked`, `sealed`) |
-| `glycin-utils/src/memory/shared.rs` | the pixels in a memory file the loader seals, the seals checked by the client | `src/client.rs` (`SEALS`, `sealed`) |
+| `glycin-utils/src/memory/shared.rs` | the pixels in a memory file sealed against every change before the client reads them | `src/client.rs` (`SEALS`, `sealed`) |
 | `glycin-common/src/memory_format.rs` | GDK's memory formats, their channels, alpha and sample bits | `src/protocol.rs` (`MemoryFormat`) |
 
 Where it departs from upstream, deliberately: the transport is a datagram
@@ -21,7 +21,12 @@ M12.26), not peer-to-peer D-Bus; the metadata is the record of atomos's
 one reader (decision 0233), re-read by the client, not the loader's own
 key-value lists; and colours are managed in the helper, not converted to
 sRGB in the client (`glycin-core/src/icc.rs` clips a wide gamut, which the
-image editor's colour policy does not, research §7.4).
+image editor's colour policy does not, research §7.4); and the client makes
+the frame's memory, hands it to the helper beside the request and seals it
+itself, where glycin's loader makes and seals it and hands it back: a
+descriptor's send is refused while its sender's user has more in flight
+than the sender may open, and the helper may open eight (decision 0247,
+§3 as amended 2026-12-23).
 
 ## Licence
 
