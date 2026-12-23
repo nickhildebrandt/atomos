@@ -48,6 +48,7 @@ source that owes them named in the inventory.
 | IMAGE | Image formats and the disk's layout | `REQ-IMAGE-<n>` | -- | `atomos-image`, `atomos-hardware` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
+| NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
@@ -1239,6 +1240,7 @@ at the rates that measurement assumes.
 | crates/atomos-motion/ | minor | [0257](../decisions/0257-the-desktop-s-one-motion.md) | the desktop's one duration, pulse and curves, cosmetic |
 | crates/atomos-mounts/ | major | CONTRIBUTING §5a | the kernel's mount table read by one pure parser; a misread lists a mount wrongly, visibly |
 | crates/atomos-multiprecision/ | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | GMP, MPFR and MPC behind a safe interface for the Calculator; a fault is a wrong number or a crash, visible |
+| crates/atomos-netlink/ | major | [0312](../decisions/0312-one-netlink-framing-atomos-netlink.md); REQ-NETLINK-1; REQ-NETLINK-4 | netlink framed and read once; a reader that takes less than the kernel said fails a look, which the Network Manager sees and asks again |
 | crates/atomos-network-manager/ | major | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md); M21.1 | the one writer of a machine's links, addresses and routes: a failure takes networks down visibly, and the service restarts |
 | crates/atomos-network-manager/src/control.rs | major | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md); [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | reads every call on the model's socket into a closed request; a misread call is refused, visibly |
 | crates/atomos-network-manager/src/intended.rs | critical | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md); M21.1 | computes which link is in which bond or bridge, so an error joins networks the plan keeps apart |
@@ -1610,7 +1612,6 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/escl.rs | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
-| crates/atomos-testkit/src/held.rs | minor | CONTRIBUTING §7 | whether a connection's client end is held |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
 | crates/atomos-testkit/src/ippusb.rs | minor | CONTRIBUTING §7 | an eSCL scanner on IPP over USB in a test's process |
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
