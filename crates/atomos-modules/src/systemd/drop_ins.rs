@@ -245,7 +245,7 @@ pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error
 /// and the unit fails -- the version on trial falling back at once, as the
 /// updater has a failed check do -- only once it restarts no more. Where
 /// the package's unit restarts by itself, its own `Restart=` and limits
-/// hold; where it does not -- `nftables.service`, chrony's -- the drop-in
+/// hold; where it does not -- `nftables.service` -- the drop-in
 /// gives it [`CHECK_RESTARTS`]: a check is a unit a passing fault -- a link
 /// down a moment, the TPM silent -- must not fail for good on the first
 /// try, as that costs a version its trial.

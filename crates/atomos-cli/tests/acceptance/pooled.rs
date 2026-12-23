@@ -10,7 +10,9 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, plain};
+use atomos_testkit::qemu::{
+    Machine, asked, booted_from, card, credential, described, enclosing, plain,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
@@ -93,6 +95,9 @@ fn pooled_started(
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 credentials: vec![credential("atomos.vault", own)],
                 ports: vec![asked(workspace)],
+                // The TPM as it was left, in `at`: started where both are.
+                tpm: described(at).tpm,
+                directory: enclosing(&[at, workspace]),
                 ..described(workspace)
             },
         )

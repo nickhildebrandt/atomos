@@ -57,8 +57,8 @@ pub const ID: &str = "unbound";
 /// The configuration Unbound reads: this module's, whole. Debian's names a
 /// directory whose files track the root's keys by RFC 5011, which a fragment
 /// beside them cannot take back and a static anchor cannot sit beside -- so
-/// the file is configuration, and §12a makes it ours to rewrite, as chrony's
-/// is (Debian's two fragments stay, and nothing reads them).
+/// the file is configuration, and §12a makes it ours to rewrite (Debian's
+/// two fragments stay, and nothing reads them).
 pub const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 
 /// The directory of fragments the configuration reads last: a served

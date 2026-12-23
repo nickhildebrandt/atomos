@@ -108,7 +108,8 @@ fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     // needs the module standard library -- and the engine does not know one
     // (§5). So this stops where the engine's own knowledge stops.
     let mut image = Cursor::new(Vec::new());
-    let tree = atomos_engine::bootstrap::tree(&built.rootfs).expect("a packable tree");
+    let tree = atomos_engine::bootstrap::tree(&built.rootfs, atomos_config::debian::RELEASED.at)
+        .expect("a packable tree");
     atomos_image::squashfs::write(&tree, &mut image, &atomos_image::squashfs::Zstd::default())
         .expect("a written image");
     assert_eq!(
@@ -144,7 +145,9 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
-        let tree = atomos_engine::bootstrap::tree(&built.rootfs).expect("a packable tree");
+        let tree =
+            atomos_engine::bootstrap::tree(&built.rootfs, atomos_config::debian::RELEASED.at)
+                .expect("a packable tree");
         let mut image = Cursor::new(Vec::new());
         atomos_image::squashfs::write(&tree, &mut image, &atomos_image::squashfs::Zstd::default())
             .expect("a written image");

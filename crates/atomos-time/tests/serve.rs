@@ -1,0 +1,817 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-time serve` on sockets of the loopback, as systemd hands them,
+//! its certificate and key read from the credentials' directory as systemd
+//! names it -- asked by the time service's own NTS client: its key exchange
+//! ([`atomos_time::key_exchange`]) and its NTS source
+//! ([`atomos_ntp::source::NtpSource`], the synchroniser's), and by a device
+//! that speaks plain NTP. The proof that atomos's client and atomos's server
+//! speak RFC 8915 to each other: keys agreed over TLS 1.3 with `ntske/1`,
+//! and the time answered sealed under them, as the status record says the
+//! clock is -- the machine's own, so that RFC 5905's offset is near nought.
+//!
+//! The child test of this binary takes what systemd would hand it: a
+//! process takes what it inherited once, so only the child, started as
+//! systemd starts the program, takes anything.
+
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::os::fd::OwnedFd;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use atomos_cryptography::nts::{Algorithm, Key};
+use atomos_cryptography::tls::{Dates, NtsClient, NtsServer, Uninterrupted, Validity};
+use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
+use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
+use atomos_ntp::identifiers::ReferenceId;
+use atomos_ntp::key_exchange;
+use atomos_ntp::packet::{self, NtpAssociationMode, NtpLeapIndicator, NtpPacket};
+use atomos_ntp::server::cookie::{KeySet, ROTATED_EVERY};
+use atomos_ntp::source::{NtpSourceAction, NtsSession, Unselectable};
+use atomos_ntp::system::System;
+use atomos_ntp::time::{NtpInstant, NtpTimestamp, PollInterval};
+use atomos_syscall::net::{Shutdown, shutdown};
+use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+use atomos_time::key_exchange::{Agreed, exchange};
+use atomos_time::serve::{self, CERTIFICATE, Error, Journal, KEY};
+use atomos_time::synchronise::timestamp;
+use atomos_time_record::{LeapSecond, Status};
+
+/// Set in the child this test binary starts as systemd would.
+const CHILD: &str = "ATOMOS_TIME_SERVE_HANDED";
+
+/// A writer whose bytes a test reads back: the server's journal, which
+/// tells a test waiting on it of every write.
+#[derive(Clone, Default)]
+struct Shared(Arc<(Mutex<Vec<u8>>, Condvar)>);
+
+impl Write for Shared {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let (written, told) = &*self.0;
+        written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(bytes);
+        told.notify_all();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Shared {
+    /// What was said so far.
+    fn said(&self) -> String {
+        String::from_utf8(
+            self.0
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
+        )
+        .expect("text")
+    }
+
+    /// Whether `text` was said within `within`, each write waited for.
+    fn said_within(&self, text: &str, within: Duration) -> bool {
+        let (written, told) = &*self.0;
+        let unsaid = |bytes: &mut Vec<u8>| !String::from_utf8_lossy(bytes).contains(text);
+        let (_said, waited) = told
+            .wait_timeout_while(
+                written.lock().unwrap_or_else(PoisonError::into_inner),
+                within,
+                unsaid,
+            )
+            .unwrap_or_else(PoisonError::into_inner);
+        !waited.timed_out()
+    }
+}
+
+/// The wall clock now, in nanoseconds since 1970.
+fn unix_now() -> i64 {
+    let now = clock_gettime(ClockId::Realtime).expect("the clock");
+    now.tv_sec * 1_000_000_000 + now.tv_nsec
+}
+
+/// The wall clock now, as NTP counts it.
+fn ntp_now() -> NtpTimestamp {
+    timestamp(clock_gettime(ClockId::Realtime).expect("the clock"))
+}
+
+/// The record of a clock of stratum 2 that keeps time, written `ago`
+/// nanoseconds before now, its root dispersion 3 ms then.
+fn keeping(ago: i64) -> Status {
+    Status {
+        synchronised: true,
+        quorum: 2,
+        stratum: 2,
+        reference: 0xc000_0201,
+        root_delay: Some(12_000_000),
+        root_dispersion: Some(3_000_000),
+        updated: Some(unix_now() - ago),
+        leap: LeapSecond::None,
+        ..Status::default()
+    }
+}
+
+/// A server on the loopback, and what the test asks it with.
+struct World {
+    /// The credentials and the record.
+    directory: tempfile::TempDir,
+    /// The status record it answers with.
+    record: PathBuf,
+    /// Where NTP is asked.
+    ntp: SocketAddr,
+    /// Where keys are agreed.
+    key_exchange: SocketAddr,
+    /// Its certificate, which its clients trust alone.
+    certificate: String,
+    /// What it said.
+    journal: Shared,
+    /// A copy of each of its sockets, shut down to end it.
+    sockets: (UdpSocket, TcpListener),
+    /// It, serving.
+    serving: JoinHandle<ExitCode>,
+}
+
+impl World {
+    /// A server answering with `record`, where there is one, its cookies'
+    /// keys turned over `every` so long: its sockets bound to port 0 of the
+    /// loopback and held (§5d rule 37), handed as systemd hands them, its
+    /// certificate and key read from the credentials' directory.
+    fn new(record: Option<&Status>, every: Duration) -> Self {
+        Self::on(IpAddr::from(Ipv4Addr::LOCALHOST), record, every)
+    }
+
+    /// As [`World::new`], on the `loopback` address given.
+    fn on(loopback: IpAddr, record: Option<&Status>, every: Duration) -> Self {
+        let directory =
+            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let path = directory.path().join("status");
+        if let Some(record) = record {
+            atomos_time_record::write(&path, record).expect("a record");
+        }
+        let (certificate, key) = NtsServer::self_certified("localhost").expect("credentials");
+        std::fs::write(directory.path().join(CERTIFICATE), &certificate).expect("written");
+        std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
+        let server = serve::credentialed(Some(directory.path()))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let datagrams = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
+        let streams = TcpListener::bind((loopback, 0)).expect("a port of the loopback");
+        let ntp = datagrams.local_addr().expect("its address");
+        let key_exchange = streams.local_addr().expect("its address");
+        let copies = (
+            datagrams.try_clone().expect("a copy"),
+            streams.try_clone().expect("a copy"),
+        );
+        let sockets = serve::sorted(vec![OwnedFd::from(datagrams), OwnedFd::from(streams)])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let keys = KeySet::new(Instant::now(), every).expect("keys");
+        let journal = Shared::default();
+        let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+        let serving = {
+            let path = path.clone();
+            std::thread::spawn(move || serve::serve(sockets, Some(server), keys, &path, &shared))
+        };
+        Self {
+            directory,
+            record: path,
+            ntp,
+            key_exchange,
+            certificate,
+            journal,
+            sockets: copies,
+            serving,
+        }
+    }
+
+    /// Its client: the time service's, trusting its certificate alone.
+    fn client(&self) -> NtsClient {
+        NtsClient::trusting_only(self.certificate.as_bytes()).expect("a client")
+    }
+
+    /// Keys agreed with it, as the time service agrees them.
+    fn agreed(&self) -> Agreed {
+        exchange(
+            &self.client(),
+            "localhost",
+            self.key_exchange,
+            Dates {
+                epoch: 0,
+                unsynchronised: false,
+            },
+            Timeout::Answer.duration(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// `request` sent to its NTP socket from a socket of the test's: what
+    /// came back, and the moments it left and came.
+    fn asked(&self, request: &[u8]) -> (Vec<u8>, NtpTimestamp, NtpTimestamp) {
+        asked_at(self.ntp, request)
+    }
+
+    /// Waits until its journal says `text`.
+    fn until_said(&self, text: &str) {
+        assert!(
+            self.journal.said_within(text, Timeout::Answer.duration()),
+            "{}",
+            self.journal.said()
+        );
+    }
+
+    /// Its sockets shut down, and so it ended: how, and what it said.
+    fn ended(self) -> (ExitCode, String) {
+        // An unconnected datagram socket is shut down all the same: the
+        // kernel says `ENOTCONN` and marks it.
+        let _ = shutdown(&self.sockets.0, Shutdown::Read);
+        let _ = shutdown(&self.sockets.1, Shutdown::Read);
+        let code = self.serving.join().expect("it ended");
+        drop(self.directory);
+        (code, self.journal.said())
+    }
+}
+
+/// `request` sent to the NTP socket at `ntp` from a socket of the test's:
+/// what came back, and the moments it left and came.
+fn asked_at(ntp: SocketAddr, request: &[u8]) -> (Vec<u8>, NtpTimestamp, NtpTimestamp) {
+    let socket = UdpSocket::bind((ntp.ip(), 0)).expect("a port");
+    socket.connect(ntp).expect("connected");
+    let sent = ntp_now();
+    socket.send(request).expect("sent");
+    let mut answer = vec![0_u8; 4096];
+    let length = Uninterrupted::new(&socket, Timeout::Answer.duration())
+        .received(|socket| socket.recv(&mut answer))
+        .expect("an answer");
+    let came = ntp_now();
+    answer.truncate(length);
+    (answer, sent, came)
+}
+
+/// RFC 5905's offset of an answer whose request left at `sent` and which
+/// came at `came`: half of the server's time ahead on each leg, in seconds.
+fn offset(answer: &NtpPacket, sent: NtpTimestamp, came: NtpTimestamp) -> f64 {
+    ((answer.receive_timestamp() - sent) + (answer.transmit_timestamp() - came)).to_seconds() / 2.0
+}
+
+#[test]
+fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
+    let agreed = world.agreed();
+    // RFC 8915 section 4: eight cookies, the time asked where the keys were
+    // agreed, on NTP's port -- no Server or Port Negotiation record.
+    assert_eq!(agreed.cookies.len(), 8);
+    assert_eq!((agreed.server.as_str(), agreed.port), ("localhost", 123));
+    assert_eq!(agreed.validity, Validity::Current);
+
+    // One request as the client writes it, with two placeholders.
+    let (request, identifier) =
+        NtpPacket::nts_request(agreed.cookies[0].clone(), 2, PollInterval::default())
+            .expect("randomness");
+    let bytes = request
+        .write(Some(&agreed.client_to_server))
+        .expect("sealed");
+    let (answer, sent, came) = world.asked(&bytes);
+    // Never longer than the request (section 5.7), and sealed under S2C.
+    assert!(answer.len() <= bytes.len());
+    let packet = packet::read(&answer, &agreed.server_to_client).expect("authenticated");
+    assert!(packet.answers(&identifier));
+    assert_eq!(packet.new_cookies().count(), 3);
+    assert_eq!(packet.mode(), NtpAssociationMode::Server);
+    assert_eq!(packet.leap(), NtpLeapIndicator::NoWarning);
+    assert_eq!(packet.stratum(), 2);
+    assert_eq!(
+        packet.reference_id(),
+        ReferenceId::from_bytes([192, 0, 2, 1])
+    );
+    // 3 ms in NTP's short format, 2^-16 s its unit, cut down: 196 units.
+    assert!(packet.root_dispersion().to_seconds() >= 196.0 / 65536.0);
+    // The server's clock is this machine's, which the record says it
+    // keeps: RFC 5905's offset is near nought.
+    let offset = offset(&packet, sent, came);
+    assert!(offset.abs() < 0.05, "{offset} s off over the loopback");
+
+    // The synchroniser's own source, with the cookies left.
+    let mut system = System::new(
+        Synchronisation::default(),
+        AlgorithmConfiguration::default(),
+        0.0,
+    );
+    let (mut source, _) = system.create_ntp_source(
+        SourceId(0),
+        (None, agreed.validity),
+        SourceConfiguration::default(),
+        (IpAddr::from(Ipv4Addr::LOCALHOST), world.ntp),
+        NtsSession::new(
+            agreed.client_to_server,
+            agreed.server_to_client,
+            agreed.cookies[1..].to_vec(),
+        ),
+    );
+    let actions = source.handle_timer(NtpInstant::now()).expect("a request");
+    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+        panic!("a request first: {actions:?}");
+    };
+    let (answer, sent, came) = world.asked(request);
+    let actions = source.handle_incoming(&answer, NtpInstant::now(), sent, came);
+    let update = actions
+        .iter()
+        .find_map(|action| match action {
+            NtpSourceAction::UpdateSystem(update) => Some(update),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("a measurement: {actions:?}"));
+    assert_eq!(update.snapshot.stratum, 2);
+    assert!(update.message.is_some());
+    // The cookie spent is replaced, with one for each gap it asked for.
+    assert_eq!(source.observe().nts_cookies, 8);
+
+    let (code, said) = world.ended();
+    assert_eq!(code, ExitCode::FAILURE);
+    for line in [
+        "<6>atomos-time: answering NTP at 127.0.0.1:",
+        "<6>atomos-time: agreeing NTS keys at 127.0.0.1:",
+        "<6>atomos-time: serving the time ",
+        "; serving ends\n",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+}
+
+#[test]
+fn our_client_takes_a_server_following_it_over_ipv6_for_a_loop_and_one_following_another_not() {
+    // RFC 5905 section 7.3: a server following this machine names the
+    // address this machine asks from as its reference -- over IPv6 the
+    // first four bytes of its SHA-256, atomos's at both ends.
+    let loopback = IpAddr::from(Ipv6Addr::LOCALHOST);
+    for (reference, looped) in [
+        (ReferenceId::of_address(loopback), true),
+        (ReferenceId::from_bytes([192, 0, 2, 1]), false),
+    ] {
+        let record = Status {
+            reference: u32::from_be_bytes(reference.to_bytes()),
+            ..keeping(0)
+        };
+        let world = World::on(loopback, Some(&record), ROTATED_EVERY);
+        let agreed = world.agreed();
+        let mut system = System::new(
+            Synchronisation::default(),
+            AlgorithmConfiguration::default(),
+            0.0,
+        );
+        let (mut source, _) = system.create_ntp_source(
+            SourceId(0),
+            (None, agreed.validity),
+            SourceConfiguration::default(),
+            (loopback, world.ntp),
+            NtsSession::new(
+                agreed.client_to_server,
+                agreed.server_to_client,
+                agreed.cookies,
+            ),
+        );
+        let actions = source.handle_timer(NtpInstant::now()).expect("a request");
+        let Some(NtpSourceAction::Send(request)) = actions.first() else {
+            panic!("a request first: {actions:?}");
+        };
+        let (answer, sent, came) = world.asked(request);
+        let actions = source.handle_incoming(&answer, NtpInstant::now(), sent, came);
+        let update = actions
+            .iter()
+            .find_map(|action| match action {
+                NtpSourceAction::UpdateSystem(update) => Some(update),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("an update: {actions:?}"));
+        assert_eq!(update.snapshot.reference_id, reference);
+        assert_eq!(update.snapshot.looped, looped, "{reference:?}");
+        assert_eq!(update.message.is_some(), !looped, "{reference:?}");
+        assert_eq!(
+            update.snapshot.accept_synchronisation(),
+            if looped {
+                Err(Unselectable::Loop)
+            } else {
+                Ok(())
+            }
+        );
+        assert_eq!(world.ended().0, ExitCode::FAILURE);
+    }
+}
+
+#[test]
+fn a_plain_request_is_answered_unsigned_with_its_transmit_as_the_origin() {
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
+    for version in [4_u8, 3] {
+        // Not a request -- a server's mode, then a request: only the
+        // request is answered (Q-263's fallback, RFC 5905 section 8).
+        let mut server = vec![0_u8; 48];
+        server[0] = (version << 3) | 4;
+        let mut request = vec![0_u8; 48];
+        request[0] = (version << 3) | 3;
+        request[40..48].copy_from_slice(&[9, 8, 7, 6, 5, 4, 3, 2]);
+        let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
+        socket.connect(world.ntp).expect("connected");
+        socket.send(&server).expect("sent");
+        socket.send(&request).expect("sent");
+        let mut answer = vec![0_u8; 4096];
+        let length = Uninterrupted::new(&socket, Timeout::Answer.duration())
+            .received(|socket| socket.recv(&mut answer))
+            .expect("an answer");
+        assert_eq!(length, 48);
+        let answer = &answer[..48];
+        assert_eq!(answer[0], (version << 3) | 4);
+        assert_eq!(answer[1], 2);
+        assert_eq!(answer[24..32], [9, 8, 7, 6, 5, 4, 3, 2]);
+        assert_eq!(answer[12..16], [192, 0, 2, 1]);
+    }
+    let (_, said) = world.ended();
+    assert!(said.contains("dropped: a packet of mode Server"), "{said}");
+}
+
+/// [`serve::READ_EVERY`] let pass, so that the server's next request looks
+/// at its record again: its look is due by the time, not by any event.
+fn read_again() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the subject is a while: READ_EVERY passed since the server last looked at its record, which it looks at again on the next request after it"
+    )]
+    std::thread::sleep(serve::READ_EVERY);
+}
+
+#[test]
+fn a_clock_that_keeps_no_time_is_answered_with_the_alarm_and_a_record_read_again() {
+    let unsynchronised = Status {
+        synchronised: false,
+        ..keeping(0)
+    };
+    let world = World::new(Some(&unsynchronised), ROTATED_EVERY);
+    let plain = |world: &World| {
+        let mut request = vec![0_u8; 48];
+        request[0] = (4 << 3) | 3;
+        packet::read_unopened(&world.asked(&request).0).expect("a packet")
+    };
+    let alarm = plain(&world);
+    assert_eq!(alarm.leap(), NtpLeapIndicator::Unsynchronised);
+    assert_eq!(alarm.stratum(), 0);
+    // Written anew, the record is read again by the first request once
+    // READ_EVERY has passed since the server last looked at it: 1000 s old,
+    // its dispersion grown by 15 ppm of them, 15 ms.
+    atomos_time_record::write(&world.record, &keeping(1_000_000_000_000)).expect("written");
+    read_again();
+    let answer = plain(&world);
+    assert_eq!(answer.stratum(), 2, "never read again");
+    let dispersion = answer.root_dispersion().to_seconds();
+    assert!((0.0179..0.0182).contains(&dispersion), "{dispersion}");
+    // A record older than serve takes is the alarm again; and so is none.
+    atomos_time_record::write(&world.record, &keeping(3_000_000_000_000)).expect("written");
+    read_again();
+    assert_eq!(plain(&world).stratum(), 0, "stale served");
+    std::fs::remove_file(&world.record).expect("removed");
+    read_again();
+    assert_eq!(plain(&world).leap(), NtpLeapIndicator::Unsynchronised);
+    world.until_said("answering with the alarm: ");
+    assert_eq!(world.ended().0, ExitCode::FAILURE);
+}
+
+#[test]
+fn a_cookie_or_a_seal_that_does_not_open_is_answered_with_ntsn() {
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
+    let agreed = world.agreed();
+    // A cookie this server never made.
+    let (request, identifier) =
+        NtpPacket::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
+    let bytes = request
+        .write(Some(&agreed.client_to_server))
+        .expect("sealed");
+    let refusal = packet::read_unopened(&world.asked(&bytes).0).expect("a packet");
+    assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
+    // A cookie of its own, the request sealed under another key.
+    let (request, identifier) =
+        NtpPacket::nts_request(agreed.cookies[0].clone(), 0, PollInterval::default())
+            .expect("randomness");
+    let bytes = request
+        .write(Some(&agreed.server_to_client))
+        .expect("sealed");
+    let refusal = packet::read_unopened(&world.asked(&bytes).0).expect("a packet");
+    assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
+    let (_, said) = world.ended();
+    assert!(
+        said.contains("refused (NTSN): a cookie under the key"),
+        "{said}"
+    );
+}
+
+/// `request` sent over TLS to `world`'s key exchange: what came back.
+fn exchanged_raw(world: &World, request: &[u8]) -> Vec<u8> {
+    let stream = TcpStream::connect(world.key_exchange).expect("connected");
+    let (mut tls, _) = world
+        .client()
+        .connect(
+            "localhost",
+            Uninterrupted::new(stream, Timeout::Answer.duration()),
+            Dates {
+                epoch: 0,
+                unsynchronised: false,
+            },
+        )
+        .expect("TLS");
+    tls.write_all(request).expect("sent");
+    let mut answer = Vec::new();
+    let _ = tls.read_to_end(&mut answer);
+    answer
+}
+
+/// A record of the key exchange's: its type, critical where asked, and its
+/// body.
+fn record(critical: bool, record_type: u16, body: &[u8]) -> Vec<u8> {
+    let mut bytes = (record_type | if critical { 0x8000 } else { 0 })
+        .to_be_bytes()
+        .to_vec();
+    bytes.extend_from_slice(&u16::try_from(body.len()).expect("short").to_be_bytes());
+    bytes.extend_from_slice(body);
+    bytes
+}
+
+#[test]
+fn a_key_exchange_s_refusals_are_its_error_records() {
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
+    let end = record(true, 0, &[]);
+    let next = record(true, 1, &[0, 0]);
+    let aead = record(true, 4, &[0, 15]);
+    for (request, code) in [
+        // An unrecognised critical record: error 0.
+        (
+            [
+                next.clone(),
+                record(true, 0x99, &[]),
+                aead.clone(),
+                end.clone(),
+            ]
+            .concat(),
+            0,
+        ),
+        // No next protocol: error 1.
+        ([aead.clone(), end.clone()].concat(), 1),
+        // No algorithm this server has: error 1.
+        (
+            [next.clone(), record(true, 4, &[0, 30]), end.clone()].concat(),
+            1,
+        ),
+    ] {
+        let answer = exchanged_raw(&world, &request);
+        let refused = key_exchange::read(&answer).expect_err("refused");
+        assert!(
+            matches!(refused, key_exchange::Error::Refused { code: said } if said == code),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+    // No protocol this server speaks: an empty list, which the client
+    // reads as no protocol agreed (section 4.1.2).
+    let unspoken = [record(true, 1, &[0x80, 1]), end].concat();
+    let refused = key_exchange::read(&exchanged_raw(&world, &unspoken)).expect_err("none");
+    assert!(matches!(refused, key_exchange::Error::Protocol { .. }));
+    let (_, said) = world.ended();
+    assert!(said.contains("refused: refused with error 0"), "{said}");
+}
+
+#[test]
+fn a_client_that_closes_before_its_request_ends_agrees_nothing() {
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
+    let stream = TcpStream::connect(world.key_exchange).expect("connected");
+    let (tls, _) = world
+        .client()
+        .connect(
+            "localhost",
+            Uninterrupted::new(stream, Timeout::Answer.duration()),
+            Dates {
+                epoch: 0,
+                unsynchronised: false,
+            },
+        )
+        .expect("TLS");
+    tls.close();
+    world.until_said("refused: the client closed before its request ended");
+    assert_eq!(world.ended().0, ExitCode::FAILURE);
+}
+
+#[test]
+fn a_key_exchange_beyond_its_address_s_share_at_once_is_closed_at_once() {
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
+    // Connections from one address that never shake hands, each holding a
+    // slot: the address's share (the share of all, the server's unit tests
+    // hold, needs more addresses than a test binds from).
+    let idle: Vec<TcpStream> = (0..serve::PER_PEER)
+        .map(|_| TcpStream::connect(world.key_exchange).expect("connected"))
+        .collect();
+    let mut one_more = Uninterrupted::new(
+        TcpStream::connect(world.key_exchange).expect("connected"),
+        Timeout::Answer.duration(),
+    );
+    assert_eq!(one_more.read(&mut [0; 1]).expect("closed"), 0);
+    world.until_said("closed at once: 4 from 127.0.0.1 run already");
+    drop(idle);
+    // The slots come back: a refused exchange's end is said once its slot
+    // is free, and keys are agreed again.
+    world.until_said("a key exchange from 127.0.0.1 refused");
+    exchange(
+        &world.client(),
+        "localhost",
+        world.key_exchange,
+        Dates {
+            epoch: 0,
+            unsynchronised: false,
+        },
+        Timeout::Answer.duration(),
+    )
+    .expect("a slot came back");
+    assert_eq!(world.ended().0, ExitCode::FAILURE);
+}
+
+#[test]
+fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
+    let world = World::new(Some(&keeping(0)), Duration::from_millis(250));
+    let agreed = world.agreed();
+    let asked_with = |cookie: &[u8]| {
+        let (request, _) = NtpPacket::nts_request(cookie.to_vec(), 0, PollInterval::default())
+            .expect("randomness");
+        let bytes = request
+            .write(Some(&agreed.client_to_server))
+            .expect("sealed");
+        packet::read_unopened(&world.asked(&bytes).0).expect("a packet")
+    };
+    world.until_said("from now on\n");
+    assert!(!world.journal.said().contains("forgotten"));
+    assert!(!asked_with(&agreed.cookies[0]).is_kiss_ntsn());
+    world.until_said("forgotten, its cookies refused");
+    assert!(asked_with(&agreed.cookies[1]).is_kiss_ntsn());
+    assert_eq!(world.ended().0, ExitCode::FAILURE);
+}
+
+#[test]
+fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let (certificate, key) = NtsServer::self_certified("localhost").expect("credentials");
+    std::fs::write(directory.path().join(CERTIFICATE), certificate).expect("written");
+    std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
+    let record = directory.path().join("status");
+    let journal = Shared::default();
+    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    assert_eq!(
+        serve::run(Ok(Vec::new()), Some(directory.path()), &record, &shared),
+        ExitCode::FAILURE
+    );
+    assert_eq!(
+        serve::run(
+            Err(Error::Unhanded),
+            Some(directory.path()),
+            &record,
+            &shared
+        ),
+        ExitCode::FAILURE
+    );
+    let said = journal.said();
+    assert!(said.contains("<3>atomos-time: systemd handed it no socket to serve\n"));
+    assert!(said.ends_with(
+        "<3>atomos-time: it is started by its sockets alone, and systemd handed it none\n"
+    ));
+}
+
+#[test]
+fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
+    // A machine without a certificate -- its instance has no domain -- is
+    // handed NTP's datagram socket alone and no credentials (atomos-modules'
+    // unit): it serves NTP all the same.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let record = directory.path().join("status");
+    atomos_time_record::write(&record, &keeping(0)).expect("a record");
+    let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let ntp = socket.local_addr().expect("its address");
+    let copy = socket.try_clone().expect("a copy");
+    let journal = Shared::default();
+    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let serving = std::thread::spawn(move || {
+        serve::run(Ok(vec![OwnedFd::from(socket)]), None, &record, &shared)
+    });
+    // Plain, as the record says the clock is (Q-263's fallback).
+    let mut plain = vec![0_u8; 48];
+    plain[0] = (4 << 3) | 3;
+    let answer = packet::read_unopened(&asked_at(ntp, &plain).0).expect("a packet");
+    assert_eq!(answer.mode(), NtpAssociationMode::Server);
+    assert_eq!(answer.stratum(), 2);
+    // Over NTS: no cookie opens under keys no key exchange ever handed
+    // out, and the client is told so.
+    let key = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[7; 32])).expect("a key");
+    let (request, identifier) =
+        NtpPacket::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
+    let bytes = request.write(Some(&key)).expect("sealed");
+    let refusal = packet::read_unopened(&asked_at(ntp, &bytes).0).expect("a packet");
+    assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
+    let _ = shutdown(&copy, Shutdown::Read);
+    assert_eq!(serving.join().expect("it ended"), ExitCode::FAILURE);
+    let said = journal.said();
+    assert!(
+        said.contains("<6>atomos-time: answering NTP at 127.0.0.1:"),
+        "{said}"
+    );
+    assert!(!said.contains("agreeing NTS keys"), "{said}");
+}
+
+#[test]
+fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let journal = Shared::default();
+    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let code = serve::run(
+        Ok(vec![OwnedFd::from(listener)]),
+        None,
+        Path::new("/nonexistent"),
+        &shared,
+    );
+    assert_eq!(code, ExitCode::FAILURE);
+    let said = journal.said();
+    assert!(
+        said.starts_with("<3>atomos-time: its certificate and key are systemd's credentials"),
+        "{said}"
+    );
+}
+
+/// The child: what it is handed, served -- a file, which is no socket.
+#[test]
+fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let handed = serve::handed(
+        std::env::var("LISTEN_PID").ok().as_deref(),
+        std::env::var("LISTEN_FDS").ok().as_deref(),
+        std::process::id(),
+    );
+    println!("handed: {}", handed.as_ref().map_or(0, Vec::len));
+    let journal = Shared::default();
+    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let code = serve::run(handed, None, Path::new("/nonexistent"), &shared);
+    println!("ended: {}", code == ExitCode::FAILURE);
+    print!("{}", journal.said());
+}
+
+#[test]
+fn what_systemd_hands_this_process_is_taken_and_judged() {
+    // The shell puts the descriptor at 3, open across the program's start,
+    // as systemd does, and is the process the program then is.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let file = directory.path().join("handed");
+    std::fs::write(&file, "").expect("a file to hand");
+    let out = Run::new("sh")
+        .args([
+            "-c".as_ref(),
+            "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --exact \
+             a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket --nocapture \
+             --test-threads=1 3<\"$1\""
+                .as_ref(),
+            std::env::current_exe()
+                .expect("the test program")
+                .as_os_str(),
+            file.as_os_str(),
+        ])
+        .env(CHILD, "1")
+        .env("LISTEN_FDS", "1")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(said.contains("handed: 1\nended: true\n"), "{said}");
+    assert!(
+        said.contains("<3>atomos-time: a socket systemd handed"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_program_serves_only_what_systemd_hands_it() {
+    for words in [&["serve"][..], &["serve", "/run/atomos-probe/clock/status"]] {
+        let output = Run::new(env!("CARGO_BIN_EXE_atomos-time"))
+            .args(words)
+            .env_remove("LISTEN_PID")
+            .env_remove("LISTEN_FDS")
+            .output()
+            .expect("it ran");
+        assert_eq!(output.status.code(), Some(1), "{words:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            "<3>atomos-time: it is started by its sockets alone, and systemd handed it none\n"
+        );
+    }
+}

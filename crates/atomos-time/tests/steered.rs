@@ -128,6 +128,73 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
 }
 
 #[test]
+fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
+    let (directory, opened, listener, path) = listening_alone();
+    let owner = program::owner(&directory.path().join("steer")).expect("the owner");
+    let mut model = Steerer::new(
+        Model {
+            wall: 1_800_000_000 * NANOSECONDS,
+            ..Model::default()
+        },
+        Bounds::of_the_image(1_796_083_200),
+    );
+    let saved = Moment {
+        seconds: 1_800_003_600,
+        nanoseconds: 0,
+    };
+    let mut journal = Vec::new();
+    std::thread::scope(|scope| {
+        let steering = scope.spawn(|| program::steer(&listener, owner, &mut model, &mut journal));
+        let mut steered = Steered::connect(&path).expect("connected");
+        assert_eq!(
+            steered.ask(Request::Raise { to: saved }).expect("raised"),
+            saved
+        );
+        let error = steered
+            .ask(Request::Raise { to: saved })
+            .expect_err("once a boot");
+        assert!(
+            matches!(
+                error,
+                Error::Refused {
+                    source: Refusal::AlreadyRaised,
+                    ..
+                }
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            error
+                .to_string()
+                .contains("refused a raise to 2027-01-15T09:00:00Z"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // The boot's one step is still the synchroniser's.
+        assert_eq!(
+            steered.ask(Request::Step(-NANOSECONDS)).expect("stepped"),
+            Moment {
+                seconds: 1_800_003_599,
+                nanoseconds: 0
+            }
+        );
+        drop(steered);
+        shutdown(&listener, Shutdown::Both).expect("shut");
+        let _ = steering.join();
+    });
+    drop(opened);
+    let said = String::from_utf8(journal).expect("text");
+    assert!(
+        said.starts_with(
+            "<5>atomos-time: the clock raised to the time saved at 2027-01-15T09:00:00Z, by \
+             3600.000 seconds\n"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_steerer_that_is_not_there_or_silent_or_gone_is_said_so() {
     let error = Steered::connect(std::path::Path::new("/nonexistent/steer")).expect_err("absent");
     assert!(

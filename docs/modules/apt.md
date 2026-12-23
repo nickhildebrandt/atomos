@@ -91,7 +91,7 @@ leads here:
 | `hardware` | [drivers](drivers.md) | What the named categories need, in one install |
 | every image | [kernel](kernel.md) | `linux-image-amd64`, `systemd-boot-efi`, and on real hardware of a consenting project both microcode packages and the general firmware |
 | every image | [firewall](firewall.md) | `nftables` |
-| every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony` and `ca-certificates`, `console-setup` |
+| every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `ca-certificates` and `publicsuffix`, `console-setup` |
 | `networks` | [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) | `network-manager`; `unbound`, `dns-root-data` and `bind9-dnsutils` on a machine that runs a network, `kea-dhcp4-server` where one has a pool |
 | `ssh` | [ssh](ssh.md) | `openssh-server` |
 | a site of the internal CA in the project | [trust](trust.md) | `ca-certificates` |

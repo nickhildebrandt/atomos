@@ -6,9 +6,10 @@
 //! systemd refuses a unit's sixth start within ten seconds
 //! (`StartLimitBurst=`, `StartLimitIntervalSec=`): a guard against a daemon
 //! that fails over and over. The breaking run stops and starts the same
-//! daemon for claim after claim -- chrony for each of a dozen of its claims,
-//! Kea for each network it serves -- and met that guard, which judged the
-//! next claim on a unit systemd would not start (stage 3 at 758cedc9). Each
+//! daemon for claim after claim -- the clock's keeper for each of a dozen
+//! of its claims, Kea for each network it serves -- and met that guard,
+//! which judged the next claim on a unit systemd would not start (stage 3
+//! at 758cedc9). Each
 //! breaker and each mend is an experiment of its own: begun with systemd's
 //! memory of the ones before it forgotten, it meets the guard only where it
 //! is itself the daemon that fails over and over.

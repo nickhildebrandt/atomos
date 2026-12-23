@@ -507,7 +507,7 @@ pub(crate) mod tests {
             );
         }
         // Another's unit, a scope, a slice of its own and no unified line.
-        assert_eq!(of("0::/system.slice/chrony.service\n"), None);
+        assert_eq!(of("0::/system.slice/unbound.service\n"), None);
         assert_eq!(of("0::/user.slice/user-0.slice/session-1.scope\n"), None);
         assert_eq!(of("0::/atomos.slice\n"), None);
         assert_eq!(of("1:name=x:/system.slice/atomos-a.service\n"), None);

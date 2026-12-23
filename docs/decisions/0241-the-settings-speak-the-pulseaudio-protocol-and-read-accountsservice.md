@@ -7,6 +7,8 @@ below) · **Amends:** [0217](0217-atomos-system-settings-and-its-page-to-service
 · [measurement 0172](../measurements/0172-the-settings-sound-client.md) ·
 Q-593, Q-483, Q-043 · roadmap M22.75, M22.78, M22.128, M22.129
 
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155):** "chrony today" and "chrony now" below are history: the time service keeps the clock on every machine, and its steerer alone clears the kernel's `STA_UNSYNC`, the signal this page reads.
+
 ## Context
 
 Decision 0217 left four rows of the Settings' map open. The Sound page

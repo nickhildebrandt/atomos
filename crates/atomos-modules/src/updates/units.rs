@@ -1215,7 +1215,6 @@ mod tests {
             ))]
         );
         assert!(listed(&clock, "After").is_empty(), "{clock}");
-        assert!(!clock.contains("chrony"), "no keeper's own client: {clock}");
         assert!(!clock.contains("RemainAfterExit"), "{clock}");
         let pushed = unit(&rootfs, &writer("a"));
         assert!(

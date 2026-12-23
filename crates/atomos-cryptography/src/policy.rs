@@ -466,9 +466,12 @@ pub const TLS_SERVER: TlsServerProfile = TlsServerProfile {
 pub struct NtsProfile {
     /// The authenticated ciphers offered, most wanted first.
     pub algorithms: &'static [Algorithm],
-    /// The oldest version of TLS the key exchange speaks; its groups are
-    /// [`TLS_CLIENT`]'s, as every client's are.
+    /// The oldest version of TLS the key exchange speaks; its client's
+    /// groups are [`TLS_CLIENT`]'s, as every client's are.
     pub oldest: TlsVersion,
+    /// The groups the key exchange's server agrees a key in, in its order
+    /// of preference, each tuple of OpenSSL 3.5's list its own.
+    pub server_groups: &'static str,
 }
 
 /// How atomos speaks NTS (EX-5): `AEAD_AES_SIV_CMAC_512` first, the
@@ -477,9 +480,18 @@ pub struct NtsProfile {
 /// the time servers of the world offer none; the key exchange over TLS 1.3
 /// alone, as RFC 8915 section 3 requires, its key agreed in the client
 /// profile's groups, the hybrid X25519MLKEM768 first (decision 0066).
+///
+/// Its server, `atomos-time serve`, agrees [`TLS_SERVER`]'s hybrid groups
+/// first, each a tuple of its own so that the server's order holds, and
+/// then, for the devices of a network it serves whose NTS client has no
+/// hybrid -- one whose TLS library has no ML-KEM (EX-8) -- X25519, P-384 and
+/// P-256 in a last tuple, the client's share deciding
+/// among them: decision 0066's rule for every NTS port, a hybrid client
+/// agreeing the hybrid and a classical one still served.
 pub const NTS: NtsProfile = NtsProfile {
     algorithms: &[Algorithm::SivCmac512, Algorithm::SivCmac256],
     oldest: TlsVersion::Tls13,
+    server_groups: "SecP384r1MLKEM1024/X25519MLKEM768/X25519:secp384r1:secp256r1",
 };
 
 /// A standing exception: a constraint outside atomos dictates the algorithm
@@ -1005,8 +1017,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     },
     ExceptionRow {
         exception: Exception::Ex6,
-        place: "programs with a library of their own: chrony (GnuTLS), Chromium (BoringSSL), \
-                the cluster stack (Go)",
+        place: "programs with a library of their own: Chromium (BoringSSL), the cluster stack \
+                (Go)",
         algorithm: "configured to the strongest each supports",
         constraint: "upstream's choice of library",
         ends: "never by itself",
@@ -1021,11 +1033,12 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     },
     ExceptionRow {
         exception: Exception::Ex8,
-        place: "classical key agreement where the other side can do nothing else: chrony's \
-                NTS, the world client profile's classical groups, EAP-TLS supplicants",
+        place: "classical key agreement where the other side can do nothing else: the NTS key \
+                exchange's clients of a served network that offer no hybrid, the world client \
+                profile's classical groups, EAP-TLS supplicants",
         algorithm: "ECDHE",
-        constraint: "Debian's GnuTLS has no ML-KEM; the peers offer no hybrid",
-        ends: "an ML-KEM GnuTLS; the peers",
+        constraint: "the peers offer no hybrid",
+        ends: "the peers",
     },
     ExceptionRow {
         exception: Exception::Ex9,
@@ -1039,6 +1052,13 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
 #[cfg(test)]
 mod tests {
     use super::Digest;
+
+    #[test]
+    fn the_nts_server_prefers_the_tls_server_s_hybrids_and_serves_a_classical_client_after() {
+        let groups = super::NTS.server_groups;
+        assert!(groups.starts_with(super::TLS_SERVER.groups), "{groups}");
+        assert!(groups.ends_with("/X25519:secp384r1:secp256r1"), "{groups}");
+    }
 
     #[test]
     fn each_digest_is_openssl_s_of_its_length() {

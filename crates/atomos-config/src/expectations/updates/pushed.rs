@@ -751,8 +751,8 @@ mod tests {
         assert_eq!(argv[..4], ["timeout", "390", "bash", "-c"]);
         assert_eq!(super::CLOCK_TIMEOUT + 30, 390);
         let script = &argv[4];
-        // Chrony asked first, whether it set the clock the writer's start
-        // waits for.
+        // The kernel asked first, whether the clock the writer's start waits
+        // for is set.
         assert!(
             script.starts_with(&format!(
                 "{}; mkdir -p '/run/systemd/system/atomos-update-push-a@claim.service.d' && \

@@ -952,8 +952,8 @@ fn as_their_packages_say(
 ///
 /// - `dbus`'s script gives its launch helper to the group it made and sets
 ///   it set-user-ID afterwards (`dpkg-statoverride`): `root:messagebus 4754`;
-/// - `chrony`'s script makes `_chrony` and gives it the key file to read:
-///   `root:_chrony 0640`;
+/// - `ssl-cert`'s script makes the group `ssl-cert` and gives it the key it
+///   generates to read: `root:ssl-cert 0640`;
 /// - `man-db`'s script hands its cache to `man`, and `mandb` writes it as
 ///   `man`: every directory in it is `man:man`;
 /// - `fping`'s script gives its program `cap_net_raw` with `setcap`, and
@@ -970,11 +970,14 @@ fn what_owners_debian_gives(
     let given = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone()).map_or_default(|base| {
         atomos_engine::integrity::installed(&base).expect("dpkg's database reads")
     });
-    let tree = match install_of(entries, sandbox, &["dbus", "chrony", "man-db", "fping"]) {
+    let tree = match install_of(entries, sandbox, &["dbus", "ssl-cert", "man-db", "fping"]) {
         Ok(tree) => tree,
         Err(error) => {
             return vec![(
-                format!("installing dbus, chrony, man-db and fping: {}", why(&error)),
+                format!(
+                    "installing dbus, ssl-cert, man-db and fping: {}",
+                    why(&error)
+                ),
                 false,
             )];
         }
@@ -1019,11 +1022,11 @@ fn what_owners_debian_gives(
             ),
         ),
         (
-            "chrony's key file is root:_chrony 0640, for the account its script made".to_owned(),
+            "ssl-cert's key is root:ssl-cert 0640, for the group its script made".to_owned(),
             is(
-                "/etc/chrony/chrony.keys",
+                "/etc/ssl/private/ssl-cert-snakeoil.key",
                 root,
-                id("/etc/group", "_chrony"),
+                id("/etc/group", "ssl-cert"),
                 0o640,
             ),
         ),

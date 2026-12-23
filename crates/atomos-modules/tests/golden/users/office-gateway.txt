@@ -9,6 +9,8 @@ audio:x:29:
 shadow:x:42:
 video:x:44:
 nogroup:x:65534:
+atomos-time:x:823:
+atomos-time-serve:x:382:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
 atomos-ingress:x:487:
@@ -21,6 +23,8 @@ audio:*::
 shadow:*::
 video:*::
 nogroup:*::
+atomos-time:!::
+atomos-time-serve:!::
 atomos-feeds:!::
 atomos-feeds-sets:!::
 atomos-ingress:!::
@@ -30,6 +34,8 @@ root:x:0:0:root:/root:/bin/bash
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
 atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
@@ -39,6 +45,8 @@ root:*:20714:0:99999:7:::
 daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-time-serve:!:::::::
 atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::

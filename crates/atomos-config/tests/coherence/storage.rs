@@ -202,7 +202,7 @@ fn the_first_pool_of_a_machine_that_keeps_state_is_mounted_by_its_places() {
     let first = "  - name: state\n    disks: 2\n";
     let config = accepts_on(&gateway(20), &router(first));
     assert_eq!(
-        config.state_pool().map(|pool| pool.name.value.as_str()),
+        config.state_holder().map(|pool| pool.name.value.as_str()),
         Some("state")
     );
     let c = expect_contradiction_on(

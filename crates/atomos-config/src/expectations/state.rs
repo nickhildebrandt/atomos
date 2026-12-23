@@ -53,7 +53,7 @@ const BROKEN: &str = "broken";
 /// The claims of every place this machine's services keep state in.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let places = config.state_places();
-    let Some(pool) = config.state_pool() else {
+    let Some(pool) = config.state_holder() else {
         return places
             .into_iter()
             .map(|place| Expectation {

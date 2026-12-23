@@ -26,11 +26,17 @@ unprotected; the warning names each the machine has, with what is lost:
   at all while a feed's server is unreachable or limits its rate, although a
   version was believed for days before.
 
-What a service makes again at its next start is no place, on any machine:
-chrony's NTS cookies and drift among it, which cost a key agreement with
-each server and a few measurements at every start. Kept, chrony's place
-would be required by chrony's start, and a pool that did not import would
-leave the machine without its clock. Said once, naming every place.
+What a service makes again at its next start is no place, on any machine.
+Nor is a place whose loss leaves nobody unprotected one this warning names:
+**the last time the clock was known synchronised**, which the time service
+keeps in `/var/lib/systemd/timesync` and raises the clock to as it starts
+([`time`](../modules/time.md#the-clock-at-start)), is a place of the model
+that nothing waits for (decision 0094, amended 2026-12-22). In memory, a
+machine whose real-time clock lost the time starts at its image's date
+rather than at the time it last knew, until a time server answers -- and
+the time service sets the clock from servers that prove who they are
+either way. The build says it among its decisions, and does not warn of
+it. Said once, naming every place.
 
 ## Why it is held
 
