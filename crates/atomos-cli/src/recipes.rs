@@ -19,7 +19,7 @@
 
 use std::path::PathBuf;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_engine::build::Prebuilt;
 use atomos_modulekit::facility::Made;
 use atomos_output::{Output, Summary};
@@ -53,7 +53,7 @@ pub(crate) fn built(
     place: &Place,
     (cache, fresh): (Option<&PathBuf>, bool),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let route = output.route(format!("Recipes of {}", place.file().display()));
     let reading = Reading::on(&route);
     let (display, mut read) = reading::checked(place, &route, &reading)?;

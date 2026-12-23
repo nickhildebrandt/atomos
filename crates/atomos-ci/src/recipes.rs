@@ -232,7 +232,7 @@ fn panicked(_: Box<dyn std::any::Any + Send>) -> (String, Result<(), Error>) {
 /// The cache the job builds `project`'s recipes in, in `shared`, laid as
 /// each test lays its own (`shared_with_every_test`): its recipes and
 /// downloads linked to the shared ones, its steps and its sandbox its own.
-fn laid(shared: &Path, project: &Path) -> std::io::Result<PathBuf> {
+fn laid(shared: &Path, project: &Path) -> Result<PathBuf, std::io::Error> {
     let name = project.file_name().unwrap_or(project.as_os_str());
     let cache = shared.join(WARMING).join(name);
     std::fs::create_dir_all(&cache)?;

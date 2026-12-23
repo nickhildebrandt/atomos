@@ -698,7 +698,7 @@ pub fn watched<T>(
     process: BorrowedFd<'_>,
     within: Timeout,
     wait: impl FnOnce() -> T,
-) -> std::io::Result<T> {
+) -> Result<T, std::io::Error> {
     watched_for(process, within.duration(), wait)
 }
 
@@ -707,7 +707,7 @@ pub(crate) fn watched_for<T>(
     process: BorrowedFd<'_>,
     bound: Duration,
     wait: impl FnOnce() -> T,
-) -> std::io::Result<T> {
+) -> Result<T, std::io::Error> {
     let watched: OwnedFd = process.try_clone_to_owned()?;
     let (answered, heard) = mpsc::channel::<()>();
     let watchdog = std::thread::Builder::new()

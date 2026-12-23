@@ -72,7 +72,7 @@ impl Lock {
     /// # Errors
     ///
     /// As [`Lock::taken`].
-    pub fn waited(path: &Path, waiting: impl FnOnce()) -> std::io::Result<Self> {
+    pub fn waited(path: &Path, waiting: impl FnOnce()) -> Result<Self, std::io::Error> {
         if let Some(lock) = Self::taken(path)? {
             return Ok(lock);
         }
