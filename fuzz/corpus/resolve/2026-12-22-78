@@ -1,0 +1,41 @@
+Package: cdtmes
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000100
+Filename: pob
+Size: 1
+Essential: yes
+Priority: mc6 (>= 1)
+
+Package: libc6
+Version: 00P0000000000000
+Fi
+Architecture: amd64
+SHA256: 1000000000000000000000000000000000000000000000000000000000000011
+Filename: poolab
+Size: 1
+Priority: required
+
+Package: mdok
+Version: 1
+Architecture: amd64
+SHA256: 1110000000000000000000000000000000000000000000000000000000111110
+Filename: urz42,feb
+Size: 1
+Priority: required
+Provides: awk
+*Package: gfsy
+Version: 1
+Architecture: amd64
+SHA256: 0100000000000000
+Filename: pool+wdro,feb
+Size: 1
+Priority: owqrmwcx
+Provides: awk (= 1)
+Kfdneqd@ tool
+Mbh==========	0
+Arrc>	fuf84
+SV00000000000001
+Fimfub/vnec
+Si1
+Depends: awk, miugmsg | libc6 (<< :)

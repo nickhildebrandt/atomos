@@ -1,0 +1,11 @@
+Package: a
+Version: 1:2.0-1
+Architecture: amd64
+SHA256: 000000000000000000000000000000000000000000000000000000000000000Z
+Filename: 
+Architecture: amd64
+SHA256:deb
+Size: 1024
+Installed-Size: 4
+Pre-Depends: libc6 (>= 2.38)
+Depends: b | c, d:any (<< 3)

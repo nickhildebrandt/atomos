@@ -1,0 +1,35 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7",
+  "serr": "urn:uuiababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "lt": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operatinge",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abababababababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "output-qcow2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-openssh-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+  "version": 			?arc

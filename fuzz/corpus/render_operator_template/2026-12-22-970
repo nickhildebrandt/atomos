@@ -1,0 +1,4 @@
+nameport: {{ n }}
+lis@:
+{% for x in l %}-	#	|~}
+{% endfor %}	a {{ m.k }}

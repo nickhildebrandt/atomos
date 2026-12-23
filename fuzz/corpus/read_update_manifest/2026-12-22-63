@@ -1,0 +1,20 @@
+atomos-proof 1
+project pdczab
+machine sn
+version 81361714T0511Z
+requires none
+root-hash 7a27c071642e6f596d5edbf0a64cd018e5cb6f1e6e0e467ef19c7d17c0e01f12
+system 45701 4e46f55b75ddf58cc93b674b1e60217818672d806757bca0d67f3f393682b8cd
+verity 9655215 abbf3a4becd73dd708201ee361fd2f7f274a10ae893cf07cff5511c29fbb8dd3
+uki 81558070 ecf3a0527a5860cab0f7d943190969a3515fa69fc8bc0822043508d995263055
+hardware-minimum boot 197774603 memory 1987026571 cores 1 disks none
+
+
+
+
+
+
+
+
+
+ibctgohja8,10.04

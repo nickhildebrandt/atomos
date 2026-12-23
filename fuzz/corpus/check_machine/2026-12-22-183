@@ -1,0 +1,9 @@
+files:
+
+  - from: a
+    to: / do not appear.
+#
+# aU [	a
+   #  ie:s:
+  - from: a
+    to: /a*   "sws-xr-x"

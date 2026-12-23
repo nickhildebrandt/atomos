@@ -1,0 +1,8 @@
+memory 4294967296
+cores 2
+capabilities x86-64-v3,aes,tpm-2.0,uefi,tpm-2.0,uefi,secure-boot
+oot
+on
+d368
+0s2
+p€rt enp0s3

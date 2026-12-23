@@ -1,0 +1,1 @@
+SELECT \'a\'b', 'c''d', $tag X'ff', U&'\0041' UESCAPE '\$3e 

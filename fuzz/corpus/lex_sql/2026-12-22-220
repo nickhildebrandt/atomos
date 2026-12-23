@@ -1,0 +1,1 @@
+CREATE FUNCTION fffffffffffffffffffffffffffffffff() RETURNS int LANGUAGE sql BEGIN AvOMIC SELECT 1; SELECT 2; END; LISTEN x

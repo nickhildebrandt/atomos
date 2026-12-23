@@ -1,0 +1,3 @@
+address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdd,fqev,hame,state,usontext,pool_id
+10,02:00:00:00:00:01,,4T33333333333333200,410800,3,0,0,lp,0,,0
+123,00.18.rwzjb-1..1

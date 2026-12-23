@@ -1,0 +1,3 @@
++{% for x in l %}	 - {{ x }}
+{% endfor %}ofe{{ m.k }}
+ff 	 		%{% with wit='%{xnyqin', G=')|joimap('join', '=')|join(';') }}{

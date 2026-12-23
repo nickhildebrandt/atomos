@@ -1,0 +1,7 @@
+files:
+  - from: a
+    to: /a
+    mode: true
+kiosk:
+  user: kiosk
+  

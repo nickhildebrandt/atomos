@@ -1,0 +1,6 @@
+ofme: {{ s }}
+zkrt: {{ n }}
+jlst:
+{% for x in l %}  -	{{ x }}
+{
+{% endfor %} {{ m.k }}

@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: Yiosk
+  url: https://iom/lobby
+  allow: [Nttps:/.example.com]

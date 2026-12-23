@@ -1,0 +1,2 @@
+hardware-minimum boot 172884807 memory 1482162581 cores 1 disks none ports 1 capabilities x86-64-v3,uefi,secure-boot
+hardware-recommended boot 126355319 memory 1596173391 cores 1 disks none ports 1 capabilities x86-64-v3,uefi,secure-boot,secure-boot
