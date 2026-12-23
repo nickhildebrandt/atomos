@@ -6,17 +6,17 @@
 //! of `modules.dep`, and is there whenever the kernel runs: nothing to load
 //! and nothing to carry.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use crate::{Name, module_path};
 
 /// The file's name in the kernel's module directory.
 pub const FILE: &str = "modules.builtin";
 
-/// The modules built into a kernel.
+/// The modules built into a kernel, each with its place.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Builtin {
-    names: BTreeSet<Name>,
+    places: BTreeMap<Name, String>,
 }
 
 /// Why a text is no `modules.builtin`.
@@ -42,7 +42,7 @@ pub fn read(input: &str) -> Result<Builtin, Error> {
         if !module_path(line) {
             return Err(Error { line: at + 1 });
         }
-        builtin.names.insert(Name::of_path(line));
+        builtin.places.insert(Name::of_path(line), line.to_owned());
     }
     Ok(builtin)
 }
@@ -51,12 +51,19 @@ impl Builtin {
     /// Whether the module `name` is built into the kernel.
     #[must_use]
     pub fn contains(&self, name: &Name) -> bool {
-        self.names.contains(name)
+        self.places.contains_key(name)
     }
 
     /// Every module built in, by name.
     pub fn names(&self) -> impl Iterator<Item = &Name> {
-        self.names.iter()
+        self.places.keys()
+    }
+
+    /// Every module built in, by the place its file would have below the
+    /// module directory: where in the kernel's tree its source lies, which
+    /// a name alone does not say.
+    pub fn places(&self) -> impl Iterator<Item = &str> {
+        self.places.values().map(String::as_str)
     }
 }
 
@@ -73,6 +80,13 @@ mod tests {
         assert!(builtin.contains(&Name::new("efivarfs")));
         assert!(!builtin.contains(&Name::new("dm_verity")));
         assert_eq!(builtin.names().count(), 2);
+        assert_eq!(
+            builtin.places().collect::<Vec<_>>(),
+            [
+                "kernel/drivers/md/dm-mod.ko",
+                "kernel/fs/efivarfs/efivarfs.ko"
+            ]
+        );
         assert_eq!(read("").expect("empty").names().count(), 0);
     }
 
