@@ -661,8 +661,8 @@ name = "read_edit_journal"
 path = "targets/read_edit_journal.rs"
 
 [[bin]]
-name = "render_config"
-path = "targets/render_config.rs"
+name = "substitute_variables"
+path = "targets/substitute_variables.rs"
 
 [[bin]]
 name = "read_dns_answer"

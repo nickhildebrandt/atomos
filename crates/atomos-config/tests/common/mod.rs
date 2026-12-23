@@ -16,6 +16,7 @@ pub(crate) mod golden;
 pub(crate) mod projects;
 pub(crate) mod refusals;
 pub(crate) mod schema;
+pub(crate) mod variables;
 
 use std::path::{Path, PathBuf};
 
@@ -270,25 +271,28 @@ fn projects(root: &Path, admitting: bool) -> Vec<(String, atomos_config::schema:
         if admitting && administrators::admitted_in_its_tests(&directory.join(project::FILE)) {
             source = administrators::admitted(&source);
         }
-        let read = project::read(&shown, &source).unwrap_or_else(|error| {
+        let read = variables::project(&directory, &shown, &source).unwrap_or_else(|error| {
             panic!("{shown} does not check out: {}", atomos_error::said(&error))
         });
         let machines = read
+            .project
             .machines
             .iter()
             .map(|entry| {
                 let at = format!("{name}/{}", entry.file());
                 let source =
                     std::fs::read_to_string(directory.join(entry.file())).expect("readable");
-                let machine = project::machine(&at, &source).unwrap_or_else(|error| {
-                    panic!("{at} does not check out: {}", atomos_error::said(&error))
-                });
+                let machine =
+                    variables::machine(&directory, &at, &source, &read).unwrap_or_else(|error| {
+                        panic!("{at} does not check out: {}", atomos_error::said(&error))
+                    });
                 (entry, at, machine)
             })
             .collect();
-        let assembled = project::assemble_every(&read, &shown, machines).unwrap_or_else(|error| {
-            panic!("{shown} does not check out: {}", atomos_error::said(&error))
-        });
+        let assembled =
+            project::assemble_every(&read.project, &shown, machines).unwrap_or_else(|error| {
+                panic!("{shown} does not check out: {}", atomos_error::said(&error))
+            });
         found.extend(assembled.into_iter().map(|(_, at, config)| (at, config)));
     }
     found

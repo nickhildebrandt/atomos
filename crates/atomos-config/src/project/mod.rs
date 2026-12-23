@@ -18,7 +18,7 @@ mod network_plan;
 mod pair;
 pub mod plane;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -31,6 +31,7 @@ use crate::schema::networks::{
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
+use crate::substitution::Scope;
 
 pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};
@@ -55,9 +56,14 @@ pub struct Project {
     /// For a human reader.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
-    /// Values looked up before the file is read, for this file alone.
+    /// Values looked up before the file is read: each `${name}` in this file
+    /// and in every machine's file of the project (decision 0282, T4).
     #[serde(default)]
-    pub variables: BTreeMap<String, Spanned<Variable>>,
+    pub variables: Vec<Spanned<Variable>>,
+    /// The names of the variables this file uses: its own, each of which
+    /// is used here or in a machine's file ([`assemble_every`]).
+    #[serde(skip)]
+    pub used: BTreeSet<String>,
     /// The one name the instance answers to, inside and out.
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
@@ -373,11 +379,14 @@ pub struct MachineFile {
     /// person (`os-release` names the system, atomos, M24.56).
     #[serde(default)]
     pub description: Option<Spanned<String>>,
-    /// Values this file looks up once, before anything is built: each used
-    /// anywhere in it as `{{ name }}`, the file rendered with them before it
-    /// is read (§14b).
+    /// Values this file looks up once, before anything is built: each
+    /// `${name}` in it, put into the file as read (§14b, decision 0282 T4).
     #[serde(default)]
-    pub variables: BTreeMap<String, Spanned<Variable>>,
+    pub variables: Vec<Spanned<Variable>>,
+    /// The names of the variables this file uses: its own, every one of
+    /// which it must, and its project's ([`assemble_every`]).
+    #[serde(skip)]
+    pub used: BTreeSet<String>,
     /// Console and X keyboard layout, e.g. `de`: a choice.
     #[serde(default)]
     pub keyboard: Option<Spanned<String>>,
@@ -603,11 +612,19 @@ fn isolation_unwritten(path: &str, network: &ProjectNetwork) -> Result<(), Error
 ///
 /// [`Error`] naming the file, the line and the column.
 pub fn read(path: &str, source: &str) -> Result<Project, Error> {
-    let mut project: Project = atomos_yaml::read(source).map_err(|error| Error::Parse {
-        path: path.to_owned(),
-        location: Some(crate::parser_location(&error)),
-        message: crate::parser_said(&error),
-    })?;
+    read_with(path, source, &Scope::default())
+}
+
+/// Read a project file as [`read`] does, each `${name}` in it the value
+/// `scope` gives its variable (decision 0282, T1-T5).
+///
+/// # Errors
+///
+/// As [`read`], and where a `${` names no variable of the file, or one
+/// whose value `scope` does not give.
+pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project, Error> {
+    let (mut project, used): (Project, _) = crate::substitution::read(path, source, scope)?;
+    project.used = used;
     project.ends = last_line(source);
     project.check(path)?;
     crate::nothing_written(path, source)?;
@@ -1249,11 +1266,21 @@ impl Project {
 /// file does not take, among them what is its entry's or the project's to
 /// say, with the keys it takes.
 pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
-    let mut machine: MachineFile = atomos_yaml::read(source).map_err(|error| Error::Parse {
-        path: path.to_owned(),
-        location: Some(crate::parser_location(&error)),
-        message: crate::parser_said(&error),
-    })?;
+    machine_with(path, source, &Scope::default())
+}
+
+/// Read a machine's file as [`machine`] does, each `${name}` in it the value
+/// `scope` gives its variable -- the file's own, or its project's (decision
+/// 0282, T1-T5).
+///
+/// # Errors
+///
+/// As [`machine`], and where a `${` names no variable known in the file, or
+/// one whose value `scope` does not give, and where the file declares a
+/// variable of a name its project's has.
+pub fn machine_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<MachineFile, Error> {
+    let (mut machine, used): (MachineFile, _) = crate::substitution::read(path, source, scope)?;
+    machine.used = used;
     machine.settle(path)?;
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     machine.ends = last_line(source);
@@ -1282,10 +1309,29 @@ fn last_line(source: &str) -> u64 {
 ///
 /// As [`machine`] and [`assemble_every`].
 pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
+    alone_with(path, name, source, &Scope::default())
+}
+
+/// Read a machine's file as [`alone`] does, each `${name}` in it the value
+/// `scope` gives its own variable (decision 0282, T1-T5): a lone file has
+/// no project whose variables it knows.
+///
+/// # Errors
+///
+/// As [`alone`], and as [`machine_with`].
+pub fn alone_with(
+    path: &str,
+    name: &str,
+    source: &str,
+    scope: &Scope<'_>,
+) -> Result<Config, Error> {
     let project = lone(name)?;
-    let file = machine(path, source)?;
     let entry = &project.machines[0];
-    let mut assembled = assemble_every(&project, FILE, vec![(entry, path.to_owned(), file)])?;
+    let mut assembled = assemble_every(
+        &project,
+        FILE,
+        vec![(entry, path.to_owned(), machine_with(path, source, scope)?)],
+    )?;
     let (_, _, config) = assembled.remove(0);
     Ok(config)
 }
@@ -1439,7 +1485,6 @@ fn assemble_one(
         name: entry.name.clone(),
         domain: project.domain.clone(),
         description: machine.description,
-        variables: machine.variables,
         hostname: None,
         timezone: chosen.timezone,
         keyboard: chosen.keyboard,
@@ -2341,6 +2386,7 @@ pub fn assemble_every<'p>(
     read: Vec<(&'p Entry, String, MachineFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
     one_provider_each(&read)?;
+    every_variable_used(project, project_path, &read)?;
     // Every choice written where it applies, every one missing said at once
     // (Q-518, decision 0100).
     let settled = crate::choices::settle(project, project_path, &read)?;
@@ -2392,6 +2438,60 @@ pub fn assemble_every<'p>(
         crate::coherence::a_network_s_ceilings_have_connections_to_hold(path, config)?;
     }
     Ok(assembled)
+}
+
+/// Every variable used (decision 0282, T4): a machine's in its file, and a
+/// project's in its file or in a machine's -- which only every machine read
+/// can say. A variable nothing uses is a command run, or a file read, for
+/// nothing, and most often the half of a misspelt name.
+fn every_variable_used(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, MachineFile)],
+) -> Result<(), Error> {
+    for (_, path, machine) in read {
+        if let Some(unused) = machine
+            .variables
+            .iter()
+            .find(|variable| !machine.used.contains(&variable.value.name.value))
+        {
+            return Err(unused_variable(path, unused, "in this file"));
+        }
+    }
+    if read.len() < project.machines.len() {
+        return Ok(());
+    }
+    let unused = project.variables.iter().find(|variable| {
+        let name = &variable.value.name.value;
+        !project.used.contains(name)
+            && read
+                .iter()
+                .all(|(_, _, machine)| !machine.used.contains(name))
+    });
+    unused.map_or(Ok(()), |unused| {
+        Err(unused_variable(
+            project_path,
+            unused,
+            "in the project's file or in any machine's file of it",
+        ))
+    })
+}
+
+/// The refusal of a variable nothing uses `where`.
+fn unused_variable(path: &str, variable: &Spanned<Variable>, place: &str) -> Error {
+    let name = &variable.value.name;
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: crate::schema::at(name),
+        field: "variables.name".to_owned(),
+        problem: "a variable nothing uses".to_owned(),
+        expected: format!("`${{{}}}` {place}", name.value),
+        found: format!("{:?}, used nowhere", name.value),
+        remedy: "use it, or delete it: a value nothing reads is a file read or a command run \
+                 for nothing, and most often the half of a name misspelt where it is used"
+            .to_owned(),
+    }
+    .at()
 }
 
 /// A network no machine of the project provides says what only its
