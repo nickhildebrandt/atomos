@@ -181,8 +181,10 @@ fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
         "TTYPath=/dev/tty1\n",
         "Environment=XDG_SESSION_CLASS=user\n",
         "Environment=XDG_SESSION_TYPE=wayland\n",
-        // Under MemoryDenyWriteExecute, Mesa interprets its shaders.
+        // Under MemoryDenyWriteExecute, Mesa interprets its shaders, and
+        // keeps none it compiled on disk (measurement 0237).
         "Environment=GALLIUM_DRIVER=softpipe\n",
+        "Environment=MESA_SHADER_CACHE_DISABLE=true\n",
         "MemoryDenyWriteExecute=yes\n",
         "RuntimeDirectory=atomos-kiosk\n",
         // Its group's to enter, to connect to its socket.

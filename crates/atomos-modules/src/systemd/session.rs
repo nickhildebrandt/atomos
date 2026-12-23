@@ -4,7 +4,8 @@
 //! runs in it (Q-109): what the session is, how its program meets the
 //! screen ([`Screen`]), the person's bus it is given ([`PersonBus`]), and
 //! what its confinement holds of the machine -- its devices and that bus,
-//! in a mount namespace of its own (Q-154).
+//! in a mount namespace of its own (Q-154) -- and, for a compositor, how
+//! Mesa draws in it ([`MESA_ENVIRONMENT`]).
 
 use std::fmt::Write as _;
 
@@ -87,8 +88,43 @@ pub enum Screen {
 /// report).
 pub const RENDER_NODES: std::ops::RangeInclusive<u16> = 128..=191;
 
+/// The software rasteriser Mesa draws with where a program draws in
+/// software under `MemoryDenyWriteExecute`: softpipe, which interprets,
+/// never llvmpipe, which compiles each shader into machine code as it runs
+/// and so needs memory both writable and executable, and dies of the
+/// directive. Mesa (25.0.7) reads `GALLIUM_DRIVER` only where it makes a
+/// software screen (`sw_screen_create_vk`) -- a GPU without a driver, or
+/// with no render node -- and, where a GPU's driver failed, to skip the
+/// fallback to zink (`eglapi.c`). A GPU's own driver is named by its render
+/// node's kernel driver and never reads it: on the test laptop the
+/// compositor draws with iris while it is set (measurement 0237). Said by
+/// a compositor's confinement ([`MESA_ENVIRONMENT`]) and by the kiosk's
+/// application, which runs under the same directive.
+pub const SOFTWARE_RASTERISER: (&str, &str) = ("GALLIUM_DRIVER", "softpipe");
+
+/// How Mesa draws in the confinement of a compositor that takes its devices
+/// from logind ([`Screen::NodesFromLogind`]) -- the desktop's and the
+/// kiosk's, and the greeter's once it exists -- each said in its unit's
+/// environment, after the unit's own (measurement 0237):
+///
+/// - **The software rasteriser, where it draws in software**
+///   ([`SOFTWARE_RASTERISER`]).
+/// - **No shader cache on disk**, said rather than left to fail at each
+///   start: `ProtectHome` hides the home Mesa would keep it in. A cache
+///   kept elsewhere gains nothing measurable -- on the test laptop's GPU a
+///   warm one brought the first frame no sooner beyond chance -- and
+///   `/var`, where it could be, is memory, empty at every boot. On the
+///   desktop it would be a risk besides: the person's apps run as the
+///   compositor's account, so a directory the compositor writes is one they
+///   could write, and a shader binary planted there would be run by the
+///   compositor's driver. (A kiosk's compositor has an account of its own,
+///   so there the first two reasons alone stand.)
+pub const MESA_ENVIRONMENT: [(&str, &str); 2] =
+    [SOFTWARE_RASTERISER, ("MESA_SHADER_CACHE_DISABLE", "true")];
+
 /// What a session's confinement holds of the machine (`session`): its
-/// devices, and the person's bus where it is given.
+/// devices, the person's bus where it is given, and, for a compositor, how
+/// Mesa draws in it ([`MESA_ENVIRONMENT`]).
 pub(super) fn session_confined(out: &mut String, session: &Session) {
     // A session's console is the one device it opens itself: the screen and
     // the input are handed over by logind, opened by logind, and need no
@@ -102,7 +138,9 @@ pub(super) fn session_confined(out: &mut String, session: &Session) {
     // numbers from `/sys` ([`Screen::NodesFromLogind`]): what it holds of
     // the seat is what logind hands over, and the GPUs' render nodes, which
     // it draws on and which set no mode. Not the machine's disks, its
-    // memory or anything else plugged in (Q-154).
+    // memory or anything else plugged in (Q-154). How Mesa draws in that
+    // confinement follows from it, and is said with it
+    // ([`MESA_ENVIRONMENT`]).
     let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
     let _ = writeln!(out, "PrivateDevices=yes");
     let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
@@ -112,6 +150,9 @@ pub(super) fn session_confined(out: &mut String, session: &Session) {
                 .map(|number| format!("-/dev/dri/renderD{number}"))
                 .collect();
             let _ = writeln!(out, "BindPaths={}", nodes.join(" "));
+            for (name, value) in MESA_ENVIRONMENT {
+                let _ = writeln!(out, "Environment={name}={value}");
+            }
         }
         Screen::Text => {}
     }

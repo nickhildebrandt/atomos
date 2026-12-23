@@ -536,6 +536,27 @@ end the loop first and leave the session's unit waiting to restart. The
 desktop's QEMU test makes it fail and reads the consoles' unit run again,
 the compositor never started.
 
+**No shader cache on disk.** Mesa keeps the shaders a card's driver
+compiled in a cache under the home, which the unit hides (`ProtectHome`);
+left to it, Mesa says at every start that it failed and goes without. The
+unit says it instead (`MESA_SHADER_CACHE_DISABLE=true`), and hands it on
+to the shell's components, which draw in the same confinement. A cache
+kept elsewhere would be no measurable gain and a risk. On the test
+laptop's GPU a warm cache did not bring the first frame sooner beyond
+chance (248.5 against 267.4 ms from the unit's start, the medians of 14
+starts each in random order, p 0.18 -- a lead of about 20 ms, which 14
+starts this spread cannot tell from chance), and the longest drawing time
+of the first ten seconds was the same with or without one (measurement
+0237); `/var`, where it could be kept, is memory, empty at every boot. And
+the person's apps run as the compositor's account: a directory the
+compositor writes is one they could write, and a shader binary planted
+there would be run by the compositor's driver. The software rasteriser
+and this are both the session's confinement's (`systemd::MESA_ENVIRONMENT`), which refuses a
+unit that says either again, so the kiosk's compositor says them too, and
+so will the greeter's once it exists. On a machine with a GPU the hardware
+harness's `renderer` claim reads the compositor's lines of the boot and
+fails on any line of Mesa's about a shader cache (decision 0263).
+
 **Where there is a GPU, an app's pixels reach the screen without a copy.**
 The compositor serves `zwp_linux_dmabuf_v1` (version 5) and names in it the
 device it draws on -- the GPU's render node, or the card where it has

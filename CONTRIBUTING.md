@@ -1308,7 +1308,7 @@ can test.
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
-| `atomos-hardware-harness` | The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped |
+| `atomos-hardware-harness` | The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, the compositor's renderer, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |
 | `atomos-pulseaudio` | The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them |
@@ -2284,15 +2284,17 @@ inherited from the workspace, each by the crate it is:
   `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose table
   says where its rollback finds the ESP the boot loader started from, on
   `atomos-journal`, whose entry and catalogue each record is said to the
-  machine's journal as (decision 0256), on `atomos-syscall-process`,
-  `atomos-version` and `atomos-error`, as every program does; nothing
-  depends on it but its fuzz targets. It is a program of its own, not a task
-  of `atomos-ci`, because it links `atomos-syscall`, which the driver may
-  not (decision 0059): `cargo xtask hardware` copies it to the machine under
-  test for one run and keeps the records it writes, by its own copy of their
-  format ([decision
-  0263](docs/decisions/0263-the-hardware-test-harness.md)). No image carries
-  it.
+  machine's journal as (decision 0256), on `atomos-node`, whose reader of
+  the journal's files -- the journal's one reader of their format (decision
+  0095) -- its `renderer` claim reads the compositor's lines with (decision
+  0263, amended 2026-12-23), on `atomos-syscall-process`, `atomos-version`
+  and `atomos-error`, as every program does; nothing depends on it but its
+  fuzz targets. It is a program of its own, not a task of `atomos-ci`,
+  because it links `atomos-syscall`, which the driver may not (decision
+  0059): `cargo xtask hardware` copies it to the machine under test for one
+  run and keeps the records it writes, by its own copy of their format
+  ([decision 0263](docs/decisions/0263-the-hardware-test-harness.md)). No
+  image carries it.
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`

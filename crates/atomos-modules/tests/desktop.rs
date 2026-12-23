@@ -267,6 +267,11 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // run the drawing unit again.
         "Requires=atomos-drawing.service\n",
         "EnvironmentFile=/run/atomos-drawing/drawing.env\n",
+        // Mesa's software path that compiles nothing while it runs, so that
+        // MemoryDenyWriteExecute stays; and no shader cache on disk, which
+        // the person's apps could write (measurement 0237).
+        "Environment=GALLIUM_DRIVER=softpipe\n",
+        "Environment=MESA_SHADER_CACHE_DISABLE=true\n",
         // Under the baseline, every line of it: nothing excepted.
         "NoNewPrivileges=yes\n",
         "ProtectHome=yes\n",
