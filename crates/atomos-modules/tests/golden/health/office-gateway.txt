@@ -234,6 +234,8 @@ enable srv.mount
 enable var-lib-atomos\x2dfeeds.mount
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-kea.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
 enable var-log-journal.mount
 enable zfs-zed.service
 enable zfs.target

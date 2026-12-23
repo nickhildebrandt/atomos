@@ -608,7 +608,7 @@ fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root
     assert!(
         argv[2].contains(
             "for dataset in 'data/atomos-journal' 'data/atomos-kea' 'data/atomos-timesync' \
-             'data/atomos-keyring';"
+             'data/atomos-timers' 'data/atomos-keyring';"
         ),
         "{argv:?}"
     );
@@ -634,7 +634,7 @@ fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root
     assert!(
         argv[2].starts_with(
             "for dataset in 'data/srv' 'data/atomos-journal' 'data/atomos-kea' \
-             'data/atomos-timesync';"
+             'data/atomos-timesync' 'data/atomos-timers';"
         ),
         "{argv:?}"
     );
@@ -790,8 +790,8 @@ fn no_early_key_is_claimed_for_a_plain_first_pool_and_one_is_however_the_vault_o
 fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of_their_own() {
     // Q-287: the journal, sized from the pool, a tenth of it, at most
     // 4 GiB -- 64 MiB for the runtime vault, 32 MiB for Kea's leases and
-    // 16 MiB for the clock's saved time (decision 0094), each its dataset's
-    // reservation.
+    // 16 MiB each for the clock's saved time and the timers' records
+    // (decision 0094), each its dataset's reservation.
     let sized = leased(EARLY);
     let reserved = claim(&sized, "storage:reserved/data");
     let check = inside(&reserved.check);
@@ -801,7 +801,9 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
     let zfs = |journal: u64, keyring: u64, state: u64, clock: u64| {
         format!(
             "case \"$*\" in *atomos-journal) echo {journal} ;; *atomos-keyring) echo {keyring} ;; \
-             *atomos-kea) echo {state} ;; *atomos-timesync) echo {clock} ;; *) exit 2 ;; esac"
+             *atomos-kea) echo {state} ;; *atomos-timesync) echo {clock} ;; *atomos-timers) \
+             echo {} ;; *) exit 2 ;; esac",
+            16 << 20
         )
     };
     let ten = pool(10 << 30);
@@ -839,7 +841,8 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
         breaks,
         "zfs set reservation=none 'data/atomos-journal' && zfs set reservation=none \
          'data/atomos-keyring' && zfs set reservation=none 'data/atomos-kea' && zfs set \
-         reservation=none 'data/atomos-timesync'"
+         reservation=none 'data/atomos-timesync' && zfs set reservation=none \
+         'data/atomos-timers'"
     );
     assert_eq!(
         mends,
@@ -847,12 +850,13 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
     );
     // Sized by the machine: a tenth of what `zpool get size` says, at most
     // 4 GiB -- the rule stated, so that a byte short of it fails -- beside
-    // the clock's saved time's 16 MiB, which every machine keeps.
+    // the clock's saved time's and the timers' records' 16 MiB each, which
+    // every machine with a pool keeps.
     let machine = claims(MIRRORED);
     let check = inside(&claim(&machine, "storage:reserved/data").check).clone();
     let journal_beside_the_clock = |bytes: u64| {
         format!(
-            "case \"$*\" in *atomos-timesync) echo {} ;; *) echo {bytes} ;; esac",
+            "case \"$*\" in *atomos-timesync|*atomos-timers) echo {} ;; *) echo {bytes} ;; esac",
             16 << 20
         )
     };
@@ -893,7 +897,7 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
 
 /// Each dataset atomos makes on the first pool, by its claim, with its
 /// name and its root's owner and mode, as its module makes them.
-const OWNED: [(&str, &str, &str); 5] = [
+const OWNED: [(&str, &str, &str); 6] = [
     ("storage:owned/srv", "data/srv", "root:root 755"),
     (
         "storage:owned/var/log/journal",
@@ -911,6 +915,11 @@ const OWNED: [(&str, &str, &str); 5] = [
         "atomos-time:atomos-time 755",
     ),
     (
+        "storage:owned/var/lib/systemd/timers",
+        "data/atomos-timers",
+        "root:root 755",
+    ),
+    (
         "storage:owned/var/lib/atomos-keyring/vault",
         "data/atomos-keyring",
         "root:root 755",
@@ -922,7 +931,8 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
     // Stage 3 of 6004d425: a pool made by a user of the moment left the
     // runtime vault's root to its uid, and the keyring could not write the
     // vault. Each dataset atomos makes -- the one declared, the journal's,
-    // Kea's leases', the clock's saved time's and the runtime vault's -- claims its root's owner and
+    // Kea's leases', the clock's saved time's, the timers' records' and the
+    // runtime vault's -- claims its root's owner and
     // mode, as its module makes them.
     let source = format!(
         "vault:\n  unlock: passphrase\n{}",
@@ -941,6 +951,7 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
             "storage:owned/var/log/journal",
             "storage:owned/var/lib/kea",
             "storage:owned/var/lib/systemd/timesync",
+            "storage:owned/var/lib/systemd/timers",
             "storage:owned/var/lib/atomos-keyring/vault",
         ]
     );

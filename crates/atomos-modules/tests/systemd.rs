@@ -2275,6 +2275,85 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
 
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_starts_a_persistent_timer_only_after_the_mount_of_the_timers_records() {
+    // Roadmap M24.61, decision 0094: the timers' records are a place kept on
+    // the pool, and systemd gives every persistent timer a requirement on,
+    // and an order after, the mount that holds them -- so that no timer reads
+    // its record before the dataset is there, and a run missed while the
+    // machine was off is made up from the record the pool kept. Technique:
+    // the units as the modules write them, loaded by systemd in test mode;
+    // oracle: systemd's own dependency table of the timer.
+    use atomos_config::state::TIMERS;
+
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-records-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let mut rootfs = Rootfs::new();
+    let mount = format!("{}.mount", escaped_path(TIMERS.path));
+    assert_eq!(mount, "var-lib-systemd-timers.mount");
+    systemd::dataset(
+        &mut rootfs,
+        BUILDER,
+        &systemd::Dataset {
+            name: format!("data/{}", TIMERS.dataset),
+            path: TIMERS.path.to_owned(),
+            options: vec!["noexec".to_owned()],
+            needs: vec!["atomos-pool-import-data.service".to_owned()],
+            keyed: false,
+            because: TIMERS.holds.to_owned(),
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    systemd::timer(&mut rootfs, BUILDER, &monthly())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for unit in [mount.as_str(), "thing.timer"] {
+        std::fs::write(
+            directory.join(unit),
+            rootfs
+                .read(&format!("/etc/systemd/system/{unit}"))
+                .expect("the unit is written"),
+        )
+        .expect("the unit");
+    }
+    std::fs::write(
+        directory.join("thing.service"),
+        "[Service]\nType=oneshot\nExecStart=/bin/true\n",
+    )
+    .expect("the service");
+    std::fs::write(
+        directory.join("atomos-test.target"),
+        "[Unit]\nWants=thing.timer\n",
+    )
+    .expect("the target");
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+        .args([
+            "--test",
+            "--system",
+            "--unit=atomos-test.target",
+            "--no-pager",
+        ])
+        .env("SYSTEMD_UNIT_PATH", directory)
+        .output()
+        .expect("systemd runs in test mode");
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let unit = printed
+        .split("→ Unit ")
+        .find(|section| section.starts_with("thing.timer:"))
+        .unwrap_or_else(|| panic!("systemd did not load the timer:\n{printed}"));
+    let lines: Vec<&str> = unit.lines().map(str::trim).collect();
+    for kind in ["Requires", "After"] {
+        let wanted = format!("{kind}: {mount} ");
+        assert!(
+            lines.iter().any(|line| line.starts_with(&wanted)),
+            "{wanted} in:\n{unit}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_change_as_it_was_written() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-changed-")
@@ -2606,8 +2685,9 @@ fn a_timer_starts_its_service_on_the_calendar_spread_and_persistent() {
         ("Description", "Do the thing every month"),
         ("OnCalendar", "monthly"),
         ("RandomizedDelaySec", "1d"),
-        // A start missed while the machine was off is made up as it boots,
-        // where systemd's record of the last one outlives a boot (Q-293).
+        // A start missed while the machine was off is made up once as it
+        // boots, from systemd's record of the last one, which a machine with
+        // a pool keeps there (`state::TIMERS`, roadmap M24.61).
         ("Persistent", "yes"),
         ("Unit", "thing.service"),
         ("WantedBy", "timers.target"),

@@ -28,9 +28,12 @@ pub struct Timer<'a> {
 /// Write a timer for a service, and enable it for `timers.target`.
 ///
 /// Persistent, so that a start missed while the machine was off is made up
-/// as it boots -- where systemd's record of the last one outlives a boot,
-/// which on atomos it does not yet (Q-293); with no record, a timer waits
-/// for its date.
+/// once as it boots, under its random delay (systemd.timer(5)): systemd
+/// keeps when each timer last fired in `/var/lib/systemd/timers`, which a
+/// machine with a pool keeps on it ([`atomos_config::state::TIMERS`],
+/// roadmap M24.61), and orders the timer after that place's mount. Where it
+/// is in memory -- a machine without a pool -- a timer finds no record and
+/// waits for its next moment, as the build says.
 ///
 /// # Errors
 ///
