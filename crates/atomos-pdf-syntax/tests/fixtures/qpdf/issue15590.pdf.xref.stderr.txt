@@ -1,0 +1,4 @@
+WARNING: fixture-repair-issue15590.pdf: file is damaged
+WARNING: fixture-repair-issue15590.pdf: can't find startxref
+WARNING: fixture-repair-issue15590.pdf: Attempting to reconstruct cross-reference table
+qpdf: fixture-repair-issue15590.pdf: root of pages tree has no /Kids array

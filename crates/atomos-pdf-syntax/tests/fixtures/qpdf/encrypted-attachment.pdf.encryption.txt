@@ -1,0 +1,16 @@
+Incorrect password supplied
+R = 6
+P = -4
+User password = 
+extract for accessibility: allowed
+extract for any purpose: allowed
+print low resolution: allowed
+print high resolution: allowed
+modify document assembly: allowed
+modify forms: allowed
+modify annotations: allowed
+modify other: allowed
+modify anything: allowed
+stream encryption method: none
+string encryption method: none
+file encryption method: AESv3
