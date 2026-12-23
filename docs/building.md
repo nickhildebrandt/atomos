@@ -224,8 +224,9 @@ the directory it goes in -- the programs of the Desktop root's closure,
 which `atomos_programs::desktop()` derives from the table of programs
 (`crates/atomos-programs/programs.tsv`): its internal programs (the
 compositor, the wake broker `atomos-wake`, the Clocks' alarm service
-`atomos-clocks-alarms`, the Secret Service `atomos-secret-service` and the
-grant of realtime scheduling `atomos-realtime`) in
+`atomos-clocks-alarms`, the Secret Service `atomos-secret-service`, the
+grant of realtime scheduling `atomos-realtime` and the session manager
+`atomos-session-manager`) in
 `usr/lib/atomos`, the helpers apps start (Files's `atomos-files-thumbnailer`
 and the Archive Manager's `atomos-archive-reader`) in `usr/libexec/atomos`,
 and every app of the kit in `usr/bin` -- and the cargo profile it is built with: `release`, built the
