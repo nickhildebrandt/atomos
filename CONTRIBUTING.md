@@ -4996,6 +4996,24 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   accountsservice): each stand-in on the bus the machine has its service
   on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests
   alone.
+- **What stands on that bus is the testkit's**: a service the test
+  stands in for is one `atomos_testkit::bus::Service` -- a connection that
+  owns the service's names, waiting its turn in the bus's queue where the
+  last stand-in still holds one, answers each call by the test's answerer,
+  keeps every call and sends what the test hands it; logind is
+  `atomos_testkit::logind`'s, which answers as systemd 257's logind does
+  over a machine the test describes, its members held to
+  `org.freedesktop.login1(5)` of the pinned systemd by an oracle. Where
+  it departs from logind, its module says so: its callers are one user,
+  never root, owning every session the test does not mark another's;
+  polkit denies only what the test names; a member its table does not
+  list is refused as an unknown one; a test's own flood or misanswer is
+  its `Fault`. A client's
+  refusals of what no bus would send are reached on an
+  `atomos_testkit::bus::Scripted` bus, atomos-dbus's own server side,
+  whose every byte the test writes. A new stand-in is written on them,
+  never as a loop or a scripted bus of a crate's own; those older than
+  them move onto them (roadmap M0.248 names what is left).
 - **A test starts a program one way, and gives it no bus of the
   machine's**: `atomos_testkit::run::command` -- and `run::cleared`, for a
   program whose environment the test writes whole -- is the one way a

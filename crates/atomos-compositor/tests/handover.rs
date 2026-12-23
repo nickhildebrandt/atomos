@@ -29,7 +29,7 @@ use atomos_wayland::geometry::{Logical, Rectangle};
 use common::clock::Stepped;
 use common::desktop::frame;
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, Say, seat};
+use common::logind::{Bus, LogindStandIn, Keeping, Say, seat};
 use common::world::{HEIGHT, WIDTH, World, stepped_headless};
 
 /// The frames a screen drew, each as RGBA rows from the top.
@@ -214,13 +214,13 @@ fn taken_on(logo: Option<Logo>, seat: Option<Seat>) -> (World<Recording>, Frames
 
 /// Says the session is (`true`) or is not in front, as logind does, and
 /// waits until the session followed.
-fn in_front(world: &mut World<Recording>, fake: &FakeLogind, active: bool) {
+fn in_front(world: &mut World<Recording>, stand_in: &LogindStandIn, active: bool) {
     let said = if active {
         "the session is in front again"
     } else {
         "the session left the front"
     };
-    fake.say(Say::Active(active, !active));
+    stand_in.say(Say::Active(active, !active));
     let started = Instant::now();
     loop {
         world
@@ -642,7 +642,7 @@ fn a_screen_never_handed_over_is_given_up_at_once() {
 #[test]
 fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once() {
     let bus = Bus::start("compositor-handover");
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let (mut world, frames, _busy) = taken_on(Some(logo()), Some(seat(&bus)));
     let _window = world.shown(100, 80, 0xffff_ffff);
     turn_until(
@@ -650,8 +650,8 @@ fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once()
         |session| session.desktop().handover_frame().is_none(),
         "the content revealed",
     );
-    in_front(&mut world, &fake, false);
-    in_front(&mut world, &fake, true);
+    in_front(&mut world, &stand_in, false);
+    in_front(&mut world, &stand_in, true);
     // Until the login's handover says the other holder left the
     // handover frame (decision 0269), the screen is whatever it left: the
     // content is drawn at once, never a frame of black first.
@@ -669,7 +669,7 @@ fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once()
     );
     // Away again and asked to stop, it stops at once: nothing it draws
     // reaches the screen, so nothing is concealed.
-    in_front(&mut world, &fake, false);
+    in_front(&mut world, &stand_in, false);
     world.session.ask_to_stop("the test");
     assert!(world.session.may_stop(world.now_us()));
     // The screen is another holder's: nothing of this one is left on it.
@@ -680,14 +680,14 @@ fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once()
 #[test]
 fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_wakes_nobody() {
     let bus = Bus::start("compositor-handover-away");
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let (mut world, frames, _busy) = taken_on(None, Some(seat(&bus)));
     turn_until(
         &mut world,
         |_| !frames.borrow().is_empty(),
         "the first frame",
     );
-    in_front(&mut world, &fake, false);
+    in_front(&mut world, &stand_in, false);
     let drawn = frames.borrow().len();
     // Counted from the first frame's presentation, which may lie a
     // refresh ahead of the clock when it was drawn.
@@ -721,7 +721,7 @@ fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_
         "{said:?}"
     );
     // Back in front, nobody saw a passage: the content is shown at once.
-    in_front(&mut world, &fake, true);
+    in_front(&mut world, &stand_in, true);
     turn_until(
         &mut world,
         |_| frames.borrow().len() > drawn,
