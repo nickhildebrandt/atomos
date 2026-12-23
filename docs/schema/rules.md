@@ -151,12 +151,11 @@ every rule below serves:
   No anchors, aliases, tags, document markers or folded text (`>`); text
   over several lines is a literal block (`|`). A refusal names its line and
   column and what to write instead.
-- **S-FILE-5. A file is rendered before it is read** ([the template
-  language](README.md#the-whole-template-language)): its `variables` are
-  looked up and printed into it. What the rest of atomos reads is the
-  rendered text, so nothing below meets a template. This is what is built
-  today, and roadmap M3.1 replaces it by [Substitution](#substitution)'s
-  S-SUBST-1 to S-SUBST-5, withdrawing it.
+- **S-FILE-5. A file's variables are substituted, never templated**
+  ([Substitution](#substitution), S-SUBST-1 to S-SUBST-5; [the
+  example](README.md#substitution-never-templating)): the file is read as
+  YAML first, and what the rest of atomos reads is the file as read with
+  the values in it, so nothing below meets a template.
 
 ## Words
 
@@ -241,7 +240,7 @@ every rule below serves:
 ## Names
 
 What the operator names — a machine, a network, a pool, a peer, a
-vault entry, a test — is one grammar:
+vault entry, a test, a variable — is one grammar:
 
 - **S-NAME-1.**
   - **lowercase letters `a`–`z`, digits and hyphens**, beginning with a
@@ -334,8 +333,7 @@ udp/51820`).
 - **S-SHAPE-2 (S2). A named collection is entries, its identity key
   first**: `name` where the entry declares the thing, the referred kind's
   word where it attaches to one (S-REF-2). *Why:* uniqueness checked,
-  an editor's support, no interpolation into a key. `variables`, still a map
-  keyed by the variables' names, becomes such a list with roadmap M3.1.
+  an editor's support, no interpolation into a key. `variables` is such a list (roadmap M3.1).
 - **S-SHAPE-3 (S3). One of several kinds: the kind is the key.** Exactly
   one of the sibling keys naming the kinds is written, and the fields of
   that kind alone stand beside it: a variable's `value`, `file` or
@@ -817,12 +815,35 @@ acknowledge:
 
 ## Substitution
 
-- **S-SUBST-1 to S-SUBST-5 (T1 to T5). Substitution, never templating**:
-  a file is read as YAML first, and a variable is substituted on the
-  parsed tree, typed, never on text and never again into what a file or a
-  command gave, as decision 0282 §4 states the five. They are written here
-  in full with the reader that holds them (roadmap M3.1); until then a file
-  is rendered as S-FILE-5 says.
+- **S-SUBST-1 (T1). A file is read as YAML first**, by atomos's reader,
+  so that it is YAML as written -- for the editor, the assistant and a
+  JSON Schema. Substitution happens on the parsed tree, never on text:
+  nothing a value holds can make indentation, a key or a line.
+- **S-SUBST-2 (T2). A value that is exactly `${name}` takes the
+  variable's value with its type** -- text, a number, `true` or `false`, a
+  list or a table. Inside a longer text a variable is spliced as text, and
+  must be text, a number or a yes/no; a list or a table there is refused at
+  the `${`. A key is never substituted (S-SHAPE-2), and `$${` writes a
+  literal `${`. Inside `[ ]` or `{ }` a reference is quoted
+  (`["${name}"]`), since there `{` and `}` end a plain value; quoted, a
+  whole value keeps its type.
+- **S-SUBST-3 (T3). What a file or a command gives is data**: it is never
+  substituted again, at any depth, and the `variables` list refers to no
+  variable. *Why:* the trust rule Ansible 2.19 adopted after its
+  template-injection defects.
+- **S-SUBST-4 (T4). `variables` is a list of entries** (S-SHAPE-2):
+  `name`, one of `value`, `file` and `command` (S-SHAPE-3), and beside them
+  `parse`, `timeout` and `working_directory`, the tool's own. A project's
+  variables are known in the project's file and in every machine file of
+  it; a machine file's in that file alone; a name in both is refused (no
+  shadowing, no override). A variable used nowhere is refused.
+- **S-SUBST-5 (T5). An unknown `${name}` is refused at its span**, naming
+  the nearest names; every later error about a substituted value names the
+  line and column of its `${`. `validate` prints each variable's value and
+  source; no `render` command returns. *Why:* Q-270, "no Jinja in the
+  YAML, a `${name}` substitution that stays valid YAML", made precise by
+  decision 0282 §4; Helm's, Salt's and Ansible's failures with templated
+  YAML.
 
 ## The canonical form
 
@@ -1104,7 +1125,7 @@ today, with what ends it.
 | `uuid` | The UUID a filesystem carries, by which a mount finds it, as `blkid` and `/dev/disk/by-uuid` show it. | singular; value | tool: util-linux | `device`, `dev`, `partuuid` |
 | `valid_for` | How long a certificate a test asks of stays valid at least, from the moment it is asked. | participle; value | English | `min_validity`, `expires_after`, `horizon` |
 | `value` | What a variable is set to, written in the file as any YAML value, and in a test what a `sysctl` is asked to be set to. *Departs:* A variable's `value` is the one field of any shape (S-SHAPE-1); a test's `value` is text, a second type under the word; roadmap M3.247 decides it. | singular; value | English | `data`, `setting` |
-| `variables` | Named values a file looks up before it is read, each written in it, read from a file or printed by a command on the build machine, for that file alone. *Departs:* Today a map keyed by each variable's name, the one map keyed by data, which S1 refuses; M3.1 makes it a list of entries with `name` first (S2, T4). | plural; entries | English | `vars`, `params`, `parameters` |
+| `variables` | Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build machine, a project's known in every file of it and a machine file's in that file alone. | plural; entries | English | `vars`, `params`, `parameters` |
 | `vault` | The machine's vault, the encrypted store of its secrets, and how it opens at boot. | singular; block | English | `keyring`, `keystore`, `secrets` |
 | `version` | In a test, what the installed version of a Debian `package` is asked to begin with. | singular; value | tool: Debian | `release` |
 | `vlan` | A network's VLAN identifier, the IEEE 802.1Q VID its frames are tagged with. | singular; value | standard: IEEE 802.1Q | `vid`, `vlan_id`, `tag` |
@@ -1190,8 +1211,8 @@ Each row names the rules it holds by their identifiers.
 | S-FILE-1 | The schema's types: what a person writes is a project file and a machine's file (`project::MachineFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
 | S-FILE-2 | The schema's types: each file's type takes only its own fields |
 | S-FILE-3 | The reader of a machine's entry's `file`. Not yet: the `file` that names the file named after the machine refused, a consequence written (M3.56) |
-| S-FILE-4, S-VALUE-1, S-VALUE-2 | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- the variables block, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
-| S-FILE-5 | The engine's rendering (`atomos_engine::variables::rendered`, `atomos-template`'s `render_yaml`) before the project's reader, as `atomos render` prints it; withdrawn by M3.1 |
+| S-FILE-4, S-VALUE-1, S-VALUE-2 | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- a variable's `value`, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
+| S-FILE-5 | The project's reader: every file read through `atomos_yaml::Document` and its variables substituted on the tree (`atomos_config::substitution`) before its type reads it, as S-SUBST-1 to S-SUBST-5 hold it |
 | S-WORD-1, S-BLOCK-2 | Review: a word's sense is not a program's to judge |
 | S-WORD-2 | Review |
 | S-WORD-3 | The glossary as data, [`glossary.yaml`](glossary.yaml), each row with its source, read by `atomos-config`'s test `tests/glossary.rs`, which generates the glossary above. Not yet: every key and value of the schema's walk resolved to a row or a catalogue (M3.179) |
@@ -1205,7 +1226,7 @@ Each row names the rules it holds by their identifiers.
 | S-NAME-3 | The check, as the project assembles its machines |
 | S-NAME-4 | The check, at the network's `role` |
 | S-NAME-5 | The check, at the subdomain or the network's name, on the machine and across the project (`subdomains_hide_no_name`), naming the name's line |
-| S-SHAPE-1, S-SHAPE-2, S-SHAPE-3, S-SHAPE-5 | Not yet: the schema's walk (M3.179); `variables` reshaped into entries by M3.1. Today the schema's types hold S-SHAPE-3's one source per field |
+| S-SHAPE-1, S-SHAPE-2, S-SHAPE-3, S-SHAPE-5 | Not yet: the schema's walk (M3.179). Today the schema's types hold S-SHAPE-3's one source per field |
 | S-SHAPE-4 | Not yet: by construction in the reader's types, every set read into a sorted set, and a metamorphic property -- a set's entries permuted, the same plan -- as its test (M3.179) |
 | S-SHAPE-6, S-SHAPE-7, S-SHAPE-8 | The schema's types |
 | S-BOOLEAN-1 | Withdrawn into S-BOOLEAN-6 |
@@ -1239,4 +1260,4 @@ Each row names the rules it holds by their identifiers.
 | S-DOC-1 | The glossary above: generated from [`glossary.yaml`](glossary.yaml) and compared by `tests/glossary.rs` (`ATOMOS_BLESS=1` writes it). The manual's page: review. Not yet: the table of fields, the reference's tables and the JSON Schema generated from the schema (M3.59) |
 | S-DOC-2 | Every whole configuration in the documentation is checked |
 | S-DOC-3 | `tests/glossary.rs`: every `code` of the manual's terminology a key word of the glossary |
-| S-SUBST-1, S-SUBST-2, S-SUBST-3, S-SUBST-4, S-SUBST-5 | Not yet: the reader's types, a property and a fuzz target (M3.1) |
+| S-SUBST-1, S-SUBST-2, S-SUBST-3, S-SUBST-4, S-SUBST-5 | The reader's types: `atomos_yaml::Document`, whose replaced scalar is data and never offered again, and `atomos_config::substitution`, each refusal at its span; a property test that no substituted value changes the tree's shape, the variables' state tests, and the fuzz target `substitute_variables` |

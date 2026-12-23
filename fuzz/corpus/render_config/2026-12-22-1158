@@ -1,13 +1,0 @@
-name: xm
-kariables:
-  admins:
-    value:
-      - name: eaf
-        shell: /dok/dcks
-      - nan'b's'
-' ' ' ''b's'
-'
-': /auz/dagz
-users:
-services:{%- for((H(( admin in admins %}  ?     -                     p|?	}{ admin.shell }}
-{%- endfor %}

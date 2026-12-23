@@ -1,11 +1,0 @@
-variables:
-  # {v a }} ie
-  a:
-    value:
-      - 0:
-          - 0:
-                  1     : 2
-desc#*riptvalue:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA 2
-description: "wo:
-  [ores:
-   # kd	|~{{ a }} i}

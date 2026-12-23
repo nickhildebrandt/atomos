@@ -1,7 +1,0 @@
-name
-variables:
-  cores:
-    value: 4
-  facdor:
-    value: 2
-description: "workers {{ corGs * factor + 1 }}"

@@ -1,5 +1,0 @@
-name: xv
-variables:
-  release:
-    value: 0b9,0
-description: "zclfpbl {{ release }}"

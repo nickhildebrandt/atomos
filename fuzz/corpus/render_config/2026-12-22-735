@@ -1,5 +1,0 @@
-name
-variables:
-  cores:
-    value: spanfactyyyyyyyyyyyyyy 2
-description: "workers {{ cores *        + 1 }}"

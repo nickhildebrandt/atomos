@@ -125,7 +125,6 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             expectations,
             plan,
         } => validate::every(config.as_deref(), *expectations, *plan, output),
-        Command::Render { config } => render(&reading::found(config.as_deref())?),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
         asked @ Command::Build { .. } => built(asked, yes, output),
@@ -551,15 +550,6 @@ fn tested_as_asked(
         };
         testing::test(place, &testing::Asked { found, ..*asked }, output)?;
     }
-    Ok(())
-}
-
-/// Print the rendered configuration, and nothing else, so it can be piped.
-fn render(path: &Path) -> Result<(), Error> {
-    let display = path.display().to_string();
-    let source = reading::hand_written(path)?;
-    let (_, rendered) = reading::resolved(path, &display, &source)?;
-    atomos_output::answer(&rendered);
     Ok(())
 }
 
@@ -1134,28 +1124,10 @@ pub(crate) fn shipped_desktop(
 #[cfg(test)]
 mod tests {
     //! What this program reads and refuses itself: the init it puts inside
-    //! an image, a configuration it renders, and the commands and caches it
-    //! is handed.
+    //! an image, and the commands and caches it is handed.
 
-    use super::{built, cache_root, cache_under, render, shipped_program};
+    use super::{built, cache_root, cache_under, shipped_program};
     use crate::command_line::arguments::a_cache_size;
-
-    #[test]
-    fn a_configuration_that_cannot_be_read_is_rendered_as_nothing_and_named() {
-        // Technique: an error guessing case -- a file that is not there.
-        // Oracle: `docs/cli.md`'s `atomos render`, which prints the
-        // rendered configuration and nothing else, so a failure prints none.
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-render-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let missing = directory.path().join("gw.atomos.yaml");
-        let said = format!("{:#}", render(&missing).expect_err("refused"));
-        assert!(
-            said.starts_with(&format!("cannot read {}", missing.display())),
-            "{said}"
-        );
-    }
 
     /// Requirement: a shipped program is checked before it goes into an
     /// image, as `shipped_program`'s documentation says, since it would

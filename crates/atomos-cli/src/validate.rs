@@ -182,9 +182,7 @@ pub(crate) fn validate(
     // What the configuration binds itself is bound here as the build binds it,
     // so that its claims and its plan are the build's; what it leaves is the
     // installer's or a settings file's, which validating has neither of.
-    if let Some(settings) = crate::machine::settings_for(&display, &read.config, None)
-        .map_err(|error| read.lines.of(error))?
-    {
+    if let Some(settings) = crate::machine::settings_for(&display, &read.config, None)? {
         crate::machine::bind(&mut read.config, &settings, false)
             .with_context(|| format!("{display} on the sockets it names"))?;
     }
@@ -204,12 +202,10 @@ pub(crate) fn validate(
     let aux = route.run(gathering, || {
         atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
             .with_context(|| format!("{display}: reading what the build would read"))
-            .map_err(|error| read.lines.of(error))
     })?;
     let plan = route.run(deriving, || {
         atomos_engine::plan::derive(config, &registry, &aux)
             .with_context(|| format!("{display}: working out what a build would do"))
-            .map_err(|error| read.lines.of(error))
     })?;
 
     // The steps `derive` planned just now, asked again: a module that

@@ -12,15 +12,6 @@ use atomos_yaml::events::{Event, Notation, Style as Written};
 
 use super::{Error, Kind, Path};
 
-/// What every template statement or comment begins with, as the template
-/// engine reads one anywhere in a file (`atomos_engine::variables::rendered`).
-pub(super) const TEMPLATE_STATEMENTS: [&str; 2] = ["{%", "{#"];
-
-/// What a template expression begins with, and what ends it: a value a
-/// variable fills -- Jinja's today, and the `${name}` the configuration
-/// keeps once Jinja leaves the YAML (Q-270, roadmap M3.1).
-pub(super) const TEMPLATE_EXPRESSIONS: [(&str, &str); 2] = [("{{", "}}"), ("${", "}")];
-
 /// A document's layout.
 #[derive(Debug, Clone)]
 pub(super) struct Layout {
@@ -257,21 +248,13 @@ pub(super) fn paths(node: &Node, path: &mut Path, paths: &mut Vec<Path>) {
     }
 }
 
-/// `text` read: its layout, every comment's place, and every place a
-/// template expression may stand checked.
+/// `text` read: its layout and every comment's place. The file is YAML as
+/// written: a `${name}` is text to the reader, wherever it stands
+/// (decision 0282, T1).
 pub(super) fn read(text: &str) -> Result<Layout, Error> {
-    if let Some(at) = TEMPLATE_STATEMENTS
-        .iter()
-        .filter_map(|opening| text.find(opening))
-        .min()
-    {
-        return Err(Error::Template {
-            line: line(text, at),
-        });
-    }
     let mut events = Vec::new();
     let mut comments = Vec::new();
-    for (event, span) in atomos_yaml::events::read(text).map_err(|error| syntax(text, &error))? {
+    for (event, span) in atomos_yaml::events::read(text).map_err(|error| syntax(&error))? {
         match event {
             Event::Comment(_) => comments.push(span.start),
             other => events.push((other, span.range())),
@@ -296,18 +279,8 @@ pub(super) fn read(text: &str) -> Result<Layout, Error> {
     })
 }
 
-/// What the reader said, where -- but for two braces opened together,
-/// which the reader refuses as a table for a key at the one or the other:
-/// a template expression written outside a value, `{{ x }}`, which the
-/// template engine would read as structure. Nowhere else does `{{` stand
-/// outside a scalar and a comment.
-fn syntax(text: &str, error: &atomos_yaml::Error) -> Error {
-    let at = error.location().offset();
-    if text[at..].starts_with("{{") || text[at..].starts_with('{') && text[..at].ends_with('{') {
-        return Error::Template {
-            line: line(text, at),
-        };
-    }
+/// What the reader said, where.
+fn syntax(error: &atomos_yaml::Error) -> Error {
     Error::Syntax {
         line: usize::try_from(error.location().line()).unwrap_or(usize::MAX),
         column: usize::try_from(error.location().column()).unwrap_or(usize::MAX),
@@ -621,7 +594,6 @@ pub(super) fn column(text: &str, at: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{Shape, Style, blanked, read};
-    use crate::edit::Error;
 
     #[test]
     fn a_block_scalar_runs_from_its_indicator_to_its_last_line_of_text() {
@@ -729,21 +701,6 @@ mod tests {
     }
 
     #[test]
-    fn a_template_s_syntax_outside_a_value_is_refused_at_its_line() {
-        let refused = |text: &str| read(text).expect_err("refused").to_string();
-        let template = "line 2: a template's syntax outside a value";
-        assert!(refused("a: 1\n{% if x %}\n").starts_with(template));
-        assert!(refused("a: 1\n# {# x #}\n").starts_with(template));
-        assert!(refused("a: 1\nb: {{ x }}\n").starts_with(template));
-        assert!(refused("a: 1\nb: [1, {{ x }}]\n").starts_with(template));
-        assert!(refused("a: 1\n{{ x }}: 1\n").starts_with(template));
-        let Err(Error::Template { line }) = read("a: [\n{% for %}\n") else {
-            panic!("a template refused before the syntax");
-        };
-        assert_eq!(line, 2);
-    }
-
-    #[test]
     fn a_layout_the_editor_cannot_place_in_is_refused_at_its_line() {
         refused_as_said(&[
             (
@@ -788,8 +745,28 @@ mod tests {
     }
 
     #[test]
-    fn a_template_expression_in_a_value_or_a_comment_is_read() {
-        read("a: \"{{ x }}\"\n# {{ y }}\nb: |\n  {{ z }}\n").expect("read");
+    fn a_reference_and_jinja_s_text_are_read_as_text_wherever_they_stand() {
+        // Decision 0282 T1-T2 (Q-270), partition by place -- a value, a
+        // key, a comment, a block text; oracle: the reader's layout, each
+        // scalar's text as written.
+        let text = "a: \"{{ x }}\"\n# {% if y %} ${y}\n${k}: ${v}\nb: |\n  {# z #}\n";
+        let layout = read(text).expect("read");
+        let Some(Shape::Mapping { entries, .. }) = layout.root.map(|root| root.shape) else {
+            panic!("a mapping");
+        };
+        let texts: Vec<(Option<&str>, Option<&str>)> = entries
+            .iter()
+            .map(|entry| (entry.key.text(), entry.value.text()))
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                (Some("a"), Some("{{ x }}")),
+                (Some("${k}"), Some("${v}")),
+                (Some("b"), Some("{# z #}\n")),
+            ]
+        );
+        assert_eq!(layout.comments, [13]);
         read("").expect("an empty file");
         assert!(read("# nothing but this\n").expect("read").root.is_none());
     }

@@ -1137,7 +1137,7 @@ check_no_configuration_from_code() {
     # reads as YAML is a call nobody's compiler checks. The parser is the
     # configuration crate's, for the operator's file; the CLI reads that file,
     # and the settings crate reads its own format.
-    local pattern='atomos_config::read\(|block_of\(|atomos_yaml::(read\(|events::)'
+    local pattern='atomos_config::read\(|variables::declared\(|substitution::read\(|atomos_yaml::(read\(|events::|document::Document)'
     local inspected=0
     while IFS= read -r file; do
         [ -z "$file" ] && continue

@@ -1,7 +1,0 @@
-name: in
-variables:
-  cores:
-    value: 4
-  factor:
-    value: 2
-destion:	&vzu]Uto {{ cores * factor + 1 }}"

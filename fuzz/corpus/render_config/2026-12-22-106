@@ -1,5 +1,0 @@
-variables:
-  # {{ a }} ie
-  a:
-    value: one
-ue: #

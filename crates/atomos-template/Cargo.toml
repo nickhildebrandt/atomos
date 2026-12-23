@@ -6,28 +6,19 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Rendering a template with a set of values: the pure half, with no process and no filesystem"
+description = "Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config`"
 
 [dependencies]
-# An error made text, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 atomos-jinja = { workspace = true }
-# The reader the configuration is read with, so that one grammar says where
-# each printed value landed and reads the result back (Q-101, decisions 0021
-# and 0126): where this crate thinks a value is and where the configuration's
-# reader puts it cannot differ.
-atomos-yaml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
+# Any text and any value rendered as the file they make (decision 0030).
 proptest = { workspace = true }
-# The type a test reads a configuration into with the reader it is read with,
-# the oracle for what a configuration renders to (Q-101).
-serde = { workspace = true }
-# Any YAML read into one type, for comparing two of them.
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

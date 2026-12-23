@@ -1,9 +1,0 @@
-name
-variables:
-  cores:
-    value: 4
-  faores:
-    value: 4
-  facctor:
-    value: R
-destion: !workers {{+cores * + factor + 1 }}"

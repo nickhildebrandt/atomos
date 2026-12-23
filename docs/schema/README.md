@@ -60,7 +60,7 @@ is reached by naming the network it reaches into (Q-336).
 | --- | --- | --- |
 | `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader: the machine's name for a person ([identity](../modules/identity.md)) |
-| `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
+| `variables` | list | Values looked up once, before anything is built: a list of entries, each a `name` and one of `value`, `file` or `command`, each usable in the project's or machine's file as `${name}` ([below](#one-thing-a-configuration-may-look-up)) |
 | `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended where nobody sits at it, a person's language where people use it --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source its owner may execute; required for an absolute `from`), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
@@ -140,24 +140,30 @@ than about the machine being built: the revision a source tree is at, the name o
 a branch, a version number that is kept in one file.
 
 ```yaml
+# atomos.project.yaml
 variables:
-  release:
+  - name: release
     value: 2.4.1
-  revision:
-    command: [/usr/bin/git, rev-parse, --short, HEAD]
+  - name: revision
+    command: [/usr/bin/git, rev-parse, --short=12, HEAD]
     working_directory: ../source
-  licence:
+  - name: licence
     file: LICENCE.txt
 
-description: "gateway {{ release }} ({{ revision }})"
+description: "gateway ${release} (${revision})"
 ```
 
-One name, one source, three kinds of source, and the name may then be used
-**anywhere in the file** — in any value, in a list, in a key — as `{{ name }}`.
+`variables` is a list of entries, as every named collection is: each its
+`name` first, then exactly one source -- `value`, `file` or `command` --
+and beside a source the fields that belong to it
+([S-SHAPE-3](rules.md#shapes)). The name may then be used **in a value** as
+`${name}`: a project's variable in the project's file and in every machine
+file of the project, a machine file's variable in that file alone.
 
 | Key | Where the value comes from |
 | --- | --- |
-| `value` | The file itself — any value YAML can hold: text, a number, `true`, a list, a table, tables inside a list. Not a null, which would print as nothing where a value was meant, and not a number past 9223372036854775807 either way, which would be rounded and print as another number: in quotes, either is text |
+| `name` | The variable's name, in the rulebook's one [grammar for names](rules.md#names): lowercase letters, digits and hyphens, a letter first -- `release`, `git-revision`; an underscore is refused |
+| `value` | The file itself — text, a whole number, a decimal, `true` or `false`, a list, a table, tables inside a list. Not a null, which would leave empty a field that `${name}` was written in, and not a whole number past 9223372036854775807 either way: in quotes, either is text |
 | `file` | A file on the build machine, relative to the configuration: a regular file — a device or a named pipe gives for as long as it likes, and is refused — of at most 16 MiB |
 | `command` | A program and its arguments, run on the build machine — with no environment it did not set, nothing on its standard input, and a minute to finish, output included, before it is stopped and named. Whatever it started in the background is stopped with it. At most 16 MiB on either of its outputs: past that it is stopped too, because a value is a version, a list or a table and not whatever a program prints |
 | `working_directory` | Where that program runs. The configuration's own directory unless this says otherwise, and it may point outside it |
@@ -166,105 +172,138 @@ One name, one source, three kinds of source, and the name may then be used
 
 ### What resolution is, and when it happens
 
-**Once, at the very start** (§14b): before the file is parsed, before anything is
-checked, and long before anything is built. What the rest of the tool sees is the
-*rendered* configuration — the text with the values in it — so nothing behind this
-point has anything left to look up.
+**Once, at the very start** (§14b): before anything is checked, and long
+before anything is built. The file is read as YAML first, every variable is
+resolved, and each value is put into the file as read wherever a `${name}`
+asks for it. What the rest of the tool sees is that configuration, with the
+values in it, so nothing behind this point has anything left to look up.
 
 That is what makes the cache correct without any special handling: a changed
-variable changes the rendered text, which changes the inputs of every step derived
-from it, which changes their keys. A variable that feeds four files invalidates
-four files.
+variable changes the configuration, which changes the inputs of every step
+derived from it, which changes their keys. A variable that feeds four files
+invalidates four files.
 
-### The whole template language
+### Substitution, never templating
 
-The file is rendered with Jinja's full expressiveness (Q-069): loops over
-lists, conditions, nested tables, arithmetic, and the filters that take a
-command's output apart — `split`, `lines`, `trim`, `int`, `replace` and the rest
-of the engine's built-ins, which are all of Jinja2's but four: `random` and
-`lipsum`, which answer by chance, and `pprint` and `urlize`, which are for web
-pages (Q-127). The engine is atomos's own and answers as Jinja2 does; where it
-does not, the difference has a name
-([decision 0030](../decisions/0030-the-template-engine-is-ours.md)).
+The file is YAML as written -- to an editor, to the assistant, to a JSON
+Schema -- and a variable enters it one way: `${name}` in a value, put in
+after the file is read, on the parsed file and never on its text (Q-270,
+[decision 0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+section 4; the rule is [the rulebook's](rules.md#the-files)). Nothing a value
+holds can therefore make indentation, a key or a line. There are no loops,
+conditions, filters or arithmetic in a configuration: a value goes in as it
+is.
+
+```yaml
+# atomos.project.yaml
+name: office
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    people: 10
+
+proprietary: true
+
+variables:
+  - name: release
+    value: 2.4.1
+
+machines:
+  - name: gw01
+    instances: one
+```
 
 ```yaml
 # gw01.atomos.yaml
 variables:
-  admins:
-    value:
-      - { name: ada, shell: /bin/bash }
-      - { name: grace, shell: /bin/zsh }
-  kernel:
-    command: [/usr/bin/uname, -r]
-  cores:
-    command: [/usr/bin/nproc]
+  - name: tools
+    value: [tcpdump, ethtool]
+  - name: keep
+    value: 90d
 
-description: "on {{ (kernel | split('-'))[0] }}, {{ cores * 2 }} workers"
-users:
-{%- for admin in admins %}
-  - name: {{ admin.name }}
-    service: false
-    shell: {{ admin.shell }}
-{%- endfor %}
+description: "gateway ${release}, tag v${release}"
+packages: ${tools}
+journal:
+  keep: ${keep}
 ```
 
-None of it costs determinism: all of it happens once, in the resolution phase,
-before anything is built, and what the rest of the tool sees is the text it
-produced. `atomos render <config>` prints that text. An error about a value
-names the line of the file it is printed on, even when a loop wrote the line
-many times over.
+`packages: ${tools}` is a list of two packages, as if the list were written
+there: a value that is **exactly** `${name}`, written plain or in quotes,
+takes the variable's value with its type -- text, a whole number, a decimal,
+`true` or `false`, a list or a table. `keep: ${keep}` is the duration `90d`,
+read by the field as if it were written there. `release` is the project's,
+so `gw01` may use it, and every other machine file of the project too.
+Inside `[ ]` or `{ }` a reference is written in quotes -- `["${tools}"]`:
+there `{` and `}` end a plain value, as YAML says, so `[${tools}]` does not
+read; in quotes it is the same whole value, with its type.
 
-What a file renders to is at most 16 MiB, and so are the values it prints,
-added up; and it prints at most 100,000 values, an item of a list one and the
-list another (Q-129, [decision 0021](../decisions/0021-a-value-is-one-value.md)).
-Past either the build stops, saying which — far past any configuration, and
-what keeps the worst one from taking a build machine's memory.
+Inside a longer text, as in the `description`, each `${name}` is **spliced
+in as text**: text as it is, a number as its digits, a yes or no as `true`
+or `false`. A list or a table has no one spelling as text, and is refused
+there at its `${`.
+
+The rest is short:
+
+- **A key is never substituted.** A key is the schema's word or a name the
+  file declares; `${name}:` is no reference.
+- **`$${` writes a literal `${`**, and it is the one escape: a lone `$`,
+  `$$x` or a crypt hash `$6$...` stay as written. A `${` that does not begin
+  `${name}` is refused at it.
+- **What a variable reads is data.** What a `file` or a `command` gives,
+  and what `parse: yaml` reads from it, is never substituted again, at any
+  depth: a command that prints `${x}`, `{{ x }}` or `{% if %}` gives exactly
+  that text. Whoever writes the file a variable reads need not be whoever
+  wrote the configuration.
+- **A name is known where it is declared.** A project's variable in the
+  project's file and every machine file of it, a machine file's in that
+  file alone; a name declared in both is refused, naming both lines -- one
+  name has one value wherever it is read.
+- **Unknown and unused are refused.** An unknown `${name}` is refused at its
+  `${`, naming the nearest names that are known; a variable no file of the
+  project uses is refused at its `name`. Any later error about a value that
+  came from a variable names the line and column of its `${`.
 
 **A command's output and a file's contents are text, unless they are a number.**
-Text written the way a number prints — `16`, `-3`, `1.5` — becomes one, so
-arithmetic works on it; anything else stays text, and arithmetic on text is a
-build that stops, naming the line, rather than a string concatenated by accident.
-The rule is "the way a number prints" so that a value never renders differently
-from what the command said: `0123` and `2.4.1` stay text, because as numbers
-they would print as `123` and not at all.
+Their text loses its trailing line breaks, and text written the way a number
+prints -- `16`, `-3`, `1.5` -- becomes one, so that `disks: ${count}` with a
+command that prints `2` is the number two. Anything else stays text, and the
+rule is "the way a number prints" so that a value is never other than what
+the command said: `0123`, `+4`, `1.50` and `2.4.1` stay text, because as
+numbers they would print as `123`, `4`, `1.5` and not at all.
 
 ### A value is one value
 
-What a file holds or a command prints is **text, never structure**, wherever it
-is printed (Q-101, [decision 0021](../decisions/0021-a-value-is-one-value.md)). A
-file holding `2.4.1` and then a line `ssh:` printed into `description:` is a
-description with a line break in it — not an `ssh` block — and
-`nginx, openssh-server` printed into `packages: [{{ name }}]` is one package
-with a comma in its name, which validation then refuses.
+By construction (Q-101, [decision 0021](../decisions/0021-a-value-is-one-value.md),
+T2 of decision 0282): a value is put into the parsed file as **one node of
+its type**, never as text, so what a file holds or a command prints is text,
+never structure. A file holding `2.4.1` and then a line `ssh:`, put into
+`description: ${release}`, is a description with a line break in it -- not
+an `ssh` block -- and `nginx, openssh-server` put into
+`packages: ["${name}"]` is one package with a comma in its name, which
+validation then refuses.
 
-| Where it is printed | What it becomes |
-| --- | --- |
-| Where a value goes — after `key: `, after `- `, as a key, in `[…]` or `{…}` | One whole value: text in double quotes, escaped; a number or `true`/`false` as it is; `null` for none; a list or a table as `[…]` or `{…}` of those |
-| Inside `"…"` or `'…'` | Part of the text there, escaped for the quotes. Single quotes cannot hold a line break, and refuse one |
-| In a block scalar, `\|` or `>` | The text, its further lines at the indentation of the line it starts on, so it cannot end the block |
-| In a comment | The text, on the comment's one line |
-| Against unquoted text — `name: gw-{{ site }}` | Refused, at the line and column of the value: the text goes in quotes, the value inside them — `name: "gw-{{ site }}"` |
-
-There is no way to print text as YAML: structure comes in as a list or a table,
-or as a command's YAML read with `parse: yaml`. Inside a `{% set %}` or a
-`{% filter %}` block a value is printed as Jinja prints it — a list as
-`['a', 1]`, as Python writes it — because what such a block makes is text the
-file goes on to use, and that text is one value where it is printed.
+Structure comes in only as structure: a list or a table written as a
+variable's `value`, or a command's YAML read with `parse: yaml`.
 
 ### What a variable may not do
 
 | | Why |
 | --- | --- |
-| Refer to another variable | Everything is resolved in one pass: the `variables:` block holds values, and the language that uses them is the rest of the file |
+| Refer to another variable | Everything is resolved in one pass, with no order of evaluation to know: a `${name}` in the `variables` list is refused, and `$${` there is still a literal `${`. The list holds values; the rest of the file uses them |
+| Be declared twice | A name in both the project's file and a machine's is refused, naming both lines: no shadowing and no override |
+| Stand unused | A variable no file of the project uses is refused at its `name`, as a declaration that changes nothing would mislead its reader |
 | Be looked up on `PATH` | A command is named by its absolute path — `/usr/bin/git`, not `git` — so which program ran does not depend on the environment the build happened to have (§15.7) |
 | Reach a shell | A program and an explicit argument list, however long. No `sh -c`, no string that gets split |
 | Run on the target | Nothing is resolved at boot. A machine whose configuration depended on what the network was doing that morning is a machine nobody can reason about |
 
 ### Where the values are recorded
 
-In the build log, by name, value and source — `atomos validate` and
-`atomos build` both print them. A command's output is an **input**, recorded like
-a package version, and not a third exception to byte identity (§13).
+In the build log and the build manifest, by name, value and source --
+`atomos validate` prints them in its Variables section, the project's and the
+machine's, and `atomos build` prints and records them. A command's output is
+an **input**, recorded like a package version, and not a third exception to
+byte identity (§13).
 
 ## Hardware, in six words
 
@@ -2604,8 +2643,9 @@ its last item and indented as deep as the items, goes with that item. The
 comments that begin the file are its header, never its first entry's.
 Blank lines, the order of keys and lists written `[a, b]` stay too. Text
 that the reader could take for another type -- `no`, `nULL`, `2026-12-12`
--- is written quoted. A file whose text is no YAML as written -- a
-template's `{% for %}` -- is not changed, and the refusal names the line.
+-- is written quoted, and a `${` in text written as `$${`, so that it
+reads back as the text written rather than as a variable. A file whose
+text is no YAML is not changed, and the refusal names the line.
 
 ## Every field is a claim
 

@@ -157,33 +157,17 @@ fn corpus() -> Vec<(String, String)> {
     corpus
 }
 
-/// The listings that are no YAML as written: a template's loop, which the
-/// editor refuses at its line until the configuration leaves Jinja (M3.1).
-/// Each is named by its file and a line of its own, never by the line it
-/// starts at, which any edit above it moves.
-const TEMPLATED: [(&str, &str); 1] = [("docs/schema/README.md", "{%- for admin in admins %}")];
-
-/// Whether the listing `name` (`<file>:<line>`), `text`, is one of
-/// [`TEMPLATED`].
-fn templated(name: &str, text: &str) -> bool {
-    TEMPLATED.iter().any(|(file, own)| {
-        name.strip_prefix(file)
-            .is_some_and(|rest| rest.starts_with(':'))
-            && text.lines().any(|line| line == *own)
-    })
-}
-
-/// The corpus, each read; a templated listing refused as one.
+/// The corpus, each read: every file is YAML as written (decision 0282,
+/// T1).
 fn documents() -> Vec<(String, String, Document)> {
-    let mut read = Vec::new();
-    for (name, text) in corpus() {
-        match edit::read(&text) {
-            Ok(document) => read.push((name, text, document)),
-            Err(Error::Template { .. }) if templated(&name, &text) => {}
-            Err(error) => panic!("{name}: {}", atomos_error::said(&error)),
-        }
-    }
-    read
+    corpus()
+        .into_iter()
+        .map(|(name, text)| {
+            let document = edit::read(&text)
+                .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+            (name, text, document)
+        })
+        .collect()
 }
 
 /// `text` as the configuration's reader reads it: each plain scalar by
@@ -261,10 +245,11 @@ fn holds_no_node(line: &str) -> bool {
     rest.is_empty() || rest.starts_with('#')
 }
 
-/// `value` as the reader reads it, written.
+/// `value` as the reader reads it, written: a text with each `${` written
+/// `$${`, which substitution reads as these characters (decision 0282, T2).
 fn json_of(value: &Value) -> Json {
     match value {
-        Value::Scalar(Scalar::Text(text)) => Json::String(text.clone()),
+        Value::Scalar(Scalar::Text(text)) => Json::String(text.replace("${", "$${")),
         Value::Scalar(Scalar::Plain(text)) => reading(&format!("{text}\n")),
         Value::Mapping(entries) => Json::Object(
             entries
@@ -674,7 +659,7 @@ fn exercised(
         Err(error) => {
             let why = match &error {
                 Error::Commented { .. } => "a person's comment there",
-                Error::Substituted { .. } => "a template expression",
+                Error::Substituted { .. } => "a reference",
                 Error::Unwritable { why, .. } => why,
                 Error::Exists { .. } => "the key there",
                 Error::Mismatched { expected, .. } => expected,
@@ -837,8 +822,8 @@ fn undone_whole(name: &str, document: &Document, (path, paths): (&Path, &[Path])
 fn every_file_of_the_corpus_reads_and_writes_itself_unchanged() {
     let corpus = corpus();
     let documents = documents();
-    // Every one but the templated listing: none is passed over unsaid.
-    assert_eq!(documents.len() + TEMPLATED.len(), corpus.len());
+    // Every one: none is passed over unsaid.
+    assert_eq!(documents.len(), corpus.len());
     assert!(corpus.len() > 200, "{} documents", corpus.len());
     for (name, text, document) in &documents {
         assert_eq!(document.text(), text, "{name}");
@@ -1119,8 +1104,9 @@ fn operation(document: &Document, pick: usize, kind: u8, text: &str) -> Option<O
 /// The values a generated operation writes: plain words, lines, separators
 /// and indicators, and every kind of scalar the reader may take for another
 /// type than text -- nulls and booleans in any case, YAML 1.1's, floats
-/// without a point, days, the merge and value keys -- and what the template
-/// engine reads, the line separators, and a key too long for its line.
+/// without a point, days, the merge and value keys -- Jinja's forms and a
+/// `${`, each text to the configuration (decision 0282, T2), the line
+/// separators, and a key too long for its line.
 fn written_values() -> Vec<String> {
     let mut values: Vec<String> = [
         "v",
@@ -1909,26 +1895,6 @@ fn what_the_editor_planned_wrong_before_is_written_as_intended() {
             setting("name", "y: z"),
             Ok("\u{feff}name: 'y: z'\n"),
         ),
-        // What the template engine reads, refused before it is written.
-        (
-            "a: 1\n",
-            setting("a", "{% if x %}"),
-            Err(
-                "a: a template's statement or comment, `{%` or `{#`, is not written: the file \
-                 would be no YAML as written",
-            ),
-        ),
-        (
-            "a: 1\n",
-            Operation::Comment {
-                path: at("a"),
-                text: "{# x #}".to_owned(),
-            },
-            Err(
-                "a: a template's statement or comment, `{%` or `{#`, is not written: the file \
-                 would be no YAML as written",
-            ),
-        ),
         (
             "a: 1\n",
             inserting("", &"k".repeat(1025), Value::text("v")),
@@ -1939,25 +1905,125 @@ fn what_the_editor_planned_wrong_before_is_written_as_intended() {
         ),
         // A block scalar of no text.
         ("a: |\nb: 1\n", setting("a", "x"), Ok("a: x\nb: 1\n")),
-        // A value a variable fills, in either syntax, is not replaced
-        // unasked -- an expression left open said as far as it goes.
-        (
-            "a: '{{ x'\n",
-            setting("a", "v"),
-            Err("a: its value is filled by `{{ x'`, and is replaced only where a person agrees"),
-        ),
+        // A value a variable fills, whole or in part, is not replaced
+        // unasked -- a reference left open said as far as it goes.
         (
             "a: \"${name}\"\n",
             setting("a", "v"),
             Err("a: its value is filled by `${name}`, and is replaced only where a person agrees"),
         ),
         (
-            "a: \"x {{ name }} y\"\n",
+            "a: x ${name} y\n",
             setting("a", "v"),
-            Err(
-                "a: its value is filled by `{{ name }}`, and is replaced only where a person \
-                 agrees",
-            ),
+            Err("a: its value is filled by `${name}`, and is replaced only where a person agrees"),
+        ),
+        (
+            "a: '${x'\n",
+            setting("a", "v"),
+            Err("a: its value is filled by `${x`, and is replaced only where a person agrees"),
+        ),
+    ]);
+}
+
+#[test]
+fn a_value_that_holds_a_reference_is_replaced_where_a_person_agrees_or_escaped() {
+    // Requirement: decision 0282 T2 and the explicit-choices design §2.5 --
+    // a value a variable fills is replaced only where a person agreed, and
+    // `$${` is no reference. Technique: partition by how the value holds a
+    // `${` and by the substitution the operation gives; oracle: the text
+    // written, byte for byte, and its reading by atomos-yaml.
+    let replacing = |path: &str, text: &str| Operation::Set {
+        path: at(path),
+        value: Scalar::Text(text.to_owned()),
+        substitution: Substitution::Replaced,
+    };
+    written_as_intended(vec![
+        ("a: ${name}\n", replacing("a", "v"), Ok("a: v\n")),
+        ("a: |\n  x ${name}\n", replacing("a", "w"), Ok("a: w\n")),
+        // An escaped `${` is text: replaced unasked.
+        ("a: $${name}\n", setting("a", "v"), Ok("a: v\n")),
+        // A `${` in a key or a comment is never read as one (T2).
+        (
+            "${k}: 1 # ${c}\n",
+            setting("${k}", "v"),
+            Ok("${k}: v # ${c}\n"),
+        ),
+    ]);
+}
+
+#[test]
+fn jinja_s_forms_and_a_dollar_brace_are_written_as_text_and_read_back_as_that_text() {
+    // Requirement: decision 0282 T1-T3 (Q-270) -- the configuration is YAML
+    // as written, `{{ }}`, `{% %}` and `{# #}` are text with no meaning, and
+    // text that holds `${` is written `$${`. Technique: partition by form
+    // and by place -- a value, a block text, a key, a comment. Oracle: the
+    // text written, byte for byte; atomos-yaml reads every value back as
+    // that text but each `${` as `$${`; and the configuration's own reader
+    // (`substitution::read`, no variables) reads the values back as the
+    // very text given.
+    let forms = [
+        "{{ x }}",
+        "{% if x %}",
+        "{# x #}",
+        "a {{ b }} {%- for c in d %} e",
+        "${x}",
+        "cost ${price} and $${tip}",
+        "$6$salt$hash",
+    ];
+    for form in forms {
+        let mut document = edit::read("a: 1\n").expect("read");
+        document.apply(&setting("a", form)).expect("set");
+        document
+            .apply(&inserting("", "b", Value::text(&format!("{form}\nline\n"))))
+            .expect("inserted");
+        let written = document.text();
+        let yaml: Json = atomos_yaml::read(written).expect("YAML as written");
+        let escaped = form.replace("${", "$${");
+        assert_eq!(
+            yaml,
+            serde_json::json!({ "a": escaped, "b": format!("{escaped}\nline\n") }),
+            "{written}"
+        );
+        let (read, used): (Json, _) = atomos_config::substitution::read(
+            "file.yaml",
+            written,
+            &atomos_config::substitution::Scope::default(),
+        )
+        .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
+        assert_eq!(
+            read,
+            serde_json::json!({ "a": form, "b": format!("{form}\nline\n") }),
+            "{written}"
+        );
+        assert!(used.is_empty(), "{written}");
+    }
+    written_as_intended(vec![
+        (
+            "a: 1\n",
+            setting("a", "{% if x %}"),
+            Ok("a: '{% if x %}'\n"),
+        ),
+        ("a: 1\n", setting("a", "{{ x }}"), Ok("a: '{{ x }}'\n")),
+        (
+            "a: 1\n",
+            setting("a", "x {{ y }} {% if z %}"),
+            Ok("a: x {{ y }} {% if z %}\n"),
+        ),
+        ("a: 1\n", setting("a", "x {# y #}"), Ok("a: 'x {# y #}'\n")),
+        ("a: 1\n", setting("a", "${x}"), Ok("a: $${x}\n")),
+        // A key and a comment are never substituted: written as they are.
+        (
+            "a: 1\n",
+            inserting("", "${k}", Value::plain("1")),
+            Ok("a: 1\n${k}: 1\n"),
+        ),
+        (
+            "a: 1\n",
+            Operation::Comment {
+                path: at("a"),
+                text: "{# x #} {% if %} ${y}".to_owned(),
+            },
+            Ok("# {# x #} {% if %} ${y}\na: 1\n"),
         ),
     ]);
 }

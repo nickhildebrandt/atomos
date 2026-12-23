@@ -321,12 +321,11 @@ impl Editing<'_> {
         substitution: Substitution,
     ) -> Result<Planned, Error> {
         let node = site.node;
-        if node.text().is_none() {
+        let Some(current) = node.text() else {
             return Err(mismatched(path, "a single value"));
-        }
-        let written = &self.text[node.start..node.end];
+        };
         if substitution == Substitution::Kept
-            && let Some(expression) = expression_in(written)
+            && let Some(expression) = reference_in(current)
         {
             return Err(Error::Substituted {
                 path: path.to_string(),
@@ -1219,7 +1218,6 @@ impl Editing<'_> {
                  character, no separator, no byte order mark",
             ));
         }
-        render::templated(text).map_err(|why| unwritable(path, why))?;
         let at = match site.parent() {
             Some(step) if !step.node.is_flow() => step.child(step.index).0,
             _ => {
@@ -1266,22 +1264,23 @@ impl Editing<'_> {
     }
 }
 
-/// The first template expression in `written` -- `{{ name }}`, or the
-/// `${name}` the configuration keeps once Jinja leaves the YAML (M3.1) --
-/// whole where it is closed.
-fn expression_in(written: &str) -> Option<&str> {
-    layout::TEMPLATE_EXPRESSIONS
-        .iter()
-        .filter_map(|(opening, closing)| {
-            let at = written.find(opening)?;
-            let from = &written[at..];
-            let expression = from
-                .find(closing)
-                .map_or(from, |end| &from[..end + closing.len()]);
-            Some((at, expression))
-        })
-        .min_by_key(|(at, _)| *at)
-        .map(|(_, expression)| expression)
+/// The first reference in `text`, a value's text as substitution reads it
+/// (decision 0282, T2): a `${` that is no part of a `$${`, up to the `}`
+/// that closes it where one does.
+fn reference_in(text: &str) -> Option<&str> {
+    let mut at = 0;
+    while let Some(found) = text[at..].find('$') {
+        let dollar = at + found;
+        let rest = &text[dollar..];
+        if rest.starts_with("$${") {
+            at = dollar + "$${".len();
+        } else if rest.starts_with("${") {
+            return Some(rest.find('}').map_or(rest, |end| &rest[..=end]));
+        } else {
+            at = dollar + 1;
+        }
+    }
+    None
 }
 
 /// What an empty flow collection or a null gains.
@@ -1369,8 +1368,23 @@ fn marks_a_document(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::position;
+    use super::{position, reference_in};
     use crate::edit::Placement;
+
+    #[test]
+    fn a_reference_is_a_dollar_brace_that_no_escape_takes() {
+        // Decision 0282 T2: `$${` is the characters `${`, every other `${`
+        // a reference. Technique: partition by what stands before the
+        // brace; oracle: the substitution's reading, written out per case.
+        assert_eq!(reference_in("${name}"), Some("${name}"));
+        assert_eq!(reference_in("a ${x} b ${y}"), Some("${x}"));
+        assert_eq!(reference_in("a ${x"), Some("${x"));
+        assert_eq!(reference_in("$${x} ${y}"), Some("${y}"));
+        assert_eq!(reference_in("$${x}"), None);
+        assert_eq!(reference_in("$$${x}"), None);
+        assert_eq!(reference_in("$$$${x}"), None);
+        assert_eq!(reference_in("$6$salt$hash {{ x }} {% if %}"), None);
+    }
 
     #[test]
     fn an_entry_lands_after_the_last_key_before_its_own_in_the_order() {

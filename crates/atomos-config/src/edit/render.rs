@@ -4,12 +4,14 @@
 //! file's indentation, or a flow collection. Text is written plain where it
 //! reads back as the same text, single-quoted where it has no line break and
 //! nothing a quote cannot hold, as a literal block where it has several
-//! lines in a block, and double-quoted otherwise.
+//! lines in a block, and double-quoted otherwise. A value of text writes
+//! each `${` in it `$${`, which substitution reads as these characters
+//! (decision 0282, T2); a key is never substituted, and is written as it is.
 
 use std::fmt::Write as _;
 
 use super::layout::Style;
-use super::meaning::{is_null, reads_as_text};
+use super::meaning::{is_null, reads_as_text, unsubstituted};
 use super::{Scalar, Value};
 
 /// Where a value is written.
@@ -37,22 +39,6 @@ pub(super) type Unwritable = &'static str;
 /// 7.4.2: an implicit key is at most 1024 characters long).
 const KEY_CHARACTERS: usize = 1024;
 
-/// Refused where `text` holds what the template engine reads as a statement
-/// or a comment of its own, `{%` or `{#`, anywhere in a file: the file
-/// would be no YAML as written, and the editor would not read it again.
-pub(super) fn templated(text: &str) -> Result<(), Unwritable> {
-    if super::layout::TEMPLATE_STATEMENTS
-        .iter()
-        .any(|opening| text.contains(opening))
-    {
-        return Err(
-            "a template's statement or comment, `{%` or `{#`, is not written: the file \
-                    would be no YAML as written",
-        );
-    }
-    Ok(())
-}
-
 /// The key `key`, written in `context`: plain wherever that reads as its
 /// characters but a null and the merge key -- a key is matched by its text,
 /// and the reference writes `on:` -- and quoted otherwise.
@@ -65,7 +51,6 @@ pub(super) fn key(key: &str, context: Context) -> Result<String, Unwritable> {
             "a key longer than 1024 characters is not written: YAML reads none on its line",
         );
     }
-    templated(key)?;
     // A null is no key, and `<<` a merge key: each is quoted.
     if plain(key, context) && !is_null(key) && key != "<<" {
         return Ok(key.to_owned());
@@ -89,11 +74,9 @@ pub(super) fn key_before_a_colon(key: &str, context: Context) -> Result<String, 
 /// The single value `scalar`, written in `context`: text of several lines
 /// in a block as a literal block, where it can be one.
 pub(super) fn scalar(scalar: &Scalar, context: Context) -> Result<Form, Unwritable> {
-    let (Scalar::Text(text) | Scalar::Plain(text)) = scalar;
-    templated(text)?;
     if context == Context::Block
         && let Scalar::Text(text) = scalar
-        && let Some((indicator, lines)) = literal(text)
+        && let Some((indicator, lines)) = literal(&unsubstituted(text))
     {
         return Ok(Form::Literal(indicator, lines));
     }
@@ -102,12 +85,10 @@ pub(super) fn scalar(scalar: &Scalar, context: Context) -> Result<Form, Unwritab
 
 /// The single value `scalar` on one line, in `context`.
 pub(super) fn inline(scalar: &Scalar, context: Context) -> Result<String, Unwritable> {
-    let (Scalar::Text(text) | Scalar::Plain(text)) = scalar;
-    templated(text)?;
     match scalar {
         Scalar::Plain(text) if plain(text, context) => Ok(text.clone()),
         Scalar::Plain(_) => Err("a plain value that would not read as written: give it as text"),
-        Scalar::Text(text) => Ok(inline_text(text, context)),
+        Scalar::Text(text) => Ok(inline_text(&unsubstituted(text), context)),
     }
 }
 

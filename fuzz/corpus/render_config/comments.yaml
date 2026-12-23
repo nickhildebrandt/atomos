@@ -1,6 +1,0 @@
-variables:
-  # {{ a }} is the release
-  a:
-    value: one
-# use {{ a }} below
-keyboard: de

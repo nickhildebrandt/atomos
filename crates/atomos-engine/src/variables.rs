@@ -3,9 +3,10 @@
 //! The resolution phase: everything is looked up once, before anything is built.
 //!
 //! §14b in one file. A build starts by resolving every variable — a literal, a
-//! file on the build machine, a command run there — and then renders the
-//! configuration with the values. What comes out has nothing left to look up, and
-//! everything after it only executes.
+//! file on the build machine, a command run there — and the configuration is
+//! read with the values put in where `${name}` stands (`atomos_config`'s
+//! `substitution`, decision 0282). What comes out has nothing left to look up,
+//! and everything after it only executes.
 //!
 //! ## Why it is a phase and not a convenience
 //!
@@ -15,9 +16,9 @@
 //! at the start, makes that impossible rather than unlikely.
 //!
 //! It also settles the cache without any special handling. The variables are part
-//! of what the configuration *is*, so a changed value changes the rendered text,
-//! which changes the inputs of every step derived from it, which changes their
-//! keys (§13). Nothing has to remember that a template read a variable.
+//! of what the configuration *is*, so a changed value changes the configuration
+//! read, which changes the inputs of every step derived from it, which changes
+//! their keys (§13). Nothing has to remember that a field held a variable.
 //!
 //! ## This is the one file that runs a command
 //!
@@ -37,34 +38,20 @@
 //!   byte identity (§13).
 //! - **Never on the target machine.** Nothing here runs at boot.
 //!
-//! ## The whole template language, and no less
-//!
-//! The configuration is rendered with Jinja's full expressiveness (Q-069):
-//! loops over lists, conditions, nested tables, arithmetic, and the filters that
-//! take a command's output apart — `split`, `lines`, `trim`, `int`, `replace`.
-//! None of it costs determinism, because all of it happens here, once, before
-//! anything is built; what the rest of the tool sees is the text it produced.
-//!
 //! A command's output and a file's contents are **text, unless they are a
-//! number**: a whole or decimal number written the canonical way — no leading
-//! zero, no `+`, nothing a number would not print as — becomes one, so that
-//! arithmetic works on it and fails loudly on anything that is not one. The
-//! canonical rule is what keeps `{{ revision }}` printing exactly what the
-//! command printed: `0123` stays text, because the number 123 would print
-//! differently.
-//!
-//! What this module does not do is render: that is
-//! [`atomos_template`]'s, which knows no process and no filesystem.
+//! number** written the canonical way ([`detected`]), or a list or a table
+//! read with `parse: yaml`. What this module does not do is put a value
+//! anywhere: that is the configuration's reader's, which knows no process and
+//! no filesystem.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_config::error::Location;
 use atomos_config::schema::at;
-use atomos_config::schema::variables::{Datum, From as Source, Variable};
-use atomos_template::Value;
+use atomos_config::schema::variables::{Datum, From as Source, Variable, detected};
+use atomos_config::substitution::Values;
 use atomos_yaml::Spanned;
 
 /// The environment every command runs in.
@@ -95,13 +82,13 @@ pub struct Filled {
 /// Every variable, resolved.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Resolved {
-    /// Name to value, for the renderer.
-    pub values: BTreeMap<String, Value>,
-    /// What each one came from, in name order, for the log.
+    /// Name to value, for the configuration's reader.
+    pub values: Values,
+    /// What each one came from, in the order they are declared, for the log.
     pub how: Vec<Filled>,
 }
 
-/// What can go wrong resolving or rendering.
+/// What can go wrong resolving a variable.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A file a variable reads could not be read.
@@ -209,7 +196,7 @@ pub enum Error {
         from: String,
     },
 
-    /// A value that is not one a template can use.
+    /// A value that is not one a variable can hold.
     #[error("the variable {name:?} is {what}")]
     Unusable {
         /// The variable.
@@ -245,12 +232,13 @@ pub struct Unresolved {
 /// and where in `path` it is written.
 pub fn resolve(
     path: &str,
-    variables: &BTreeMap<String, Spanned<Variable>>,
+    variables: &[Spanned<Variable>],
     beside: &Path,
 ) -> Result<Resolved, Unresolved> {
     let mut resolved = Resolved::default();
 
-    for (name, variable) in variables {
+    for variable in variables {
+        let name = &variable.value.name.value;
         let started = std::time::Instant::now();
         let (value, from) = filled(name, &variable.value, beside).map_err(|error| Unresolved {
             path: path.to_owned(),
@@ -289,7 +277,7 @@ fn where_it_failed(variable: &Spanned<Variable>, error: &Error) -> Location {
 }
 
 /// One variable's value, and what it came from in the words the log uses.
-fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, String), Error> {
+fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Datum, String), Error> {
     // A variable with no source, or two, is refused by the check step; a
     // caller that skipped it gets the same refusal rather than a guess.
     let Some(source) = variable.from() else {
@@ -300,21 +288,19 @@ fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, Stri
     };
 
     let structured = variable.parse.is_some();
-    let read = |text: &str, from: &str| -> Result<Value, Error> {
+    let read = |text: &str, from: &str| -> Result<Datum, Error> {
         if !structured {
             return Ok(detected(text));
         }
-        atomos_config::schema::variables::structured(text)
-            .map(|datum| value_of(&datum))
-            .map_err(|why| Error::Unparsable {
-                name: name.to_owned(),
-                from: from.to_owned(),
-                why,
-            })
+        atomos_config::schema::variables::structured(text).map_err(|why| Error::Unparsable {
+            name: name.to_owned(),
+            from: from.to_owned(),
+            why,
+        })
     };
 
     Ok(match source {
-        Source::Literal(datum) => (value_of(&datum), "a literal".to_owned()),
+        Source::Literal(datum) => (datum, "a literal".to_owned()),
         Source::File(path) => {
             // Without a leading `./`, which beside a configuration named
             // without a directory would read `././VERSION` in the message.
@@ -388,60 +374,20 @@ fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
     String::from_utf8(bytes).map_err(|_| unreadable("it is not UTF-8 text".to_owned()))
 }
 
-/// A value written in the file, as the renderer holds it.
-fn value_of(datum: &Datum) -> Value {
-    match datum {
-        Datum::Truth(truth) => Value::Truth(*truth),
-        Datum::Number(number) => Value::Number(*number),
-        Datum::Decimal(number) => Value::Decimal(*number),
-        Datum::Text(text) => Value::Text(text.clone()),
-        Datum::List(values) => Value::List(values.iter().map(value_of).collect()),
-        Datum::Table(values) => Value::Table(
-            values
-                .iter()
-                .map(|(name, value)| (name.clone(), value_of(value)))
-                .collect(),
-        ),
-    }
-}
-
-/// What a command printed or a file held: a number when it is written the way a
-/// number prints, and text otherwise.
-///
-/// Trailing line breaks are not part of a value — every command ends its output
-/// with one — and nothing else is trimmed. Canonical form is the rule because it
-/// is the one that keeps rendering exact: a value that became a number prints as
-/// the same characters it was read from, so `{{ revision }}` never differs from
-/// what the command said.
-fn detected(text: &str) -> Value {
-    let trimmed = text.trim_end_matches(['\n', '\r']);
-    if let Ok(number) = trimmed.parse::<i64>()
-        && number.to_string() == trimmed
-    {
-        return Value::Number(number);
-    }
-    if trimmed.contains('.')
-        && let Ok(number) = trimmed.parse::<f64>()
-        && number.is_finite()
-        && number.to_string() == trimmed
-    {
-        return Value::Decimal(number);
-    }
-    Value::Text(trimmed.to_owned())
-}
-
 /// A value as one line of a build log.
-fn said(value: &Value) -> String {
+fn said(value: &Datum) -> String {
     match value {
-        Value::Text(text) if text.contains('\n') => {
+        Datum::Text(text) if text.contains('\n') => {
             format!("{} lines of text", text.lines().count())
         }
-        Value::Text(text) => text.clone(),
-        Value::Number(number) => number.to_string(),
-        Value::Decimal(number) => number.to_string(),
-        Value::Truth(truth) => truth.to_string(),
-        Value::List(values) => format!("a list of {}", values.len()),
-        Value::Table(values) => format!(
+        Datum::Text(text) => text.clone(),
+        Datum::Number(number) => number.to_string(),
+        // As substitution writes it into text: a point always, so that a
+        // decimal is never said as the whole number it is not.
+        Datum::Decimal(number) => atomos_yaml::document::decimal(*number),
+        Datum::Truth(truth) => truth.to_string(),
+        Datum::List(values) => format!("a list of {}", values.len()),
+        Datum::Table(values) => format!(
             "a table of {}",
             values.keys().cloned().collect::<Vec<_>>().join(", ")
         ),
@@ -657,38 +603,6 @@ fn ran_within(
         name: name.to_owned(),
         what: "not text: the command printed bytes that are not UTF-8".to_owned(),
     })
-}
-
-/// Render a configuration with the resolved values.
-///
-/// The text that comes out is what is checked, what is planned, what is cached
-/// and what a person can be shown (§14b) — `atomos render` prints it.
-///
-/// # Errors
-///
-/// [`atomos_template::Error`]: the line and column, what went wrong there, and
-/// for a name nobody declared the names there are. Not one of this module's,
-/// because nothing here went wrong: every variable was filled.
-pub fn rendered(
-    display: &str,
-    source: &str,
-    resolved: &Resolved,
-) -> Result<String, atomos_template::Error> {
-    // Nothing to render is nothing rendered: a configuration that uses no
-    // template syntax does not depend on a template engine agreeing with YAML
-    // about braces.
-    if !["{{", "{%", "{#"]
-        .iter()
-        .any(|opening| source.contains(opening))
-    {
-        return Ok(source.to_owned());
-    }
-
-    let mut context = atomos_template::Context::new();
-    for (name, value) in &resolved.values {
-        context.set(name, value.clone());
-    }
-    atomos_template::render_yaml(display, source, &context)
 }
 
 #[cfg(test)]

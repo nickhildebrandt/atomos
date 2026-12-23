@@ -14,10 +14,10 @@
 //! Where a filter makes text from text, it keeps the input's safety: a safe
 //! string stays safe, so that escaping it again does not double it.
 
-use crate::Output;
 use crate::error::Error;
 use crate::escaping::{AutoEscape, write_escaped};
 use crate::macros::ok;
+use crate::output::Output;
 use crate::value::Value;
 use crate::vm::State;
 

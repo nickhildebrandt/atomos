@@ -217,10 +217,8 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), E
         display,
         &read.config,
         file.as_ref().map(|(_, settings)| settings),
-    )
-    .map_err(|error| read.lines.of(error))?;
-    crate::machine::every_network_is_bound(display, &read.config, settings.as_ref())
-        .map_err(|error| read.lines.of(error))?;
+    )?;
+    crate::machine::every_network_is_bound(display, &read.config, settings.as_ref())?;
     let Some(settings) = settings else {
         return Ok(());
     };
@@ -485,7 +483,6 @@ fn ready(
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
         atomos_engine::build::prepare(config, &registry, &sources, made)
             .with_context(|| format!("{display}: working out what to build"))
-            .map_err(|error| read.lines.of(error))
     })?;
     // The invocation's one fetch scheduler, which every build of it shares.
     let prepared = as_recorded(prepared, recorded.zip(record), (&display, &read), route)?
@@ -541,7 +538,7 @@ fn as_recorded(
         format!("Hold the plan to the record {}", path.display()),
         || {
             prepared
-                .from_record(recorded, &read.config.name.value, &read.variables.how)
+                .from_record(recorded, &read.config.name.value, &read.variables)
                 .with_context(|| format!("{display}: building from {}", path.display()))
         },
     )
@@ -712,7 +709,7 @@ fn delivery<'a>(
         desktop: booted.desktop.as_ref(),
         crates,
         vault: vaulted.map(|carried| carried.vault.as_str()),
-        variables: &read.variables.how,
+        variables: &read.variables,
         file: display,
         commit: atomos_version::COMMIT,
         version,
@@ -794,10 +791,7 @@ pub(crate) fn build(
     // The file, so that where a step says it was declared -- a line and a
     // column -- is somewhere a person can go (§6).
     .with_context(|| format!("{display}: building the image"))
-    .map_err(|error| {
-        leg.failed();
-        read.lines.of(error)
-    })?;
+    .inspect_err(|_| leg.failed())?;
 
     // The material is kept before the image takes the place of the last one:
     // an image that trusts a key whose private half was never written is a
