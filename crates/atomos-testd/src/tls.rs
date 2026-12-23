@@ -17,14 +17,12 @@
 //! - Of the groups a key is agreed in, `ffdhe2048` is refused: it holds 112
 //!   bits, where everything else the machine chooses holds 128.
 //! - A client that offers the hybrid X25519MLKEM768 as atomos's clients do
-//!   agrees its key in it (decision 0066) -- read from the server's hello --
-//!   and so does one that lists it but sends a share of X25519 alone, which
-//!   the server asks again for the hybrid's; one that offers X25519 alone is
-//!   still served. Every server is held to it, the clock's key exchange
-//!   among them: `atomos-time serve`'s is OpenSSL's, as every other server
-//!   of atomos's is. Whether a handshake is agreed is OpenSSL's to say
-//!   alone: a hello the checker cannot read is a finding of its own, never
-//!   a refusal.
+//!   agrees its key in it (decision 0066) -- as OpenSSL names the group the
+//!   session agreed -- and so does one that lists it but sends a share of
+//!   X25519 alone, which the server asks again for the hybrid's; one that
+//!   offers X25519 alone is still served. Every server is held to it, the
+//!   clock's key exchange among them: `atomos-time serve`'s is OpenSSL's, as
+//!   every other server of atomos's is.
 //! - A server is met as its clients meet it: the clock's key exchange with
 //!   `ntske/1` offered by ALPN at every handshake, and that protocol agreed
 //!   (RFC 8915 section 4).
@@ -267,21 +265,15 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
 }
 
 /// What is wrong with the group `met` agreed its key in, where it is not
-/// `expected` -- or where the server's hello, though OpenSSL agreed to it,
-/// was not read.
+/// `expected`.
 fn group(met: &Met, expected: &str) -> Option<String> {
     match met.group() {
-        Ok(Some(group)) if group.to_string() == expected => None,
-        Ok(Some(group)) => Some(format!(
+        Some(group) if group == expected => None,
+        Some(group) => Some(format!(
             "the key is agreed in {group}, where {expected} is asked of it"
         )),
-        Ok(None) => Some(format!(
-            "the server's hello names no group, where {expected} is asked of it"
-        )),
-        Err(unread) => Some(format!(
-            "TLS {} is agreed, but the server's hello is not read: {}",
-            met.version().trim_start_matches("TLSv"),
-            said(&unread)
+        None => Some(format!(
+            "the key is agreed in no group, where {expected} is asked of it"
         )),
     }
 }
@@ -900,58 +892,54 @@ mod tests {
             let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, relay.port());
             findings(at, "site.test", Some(&root), Served::Bare)
         };
-        // TLS 1.2 agreed is found, and nothing else is: the hybrid read
-        // from behind either.
+        // TLS 1.2 agreed is found, and nothing else is: the hybrid agreed
+        // from behind either, and from behind 80 KiB of `HelloRequest`s,
+        // which OpenSSL passes over too.
         let warning = [21, 3, 3, 0, 2, 1, 112];
         let request = [22, 3, 3, 0, 4, 0, 0, 0, 0];
-        for preface in [&warning[..], &request] {
-            assert_eq!(found(preface), ["TLS 1.2 is agreed"], "{preface:?}");
-        }
-        // A hello behind more than the checker keeps -- 80 KiB of
-        // `HelloRequest`s, which OpenSSL passes over -- is said unread, and
-        // TLS 1.2 is found agreed all the same.
         let flood = [&[22, 3, 3, 0x40, 0][..], &[0; 0x4000]].concat().repeat(5);
-        let unread = "TLS 1.3 is agreed, but the server's hello is not read: what the server \
-                      sent ends before its hello is whole";
-        assert_eq!(
-            found(&flood),
-            [
-                unread.to_owned(),
-                "TLS 1.2 is agreed".to_owned(),
-                format!(
-                    "a client that lists the hybrid and shares a key of x25519 alone: {unread}"
-                ),
-            ]
-        );
+        for preface in [&warning[..], &request, &flood] {
+            assert_eq!(found(preface), ["TLS 1.2 is agreed"], "{:?}", &preface[..9]);
+        }
     }
 
     #[test]
-    fn a_hello_that_names_no_group_is_found_out() {
+    fn a_key_agreed_in_another_group_or_in_none_is_found_out() {
         use atomos_cryptography::tls::audit::{Offer, Version, handshake};
 
         use super::{connected, group};
 
-        // TLS 1.2, which names its group in no hello: the handshake made for
-        // it, and the group asked of it.
-        let temporary = directory("unnamed");
-        let at = temporary.path();
-        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
-        let server = Server::start(at, &["-tls1_2"]);
-        let stream = connected(server.at()).expect("a connection");
-        let met = handshake(
-            stream,
-            "site.test",
-            &Offer {
-                versions: (Version::Tls12, Version::Tls12),
-                ..Offer::tls13()
-            },
-        )
-        .expect("a handshake");
-        assert_eq!(met.group(), Ok(None));
-        assert_eq!(
-            group(&met, "X25519MLKEM768").as_deref(),
-            Some("the server's hello names no group, where X25519MLKEM768 is asked of it")
-        );
+        // TLS 1.2: by an ephemeral exchange in a curve, and by RSA's key
+        // transport, in no group (RFC 5246 7.4.7) -- each handshake made,
+        // and the hybrid asked of it.
+        for (key, more, said) in [
+            (
+                &EC[..],
+                &["-tls1_2"][..],
+                "the key is agreed in x25519, where X25519MLKEM768 is asked of it",
+            ),
+            (
+                &["-newkey", "rsa:2048"][..],
+                &["-tls1_2", "-cipher", "AES256-GCM-SHA384"][..],
+                "the key is agreed in no group, where X25519MLKEM768 is asked of it",
+            ),
+        ] {
+            let temporary = directory("unnamed");
+            let at = temporary.path();
+            certificate(at, key, "DNS:site.test", &["-days", "2"]);
+            let server = Server::start(at, more);
+            let stream = connected(server.at()).expect("a connection");
+            let met = handshake(
+                stream,
+                "site.test",
+                &Offer {
+                    versions: (Version::Tls12, Version::Tls12),
+                    ..Offer::tls13()
+                },
+            )
+            .expect("a handshake");
+            assert_eq!(group(&met, "X25519MLKEM768").as_deref(), Some(said));
+        }
     }
 
     #[test]
