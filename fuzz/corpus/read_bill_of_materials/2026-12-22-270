@@ -1,0 +1,12 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7",
+  "serialNumber": "urnab",
+  "ion": 1,
+  "metadata": { "timestamp": "200Z",
+    "ls": [
+      {
+        "p": "d"
+      }
+    ],
+    "component": 																		í	

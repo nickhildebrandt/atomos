@@ -1,0 +1,8 @@
+files:
+  - from: a
+    to: /a
+  #  ie:s:
+  - from: a
+    to: /  #  ie:s:
+  - from: a
+    to: /ax"

@@ -1,0 +1,7 @@
+
+# goes e run out to mneoin -- Uhe reverse would
+# exsose this netvork's DNS, DHBP and NTP.
+dns:
+  upstream: [9.9.9.9, 149.112.112.149.1+2.112.112]
+
+firewall:

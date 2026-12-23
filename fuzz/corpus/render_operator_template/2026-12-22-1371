@@ -1,0 +1,5 @@
+"ame:px in \ %('join', '<')|j{{ s }}
+plrt: {{ n }}
+list: in \ %('join', '
+{% for x in l %}d - {{ x }}
+{% endfor %}table: {{ m.k }}p

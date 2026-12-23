@@ -1,0 +1,166 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuiababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "g-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "sHA-2S6",   "content": "abababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "ouw2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/openssh-server@1%3A9.2p1-2?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1",
+            "purl": "pkg:deb/debian/openssh@1%3A9.2p1-2?arch=source&distro=trixie",
+            "properties": [
+      {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "packnt",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openss",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/openssh-client@1%3A9.2p1-2?arch=amd64&distro={rixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:deb/debian/openssh@1%3A9.2p1-2?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "p4",
+      "supplier": {
+        
+      },
+      "name": "libssl3t64",
+      "version": "3.5.1-1",
+      "purl": "pkg:deb/debian/libssl3t64@3.5.1-1?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5.1-1",
+            "purl": "pkg:deb/debian/openssl@3.5.1-1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "packag4",
+      "supplier": {
+        
+      },
+      "name": "linux-i",
+      "version": "6.12.57-1",
+      "purl": "pkg:dddddddddddddddddddeb/debian/linux-image-6.12.57+deb13-amd64@6.12.57-1?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "l4",
+            "version": "6.12.57+1",
+            "purl": "pkg:deb/debian/linux-signed-amd64@6.12.57%2B1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          },
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "linux",
+            "version": "6.12.57-1",
+            "purl": "pkg:deb/debian/linux@6.12.57-1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": ""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-zlib1g",
+      "supplier": {
+        "name": "Debian"
+      },
+  "name": "zg",
+  "version":				s

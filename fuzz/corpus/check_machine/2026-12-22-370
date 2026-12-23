@@ -1,0 +1,15 @@
+target: vm
+mounts:
+  - path: /srv#cache
+    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+  - path: /var/lib/buildshe
+    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+  - path: /v	    labelch
+    subvolume: lds
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/usr/bin/top, -b]
+  display: text

@@ -1,0 +1,8 @@
+memory 4294967296
+cores 0
+capabilities t np0s32
+p86ot
+s on
+
+por
+port eenp0s

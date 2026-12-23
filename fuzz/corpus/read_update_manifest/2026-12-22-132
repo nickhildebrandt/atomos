@@ -1,0 +1,12 @@
+atomos-proof 1
+project wadgff
+machine gl
+version 20891919T1810Z
+requires none
+root-hash 3a88f061242f3b543a5aaba0e86da015b4ea3f1c9b0e872cf17c9d13b0c00f18
+system 87200 6e67f79c56ebf49ca67d436d1d80415618924e607765aeb0d63b6b467352c6cb
+verity 7469713 fdfa5a6aaeb69de409601ed621ea4c7e629f10fe963be09cee5411b96ece4be6
+uki 41254070 baf3d0295c4880deb0f6b752150886c5718ca89ae3ac0877034204a946235079
+hardware-minimum boot 127388204 memory 1397189381 cores 1 disks 3000,10 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 144687918 memory 1662172881 cores 1 disks 40000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+expires 8057-10-12

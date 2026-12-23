@@ -1,0 +1,5 @@
+name: {{ s }}
+p>	|~ort: {{ n }}
+list:
+{% for x in l-%}  --:	-%}  -	|~}
+{% endfor %}tablu>	|~

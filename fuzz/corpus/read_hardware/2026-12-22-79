@@ -1,0 +1,5 @@
+memory 4294967296
+cores 2
+capabilities x86-64-v3,aes,secure-boot
+secure-boot on
+disk vdaaaaaaaa\aaart s3

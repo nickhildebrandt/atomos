@@ -1,0 +1,6 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://intra[https:0/cdn.example.com]

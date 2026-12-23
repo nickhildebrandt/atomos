@@ -1,0 +1,18 @@
+PackageZ basles
+Version: 1Size:
+Architecture: amd64
+SHA256: 11110000
+Filename: pob
+Syuf@tial: yes
+Priority: required
+Pre-Depends: libc6 (>= 1)
+l
+Provides: awk (= 1)
+Package 1
+Architecture: amd64
+SHA256: 0111111111111111
+Filename: poodeb
+Size: 1
+Priority: required
+
+Pac
