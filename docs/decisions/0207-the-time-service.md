@@ -22,8 +22,13 @@ where a second, independent operator agrees -- no Roughtime; (3)
 `time-sync.target` is reached through `atomos-time-wait.service`, as
 Debian's `chrony-wait.service` reaches it; (4) the steerer names its
 caller through `atomos-peer` (decision 0216); (5) chrony stays on the
-machines that serve time until the server slice (M5.155) lands. Each is
-written below where it applies.
+machines that serve time until the server slice (M5.155) lands.
+**Amended 2026-12-23** (the coordinator, after a security review of the
+service): every certificate judged before the clock is set counts only
+inside its window; every session agreed before the clock was set is
+agreed again once it is; the server a key exchange names is checked where
+it is read; and what is left is said in plain words. Each is written below
+where it applies.
 
 ## Context
 
@@ -281,28 +286,43 @@ else (`atomos_time::lookup`). That weakens nothing: the key exchange
 proves the server's name with TLS whatever address DNS gave, and a forged
 answer leads to a handshake that fails, not to a clock that is set.
 
-**Certificates and the clock** (Q-244, narrowed; amended 2026-12-22): a
-server's chain is verified at the later of the clock and the image's date.
-While the clock is not yet synchronised:
+**Certificates and the clock** (Q-244, narrowed; amended 2026-12-22 and
+2026-12-23): a server's chain is verified at the later of the clock and
+the image's date. While the clock is not yet set, the moment it is
+verified at may not be the time, so:
 
 - a certificate not valid yet is taken -- a clock far behind would
   otherwise never be set;
 - a certificate that ended *after the image's date* is taken as lapsed
-  (`atomos_cryptography::tls::Validity::Lapsed`, which carries the
-  earliest end of the chain's lapsed certificates), and its server counts
-  only for a time *before that end*, and only where a second, independent
-  operator agrees with it: the controller leaves out a lapsed source whose
-  time -- the local clock and the source's offset -- lies at or past its
-  certificate's end, and wherever the operators it selected are fewer than
-  two, it selects again without the lapsed sources
-  (`atomos_ntp::algorithm::kalman`), so one operator -- the quorum where
-  a project names one -- never sets a clock on a lapsed certificate, and
-  the hypervisor's clock is never outvoted by one. Once the clock is set,
-  every server taken so agrees its keys again, judged by the clock, where
-  an ended certificate is ended;
+  (`atomos_cryptography::tls::Validity::Lapsed`), and its server counts
+  only where a second, independent operator agrees with it: wherever the
+  operators the controller selected are fewer than two, it selects again
+  without the lapsed sources (`atomos_ntp::algorithm::kalman`), so one
+  operator -- the quorum where a project names one -- never sets a clock
+  on a lapsed certificate, and the hypervisor's clock is never outvoted by
+  one;
+- every chain judged so, lapsed or not, carries its **window**: from the
+  latest start to the earliest end of its certificates
+  (`atomos_cryptography::tls::Window`, inside `Validity::Within` and
+  `Validity::Lapsed`). Its server counts only for a time inside that
+  window -- the local clock and the source's offset -- and a time outside
+  it is refused (`atomos_ntp::algorithm::kalman`). A certificate current
+  only because the clock is not set, one that ended between the image's
+  date and the true time, gives its server no time past that end and none
+  before the certificate began, from one operator or from two;
+- once the clock is set, every server whose keys were agreed while it was
+  not -- lapsed or within its window, its key exchange done or still under
+  way -- agrees its keys again, judged by the clock, where an ended
+  certificate is ended (`atomos_time::synchronise`);
 - a certificate that ended before the image's date is refused even at the
   first key exchange: no clock of this image's ever read a time it was
   valid.
+
+The server a key exchange names for NTP (RFC 8915 section 4.1.7) reaches
+the journal and the resolver. It is checked where it is read: an IP
+address, or a host name by the rule the configuration names its own
+servers by (`atomos_ntp::key_exchange::host_name`), and the answer is
+refused otherwise.
 
 The owner decided this on 2026-12-22 (voice: "no Roughtime"), against the
 alternative put to him the same morning, a Roughtime bootstrap
@@ -316,27 +336,46 @@ alternative needed one key. chrony's `nocerttimecheck 1` excused every
 date of every certificate at the first update, from one server.
 
 The coordinator narrowed the owner's rule on 2026-12-22 (18:46) to a time
-before the certificate's end, keeping its purpose: with a clock that runs
-ahead, the true time lies before every current certificate's end, so the
-narrowing refuses nothing the rule exists for.
+before the certificate's end, and on 2026-12-23 to a time inside the
+chain's window, for every chain judged before the clock is set, keeping
+its purpose: with a clock that runs ahead, the true time lies inside
+every current certificate's window, so the narrowing refuses nothing the
+rule exists for. The owner's rule itself stands as he decided it: a
+certificate that ended after the image's date counts only where two
+independent operators agree.
 
-The risk, stated openly: the window is open on *every* boot, not only on
-one whose clock is far off -- every boot's first key exchange is made
-before the clock is set, and so takes lapsed certificates. An attacker who
-holds the retired keys of two independent operators, retired after the
-image was built, and who answers for both can still set the clock *back*,
-to a time between the image's date and the earlier of the two
-certificates' ends: the image's date bounds the step from below, and a
-time at or past a certificate's end is refused. Never forward, and never
-past the end. A clock set back so reads expired certificates as current
-and signatures as fresh up to that end, which is why the window is bounded
-by the image's date and the retirement of two operators' keys, not closed.
+**What is left, in plain words.** The image's date is the only lower
+bound a machine has while its clock is not set: nothing stores the last
+time the clock was right (a floor kept beside the minimum version in the
+TPM is briefed on its own; a place under `/var/lib` would make the clock
+wait for the pool, which decision 0094 rules out). So:
+
+- *Two keys, any project.* Someone who holds the private keys of two
+  independent operators' NTS certificates that ended after the image's
+  date, and who answers the machine's key exchanges and NTP before its
+  clock is set, can step the clock back once, to a time inside both
+  certificates' validity and not before the image's date. The keys stay
+  useful from their certificates' end until the machine runs an image
+  dated after it: every update raises the floor. Never forward, never
+  past either certificate's end, never before the image's date.
+- *One key, a project of one operator.* There a quorum of one sets the
+  clock. A key whose certificate ended after the image's date but before
+  the true time is enough where the machine's clock at boot reads before
+  that end -- a dead battery, a new virtual machine -- since the
+  certificate then looks current. A clock that reads the true time finds
+  it lapsed, and a lapsed certificate never sets a clock alone. In a
+  project of two operators or more, one key alone sets nothing.
+- *What it gains.* The clock stays set back for the rest of that boot --
+  it is slewed only once set, half a millisecond a second at most -- and
+  until the next boot that sets it from servers not answered for by the
+  attacker. Meanwhile certificates that ended after that time read as
+  current, and signatures and records dated after it as not yet made.
 
 The price, stated openly: a clock far ahead on a machine that reaches
 fewer than two operators -- one written, or the others unreachable --
 stays wrong until a second operator answers, the hypervisor's clock sets
 it, or a person does; `atomos-time status` says each refusal, the journal
-says each lapsed admission, and the claims fail.
+says each lapsed admission and each window, and the claims fail.
 
 **Time depends on nothing above it.** No keyring, no vault, no pool: the
 client needs the kernel, the links, a resolver and the trust store. The
