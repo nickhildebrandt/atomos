@@ -4,7 +4,7 @@
 //! research measured (measurement 0146): four sites of 2,000 machines,
 //! their racks, feeds, switches and links, 60 crates, 150 module kinds,
 //! every machine's modules and agents, and 2,300 services of k of n
-//! instances -- 115,537 nodes and 276,556 edges, made from a fixed
+//! instances -- 121,183 nodes and 294,139 edges, made from a fixed
 //! seed. Run by hand, in release:
 //!
 //! `cargo test --release -p atomos-graph --test measurement -- --ignored --nocapture`
@@ -12,6 +12,7 @@
 use std::fmt;
 use std::time::Instant;
 
+use atomos_cryptography::random::Seeded;
 use atomos_graph::{Builder, Direction, Graph, Node, Relation, Strength};
 
 /// A node of the project, by kind and number: the typed nodes a caller
@@ -36,20 +37,13 @@ impl fmt::Display for Item {
     }
 }
 
-/// `SplitMix64`: a fixed sequence from a seed.
-struct Draw(u64);
+/// A fixed sequence from a seed: the workspace's seeded stream, drawn in
+/// the ranges the project's sizes are counted in.
+struct Draw(Seeded);
 
 impl Draw {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^ (mixed >> 31)
-    }
-
     fn below(&mut self, bound: u32) -> u32 {
-        u32::try_from(self.next() % u64::from(bound))
+        u32::try_from(self.0.up_to(u64::from(bound) - 1))
             .unwrap_or_else(|_| unreachable!("below a u32 bound"))
     }
 
@@ -128,7 +122,7 @@ fn project(cycle: bool) -> Project {
     const MACHINES: [u32; 4] = [700, 500, 500, 300];
     const RACK: u32 = 20;
     const MODULES: u32 = 30;
-    let mut draw = Draw(42);
+    let mut draw = Draw(Seeded::new(42));
     let mut builder = Recorder::default();
     let mut candidates = Vec::new();
     let mut targets = Vec::new();
@@ -483,7 +477,7 @@ fn the_engine_on_a_project_of_a_hundred_thousand_nodes() {
         fnv(order.iter().map(Node::index))
     );
 
-    let mut draw = Draw(9);
+    let mut draw = Draw(Seeded::new(9));
     let changes: Vec<Node> = (0..1_000)
         .map(|_| {
             let at = draw.below(u32::try_from(graph.len()).unwrap_or(u32::MAX)) as usize;

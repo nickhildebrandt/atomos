@@ -1186,6 +1186,7 @@ dependencies = [
 name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "proptest",
  "thiserror",
