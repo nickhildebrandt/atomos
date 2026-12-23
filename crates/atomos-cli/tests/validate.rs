@@ -748,6 +748,29 @@ fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
     );
 }
 
+/// Verifies: REQ-ENGINE-1. Technique: boundary. Oracle: specification
+/// (`atomos build`'s own refusal of a version asked, and its failure's
+/// status, 1).
+fn a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words() {
+    // The year 0000's January: a date whose day count once went below the
+    // calendar's first year, which aborted the build.
+    let out = atomos()
+        .args(["build", "../../examples/ci/runner.atomos.yaml"])
+        .env("ATOMOS_BUILD_VERSION", "00000101T0000Z")
+        .output()
+        .expect("run");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert_eq!(
+        stderr.lines().last(),
+        Some(
+            "error: ATOMOS_BUILD_VERSION=00000101T0000Z: a version is a moment to the minute, \
+             written as 20261214T0517Z"
+        ),
+        "{stderr}"
+    );
+}
+
 fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // `atomos validate gw.yaml`, as the pages show it: the configuration's
     // directory was the empty path, and a command asked to run there did not
@@ -1543,6 +1566,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_daemon_named_for_an_image_that_carries_none_is_refused",
         body: a_daemon_named_for_an_image_that_carries_none_is_refused,
+    },
+    Test {
+        name: "a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words",
+        body: a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words,
     },
     Test {
         name: "a_configuration_named_without_a_directory_runs_its_commands_where_it_is",

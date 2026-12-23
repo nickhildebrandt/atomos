@@ -5,8 +5,63 @@
 //! In UTC, always: a build machine's time zone is a property of the machine,
 //! and a manifest that said "14:00" without saying where would be a record
 //! nobody can compare with another one.
+//!
+//! Every reader holds a text to one rule: each field written in ASCII digits
+//! alone, the year 1970 to 9999, the month and the day a date of the
+//! proleptic Gregorian calendar, the hour 00 to 23, the minute and the
+//! second 00 to 59. A second 60, which RFC 3339 and RFC 5322 allow for a
+//! leap second, is refused: every text these readers read is written from
+//! POSIX time, whose day has 86,400 seconds and no leap second, so no writer
+//! writes one, and a reader that took it would read two texts as one moment.
+//! Anything else is no moment, never a panic: the texts are typed by a
+//! person (`atomos restore --at`, a version asked of `atomos build`) or
+//! fetched.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use year::Year;
+
+mod year {
+    //! The years a moment of this project can fall in, as a type: the one
+    //! way to name a year to the calendar's arithmetic.
+
+    /// A year a moment of this project can fall in: from 1970, the first of
+    /// POSIX time, which nothing this project records happened before, to
+    /// 9999, the last that four digits write. Made by [`Year::of`] alone,
+    /// its number private to this module, so that the calendar's arithmetic
+    /// never steps under its first year.
+    pub(super) struct Year(u64);
+
+    impl Year {
+        /// The year `number` names, where it is one of the years a moment
+        /// can fall in.
+        pub(super) fn of(number: u64) -> Option<Self> {
+            (1970..=9999).contains(&number).then_some(Self(number))
+        }
+
+        /// Its number, 1970 to 9999.
+        pub(super) fn number(&self) -> u64 {
+            self.0
+        }
+    }
+}
+
+/// The number `field` writes in ASCII digits alone, `widths` of them; none
+/// for a sign, which `u64`'s own parser takes, or any other character than
+/// a digit.
+fn digits(field: &str, widths: std::ops::RangeInclusive<usize>) -> Option<u64> {
+    (widths.contains(&field.len()) && field.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| field.parse().ok())
+        .flatten()
+}
+
+/// The seconds since 1970 of a time of day on the day `days` after
+/// 1970-01-01; none for an hour, a minute or a second the day does not have.
+fn at(days: u64, hour: u64, minute: u64, second: u64) -> Option<SystemTime> {
+    (hour <= 23 && minute <= 59 && second <= 59).then(|| {
+        UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second)
+    })
+}
 
 /// As a person reads it in a warning: `2024-02-29 12:00 UTC`.
 pub(crate) fn readable(moment: SystemTime) -> String {
@@ -45,14 +100,17 @@ pub(crate) fn compact(moment: SystemTime) -> String {
     format!("{year:04}{month:02}{day:02}{hour:02}{minute:02}{second:02}")
 }
 
-/// A moment as Debian's release files write one: RFC 2822,
+/// The months as RFC 5322 names them, January first.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// A moment as Debian's release files write one: RFC 5322,
 /// `Wed, 07 Oct 2026 08:02:33 UTC`. None for anything else -- another zone, a
 /// day the month does not have -- because a date read wrong is a signature
 /// read as current that is not.
-pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
+#[must_use]
+pub fn of_release(text: &str) -> Option<SystemTime> {
     let text = text.trim();
     let text = text.split_once(", ").map_or(text, |(_, date)| date);
     let fields: Vec<&str> = text.split_whitespace().collect();
@@ -62,18 +120,16 @@ pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
     if !matches!(*zone, "UTC" | "GMT" | "+0000") {
         return None;
     }
-    let number = |field: &str| field.parse::<u64>().ok();
-    let (day, year) = (number(day)?, number(year)?);
     let month = MONTHS.iter().position(|name| name == month)? as u64 + 1;
-    let clock: Vec<u64> = time.split(':').map(number).collect::<Option<_>>()?;
+    let days = days_since_1970(&Year::of(digits(year, 4..=4)?)?, month, digits(day, 1..=2)?)?;
+    let clock: Vec<u64> = time
+        .split(':')
+        .map(|field| digits(field, 2..=2))
+        .collect::<Option<_>>()?;
     let [hour, minute, second] = clock.as_slice() else {
         return None;
     };
-    if *hour > 23 || *minute > 59 || *second > 60 || !(1970..=9999).contains(&year) {
-        return None;
-    }
-    let days = days_since_1970(year, month, day)?;
-    Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
+    at(days, *hour, *minute, *second)
 }
 
 /// As a version is written in the names of its slot and its UKI (Q-325):
@@ -111,10 +167,12 @@ pub fn stamped(moment: SystemTime) -> String {
 #[must_use]
 pub fn of_stamp(text: &str) -> Option<SystemTime> {
     text.parse::<atomos_config::schema::backup::Moment>().ok()?;
-    let digits = |range: std::ops::Range<usize>| text.get(range)?.parse::<u64>().ok();
-    let (hour, minute, second) = (digits(9..11)?, digits(11..13)?, digits(13..15)?);
-    let days = days_since_1970(digits(0..4)?, digits(4..6)?, digits(6..8)?)?;
-    Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
+    let field = |range: std::ops::Range<usize>| {
+        let width = range.len();
+        digits(text.get(range)?, width..=width)
+    };
+    let days = days_since_1970(&Year::of(field(0..4)?)?, field(4..6)?, field(6..8)?)?;
+    at(days, field(9..11)?, field(11..13)?, field(13..15)?)
 }
 
 /// A moment as [`recorded`] writes one, `2024-02-29T12:00:00Z`: when
@@ -157,28 +215,31 @@ pub(crate) fn of_day(text: &str) -> Option<SystemTime> {
     let [year, month, day] = fields.as_slice() else {
         return None;
     };
-    let number = |field: &str, digits: usize| {
-        (field.len() == digits && field.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| field.parse::<u64>().ok())
-            .flatten()
-    };
-    let days = days_since_1970(number(year, 4)?, number(month, 2)?, number(day, 2)?)?;
-    Some(UNIX_EPOCH + Duration::from_secs(days * 86_400))
+    let days = days_since_1970(
+        &Year::of(digits(year, 4..=4)?)?,
+        digits(month, 2..=2)?,
+        digits(day, 2..=2)?,
+    )?;
+    at(days, 0, 0, 0)
 }
 
 /// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm -- and
-/// none for a date that is not one, which going there and back tells.
-fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
+/// none for a date that is not one, which going there and back tells. A
+/// [`Year`] is 1970 or later, so that no step below goes under zero.
+fn days_since_1970(year: &Year, month: u64, day: u64) -> Option<u64> {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
+    let year = year.number();
     let shifted = if month <= 2 { year - 1 } else { year };
     let era = shifted / 400;
     let year_of_era = shifted - era * 400;
     let shifted_month = if month > 2 { month - 3 } else { month + 9 };
     let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    let days = (era * 146_097 + day_of_era).checked_sub(719_468)?;
+    // 719,468 is the day of the era 1970-01-01 is, the earliest date a Year
+    // and a month and a day of at least 1 can name.
+    let days = era * 146_097 + day_of_era - 719_468;
     (civil(days) == (year, month, day)).then_some(days)
 }
 
@@ -214,9 +275,13 @@ fn civil(days: u64) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use proptest::prelude::*;
+
     use super::{
-        UNIX_EPOCH, months, of_day, of_recorded, of_release, of_stamp, of_version, recorded,
-        stamped, versioned,
+        MONTHS, UNIX_EPOCH, months, of_day, of_recorded, of_release, of_stamp, of_version,
+        recorded, stamped, versioned,
     };
 
     #[test]
@@ -332,5 +397,170 @@ mod tests {
         assert_eq!(months(day("2026-12-15")), ["2026-12", "2026-11"]);
         assert_eq!(months(day("2027-01-01")), ["2027-01", "2026-12"]);
         assert_eq!(months(day("2026-10-31")), ["2026-10", "2026-09"]);
+    }
+
+    /// The last second four digits of a year write, 9999-12-31T23:59:59Z.
+    const LAST: u64 = 253_402_300_799;
+
+    /// Verifies: REQ-ENGINE-1, REQ-ENGINE-3. Technique: boundary. Oracle:
+    /// specification (the proleptic Gregorian calendar; none below the first year a
+    /// moment can fall in, 1970, and above the last four digits write).
+    #[test]
+    fn the_first_years_of_the_calendar_are_no_moment_and_1970_to_9999_are() {
+        for year in ["0000", "0001", "1969"] {
+            for (month, name) in [("01", "Jan"), ("02", "Feb"), ("03", "Mar")] {
+                let stamp = format!("{year}{month}01T000000Z");
+                assert_eq!(of_stamp(&stamp), None, "{stamp}");
+                let version = format!("{year}{month}01T0000Z");
+                assert_eq!(of_version(&version), None, "{version}");
+                let record = format!("{year}-{month}-01T00:00:00Z");
+                assert_eq!(of_recorded(&record), None, "{record}");
+                let release = format!("01 {name} {year} 00:00:00 UTC");
+                assert_eq!(of_release(&release), None, "{release}");
+                assert_eq!(
+                    of_day(&format!("{year}-{month}-01")),
+                    None,
+                    "{year}-{month}"
+                );
+            }
+        }
+        assert_eq!(of_stamp("19691231T235959Z"), None);
+        assert_eq!(of_stamp("19700101T000000Z"), Some(UNIX_EPOCH));
+        assert_eq!(
+            of_release("Thu, 01 Jan 1970 00:00:00 UTC"),
+            Some(UNIX_EPOCH)
+        );
+        let last = UNIX_EPOCH + Duration::from_secs(LAST);
+        assert_eq!(of_stamp("99991231T235959Z"), Some(last));
+        assert_eq!(of_release("Fri, 31 Dec 9999 23:59:59 UTC"), Some(last));
+        assert_eq!(of_recorded("9999-12-31T23:59:59Z"), Some(last));
+        // A second later is a year of five digits, written as no stamp is.
+        let after = stamped(UNIX_EPOCH + Duration::from_secs(LAST + 1));
+        assert_eq!(after, "100000101T000000Z");
+        assert_eq!(of_stamp(&after), None);
+    }
+
+    /// Verifies: REQ-ENGINE-3. Technique: partition. Oracle: specification
+    /// (the module's one rule: ASCII digits alone, a second 00 to 59).
+    #[test]
+    fn every_reader_holds_a_field_to_digits_and_a_second_to_59() {
+        assert_eq!(of_stamp("20161231T235960Z"), None);
+        assert_eq!(of_recorded("2016-12-31T23:59:60Z"), None);
+        assert_eq!(of_release("31 Dec 2016 23:59:60 UTC"), None);
+        assert!(of_release("31 Dec 2016 23:59:59 UTC").is_some());
+        for signed in [
+            "+7 Oct 2026 08:02:33 UTC",
+            "07 Oct +2026 08:02:33 UTC",
+            "07 Oct 2026 +8:02:33 UTC",
+            "07 Oct 2026 8:02:33 UTC",
+            "007 Oct 2026 08:02:33 UTC",
+            "07 Oct 02026 08:02:33 UTC",
+        ] {
+            assert_eq!(of_release(signed), None, "{signed}");
+        }
+        assert!(of_release("7 Oct 2026 08:02:33 UTC").is_some());
+        assert_eq!(of_stamp("+0261121T093758Z"), None);
+    }
+
+    /// One field of a moment's text, `width` digits: one of `boundaries`,
+    /// the edges of the calendar, three times in four, and any digits
+    /// otherwise.
+    fn field(width: usize, boundaries: &'static [&'static str]) -> BoxedStrategy<String> {
+        let digits = proptest::string::string_regex(&format!("[0-9]{{{width}}}"));
+        prop_oneof![
+            3 => proptest::sample::select(boundaries).prop_map(str::to_owned),
+            1 => digits.expect("a pattern"),
+        ]
+        .boxed()
+    }
+
+    /// The fields of a moment as [`stamped`] writes one, each drawn by
+    /// [`field`]: the year, the month, the day, the hour, the minute and the
+    /// second.
+    fn stamp_fields() -> impl Strategy<Value = [String; 6]> {
+        (
+            field(4, &["0000", "0001", "1969", "1970", "9999"]),
+            field(2, &["00", "01", "02", "12", "13"]),
+            field(2, &["00", "01", "29", "31", "32"]),
+            field(2, &["00", "23"]),
+            field(2, &["00", "59"]),
+            field(2, &["00", "59"]),
+        )
+            .prop_map(|(year, month, day, hour, minute, second)| {
+                [year, month, day, hour, minute, second]
+            })
+    }
+
+    /// Any text of sixteen ASCII characters: a stamp of [`stamp_fields`],
+    /// as often as not with some of its characters -- up to every one --
+    /// replaced by any ASCII character.
+    fn sixteen_ascii_characters() -> impl Strategy<Value = String> {
+        let replaced = proptest::collection::vec((0..16_usize, 0..=0x7f_u8), 1..=16);
+        (stamp_fields(), prop_oneof![Just(Vec::new()), replaced]).prop_map(
+            |([year, month, day, hour, minute, second], replaced)| {
+                let mut text = format!("{year}{month}{day}T{hour}{minute}{second}Z").into_bytes();
+                for (at, character) in replaced {
+                    text[at] = character;
+                }
+                String::from_utf8(text).expect("ASCII")
+            },
+        )
+    }
+
+    proptest! {
+        // A text at the calendar's edges is where six fields meet, about one
+        // draw in a hundred: 4,096 draws reach each edge, and the same for
+        // the round trip's ends; each property takes milliseconds.
+        #![proptest_config(ProptestConfig::with_cases(4096))]
+
+        /// Verifies: REQ-ENGINE-1, REQ-ENGINE-3. Technique: property, boundary. Oracle:
+        /// invariant (no panic; a moment read is written back as the very
+        /// text).
+        #[test]
+        fn every_text_of_sixteen_ascii_characters_is_a_moment_or_none(
+            text in sixteen_ascii_characters(),
+        ) {
+            prop_assert_eq!(text.len(), 16);
+            if let Some(moment) = of_stamp(&text) {
+                prop_assert_eq!(stamped(moment), text);
+            }
+        }
+
+        /// Verifies: REQ-ENGINE-3. Technique: property, metamorphic. Oracle:
+        /// invariant (one rule: the same fields name the same moment, or
+        /// none, in every reader's form).
+        #[test]
+        fn every_reader_reads_the_same_fields_as_the_same_moment_or_none(
+            fields in stamp_fields(),
+        ) {
+            let [year, month, day, hour, minute, second] = &fields;
+            let stamp = of_stamp(&format!("{year}{month}{day}T{hour}{minute}{second}Z"));
+            let record = of_recorded(&format!("{year}-{month}-{day}T{hour}:{minute}:{second}Z"));
+            prop_assert_eq!(stamp, record);
+            let name = month
+                .parse::<usize>()
+                .ok()
+                .and_then(|number| MONTHS.get(number.checked_sub(1)?))
+                .map_or(month.as_str(), |name| name);
+            let release = of_release(&format!("{day} {name} {year} {hour}:{minute}:{second} GMT"));
+            prop_assert_eq!(stamp, release);
+            if second == "00" {
+                prop_assert_eq!(stamp, of_version(&format!("{year}{month}{day}T{hour}{minute}Z")));
+            }
+        }
+
+        /// Verifies: REQ-ENGINE-3. Technique: property. Oracle: specification
+        /// (`of_stamp(stamped(t)) == t` over the years 1970 to 9999, and so
+        /// for each reader and its writer).
+        #[test]
+        fn every_moment_from_1970_to_9999_is_read_back_from_what_its_writer_writes(
+            seconds in 0..=LAST,
+        ) {
+            let moment = UNIX_EPOCH + Duration::from_secs(seconds);
+            prop_assert_eq!(of_stamp(&stamped(moment)), Some(moment));
+            prop_assert_eq!(of_recorded(&recorded(moment)), Some(moment));
+            let minute = UNIX_EPOCH + Duration::from_secs(seconds - seconds % 60);
+            prop_assert_eq!(of_version(&versioned(moment)), Some(minute));
+        }
     }
 }

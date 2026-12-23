@@ -29,7 +29,7 @@ use atomos_modulekit::step::{Declared, Step};
 use atomos_modulekit::written::Written;
 
 use crate::index::Catalogue;
-use crate::miss::Miss;
+use crate::miss::{Miss, Outcome};
 use crate::plan::{Plan, Planned};
 use crate::progress::{Ended, Progress, Silent};
 use crate::store::{Cache, Unstored};
@@ -201,9 +201,12 @@ pub struct Report {
     /// The steps that did not have to, because the cache had their result.
     pub reused: Vec<String>,
 
-    /// For every step of the plan, in its order: whether its result came from
-    /// the cache. What a manifest records beside each step's key (§13).
-    pub from_cache: Vec<bool>,
+    /// For every step of the plan, in its order: its result from the cache,
+    /// or why it ran as far as the run knows it (Q-312). What the build's
+    /// manifest holds beside each step's key (§13), and from which
+    /// [`crate::miss::explained`] says the rest, by the record of the build
+    /// before.
+    pub outcomes: Vec<Outcome>,
 
     /// For every step of the plan, in its order: the paths its module wrote
     /// itself -- as against what its programs did in the sandbox -- whether
@@ -218,11 +221,6 @@ pub struct Report {
     /// silently caches nothing looks exactly like one that is slow for a
     /// reason nobody can see (§6a).
     pub unstored: Vec<Unstored>,
-
-    /// For every step that ran, in the order of [`Self::ran`]: why, as far
-    /// as the run knows it (Q-312) -- [`crate::miss::explained`] says the
-    /// rest from the record of the build before.
-    pub missed: Vec<crate::miss::Miss>,
 
     /// The packages atomos built that the steps installed, as the steps
     /// noted them, whether a step ran or came from the cache: what the
@@ -1201,12 +1199,12 @@ pub fn watched(
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
             report.reused.push(step.summary.clone());
-            report.from_cache.push(true);
+            report.outcomes.push(Outcome::FromTheCache);
             progress.ended(index, Ended::FromTheCache);
             continue;
         }
 
-        report.missed.push(if !cache.serves() {
+        let miss = if !cache.serves() {
             Miss::Unasked
         } else if installed_afresh {
             Miss::AfterPackages
@@ -1214,7 +1212,7 @@ pub fn watched(
             Miss::ArchiveUnknown
         } else {
             Miss::Absent
-        });
+        };
         let started = std::time::Instant::now();
         // What the step uses while it runs is what its result is made of:
         // kept beside it, so that it stays as long as the result does.
@@ -1252,7 +1250,7 @@ pub fn watched(
             });
         }
         report.ran.push(step.summary.clone());
-        report.from_cache.push(false);
+        report.outcomes.push(Outcome::Ran(miss));
         report.wrote.push(by_module);
         progress.ended(index, Ended::Ran);
     }
