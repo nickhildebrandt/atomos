@@ -5,7 +5,9 @@
 //! transport follows them -- stray bytes before the status line passed
 //! over, the head held until whole and read by `ureq`'s own reader, the
 //! body to its length or its last chunk, what follows its end passed over.
-//! The device writes every byte of them, in transfers of any length.
+//! The device writes every byte of them, in transfers of any length. The
+//! same follower judges a response over TLS whose connection ended without
+//! TLS's closure (RFC 9112 section 9.8, `atomos-https`'s `closure`).
 
 use atomos_https::framing::Framing;
 
@@ -13,7 +15,9 @@ use atomos_https::framing::Framing;
 /// lowest bit) and how long each transfer is (the rest of it, plus one);
 /// the rest is the interface's bytes. Taken in those transfers, the
 /// response is what it is taken whole: the same bytes handed on, the same
-/// end or the same refusal; and none is handed on after its end.
+/// end or the same refusal, the same judgement of a close without TLS's
+/// closure; none is handed on after its end, and a response that ended is
+/// complete by its framing.
 fn exercise(data: &[u8]) {
     let Some((&first, bytes)) = data.split_first() else {
         return;
@@ -44,6 +48,11 @@ fn exercise(data: &[u8]) {
         assert_eq!(handed, handed_whole);
         assert_eq!(pieces.ended(), whole.ended());
         assert_eq!(pieces.certain(), whole.certain());
+        assert_eq!(
+            pieces.complete_by_its_framing(),
+            whole.complete_by_its_framing()
+        );
+        assert!(!whole.ended() || whole.complete_by_its_framing());
     }
 }
 

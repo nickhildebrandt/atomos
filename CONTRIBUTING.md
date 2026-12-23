@@ -1707,9 +1707,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-dns`, which reads and writes its messages (decision 0271); the
   scan service browses by it, and `atomos-reflect` (decision 0284) reads
   the same messages by it. `atomos-escl` depends on
-  `atomos-xml` alone, the one XML reader its documents are read by: it is
-  handed an agent of `atomos-https`, the one HTTPS client its requests go
-  over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
+  `atomos-xml`, the one XML reader its documents are read by, and on
+  `atomos-https`, the one HTTPS client its requests go over: it is handed
+  an agent of that client, takes its word on a page cut short -- over TLS,
+  a connection ended without the closure (decision 0261, amended
+  2026-12-23) -- and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
   `atomos-cryptography` for the agent and the key a scanner is taken by, on
   `atomos-varlink` for its interface, `atomos-peer` for who connected,
   `atomos-syscall` and

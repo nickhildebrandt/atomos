@@ -71,6 +71,7 @@
 
 #![forbid(unsafe_code)]
 
+mod closure;
 mod failure;
 pub mod framing;
 mod link;
@@ -89,8 +90,10 @@ use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, Transport, time,
 };
 
+use closure::Closure;
 use tcp::{TcpConnector, Through, deadline};
 
+pub use closure::{Incomplete, cut_short};
 pub use failure::Failure;
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN, agent_over, device_gone};
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
@@ -400,6 +403,7 @@ impl<In: Transport> Connector<In> for TlsConnector {
                 details.config.output_buffer_size(),
             ),
             stream,
+            response: Closure::default(),
         })))
     }
 }
@@ -481,10 +485,12 @@ impl std::io::Write for Deadlined {
     }
 }
 
-/// A connection over TLS.
+/// A connection over TLS, its responses followed to where an end of it
+/// without TLS's closure may end one, and else is [`Incomplete`].
 pub struct Tls {
     buffers: LazyBuffers,
     stream: tls::Stream<Deadlined>,
+    response: Closure,
 }
 
 impl fmt::Debug for Tls {
@@ -501,14 +507,22 @@ impl Transport for Tls {
     fn transmit_output(&mut self, amount: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
         self.stream.get_mut().until(timeout);
         let output = &self.buffers.output()[..amount];
+        self.response.sent(output);
         self.stream.write_all(output)?;
         Ok(())
     }
 
+    /// What came, or the end of the connection: its closure, or an end
+    /// without it where the response came whole by its framing (RFC 9112
+    /// section 9.8); otherwise [`Incomplete`].
     fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
         self.stream.get_mut().until(timeout);
         let input = self.buffers.input_append_buf();
-        let amount = self.stream.read(input)?;
+        let amount = self
+            .stream
+            .read(input)
+            .map_err(|error| self.response.failed(error))?;
+        self.response.received(&input[..amount]);
         self.buffers.input_appended(amount);
         Ok(amount > 0)
     }
@@ -978,6 +992,199 @@ mod tests {
             }
         });
         (port, thread)
+    }
+
+    /// How a test's server ends its one connection after its response.
+    #[derive(Debug, Clone, Copy)]
+    enum Ending {
+        /// With TLS's closure, `close_notify`.
+        Closed,
+        /// Without it: the connection dropped.
+        Cut,
+    }
+
+    /// What an agent read over one connection to a server over TLS that
+    /// answers each request it reads with the next of `responses`, written
+    /// whole, and then ends the connection as `ending` says: for each
+    /// request of `methods` in turn, the body, or the error its reading
+    /// ended with.
+    fn exchanged(
+        methods: &[&str],
+        responses: Vec<&'static [u8]>,
+        ending: Ending,
+    ) -> Vec<Result<String, std::io::Error>> {
+        let server = tls::Server::self_certified("scanner").expect("a device");
+        let confirmed = server.fingerprint();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().expect("a connection");
+            let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
+            let stream = server.accept(socket).expect("the handshake");
+            let mut reader = std::io::BufReader::new(stream);
+            for response in responses {
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                    line.clear();
+                }
+                std::io::Write::write_all(reader.get_mut(), response).expect("the response");
+            }
+            let stream = reader.into_inner();
+            match ending {
+                Ending::Closed => stream.close(),
+                Ending::Cut => drop(stream),
+            }
+        });
+        let agent = super::agent_for_device(config(), Some(confirmed));
+        let address = format!("https://127.0.0.1:{port}/eSCL/ScannerStatus");
+        let read = methods
+            .iter()
+            .map(|method| {
+                let asked = match *method {
+                    "HEAD" => agent.head(&address).call(),
+                    _ => agent.get(&address).call(),
+                };
+                asked.map_err(ureq::Error::into_io).and_then(|mut answer| {
+                    answer
+                        .body_mut()
+                        .read_to_string()
+                        .map_err(ureq::Error::into_io)
+                })
+            })
+            .collect();
+        thread.join().expect("the server ended");
+        read
+    }
+
+    /// What an agent read of `response`, written whole by a server over TLS
+    /// that then ends its connection as `ending` says.
+    fn read_through(response: &'static [u8], ending: Ending) -> Result<String, std::io::Error> {
+        exchanged(&["GET"], vec![response], ending)
+            .pop()
+            .expect("one answer")
+    }
+
+    /// Whether `error` is the incomplete close of RFC 9112 section 9.8.
+    fn incomplete(error: &std::io::Error) -> bool {
+        error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<super::Incomplete>())
+            .is_some()
+    }
+
+    /// RFC 9112 section 9.8, the oracle, at its boundaries: a response
+    /// whose connection ends without TLS's closure is complete where it
+    /// brought as much as its `Content-Length` said, or its terminal chunk;
+    /// one byte short of either, or a body without a length, is not. A
+    /// boundary-value table over a server of this crate's TLS.
+    #[test]
+    fn a_response_cut_without_the_closure_is_complete_only_where_its_framing_says_so() {
+        let rows: [(&'static [u8], Option<&str>, &str); 7] = [
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+                Some("hello"),
+                "the body exactly at its Content-Length",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nhello",
+                None,
+                "one byte short of its Content-Length",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+                Some("hello"),
+                "chunked, with its last chunk and the trailer's end",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n",
+                Some("hello"),
+                "chunked, with its last chunk, the trailer cut",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\nExpires: ne",
+                Some("hello"),
+                "chunked, with its last chunk, the trailer cut inside a line",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n",
+                None,
+                "chunked, without its last chunk",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello",
+                None,
+                "without a length or chunks",
+            ),
+        ];
+        for (response, whole, row) in rows {
+            let read = read_through(response, Ending::Cut);
+            if let Some(body) = whole {
+                assert_eq!(read.expect(row), body, "{row}");
+            } else {
+                let error = read.expect_err(row);
+                assert!(incomplete(&error), "{row}: {}", atomos_error::said(&error));
+                assert_eq!(
+                    error.to_string(),
+                    "the server ended the connection before its response was whole, \
+                     without TLS's close_notify (RFC 9112 section 9.8)",
+                    "{row}"
+                );
+            }
+        }
+    }
+
+    /// State transition over one connection: each request's response is
+    /// followed from its own first byte -- after a response read whole,
+    /// and after a `HEAD`'s, which has no body whatever its length says --
+    /// so that a body without a length that a cut ends is incomplete (RFC
+    /// 9112 section 9.8) however the connection was used before.
+    #[test]
+    fn each_response_on_a_connection_is_followed_from_its_own_beginning() {
+        let cut = |read: &Result<String, std::io::Error>| read.as_ref().is_err_and(incomplete);
+        let unframed: &[u8] = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello";
+        let read = exchanged(
+            &["GET", "GET"],
+            vec![
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".as_slice(),
+                unframed,
+            ],
+            Ending::Cut,
+        );
+        assert_eq!(read[0].as_deref().ok(), Some("hello"), "{read:?}");
+        assert!(cut(&read[1]), "{read:?}");
+        let read = exchanged(
+            &["HEAD", "GET"],
+            vec![
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n".as_slice(),
+                unframed,
+            ],
+            Ending::Cut,
+        );
+        assert_eq!(read[0].as_deref().ok(), Some(""), "{read:?}");
+        assert!(cut(&read[1]), "{read:?}");
+    }
+
+    /// With TLS's closure, a body without a length is complete at it (RFC
+    /// 9112 section 9.8), and one short of its `Content-Length` is still
+    /// cut short, by HTTP's own framing.
+    #[test]
+    fn a_response_ended_by_the_closure_is_complete_where_its_framing_allows() {
+        let read = read_through(
+            b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello",
+            Ending::Closed,
+        );
+        assert_eq!(read.expect("the closure ends it"), "hello");
+        let short = read_through(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nhello",
+            Ending::Closed,
+        );
+        let error = short.expect_err("one byte short");
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::UnexpectedEof,
+            "{}",
+            atomos_error::said(&error)
+        );
     }
 
     #[test]
