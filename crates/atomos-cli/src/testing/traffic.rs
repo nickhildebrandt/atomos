@@ -5,10 +5,55 @@
 //! QEMU from its first boot to its last round, and of them what the machine
 //! said -- in the clear where it should not have. Exempt by protocol: DHCP,
 //! DNS and NTP (decided.md, "What atomos exposes through the YAML is
-//! encrypted by default").
+//! encrypted by default"); and the link's discovery the reflector passes on,
+//! multicast DNS and SSDP, which have no encrypted form (Q-492, decision
+//! 0284) -- only toward the protocol's group or a peer on a network the
+//! machine provides.
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
+
+use atomos_config::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
+
+/// Multicast DNS's group (RFC 6762 section 3).
+const MDNS_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(224, 0, 0, 251), MDNS_PORT);
+
+/// SSDP's group (UDA 2.0 section 1.1.2), which the reflector's searches go
+/// to from its search port.
+const SSDP_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(239, 255, 255, 250), SSDP_PORT);
+
+/// A link the machine provides: its address there and the prefix.
+pub(crate) type Link = (Ipv4Addr, u8);
+
+/// The links the machine provides, as the networks file its image carries
+/// says ([`atomos_config::expectations::wire::networks`]): each network it
+/// is the provider of, by the address and prefix it has there. A network
+/// it is a client of, or whose address it takes by DHCP or a session, is
+/// none; so is a line that names no address as an image writes one.
+pub(crate) fn provided(networks: &str) -> Vec<Link> {
+    networks
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let (_, Some("provider"), Some(written)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                return None;
+            };
+            let (address, prefix) = written.split_once('/')?;
+            let prefix = prefix.parse().ok().filter(|prefix| *prefix <= 32)?;
+            Some((address.parse().ok()?, prefix))
+        })
+        .collect()
+}
+
+/// Whether `peer` is on one of the `links`: within its prefix.
+fn on_a_link(peer: Ipv4Addr, links: &[Link]) -> bool {
+    links.iter().any(|(address, prefix)| {
+        let mask = u32::MAX.checked_shl(32 - u32::from(*prefix)).unwrap_or(0);
+        u32::from(peer) & mask == u32::from(*address) & mask
+    })
+}
 
 /// How much of each frame QEMU keeps: the headers, and the first bytes of
 /// what a frame carries -- enough to tell a TLS record, an SSH banner and an
@@ -192,7 +237,8 @@ const ROUTED_WITHIN: f64 = 2.0;
 
 /// What the machine said in the clear where it should not have, in
 /// `capture` -- every frame of every card of its, `machine` their hardware
-/// addresses: a line each, the same said once.
+/// addresses, `links` the networks it provides ([`provided`]): a line each,
+/// the same said once.
 ///
 /// The machine's conversations are those one end of which is its own
 /// address -- what it says it has, to ARP, or in a PPPoE session -- and not
@@ -203,7 +249,7 @@ const ROUTED_WITHIN: f64 = 2.0;
 /// it opens itself is TLS or SSH, or DNS, DHCP and NTP; a `WireGuard`
 /// datagram is that. What it masquerades -- a client's, through it, from the
 /// client's port -- is the client's.
-pub(crate) fn findings(capture: &Capture, machine: &[[u8; 6]]) -> Vec<String> {
+pub(crate) fn findings(capture: &Capture, machine: &[[u8; 6]], links: &[Link]) -> Vec<String> {
     let ours = |packet: &Packet| machine.contains(&packet.from_card);
     let mut own: Vec<Ipv4Addr> = capture
         .claimed
@@ -258,7 +304,7 @@ pub(crate) fn findings(capture: &Capture, machine: &[[u8; 6]]) -> Vec<String> {
         if !answering && masqueraded(&capture.packets, *protocol, (*end, peer), flow, &ours) {
             continue;
         }
-        if let Some(why) = judged(*protocol, answering, (*end, peer), said)
+        if let Some(why) = judged(*protocol, answering, (*end, peer), said, links)
             && !out.contains(&why)
         {
             out.push(why);
@@ -299,6 +345,21 @@ fn masqueraded(
     })
 }
 
+/// Whether a datagram from the machine's port `ours` to `peer` is the
+/// link's discovery the reflector passes on: from multicast DNS's port to
+/// its group, from SSDP's or the reflector's search port to SSDP's, or from
+/// any of the three to a peer on one of the `links` the machine provides --
+/// an answer to an asker, a question to a host it reaches. The same ports
+/// toward anywhere else are judged as any datagram is.
+fn discovery(ours: u16, peer: (Ipv4Addr, u16), links: &[Link]) -> bool {
+    let group = match ours {
+        MDNS_PORT => MDNS_GROUP,
+        SSDP_PORT | REFLECTOR_SEARCH_PORT => SSDP_GROUP,
+        _ => return false,
+    };
+    peer == group || on_a_link(peer.0, links)
+}
+
 /// Why what the machine said first in a conversation, at `end` to `peer`,
 /// is plaintext it should not have sent -- `answering` where the other end
 /// opened it -- or nothing.
@@ -307,6 +368,7 @@ fn judged(
     answering: bool,
     (end, peer): ((Ipv4Addr, u16), (Ipv4Addr, u16)),
     said: &[u8],
+    links: &[Link],
 ) -> Option<String> {
     // A TLS record of any kind: a handshake, an alert -- a server refusing
     // what an auditor offers it says so in one -- a change of cipher spec,
@@ -345,7 +407,9 @@ fn judged(
             _ => true,
         },
         (Transport::Tcp, false) => tls || ssh || theirs == 53,
-        (Transport::Udp, _) => exempt(ours) || exempt(theirs) || wireguard,
+        (Transport::Udp, _) => {
+            exempt(ours) || exempt(theirs) || wireguard || discovery(ours, peer, links)
+        }
     };
     (!fine).then(|| {
         if answering {
@@ -366,7 +430,9 @@ fn judged(
 
 #[cfg(test)]
 mod tests {
-    use super::{Capture, Transport, findings, read};
+    use std::net::Ipv4Addr;
+
+    use super::{Capture, Transport, findings, provided, read};
 
     const MACHINE: [u8; 6] = [0x52, 0x54, 0x00, 0xa0, 0x00, 0x00];
     const CLIENT: [u8; 6] = [0x52, 0x54, 0x00, 0xa1, 0x00, 0x00];
@@ -449,13 +515,15 @@ mod tests {
     }
 
     /// What `frames` say the machine said in the clear: the machine having
-    /// said, to ARP, that the office's address and the uplink's are its.
+    /// said, to ARP, that the office's address and the uplink's are its, and
+    /// providing the office's network, 192.168.10.0/24, alone -- the uplink
+    /// it is a client of.
     fn found(frames: &[Vec<u8>]) -> Vec<String> {
         let mut all = vec![arp(MACHINE, OFFICE), arp(MACHINE, UPLINK)];
         all.extend(frames.iter().cloned());
         let mut captured = Capture::default();
         read(&capture(&all), &mut captured).expect("read");
-        findings(&captured, &[MACHINE])
+        findings(&captured, &[MACHINE], &[(Ipv4Addr::from(OFFICE), 24)])
     }
 
     #[test]
@@ -678,6 +746,173 @@ mod tests {
         assert_eq!(
             sent(5353, b"\x00\x00\x84\x00"),
             ["udp/5353 at 203.0.113.80 asked in the clear: ...."]
+        );
+    }
+
+    #[test]
+    fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
+        // Technique: equivalence partitioning of a datagram the machine
+        // sends from multicast DNS's, SSDP's or the reflector's search port
+        // by its peer -- the protocol's group, a peer on a network the
+        // machine provides, a peer on a network it is only a client of, a
+        // peer beyond its links -- and of a port that is none of the three.
+        // Oracle: decided.md's exemption by protocol with the coordinator's
+        // reading of 2026-12-22 beside it (decision 0284): discovery has no
+        // encrypted form, and is exempt only toward the protocol's group or
+        // a peer on a link the machine provides.
+        const MDNS_GROUP: [u8; 4] = [224, 0, 0, 251];
+        const SSDP: [u8; 4] = [239, 255, 255, 250];
+        const BEYOND: [u8; 4] = [192, 0, 2, 7];
+        const UPSTREAM: [u8; 4] = [198, 18, 0, 20];
+        // A datagram's port, its peer, what it says, and what is said of it.
+        type Case<'a> = (u16, ([u8; 4], u16), &'a [u8], &'a str);
+        let sent = |from: u16, to: ([u8; 4], u16), said: &[u8]| {
+            found(&[frame(
+                MACHINE,
+                Transport::Udp,
+                ((OFFICE, from), to),
+                false,
+                said,
+            )])
+        };
+        let held: [Case<'_>; 6] = [
+            (
+                5353,
+                (MDNS_GROUP, 5353),
+                b"\x00\x00\x84\x00",
+                "an announcement passed on",
+            ),
+            (
+                5353,
+                (LAPTOP, 41000),
+                b"\x12\x34\x84\x00",
+                "a legacy question answered",
+            ),
+            (
+                1900,
+                (SSDP, 1900),
+                b"NOTIFY * HTTP/1.1\r\n",
+                "an SSDP announcement",
+            ),
+            (
+                1900,
+                (LAPTOP, 58315),
+                b"HTTP/1.1 200 OK\r\n",
+                "an answer to its asker",
+            ),
+            (
+                61_900,
+                (SSDP, 1900),
+                b"M-SEARCH * HTTP/1.1\r\n",
+                "a search to the group",
+            ),
+            (
+                61_900,
+                (LAPTOP, 1900),
+                b"M-SEARCH * HTTP/1.1\r\n",
+                "a search to a host it reaches",
+            ),
+        ];
+        for (from, to, said, what) in held {
+            assert_eq!(sent(from, to, said), Vec::<String>::new(), "{what}");
+        }
+        let judged: [Case<'_>; 6] = [
+            (
+                5353,
+                (SSDP, 1900),
+                b"\x00\x00\x84\x00",
+                "udp/1900 at 239.255.255.250 asked in the clear: ....",
+            ),
+            (
+                5353,
+                (BEYOND, 5353),
+                b"\x00\x00\x84\x00",
+                "udp/5353 at 192.0.2.7 asked in the clear: ....",
+            ),
+            (
+                1900,
+                (WORLD, 58315),
+                b"HTTP/1.1 200 OK\r\n",
+                "udp/58315 at 203.0.113.80 asked in the clear: HTTP/1.1 200 OK",
+            ),
+            (
+                61_900,
+                (BEYOND, 1900),
+                b"M-SEARCH * HTTP/1.1\r\n",
+                "udp/1900 at 192.0.2.7 asked in the clear: M-SEARCH * HTTP/1.1",
+            ),
+            (
+                61_900,
+                (UPSTREAM, 1900),
+                b"M-SEARCH * HTTP/1.1\r\n",
+                "udp/1900 at 198.18.0.20 asked in the clear: M-SEARCH * HTTP/1.1",
+            ),
+            (
+                41000,
+                (SSDP, 1900),
+                b"M-SEARCH * HTTP/1.1\r\n",
+                "udp/1900 at 239.255.255.250 asked in the clear: M-SEARCH * HTTP/1.1",
+            ),
+        ];
+        for (from, to, said, why) in judged {
+            assert_eq!(sent(from, to, said), [why], "from {from} to {to:?}");
+        }
+    }
+
+    #[test]
+    fn a_responder_answering_an_asker_beyond_the_machine_s_links_is_judged() {
+        // Technique: error guessing, the review's case -- a responder on the
+        // machine's multicast DNS port answering, in the clear, a unicast
+        // query that came from the internet through its uplink. Oracle: the
+        // exemption reaches no further than the links the machine provides
+        // (decided.md, the coordinator's reading of 2026-12-22).
+        let asked = frame(
+            CLIENT,
+            Transport::Udp,
+            ((WORLD, 41000), (UPLINK, 5353)),
+            false,
+            b"\x12\x34\x00\x00",
+        );
+        let answered = frame(
+            MACHINE,
+            Transport::Udp,
+            ((UPLINK, 5353), (WORLD, 41000)),
+            false,
+            b"\x00\x00\x84\x00",
+        );
+        assert_eq!(
+            found(&[asked, answered]),
+            ["udp/5353 answered 203.0.113.80 in the clear: ...."]
+        );
+    }
+
+    #[test]
+    fn the_links_a_machine_provides_are_its_provided_networks_with_an_address_of_its_own() {
+        // Technique: equivalence partitioning of a networks file's lines
+        // (atomos_config::expectations::wire::networks): provided with an
+        // address and prefix, a client's, provided by DHCP, an address that
+        // is none, a prefix past 32 and one with none. Oracle: the file's
+        // form -- name, role, address as written -- and IPv4's prefixes,
+        // 0 to 32.
+        let line = |name: &str, role: &str, address: &str| {
+            format!("{name}\t{role}\t{address}\t-\t-\t-\t-\t-\t-\t-\n")
+        };
+        let networks = [
+            line("office", "provider", "192.168.10.1/24"),
+            line("uplink", "consumer", "198.18.0.10/24"),
+            line("guests", "provider", "dhcp"),
+            line("lab", "provider", "lab-router/24"),
+            line("wide", "provider", "10.0.0.1/33"),
+            line("odd", "provider", "10.0.0.1/x"),
+            line("all", "provider", "10.9.0.1/0"),
+        ]
+        .concat();
+        assert_eq!(
+            provided(&networks),
+            [
+                (Ipv4Addr::new(192, 168, 10, 1), 24),
+                (Ipv4Addr::new(10, 9, 0, 1), 0)
+            ]
         );
     }
 }

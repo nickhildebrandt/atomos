@@ -316,6 +316,8 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             prover: None,
             ingress: (!atomos_config::ingress::attachments(&config).is_empty())
                 .then_some(program.as_slice()),
+            reflect: (!atomos_config::reflection::pairs(&config).is_empty())
+                .then_some(program.as_slice()),
             manual: None,
             desktop: None,
             crates: &atomos_engine::sbom::crates::Lists::new(),

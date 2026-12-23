@@ -612,6 +612,7 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
+ "atomos-reflect",
  "atomos-replication",
  "atomos-revision",
  "atomos-scan",
@@ -878,6 +879,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-modulekit",
  "atomos-node",
+ "atomos-reflect",
  "atomos-template",
  "atomos-vault",
  "atomos-wake",
@@ -1194,6 +1196,23 @@ dependencies = [
 name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-reflect"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-mdns",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

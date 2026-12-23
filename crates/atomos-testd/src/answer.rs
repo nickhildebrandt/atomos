@@ -432,6 +432,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "an address is handed to a client on a network as it asks for one, and a flood of \
              made-up clients is sent there as an attacker sends it and what it is answered counted",
         ),
+        "reflected" | "reflected-under-flood" => Answer::Elsewhere(
+            "what the reflector passes is announced by a device on one network and heard by a \
+             client on another, as they meet, and not read from the reflector's table",
+        ),
         "apart" => Answer::Elsewhere(
             "two devices of a class are told apart by the router of their network, asked from it",
         ),
@@ -2307,6 +2311,8 @@ mod tests {
             "unspoofed",
             "bogon-refused",
             "dhcp-flood-withstood",
+            "reflected",
+            "reflected-under-flood",
             "answered-afar",
             "audited",
             "audited-not",

@@ -488,7 +488,9 @@ impl Sockets {
         };
         if let Some(interface) = destination.interface {
             match destination.address {
-                SocketAddr::V4(_) => sockopt::set_ip_multicast_if(socket, interface),
+                SocketAddr::V4(_) => {
+                    sockopt::set_ip_multicast_if(socket, interface, Ipv4Addr::UNSPECIFIED)
+                }
                 SocketAddr::V6(_) => sockopt::set_ipv6_multicast_if(socket, interface),
             }?;
         }

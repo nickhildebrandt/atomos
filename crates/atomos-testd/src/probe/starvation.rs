@@ -300,7 +300,7 @@ const INTO_THE_FLOOD: Duration = Duration::from_secs(1);
 
 /// What runs a command for the prober from the flood's thread and its own:
 /// a [`Runner`] that may be shared between threads.
-type SharedRunner<'a> = &'a (dyn Fn(&[&str]) -> Result<String, String> + Sync);
+pub(super) type SharedRunner<'a> = &'a (dyn Fn(&[&str]) -> Result<String, String> + Sync);
 
 /// A hardware address of the new client's, drawn from the source of
 /// randomness at `randomness`.

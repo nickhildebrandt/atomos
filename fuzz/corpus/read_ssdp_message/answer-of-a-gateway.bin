@@ -1,0 +1,8 @@
+HTTP/1.1 200 OK
+CACHE-CONTROL: max-age=120
+EXT: 
+LOCATION: https://192.168.2.1:49152/igd.xml
+SERVER: Linux/6.12 UPnP/2.0 Router/1.0
+ST: urn:schemas-upnp-org:device:InternetGatewayDevice:2
+USN: uuid:0000::urn:schemas-upnp-org:device:InternetGatewayDevice:2
+

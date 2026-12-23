@@ -302,6 +302,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         threats: None,
         prover: None,
         ingress: None,
+        reflect: None,
         manual: None,
         desktop: None,
         crates: &atomos_engine::sbom::crates::Lists::new(),

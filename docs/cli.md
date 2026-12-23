@@ -2103,6 +2103,13 @@ and answers the claim every image with a network makes, `traffic:encrypted`:
   claims of the module that opened it hold to TLS where it is to speak it.
 - **What it opens itself** is TLS or SSH, or DNS, DHCP and NTP; a WireGuard
   datagram is encrypted.
+- **The link's discovery the reflector passes on** (decision 0284) has no
+  encrypted form: multicast DNS from port 5353, SSDP from port 1900, and a
+  search from the reflector's search port, each only to the protocol's group
+  or to a peer on a network the machine provides -- by the address and
+  prefix its image says it has there. The same ports toward anywhere else,
+  a peer beyond the machine's links or on a network it is only a client
+  of, are judged as any datagram is.
 - **What it only passes on** is not its own: a conversation is the machine's
   where one end is an address it says it has — to ARP, or in a PPPoE session
   — and what it masquerades for a client, from the client's port, is the
@@ -2764,6 +2771,7 @@ before anything is asked: update them by their installer stick.
 | `--update <program>` | The program that takes the version pushed into the machine's free slot, for a build made here. Defaults to `atomos-update` beside this program |
 | `--threats <program>` | The program that fetches the DNS threat feeds, for a build made here. Defaults to `atomos-feeds` beside this program |
 | `--ingress <program>` | The program that loads, pins and attaches the XDP ingress program, for a build made here. Defaults to `atomos-ingress` beside this program |
+| `--reflect <program>` | The program that reflects multicast DNS and SSDP between the networks a router provides, one way along its routes, for a build made here. Defaults to `atomos-reflect` beside this program |
 | `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
 | `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |
 | `--planned` | Hold each hop's manifest back as `manifest.planned` in the versions kept of the machine, and push nothing, until [`atomos approve`](#atomos-approve-statement) approves it; a publication that wants four eyes or the recovery key is held back without it |

@@ -99,6 +99,10 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# The reflector's table, written by the writer its program reads it with,
+# and where it lies: one format between the module and the program, as the
+# telemetry module's is with its shipper.
+atomos-reflect = { workspace = true }
 atomos-template = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the administrators' keys and the principals they hold, written as

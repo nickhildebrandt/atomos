@@ -1354,6 +1354,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-reflect",
  "atomos-template",
  "atomos-testkit",
  "atomos-update",
@@ -1795,6 +1796,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-reflect"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-mdns",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-removal"
 version = "0.1.0"
 dependencies = [
@@ -2226,6 +2249,7 @@ dependencies = [
  "atomos-modules",
  "atomos-mounts",
  "atomos-peer",
+ "atomos-reflect",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
