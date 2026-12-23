@@ -11,6 +11,7 @@ restrict,from="10.9.0.2",command="own" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqq
 # Changes here are replaced on the next build; change the configuration instead.
 srv /srv pool
 atomos-journal /var/log/journal early
+atomos-timesync /var/lib/systemd/timesync early
 atomos-keyring /var/lib/atomos-keyring/vault early
 == /etc/atomos/backup/known_hosts  file, 0644, 0:0
 # Written by atomos: the host keys of the backup endpoints this machine reaches (backup).

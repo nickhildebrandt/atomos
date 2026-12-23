@@ -41,7 +41,9 @@ pub mod person;
 mod reaching;
 mod record;
 mod sealing;
+mod serving;
 mod session;
+mod sockets;
 mod targets;
 mod timers;
 mod user;
@@ -85,7 +87,9 @@ pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use reaching::Network;
 pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
+pub use serving::Serving;
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
+pub use sockets::Listening;
 pub use targets::{Target, target};
 pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
@@ -275,6 +279,14 @@ pub struct Service {
     /// `.socket` unit of its name enabled for `sockets.target`
     /// ([`Accepting`]). Never beside [`Service::listening`].
     pub accepting: Option<Accepting>,
+    /// The sockets systemd binds on the network for it, for a service that
+    /// answers on the network and binds nothing itself: a `.socket` unit of
+    /// the service's name written beside it and enabled for
+    /// `sockets.target`, every socket handed to it as it starts
+    /// (`LISTEN_FDS`, `sd_listen_fds(3)`), whatever started it. Never beside
+    /// [`Service::listening`] or [`Service::accepting`], whose socket units
+    /// have the same name.
+    pub serving: Option<Serving>,
     /// The steps of a oneshot that runs several, in order, each run to its
     /// end before the next (`ExecStart=`, a line each): for a start one of
     /// whose steps runs outside the sandbox, or may fail without failing
@@ -590,7 +602,7 @@ pub enum Root {
     /// ESP, which are root's, says the machine's report from them, keeps the
     /// minimum version and the velocity brake's anchor in the TPM, reads the
     /// firmware's variables, and starts the machine again. Each runs to its
-    /// end and opens no socket: what it asks systemd, chrony or the boot
+    /// end and opens no socket: what it asks systemd or the boot
     /// loader it asks by a command outside the sandbox, and a connection
     /// systemd accepted for it is handed in. Of `/run` the writer and the
     /// reporter see an empty one of their own.
@@ -985,24 +997,6 @@ pub enum Capability {
     WakeAlarm,
 }
 
-/// A socket of records systemd listens on for a service
-/// ([`Service::listening`]): `SOCK_SEQPACKET`, each record kept whole and
-/// the connection the client's, bound to a path.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Listening {
-    /// Where, an absolute path under `/run`.
-    pub path: String,
-    /// Who may connect, as a file's mode says it: `0o666` for everyone,
-    /// where the service judges each connection itself.
-    pub mode: u32,
-    /// The account the socket's file belongs to, and its group
-    /// (`SocketUser=`, `SocketGroup=`): for a socket one service account
-    /// alone may connect to, `0o600` -- the time service's steerer, which
-    /// answers its synchronising process alone (decision 0207). Root's
-    /// where none is named.
-    pub owner: Option<String>,
-}
-
 /// A device a service may reach.
 ///
 /// A **positive grant**, like a capability, and for the same reason (§12): a
@@ -1270,6 +1264,7 @@ impl Service {
             session: None,
             listening: None,
             accepting: None,
+            serving: None,
             commands: Vec::new(),
             run_if: Vec::new(),
             imported_credentials: Vec::new(),
@@ -1522,8 +1517,8 @@ fn what_it_is(out: &mut String, service: &Service) {
     for (directive, value) in &service.conditions {
         let _ = writeln!(out, "{directive}={}", literal(value));
     }
-    if service.listening.is_some() {
-        // Its socket, which hands it its standard input.
+    if service.listening.is_some() || service.serving.is_some() {
+        // Its socket unit, which hands it its sockets.
         let _ = writeln!(out, "Requires={}.socket", service.name);
         let _ = writeln!(out, "After={}.socket", service.name);
     }
@@ -1890,6 +1885,7 @@ fn what_was_decided(out: &mut String, service: &Service) {
         let _ = writeln!(out, "IPAddressDeny=any");
     }
     let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));
+    serving::what_it_may_be_sent(out, service);
 
     // Sorted and deduplicated: a granted capability is reviewed, and the same
     // set written two ways would read as two different grants.
@@ -2005,8 +2001,9 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .map(|target| Place::path(format!("{DIRECTORY}/{target}.wants/{file}"))),
         )
         .chain(
-            (service.listening.is_some() || service.accepting.is_some())
-                .then(|| {
+            service
+                .socket_unit()
+                .map(|_| {
                     let socket = format!("{}.socket", service.name);
                     [
                         Place::path(format!("{DIRECTORY}/{socket}")),
@@ -2096,7 +2093,10 @@ fn link_unit(
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
 /// and [`Error::Tree`], naming the unit.
 pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
-    if let Some(problem) = unsayable(service).or_else(|| left_behind(rootfs, service)) {
+    if let Some(problem) = unsayable(service)
+        .or_else(|| serving::unsayable_serving(service))
+        .or_else(|| left_behind(rootfs, service))
+    {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!("the {} service: {problem}", service.name),
@@ -2120,12 +2120,7 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
         link_unit(rootfs, &link, &format!("../{file}"))
             .map_err(doing(format!("enabling {file} for {target}")))?;
     }
-    let socket_unit = match (&service.listening, &service.accepting) {
-        (Some(listening), _) => Some(socket_unit(service, listening)),
-        (None, Some(accepting)) => Some(accepting.unit(&service.description)),
-        (None, None) => None,
-    };
-    if let Some(contents) = socket_unit {
+    if let Some(contents) = service.socket_unit() {
         let socket = format!("{}.socket", service.name);
         write_unit(
             rootfs,
@@ -2149,32 +2144,6 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
 /// processes and reads them by number ([`Root::shares_processes`]).
 fn sees_the_machine_s_processes(service: &Service) -> bool {
     matches!(service.user, User::Root(case) if case.shares_processes().is_some())
-}
-
-/// The `.socket` unit of a service [`Service::listening`] on `listening`:
-/// one socket of records, its directory everyone's to enter, the socket
-/// handed whole to the one process it starts.
-fn socket_unit(service: &Service, listening: &Listening) -> String {
-    let owned = listening.owner.as_ref().map_or_else(String::new, |owner| {
-        format!("SocketUser={owner}\nSocketGroup={owner}\n")
-    });
-    format!(
-        "[Unit]\n\
-         Description=The socket of: {}\n\
-         \n\
-         [Socket]\n\
-         ListenSequentialPacket={}\n\
-         SocketMode={:04o}\n\
-         {owned}\
-         DirectoryMode=0755\n\
-         Accept=no\n\
-         \n\
-         [Install]\n\
-         WantedBy=sockets.target\n",
-        service.description.replace('%', "%%"),
-        listening.path,
-        listening.mode
-    )
 }
 
 /// The module, for the registry.
@@ -2230,7 +2199,7 @@ mod tests {
                 "[Service]\nRestart=no\nRestart=on-failure\nType=notify\n",
             ),
             (
-                "chrony.service",
+                "unbound.service",
                 "[Service]\nRestart=on-failure\nRestart=\n",
             ),
         ] {
@@ -2258,7 +2227,7 @@ mod tests {
         assert_eq!(given(&mut rootfs, "nftables.service"), restarted);
         // A `Restart=` reset to none is none; one the package's unit is not
         // there to say, none either.
-        assert_eq!(given(&mut rootfs, "chrony.service"), restarted);
+        assert_eq!(given(&mut rootfs, "unbound.service"), restarted);
         assert_eq!(given(&mut rootfs, "kea-dhcp4-server.service"), restarted);
         assert_eq!(
             given(&mut rootfs, "ssh.service"),

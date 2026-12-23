@@ -9,12 +9,12 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use super::clock::Keeping;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, timekept, zone};
 use super::{
-    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, clock, itself,
-    port, run,
+    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
 };
 use crate::answer::start;
 use crate::asked::Service;
@@ -77,7 +77,7 @@ impl Prober {
         }
         // The world's clock kept from now on, before the machine is let
         // boot and asks it: what the world's time servers serve.
-        timekept(&beyond.clocks, clock::PROBER, (&run, "chronyc"))?;
+        timekept(&beyond.clocks, &Keeping::prober_ahead(beyond.offset), &run)?;
         // The networks it runs or stands beside the machine on, and the
         // world behind them, whole before the machine is let boot: a machine
         // asks the world for its names, its clock and its threat feeds as

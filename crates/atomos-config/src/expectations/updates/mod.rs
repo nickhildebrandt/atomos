@@ -23,8 +23,9 @@
 //!   with `tpm2-tools` and held to `IMAGE_VERSION` -- read again until it is,
 //!   or until the unit that raises it ended, and once more after: no wait of
 //!   the claim's own, the raise's whole timeout at the most, counted on the
-//!   boot clock, which chrony's steps of the wall clock leave alone; where it
-//!   is not, what the units said, the cause the TPM refused for among it. Where
+//!   boot clock, which the time service's steps of the wall clock leave
+//!   alone; where it is not, what the units said, the cause the TPM refused
+//!   for among it. Where
 //!   no manifest lies beside the version's UKI on the ESP and no proven version
 //!   anchored the minimum yet -- one taken away before the first boot was
 //!   marked good, or a disk a test wrote without it; `atomos test` lays the
@@ -542,8 +543,8 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
 /// The start of a claim's wait of `seconds` at the most, counted on the
 /// kernel's boot clock -- `/proc/uptime`, `CLOCK_BOOTTIME` in hundredths of
 /// a second, which nothing sets or steps -- and never on the wall clock,
-/// whose whole seconds bash's `SECONDS` counts: chrony steps that clock
-/// (`makestep`) while these claims wait for the units that wait for it,
+/// whose whole seconds bash's `SECONDS` counts: the time service steps that
+/// clock while these claims wait for the units that wait for it,
 /// and a count of whole seconds ends a wait up to a second early (roadmap
 /// M0.202). Defines `boot_clock`, which reads the clock into `now` --
 /// empty where it cannot -- sets `bound` a hundredth past the wait's end,

@@ -26,7 +26,8 @@
 //! NTS's key exchange ([`NtsClient`], RFC 8915), TLS 1.3 alone with
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
-//! come from ([`Stream::exported`]).
+//! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
+//! requires `ntske/1`.
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -60,7 +61,7 @@ use crate::policy::{self, TlsVersion};
 pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
-pub use nts::{Dates, NTS_PROTOCOL, NtsClient, Validity, Window};
+pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
 
@@ -146,6 +147,12 @@ pub enum Error {
         /// Why, as OpenSSL said it.
         why: String,
     },
+    /// An [`NtsServer`]'s handshake completed with a client that offered
+    /// no protocol by ALPN, and so did not ask for NTS's key exchange.
+    #[error(
+        "TLS with a client: it asked for no NTS key exchange (ALPN ntske/1, RFC 8915 section 4)"
+    )]
+    Unasked,
     /// A [`Receiver`] took no certificate of the client's.
     #[error("TLS with a client: {0}")]
     Unadmitted(admission::Refusal),
@@ -461,11 +468,21 @@ impl<S> Stream<S> {
         length: usize,
     ) -> Result<atomos_secret::Bytes, Error> {
         let mut keys = atomos_secret::Bytes::from(vec![0u8; length].into_boxed_slice());
+        self.exported_into(label, context, keys.expose_secret_mut())?;
+        Ok(keys)
+    }
+
+    /// As [`Stream::exported`], into `keys`, as many bytes as it holds: a
+    /// key written where it is kept, so that no copy of it is left behind.
+    ///
+    /// # Errors
+    ///
+    /// As [`Stream::exported`].
+    pub fn exported_into(&self, label: &str, context: &[u8], keys: &mut [u8]) -> Result<(), Error> {
         self.0
             .ssl()
-            .export_keying_material(keys.expose_secret_mut(), label, Some(context))
-            .map_err(|why| Error::Unexported { why: why.into() })?;
-        Ok(keys)
+            .export_keying_material(keys, label, Some(context))
+            .map_err(|why| Error::Unexported { why: why.into() })
     }
 }
 

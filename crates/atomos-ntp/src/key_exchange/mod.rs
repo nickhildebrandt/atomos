@@ -8,9 +8,10 @@
 //! the TLS around it: the request's bytes, whether what has come is the
 //! whole answer yet, the answer read, and what the keys are exported from
 //! the TLS session as (section 5.1). The caller speaks TLS 1.3 with the
-//! protocol [`ALPN`] and hands the bytes in and out.
+//! protocol [`ALPN`] and hands the bytes in and out. A server's side is
+//! [`crate::server::key_exchange`], of the same records.
 
-mod record;
+pub(crate) mod record;
 
 use atomos_cryptography::nts::Algorithm;
 
@@ -34,7 +35,7 @@ pub const EXPORTER_LABEL: &str = "EXPORTER-network-time-security";
 pub const LONGEST: usize = 4096;
 
 /// NTP version 4's number among the next protocols (RFC 8915 section 7.7).
-const NTPV4: u16 = 0;
+pub(crate) const NTPV4: u16 = 0;
 
 /// The algorithms a client offers, the strongest first.
 pub const ALGORITHMS: [Algorithm; 2] = [Algorithm::SivCmac512, Algorithm::SivCmac256];
@@ -164,17 +165,29 @@ pub fn request() -> Vec<u8> {
 /// A record whose body is malformed, and [`Error::Oversized`] where
 /// [`LONGEST`] bytes have come without the end.
 pub fn complete(bytes: &[u8]) -> Result<Option<usize>, Error> {
+    ended(bytes, LONGEST)
+}
+
+/// How long the message `bytes` hold is, ended by End of Message, where
+/// they hold it whole; none where more is to come -- a client's answer's,
+/// or a server's request's, each with its own `longest`.
+///
+/// # Errors
+///
+/// A record whose body is malformed, and [`Error::Oversized`] where
+/// `longest` bytes have come without the end.
+pub(crate) fn ended(bytes: &[u8], longest: usize) -> Result<Option<usize>, Error> {
     let mut offset = 0;
     while let Some((record, length)) = Record::read(&bytes[offset..])? {
         offset += length;
-        if offset > LONGEST {
+        if offset > longest {
             return Err(Error::Oversized);
         }
         if record == Record::EndOfMessage {
             return Ok(Some(offset));
         }
     }
-    if bytes.len() > LONGEST {
+    if bytes.len() > longest {
         return Err(Error::Oversized);
     }
     Ok(None)

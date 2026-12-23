@@ -58,6 +58,16 @@ const BITTEN: &[&str] = &[
     "reflect:rate/dmz",
 ];
 
+/// The gateway's clock served over NTS on each network it runs (R18-25 c),
+/// asked by the prober's own client: broken by the time service stopped and
+/// its status record taken away, which `atomos-time serve` answers with the
+/// alarm, LI 3 at stratum 0, and the client refuses.
+const SERVED_TIME: &[&str] = &[
+    "time:nts_served/private",
+    "time:nts_served/dmz",
+    "time:nts_served/voice",
+];
+
 #[test]
 fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
     // Q-144 from the command line: the gateway's image as it ships, handed to
@@ -100,8 +110,9 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     the_prober_held_its_own_claims(&said);
     // And booted again to break each, with the prober as its world (Q-239):
     // every claim that held fails while broken and holds once mended --
-    // among them those [`BITTEN`] names.
-    broken_and_mended(&said, BITTEN);
+    // among them those [`BITTEN`] names, and the clock it serves over NTS
+    // ([`SERVED_TIME`]).
+    broken_and_mended(&said, &[BITTEN, SERVED_TIME].concat());
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"

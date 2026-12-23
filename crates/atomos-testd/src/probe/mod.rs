@@ -717,6 +717,25 @@ impl Prober {
         })
     }
 
+    /// Whether `network` withstood the flood `manner` names, or not asked
+    /// where it names none.
+    fn flooded(&self, network: &str, manner: &str) -> Answer {
+        match starvation::Flood::read(manner) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: a \
+                          lease let become known to the ingress program, and the flood let run \
+                          its first second, neither of which the machine says to the prober"
+            )]
+            Some(flood) => self.flood_withstood(
+                (network, flood),
+                (&run, &std::thread::sleep),
+                std::path::Path::new("/dev/urandom"),
+            ),
+            None => Answer::Failed(format!("not asked: {manner:?} is no manner of flood")),
+        }
+    }
+
     /// The answer to one of the kinds only the operator's tests ask
     /// (Q-186), if it is one: an echo, a name, a page, a certificate, the
     /// time and an address -- each, but the echo, turned round by its
@@ -756,6 +775,9 @@ impl Prober {
                     horizon.first().map(|seconds| (*seconds, tls::When::Now)),
                     should,
                 ),
+            ("nts-time", [network, name, port]) if should => {
+                self.served_over_nts((network, name, port), &|| self.roots(), &run)
+            }
             (kind @ ("clocked" | "not-clocked"), [network, on]) => {
                 self.timed(network, on, kind == "clocked")
             }
@@ -763,21 +785,7 @@ impl Prober {
                 self.handed(network, within, kind == "leased")
             }
             ("apart", [network]) => self.apart(network),
-            ("dhcp-flood-withstood", [network, manner]) => match starvation::Flood::read(manner) {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the probe's pause, handed in so that its tests run without one: \
-                              a lease let become known to the ingress program, and the flood \
-                              let run its first second, neither of which the machine says to \
-                              the prober"
-                )]
-                Some(flood) => self.flood_withstood(
-                    (network, flood),
-                    (&run, &std::thread::sleep),
-                    std::path::Path::new("/dev/urandom"),
-                ),
-                None => unasked(format!("{manner:?} is no manner of flood")),
-            },
+            ("dhcp-flood-withstood", [network, manner]) => self.flooded(network, manner),
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the \
@@ -1663,6 +1671,23 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    #[test]
+    fn a_clock_served_over_nts_is_asked_on_the_network_its_claim_names() {
+        // time:nts_served/lan, as atomos-config writes it, asked on the
+        // network named, where no wire is: not asked.
+        let claim = crate::claim::Claim {
+            id: "time:nts_served/lan".to_owned(),
+            live: true,
+            origin: "-".to_owned(),
+            kind: "nts-time".to_owned(),
+            fields: ["lan", "gw.home.arpa", "4460"].map(str::to_owned).to_vec(),
+        };
+        assert_eq!(
+            standing(Vec::new()).answered(&claim, false),
+            Some(Answer::Failed("not asked: no wire is on lan".to_owned()))
+        );
     }
 
     #[test]
