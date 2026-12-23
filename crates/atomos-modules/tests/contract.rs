@@ -1052,3 +1052,29 @@ fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)>
         .map(|(_, path, config)| (path, config))
         .collect()
 }
+
+/// Requirement: what a release puts beside the command line
+/// ([`atomos_programs::beside`], the table's `carried` and not the
+/// Desktop's) is exactly what the modules can run, the init and the daemon a
+/// test lays -- a program a module runs that is not declared carried would
+/// be missing from the package, and one declared carried that nothing runs
+/// would ship as dead weight (archreview, imageprograms finding 1).
+/// Technique: two derivations of one set, compared. Oracle: every module's
+/// own [`atomos_modulekit::module::Module::programs`].
+#[test]
+fn the_programs_beside_the_command_line_are_the_modules_and_the_init_and_the_test_daemon() {
+    let registry = atomos_modules::registry().expect("the modules");
+    let run: BTreeSet<&str> = registry
+        .programs()
+        .into_iter()
+        .chain([&atomos_programs::INIT, &atomos_programs::TESTD])
+        .map(|program| program.name)
+        .collect();
+    let beside: BTreeSet<&str> = atomos_programs::beside()
+        .into_iter()
+        .map(|program| program.name)
+        .collect();
+    assert_eq!(run, beside);
+    // Each once: no two modules run one program.
+    assert_eq!(registry.programs().len() + 2, beside.len());
+}

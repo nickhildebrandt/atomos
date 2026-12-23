@@ -441,18 +441,21 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
              leaves the run out: give one or the other"
         );
     }
+    // The command line refused before anything is read.
+    let programs = given(&arguments.programs)?;
     let reading::Located {
         places, reminders, ..
     } = reading::located(file.as_deref())?;
-    let tested = tested(&places, arguments, &asking, output);
+    let tested = tested(&places, (arguments, programs), &asking, output);
     reading::remind(output, &reminders);
     tested
 }
 
-/// [`test()`] of the machines `places` are, as `arguments` ask.
+/// [`test()`] of the machines `places` are, as `arguments` ask, with the
+/// programs `--program` said where each is.
 fn tested(
     places: &[reading::Place],
-    arguments: &TestArguments,
+    (arguments, programs): (&TestArguments, Given<'_>),
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<()> {
@@ -460,19 +463,10 @@ fn tested(
         memory,
         cache,
         cache_size,
-        init,
-        testd,
         report,
         leave_out,
         unbroken,
         vault,
-        keyring,
-        dyndns,
-        node,
-        pools,
-        update,
-        threats,
-        ingress,
         manual,
         desktop,
         keys,
@@ -483,7 +477,7 @@ fn tested(
     let breaking = !leave_out.contains(&atomos_cli::arguments::LeftOut::Breaking);
     let asked = testing::Asked {
         memory: *memory,
-        testd: testd.as_ref(),
+        testd: programs.program(atomos_programs::TESTD.name),
         report: report.as_ref(),
         vault: vault.as_deref(),
         opened: None,
@@ -495,14 +489,7 @@ fn tested(
         borrowed: peer,
         building: Where {
             output: None,
-            init: init.as_ref(),
-            keyring: keyring.as_ref(),
-            dyndns: dyndns.as_ref(),
-            node: node.as_ref(),
-            pools: pools.as_ref(),
-            update: update.as_ref(),
-            threats: threats.as_ref(),
-            ingress: ingress.as_ref(),
+            programs,
             manual: manual.as_ref(),
             desktop: desktop.as_ref(),
             cache: cache.as_ref(),
@@ -717,23 +704,15 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
     let Command::Build {
         config,
         output: named,
-        init,
+        programs,
         cache,
         cache_size,
         keys,
         settings,
         fresh,
         for_a_test,
-        testd,
         report,
         leave_out,
-        keyring,
-        dyndns,
-        node,
-        pools,
-        update,
-        threats,
-        ingress,
         manual,
         desktop,
         from_record,
@@ -743,6 +722,15 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
     else {
         anyhow::bail!("atomos build was not asked for");
     };
+    // The command line refused before anything is read.
+    let programs = given(programs)?;
+    let testd = programs.program(atomos_programs::TESTD.name);
+    anyhow::ensure!(
+        *for_a_test || testd.is_none(),
+        "--program names {} for a build that is not tested: it is the daemon a test lays over \
+         the image, which `atomos build --test` alone has",
+        atomos_programs::TESTD.name
+    );
     let reading::Located {
         places, reminders, ..
     } = reading::located(config.as_deref())?;
@@ -766,14 +754,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
             place,
             &Where {
                 output: named.as_ref(),
-                init: init.as_ref(),
-                keyring: keyring.as_ref(),
-                dyndns: dyndns.as_ref(),
-                node: node.as_ref(),
-                pools: pools.as_ref(),
-                update: update.as_ref(),
-                threats: threats.as_ref(),
-                ingress: ingress.as_ref(),
+                programs,
                 manual: manual.as_ref(),
                 desktop: desktop.as_ref(),
                 cache: cache.as_ref(),
@@ -788,7 +769,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 lock: lock::Taken::of(*locked),
             },
             if *for_a_test {
-                Wanted::ATest(testd.as_ref())
+                Wanted::ATest(testd)
             } else {
                 Wanted::WhatShips
             },
@@ -807,25 +788,10 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
 struct Where<'a> {
     /// The image.
     output: Option<&'a PathBuf>,
-    /// The init that becomes PID 1.
-    init: Option<&'a PathBuf>,
-    /// The keyring that opens the vault at boot.
-    keyring: Option<&'a PathBuf>,
-    /// The program that keeps the domain.
-    dyndns: Option<&'a PathBuf>,
-    /// The program that ships the journal.
-    node: Option<&'a PathBuf>,
-    /// The program that looks at a pool's disks.
-    pools: Option<&'a PathBuf>,
-    /// The program that writes a newer version into the free slot.
-    update: Option<&'a PathBuf>,
-    /// The program that fetches the DNS threat feeds.
-    threats: Option<&'a PathBuf>,
-    /// The program that loads the XDP program.
-    ingress: Option<&'a PathBuf>,
+    /// The programs of atomos's own the command line said where each is.
+    programs: Given<'a>,
     /// The atomos Manual's HTML.
     manual: Option<&'a PathBuf>,
-
     /// The atomos Desktop's programs and data.
     desktop: Option<&'a PathBuf>,
     /// The cache.
@@ -840,6 +806,68 @@ struct Where<'a> {
     /// (`--new-pcr-policy-key`): never otherwise, since a machine sealed to
     /// the one that was there opens nothing under another (decision 0065).
     new_policy_key: bool,
+}
+
+impl<'a> Where<'a> {
+    /// Where the command line said the program `name` of atomos's own is
+    /// (`--program`): none where it said nothing of it, and the program is
+    /// beside this one.
+    fn program(&self, name: &str) -> Option<&'a PathBuf> {
+        self.programs.program(name)
+    }
+}
+
+/// The programs of atomos's own `--program` said where each is, each named
+/// once ([`given`]).
+#[derive(Debug, Clone, Copy, Default)]
+struct Given<'a>(&'a [atomos_cli::arguments::ProgramAt]);
+
+impl<'a> Given<'a> {
+    /// Where `--program` said the program `name` is.
+    fn program(self, name: &str) -> Option<&'a PathBuf> {
+        self.0
+            .iter()
+            .find(|given| given.program.name == name)
+            .map(|given| &given.path)
+    }
+
+    /// Of these, the program `name` alone, where they name it.
+    fn only(self, name: &str) -> Self {
+        let at = self.0.iter().position(|given| given.program.name == name);
+        Self(at.map_or(&[], |at| &self.0[at..=at]))
+    }
+}
+
+/// Every program a release puts beside this program, each at `path`, as
+/// `--program` names them: what a test hands a command.
+#[cfg(test)]
+fn every_program_at(path: &Path) -> Vec<atomos_cli::arguments::ProgramAt> {
+    atomos_programs::beside()
+        .into_iter()
+        .map(|program| atomos_cli::arguments::ProgramAt {
+            program,
+            path: path.to_path_buf(),
+        })
+        .collect()
+}
+
+/// What `--program` said, given again for each program: refused where it
+/// names one twice -- which of the two is meant is nobody's to guess.
+fn given(programs: &[atomos_cli::arguments::ProgramAt]) -> Result<Given<'_>> {
+    for (at, given) in programs.iter().enumerate() {
+        if let Some(again) = programs[..at]
+            .iter()
+            .find(|earlier| earlier.program == given.program)
+        {
+            anyhow::bail!(
+                "--program names {} twice, at {} and at {}: once each",
+                given.program.name,
+                again.path.display(),
+                given.path.display()
+            );
+        }
+    }
+    Ok(Given(programs))
 }
 
 /// How a build takes its inputs: from the cache where it keeps them or
@@ -878,7 +906,7 @@ enum Wanted<'a> {
 
 /// What becomes PID 1 inside the image.
 fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
-    shipped_program(named, INIT)
+    shipped_program(named, atomos_programs::INIT.name)
 }
 
 /// One of the programs this tool ships for the target, by name.
@@ -897,11 +925,9 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
     let binary = std::fs::read(&path).with_context(|| {
         format!(
             "cannot read {program} at {}: a release puts it beside this program; a working copy \
-             builds it with `cargo build -p {program} --release`{}",
-            path.display(),
-            option_of(program).map_or_else(String::new, |option| format!(
-                ", or --{option} says where it is"
-            ))
+             builds it with `cargo build -p {program} --release`, and --program \
+             {program}=<path> says where it is",
+            path.display()
         )
     })?;
 
@@ -988,59 +1014,6 @@ fn listed(path: &Path) -> Result<Option<Vec<atomos_engine::manifest::Crate>>> {
         })
 }
 
-/// The option a command is told where `program` is with: the one whose help
-/// says it defaults to `program` beside this program -- the grammar's own
-/// word, which `tests/released.rs` holds every such option to -- or none,
-/// where no command takes one.
-fn option_of(program: &str) -> Option<String> {
-    use clap::CommandFactory as _;
-
-    let named = format!("`{program}` beside this program");
-    let grammar = atomos_cli::arguments::Cli::command();
-    grammar
-        .get_subcommands()
-        .flat_map(clap::Command::get_arguments)
-        .find(|argument| {
-            argument
-                .get_long_help()
-                .or_else(|| argument.get_help())
-                .is_some_and(|help| help.to_string().contains(&named))
-        })
-        .and_then(clap::Arg::get_long)
-        .map(str::to_owned)
-}
-
-/// What a release calls the program that becomes PID 1.
-const INIT: &str = "atomos-init";
-
-/// And the one that answers a test image's claims.
-const TESTD: &str = "atomos-testd";
-
-/// And the one that opens a machine's vault at boot and holds it.
-const KEYRING: &str = "atomos-keyring";
-
-/// And the one that keeps the instance's domain pointing at the machine.
-const DYNDNS: &str = "atomos-dyndns";
-
-/// And the one that ships the machine's journal to the project's telemetry
-/// receiver (roadmap M7.5).
-const NODE: &str = "atomos-node";
-
-/// What a release calls the program that looks at a pool's disks before the
-/// machine creates it (Q-370).
-const POOLS: &str = "atomos-pools";
-
-/// And the one that writes a newer version into the machine's free slot
-/// (decision 0067).
-const UPDATE: &str = "atomos-update";
-
-/// And the one that fetches the machine's DNS threat feeds (decision 0089).
-const THREATS: &str = "atomos-feeds";
-
-/// And the one that loads, pins and attaches the XDP ingress program
-/// (decision 0086).
-const INGRESS: &str = "atomos-ingress";
-
 /// Where a release puts the atomos Manual's HTML beside this program: a
 /// link, in the Debian package, to the directory it is installed in.
 const MANUAL: &str = "manual";
@@ -1102,6 +1075,126 @@ mod tests {
     use atomos_cli::arguments::a_cache_size;
 
     use super::{built, cache_root, cache_under};
+
+    #[test]
+    fn each_program_is_read_where_program_names_it_and_nowhere_else() {
+        // Requirement: a program of atomos's own is read where `--program`
+        // names it, and one it does not name beside this program. Technique:
+        // a different place for every program a release puts beside this
+        // one, parsed as the grammar parses them. Oracle: each program's own
+        // place, and none for one left out.
+        let every = atomos_programs::beside();
+        let (left_out, named) = every.split_last().expect("programs beside atomos");
+        let parsed: Vec<atomos_cli::arguments::ProgramAt> = named
+            .iter()
+            .map(|program| {
+                atomos_cli::arguments::a_program(&format!(
+                    "{}=/place/{}",
+                    program.name, program.name
+                ))
+                .expect("a program of the table")
+            })
+            .collect();
+        let asked = super::Where {
+            programs: super::given(&parsed).expect("each once"),
+            ..super::Where::default()
+        };
+        for program in named {
+            assert_eq!(
+                asked.program(program.name),
+                Some(&std::path::PathBuf::from(format!(
+                    "/place/{}",
+                    program.name
+                ))),
+                "{}",
+                program.name
+            );
+        }
+        assert_eq!(asked.program(left_out.name), None, "{}", left_out.name);
+    }
+
+    #[test]
+    fn a_program_the_table_does_not_have_is_refused_naming_it() {
+        // Requirement: `--program` takes the programs of the one table
+        // atomos puts beside itself, by name, and refuses any other naming
+        // it. Technique: equivalence classes -- a name of no program, a
+        // program of the desktop (no program beside atomos), the test's
+        // daemon for a command that builds what ships, no `=`, no path.
+        // Oracle: each refusal's words.
+        use atomos_cli::arguments::{a_program, a_shipped_program};
+
+        let why = a_program("atomos-nothing=/x").expect_err("no such program");
+        assert!(
+            why.starts_with(
+                "atomos-nothing is no program this command builds an image with: it takes "
+            ),
+            "{why}"
+        );
+        for program in atomos_programs::beside() {
+            assert!(why.contains(program.name), "{why}");
+        }
+        let why = a_program("atomos-files=/x").expect_err("a desktop program");
+        assert!(why.starts_with("atomos-files is no program"), "{why}");
+        assert!(a_program("atomos-testd=/x").is_ok());
+        let why = a_shipped_program("atomos-testd=/x").expect_err("a test's daemon");
+        assert!(why.starts_with("atomos-testd is no program"), "{why}");
+        assert!(!why.contains("atomos-testd,"), "{why}");
+        assert!(a_shipped_program("atomos-keyring=/x").is_ok());
+        let why = a_program("atomos-keyring").expect_err("no path");
+        assert!(
+            why.starts_with("\"atomos-keyring\" is not <name>=<path>"),
+            "{why}"
+        );
+        assert_eq!(
+            a_program("atomos-keyring=").expect_err("an empty path"),
+            "atomos-keyring= says nowhere where atomos-keyring is"
+        );
+    }
+
+    #[test]
+    fn a_program_named_twice_is_refused_naming_it_and_both_places() {
+        // Requirement: `--program` names each program once; which of two
+        // places is meant is nobody's to guess. Technique: the same program
+        // at two places, after another. Oracle: the refusal names the
+        // program and both places.
+        let parsed: Vec<atomos_cli::arguments::ProgramAt> = [
+            "atomos-keyring=/one",
+            "atomos-node=/n",
+            "atomos-keyring=/two",
+        ]
+        .into_iter()
+        .map(|text| atomos_cli::arguments::a_program(text).expect("a program"))
+        .collect();
+        let said = super::given(&parsed)
+            .map(|_| ())
+            .expect_err("twice is refused")
+            .to_string();
+        assert_eq!(
+            said,
+            "--program names atomos-keyring twice, at /one and at /two: once each"
+        );
+    }
+
+    #[test]
+    fn a_program_not_where_it_is_said_to_be_is_refused_naming_it() {
+        // Requirement: a program that is not there is refused, naming it
+        // and the option that says where it is. Technique: a path that
+        // names nothing. Oracle: the refusal's words.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-update");
+        let said = format!(
+            "{:#}",
+            super::shipped_program(Some(&missing), atomos_programs::UPDATE.name)
+                .expect_err("nothing there")
+        );
+        assert!(
+            said.starts_with(
+                "cannot read atomos-update at /nonexistent/atomos-update: a release puts it \
+                 beside this program; a working copy builds it with `cargo build -p \
+                 atomos-update --release`, and --program atomos-update=<path> says where it is"
+            ),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_build_handed_another_command_is_refused_rather_than_guessed_at() {

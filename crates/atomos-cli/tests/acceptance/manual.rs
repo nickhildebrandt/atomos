@@ -27,7 +27,6 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::building::shipped;
 use crate::common::manual::{PASSPHRASE, blocks, overlaid, pages, reader};
-use crate::common::released::PROGRAMS;
 use crate::common::transcript::held;
 
 /// A page followed: what went other than it says, and what each command
@@ -159,7 +158,7 @@ fn followed(page: &Path, at: &Path) -> Followed {
     );
     // Every program a release puts beside it (decision 0069): what an
     // installed atomos finds there.
-    for (_, program) in PROGRAMS {
+    for program in crate::common::released::programs() {
         std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
     }
     shared_with_every_test(&cache_home.join("atomos"));

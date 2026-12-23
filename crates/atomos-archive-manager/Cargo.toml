@@ -8,6 +8,14 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+data = ["entry", "icons", "schema", "catalogue"]
+identifier = "de.ts13.atomos.ArchiveManager"
+role = "app"
+
 # The window, its dialogs and the command line on a headless display: GTK
 # on one thread, the harness's (decision 0104).
 [[test]]

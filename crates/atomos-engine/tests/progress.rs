@@ -239,9 +239,10 @@ fn nobody_watching_hears_it_all_and_does_nothing() {
 
 #[test]
 fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
-    // The image carries the vault and the keyring that opens it at boot
-    // (Q-115), however it opens -- the TPM's way too (decision 0258).
-    let stage = "Install the vault and the keyring that opens it".to_owned();
+    // The image carries the vault, which opens at boot (Q-115), however it
+    // opens -- the TPM's way too (decision 0258); the keyring that opens it
+    // is one of the programs the build installs.
+    let stage = "Install the vault".to_owned();
     for (unlock, target, carried) in [
         ("hypervisor", "vm", true),
         ("passphrase", "vm", true),
@@ -279,59 +280,71 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
     }
 }
 
+/// A module that runs the keyring and the journal's shipper, whatever the
+/// configuration, and does nothing else.
+struct Running;
+
+impl Module for Running {
+    fn id(&self) -> &'static str {
+        "running"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn programs(&self) -> &'static [atomos_modulekit::module::Runs] {
+        &[
+            atomos_modulekit::module::Runs {
+                program: &atomos_programs::KEYRING,
+                mode: 0o755,
+            },
+            atomos_modulekit::module::Runs {
+                program: &atomos_programs::NODE,
+                mode: 0o755,
+            },
+        ]
+    }
+
+    fn runs(&self, _: &atomos_config::schema::Config, _: &atomos_programs::Program) -> bool {
+        true
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
+        Ok(Vec::new())
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
+        Ok(())
+    }
+}
+
 #[test]
-fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
+fn the_programs_the_modules_run_are_put_in_at_a_stage_that_names_them() {
+    // Requirement: the stage that lays the programs of atomos's own names
+    // each its modules run, after the kernel is out and before the vault
+    // and the audit (roadmap M15.101). Technique: a module that runs two.
+    // Oracle: the stage's name, and its place among the stages.
+    // A vault that opens for a PPPoE password.
     let config = common::on(
-        "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
-        "networks:\n  - network: wan\nvault:\n  unlock: passphrase\ndyndns:\n  \
-         rfc2136: ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
+        "networks:\n  - name: wan\n    internet: exposed\n",
+        "target: vm\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
+         password: vault:isp\nvault:\n  unlock: passphrase\n",
     );
     let prepared = atomos_engine::build::prepare(
         &config,
-        &Registry::new(Vec::new()).expect("no modules is a registry"),
+        &Registry::new(vec![Box::new(Running)]).expect("one module"),
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
     )
     .expect("a plan");
     let names = prepared.stages(&config).names().to_vec();
-    assert!(
-        names
-            .contains(&"Install the vault, the keyring that opens it and atomos-dyndns".to_owned()),
-        "{names:?}"
-    );
-}
-
-#[test]
-fn the_program_that_ships_the_journal_is_put_in_with_the_vault_and_said_to_be() {
-    // The stage names what it puts in: the shipper alone, and beside the
-    // program that keeps the domain.
-    let received = "domain: office.example.com\ntelemetry:\n  to: \
-                    https://telemetry.office.example.com:4318\nnetworks:\n  - name: wan\n    \
-                    internet: exposed\n";
-    let vaulted = "networks:\n  - network: wan\nvault:\n  unlock: passphrase\n";
-    let keeping = format!(
-        "{vaulted}dyndns:\n  rfc2136: ns1.example.net\n  key_name: office-update.example.net\n  \
-         key: vault:tsig\n"
-    );
-    for (source, stage) in [
-        (
-            vaulted.to_owned(),
-            "Install the vault, the keyring that opens it and atomos-node",
-        ),
-        (
-            keeping,
-            "Install the vault, the keyring that opens it, atomos-dyndns and atomos-node",
-        ),
-    ] {
-        let config = common::on(received, &source);
-        let prepared = atomos_engine::build::prepare(
-            &config,
-            &Registry::new(Vec::new()).expect("no modules is a registry"),
-            &Sources::new("/nonexistent"),
-            atomos_engine::material::Material::default(),
-        )
-        .expect("a plan");
-        let names = prepared.stages(&config).names().to_vec();
-        assert!(names.contains(&stage.to_owned()), "{stage}: {names:?}");
-    }
+    let at = |name: &str| names.iter().position(|named| named == name);
+    let stage = "Install atomos's programs: atomos-keyring, atomos-node";
+    assert!(at(stage).is_some(), "{names:?}");
+    assert!(at("Extract kernel for boot image") < at(stage), "{names:?}");
+    assert!(at(stage) < at("Install the vault"), "{names:?}");
 }

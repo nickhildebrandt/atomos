@@ -17,7 +17,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use common::released::{Apart, COMMANDS, PROGRAMS, every_program, options};
+use common::released::{Apart, COMMANDS, every_program, programs};
 
 /// The script whose `release_programs` says what a release ships.
 const FLAGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-flags.sh");
@@ -270,12 +270,82 @@ fn the_tests_hand_every_program_the_debian_package_puts_beside_atomos() {
         .map(|(_, program)| program)
         .filter(|program| program != "atomos")
         .collect();
-    let handed: BTreeSet<String> = PROGRAMS
-        .iter()
-        .map(|(_, program)| (*program).to_owned())
+    // `atomos test` keeps none apart: what it is handed is every program.
+    let handed: Vec<&str> = every_program("test");
+    assert_eq!(
+        handed
+            .iter()
+            .map(|program| (*program).to_owned())
+            .collect::<BTreeSet<String>>(),
+        packaged
+    );
+    assert_eq!(handed.len(), programs().len(), "each once");
+}
+
+/// Requirement: the release ships beside `atomos` exactly the programs the
+/// one table of programs derives for it -- every program an image carries
+/// that the Desktop root does not take (decision 0264: the release set
+/// derived; decision 0069: the Debian package). cargo-deb reads its assets
+/// from the manifest as written, so they stay a list there, held to the
+/// derived set. Technique: equivalence of the two sets, each in its place.
+/// Oracle: `atomos_programs::beside`, and the command line itself.
+#[test]
+fn the_debian_package_ships_beside_atomos_the_programs_the_table_derives_for_it() {
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let (read, shipped, said) = release_programs(checkout);
+    assert!(read, "{said}");
+    let packaged: BTreeSet<String> = shipped.into_iter().map(|(_, program)| program).collect();
+    let derived: BTreeSet<String> = atomos_programs::beside()
+        .into_iter()
+        .map(|program| program.name.to_owned())
+        .chain(std::iter::once("atomos".to_owned()))
         .collect();
-    assert_eq!(handed, packaged);
-    assert_eq!(handed.len(), PROGRAMS.len(), "each once");
+    assert_eq!(packaged, derived);
+    for program in atomos_programs::beside() {
+        assert_eq!(
+            program.path,
+            format!("/usr/lib/atomos/{}", program.name),
+            "where the package puts it"
+        );
+    }
+}
+
+#[test]
+fn the_release_builds_and_gathers_the_desktop_programs_the_table_derives() {
+    // Requirement: the release's shell step builds and gathers exactly the
+    // programs of the Desktop root's closure, each from its package, into
+    // its role's directory, with its profile. Technique: the release's own
+    // function run by bash. Oracle: atomos_programs::desktop().
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_desktop_programs")
+        .arg("release-desktop-programs")
+        .arg(FLAGS)
+        .output()
+        .expect("bash runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let listed: BTreeSet<String> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let derived: BTreeSet<String> = atomos_programs::desktop()
+        .into_iter()
+        .map(|program| {
+            format!(
+                "{} {} {}",
+                program.package,
+                program.role.directory().trim_start_matches('/'),
+                program.profile
+            )
+        })
+        .collect();
+    assert_eq!(listed, derived);
 }
 
 /// A checkout of one package, `atomos-cli`, whose binary is `atomos-tool`,
@@ -337,45 +407,54 @@ fn the_list_reads_every_way_cargo_deb_writes_an_asset_and_refuses_an_empty_or_un
 
 #[test]
 fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
-    use clap::CommandFactory as _;
+    // Requirement: each command of COMMANDS takes its programs by the one
+    // option `--program NAME=PATH`, and refuses the one COMMANDS says it
+    // does not take. Technique: every program of the table named to every
+    // command, parsed by the grammar itself. Oracle: COMMANDS, against what
+    // the grammar accepts and refuses.
+    use clap::Parser as _;
 
-    let grammar = atomos_cli::arguments::Cli::command();
     for taking in COMMANDS {
         let command = taking.command;
-        let taken = options(command);
-        let subcommand = grammar.find_subcommand(command).expect("the command");
-        let handed: Vec<&str> = every_program(command)
-            .into_iter()
-            .map(|(option, _)| option)
-            .collect();
-        for (option, program) in PROGRAMS {
+        let handed = every_program(command);
+        for program in programs() {
             let apart = taking
                 .apart
-                .and_then(|(apart, why)| (apart == option).then_some(why));
+                .and_then(|(apart, why)| (apart == program).then_some(why));
             assert_eq!(
-                handed.contains(&option),
+                handed.contains(&program),
                 apart.is_none(),
-                "{command} --{option}"
+                "{command} {program}"
             );
-            if apart == Some(Apart::NotTaken) {
-                assert!(
-                    !taken.iter().any(|own| own == option),
-                    "{command} takes --{option}, which COMMANDS says it does not"
-                );
-                continue;
+            let named = format!("{program}=/somewhere/{program}");
+            // Every argument a command needs before it is parsed whole:
+            // `install` its settings, `publish` where the machine is.
+            let mut words = vec!["atomos", command];
+            match command {
+                "install" => words.extend(["--settings", "machine.yaml"]),
+                "publish" => words.extend(["--at", "gw", "--image", "gw.efi"]),
+                "build" => words.push("--test"),
+                _ => {}
             }
-            let argument = subcommand
-                .get_arguments()
-                .find(|argument| argument.get_long() == Some(option))
-                .unwrap_or_else(|| panic!("{command} takes no --{option}"));
-            let help = argument
-                .get_long_help()
-                .or_else(|| argument.get_help())
-                .map_or_else(String::new, ToString::to_string);
-            assert!(
-                help.contains(&format!("`{program}` beside this program")),
-                "{command} --{option} names {program}: {help}"
-            );
+            words.extend(["--program", &named]);
+            let parsed = atomos_cli::arguments::Cli::try_parse_from(words.clone());
+            if apart == Some(Apart::NotTaken) {
+                let said = parsed
+                    .expect_err("COMMANDS says it does not take it")
+                    .to_string();
+                assert!(
+                    said.contains(&format!(
+                        "{program} is no program this command builds an image with"
+                    )),
+                    "{command}: {said}"
+                );
+            } else {
+                assert!(
+                    parsed.is_ok(),
+                    "{command} --program {named}: {}",
+                    parsed.map(|_| ()).expect_err("refused")
+                );
+            }
         }
     }
     // A command the table does not name is handed nothing by guesswork.

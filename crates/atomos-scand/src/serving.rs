@@ -42,7 +42,7 @@ use crate::service::{Answering, Discovery, Service};
 pub const SOCKET: &str = "/run/atomos-scand/org.atomos.Scanner";
 
 /// Where the build puts the service, beside atomos's other programs.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-scand";
+pub const PROGRAM: &str = atomos_programs::SCAND.path;
 
 /// How long the service waits for a connection, with none open, before it
 /// ends (SC-17).

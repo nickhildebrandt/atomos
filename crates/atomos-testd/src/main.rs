@@ -100,9 +100,11 @@ const TRACKED: &str = "/proc/sys/net/netfilter";
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     // A program started with no name at all has no arguments after it.
-    if atomos_version::asked(arguments.get(1..).unwrap_or_default()) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(
+        arguments.get(1..).unwrap_or_default(),
+        env!("CARGO_BIN_NAME"),
+    ) {
+        return ExitCode::from(status);
     }
     if let Some(ended) = subcommand(&arguments) {
         return ended;

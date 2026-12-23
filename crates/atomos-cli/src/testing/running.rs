@@ -73,7 +73,7 @@ pub(super) fn tested(
     let breaking = breaks(asked, carried, &display, output);
     let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
     let root = crate::cache_root(asked.building.cache)?;
-    let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
+    let testd = crate::shipped_program(asked.testd, atomos_programs::TESTD.name)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
     let ((left, left_ids), (unbroken, unbroken_ids)) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);

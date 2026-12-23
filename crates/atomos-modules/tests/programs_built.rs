@@ -43,7 +43,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use atomos_engine::lock::{Lock, Locking, Mode};
-use atomos_engine::programs::{self, Built, Inputs, Means, PROGRAMS, Program};
+use atomos_engine::programs::{self, Built, Inputs, Means, Program};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Unfetched;
 
@@ -177,7 +177,7 @@ fn the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_th
             .iter()
             .map(|program| program.name)
             .collect::<Vec<_>>(),
-        PROGRAMS
+        programs::shipped()
     );
     assert!(first.warnings.is_empty(), "{:?}", first.warnings);
 

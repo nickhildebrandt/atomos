@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+
 [dependencies]
 # The velocity brake (decision 0097): a publish's acts counted from the
 # ledger on the ESP, judged, and approved.

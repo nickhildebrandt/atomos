@@ -254,6 +254,51 @@ struct Outcome {
 
 /// One whole build in `work`, on `cache` and with the sandbox's packages
 /// kept there, as `asked` says.
+/// What a build lays of the keyring module: `atomos-keyring`, run for a
+/// vault that opens at boot, as that module runs it -- and nothing else.
+struct Keyring;
+
+impl Module for Keyring {
+    fn id(&self) -> &'static str {
+        "keyring"
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+
+    fn installs_packages(&self) -> bool {
+        false
+    }
+
+    fn programs(&self) -> &'static [atomos_modulekit::module::Runs] {
+        &[atomos_modulekit::module::Runs {
+            program: &atomos_programs::KEYRING,
+            mode: 0o755,
+        }]
+    }
+
+    fn runs(&self, config: &atomos_config::schema::Config, _: &atomos_programs::Program) -> bool {
+        config.vault.is_some()
+    }
+
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(Vec::new())
+    }
+
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        _: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        Ok(())
+    }
+}
+
 fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let config = common::on(asked.project, asked.machine);
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
@@ -275,6 +320,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         },
         installs: false,
     }));
+    modules.push(Box::new(Keyring));
     let registry = common::registry(modules);
     let sources = Sources::new(work);
     let sandbox = Sandbox::with_helper(
@@ -301,6 +347,13 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let written = work.join(format!("written-{}", asked.named));
     std::fs::create_dir_all(&written).expect("a directory for the files");
     let program = common::init();
+    // Every program the configuration's modules run, as this init: it
+    // needs nothing to start.
+    let programs: deliver::Programs = registry
+        .runs(&config)
+        .into_iter()
+        .map(|run| (run.program.name.to_owned(), program.clone()))
+        .collect();
     let built = build::build(
         (&config, &registry, &sources),
         &sandbox,
@@ -308,23 +361,12 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         prepared,
         Delivery {
             init: &program,
-            pools: config.is_persistent().then_some(program.as_slice()),
-            update: config.published.is_some().then_some(program.as_slice()),
-            threats: atomos_config::threats::of(&config)
-                .is_some()
-                .then_some(program.as_slice()),
+            programs: &programs,
             prover: None,
-            ingress: (!atomos_config::ingress::attachments(&config).is_empty())
-                .then_some(program.as_slice()),
             manual: None,
             desktop: None,
             crates: &atomos_engine::sbom::crates::Lists::new(),
-            vault: asked.vault.map(|vault| deliver::Vaulted {
-                keyring: &program,
-                dyndns: None,
-                node: config.ships_its_journal().then_some(program.as_slice()),
-                vault,
-            }),
+            vault: asked.vault,
             variables: &[site()],
             file: "gw.atomos.yaml",
             commit: Some("0123456789abcdef0123456789abcdef01234567"),
@@ -1042,8 +1084,8 @@ fn a_vault_carried(work: &Path) {
         outcome.watched
     );
 
-    // Handed none, a build of a vault that opens at boot is refused naming
-    // both, once its steps have run.
+    // Handed none, a build of a vault that opens at boot is refused, once
+    // its steps have run.
     let refused = a_whole_build(work, &cache, quiet(None));
     let Err(error) = refused.built else {
         panic!("a vault that opens at boot was left out");
@@ -1055,8 +1097,7 @@ fn a_vault_carried(work: &Path) {
     );
     assert_eq!(
         error.to_string(),
-        "the configuration's vault opens at boot, and the build was handed no vault or keyring \
-         for it"
+        "the configuration's vault opens at boot, and the build was handed no vault for it"
     );
     // And handed one, a build of a machine without a vault is refused too.
     let refused = a_whole_build(

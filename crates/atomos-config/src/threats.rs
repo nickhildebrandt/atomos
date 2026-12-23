@@ -53,7 +53,7 @@ use crate::schema::services::Service;
 use crate::schema::{Config, at};
 
 /// Where the build puts the fetcher (decision 0089).
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-feeds";
+pub const PROGRAM: &str = atomos_programs::FEEDS.path;
 
 /// The account the fetcher runs as, which owns the zones it keeps: they
 /// outlive each run, and a user of the moment would leave them to whoever

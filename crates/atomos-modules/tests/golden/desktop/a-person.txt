@@ -410,7 +410,7 @@ WantedBy=default.target
 Description=The atomos Desktop's session
 ConditionUser=ada
 BindsTo=graphical-session.target
-Wants=app-de.ts13.atomos.TextEditor.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.ArchiveManager.service app-de.ts13.atomos.SystemSettings.service app-de.ts13.atomos.Files.service app-de.ts13.atomos.Console.service app-de.ts13.atomos.Camera.service app-de.ts13.atomos.SystemMonitor.service
+Wants=app-de.ts13.atomos.ArchiveManager.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Camera.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.Console.service app-de.ts13.atomos.Files.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.SystemMonitor.service app-de.ts13.atomos.SystemSettings.service app-de.ts13.atomos.TextEditor.service
 == /usr/lib/systemd/user/atomos-secret-service.service  file, 0644, 0:0
 # Written by atomos: atomos-secret-service.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.

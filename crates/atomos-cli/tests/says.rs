@@ -95,6 +95,47 @@ fn a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not() {
 }
 
 #[test]
+fn a_program_named_wrongly_or_twice_is_refused_naming_it_before_anything_is_read() {
+    // Requirement (finding 4, decision (a)): `--program NAME=PATH` takes the
+    // programs of the one table, each once, and refuses an unknown name, a
+    // name given twice and the test's daemon for a build not tested -- each
+    // naming the program, before the configuration is read. Technique: one
+    // equivalence class each, run through the built binary on a
+    // configuration that is no project's, which would be refused next.
+    // Oracle: the refusal's words. A program not where it is said to be is
+    // refused naming it by `tests/vault.rs`, on a project whose build
+    // reaches the programs.
+    let at = Workspace::new("program-refused");
+    std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
+    for (arguments, said) in [
+        (
+            &["build", "gw.atomos.yaml", "--program", "atomos-nothing=/x"][..],
+            "atomos-nothing is no program this command builds an image with",
+        ),
+        (
+            &[
+                "build",
+                "gw.atomos.yaml",
+                "--program",
+                "atomos-init=/one",
+                "--program",
+                "atomos-init=/two",
+            ][..],
+            "--program names atomos-init twice, at /one and at /two: once each",
+        ),
+        (
+            &["build", "gw.atomos.yaml", "--program", "atomos-testd=/x"][..],
+            "--program names atomos-testd for a build that is not tested",
+        ),
+    ] {
+        let (ended, words) = unattended(&at, arguments);
+        assert_eq!(ended, Some(false), "{arguments:?}: {words}");
+        assert!(words.contains(said), "{arguments:?}: {words}");
+    }
+    assert!(!at.join("gw.efi").exists(), "nothing was built");
+}
+
+#[test]
 fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     let every = every_command();
     assert!(
@@ -550,7 +591,12 @@ const UNATTENDED: &[&[&str]] = &[
     &["installer", "write", "medium.img", "gw.atomos.yaml"],
     // Ends at the first thing it cannot have, which is all that is asked
     // here: a build without its init stops before it fetches anything.
-    &["build", "gw.atomos.yaml", "--init", "missing"],
+    &[
+        "build",
+        "gw.atomos.yaml",
+        "--program",
+        "atomos-init=missing",
+    ],
     // Ends at what this machine lacks to start one, or at the image, which
     // has no ESP: it asks nobody either way.
     &["test", "gw.img"],
@@ -599,7 +645,7 @@ const UNATTENDED: &[&[&str]] = &[
     &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
     // Ends at the first machine's build, which stops without its init
     // before it fetches anything.
-    &["lock", "update", "--init", "missing"],
+    &["lock", "update", "--program", "atomos-init=missing"],
     // Ends at the report whose feeds it is to take, which is not there,
     // before anything is fetched.
     &[

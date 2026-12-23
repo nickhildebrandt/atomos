@@ -62,9 +62,8 @@ const GTK_DOMAIN: &str = "gtk40";
 #[must_use]
 pub fn run() -> glib::ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        glib::g_print!("{}\n", atomos_version::Identity::of("atomos-shell"));
-        return glib::ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, "atomos-shell") {
+        return glib::ExitCode::from(status);
     }
     // The compositor's socket is taken before GTK opens anything, so that
     // its number is still the compositor's.

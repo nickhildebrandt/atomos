@@ -13,9 +13,15 @@ atomos-config = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
+# The programs of atomos's own a module runs, as the one table of them
+# places each (crates/atomos-programs).
+atomos-programs = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A configuration a test hands the registry, as the recommended baseline
+# reads it.
+atomos-config = { workspace = true, features = ["recommended"] }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }

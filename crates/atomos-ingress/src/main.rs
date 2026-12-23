@@ -14,9 +14,8 @@ use atomos_ingress::xdp::loader::Pinned;
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&words) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return std::process::ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+        return std::process::ExitCode::from(status);
     }
     let journal = &mut std::io::stderr().lock();
     let context = Context::of_the_machine();

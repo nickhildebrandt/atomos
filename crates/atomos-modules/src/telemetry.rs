@@ -41,7 +41,7 @@ use atomos_config::state::CURSOR;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
 
@@ -141,6 +141,20 @@ impl Module for Telemetry {
 
     fn after(&self) -> &'static [&'static str] {
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+    }
+
+    /// `atomos-node`, everyone's to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::NODE,
+            mode: 0o755,
+        }]
+    }
+
+    /// Where the machine ships its journal: the condition its units are
+    /// written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config.ships_its_journal()
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

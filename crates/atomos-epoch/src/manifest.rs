@@ -3,7 +3,11 @@
 //! What a manifest says of the crates a build links, and where the
 //! workspace's manifest says each crate it builds from a path is: what a
 //! build script needs to know which sources can change what it compiles,
-//! without running Cargo (§3).
+//! without running Cargo (§3). And what it says of the programs it
+//! builds: its package's name, its `[[bin]]` targets, the workspace's
+//! members, and the facts `[package.metadata.atomos]` declares of the
+//! program, which the one table of atomos's programs is derived from
+//! (`atomos-programs`).
 //!
 //! Nothing is decided by a crate's name. A crate is the workspace's when the
 //! workspace's manifest gives it a `path` in `[workspace.dependencies]`; any
@@ -23,7 +27,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::toml::{Statement, Token, inline, statements, string};
+use crate::toml::{Statement, Token, inline, statements, string, strings};
 
 pub use crate::toml::Error;
 
@@ -39,6 +43,31 @@ pub struct Manifest {
     /// The package each entry of `[workspace.dependencies]` renamed with
     /// `package` is, by the name it is linked under.
     pub packages: BTreeMap<String, String>,
+    /// The package's name, `[package]`'s `name`: none for the workspace's
+    /// own manifest.
+    pub name: Option<String>,
+    /// The name of each `[[bin]]` target, in order: none where the package
+    /// leaves its one program to Cargo's discovery of `src/main.rs`.
+    pub binaries: Vec<String>,
+    /// The workspace's members, `[workspace]`'s `members`, each a path from
+    /// the workspace's root: the root manifest's alone has them.
+    pub members: Vec<String>,
+    /// What `[package.metadata.atomos]` declares of the program the package
+    /// builds, each fact by its key.
+    pub program: BTreeMap<String, Fact>,
+}
+
+/// A fact `[package.metadata.atomos]` declares: one string, `true` or
+/// `false`, or an array of strings -- the three forms its facts are written
+/// in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fact {
+    /// `key = "text"`.
+    Text(String),
+    /// `key = true`, `key = false`.
+    Truth(bool),
+    /// `key = ["a", "b"]`.
+    Texts(Vec<String>),
 }
 
 impl Manifest {
@@ -58,6 +87,14 @@ enum Table {
     Root,
     Linked,
     Workspace,
+    /// `[package]`.
+    Package,
+    /// `[[bin]]`.
+    Binary,
+    /// `[workspace]`.
+    Members,
+    /// `[package.metadata.atomos]`.
+    Program,
     Other,
 }
 
@@ -70,23 +107,35 @@ enum Table {
 /// `[dev-dependencies]`, `[build-dependencies]` and
 /// `[workspace.dependencies]`, for a `[patch]` or `[replace]` table, for an
 /// entry of `[dependencies]` renamed with `package` or taken by its `path`,
-/// and for a `path` or `package` that is no string.
+/// for a `path` or `package` that is no string, for a package's or a
+/// `[[bin]]`'s name that is no string, for `members` that are no array of
+/// strings, and for a program's fact outside `[package.metadata.atomos]`,
+/// under a dotted key, of another form than a string, `true`, `false` or an
+/// array of strings, or declared twice.
 pub fn read(text: &str) -> Result<Manifest, Error> {
     let mut manifest = Manifest::default();
     let mut table = Table::Root;
+    let mut at: Vec<String> = Vec::new();
     for statement in statements(text)? {
-        let refused = |line: usize, form| Error {
-            line,
-            text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
-            form,
-        };
+        let refused = |line: usize, form| refusal(text, line, form);
         match statement {
             Statement::Header { names, array, line } => {
+                at.clone_from(&names);
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 table = match (array, names.as_slice()) {
                     (false, ["dependencies"]) => Table::Linked,
                     (false, ["workspace", "dependencies"]) => Table::Workspace,
                     (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
+                    (false, ["package"]) => Table::Package,
+                    (true, ["bin"]) => Table::Binary,
+                    (false, ["workspace"]) => Table::Members,
+                    (false, ["package", "metadata", "atomos"]) => Table::Program,
+                    (_, ["package", "metadata", "atomos", ..]) => {
+                        return Err(refused(
+                            line,
+                            "a program's facts in another table than [package.metadata.atomos]",
+                        ));
+                    }
                     (_, ["patch" | "replace", ..]) => {
                         return Err(refused(
                             line,
@@ -100,6 +149,12 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                 };
             }
             Statement::Pair { key, value, line } => {
+                if table != Table::Program && reaches_the_facts(&at, &key, &value) {
+                    return Err(refused(
+                        line,
+                        "a program's facts in another table than [package.metadata.atomos]",
+                    ));
+                }
                 let name = &key[0];
                 let fields = fields(&key[1..], &value);
                 match table {
@@ -144,12 +199,103 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                             "a crate put in place of a registry's, which no rule allows",
                         ));
                     }
+                    Table::Package | Table::Binary | Table::Members | Table::Program => {
+                        described(&mut manifest, table, (&key, &value), (text, line))?;
+                    }
                     Table::Root | Table::Other => {}
                 }
             }
         }
     }
     Ok(manifest)
+}
+
+/// The refusal of line `line` of `text` for the form `form`.
+fn refusal(text: &str, line: usize, form: &'static str) -> Error {
+    Error {
+        line,
+        text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+        form,
+    }
+}
+
+/// What `key = value` of `table` -- `[package]`, a `[[bin]]`,
+/// `[workspace]` or `[package.metadata.atomos]` -- says of the program a
+/// package builds, put into `manifest`; or its line `line` of `text`
+/// refused for its form.
+fn described(
+    manifest: &mut Manifest,
+    table: Table,
+    (key, value): (&[String], &[Token]),
+    (text, line): (&str, usize),
+) -> Result<(), Error> {
+    let refused = |form| refusal(text, line, form);
+    let one = |field: &str| matches!(key, [only] if only == field);
+    match table {
+        Table::Package if one("name") => {
+            manifest.name = Some(
+                string(value)
+                    .ok_or_else(|| refused("a name that is no string"))?
+                    .to_owned(),
+            );
+        }
+        Table::Binary if one("name") => {
+            let name = string(value).ok_or_else(|| refused("a name that is no string"))?;
+            manifest.binaries.push(name.to_owned());
+        }
+        Table::Members if one("members") => {
+            let members =
+                strings(value).ok_or_else(|| refused("members that are no array of strings"))?;
+            manifest.members = members.into_iter().map(str::to_owned).collect();
+        }
+        Table::Program => {
+            let [fact] = key else {
+                return Err(refused("a program's fact under a dotted key"));
+            };
+            let read = fact_of(value).ok_or_else(|| refused("a program's fact of another form"))?;
+            if manifest.program.insert(fact.clone(), read).is_some() {
+                return Err(refused("a program's fact declared twice"));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Whether `key = value`, under the header `at`, writes into
+/// `[package.metadata.atomos]` from outside it: by a dotted key reaching it
+/// (`[package]` `metadata.atomos.role = ...`) or by an inline table holding
+/// it (`[package.metadata]` `atomos = { ... }`). Such a fact would be read as
+/// absent, and its default taken in its stead.
+fn reaches_the_facts(at: &[String], key: &[String], value: &[Token]) -> bool {
+    const FACTS: [&str; 3] = ["package", "metadata", "atomos"];
+    let path: Vec<&str> = at.iter().chain(key).map(String::as_str).collect();
+    let shared = path
+        .iter()
+        .zip(FACTS)
+        .take_while(|(written, fact)| **written == *fact)
+        .count();
+    shared == FACTS.len()
+        || (shared == path.len()
+            && value
+                .iter()
+                .any(|token| matches!(token, Token::Word(word) if word == FACTS[2])))
+}
+
+/// A fact of `[package.metadata.atomos]`, where `value` is one of its three
+/// forms.
+fn fact_of(value: &[Token]) -> Option<Fact> {
+    if let Some(text) = string(value) {
+        return Some(Fact::Text(text.to_owned()));
+    }
+    if let Some(texts) = strings(value) {
+        return Some(Fact::Texts(texts.into_iter().map(str::to_owned).collect()));
+    }
+    match value {
+        [Token::Word(word)] if word == "true" => Some(Fact::Truth(true)),
+        [Token::Word(word)] if word == "false" => Some(Fact::Truth(false)),
+        _ => None,
+    }
 }
 
 /// The fields of a dependency's entry -- `name = { path = "x" }` and
@@ -173,7 +319,7 @@ mod tests {
 
     use proptest::prelude::{any, prop, prop_assert_eq, proptest};
 
-    use super::{Error, Manifest, read};
+    use super::{Error, Fact, Manifest, read};
 
     fn read_whole(text: &str) -> Manifest {
         read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -208,6 +354,7 @@ mod tests {
                 ]
                 .map(str::to_owned)
                 .to_vec(),
+                name: Some("atomos-modules".to_owned()),
                 ..Manifest::default()
             }
         );
@@ -240,6 +387,119 @@ mod tests {
         assert_eq!(manifest.package("adw"), "libadwaita");
         assert_eq!(manifest.package("b"), "b");
         assert_eq!(manifest.linked, Vec::<String>::new());
+    }
+
+    /// Requirement: the one table of programs is derived from what each
+    /// package's manifest declares (`atomos-programs`). Technique:
+    /// equivalence classes of the three forms a fact is written in, with
+    /// the tables around them that say nothing of the program. Oracle: the
+    /// manifest as Cargo's reference documents its fields.
+    #[test]
+    fn a_program_s_name_targets_and_facts_are_read_as_its_manifest_declares_them() {
+        let manifest = read_whole(
+            "[package]\nname = \"atomos-clocks\"\nversion.workspace = true\n\
+             metadata.cargo-machete.ignored = [\"a\"]\n\n\
+             [package.metadata.deb]\nassets = [[\"a\", \"b\", \"644\"]]\n\n\
+             [package.metadata.atomos]\nrole = \"app\"\nsession = false\n\
+             needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\n\
+             [[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\n\n\
+             [lints]\nworkspace = true\n",
+        );
+        assert_eq!(manifest.name.as_deref(), Some("atomos-clocks"));
+        assert_eq!(manifest.binaries, ["one", "two"]);
+        assert_eq!(
+            manifest.program,
+            BTreeMap::from([
+                ("role".to_owned(), Fact::Text("app".to_owned())),
+                ("session".to_owned(), Fact::Truth(false)),
+                (
+                    "needs".to_owned(),
+                    Fact::Texts(vec![
+                        "atomos-wake".to_owned(),
+                        "atomos-clocks-alarms".to_owned()
+                    ])
+                ),
+                ("entry".to_owned(), Fact::Truth(true)),
+            ])
+        );
+        let workspace = read_whole(
+            "[workspace]\nresolver = \"3\"\nmembers = [\n    \"crates/a\",\n    \"crates/b\",\n]\n",
+        );
+        assert_eq!(workspace.members, ["crates/a", "crates/b"]);
+        assert_eq!(workspace.name, None);
+    }
+
+    /// Requirement: a fact the derivation cannot read is refused, never
+    /// passed over -- a program read without it would be placed or carried
+    /// otherwise than its crate declares. Technique: one breaker per
+    /// refusal. Oracle: the reader's own contract, as its documentation
+    /// states it.
+    #[test]
+    fn a_program_s_fact_the_reading_cannot_take_is_refused() {
+        for (text, line, form) in [
+            (
+                "[package.metadata.atomos]\nrole = 3\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nrole = \"app\"\nrole = \"helper\"\n",
+                3,
+                "a program's fact declared twice",
+            ),
+            (
+                "[package.metadata.atomos]\ndata.entry = true\n",
+                2,
+                "a program's fact under a dotted key",
+            ),
+            (
+                "[package.metadata.atomos.data]\n",
+                1,
+                "a program's facts in another table than [package.metadata.atomos]",
+            ),
+            (
+                "[package]\nmetadata.atomos.role = \"app\"\n",
+                2,
+                "a program's facts in another table than [package.metadata.atomos]",
+            ),
+            (
+                "[package.metadata]\natomos.role = \"app\"\n",
+                2,
+                "a program's facts in another table than [package.metadata.atomos]",
+            ),
+            (
+                "[package.metadata]\natomos = { role = \"app\" }\n",
+                2,
+                "a program's facts in another table than [package.metadata.atomos]",
+            ),
+            (
+                "[package]\nmetadata = { atomos = { carried = false } }\n",
+                2,
+                "a program's facts in another table than [package.metadata.atomos]",
+            ),
+            (
+                "package.metadata.atomos.role = \"app\"\n",
+                1,
+                "a program's facts in another table than [package.metadata.atomos]",
+            ),
+            ("[package]\nname = 1\n", 2, "a name that is no string"),
+            ("[[bin]]\nname = [\"a\"]\n", 2, "a name that is no string"),
+            (
+                "[workspace]\nmembers = \"crates/a\"\n",
+                2,
+                "members that are no array of strings",
+            ),
+        ] {
+            assert_eq!(
+                read(text),
+                Err(Error {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

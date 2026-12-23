@@ -40,7 +40,7 @@ vault beside its configuration is refused before anything is fetched: the
 machine would stop at its first boot.
 
 **`atomos-keyring` is shipped as `atomos-init` and `atomos-testd` are**, a static
-binary found beside `atomos` or named by `--keyring`, put in at
+binary found beside `atomos` or named by `--program atomos-keyring=<path>`, put in at
 `/usr/lib/atomos/atomos-keyring` by a stage of its own after the kernel is
 taken out and before the tree is audited. It opens the vault the one way its
 unit names and tells systemd it is ready only then:

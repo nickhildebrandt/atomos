@@ -99,6 +99,9 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 atomos-template = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the administrators' keys and the principals they hold, written as

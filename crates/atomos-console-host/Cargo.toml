@@ -8,6 +8,19 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+# Not carried yet: the host service enters the image with its user unit
+# once M22.3's sandbox exists (roadmap M22.24); until then no image holds
+# it, its activation file or a unit of it, and the Console says it cannot
+# start a shell.
+carried = false
+data = ["activation"]
+identifier = "de.ts13.atomos.ConsoleHost"
+role = "service"
+
 [dependencies]
 # What the processes of a shell's unit give its terminal: rights, another
 # machine, a container -- the rules the Console's model ports.
@@ -31,12 +44,18 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The one line it says to `--version`: its name, the workspace's version
+# and the commit it was built from (decision 0068).
+atomos-version = { workspace = true }
 # A shell's unit named by random bytes written as hexadecimal (decision
 # 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Where the service lives, its role's place in atomos's one table of
+# programs, which its unit starts it from.
+atomos-programs = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35), and the program run to its
 # end.
 atomos-testkit = { workspace = true }

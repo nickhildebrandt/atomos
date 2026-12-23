@@ -57,7 +57,7 @@ use crate::protocol::{
 };
 
 /// Where an image installs the helper.
-pub const PROGRAM: &str = "/usr/libexec/atomos/atomos-picture-loader";
+pub const PROGRAM: &str = atomos_programs::PICTURE_LOADER.path;
 
 /// The seals a frame's memory carries: no write, no growth, no shrinking.
 const SEALS: SealFlags = SealFlags::WRITE

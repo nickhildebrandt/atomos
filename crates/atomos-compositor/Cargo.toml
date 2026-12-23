@@ -8,6 +8,14 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+profile = "release-compositor"
+role = "service"
+session = true
+
 [dependencies]
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
@@ -38,6 +46,9 @@ atomos-palette = { workspace = true }
 # A privileged call's sender judged by the pidfd its bus hands over
 # (decision 0216): the unit of the person's own manager, still there.
 atomos-peer = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # Kernel mode setting -- connectors, modes, framebuffers, page flips and
 # their events (decision 0157); CLOCK_MONOTONIC, the clock page flips and
 # Wayland's presentation times are counted in, and the errors libinput and
@@ -45,6 +56,9 @@ atomos-peer = { workspace = true }
 # test, SIGTERM sent to the program it started and a descriptor polled.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The one line it says to `--version`: its name, the workspace's version
+# and the commit it was built from (decision 0068).
+atomos-version = { workspace = true }
 # The Wayland protocol: Smithay's frontend, adopted (decision 0112).
 atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in

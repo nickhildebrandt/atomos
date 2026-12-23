@@ -16,24 +16,10 @@
 use atomos_config::schema::desktop::MANUAL;
 use atomos_modulekit::rootfs::Rootfs;
 
-use crate::desktop::{Desktop, named};
+use crate::desktop::Desktop;
 use crate::manifest::{Kind, Laid, LaidFile, digest};
 use crate::manual::Manual;
 use crate::sbom::crates::Lists;
-
-/// The places of the programs of `/usr/lib/atomos` a configuration may
-/// take, each laid by the build where it takes it: the pools' checker, the
-/// updater, the feeds' fetcher, the XDP program's loader, and the vault's
-/// keyring with the two programs it gives their secrets.
-const PROGRAMS: [&str; 7] = [
-    atomos_config::schema::storage::CHECKER,
-    atomos_config::schema::update::PROGRAM,
-    atomos_config::threats::PROGRAM,
-    atomos_ingress::program::PROGRAM,
-    atomos_config::schema::vault::PROGRAM,
-    atomos_config::schema::dyndns::PROGRAM,
-    atomos_config::schema::telemetry::PROGRAM,
-];
 
 /// The name of the tree of the atomos Manual.
 pub(crate) const MANUAL_TREE: &str = "atomos-manual";
@@ -86,10 +72,20 @@ pub(crate) fn laid(
         sha256: digest(init),
         path,
     };
-    let mut laid = vec![program("atomos-init", Some("initramfs"), init, lists)];
-    for place in PROGRAMS {
-        if let Some(file) = held(rootfs, place.to_owned()) {
-            laid.push(program(named(place), None, file, lists));
+    let mut laid = vec![program(
+        atomos_programs::INIT.name,
+        Some("initramfs"),
+        init,
+        lists,
+    )];
+    // Every other program a release ships beside the command line, each
+    // where its role puts it, where the configuration took it.
+    for beside in atomos_programs::beside() {
+        if *beside == atomos_programs::INIT {
+            continue;
+        }
+        if let Some(file) = held(rootfs, beside.path.to_owned()) {
+            laid.push(program(beside.name, None, file, lists));
         }
     }
     let object = atomos_ingress::xdp::layout::OBJECT;
@@ -128,7 +124,7 @@ pub(crate) fn laid(
 mod tests {
     //! What atomos laid, named from the tree a build fitted out.
 
-    use atomos_config::schema::desktop::{APPS, INTERNAL_PROGRAMS, MANUAL};
+    use atomos_config::schema::desktop::MANUAL;
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::laid;
@@ -267,10 +263,9 @@ mod tests {
         }
 
         // Each of the desktop's programs on its own, its data as one tree.
-        for program in INTERNAL_PROGRAMS
+        for program in atomos_programs::desktop()
             .into_iter()
-            .map(crate::desktop::named)
-            .chain(APPS.iter().map(|app| app.program))
+            .map(|program| program.name)
         {
             let laid = found(&laid, program);
             assert_eq!(laid.kind, Kind::Program);
@@ -278,13 +273,26 @@ mod tests {
         }
         let data = found(&laid, "atomos-desktop");
         assert_eq!(data.kind, Kind::Tree);
+        let declared: usize = atomos_programs::desktop()
+            .iter()
+            .map(|program| {
+                [program.entry(), program.schema(), program.activation()]
+                    .iter()
+                    .flatten()
+                    .count()
+            })
+            .sum();
         assert_eq!(
             data.files.len(),
-            APPS.len() * 2 + 1 + 3,
-            "each app's entry and schema, the compiled schemas, two icons and a catalogue"
+            declared + 1 + 3,
+            "each entry, schema and activation file its programs declare, the compiled \
+             schemas, two icons and a catalogue"
         );
         assert!(data.files.iter().all(|file| file.path.starts_with("/usr/")));
-        let entry = format!("/usr/share/applications/{}.desktop", APPS[0].identifier);
+        let entry = atomos_programs::desktop()
+            .iter()
+            .find_map(|program| program.entry())
+            .expect("an app's entry");
         let entry = data
             .files
             .iter()
@@ -306,7 +314,7 @@ mod tests {
         );
         assert_eq!(
             laid.len(),
-            1 + 2 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
+            1 + 2 + 1 + atomos_programs::desktop().len() + 2,
             "{names:?}"
         );
     }

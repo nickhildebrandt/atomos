@@ -43,7 +43,7 @@ use super::at;
 use crate::error::Error;
 
 /// The program that ships the journal.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-node";
+pub const PROGRAM: &str = atomos_programs::NODE.path;
 
 /// Its unit.
 pub const UNIT: &str = "atomos-node-journal.service";

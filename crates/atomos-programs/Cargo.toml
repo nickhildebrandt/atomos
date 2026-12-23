@@ -1,0 +1,23 @@
+[package]
+name = "atomos-programs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it"
+
+[dev-dependencies]
+# The workspace's manifests read by the one reader of them, from which the
+# table is derived; a test's dependency only, so that no shipped program
+# links it (decision 0252's amendment).
+atomos-epoch = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The closure of the program set held to its definition over any roots
+# (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

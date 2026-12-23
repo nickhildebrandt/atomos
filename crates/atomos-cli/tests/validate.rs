@@ -572,20 +572,26 @@ fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unkno
 
 #[test]
 fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
-    // --testd without --test used to be ignored: an image without the daemon,
-    // built for somebody who named one.
+    // The test's daemon named without --test used to be ignored: an image
+    // without the daemon, built for somebody who named one.
     let out = atomos()
         .args([
             "build",
             "../../examples/ci/runner.atomos.yaml",
-            "--testd",
-            "/nowhere/atomos-testd",
+            "--program",
+            "atomos-testd=/nowhere/atomos-testd",
         ])
         .output()
         .expect("run");
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("--test"), "{stderr}");
+    assert!(
+        stderr.contains(
+            "--program names atomos-testd for a build that is not tested: it is the daemon a \
+             test lays over the image, which `atomos build --test` alone has"
+        ),
+        "{stderr}"
+    );
 }
 
 #[test]
