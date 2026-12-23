@@ -32,7 +32,11 @@ finds this, and runs it. What it does is short and in one order:
    ([below](#the-machines-id)) — and, on a class's device, the host name
    made of it ([below](#a-classs-devices-name)); and its host ID,
    `/etc/hostid`, of the machine ID, before any pool is imported
-   ([below](#the-machines-host-id)); and its ESP mounted at
+   ([below](#the-machines-host-id)); where the image carries the text of
+   the slices' memory, the base's floor and the workload's bounds, of
+   `MemTotal`, laid over `base.slice` and `workload.slice` under
+   `/run/systemd/system` for this boot ([layers](../modules/layers.md)); and
+   its ESP mounted at
    `/efi`, and the version and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's
    signed PCR policy handed to systemd ([below](#the-signed-pcr-policy)).

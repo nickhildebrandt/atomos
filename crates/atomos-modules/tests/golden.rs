@@ -28,6 +28,26 @@ fn every_writer(built: &common::Built, case: &str) {
 const NAMED: &str =
     "name: office\ndomain: office.example.com\nmachines:\n  - name: gate\n    instances: one\n";
 
+/// A machine whose first pool is encrypted, and so has an early key: the
+/// pool's units as storage writes them, its early key's among them.
+const ENCRYPTED_FIRST: &str = "\
+vault:
+  unlock: passphrase
+pools:
+  - name: system
+    disks: 1
+    mirrored: false
+    encrypted: true
+    datasets:
+      - name: srv
+        path: /srv
+";
+
+#[test]
+fn storage_writes_an_early_key_s_goldens() {
+    built(ENCRYPTED_FIRST).golden("storage", "storage/encrypted-first");
+}
+
 #[test]
 fn hostname_writes_its_goldens() {
     built_assembled(common::projects::machine(NAMED, "gate", "").expect("assembled"))
@@ -49,6 +69,11 @@ fn time_writes_its_goldens() {
     // A virtual machine's clock (round 16, M5.7): the hypervisor's read by
     // the time service, where that is KVM.
     built("target: vm\n").golden("time", "time/kvm-guest");
+}
+
+#[test]
+fn layers_writes_its_goldens() {
+    built("").golden("layers", "layers/every-image");
 }
 
 #[test]

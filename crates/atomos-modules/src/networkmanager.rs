@@ -55,6 +55,7 @@
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
@@ -105,6 +106,7 @@ pub(crate) const DISPATCHER: &str = "NetworkManager-dispatcher.service";
 /// which the kernel and nothing else does for it here.
 pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     unit: UNIT,
+    layer: Layer::Network,
     because: &[
         "NetworkManager brings up every network this machine is on.",
         "It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a",
@@ -220,30 +222,16 @@ pub fn own_the_interfaces(
     systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
     systemd::presets::enable(build.image, crate::networks::ID, ONLINE)?;
     systemd::presets::enable(build.image, crate::networks::ID, DISPATCHER)?;
+    // The two the package runs beside its daemon stand where it does: the
+    // wait for the network, and what is run as a link comes and goes
+    // (decision 0152).
+    systemd::place(build.image, ONLINE, Layer::Network)?;
+    systemd::place(build.image, DISPATCHER, Layer::Network)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
-    // It asks the keyring for a network's secrets (Q-120): after the
-    // keyring, where the machine has one -- nothing, where it has none.
-    systemd::change(
-        build.image,
-        &systemd::Changed {
-            unit: UNIT,
-            name: "20-atomos-keyring",
-            because: &["NetworkManager asks the keyring for a network's secrets (Q-120)."],
-            description: None,
-            requires: &[],
-            after: &[atomos_config::schema::vault::KEYRING_UNIT],
-            start: &[],
-            then: &[],
-            credentials: &[],
-            environment: &[],
-            groups: &[],
-            bound_to: &[],
-            wants: &[],
-            part_of: &[],
-            start_before: &[],
-            reloaded: &[],
-        },
-    )?;
+    // It asks the keyring for a network's secrets (Q-120) as its secret
+    // agent, and is ordered after nothing above the network: a connection
+    // that needs a secret comes up once the agent is there (decision 0152
+    // §7).
     systemfile::install(
         build.image,
         &SystemFile {

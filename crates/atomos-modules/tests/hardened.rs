@@ -8,6 +8,7 @@
 mod common;
 
 use atomos_config::expectations::RESOLVER_UNIT;
+use atomos_config::layers::Layer;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -397,6 +398,7 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
 /// A daemon that needs nothing, for the writer's own tests.
 const QUIET: Daemon = Daemon {
     unit: "quiet.service",
+    layer: Layer::Workload,
     because: &["it answers nobody."],
     families: &["AF_UNIX"],
     capabilities: &[],
@@ -437,6 +439,8 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "ReadWritePaths=\n",
         "DeviceAllow=\nPrivateDevices=yes\n",
         "ProtectClock=yes\n",
+        // In the slice of the layer it is described in (decision 0152).
+        "\nSlice=workload.slice\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
