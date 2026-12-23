@@ -1463,8 +1463,10 @@ check_dependency_direction() {
         # And an image's /etc/passwd and /etc/group, read and written by the
         # one reader of the account databases (decision 0290).
         # And the bus name the realtime grant owns, which its policy and
-        # activation file name (decision 0253).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules"
+        # activation file name (decision 0253). And the reader and
+        # evaluation of the ruleset the firewall module writes, which proves
+        # it before the version (decision 0309).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-ruleset"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1641,6 +1643,10 @@ check_dependency_direction() {
         # (decision 0312): said in the plan's prefixes and families, with
         # no input or output, for every reader of the kernel's netlink.
         "atomos-netlink: atomos-network-plan"
+        # The firewall's ruleset read, evaluated and proved (decision 0309):
+        # pure, a leaf, so that the build and the Network Manager's
+        # Explain(packet) evaluate one way and inherit nothing through it.
+        "atomos-ruleset:"
         # The Network Manager (decision 0121): the plan it drives the kernel
         # towards, a journal line and systemd told as every service does,
         # and what it says to --version; nothing from the build side. And
@@ -9113,6 +9119,9 @@ oracle_groups() {
         # handshake begun beside a flood of them through WireGuard's own,
         # between namespaces of the test's own (STD-SEC-53).
         "atomos-modules:/usr/sbin/nft /usr/sbin/ip /usr/bin/wg unshare nsenter python3 ping:a_source_flooding_an_opening"
+        # And the proof's evaluation held to the kernel's (decision 0309):
+        # each ruleset compiled by the nft the image loads it with.
+        "atomos-modules:pinned /usr/sbin/nft /usr/sbin/ip unshare nsenter timeout python3:the_kernel_decides_every_packet_where_the_evaluation_says"
         "atomos-modules:apt-cache network:every_package_a_category_names"
         # And an index apt could not fetch whole, failed as unfetched with
         # apt's reason: a mirror that refuses, no network asked.
@@ -10275,7 +10284,7 @@ CORE_PATHS=(
     "crates/atomos-modules/src/unbound.rs"
     "crates/atomos-modules/src/kea.rs"
     "crates/atomos-modules/src/networks.rs"
-    "crates/atomos-modules/src/firewall.rs"
+    "crates/atomos-modules/src/firewall/mod.rs"
     "crates/atomos-modules/src/time.rs"
     "crates/atomos-modules/src/account.rs"
     "crates/atomos-modules/src/users.rs"

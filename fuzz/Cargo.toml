@@ -221,6 +221,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 # (`read_replication_generation`).
 atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
+# The firewall's ruleset, read and evaluated for the proof before the
+# version (`read_ruleset`, decision 0309).
+atomos-ruleset = { path = "../crates/atomos-ruleset" }
 atomos-scan = { path = "../crates/atomos-scan" }
 # The person's secret store, read (`read_secret_store`), and the Secret
 # Service driven by its callers (`drive_secret_service`, decision 0242).
@@ -609,6 +612,10 @@ path = "targets/read_dns_message.rs"
 [[bin]]
 name = "read_dns_name"
 path = "targets/read_dns_name.rs"
+
+[[bin]]
+name = "read_ruleset"
+path = "targets/read_ruleset.rs"
 
 [[bin]]
 name = "read_cmdline"

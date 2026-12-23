@@ -1542,6 +1542,7 @@ dependencies = [
  "atomos-oci",
  "atomos-realtime",
  "atomos-reflect",
+ "atomos-ruleset",
  "atomos-template",
  "atomos-testkit",
  "atomos-update",
@@ -2093,6 +2094,15 @@ dependencies = [
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ruleset"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
  "proptest",
  "thiserror",
 ]

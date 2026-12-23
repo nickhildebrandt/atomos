@@ -17,7 +17,8 @@ transaction, never `0.0.0.0/0`; the loader's last resort leaving a set
 unchanged); the virtual-machine scenario waiting for stage 3 · **Research:**
 atomos-coordination `research/gateway-security.md` §3 (G3) · **Paragraphs:**
 §3, §5, §6a, §12, §12b · **Superseded in part by:**
-[0125](0125-atomos-syscall.md)
+[0125](0125-atomos-syscall.md) · **Amended by:**
+[0309](0309-the-ruleset-proved-from-its-text.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
@@ -25,6 +26,15 @@ atomos-coordination `research/gateway-security.md` §3 (G3) · **Paragraphs:**
 > adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
 > longer through the `rustix` crate this record names; what it says of the
 > calls themselves stands.
+
+> **Amended 2026-12-23** by [decision
+> 0309](0309-the-ruleset-proved-from-its-text.md) (the owner's A-8 (a) of
+> 2026-12-18; roadmap M21.24): the feeds' screen of the input chain drops a
+> listed address's new conversation to the machine everywhere but on the
+> administrators' way in -- SSH on a network `ssh.reachable_from` names and
+> the WireGuard access into one -- which no set the machine fills itself
+> may cut. The proof before the version found the screen able to lock the
+> administrators out on its first run.
 
 ## Context
 
