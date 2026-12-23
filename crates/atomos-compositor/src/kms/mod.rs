@@ -52,6 +52,16 @@
 //! whose frames go into dumb buffers, which only a card has --, and says
 //! which.
 //!
+//! What a master reads of the card is every framebuffer on it, whoever
+//! made it (`DRM_IOCTL_MODE_GETFB2`), and a handle to one holds its buffer,
+//! which a GBM surface draws into again and again. So as the session
+//! leaves the front, every framebuffer it made is removed -- the ones on
+//! the screen too, which turns the monitors dark until the next session
+//! sets its modes -- and each head's GBM surface is let go: the next frame
+//! is drawn into a new one (decision 0293, rule 3). As the screen locks,
+//! each head draws from then on into a new surface too, whose buffers never
+//! held the session's picture (rule 4).
+//!
 //! Not here yet (roadmap M22.9): the pointer on the cursor plane -- the
 //! plane is found and turned off, the pointer drawn in the scene -- the
 //! scale applied to the scene, a KMS thread, overlay planes, direct
@@ -221,6 +231,22 @@ struct Running {
     plan: plan::Head,
     mode: Mode,
     head: Head,
+    /// Whether its surface's buffers held a picture the session let go
+    /// of: its next frame is drawn into a new surface ([`Running::renew`]).
+    renewing: bool,
+}
+
+impl Running {
+    /// A new GBM surface for the head where its buffers held a picture the
+    /// session let go of, the old one let go: its buffers are freed once
+    /// no framebuffer holds them (decision 0293, rules 3 and 4).
+    fn renew(&mut self, renderer: &Renderer) -> Result<(), Error> {
+        if self.renewing {
+            self.target = GbmTarget::new(renderer, self.target.size())?;
+            self.renewing = false;
+        }
+        Ok(())
+    }
 }
 
 /// The device's objects, by the places the plan names them by, and their
@@ -613,6 +639,7 @@ impl Kms {
                         plan: planned,
                         mode,
                         head,
+                        renewing: false,
                     });
                 }
                 (Carried::New(_), None) => {}
@@ -814,6 +841,7 @@ impl Kms {
         colour: atomos_graphics::Colour,
     ) -> Result<Scanout, session::Error> {
         let running = &mut self.heads[index];
+        running.renew(&self.renderer)?;
         let size = running.target.size();
         let mut frame = running.target.frame(&mut self.renderer)?;
         frame.clear(colour, &[atomos_graphics::Rect::of(size)]);
@@ -847,6 +875,31 @@ impl Kms {
             framebuffer,
             fences: None,
         })
+    }
+
+    /// Every framebuffer the session made is removed -- the ones on the
+    /// screen, which turn dark, and those waiting for their flips, and
+    /// those of heads gone -- and every head's surface is let go for a new
+    /// one, its next frame drawn whole (decision 0293, rule 3). A
+    /// framebuffer is removed without DRM's master, so this holds after
+    /// logind took it as much as before.
+    fn conceal(&mut self) {
+        for retired in std::mem::take(&mut self.retired) {
+            self.drop_head(retired);
+        }
+        for running in &mut self.heads {
+            let flipping = running.flipping.take().map(|(_, scanout)| scanout);
+            for scanout in [running.shown.take(), flipping].into_iter().flatten() {
+                // One the device no longer knows is gone already.
+                let _removed = drm::remove_framebuffer(&self.card, scanout.framebuffer);
+            }
+            // Its surface goes now, the buffers that held the picture with
+            // it; where a new one cannot be made yet, the next frame makes
+            // it, and fails as a frame does.
+            running.renewing = true;
+            let _renewed = running.renew(&self.renderer);
+            running.composer.invalidate();
+        }
     }
 
     /// A head no longer shown: its framebuffers freed.
@@ -923,6 +976,7 @@ impl Screen for Kms {
             // Given up by the configuration just set: nothing to show.
             return Ok(Rendered::Shown(now_us()?));
         };
+        running.renew(&self.renderer)?;
         if !running
             .composer
             .compose(&mut self.renderer, &mut running.target, desktop, area)?
@@ -1036,19 +1090,34 @@ impl Screen for Kms {
         left
     }
 
-    /// The session left the front, or came back to it: while it is away
-    /// nothing is drawn; back, the next frame sets the configuration
-    /// again, which the session in front may have changed, and that it is
-    /// drawn whole the session asks ([`Screen::invalidate`]). A flip queued
-    /// before it left still completes, and its event is read as any other:
-    /// the kernel finishes a commit it took before another master's mode
-    /// set, and sends its event to the open that made it.
+    /// The session left the front, or came back to it: as it leaves,
+    /// every framebuffer it made and every buffer that held its picture go
+    /// (`Kms::conceal`), and nothing is drawn while it is away; back, the
+    /// next frame sets the configuration again, which the session in front
+    /// may have changed, into new surfaces, and that it is drawn whole the
+    /// session asks ([`Screen::invalidate`]). A flip queued before it left
+    /// still completes, and its event is read as any other: the kernel
+    /// finishes a commit it took before another master's mode set, and
+    /// sends its event to the open that made it, whose number no head
+    /// waits for any more.
     fn set_active(&mut self, active: bool) {
-        self.standing = if active {
-            Standing::Unset
+        if active {
+            self.standing = Standing::Unset;
         } else {
-            Standing::Away
-        };
+            self.standing = Standing::Away;
+            self.conceal();
+        }
+    }
+
+    /// The screen locks: every head's frames from now on are drawn into a
+    /// GBM surface of their own, whose buffers never held the session's
+    /// picture; the buffers of the one before go as the frames drawn locked
+    /// replace them on the screen (decision 0293, rule 4).
+    fn renew(&mut self) {
+        for running in &mut self.heads {
+            running.renewing = true;
+            running.composer.invalidate();
+        }
     }
 
     /// The page flips completed since the last call, each by its head: in

@@ -39,6 +39,7 @@ use crate::acceptance::desktop::{
     timed_by_fences,
 };
 use crate::acceptance::frames::frames_of_a_session;
+use crate::acceptance::graphics_device::the_graphics_device_is_the_compositor_s_alone;
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
 use crate::acceptance::settings::the_settings_show_the_sound_card;
@@ -338,13 +339,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
-    only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);
+    let root = at.join("keys/ssh-root");
+    only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
     the_settings_show_the_sound_card(&machine, port, &key);
+    the_graphics_device_is_the_compositor_s_alone(&machine, port, (&key, &root));
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,
         port,
-        &at.join("keys/ssh-root"),
+        &root,
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
