@@ -670,7 +670,7 @@ mod tests {
             if line.contains(" flood-discoveries ") {
                 Ok(flooded.to_owned())
             } else if line.contains("address show") {
-                Ok("5: ask7 inet 192.168.42.150/24 brd 192.168.42.255\n".to_owned())
+                Ok("5: wire inet 192.168.42.150/24 brd 192.168.42.255\n".to_owned())
             } else {
                 Ok(String::new())
             }
@@ -762,7 +762,7 @@ mod tests {
         // Nor does one that leased the client another address.
         let elsewhere = |argv: &[&str]| -> Result<String, String> {
             if argv.contains(&"address") && argv.contains(&"show") {
-                Ok("5: ask7 inet 192.168.42.151/24 brd 192.168.42.255\n".to_owned())
+                Ok("5: wire inet 192.168.42.151/24 brd 192.168.42.255\n".to_owned())
             } else {
                 runner(argv)
             }

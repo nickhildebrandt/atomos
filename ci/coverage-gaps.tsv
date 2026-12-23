@@ -107,7 +107,7 @@ crates/atomos-testd/src/handshake.rs	3
 crates/atomos-testd/src/main.rs	80
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
-crates/atomos-testd/src/probe/dhcp.rs	160
+crates/atomos-testd/src/probe/dhcp.rs	141
 crates/atomos-testd/src/probe/layout.rs	3
 crates/atomos-testd/src/probe/lookup.rs	75
 crates/atomos-testd/src/probe/mod.rs	141
@@ -115,7 +115,7 @@ crates/atomos-testd/src/probe/pages.rs	54
 crates/atomos-testd/src/probe/ports.rs	38
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	62
-crates/atomos-testd/src/probe/standing.rs	216
+crates/atomos-testd/src/probe/standing.rs	215
 crates/atomos-testd/src/probe/timing.rs	80
 crates/atomos-testd/src/probe/tls.rs	72
 crates/atomos-testd/src/probe/tunnels.rs	179
