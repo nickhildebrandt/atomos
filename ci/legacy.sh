@@ -1426,7 +1426,7 @@ check_dependency_direction() {
         # And Debian's own formats -- the archive's index and release file,
         # relationships, versions, dpkg's status, a package's members --
         # read by the one reader of each (decision 0273).
-        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules"
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-recipe"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1840,6 +1840,11 @@ check_dependency_direction() {
         # by one pure reader both sides share (roadmap M15.71). A leaf.
         "atomos-kernel-modules:"
         "atomos-test-world:"
+        # The base line's recipes (roadmap M24.2): a format of its own, read
+        # by its reader, planned and keyed, its pins SHA-256, compiled for
+        # atomos's one processor baseline (decision 0301). The engine's
+        # facility runs them and verifies their sources.
+        "atomos-recipe: atomos-cryptography atomos-hardware atomos-yaml"
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
         "atomos-removal:"
