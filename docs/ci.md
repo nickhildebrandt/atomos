@@ -253,7 +253,11 @@ run in which a job was cancelled or never ran, with no signal and no
 failure, does not pass.
 
 **What a run leaves.** `target/ci/<run>/` holds the plan, each job's log
-and `events.jsonl`, each job's start and end with its outcome; the newest
+and `events.jsonl`, each job's start and end with its outcome, and in
+`atomos-pictures/<process>/` the pictures of every window test's
+comparison that failed -- the picture drawn, its reference and where they
+differ ([CONTRIBUTING §5d rule 32](../CONTRIBUTING.md)); every job is
+given the directory as `ATOMOS_CI_RUN`. The newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
 failure names the command that runs it alone. `--keep-going` ends no job

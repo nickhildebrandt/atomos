@@ -59,10 +59,15 @@ pub(super) fn interaction_tests() -> Vec<Test> {
 /// (the zoom row, New Window and New Tab, its workflow, and the kit's
 /// group), its key table, its breakpoints at the rulebook's widths, its
 /// page of the manual, its desktop entry, and its window at 360 by 294.
-/// One departure, of the tests' own making: the application of the window
-/// tests runs apart, so that the program the shell tests launch is the
-/// instance on the private bus -- a launcher's `Open` and `ActivateAction`
-/// are asked of that one (`shell::served`).
+/// Two departures. One of the tests' own making: the application of the
+/// window tests runs apart, so that the program the shell tests launch is
+/// the instance on the private bus -- a launcher's `Open` and
+/// `ActivateAction` are asked of that one (`shell::served`). And one the
+/// kit's properties check found (R6.6, roadmap M0.270): the page settings'
+/// `show-map`, turned on and off again with a frame drawn after each, makes
+/// GtkSourceView 5.16's map set an adjustment to a value that is not
+/// finite, which GTK refuses with a critical; its cause and mend are
+/// M0.270's.
 fn conforms() {
     let application = registered();
     let window = window();
@@ -75,7 +80,9 @@ fn conforms() {
         ),
         [
             "the application runs apart: it registers no name on the bus, and no launcher \
-             reaches it"
+             reaches it",
+            "AtomosTextEditorPageSettings's show-map, changed and set back, made it warn: \
+             Gtk-CRITICAL: gtk_adjustment_set_value: assertion 'isfinite (value)' failed",
         ]
     );
     page(&window).document().set_modified(false);
