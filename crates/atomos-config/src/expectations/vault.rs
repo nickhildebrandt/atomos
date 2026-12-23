@@ -5,6 +5,9 @@
 //! fall back to (Q-115, Q-120, Q-123); and where a network's secret is the
 //! vault's, NetworkManager knows the keyring that gives it (decision 0032).
 //!
+//! Its keyring is ordered after the system bus, which its NetworkManager
+//! agent talks over: what the machine's systemd loaded, read back from it.
+//!
 //! A vault the TPM opens claims too that the ESP keeps its passphrase sealed
 //! in full -- opened by that seal at this boot, or sealed so at this boot --
 //! and that the moment its seal opens in is over (decisions 0065, 0258).
@@ -50,6 +53,42 @@ fn not_opened_halts(way: &str, origin: Origin) -> Expectation {
     }
 }
 
+/// The system bus's unit, as Debian ships it.
+const BUS: &str = "dbus.service";
+
+/// Why the keyring's order after the bus is not broken.
+const ORDERED_ONCE: &str = "the order the keyring's unit file in the image declares: a drop-in \
+                            adds to `After=` and takes nothing from it, so only another image \
+                            changes it";
+
+/// `vault:ordered_after_the_bus`: the keyring after the system bus, so that
+/// it stops before it and its NetworkManager agent never outlives it
+/// (systemd.unit(5): stopping is ordered in reverse) -- the directive in
+/// force on the machine, as its systemd loaded the unit (decision 0032,
+/// amended 2026-12-23).
+fn ordered_after_the_bus(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(Why::SetAtStart, ORDERED_ONCE),
+        id: "vault:ordered_after_the_bus".to_owned(),
+        level: Level::Two,
+        origin,
+        check: shows("After", BUS.to_owned()),
+    }
+}
+
+/// What systemd shows of the keyring's `property`, holding `needle`.
+fn shows(property: &str, needle: String) -> Check {
+    Check::CommandOutputContains {
+        argv: vec![
+            "systemctl".to_owned(),
+            "show".to_owned(),
+            format!("--property={property}"),
+            KEYRING_UNIT.to_owned(),
+        ],
+        needle,
+    }
+}
+
 /// Why what the keyring says of itself is not broken.
 const SAID_ONCE: &str = "what the keyring says once it opened the vault: stopped to break the \
                          claim, it would want the vault's passphrase again to say it, and \
@@ -63,16 +102,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     let way = vault.value.unlock.value;
     let origin = || Origin::declared("vault.unlock", vault.value.unlock.defined.line());
-    // What systemd shows of the keyring's `property`, holding `needle`.
-    let shows = |property: &str, needle: String| Check::CommandOutputContains {
-        argv: vec![
-            "systemctl".to_owned(),
-            "show".to_owned(),
-            format!("--property={property}"),
-            KEYRING_UNIT.to_owned(),
-        ],
-        needle,
-    };
     let mut claims = vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
@@ -106,6 +135,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
         },
         not_opened_halts(way.word(), origin()),
+        ordered_after_the_bus(origin()),
     ];
     // Where a network's secret is the vault's, NetworkManager took the keyring
     // that gives it (decision 0032): the keyring says so once NetworkManager

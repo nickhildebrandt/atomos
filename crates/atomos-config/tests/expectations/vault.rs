@@ -39,6 +39,7 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
                 format!("vault:held_open/{unlock}"),
                 format!("vault:opened_by/{unlock}"),
                 format!("vault:not_opened_halts/{unlock}"),
+                "vault:ordered_after_the_bus".to_owned(),
                 "vault:known_to_networkmanager".to_owned(),
                 "vault:holds/isp".to_owned(),
                 "vault:holds_only".to_owned(),
@@ -48,12 +49,12 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         // The entry it refers to is in the vault the image carries, asked by
         // its name, which the file keeps in the clear -- and, the machine one
         // of a project, nothing else.
-        assert_eq!(vault[4].origin.field, "networks.pppoe.password");
-        let Check::CommandSucceeds { argv } = &vault[4].check else {
-            panic!("{:?}", vault[4].check);
+        assert_eq!(vault[5].origin.field, "networks.pppoe.password");
+        let Check::CommandSucceeds { argv } = &vault[5].check else {
+            panic!("{:?}", vault[5].check);
         };
         assert_eq!(argv, &["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
-        for expectation in &vault[..3] {
+        for expectation in &vault[..4] {
             assert_eq!(
                 expectation.origin.field, "vault.unlock",
                 "{}",
@@ -62,12 +63,28 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         }
         // NetworkManager took the keyring, which the keyring says once it did;
         // pointing at the secret it is there for.
-        assert_eq!(vault[3].origin.field, "networks.pppoe.password");
-        assert_eq!(vault[3].level, Level::Three);
-        let Check::CommandOutputContains { needle, .. } = &vault[3].check else {
-            panic!("{:?}", vault[3].check);
+        assert_eq!(vault[4].origin.field, "networks.pppoe.password");
+        assert_eq!(vault[4].level, Level::Three);
+        let Check::CommandOutputContains { needle, .. } = &vault[4].check else {
+            panic!("{:?}", vault[4].check);
         };
         assert_eq!(needle, "NetworkManager asks it for its networks' secrets");
+        // After the system bus, as the machine's systemd loaded the unit:
+        // the directive in force, not the file's text.
+        assert_eq!(vault[3].level, Level::Two);
+        let Check::CommandOutputContains { argv, needle } = &vault[3].check else {
+            panic!("{:?}", vault[3].check);
+        };
+        assert_eq!(
+            argv,
+            &[
+                "systemctl",
+                "show",
+                "--property=After",
+                "atomos-keyring.service"
+            ]
+        );
+        assert_eq!(needle, "dbus.service");
         // Held open is what the running keyring says, not what a file says.
         assert_eq!(vault[0].level, Level::Three);
         let Check::CommandOutputContains { needle, .. } = &vault[1].check else {
@@ -98,6 +115,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_in_full_and_its_moment_over() {
                 "vault:held_open/tpm",
                 "vault:opened_by/tpm",
                 "vault:not_opened_halts/tpm",
+                "vault:ordered_after_the_bus",
                 "vault:known_to_networkmanager",
                 "vault:sealed_in_full/tpm",
                 "vault:sealed_moment_closed",
