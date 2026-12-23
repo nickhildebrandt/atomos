@@ -52,6 +52,10 @@ atomos-modules	/usr/sbin/nft unshare	By full path, as the test calls it: /usr/sb
 atomos-modules	/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping	filter: a_client_of_a_served_network_is_answered	And what a packet meets in a ruleset: a client's question and echo through it, between two namespaces of the test's own.
 atomos-modules	/usr/sbin/nft /usr/sbin/ip /usr/bin/wg unshare nsenter python3 ping	filter: a_source_flooding_an_opening	And what one source's flood meets in a ruleset: dropped above its ceiling while another is answered in full, and a tunnel's handshake begun beside a flood of them through WireGuard's own, between namespaces of the test's own (STD-SEC-53).
 atomos-modules	apt-cache network	filter: every_package_a_category_names	apt-cache, with the network, says every package a drivers category names exists
+atomos-modules	apt-cache network	filter: what_a_project_without_consent_takes	The oracles of the files the network feature gates whole, which the crate's general group, built without it, finds none of (decision 0220, measurement 0157): Debian's own sections and records of what a project takes without consent.
+atomos-modules	apt-cache network	filter: a_kiosk_carries_codecs	As above: Debian's records of a kiosk's codecs.
+atomos-modules	apt-cache network	filter: every_package_of_the_media_stack	As above: the media stack's packages.
+atomos-modules	apt-cache network	filter: the_media_stack_s_closure	As above: the media stack's closure.
 atomos-modules	apt-get network	filter: an_index_apt_could_not_fetch_whole	And an index apt could not fetch whole, failed as unfetched with apt's reason: a mirror that refuses, no network asked.
 atomos-modules	uname	filter: debian_s_kernel_has_no_blocked_module_built_in	The module blocklist held to the running Debian kernel's own modules.builtin and modules.dep, under /lib/modules/$(uname -r).
 atomos-modules	/usr/sbin/modprobe	filter: modprobe_reads_every_file	And every modprobe.d file atomos writes, line by line as written: kmod drops a backslash, which garbled the ARC's (stage 3).

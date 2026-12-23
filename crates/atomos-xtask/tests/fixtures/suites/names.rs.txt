@@ -1,0 +1,6 @@
+//! Over the network.
+
+#![cfg(feature = "network")]
+
+#[test]
+fn holds() {}

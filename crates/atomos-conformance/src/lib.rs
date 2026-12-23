@@ -231,6 +231,7 @@ mod secrets;
 mod starters;
 mod surfaces;
 pub mod syntax;
+pub mod target_gates;
 mod test_code;
 mod testing;
 mod unsafety;
