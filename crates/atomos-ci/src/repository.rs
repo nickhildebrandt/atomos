@@ -303,6 +303,52 @@ pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::T
     .map(|_| into)
 }
 
+/// Why `commit` is not a commit of the history up to HEAD of the repository
+/// at `root` that changes `directory`, or `None` where it is one: what a row
+/// of `ci/adopted-advisories.tsv` says of a fix taken over, checked. Git's
+/// own variables are left out, so that a run from a hook reads `root`'s
+/// repository and no other.
+///
+/// # Errors
+///
+/// Git could not be asked.
+pub fn landed(root: &Path, commit: &str, directory: &str) -> Result<Option<String>, Error> {
+    let answer = |arguments: &[&str]| -> Result<Option<Vec<u8>>, Error> {
+        let program = std::env::vars_os()
+            .map(|(name, _)| name)
+            .filter(|name| name.to_string_lossy().starts_with("GIT_"))
+            .fold(
+                Program::new("git").args(arguments).current_dir(root),
+                Program::env_remove,
+            );
+        let said = program.output(WITHIN)?;
+        Ok(said.exit.success().then_some(said.output))
+    };
+    let named = format!("{commit}^{{commit}}");
+    let Some(full) = answer(&["rev-parse", "--verify", "--quiet", &named])? else {
+        return Ok(Some(format!("{commit} is no commit of this history")));
+    };
+    let full = String::from_utf8_lossy(&full).trim().to_owned();
+    if answer(&["merge-base", "--is-ancestor", &full, "HEAD"])?.is_none() {
+        return Ok(Some(format!("{commit} is not in the history up to HEAD")));
+    }
+    let changed = answer(&[
+        "diff-tree",
+        "--root",
+        "--no-commit-id",
+        "--name-only",
+        "-r",
+        &full,
+        "--",
+        directory,
+    ])?
+    .unwrap_or_default();
+    Ok(String::from_utf8_lossy(&changed)
+        .trim()
+        .is_empty()
+        .then(|| format!("{commit} changes nothing in {directory}")))
+}
+
 /// The tree of the entries `listed` -- `git ls-files --stage -z`'s answer --
 /// each with its bytes, as `contents` answers for the objects asked of it,
 /// a line each, in the form of `git cat-file --batch`.

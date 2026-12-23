@@ -11,9 +11,10 @@ finder patterns and their grouping, the timing scan, the alignment search,
 the refinement of the homography, the decoding -- this crate keeps. rqrr and
 quirc are named here as the origin only; the code is atomos's own, held to
 atomos's whole standard, and compatible with nothing upstream. Upstream is
-watched: `ci/adopted.py` fails the `deps` stage where a newer rqrr release
-changes a file named below, or where an advisory names the version followed
-(`ci/adopted.tsv`).
+watched: the CI driver (`cargo xtask adopted`) fails the `deps` stage where
+an advisory names the version followed (`ci/adopted.tsv`), and `ci/adopted.py
+watch` makes a newer rqrr release that changes a file named below a dated
+work item.
 
 ## Licence
 
