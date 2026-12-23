@@ -442,9 +442,13 @@ Details that were decided rather than found:
   is mounted on it, so whether a cache was used shows nowhere in the image
   (Q-103, [measurement 0022](../measurements/0022-what-changes-the-image.md)).
 
-`--fresh` builds without the shared pool: a build of its own keeps one beside
-its tree for as long as it lasts — a fresh build is one that distrusts what
-is stored. What the pool is worth is
+`--fresh` builds from the shared pool too: a fresh build runs every step
+again and nothing more (Q-307), and every package is held to the SHA-256 its
+signed index names whenever it is handed over, fresh or not, and fetched
+again where it does not hold. A sandbox is made with the pool it keeps its
+packages in, outside the directory of sandboxes -- there is no sandbox
+without one, and so no build that quietly fetches past the shared pool. What
+the pool is worth is
 [measurement 0009](../measurements/0009-the-package-cache.md): the downloads,
 about nine seconds of a fifty-second rebuild there, and a byte-identical image.
 

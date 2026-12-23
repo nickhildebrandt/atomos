@@ -316,8 +316,9 @@ package by `(name, version, architecture)` and gives each the hash the pool
 keeps it under; a second index beside it, in the cache, would be a second
 answer to the same question, which can disagree with the first. What the
 build machine keeps per project is therefore nothing but that list; what it
-keeps across projects is the pool and the indexes' tables (`steps/`, by
-each index's hash).
+keeps across projects is the pool, each index as it was fetched (`blobs/`,
+by the hash of its xz form the release file names) and the tables read of
+them (`steps/`, by each index's hash).
 
 A cache from before stage 1 holds `packages/archives`, which nothing reads or
 counts any more; it can be deleted.

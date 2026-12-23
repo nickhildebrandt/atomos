@@ -330,7 +330,7 @@ fn a_blob_that_was_kept_comes_back_without_asking_a_registry() {
     let digest = digest_of(&bytes);
 
     cache.keep_blob(&digest, &bytes).expect("kept");
-    assert_eq!(cache.blob(&digest), Some(bytes));
+    assert_eq!(cache.blob(&digest, None), Some(bytes));
 }
 
 #[test]
@@ -346,7 +346,96 @@ fn a_blob_that_is_not_what_it_says_it_is_is_not_served() {
     let key = digest.to_string().replace("sha256:", "");
     store.put(&key, b"something else").expect("stored");
 
-    assert_eq!(cache.blob(&digest), None);
+    assert_eq!(cache.blob(&digest, None), None);
+}
+
+#[test]
+fn a_download_is_had_from_the_store_where_it_holds_and_fetched_kept_and_held_otherwise() {
+    // Requirement: Q-307 -- every download from the one cache, checked on
+    // every read, fetched again if broken; never one that is not the file
+    // named. Technique: state transition (empty, kept, damaged, fresh) with
+    // fault injection (a byte of the kept file changed, a fetch that brings
+    // another file). Oracle: the digest is the name; a fetch happens exactly
+    // where the store holds no file that is it.
+    use atomos_engine::store::{Downloaded, Undownloaded};
+    let workspace = common::directory("download");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
+    let bytes = b"a file a signed list names".to_vec();
+    let digest = digest_of(&bytes);
+    let length = Some(bytes.len() as u64);
+    let fetches = std::cell::Cell::new(0);
+    let fetch = || {
+        fetches.set(fetches.get() + 1);
+        Ok::<_, std::convert::Infallible>(bytes.clone())
+    };
+    let had = |cache: &Cache| match cache.download(&digest, length, fetch) {
+        Ok(Downloaded { bytes, unkept }) => {
+            assert!(unkept.is_none(), "{unkept:?}");
+            bytes
+        }
+        Err(Undownloaded::Unfetched(never)) => match never {},
+        Err(Undownloaded::Mismatched { length, sha256 }) => {
+            panic!("{length} bytes with {sha256}")
+        }
+    };
+
+    assert_eq!(had(&cache), bytes, "fetched into an empty cache");
+    assert_eq!(fetches.get(), 1);
+    assert_eq!(had(&cache), bytes, "then from the store");
+    assert_eq!(fetches.get(), 1, "and not fetched again");
+    assert_eq!(had(&cache.clone().fresh()), bytes, "fresh, from the store");
+    assert_eq!(fetches.get(), 1, "a fresh build fetches no download again");
+
+    // A byte of the kept file changed on the disk: not served, taken away,
+    // fetched again and kept again whole.
+    let hex = digest.to_string().replace("sha256:", "");
+    let entry = workspace
+        .path()
+        .join("blobs")
+        .join(&hex[..2])
+        .join(&hex[2..]);
+    let mut damaged = std::fs::read(&entry).expect("the kept file");
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0x20;
+    std::fs::write(&entry, &damaged).expect("damaged");
+    assert_eq!(cache.blob(&digest, length), None, "never served");
+    assert!(!entry.exists(), "taken away");
+    assert_eq!(had(&cache.clone().fresh()), bytes, "fetched again");
+    assert_eq!(fetches.get(), 2);
+    assert_eq!(
+        cache.blob(&digest, length),
+        Some(bytes.clone()),
+        "kept again"
+    );
+
+    // Of another length than the list names: not served -- and kept, since
+    // it is the file its digest names, and the list is what is wrong.
+    assert_eq!(cache.blob(&digest, Some(1)), None);
+    assert!(entry.exists(), "the file its digest names stays");
+
+    // A fetch that brings another file: refused, said, and nothing kept.
+    let other = digest_of(b"another name");
+    let refused = cache.download(&other, None, || {
+        Ok::<_, std::convert::Infallible>(b"not it".to_vec())
+    });
+    assert!(
+        matches!(
+            &refused,
+            Err(Undownloaded::Mismatched { length: 6, sha256 })
+                if *sha256 == digest_of(b"not it").to_string().replace("sha256:", "")
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(cache.blob(&other, None), None, "nothing kept of it");
+    // And what the fetch says is what the download says.
+    let unfetched = cache.download(&other, None, || Err("the archive did not answer"));
+    assert!(
+        matches!(
+            unfetched,
+            Err(Undownloaded::Unfetched("the archive did not answer"))
+        ),
+        "{unfetched:?}"
+    );
 }
 
 #[test]
@@ -358,7 +447,10 @@ fn a_build_with_no_cache_keeps_no_blobs_and_finds_none() {
     cache
         .keep_blob(&digest, &bytes)
         .expect("nowhere to keep it");
-    assert_eq!(cache.blob(&digest), None);
+    assert_eq!(cache.blob(&digest, None), None);
+    // And nothing to mark used, nor anything noted.
+    cache.marks_used(&digest);
+    assert!(cache.used().is_empty());
 }
 
 #[test]
@@ -382,7 +474,7 @@ fn steps_and_blobs_do_not_share_a_key_space() {
     let collided = atomos_oci::digest::Digest::read(&format!("sha256:{}", key()))
         .expect("a step key is the same shape as a digest");
     assert_eq!(
-        cache.blob(&collided),
+        cache.blob(&collided, None),
         None,
         "a step's key is not a blob's digest, whatever it looks like"
     );
@@ -490,9 +582,13 @@ fn files_under(root: &std::path::Path) -> Vec<PathBuf> {
 }
 
 #[test]
-fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
-    // `--fresh` distrusts what is stored; it does not stop storing, so the
-    // build after it is warm again.
+fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing_it_made() {
+    // Requirement: Q-307 -- `--fresh` runs every step again and nothing
+    // more; a download still comes from the cache, held to its digest.
+    // Technique: partition of what the cache holds -- what a build made
+    // (a step's result, a remembered answer, a rescue shell) and what was
+    // downloaded (a blob). Oracle: the owner's answer; and a fresh build
+    // does not stop storing, so the build after it is warm again.
     let workspace = common::directory("fresh");
     let fresh = Cache::at(workspace.path())
         .map(Cache::fresh)
@@ -523,7 +619,11 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
         !restored(&fresh, &key(), &mut Rootfs::new()),
         "no step's result"
     );
-    assert_eq!(fresh.blob(&digest), None, "no blob");
+    assert_eq!(
+        fresh.blob(&digest, None),
+        Some(bytes.clone()),
+        "a download, held to its digest"
+    );
     assert_eq!(
         fresh.remembered("the archive"),
         None,
@@ -533,7 +633,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
 
     let next = cache_at(&workspace);
     assert!(restored(&next, &key(), &mut Rootfs::new()));
-    assert_eq!(next.blob(&digest), Some(bytes));
+    assert_eq!(next.blob(&digest, None), Some(bytes));
     assert_eq!(next.remembered("the archive"), Some(answer));
     assert_eq!(next.rescue_shell("ab"), Some(b"a shell".to_vec()));
     assert_eq!(

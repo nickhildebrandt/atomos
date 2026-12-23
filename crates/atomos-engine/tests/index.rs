@@ -136,8 +136,37 @@ fn an_index_read_once_is_read_from_the_store_after() {
     let nothing = |url: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         panic!("fetched again: {url}")
     };
-    let (again, _) = index::read(&[named()], &cache, &nothing).expect("from the store");
+    // Requirement: decision 0091, what a build is made of is its root's
+    // and used when it is. Technique: state transition, a warm read by a
+    // build of its own. Oracle: the index the table was read from is in
+    // that build's usage, and marked used now.
+    let xz = named().xz_sha256;
+    let kept_xz = directory.join("blobs").join(&xz[..2]).join(&xz[2..]);
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(48);
+    std::fs::File::options()
+        .write(true)
+        .open(&kept_xz)
+        .and_then(|file| file.set_modified(long_ago))
+        .expect("made old");
+    let warm = Cache::at(directory).expect("the same cache");
+    let (again, _) = index::read(&[named()], &warm, &nothing).expect("from the store");
     assert!(again.names("zlib1g"));
+    assert!(
+        warm.used()
+            .contains(&atomos_cache::usage::Reference::new("blobs", &xz)),
+        "{:?}",
+        warm.used()
+    );
+    let marked = std::fs::metadata(&kept_xz)
+        .and_then(|found| found.modified())
+        .expect("a time");
+    assert!(marked > long_ago, "used now");
+    // Requirement: Q-307. Technique: state transition, warm to fresh.
+    // Oracle: a fresh build reads the index again, from the xz form the
+    // cache keeps under the hash its release file names, fetching nothing.
+    let (fresh, _) =
+        index::read(&[named()], &cache.clone().fresh(), &nothing).expect("from the kept index");
+    assert!(fresh.names("zlib1g"));
 }
 
 #[test]
@@ -163,12 +192,15 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
     shut(0o755);
     let (catalogue, unkept) = read.expect("read all the same");
     assert!(catalogue.names("zlib1g"));
-    assert_eq!(unkept.len(), 1, "{unkept:?}");
-    assert!(
-        unkept[0].summary.ends_with("binary-amd64/Packages"),
-        "{:?}",
-        unkept[0]
-    );
+    // Neither the index as it was fetched (Q-307) nor the table read of
+    // it, each said.
+    let said: Vec<&str> = unkept
+        .iter()
+        .map(|unkept| unkept.summary.as_str())
+        .collect();
+    assert_eq!(said.len(), 2, "{unkept:?}");
+    assert!(said[0].ends_with("binary-amd64/Packages.xz"), "{said:?}");
+    assert!(said[1].ends_with("binary-amd64/Packages"), "{said:?}");
 }
 
 // --- the record and the bill of materials ------------------------------------

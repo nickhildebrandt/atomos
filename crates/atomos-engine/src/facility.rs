@@ -49,7 +49,7 @@ use crate::index::Catalogue;
 use crate::openpgp::{Keyring, verify};
 use crate::run::Download;
 use crate::secure_boot::Signer;
-use crate::store::Cache;
+use crate::store::{Cache, Downloaded, Undownloaded};
 
 /// The largest list of checksums read: a few lines.
 const LARGEST_CHECKSUMS: u64 = 64 << 10;
@@ -214,39 +214,56 @@ pub fn source(
             atomos_error::said(&error)
         ))
     })?;
-    if let Some(kept) = cache.blob(&digest) {
-        tracing::debug!("{}: from the store", pinned.url);
-        return Ok(kept);
-    }
-    let name = pinned
-        .url
-        .rsplit('/')
-        .next()
-        .filter(|name| !name.is_empty())
-        .ok_or_else(|| Refusal(format!("{} names no file", pinned.url)))?;
-    let checksums = download(pinned.checksums, LARGEST_CHECKSUMS)
-        .map_err(|error| Refusal(atomos_error::said(&error)))?;
-    signed_for(pinned, name, &checksums, now)?;
-    fetched(
-        cache,
-        files,
-        (pinned.url, pinned.sha256, pinned.size),
-        &digest,
-    )
+    let named = (pinned.url, pinned.sha256, pinned.size);
+    let had = cache.download(&digest, Some(pinned.size), || {
+        let name = pinned
+            .url
+            .rsplit('/')
+            .next()
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| Refusal(format!("{} names no file", pinned.url)))?;
+        let checksums = download(pinned.checksums, LARGEST_CHECKSUMS)
+            .map_err(|error| Refusal(atomos_error::said(&error)))?;
+        signed_for(pinned, name, &checksums, now)?;
+        arrived(cache, files, named, &digest)
+    });
+    held_to_pin(named, had)
 }
 
 /// The file at `url`, pinned as `sha256` and `size` -- `digest` in the blob
-/// store -- had by `files` into the store's place for what arrives: streamed
+/// store -- as [`Cache::download`] has every download: from the store where
+/// it is kept and holds, or [`arrived`] and kept in the store.
+///
+/// # Errors
+///
+/// A [`Refusal`]: a build that keeps no cache, a file that could not be
+/// had, or one that cannot be read or is not the file pinned.
+pub(crate) fn fetched(
+    cache: &Cache,
+    files: &dyn crate::pool::Fetcher,
+    named: (&str, &str, u64),
+    digest: &Digest,
+) -> Result<Vec<u8>, Refusal> {
+    held_to_pin(
+        named,
+        cache.download(digest, Some(named.2), || {
+            arrived(cache, files, named, digest)
+        }),
+    )
+}
+
+/// The file at `url`, pinned as `sha256` and `size`, had by `files` into
+/// the blob store's place for what arrives under `digest` -- streamed
 /// there, in ranges where it is large, resumed where an earlier build was
 /// cut short, and held to its hash on the way (the fetch scheduler,
-/// [`atomos_oci::fetch`]). Read whole -- what a step is given is bytes --
-/// kept in the blob store, and its arriving file taken away.
+/// [`atomos_oci::fetch`]) -- and read whole, since what a step is given is
+/// bytes, its arriving file taken away.
 ///
 /// # Errors
 ///
 /// A [`Refusal`]: a build that keeps no cache, a file that could not be
 /// had, or one that cannot be read.
-pub(crate) fn fetched(
+fn arrived(
     cache: &Cache,
     files: &dyn crate::pool::Fetcher,
     (url, sha256, size): (&str, &str, u64),
@@ -282,33 +299,48 @@ pub(crate) fn fetched(
             atomos_error::said(&error)
         ))
     })?;
-    kept(cache, (url, sha256, size), digest, bytes)
+    Ok(bytes)
 }
 
-/// `bytes`, kept in the blob store under `digest` once they are the file
-/// pinned at `url`: its size and its SHA-256 -- a pinned source's, and a
-/// pinned download's ([`crate::download`]).
-pub(crate) fn kept(
-    cache: &Cache,
-    (url, sha256, size): (&str, &str, u64),
+/// `bytes`, given for the file pinned at `url` -- its size and its SHA-256,
+/// `digest` -- once they are that file: what a test's sandbox gives a
+/// pinned download ([`crate::download`]), which keeps no cache.
+pub(crate) fn given(
+    named: (&str, &str, u64),
     digest: &Digest,
     bytes: Vec<u8>,
 ) -> Result<Vec<u8>, Refusal> {
-    let found = hex::encode(atomos_cryptography::digest::sha256(&bytes));
-    if u64::try_from(bytes.len()).ok() != Some(size) || found != sha256 {
-        return Err(Refusal(format!(
-            "{url} is {} bytes with the SHA-256 {found}, and atomos pins {size} bytes with \
-             {sha256}",
-            bytes.len(),
-        )));
+    held_to_pin(
+        named,
+        Cache::none().download(digest, Some(named.2), || Ok(bytes)),
+    )
+}
+
+/// What [`Cache::download`] `had` of the file pinned at `url` as `sha256`
+/// and `size`: its bytes -- said where they were not kept -- or why not.
+fn held_to_pin(
+    (url, sha256, size): (&str, &str, u64),
+    had: Result<Downloaded, Undownloaded<Refusal>>,
+) -> Result<Vec<u8>, Refusal> {
+    match had {
+        Ok(Downloaded { bytes, unkept }) => {
+            if let Some(error) = unkept {
+                tracing::info!(
+                    "{url}: not kept, so fetched again next time: {}",
+                    atomos_error::said(&error)
+                );
+            }
+            Ok(bytes)
+        }
+        Err(Undownloaded::Unfetched(refusal)) => Err(refusal),
+        Err(Undownloaded::Mismatched {
+            length,
+            sha256: found,
+        }) => Err(Refusal(format!(
+            "{url} is {length} bytes with the SHA-256 {found}, and atomos pins {size} bytes with \
+             {sha256}"
+        ))),
     }
-    if let Err(error) = cache.keep_blob(digest, &bytes) {
-        tracing::info!(
-            "{url}: not kept, so fetched again next time: {}",
-            atomos_error::said(&error)
-        );
-    }
-    Ok(bytes)
 }
 
 /// Whether `checksums`, a clear-signed list, is signed by the key `pinned`
@@ -400,7 +432,7 @@ mod tests {
     use atomos_modulekit::sandbox::Refusal;
     use atomos_oci::digest::Digest;
 
-    use super::kept;
+    use super::{fetched, given};
     use crate::index::Catalogue;
     use crate::resolve::Universe;
     use crate::store::Cache;
@@ -444,34 +476,39 @@ mod tests {
         let cache = Cache::at(directory.path()).expect("a store");
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
-        let pinned = Pinned {
-            url: "https://example.org/release.tar.gz",
-            sha256: &sha256,
-            size: 7,
-            checksums: "https://example.org/release.sha256.asc",
-            key: b"",
-            key_sha256: "",
+        let pinned = ("https://example.org/release.tar.gz", sha256.as_str(), 7);
+        let answering = |body: &'static [u8]| {
+            move |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
+                Ok(body.to_vec())
+            }
         };
-        let pinned = (pinned.url, pinned.sha256, pinned.size);
-        let refused = kept(&cache, pinned, &digest, b"another".to_vec()).expect_err("another file");
+        let refused =
+            fetched(&cache, &answering(b"another"), pinned, &digest).expect_err("another file");
+        assert!(
+            refused.0.contains("is not the file asked for"),
+            "{}",
+            refused.0
+        );
+        assert_eq!(cache.blob(&digest, None), None, "nothing kept of it");
+        assert_eq!(
+            fetched(&cache, &answering(b"release"), pinned, &digest).expect("the file"),
+            b"release"
+        );
+        assert_eq!(
+            cache.blob(&digest, None).as_deref(),
+            Some(&b"release"[..]),
+            "kept"
+        );
+        // Given by a test's sandbox, which keeps nothing: held to the pin
+        // all the same.
+        let refused = given(pinned, &digest, b"another".to_vec()).expect_err("another file");
         assert!(
             refused.0.contains("and atomos pins 7 bytes with"),
             "{}",
             refused.0
         );
-        assert_eq!(cache.blob(&digest), None, "nothing kept of it");
         assert_eq!(
-            kept(&cache, pinned, &digest, b"release".to_vec()).expect("the file"),
-            b"release"
-        );
-        assert_eq!(
-            cache.blob(&digest).as_deref(),
-            Some(&b"release"[..]),
-            "kept"
-        );
-        let unkept = Cache::none();
-        assert_eq!(
-            kept(&unkept, pinned, &digest, b"release".to_vec()).expect("not kept, not refused"),
+            given(pinned, &digest, b"release".to_vec()).expect("the file"),
             b"release"
         );
     }
@@ -513,7 +550,7 @@ mod tests {
             "{}",
             refused.0
         );
-        assert_eq!(cache.blob(&digest), None, "nothing kept of it");
+        assert_eq!(cache.blob(&digest, None), None, "nothing kept of it");
     }
 
     #[test]
@@ -543,17 +580,20 @@ mod tests {
             key: b"",
             key_sha256: "",
         };
+        let answering = |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
+            Ok(b"release".to_vec())
+        };
         assert_eq!(
-            kept(
+            fetched(
                 &cache,
+                &answering,
                 (pinned.url, pinned.sha256, pinned.size),
                 &digest,
-                b"release".to_vec()
             )
             .expect("not kept, not refused"),
             b"release"
         );
-        assert_eq!(cache.blob(&digest), None, "nothing kept");
+        assert_eq!(cache.blob(&digest, None), None, "nothing kept");
         let mut result = atomos_modulekit::rootfs::Rootfs::new();
         result.write("/out", b"built", 0o644).expect("written");
         super::keep(&cache, &[3; 32], &result);

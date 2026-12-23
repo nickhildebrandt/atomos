@@ -138,23 +138,11 @@ impl Fetching<'_> {
     /// A [`Refusal`]: a SHA-256 that is none, a file that could not be
     /// fetched, or one that is not the file pinned.
     pub fn bytes(&self, pin: &Pin) -> Result<Vec<u8>, Refusal> {
-        let digest = digest_of(pin)?;
-        // The store holds it to its digest; its size is the pin's too, or it
-        // is fetched again and held to both.
-        let size = usize::try_from(pin.size).ok();
-        if let Some(kept) = self
-            .cache
-            .blob(&digest)
-            .filter(|kept| Some(kept.len()) == size)
-        {
-            tracing::debug!("{}: from the store", pin.url);
-            return Ok(kept);
-        }
         crate::facility::fetched(
             self.cache,
             self.files,
             (&pin.url, &pin.sha256, pin.size),
-            &digest,
+            &digest_of(pin)?,
         )
     }
 }
@@ -168,12 +156,7 @@ impl Fetching<'_> {
 /// A [`Refusal`]: a SHA-256 that is none, or bytes that are not the file
 /// pinned.
 pub(crate) fn held(pin: &Pin, bytes: Vec<u8>) -> Result<Vec<u8>, Refusal> {
-    crate::facility::kept(
-        &Cache::none(),
-        (&pin.url, &pin.sha256, pin.size),
-        &digest_of(pin)?,
-        bytes,
-    )
+    crate::facility::given((&pin.url, &pin.sha256, pin.size), &digest_of(pin)?, bytes)
 }
 
 /// The digest the blob store keeps the file `pin` names under.

@@ -840,7 +840,8 @@ struct Where<'a> {
 /// them (Q-328).
 #[derive(Debug, Clone, Copy)]
 struct Inputs<'a> {
-    /// Every step done again and everything fetched again (`--fresh`).
+    /// Every step done again and nothing more (`--fresh`, Q-307): the
+    /// downloads from the cache, held to their signed checksums.
     fresh: bool,
     /// The record of an earlier build whose inputs this build takes.
     record: Option<&'a PathBuf>,

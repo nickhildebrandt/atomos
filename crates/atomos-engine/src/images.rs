@@ -19,7 +19,7 @@ use atomos_oci::layer::{self, Kind, Present};
 use atomos_oci::manifest::{self, Document, Manifest};
 use atomos_oci::reference::{Reference, Version};
 
-use crate::store::{Cache, Unstored};
+use crate::store::{Cache, Downloaded, Undownloaded, Unstored};
 
 /// Why an image could not be had. Each cause says what was being done.
 #[derive(Debug, thiserror::Error)]
@@ -100,18 +100,19 @@ pub fn resolve(
         }
         (Version::Digest(digest), None) => {
             let wanted = Digest::read(digest)?;
-            if let Some(bytes) = cache.blob(&wanted) {
-                (manifest::read_kept(&bytes)?, digest.clone(), bytes)
-            } else {
-                let served = client.document(&reference.version)?;
-                if let Err(error) = cache.keep_blob(&wanted, &served.2) {
-                    unkept.push(Unstored {
-                        summary: format!("a part of an image, {wanted}"),
-                        why: error.to_string(),
-                    });
-                }
-                served
-            }
+            // Read as the registry served it, with the type it said, where
+            // it was fetched; by what it carries where it was kept.
+            let mut served = None;
+            let bytes = kept(cache, &wanted, unkept, || {
+                let (document, _, bytes) = client.document(&reference.version)?;
+                served = Some(document);
+                Ok(bytes)
+            })?;
+            let document = match served {
+                Some(document) => document,
+                None => manifest::read_kept(&bytes)?,
+            };
+            (document, digest.clone(), bytes)
         }
         (Version::Tag(_), None) => client.document(&reference.version)?,
     };
@@ -207,29 +208,35 @@ impl Resolved {
 }
 
 /// What the store holds under a digest, or what `fetch` brings, which is then
-/// kept.
-///
-/// Both halves hand back only bytes already checked against the digest: the
-/// store verifies on the way out, and the client on the way in.
+/// kept: the one way of every download ([`Cache::download`]), which holds
+/// both halves to the digest -- what is kept on every read, and what the
+/// client brings, which the client has checked on its way in too.
 pub(crate) fn kept(
     cache: &Cache,
     wanted: &Digest,
     unkept: &mut Vec<Unstored>,
     fetch: impl FnOnce() -> Result<Vec<u8>, atomos_oci::client::Error>,
 ) -> Result<Vec<u8>, Error> {
-    if let Some(bytes) = cache.blob(wanted) {
-        return Ok(bytes);
+    match cache.download(wanted, None, fetch) {
+        Ok(Downloaded { bytes, unkept: why }) => {
+            // A cache that cannot be written does not stop a build that has
+            // the bytes in hand; it is said, because the next build
+            // downloads them again.
+            if let Some(error) = why {
+                unkept.push(Unstored {
+                    summary: format!("a part of an image, {wanted}"),
+                    why: error.to_string(),
+                });
+            }
+            Ok(bytes)
+        }
+        Err(Undownloaded::Unfetched(error)) => Err(error.into()),
+        Err(Undownloaded::Mismatched { .. }) => {
+            Err(Error::Digest(atomos_oci::digest::Error::Mismatch {
+                expected: wanted.to_string(),
+            }))
+        }
     }
-    let fetched = fetch()?;
-    // A cache that cannot be written does not stop a build that has the
-    // bytes in hand; it is said, because the next build downloads them again.
-    if let Err(error) = cache.keep_blob(wanted, &fetched) {
-        unkept.push(Unstored {
-            summary: format!("a part of an image, {wanted}"),
-            why: error.to_string(),
-        });
-    }
-    Ok(fetched)
 }
 
 /// One folded path as an entry of a tree: the attributes a sandbox step
@@ -251,5 +258,38 @@ pub fn entry_of(present: Present) -> Entry {
         mode: present.mode,
         owner: Owner::user(present.uid, present.gid),
         xattrs,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_oci::digest::Digest;
+
+    use super::{Error, kept};
+    use crate::store::Cache;
+
+    #[test]
+    fn what_a_fetch_brings_that_is_not_the_part_named_is_refused_and_not_kept() {
+        // Requirement: Q-307, never a download that is not the file named.
+        // Technique: fault injection, a fetch that brings other bytes than
+        // its digest names. Oracle: the digest.
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let cache = Cache::at(directory.path()).expect("a store");
+        let wanted = Digest::read(&format!(
+            "sha256:{}",
+            hex::encode(atomos_cryptography::digest::sha256(b"a layer"))
+        ))
+        .expect("a digest");
+        let mut unkept = Vec::new();
+        let refused = kept(&cache, &wanted, &mut unkept, || Ok(b"another".to_vec()))
+            .expect_err("not the part named");
+        assert!(
+            matches!(&refused, Error::Digest(atomos_oci::digest::Error::Mismatch { expected })
+                if *expected == wanted.to_string()),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(cache.blob(&wanted, None), None, "nothing kept");
+        assert!(unkept.is_empty(), "{unkept:?}");
     }
 }

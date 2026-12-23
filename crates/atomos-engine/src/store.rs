@@ -38,7 +38,7 @@ use atomos_cache::usage::{Reference, Usage};
 use atomos_cryptography::digest::Sha256;
 use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_oci::digest::{self, Digest};
+use atomos_oci::digest::Digest;
 
 use crate::keys::{self, Key};
 use crate::layer;
@@ -59,16 +59,18 @@ pub struct Cache {
     /// than a disabled one. `--fresh` is not that: it keeps what it builds and
     /// only serves nothing, which is `serves` below.
     steps: Option<Store>,
-    /// What the registry served, by the digest it was served under.
+    /// Every download of a known digest, by that digest ([`Cache::download`]).
     blobs: Option<Store>,
     /// What recipes built, by the recipe's own key.
     recipes: Option<Store>,
     /// What the results of the steps from the first one that installs packages
     /// are kept under besides their key — see [`Cache::beyond`].
     beyond: Beyond,
-    /// Whether anything kept is handed out again. Off for a build told to be
-    /// fresh, which keeps what it produces and trusts nothing it finds — see
-    /// [`Cache::fresh`].
+    /// Whether what a build made is handed out again: a step's result, a
+    /// recipe's, a table read from an index, a remembered answer. Off for a
+    /// build told to be fresh, which keeps what it produces and trusts none
+    /// of it -- see [`Cache::fresh`]. A download is served either way, held
+    /// to its digest on every read ([`Cache::download`]).
     serves: bool,
     /// Every entry the build read or kept, in any store and in the pool:
     /// its root, once it is done ([`atomos_cache::usage`]).
@@ -132,6 +134,31 @@ pub enum Error {
     BlocksUnkept {
         /// How many.
         count: usize,
+    },
+}
+
+/// A download, had ([`Cache::download`]).
+#[derive(Debug)]
+pub struct Downloaded {
+    /// The file, held to its digest.
+    pub bytes: Vec<u8>,
+    /// Why it was fetched and not kept, where it was: the next build
+    /// fetches it again, which the build says.
+    pub unkept: Option<Error>,
+}
+
+/// Why a download could not be had ([`Cache::download`]).
+#[derive(Debug)]
+pub enum Undownloaded<E> {
+    /// It could not be fetched: what the fetch said.
+    Unfetched(E),
+    /// What was fetched is not the file named: its length and its SHA-256,
+    /// in lower-case hexadecimal.
+    Mismatched {
+        /// How many bytes came.
+        length: u64,
+        /// Their SHA-256.
+        sha256: String,
     },
 }
 
@@ -206,11 +233,16 @@ impl Cache {
         })
     }
 
-    /// The cache at a directory, for a build told to be fresh: everything it
-    /// produces is kept, and nothing that is there is handed out — no step's
-    /// result, no blob, no remembered answer about the
-    /// archive. A fresh build distrusts what is stored; it does not stop
-    /// storing, so the build after it is warm again.
+    /// The cache at a directory, for a build told to be fresh: it runs every
+    /// step again and nothing more (Q-307). Everything it produces is kept,
+    /// and nothing a build made is handed out -- no step's result, no
+    /// recipe's, no table read from an index, no remembered answer about the
+    /// archive: what atomos made is held only to a seal of atomos's own,
+    /// which is what a fresh build distrusts. A download still comes from
+    /// the cache ([`Cache::download`]): it is held to the digest its signed
+    /// list names on every read, fresh or not, and fetched again where it
+    /// does not hold. A fresh build does not stop storing, so the build
+    /// after it is warm again.
     #[must_use]
     pub fn fresh(self) -> Self {
         Self {
@@ -573,20 +605,89 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, result))
     }
 
-    /// What the registry served under a digest, if it is still here.
+    /// The file a download of `digest` is, from the blob store where it is
+    /// kept and holds, or fetched by `fetch` and kept: the one way a file of
+    /// a known digest comes into a build -- a Debian index, the rescue
+    /// shell's package, a pinned download, a recipe's source, a toolchain's
+    /// part, a registry's blob (Q-307). Held to `digest`, and to `length`
+    /// where what names it gives one, on every read and on its way in,
+    /// whether the build is fresh or not: a download is checked against the
+    /// list that names it, not trusted as what atomos made. A kept file that
+    /// does not hold is taken away and fetched again; one fetched that does
+    /// not hold is refused and not kept.
     ///
-    /// A blob is addressed by the digest of its contents, so an entry cannot
-    /// go stale — but it can be damaged, so what comes back is checked against
-    /// the digest that asked for it. Hashing a few hundred megabytes costs a
-    /// fraction of fetching them again, and an unverified layer is arbitrary
-    /// code in the image.
-    #[must_use]
-    pub fn blob(&self, digest: &Digest) -> Option<Vec<u8>> {
-        if !self.serves {
-            return None;
+    /// Not kept is no failure: the bytes are this build's either way, and
+    /// [`Downloaded::unkept`] says why, for the build to say.
+    ///
+    /// # Errors
+    ///
+    /// [`Undownloaded::Unfetched`] with what `fetch` said;
+    /// [`Undownloaded::Mismatched`] where what it brought is not the file.
+    pub fn download<E>(
+        &self,
+        digest: &Digest,
+        length: Option<u64>,
+        fetch: impl FnOnce() -> Result<Vec<u8>, E>,
+    ) -> Result<Downloaded, Undownloaded<E>> {
+        if let Some(bytes) = self.blob(digest, length) {
+            tracing::debug!("{digest}: from the store");
+            return Ok(Downloaded {
+                bytes,
+                unkept: None,
+            });
         }
-        let bytes = self.blobs.as_ref()?.get(&hex(digest)).ok()??;
-        digest::verified(digest, bytes).ok()
+        let bytes = fetch().map_err(Undownloaded::Unfetched)?;
+        if !of_length(length, &bytes) || !digest.names(&bytes) {
+            return Err(Undownloaded::Mismatched {
+                length: bytes.len() as u64,
+                sha256: hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+            });
+        }
+        let unkept = self.keep_blob(digest, &bytes).err();
+        tracing::debug!(
+            "{digest}: fetched, {} bytes, {}",
+            bytes.len(),
+            if unkept.is_none() { "kept" } else { "not kept" }
+        );
+        Ok(Downloaded { bytes, unkept })
+    }
+
+    /// A download the build is made of marked used, and noted, without
+    /// being read -- the index a table kept in the cache was read from, the
+    /// package a rescue shell was taken out of: what the build's root
+    /// reaches, so that it stays while the build's record does, goes no
+    /// sooner under a cap than what the build read, and a fresh build finds
+    /// it there ([`atomos_cache::Store::mark_used`]). A download not kept is
+    /// nothing to mark. One that cannot be marked is one of another account,
+    /// in a cache the build's lease was refused on before ([`atomos_cache::suited`]),
+    /// and costs at most a fetch: what the build read of it is in hand, as
+    /// a read of the step store's that cannot be marked is a miss.
+    pub fn marks_used(&self, digest: &Digest) {
+        if let Some(store) = &self.blobs {
+            let _ = store.mark_used(&hex(digest));
+        }
+    }
+
+    /// What the blob store holds under `digest`, of `length` where one is
+    /// given, if it is there and holds -- fresh or not; one that does not
+    /// is taken away ([`atomos_cache::Store::held`]). A blob is addressed by
+    /// the digest of its contents, so an entry cannot go stale, but it can
+    /// be damaged: hashing a few hundred megabytes costs a fraction of
+    /// fetching them again, and an unverified layer is arbitrary code in
+    /// the image.
+    #[must_use]
+    pub fn blob(&self, digest: &Digest, length: Option<u64>) -> Option<Vec<u8>> {
+        // A file that is not what its digest names is broken and taken
+        // away; one that is, of another length than asked, is a miss and
+        // stays: it is the file, and the list that asked is what is wrong.
+        // One that cannot be marked used is a miss, as [`Cache::download`]
+        // fetches it again: never served unmarked (decision 0091).
+        self.blobs
+            .as_ref()?
+            .held(&hex(digest), |bytes| digest.names(bytes))
+            .ok()
+            .flatten()
+            .filter(|bytes| of_length(length, bytes))
     }
 
     /// Where a file of `digest` -- a pinned download, a recipe's source --
@@ -598,7 +699,9 @@ impl Cache {
         self.blobs.as_ref()?.arriving(&hex(digest)).ok()
     }
 
-    /// Keep what the registry served, so the next build need not ask for it.
+    /// Keep a download under its digest, so the next build need not fetch
+    /// it: what the store serves is held to that digest on every read
+    /// ([`Cache::blob`]), whoever kept it.
     ///
     /// # Errors
     ///
@@ -821,7 +924,7 @@ fn cores() -> usize {
 /// remembered beside it.
 pub const STEPS: &str = "steps";
 
-/// Where under a cache what a registry served is kept, by its digest.
+/// Where under a cache every download of a known digest is kept, by it.
 pub const BLOBS: &str = "blobs";
 
 /// Where under a cache what recipes built is kept ([`crate::facility`]).
@@ -951,6 +1054,12 @@ fn named(fields: &[&[u8]]) -> String {
 /// A digest as the store spells a key: hexadecimal, without the algorithm.
 fn hex(digest: &Digest) -> String {
     digest.to_string().replace("sha256:", "")
+}
+
+/// Whether `bytes` are of `length` bytes, where a signed list or a pin
+/// names one.
+fn of_length(length: Option<u64>, bytes: &[u8]) -> bool {
+    length.is_none_or(|length| bytes.len() as u64 == length)
 }
 
 #[cfg(test)]

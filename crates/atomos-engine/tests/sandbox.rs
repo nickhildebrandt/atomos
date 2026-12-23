@@ -96,7 +96,8 @@ const TESTS: &[(&str, Test)] = &[
     ),
     ("a program asked a question answers it", answers),
     (
-        "a build without the cache keeps its packages from run to run, and takes them away",
+        "what a build hands its programs lasts from run to run and goes with it, and its pool \
+         stays",
         its_own_packages_last_the_build,
     ),
     (
@@ -243,8 +244,11 @@ fn main() -> ExitCode {
     let mut passed = 0;
     for (name, test) in TESTS {
         let temporary = common::directory(name);
-        let work = temporary.path();
-        let outcome = std::panic::catch_unwind(|| test(work));
+        // A directory in the test's own, so that what is kept beside it --
+        // a sandbox's pool of packages, [`pool_of`] -- goes with the test.
+        let work = temporary.path().join("work");
+        std::fs::create_dir_all(&work).expect("the test's directory");
+        let outcome = std::panic::catch_unwind(|| test(&work));
         if outcome.is_ok() {
             println!("ok: {name}");
             passed += 1;
@@ -305,6 +309,7 @@ fn with_a_shell() -> Rootfs {
 fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
     let sandbox = Sandbox::with_helper(
         work,
+        pool_of(work),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
@@ -1026,6 +1031,7 @@ fn fails_and_leaves_nothing(work: &Path) {
 fn in_order(work: &Path) {
     let sandbox = Sandbox::with_helper(
         work,
+        pool_of(work),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
@@ -1126,8 +1132,13 @@ fn stopped_before_its_namespace(work: &Path) {
         ),
     ] {
         // `busybox false`, `false` where the sentinel goes: ended at once.
-        let sandbox =
-            Sandbox::with_helper(work.join("sandboxes"), &helper, "false").expect("a sandbox");
+        let sandbox = Sandbox::with_helper(
+            work.join("sandboxes"),
+            work.join("packages"),
+            &helper,
+            "false",
+        )
+        .expect("a sandbox");
         let Err(error) = sandbox.ran(with_a_shell(), &shell("true"), &path_only()) else {
             panic!("{}: a sandbox with no namespace ran", helper.display());
         };
@@ -1472,15 +1483,17 @@ fn answers(work: &Path) {
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// A build without the shared cache (`--fresh`) has a package directory of
-/// its own for as long as it lasts: what one run left where the packages are
-/// handed over, the next finds -- the packages the build puts there before a
-/// run (§15.5) -- and none of it is in the image; it goes when the build does.
+/// What a build hands its programs where the packages are handed over lasts
+/// for as long as the build: what one run left there, the next finds -- the
+/// packages the build puts there before a run (§15.5) -- and none of it is
+/// in the image; it goes when the build does. The pool the sandbox was made
+/// with is every build's, `--fresh` among them (Q-307), and stays.
 fn its_own_packages_last_the_build(work: &Path) {
     use atomos_modulekit::sandbox::Sandbox as _;
 
     let sandbox = sandbox_in(work);
-    let kept = sandbox.kept_packages().expect("a directory of its own");
+    let kept = sandbox.kept_packages().expect("the pool it was made with");
+    assert_eq!(kept, pool_of(work));
     let archives = sandbox.archives().expect("archives of its own");
     let first = sandbox
         .ran(
@@ -1500,8 +1513,8 @@ fn its_own_packages_last_the_build(work: &Path) {
     assert_eq!(second.read("/seen"), Some(&b"kept\n"[..]));
     assert!(second.read("/var/cache/atomos/packages/one.deb").is_none());
     drop(sandbox);
-    assert!(!kept.exists(), "and gone with the build");
     assert!(!archives.exists(), "and gone with the build");
+    assert!(kept.is_dir(), "the pool every build shares stays");
 }
 
 /// The pool, through the sandbox a build really runs: a package an index
@@ -1550,7 +1563,7 @@ fn handed_over_from_the_pool(work: &Path) {
     let kept = packages.join(format!("pool/{digest}.deb"));
     let mut archives = Vec::new();
     for build in ["one", "other"] {
-        let sandbox = sandbox_in(&work.join(build)).with_packages(&packages);
+        let sandbox = sandbox_with(&work.join(build), &packages);
         archives.push(sandbox.archives().expect("archives of its own"));
         let given = Supplied {
             sandbox: &sandbox,
@@ -1645,12 +1658,25 @@ fn as_a_module_runs_it(work: &Path) {
 
 /// A sandbox of its own in `work`, beside any others there.
 fn sandbox_in(work: &Path) -> Sandbox {
+    sandbox_with(work, &pool_of(work))
+}
+
+/// A sandbox among the others in `work`, keeping its packages in `packages`.
+fn sandbox_with(work: &Path, packages: &Path) -> Sandbox {
     Sandbox::with_helper(
         work,
+        packages,
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
     .expect("a sandbox of its own")
+}
+
+/// The pool of packages of the sandboxes in `work`, beside it rather than
+/// in it: `work` is the sandboxes' directory, whose every directory no
+/// build holds is cleared.
+fn pool_of(work: &Path) -> PathBuf {
+    work.with_extension("packages")
 }
 
 fn shell(script: &str) -> Vec<Vec<String>> {
@@ -1765,11 +1791,7 @@ fn each_its_own(work: &Path) {
             "cd /var/cache/atomos/packages && test ! -e mine && touch mine && sleep 1 \
              && test -e mine && rm mine && echo {mark} > /ran"
         );
-        sandbox_in(&beside).with_packages(&packages).ran(
-            with_a_shell(),
-            &shell(&script),
-            &path_only(),
-        )
+        sandbox_with(&beside, &packages).ran(with_a_shell(), &shell(&script), &path_only())
     };
     let (one, other) = std::thread::scope(|scope| {
         let one = scope.spawn(|| run("one"));
@@ -1805,8 +1827,7 @@ fn downloads_nowhere(work: &Path) {
     let packages = work.join("packages");
     let script = "echo deb > /var/cache/atomos/packages/one.deb \
                   && mkdir /var/cache/atomos/packages/partial";
-    let cached = sandbox_in(&work.join("cached"))
-        .with_packages(&packages)
+    let cached = sandbox_with(&work.join("cached"), &packages)
         .ran(with_a_shell(), &shell(script), &path_only())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let fresh = sandbox_in(&work.join("fresh"))
@@ -1871,8 +1892,13 @@ fn replaced_while_it_runs(work: &Path) {
         std::fs::read(std::env::current_exe().expect("this binary")).expect("this binary, read"),
         0o755,
     );
-    let sandbox = Sandbox::with_helper(work.join("sandboxes"), &program, REPLACED)
-        .expect("a sandbox of its own");
+    let sandbox = Sandbox::with_helper(
+        work.join("sandboxes"),
+        work.join("packages"),
+        &program,
+        REPLACED,
+    )
+    .expect("a sandbox of its own");
     let produced = sandbox
         .ran(
             with_a_shell(),
@@ -1902,7 +1928,7 @@ fn replaced_while_it_runs(work: &Path) {
 /// where what the program wrote came back, and says why it did not.
 fn built_replaced(work: &Path) -> ExitCode {
     replace_this_program();
-    let ran = Sandbox::new(work.join("sandboxes")).and_then(|sandbox| {
+    let ran = Sandbox::new(work.join("sandboxes"), work.join("packages")).and_then(|sandbox| {
         sandbox.ran(
             with_a_shell(),
             &[vec![
@@ -2274,9 +2300,11 @@ fn the_cache_is_handed_back_where_it_is(work: &Path) {
          ln -s {} /var/cache/atomos/packages",
         outside.display()
     );
-    let ran = sandbox_in(&work.join("sandboxes"))
-        .with_packages(&packages)
-        .ran(with_a_shell(), &shell(&script), &path_only());
+    let ran = sandbox_with(&work.join("sandboxes"), &packages).ran(
+        with_a_shell(),
+        &shell(&script),
+        &path_only(),
+    );
     untouched(&outside);
     // Refused or not, the link reached nothing: what it says is the sandbox's.
     drop(ran);
@@ -2307,6 +2335,7 @@ fn ended_past_its_limit(work: &Path) {
 
     let sandbox = Sandbox::with_helper(
         work,
+        pool_of(work),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )

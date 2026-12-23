@@ -17,7 +17,9 @@
 //! the work is always correct and serving the wrong bytes never is. A
 //! half-written entry is caught here when it is short; one that is long enough
 //! and wrong is caught by its reader, which checks every entry against a hash
-//! of its own — the reason this store need not sync each write.
+//! of its own — the reason this store need not sync each write. A download is
+//! read through [`Store::held`], which checks it against the digest it is
+//! named by and takes a broken one away, so that it is fetched again.
 //!
 //! The one thing that is *not* a miss is an entry that cannot be written. That
 //! is reported, because a build that silently caches nothing looks exactly like
@@ -210,13 +212,7 @@ impl Store {
     /// for an entry that cannot be marked used, which is never served
     /// unmarked. Everything else is a miss.
     pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
-        let (directory, path) = self.entry(key)?;
-        // Read through no link: what is not the store's own is a miss.
-        let linked = std::fs::symlink_metadata(&path).is_ok_and(|found| !found.is_file());
-        if !a_folder(&directory) || linked {
-            return Ok(None);
-        }
-        let Ok(file) = std::fs::File::open(&path) else {
+        let Some((file, path)) = self.opened(key)? else {
             return Ok(None);
         };
         let payload = payload_of(&file);
@@ -224,6 +220,50 @@ impl Store {
             self.used(&file, key, &path)?;
         }
         Ok(payload)
+    }
+
+    /// What is stored under a key, where it is `intact` -- a download held to
+    /// the digest it is named by, on every read (Q-307). An entry that does
+    /// not is never served, nor marked used or noted, and is taken away as
+    /// a collection takes an entry, with one `unlink(2)` -- the file read,
+    /// and not one a writer has put in its place since -- so that what
+    /// comes in its stead is fetched into an empty place rather than beside
+    /// a broken one (the owner, 2026-12-08: "kaputte verwerfen und neu
+    /// laden").
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::get`]. A broken entry that cannot be taken away is no
+    /// error: it is a miss all the same, and the entry fetched in its stead
+    /// is renamed over it.
+    pub fn held(
+        &self,
+        key: &str,
+        intact: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let Some((file, path)) = self.opened(key)? else {
+            return Ok(None);
+        };
+        // Broken is an entry of this store's: its magic, and either a
+        // payload cut short or one that does not hold. A file of another
+        // version's, or of nobody's, is a miss and left where it is, as a
+        // collection leaves it.
+        match payload_of(&file) {
+            Some(payload) if intact(&payload) => {
+                self.used(&file, key, &path)?;
+                Ok(Some(payload))
+            }
+            Some(_) => {
+                discarded(&file, &path);
+                Ok(None)
+            }
+            None => {
+                if begins_as_an_entry(&file) {
+                    discarded(&file, &path);
+                }
+                Ok(None)
+            }
+        }
     }
 
     /// Store a payload under a key.
@@ -289,12 +329,7 @@ impl Store {
     /// for an entry that cannot be marked used, as [`Store::get`] says.
     /// Everything else is a miss.
     pub fn reader(&self, key: &str) -> Result<Option<Payload>, Error> {
-        let (directory, path) = self.entry(key)?;
-        let linked = std::fs::symlink_metadata(&path).is_ok_and(|found| !found.is_file());
-        if !a_folder(&directory) || linked {
-            return Ok(None);
-        }
-        let Ok(mut file) = std::fs::File::open(&path) else {
+        let Some((mut file, path)) = self.opened(key)? else {
             return Ok(None);
         };
         let Some(length) = length_of(&file) else {
@@ -309,6 +344,52 @@ impl Store {
                 length,
                 at: 0,
             }))
+    }
+
+    /// The entry under `key` marked used now and noted, without being read:
+    /// a download a build is made of that it reads nothing of, because it
+    /// reads what it made of it -- a table read from an index -- so that
+    /// the build's root reaches it and a cap counts it as used now
+    /// ([decision 0091](../../../docs/decisions/0091-the-cache-kept-by-reachability.md)).
+    /// Where nothing is kept under it, nothing is marked or noted.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::get`]: a key that is not a name, an entry that cannot
+    /// be marked.
+    pub fn mark_used(&self, key: &str) -> Result<(), Error> {
+        match self.opened(key)? {
+            Some((file, path)) => self.used(&file, key, &path),
+            None => Ok(()),
+        }
+    }
+
+    /// The entry under `key`, opened to be read, and where it is: none
+    /// where there is none, and none where its folder or the entry itself
+    /// is a link or anything but a file -- what is not the store's own is
+    /// a miss. Opened with `O_NOFOLLOW`, so that a link put in its place
+    /// after it was looked at is not followed either, and with
+    /// `O_NONBLOCK`, so that a FIFO there -- which an open for reading
+    /// waits on until somebody writes -- is a miss at once rather than a
+    /// build that hangs.
+    fn opened(&self, key: &str) -> Result<Option<(std::fs::File, PathBuf)>, Error> {
+        let (directory, path) = self.entry(key)?;
+        if !a_folder(&directory) {
+            return Ok(None);
+        }
+        let opened = atomos_syscall::fs::open(
+            path.as_path(),
+            atomos_syscall::fs::OFlags::RDONLY
+                | atomos_syscall::fs::OFlags::NOFOLLOW
+                | atomos_syscall::fs::OFlags::NONBLOCK
+                | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .map(std::fs::File::from);
+        Ok(opened
+            .ok()
+            .filter(|file| file.metadata().is_ok_and(|found| found.is_file()))
+            .map(|file| (file, path)))
     }
 
     /// The entry under `key`, open as `file`, was used now: marked so, as
@@ -540,10 +621,7 @@ impl std::io::Seek for Payload {
 /// Asked of what a collection is about to take away, so that a file of the
 /// right name and somebody else's is left where it is.
 pub(crate) fn an_entry(path: &Path) -> bool {
-    let mut magic = [0u8; MAGIC.len()];
-    std::fs::File::open(path)
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .is_ok_and(|()| &magic == MAGIC)
+    std::fs::File::open(path).is_ok_and(|file| begins_as_an_entry(&file))
 }
 
 /// What is in `directory`, with what the system says of each -- never
@@ -698,6 +776,29 @@ fn length_of(mut file: &std::fs::File) -> Option<u64> {
     let length = u64::from_le_bytes(length.try_into().ok()?);
     let held = file.metadata().ok()?.len().saturating_sub(HEADER as u64);
     (length <= held).then_some(length)
+}
+
+/// Whether the open `file` begins as an entry of a store: [`an_entry`]'s
+/// look, at the file already open rather than at its name again.
+fn begins_as_an_entry(file: &std::fs::File) -> bool {
+    let mut magic = [0u8; MAGIC.len()];
+    std::os::unix::fs::FileExt::read_exact_at(file, &mut magic, 0).is_ok_and(|()| &magic == MAGIC)
+}
+
+/// The entry `file`, opened at `path` and found broken, taken away: where
+/// `path` still names that file -- the same device and inode -- and not one
+/// a writer renamed over it since. What is left of a race between the look
+/// and the unlink is a whole entry taken away, which is fetched again: a
+/// download that costs time, never one served unchecked.
+fn discarded(file: &std::fs::File, path: &Path) {
+    use std::os::unix::fs::MetadataExt as _;
+    let the_one_read = |there: std::fs::Metadata| {
+        file.metadata()
+            .is_ok_and(|read| (read.dev(), read.ino()) == (there.dev(), there.ino()))
+    };
+    if std::fs::symlink_metadata(path).is_ok_and(the_one_read) {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// The payload inside a stored file, if this version can read it.

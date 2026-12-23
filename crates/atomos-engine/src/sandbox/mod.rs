@@ -127,10 +127,6 @@ const LOCK: &str = "lock";
 /// the tree is read back, so nothing of it is in any image (Q-103).
 const HANDED: (&str, &str) = ("archives", "var/cache/atomos/packages");
 
-/// Where a build without the shared cache keeps the packages instead: a
-/// directory of its own beside the tree, for as long as the build lasts.
-const UNKEPT: &str = "unkept";
-
 /// What a program asked through [`Sandbox::ask`] said, beside the tree, and
 /// the mark that tells the inside to keep it there rather than log it.
 const ANSWER: &str = "answer";
@@ -383,8 +379,9 @@ pub struct Sandbox {
     name: std::ffi::OsString,
     /// The argument that tells it so.
     sentinel: String,
-    /// Where Debian's packages are kept between builds, if anywhere.
-    packages: Option<PathBuf>,
+    /// Where Debian's packages are kept between builds: the pool every
+    /// build shares, fresh or not (Q-307).
+    packages: PathBuf,
     /// Held for as long as this sandbox exists: what tells another build that
     /// the directory is in use rather than left behind -- let go by name as
     /// it goes, never left to a copy a program it started still carries
@@ -501,8 +498,8 @@ impl Sandbox {
     /// # Errors
     ///
     /// As [`Self::with_helper`].
-    pub fn new(beside: impl Into<PathBuf>) -> Result<Self, Error> {
-        let mut sandbox = Self::with_helper(beside, THIS_PROGRAM, SENTINEL)?;
+    pub fn new(beside: impl Into<PathBuf>, packages: impl Into<PathBuf>) -> Result<Self, Error> {
+        let mut sandbox = Self::with_helper(beside, packages, THIS_PROGRAM, SENTINEL)?;
         sandbox.name = own_name();
         Ok(sandbox)
     }
@@ -510,6 +507,14 @@ impl Sandbox {
     /// The same, told what to run as the inside.
     ///
     /// For a test, whose binary is not the shipped one.
+    ///
+    /// **Debian's packages are kept in `packages`**, a directory every build
+    /// shares and none of their trees: what a build has fetched is not
+    /// fetched again, and nothing in it can be stale -- the build asks the
+    /// archive every time and holds every file to the signed index whenever
+    /// it is handed over, fresh or not (Q-307) -- so the only thing it
+    /// changes is how long a build takes. It lies outside `beside`, whose
+    /// directories no build holds are cleared.
     ///
     /// **A directory per build** (Q-077): the tree, the manifest, the result and
     /// the status are this build's alone, so two builds of different
@@ -530,6 +535,7 @@ impl Sandbox {
     /// killed one would not get further with its own tree either.
     pub fn with_helper(
         beside: impl Into<PathBuf>,
+        packages: impl Into<PathBuf>,
         helper: impl Into<PathBuf>,
         sentinel: impl Into<String>,
     ) -> Result<Self, Error> {
@@ -555,7 +561,7 @@ impl Sandbox {
             name: helper.clone().into_os_string(),
             helper,
             sentinel: sentinel.into(),
-            packages: None,
+            packages: packages.into(),
             _held: held,
             kept: std::sync::Mutex::new(None),
             running: std::sync::Arc::default(),
@@ -611,26 +617,9 @@ impl Sandbox {
         Ok(())
     }
 
-    /// The same, with Debian's packages kept in a directory every build shares.
-    ///
-    /// What a build that has already fetched a package does not fetch again.
-    /// Nothing in it can be stale — the build asks the archive every time and
-    /// holds every file to the signed index — so the only thing it changes is
-    /// how long a build takes.
-    #[must_use]
-    pub fn with_packages(mut self, directory: impl Into<PathBuf>) -> Self {
-        self.packages = Some(directory.into());
-        self
-    }
-
-    /// Where the package cache is: the shared one, or this build's own --
-    /// [`UNKEPT`], beside its tree, for a build that keeps none (`--fresh`).
-    /// Either way it lasts from one run to the next, since the build fetches
-    /// there what the programs install before they run (§15.5).
+    /// Where the package cache is: the pool every build shares.
     fn packages(&self) -> PathBuf {
-        self.packages
-            .clone()
-            .unwrap_or_else(|| self.work.join(UNKEPT))
+        self.packages.clone()
     }
 
     /// Run one program and answer what it wrote on its standard output.
@@ -2306,8 +2295,8 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         ran
     }
 
-    /// The package cache, shared or this build's own: what stays there from
-    /// one run to the next.
+    /// The package cache every build shares: what stays there from one run
+    /// to the next.
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
         Some(self.packages())
     }
