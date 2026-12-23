@@ -2280,7 +2280,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-dbus`, whose synchronous client its `wifi` claim asks
   `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose table
   says where its rollback finds the ESP the boot loader started from, on
-  `atomos-journal`, whose entry and catalogue each record is said to the
+  `atomos-cryptography` and `atomos-secret`, whose one password derivation
+  its `kdf` capture times on the machine (M19.28, decision 0263 amended
+  2026-12-23), on `atomos-journal`, whose entry and catalogue each record is said to the
   machine's journal as (decision 0256), on `atomos-syscall-process`,
   `atomos-version` and `atomos-error`, as every program does; nothing
   depends on it but its fuzz targets. It is a program of its own, not a task

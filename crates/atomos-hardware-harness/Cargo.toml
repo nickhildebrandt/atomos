@@ -24,6 +24,10 @@ path = "src/main.rs"
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }
+# Argon2id timed where it runs, by the one password derivation atomos
+# has (decision 0001, M19.28's `capture kdf`): the harness links OpenSSL's
+# libcrypto and libssl for it (decision 0263, amended 2026-12-23).
+atomos-cryptography = { workspace = true }
 # wpa_supplicant asked over the system bus what it agreed with its
 # network, as the configuration's expectations ask it (decision 0150's
 # synchronous client).
@@ -41,6 +45,8 @@ atomos-journal = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }
+# The passphrase `capture kdf` derives, held as every secret is.
+atomos-secret = { workspace = true }
 # uinput's requests, the one place atomos makes them (§3, decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
