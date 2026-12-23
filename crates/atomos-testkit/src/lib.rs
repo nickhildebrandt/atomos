@@ -58,6 +58,9 @@
 //! the write the event the test waits for; and a state of the file system
 //! [`watched`] for, looked at again as the kernel says its directory
 //! changed.
+//! And the deterministic [`simulation`] of atomos's own distributed parts:
+//! a tick clock, faults on a schedule a seed draws, and every failure
+//! replayed from its seed.
 //! And a change a stand-in tells each time it has done something, a test's
 //! wait looked at again as each is told: [`changed`].
 //!
@@ -98,6 +101,7 @@ pub mod run;
 pub mod screen;
 pub mod served;
 pub mod shallow;
+pub mod simulation;
 pub mod sockets;
 pub mod stepped;
 pub mod systemd;
