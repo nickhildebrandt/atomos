@@ -791,12 +791,18 @@ pub(crate) fn signing_keys(keys: &Path) {
 pub(crate) const SIGNING_KEYS: [&str; 3] =
     ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
 
-/// The keys the build in `first` signed with, for the build in `second`, as
-/// one project keeps one machine's: a directory of the builder's alone, each
-/// file its own. Two builds of one machine sign with one db key and one PCR
-/// policy key -- what a build signs is part of its bytes (the UKI, the
+/// The files of a keys directory every machine of one project shares: the
+/// db key and its certificate (Q-405). The PCR policy key is each machine's
+/// own (decision 0065).
+pub(crate) const PROJECT_KEYS: [&str; 2] = ["secure-boot-db.key", "secure-boot-db.crt"];
+
+/// The keys `names` of the build in `first`, for the build in `second`, as
+/// one project keeps them: a directory of the builder's alone, each file its
+/// own. Two builds of one machine sign with one db key and one PCR policy
+/// key, [`SIGNING_KEYS`]; two machines of one project with one db key,
+/// [`PROJECT_KEYS`] -- what a build signs is part of its bytes (the UKI, the
 /// loader, the modules it builds), so two keys are two images.
-pub(crate) fn the_keys_of(first: &Path, second: &Path) {
+pub(crate) fn the_keys_of(first: &Path, second: &Path, names: &[&str]) {
     use std::os::unix::fs::DirBuilderExt as _;
     let keys = second.join("keys");
     std::fs::DirBuilder::new()
@@ -804,7 +810,7 @@ pub(crate) fn the_keys_of(first: &Path, second: &Path) {
         .mode(0o700)
         .create(&keys)
         .expect("a keys directory");
-    for name in SIGNING_KEYS {
+    for name in names {
         // A copy keeps the file's mode: the key stays the builder's alone.
         std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
     }

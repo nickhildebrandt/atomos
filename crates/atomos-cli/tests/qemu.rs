@@ -83,6 +83,11 @@ mod slotted;
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
 
+// Two machines of one project, one build of everything they share
+// (decision 0318).
+#[path = "qemu/carried.rs"]
+mod carried;
+
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
 mod routed;

@@ -48,9 +48,9 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
-    every_program, installer_written, machine_keys, output, shipped, signed_as_built, signing_keys,
-    the_keys_of,
+    SIGNING_KEYS, Starting, around, around_in, built_as, db_certificate, enrolled_firmware,
+    every_machine_keyed, every_program, installer_written, machine_keys, output, shipped,
+    signed_as_built, signing_keys, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -393,7 +393,7 @@ fn its_vault_s_passphrase(at: &Path) -> String {
 /// the first build signed with and the machine's vault it kept. Two builds
 /// of one machine carry one receiver's key and open by one passphrase.
 fn one_project(first: &Path, later: &Path) {
-    the_keys_of(first, later);
+    the_keys_of(first, later, &SIGNING_KEYS);
     for file in [
         atomos_config::project::FILE,
         "atomos.project.vault",

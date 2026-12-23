@@ -6,18 +6,23 @@
 //! from a record of this atomos, of a known commit, whose release files make
 //! the archive's state it names; and `atomos install --image` reads whose
 //! build it is and the files it names. Whoever hands an image over hands
-//! its record with it.
+//! its record with it. And what it says the image carries is read with the
+//! records of the project's other images, each thing held to one build
+//! (decision 0318).
 //!
 //! Every reader answers or refuses, never panics, and the readers of one
 //! record agree: a record the strict reader takes, by an atomos of the
 //! seeds' commit or of a tree that was not that commit, the lenient reader
 //! of the build before takes as the same record; and where both the
 //! build's reader and the installer's take it, they say it is the build of
-//! one configuration. Its seeds are a record of a build that installed
-//! packages and wrote two files, one that installed nothing, one by another
-//! atomos, one by a tree that was not its commit, and one whose release
-//! files do not make its state.
+//! one configuration, as does the reader of what the image carries; and an
+//! image beside a copy of itself is judged as the image alone is. Its seeds
+//! are a record of a build that installed packages and wrote two files, one
+//! that installed nothing, one by another atomos, one by a tree that was not
+//! its commit, one whose release files do not make its state, and one that
+//! laid a program in each part of its image and a tree (`laid.json`).
 
+use atomos_engine::carried::{Carried, Catalogue};
 use atomos_engine::manifest::Finished;
 use atomos_engine::recorded::Recorded;
 
@@ -41,13 +46,37 @@ fn exercise(data: &[u8]) {
             recorded = Some(read);
         }
     }
-    if let Ok(finished) = Finished::read(text)
-        && let Some(recorded) = recorded
-    {
+    let finished = Finished::read(text).ok();
+    if let (Some(finished), Some(recorded)) = (&finished, recorded) {
         assert_eq!(
             recorded.configuration, finished.configuration,
             "one record read as the builds of two configurations"
         );
+    }
+    if let Ok(carried) = Carried::read(text) {
+        if let Some(finished) = &finished {
+            assert_eq!(
+                carried.image, finished.configuration,
+                "one record read as the images of two configurations"
+            );
+        }
+        // An image beside a copy of itself under another name: judged as
+        // the image alone is, and each thing it carries, carried by both.
+        let mut copy = carried.clone();
+        copy.image.push_str("-copy");
+        let alone = Catalogue::of(std::slice::from_ref(&carried));
+        let both = Catalogue::of(&[carried, copy]);
+        assert_eq!(
+            alone.is_ok(),
+            both.is_ok(),
+            "an image and its copy judged apart"
+        );
+        if let Ok(both) = both {
+            assert!(
+                both.iter().all(|(_, entry)| entry.images.len() == 2),
+                "a thing of an image not carried by its copy"
+            );
+        }
     }
 }
 

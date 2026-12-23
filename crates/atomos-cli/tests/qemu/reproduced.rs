@@ -8,7 +8,7 @@
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::building::{
-    built, flagship_in, the_flagship_is_as_checked_out, the_keys_of,
+    SIGNING_KEYS, built, flagship_in, the_flagship_is_as_checked_out, the_keys_of,
 };
 use crate::acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
@@ -32,7 +32,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     let (first, second) = (at.directory("first"), at.directory("second"));
     let flagship = flagship_in(&first).display().to_string();
     let mut one = built(&first, &flagship, false, None);
-    the_keys_of(&first, &second);
+    the_keys_of(&first, &second, &SIGNING_KEYS);
     let other = built(&second, &flagship, false, None);
     if record_of(&first)["archive"] != record_of(&second)["archive"] {
         // Debian published between the two builds (Q-079): the second, held
