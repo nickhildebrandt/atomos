@@ -189,16 +189,17 @@ drives the desktop test machine's logins past every bound with the
 compositor and every app of the kit running: an SSH login of the person's
 own that fills its three directories is killed at its fifth, inside its own
 scope, and the session keeps every process; a second account's service
-manager — root's — that runs six pieces of 250 MiB each is killed at its
-account's quarter, every kill inside `user-0.slice`; then a program of the
-session that reads what does not compress, without end, goes to compressed
-swap first — `user.slice`'s swap peak grows and the apps have pages in swap —
-and is killed at the logins' bound, alone. After each step the compositor
-and every app are the processes they were, `system.slice` reports no
-`oom_kill`, and after the program its `memory.current` is within 32 MiB of
-what it held before; then every claim of the machine holds again.
-Everything the kernel says of the memory around each step is printed and
-read back.
+manager — root's, its login held open from the first readout to the last, so
+that both read the one slice — that runs six pieces of 250 MiB each is
+killed at its account's quarter, every kill inside `user-0.slice`, whose
+`oom_kill` grows; then a program of the session that reads what does not
+compress, without end, goes to compressed swap first — `user.slice`'s swap
+peak grows and the apps have pages in swap — and is killed at the logins'
+bound, alone. After each step the compositor and every app are the processes
+they were, `system.slice` reports no `oom_kill`, and after the program its
+`memory.current` is within 32 MiB of what it held before; then every claim
+of the machine holds again. Everything the kernel says of the memory around
+each step is printed and read back.
 `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` is the
 oracle for the drop-ins: systemd, in test mode, reads `user.slice`'s as a
 quarter of the memory of the machine it runs on and no swap — and, with a

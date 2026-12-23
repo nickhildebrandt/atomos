@@ -10,8 +10,10 @@
 //! Everything the kernel says of the memory around each step is printed,
 //! under lines that start [`READ`]: the machine's account, compressed swap,
 //! pressure, and every control group the logins and the services are in --
-//! what each holds and held at most, in swap too, what is kept for it, and
-//! what the kernel did to it -- so that a run is read back, not only judged.
+//! its id, what it holds and held at most, in swap too, what is kept for it,
+//! and what the kernel did to it -- so that a run is read back, not only
+//! judged; and two readouts are compared only of one control group, its id
+//! the same in both.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -21,7 +23,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{as_ada, the_session_s_apps_run};
-use super::login::{logged_in, logged_in_as};
+use super::login::{HeldLogin, logged_in, logged_in_as};
 
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ memory";
@@ -38,6 +40,9 @@ const HOG: &str = "atomos-memory-hog.service";
 /// own bound: each what it reads it holds, until it is stopped.
 const ACCOUNT_HOG: &str = "atomos-account-hog.service";
 
+/// The second account's slice, root's, as the readout names it.
+const ACCOUNT: &str = "user.slice/user-0.slice";
+
 /// What the readout prints of each control group, beside its `memory.stat`'s
 /// lines of what it holds and what was taken from it.
 const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swap.peak \
@@ -51,7 +56,7 @@ pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
          cat \"$f\"; done; cd /sys/fs/cgroup || exit 1; for g in system.slice user.slice \
          user.slice/user-*.slice user.slice/user-*.slice/session-*.scope \
          user.slice/user-*.slice/user@*.service user.slice/user-*.slice/user@*.service/*.slice \
-         system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s' \"$g\"; for f in \
+         system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s id=%s' \"$g\" \"$(stat -c %i \"$g\")\"; for f in \
          {COUNTED}; do printf ' %s=' \"${{f#memory.}}\"; tr '\\n ' ',:' < \"$g/$f\"; done; echo; \
          grep -E '^(anon|file|shmem|kernel|swapcached|pgscan|pgsteal|pgmajfault)(_[a-z]+)? ' \
          \"$g/memory.stat\" | tr '\\n' ' '; echo; done"
@@ -96,6 +101,40 @@ fn event(readout: &str, group: &str, event: &str) -> u64 {
         .find_map(|pair| pair.strip_prefix(&format!("{event}:")))
         .and_then(|count| count.parse().ok())
         .unwrap_or_else(|| panic!("no {event} among {events}"))
+}
+
+/// Control group `group`, the same one in readouts `before` and `after`: by
+/// its `id`, the inode number the kernel gives a control group for its life
+/// alone. One removed and made anew between them -- an account's slice,
+/// which logind removes once the account's last login ended -- begins its
+/// counters again, and its two readouts would compare two groups.
+fn one_group(before: &str, after: &str, group: &str) {
+    let (was, is) = (
+        cgroup_number(before, group, "id"),
+        cgroup_number(after, group, "id"),
+    );
+    assert_eq!(
+        was, is,
+        "{group} was removed and made anew between the readouts (id {was}, then {is}): its \
+         counters began again and say nothing of what happened between them"
+    );
+}
+
+/// The count of `event` of control group `group` in readouts `before` and
+/// `after`, of the one group ([`one_group`]).
+fn events_between(before: &str, after: &str, group: &str, name: &str) -> (u64, u64) {
+    one_group(before, after, group);
+    (event(before, group, name), event(after, group, name))
+}
+
+/// [`cgroup_number`] of control group `group` in readouts `before` and
+/// `after`, of the one group ([`one_group`]).
+fn numbers_between(before: &str, after: &str, group: &str, name: &str) -> (u64, u64) {
+    one_group(before, after, group);
+    (
+        cgroup_number(before, group, name),
+        cgroup_number(after, group, name),
+    )
 }
 
 /// Who the person's session is: the compositor's process, which the
@@ -246,11 +285,8 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
         kills.join("\n")
     );
     let after = readout(port, root, "after a login filled its directories");
-    assert_eq!(
-        event(&after, "system.slice", "oom_kill"),
-        event(&before, "system.slice", "oom_kill"),
-        "a service was killed"
-    );
+    let (was, is) = events_between(&before, &after, "system.slice", "oom_kill");
+    assert_eq!(is, was, "a service was killed: oom_kill {was}, then {is}");
     assert_eq!(
         the_session_s_processes(port, key, root, &units),
         session,
@@ -265,7 +301,9 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
 /// at the bound every login shares it would have weighed each piece against
 /// an app of the person's session -- whose score the kernel raises for it --
 /// and killed the app. The session keeps every process, and no service is
-/// killed.
+/// killed. The second account -- root's -- is logged in over SSH from before
+/// the first readout to after the last, as a second person is, so that both
+/// read the one slice of the account's the kernel killed in ([`HeldLogin`]).
 pub(crate) fn a_second_account_meets_its_own_bound(
     machine: &Machine,
     port: u16,
@@ -273,6 +311,12 @@ pub(crate) fn a_second_account_meets_its_own_bound(
 ) {
     let units = the_session_s_apps_run(machine, port, key);
     let session = the_session_s_processes(port, key, root, &units);
+    let account = HeldLogin::opened("root", port, root);
+    assert!(
+        account.scope().starts_with(&format!("/{ACCOUNT}/session-")),
+        "root's login is not in its account's slice: {}",
+        account.scope()
+    );
     let before = readout(port, root, "before a second account's program grows");
     let said_before = lines_said(machine);
     let manager = "XDG_RUNTIME_DIR=/run/user/0";
@@ -301,6 +345,7 @@ pub(crate) fn a_second_account_meets_its_own_bound(
         ),
     );
     let after = readout(port, root, "after a second account's program was killed");
+    account.ended();
     assert!(
         !kills.is_empty(),
         "nothing was killed ({stopped}):\n{}",
@@ -309,23 +354,20 @@ pub(crate) fn a_second_account_meets_its_own_bound(
     assert!(
         kills.iter().all(|kill| {
             kill.contains("constraint=CONSTRAINT_MEMCG")
-                && kill.contains("oom_memcg=/user.slice/user-0.slice,")
+                && kill.contains(&format!("oom_memcg=/{ACCOUNT},"))
                 && kill.contains(&format!("/{ACCOUNT_HOG},"))
         }),
         "the kernel killed other than the second account's program, at its account's \
          bound:\n{}",
         kills.join("\n")
     );
+    let (was, is) = events_between(&before, &after, ACCOUNT, "oom_kill");
     assert!(
-        event(&after, "user.slice/user-0.slice", "oom_kill")
-            > event(&before, "user.slice/user-0.slice", "oom_kill"),
-        "the account's own bound killed nothing"
+        is > was,
+        "the account's own bound killed nothing: oom_kill {was}, then {is}"
     );
-    assert_eq!(
-        event(&after, "system.slice", "oom_kill"),
-        event(&before, "system.slice", "oom_kill"),
-        "a service was killed"
-    );
+    let (was, is) = events_between(&before, &after, "system.slice", "oom_kill");
+    assert_eq!(is, was, "a service was killed: oom_kill {was}, then {is}");
     assert_eq!(
         the_session_s_processes(port, key, root, &units),
         session,
@@ -408,10 +450,10 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     // Swapped first: what was cold of the session went to compressed memory
     // before the kernel killed anything -- the apps' pages are there still,
     // where the program's went with it.
+    let (was, is) = numbers_between(&before, &after, "user.slice", "swap.peak");
     assert!(
-        cgroup_number(&after, "user.slice", "swap.peak")
-            > cgroup_number(&before, "user.slice", "swap.peak"),
-        "nothing of the logins went to swap before the kill"
+        is > was,
+        "nothing of the logins went to swap before the kill: swap.peak {was}, then {is}"
     );
     let apps = format!("user.slice/user-{uid}.slice/user@{uid}.service/app.slice");
     assert!(
@@ -423,13 +465,9 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     // `user.slice` alone; what the kernel took from the services besides,
     // under the whole machine's pressure, is in the readout's reclaim
     // counters, which their guarantee holds down.
-    assert_eq!(
-        event(&after, "system.slice", "oom_kill"),
-        event(&before, "system.slice", "oom_kill"),
-        "a service was killed"
-    );
-    let held = cgroup_number(&before, "system.slice", "current");
-    let kept = cgroup_number(&after, "system.slice", "current");
+    let (was, is) = events_between(&before, &after, "system.slice", "oom_kill");
+    assert_eq!(is, was, "a service was killed: oom_kill {was}, then {is}");
+    let (held, kept) = numbers_between(&before, &after, "system.slice", "current");
     assert!(
         kept + (32 << 20) >= held,
         "the services were left {kept} bytes of the {held} they held"
