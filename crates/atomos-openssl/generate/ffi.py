@@ -98,10 +98,19 @@ def doc(kind, name):
         align = name[len("__BindgenOpaqueArray"):]
         return f"bindgen's own: the storage of an opaque C type, `T` aligned to {align} bytes."
     if kind == "const":
-        if name not in defined:
-            raise SystemExit(f"ffi.py: no header defines the macro {name}")
-        path = defined[name]
-        return f"{owner(path)} `{name}`, defined in `{include(path)}`."
+        if name in defined:
+            path = defined[name]
+            return f"{owner(path)} `{name}`, defined in `{include(path)}`."
+        # An enumerator, which bindgen names after its enum's typedef:
+        # `point_conversion_form_t_POINT_CONVERSION_UNCOMPRESSED`.
+        for cut in range(len(name)):
+            if name[cut] != "_":
+                continue
+            parent, child = name[:cut], name[cut + 1:]
+            if parent in declared and child in declared:
+                path = declared[child][0]
+                return f"{owner(path)} `{child}`, an enumerator of `{parent}`, defined in `{include(path)}`."
+        raise SystemExit(f"ffi.py: no header defines the macro or enumerator {name}")
     if name in declared and name not in opaque:
         path, definition = declared[name]
         verb = "defined" if definition and kind in ("struct", "union") else "declared"
