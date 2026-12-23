@@ -33,6 +33,7 @@ mod layout;
 pub(crate) mod lookup;
 mod pages;
 mod ports;
+pub(crate) mod ppp;
 mod provider;
 pub(crate) mod reflect;
 mod ssh;
@@ -1334,6 +1335,26 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
     }
 }
 
+/// What `source` hears within `within`, read once it is readable: the
+/// error where reading fails, and `TIMEDOUT` where nothing came -- the one
+/// wait of a probe for one message from a descriptor it reads.
+pub(crate) fn heard_within(
+    source: impl std::os::fd::AsFd,
+    within: Duration,
+) -> Result<Vec<u8>, atomos_syscall_process::Errno> {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+
+    let mut ready = [PollFd::new(&source, PollFlags::IN)];
+    let within = atomos_syscall::time::Timespec::from(within);
+    if poll(&mut ready, Some(&within))? == 0 {
+        return Err(atomos_syscall_process::Errno::TIMEDOUT);
+    }
+    let mut buffer = vec![0_u8; 2048];
+    let length = atomos_syscall::io::read(&source, &mut buffer)?;
+    buffer.truncate(length);
+    Ok(buffer)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -2011,5 +2032,27 @@ mod tests {
             );
         }
         assert_eq!(tested("tls", &["lan", "lan", "x", "443", "1", "2"]), None);
+    }
+
+    #[test]
+    fn a_silent_descriptor_is_heard_as_timed_out_and_one_that_answers_as_what_it_sent() {
+        // Requirement: a probe's wait for one message ends at its bound and
+        // says so, or with the message (roadmap M21.7). Technique:
+        // partition -- a socket that stays silent, asked with no wait, one
+        // that answers. Oracle: the bytes written, and TIMEDOUT.
+        use std::io::Write as _;
+        use std::time::Duration;
+
+        let (silent, _kept) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        assert_eq!(
+            super::heard_within(&silent, Duration::ZERO),
+            Err(atomos_syscall_process::Errno::TIMEDOUT)
+        );
+        let (heard, mut sending) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        sending.write_all(b"frame").expect("written");
+        assert_eq!(
+            super::heard_within(&heard, atomos_testkit::timeout::Timeout::Answer.duration()),
+            Ok(b"frame".to_vec())
+        );
     }
 }
