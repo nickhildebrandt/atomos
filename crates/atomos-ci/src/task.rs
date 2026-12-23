@@ -28,9 +28,10 @@
 //! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
-//! - `cargo xtask adopted check|lock <root>` and `adopted advisories <root>
-//!   <report.json>` -- adopted code's record and the advisories against it,
-//!   as the `deps` stage asks them ([`crate::adopted`]), with that module's
+//! - `cargo xtask adopted check|lock <root>`, `adopted unjudged <root>
+//!   [<index>]` and `adopted advisories <root> <report.json>` -- adopted
+//!   code's record, what the advisory snapshot cannot judge and the
+//!   advisories against it, as the `deps` stage asks them ([`crate::adopted`]), with that module's
 //!   exit codes;
 //! - `cargo xtask conservation <run> <lcov> <tools>` -- a coverage run's
 //!   processes that ended inside a call, set apart ([`crate::conservation`]),
@@ -192,8 +193,10 @@ fn usage() -> String {
          \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
          \x20                    the control groups of a run of acceptance tests: its guests\n\
          \x20                    weighed above its builds, each test's killed when it ends\n\
-         \x20 adopted check|lock <root>, adopted advisories <root> <report.json>\n\
-         \x20                    adopted code's record, and the advisories against it (the deps stage)\n\
+         \x20 adopted check|lock <root>, adopted unjudged <root> [<index>],\n\
+         \x20 adopted advisories <root> <report.json>\n\
+         \x20                    adopted code's record, what the advisory snapshot cannot judge,\n\
+         \x20                    and the advisories against it (the deps stage)\n\
          \x20 conservation <run> <lcov> <tools>\n\
          \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
          \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
