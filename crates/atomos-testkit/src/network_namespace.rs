@@ -40,10 +40,11 @@
 //! more than it would on the machine, and a refusal it expects -- a file
 //! of mode 000 -- is still a refusal. A process run as root is mapped to
 //! root and keeps root's; the tests run as a user, as every gate does.
-//! In it the machine's other users and groups are nobody, as in the flakes
-//! stage's sixth row, which runs every binary in a network like this one
-//! (`ci/flakes.py`): a test that needs the machine's own network or another
-//! user's files is no test for a target that enters one.
+//! In it the machine's other users and groups are nobody, as in the network
+//! every test program of a gate runs in, one like this one made by the
+//! gate's runner (`ci/test-programs.py`): a test that needs the machine's
+//! own network or another user's files is no test for a target that enters
+//! one.
 //!
 //! **What the kernel requires.** A process with more than one thread is
 //! refused a user namespace (`unshare(2)`), and libtest's harness starts

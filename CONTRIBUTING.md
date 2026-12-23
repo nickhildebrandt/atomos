@@ -2667,7 +2667,16 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     and no route beyond them. The program's own probe runs and always
     says the same; a switch in the program or a filter on its output is
     never the way (the documentation's transcripts, red by chance in nine
-    lanes, 2026-12-23).
+    lanes, 2026-12-23). And every test program a gate runs runs in a
+    network of its own (`ci/test-programs.py`): a user and a network
+    namespace made as it starts, the loopback alone, no route and no
+    capability -- so that a test that reaches past the machine fails in
+    the gate that adds it, every time. The steps of the tests behind
+    `network` alone run on the machine's network, recorded so by
+    `ci/legacy.sh`; a test that needs the machine itself -- its other
+    users, its set-user-ID programs, its own cards -- is listed in
+    `ci/machine-bound.tsv` with why, and runs there alone where a step
+    asks for it.
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
     256); a test sets its own only with `ProptestConfig::with_cases` and a
@@ -5976,21 +5985,25 @@ given -- GTK's thread is its main thread -- so its tests meet the rows'
 zones, umasks, networks and load, not their threads; so do the harnesses of
 `harness = false`. An unprivileged process makes a network namespace only
 in a user namespace of its own (unshare(2), user_namespaces(7)), where the
-machine's set-user-ID programs are no one's: a test that maps the person's
-subordinate IDs through `newuidmap` and `newgidmap` -- the build sandbox's,
-decision 0055 -- is listed in `ci/flakes-machine-bound.tsv` with why -- a
-whole binary runs row 6 on the machine's network, a test of libtest's is
-left out of it -- and a test the list names that its binary does not list
-fails the stage. The list is temporary: such a test runs in a namespace of
-its own once the stage's namespace maps the person's subordinate range,
-each ID to itself, and the test keeps CAP_SETUID and CAP_SETGID there --
-the namespace's own capabilities, no privilege over the machine
-(measurement 0231) -- the change handed to the stage's Rust port (M0.87).
-Every other test must hold in whatever user and network namespace it runs
-in: an owner it reads is the one its namespace shows (the overflow ID for
-one it does not map, user_namespaces(7)), an ID it writes is one its
+machine's set-user-ID programs are no one's and its other users nobody, and
+a network of a test's own has none of the machine's interfaces: a test that
+maps the person's subordinate IDs through `newuidmap` and `newgidmap` --
+the build sandbox's, decision 0055 -- or that needs the machine's own
+owners or interfaces is listed in `ci/machine-bound.tsv` with why, the list
+a gate's runner holds to as well (§5d rule 33) -- a whole binary runs row 6
+on the machine's network, a test of libtest's is left out of it -- and a
+test the list names that its binary does not list fails the stage. The
+namespaces are the gate's runner's (`own_network` of
+`ci/test-programs.py`). The sandbox's rows are temporary: such a test runs
+in a namespace of its own once the stage's namespace maps the person's
+subordinate range, each ID to itself, and the test keeps CAP_SETUID and
+CAP_SETGID there -- the namespace's own capabilities, no privilege over the
+machine (measurement 0231) -- the change handed to the stage's Rust port
+(M0.87). Every other test must hold in whatever user and network namespace
+it runs in: an owner it reads is the one its namespace shows (the overflow
+ID for one it does not map, user_namespaces(7)), an ID it writes is one its
 namespace maps, and an interface it needs it adds in a network namespace of
-its own; one that does not is mended, never listed.
+its own; one that does not is mended, and listed with why only until it is.
 
 A binary's run is bounded by three times what it took the first time it
 passed under the same row, `STEP_FLOOR` at the least, and by
