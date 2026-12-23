@@ -203,7 +203,11 @@ fn a_refusal_is_said_and_the_overview_stays() {
         .unwrap_or_else(|| panic!("no Music in the dock"));
     overview.dock().emit_by_name::<()>("activate", &[&position]);
     until("the app asked", || !app.activated().is_empty());
-    settled();
+    // The refusal comes back on the bus after the ask: its reply is the
+    // event the failure is said on.
+    until("the launch's failure said", || {
+        overview.launch_failure().is_visible()
+    });
     assert!(overview.is_visible());
     assert!(
         !asked.borrow().contains(&Request::SetOverview(false)),

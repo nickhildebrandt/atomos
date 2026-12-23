@@ -205,9 +205,11 @@ fn start_taken_by_open(application: &adw::Application, top: &Path) {
     application.activate();
     let started = std::time::Instant::now();
     until("the start's window", || windows(application).len() == 1);
-    until("a launcher's wait", || {
-        started.elapsed() > application::LAUNCHER_WAIT
-    });
+    // The launcher's wait run out, the case's subject: a window in which
+    // its timer is dispatched, which no event of the test's tells.
+    atomos_desktop_testkit::main_loop::ran_for(
+        application::LAUNCHER_WAIT.saturating_sub(started.elapsed()),
+    );
     asked("the late Open");
     let home = Location::Folder(glib::home_dir());
     let mut both = vec![home, launched.clone()];
