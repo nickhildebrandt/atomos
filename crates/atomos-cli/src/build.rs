@@ -731,6 +731,9 @@ pub(crate) fn build(
     (output, asking): (&Output, &crate::vault::Asking),
     afterwards: Afterwards,
 ) -> Result<Made, Error> {
+    // A version asked of the build is the person's to have written right:
+    // refused before anything is read, fetched or made.
+    let version = version_asked(std::env::var_os(VERSION_ASKED))?;
     let route = output.route(format!("Build {}", place.file().display()));
     let Ready {
         display,
@@ -769,7 +772,6 @@ pub(crate) fn build(
         taking.as_ref(),
     );
 
-    let version = version_asked(std::env::var_os(VERSION_ASKED))?;
     let leg = Leg::from(&route, steps.first);
     let ends = leg.ending(output, &display);
     let mut placing = placing::Placing::default();
@@ -1141,7 +1143,6 @@ fn ran_because(
     let archive = built.manifest.archive.as_ref();
     why_ran(&atomos_engine::miss::explained(
         &built.manifest.steps,
-        &built.report.missed,
         archive.and_then(|archive| archive.state.as_deref()),
         earlier,
     ))
@@ -1345,7 +1346,7 @@ mod tests {
     use atomos_engine::build::Built;
     use atomos_engine::manifest;
     use atomos_engine::material::Material;
-    use atomos_engine::miss::Miss;
+    use atomos_engine::miss::{Miss, Outcome};
     use atomos_engine::recorded::Recorded;
     use atomos_engine::run::Report;
     use atomos_engine::store::Unstored;
@@ -1498,7 +1499,13 @@ mod tests {
             version_asked(Some("20261214T0517Z".into())).expect("asked"),
             Some("20261214T0517Z".to_owned())
         );
-        for wrong in ["20261214T0517", "2026-12-14", "20261214T2517Z", ""] {
+        for wrong in [
+            "20261214T0517",
+            "2026-12-14",
+            "20261214T2517Z",
+            "00000101T0000Z",
+            "",
+        ] {
             let refused = format!(
                 "{:#}",
                 version_asked(Some(wrong.into())).expect_err("refused")
@@ -1996,22 +2003,22 @@ mod tests {
     /// A build of `gw` with two steps, the first from the cache and the
     /// second run, whose result could not be kept.
     fn built() -> Built {
-        let step = |summary: &str, key: &str, from_cache: bool| manifest::Step {
+        let step = |summary: &str, key: &str, outcome: Outcome| manifest::Step {
             module: "files",
             summary: summary.to_owned(),
             key: key.to_owned(),
-            from_cache,
+            outcome,
         };
+        let outcomes = [Outcome::FromTheCache, Outcome::Ran(Miss::Absent)];
         Built {
             report: Report {
                 ran: vec!["Write files".to_owned()],
                 reused: vec!["Add users".to_owned()],
-                from_cache: vec![true, false],
+                outcomes: outcomes.to_vec(),
                 unstored: vec![Unstored {
                     summary: "Write files".to_owned(),
                     why: "the disk is full".to_owned(),
                 }],
-                missed: vec![Miss::Absent],
                 ..Report::default()
             },
             upstream: Asked::Nothing,
@@ -2037,8 +2044,8 @@ mod tests {
             fetched: atomos_oci::fetch::Totals::default(),
             manifest: manifest::Manifest {
                 steps: vec![
-                    step("Add users", "1", true),
-                    step("Write files", "2", false),
+                    step("Add users", "1", outcomes[0].clone()),
+                    step("Write files", "2", outcomes[1].clone()),
                 ],
                 ..crate::slot::tests::a_record_of("gw")
             },
@@ -2063,7 +2070,7 @@ mod tests {
                         module: "files",
                         summary: summary.to_owned(),
                         key: key.to_owned(),
-                        from_cache: false,
+                        outcome: Outcome::Ran(Miss::Absent),
                     })
                     .collect(),
                 ..crate::slot::tests::a_record_of("gw")
