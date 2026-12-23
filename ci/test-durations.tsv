@@ -558,3 +558,11 @@ crates/atomos-usb/src/device.rs	Duration::from_secs(1)	the timeout handed to the
 crates/atomos-usb/src/device.rs	Duration::from_millis(1)	a timeout handed to the soft reset under test that its first ask uses up, so that none is left for a second
 crates/atomos-testd/src/read_cost.rs	Duration::from_millis(1500)	how long the test's machine waits for its target to be active: the bound a target never reached is held to, the test's subject
 crates/atomos-testd/src/read_cost.rs	Duration::from_secs(2)	how long the test's machine gives a program started cold to end: the bound a program that never ends is held to, the test's subject
+crates/atomos-realtime/src/rate.rs	Duration::from_secs(1)	a moment after a window started, and a window of a second whose end the test crosses: the rate's subject
+crates/atomos-realtime/src/rate.rs	Duration::from_secs(20)	RealtimeKit's window of calls, the one the rate is held to
+crates/atomos-realtime/src/canary.rs	Duration::from_millis(760)	the canary's silence just past the threshold of 750 ms: the watchdog's judgement is the subject
+crates/atomos-realtime/src/canary.rs	Duration::from_secs(5)	a refusal of five seconds whose end the test crosses: the guard's subject
+crates/atomos-realtime/src/canary.rs	Duration::from_millis(812)	how long the canary went unheard, as the warning says it: the report's subject
+crates/atomos-realtime/src/canary.rs	Duration::from_secs(300)	RealtimeKit's refusal after a demotion, as the warning says it: the report's subject
+crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
+crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject

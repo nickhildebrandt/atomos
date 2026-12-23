@@ -12,8 +12,9 @@ app's Help opens, and **the browser** it opens in, offline.
 - **The atomos Desktop's own programs and data** -- its internal programs,
   which no person starts by name: under `/usr/lib/atomos` those a unit
   runs (`atomos-compositor`, the broker that wakes the machine,
-  `atomos-wake`, the Clocks' alarm service, `atomos-clocks-alarms`, and
-  the Secret Service, `atomos-secret-service`), under `/usr/libexec/atomos`
+  `atomos-wake`, the Clocks' alarm service, `atomos-clocks-alarms`, the
+  Secret Service, `atomos-secret-service`, and the grant of realtime
+  scheduling, `atomos-realtime`), under `/usr/libexec/atomos`
   the helpers apps start (Files's thumbnailer, `atomos-files-thumbnailer`,
   and the Archive Manager's archive reader, `atomos-archive-reader`), each
   app at
@@ -201,6 +202,40 @@ app's Help opens, and **the browser** it opens in, offline.
   in the person's runtime directory, and serves the Secret portal's back
   end to the portal's front end alone. With it come OpenSSL, which it
   links, and libsecret's `secret-tool`, the person's own client of it.
+- **Realtime scheduling** ([decision 0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
+  rulebook R22.47): a thread that must keep a deadline -- the sound
+  server's data threads, and the compositor's KMS thread once it has one
+  (M22.9) -- runs ahead of every ordinary thread only under a realtime
+  policy, which no program of a person's may set for itself. It is granted
+  by `atomos-realtime`, the one process of the machine that holds
+  `CAP_SYS_NICE`:
+  - its unit, `/etc/systemd/system/atomos-realtime.service`, runs as its
+    own account, `atomos-realtime`, under the baseline but for
+    `RestrictRealtime=` -- setting another user's thread's realtime policy
+    is its work -- and `ProtectProc=` -- it reads the caller's
+    `/proc/<pid>/limits` and task list -- (`Exception::RealtimeGrant`),
+    reaching local sockets alone;
+  - the system bus starts it for its name's first call
+    (`/usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service`,
+    through systemd), and its policy
+    (`/usr/share/dbus-1/system.d/atomos-realtime.conf`) lets its account
+    alone own `org.freedesktop.RealtimeKit1` and every account call it --
+    RealtimeKit's interface, which PipeWire's `module-rt` asks; no
+    RealtimeKit and no polkit are on the image;
+  - it grants `SCHED_RR` with `SCHED_RESET_ON_FORK` to a thread of the
+    caller's own whose hard `RLIMIT_RTTIME` the caller set to at most
+    200 ms, and only to the compositor of the session in the foreground of
+    a seat, at priority 1, and to that person's sound server --
+    `pipewire.service` and `pipewire-pulse.service` -- at 1 to 20, each
+    named by the bus's pidfd of the caller; anybody else -- WirePlumber, a
+    login over SSH, another user, another unit -- is refused, and every
+    grant and refusal is said in its journal. A user is answered at most 25
+    times in 20 s; a person's sound server holds at most 2 threads at
+    realtime at once, what PipeWire uses (measurement 0188), and their
+    compositor 1. A canary thread of the service's own, at the top of
+    ordinary scheduling, cheeps every 250 ms; unheard for 750 ms, every
+    thread granted is demoted to `SCHED_OTHER` and grants are refused for
+    5 minutes, said as a warning in its journal.
 
 ### What stands in for what is not built yet
 
