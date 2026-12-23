@@ -2762,9 +2762,15 @@ mod tests {
         // console shows it, with it.
         let kept = format!("the machine ID is {id}, kept on vda1\n");
         assert_eq!(kept_as_said(&kept, id), Answer::Ok);
-        let console = format!("atomos-init: the machine ID is {id}, kept on vda1\n");
+        let console = format!(
+            "atomos-init: the machine ID is {id}, kept on /dev/vda1, which is at /efi for the \
+             machine\n"
+        );
         assert_eq!(kept_as_said(&console, id), Answer::Ok);
-        let made = format!("atomos-init: the machine ID is {id}, made now and kept on vda1\n");
+        let made = format!(
+            "atomos-init: the machine ID is {id}, made now and kept on /dev/vda1, which is at \
+             /efi for the machine\n"
+        );
         assert_eq!(kept_as_said(&made, id), Answer::Ok);
         // A class's device says its name after the ID, which is no word of
         // the ID's keeping (Q-273).
