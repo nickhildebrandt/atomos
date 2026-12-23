@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples"
 
+[package.metadata.atomos]
+domain = "test"
+
 [dependencies]
 # What a reader could not read, said with every cause under it (§5d rule
 # 39).

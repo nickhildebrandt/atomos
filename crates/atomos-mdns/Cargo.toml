@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 # The admission's word on the machine's own addresses, run in a network of
 # its own whose addresses the test names: its `main` enters the network
 # before any thread is made (atomos_testkit::network_namespace).
