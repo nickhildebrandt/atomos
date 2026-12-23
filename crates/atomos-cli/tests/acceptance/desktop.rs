@@ -210,6 +210,10 @@ pub(crate) fn first_screen_that(
             now.commonest(),
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the screen read every 200 ms until it shows what is asked; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
+        )]
         std::thread::sleep(LOOKED_AT_EVERY.saturating_sub(looked.elapsed()));
     }
 }
