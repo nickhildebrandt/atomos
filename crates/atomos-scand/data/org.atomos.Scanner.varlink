@@ -11,9 +11,12 @@ type Input (platen, feeder)
 # bits of colour.
 type Mode (blackAndWhite1, greyscale8, greyscale16, rgb24, rgb48)
 
-# A scanner found on the local network: `id` is what every other method
-# names it by; `secure` whether it speaks TLS, which the service requires;
-# `keyConfirmed` whether a person confirmed the key it shows.
+# A scanner found on the local network or on the machine's USB: `id` is
+# what every other method names it by; `address` its network address, or
+# `usb:` and its port for one on USB; `secure` whether it speaks TLS, which
+# the service requires of a scanner on the network -- one on USB is, over
+# its cable to this machine; `keyConfirmed` whether a person confirmed the
+# key it shows -- one on USB shows none and needs none, and is.
 type Scanner (
   id: string,
   name: string,
@@ -38,6 +41,14 @@ type Source (
   lossless: bool
 )
 
+# A device on the machine's USB being asked now whether it scans: `name`
+# as it names itself, `address` `usb:` and its port. It is listed once it
+# answered as a scanner.
+type Pending (
+  name: string,
+  address: string
+)
+
 # Part of the input, in 1/300 inch from its top left corner.
 type Region (
   x: int,
@@ -46,9 +57,11 @@ type Region (
   height: int
 )
 
-# The scanners found now, found anew at each call: a question on the local
-# network, answered within a second and a half.
-method ListScanners() -> (scanners: []Scanner)
+# The scanners found now: on the local network anew at each call, a
+# question answered within a second and a half; on the machine's USB as
+# known now -- each device asked whether it scans as soon as it is plugged,
+# and never waited for: one still being asked is `pending`.
+method ListScanners() -> (scanners: []Scanner, pending: []Pending)
 
 # What a scanner can do, as it says itself.
 method GetCapabilities(scanner: string) -> (makeAndModel: string, sources: []Source)
@@ -126,8 +139,13 @@ error Unreachable (scanner: string)
 # The scanner answered with something no eSCL scanner says.
 error DeviceFailed (scanner: string)
 
+# The scanner on USB was unplugged; a page not yet whole is to be thrown
+# away.
+error Disconnected (scanner: string)
+
 # A setting the scanner does not offer: input, duplex, mode, resolution,
-# region, or no format a scan can be kept in.
+# region, or no format a scan can be kept in; or `key`, a key confirmed for
+# a scanner on USB, which shows none.
 error Unsupported (setting: string)
 
 # The scanner's state stops the scan; `condition` says which, and the app

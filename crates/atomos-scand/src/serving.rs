@@ -15,6 +15,10 @@
 //!   next and then ends, its socket kept by systemd for the one after
 //!   (SC-17). While nobody asks, it waits on nothing else: no timer and no
 //!   listener of the network stays (R22.5, SC-16).
+//! - **The machine's USB** is followed while the service runs
+//!   ([`followed`]): udev's announcements of a device on USB, on a thread
+//!   of their own, have each new plug asked at once whether it scans
+//!   (SC-1). They end with the service.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -36,6 +40,7 @@ use atomos_varlink::service::Info;
 
 use crate::interface::{self, Request};
 use crate::service::{Answering, Discovery, Service};
+use crate::usb::Announcements;
 
 /// Where the service's socket is: systemd's, `atomos-scand.socket`, and
 /// the one place an app connects to.
@@ -204,6 +209,51 @@ impl Drop for Leaving {
             self.user,
         );
     }
+}
+
+/// The machine's USB followed by `service` while it runs, on a thread of
+/// its own: at each of `announcements` that may be of a device on USB, the
+/// service told ([`Service::usb_changed`]). Where udev's announcements
+/// cannot be listened to, or end, it is said: a scanner on USB is then
+/// found as it is listed, and named as being asked until it answered.
+pub fn followed<D: Discovery + 'static>(
+    service: &Arc<Service<D>>,
+    announcements: Result<Announcements, atomos_syscall_process::Errno>,
+) -> Option<std::thread::JoinHandle<()>> {
+    let announcements = match announcements {
+        Ok(announcements) => announcements,
+        Err(errno) => {
+            service.say(
+                Priority::Warning,
+                format_args!(
+                    "udev's announcements of the machine's USB could not be listened to, \
+                     so a scanner on USB is found only as it is listed: {}",
+                    said(&std::io::Error::from(errno))
+                ),
+            );
+            return None;
+        }
+    };
+    let service = Arc::clone(service);
+    Some(std::thread::spawn(move || {
+        loop {
+            match announcements.next() {
+                Ok(true) => service.usb_changed(),
+                Ok(false) => {}
+                Err(errno) => {
+                    service.say(
+                        Priority::Warning,
+                        format_args!(
+                            "udev's announcements of the machine's USB ended, so a \
+                             scanner on USB is found only as it is listed: {}",
+                            said(&std::io::Error::from(errno))
+                        ),
+                    );
+                    return;
+                }
+            }
+        }
+    }))
 }
 
 /// The service's answers to the connections on `listener` until nobody

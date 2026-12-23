@@ -266,6 +266,18 @@ mod tests {
             // `DRM_IOCTL_MODE_CLOSEFB`, a session's handover frame left on
             // the screen for the next holder (decision 0294).
             "close_framebuffer",
+            // usbfs's requests, the scan service's IPP over USB (roadmap
+            // M22.95, decision 0305): an interface claimed and released,
+            // its setting chosen, the kernel's driver let go of it, the
+            // device reset, a bulk transfer in and out, and a control
+            // transfer out.
+            "USBDEVFS_CLAIMINTERFACE and USBDEVFS_RELEASEINTERFACE",
+            "USBDEVFS_SETINTERFACE",
+            "USBDEVFS_DISCONNECT_CLAIM",
+            "USBDEVFS_RESET",
+            "USBDEVFS_BULK in",
+            "USBDEVFS_BULK out",
+            "USBDEVFS_CONTROL out",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

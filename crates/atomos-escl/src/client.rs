@@ -181,7 +181,8 @@ impl Scanner {
 
     /// The scanner, its connections, requests and documents bounded by
     /// `document` and its pages by `page`, in place of 30 seconds and ten
-    /// minutes: a test's, which waits less.
+    /// minutes: a caller's that waits less -- the scan service's question
+    /// whether a device on USB scans, a test's.
     #[must_use]
     pub fn with_bounds(self, document: Duration, page: Duration) -> Self {
         Self {

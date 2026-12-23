@@ -211,7 +211,7 @@ fn named(name: &str) -> String {
 
 /// `text` as a person is shown it: its control characters left out, at
 /// most [`MOST_NAME`] characters of it.
-fn printable(text: &str) -> String {
+pub(crate) fn printable(text: &str) -> String {
     text.chars()
         .filter(|character| !character.is_control())
         .take(MOST_NAME)

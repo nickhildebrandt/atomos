@@ -535,3 +535,23 @@ crates/atomos-power/tests/service.rs	Duration::from_millis(200)	systemd's watchd
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for reaching systemd's manager and its answer, which the test shortens from 25 s
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(2)	how late the played manager takes the connection up and answers, each within the wait and both not
 crates/atomos-compositor/src/interfaces/mod.rs	Duration::from_millis(200)	the bound a silent bus's opening is given, which the opening is to end at, and the error to name
+crates/atomos-https/tests/link.rs	Duration::from_secs(1)	SC-7's bound on saying a device unplugged gone, at once and never as a time run out, asserted on what the transport took
+crates/atomos-https/tests/link.rs	Duration::from_millis(300)	the time to connect handed to the agent under test, and the wait for a free link asserted to have lasted it
+crates/atomos-scand/tests/usb.rs	Duration::from_secs(1)	SC-1's time to a list and SC-7's to a device said gone, asserted on what the service took
+crates/atomos-scand/tests/usb.rs	Duration::from_secs(2)	SC-8's two seconds for a scanner on USB to be usable again after an app's cancel, asserted on what the service took
+crates/atomos-scand/tests/usb.rs	Duration::from_secs(3)	the service's bound on asking a device whether it scans (PROBED_WITHIN), asserted as the least a silent device is named as being asked
+crates/atomos-scand/tests/usb.rs	Duration::from_secs(5)	the most a silent device is named as being asked -- the question's bound and its link's reset -- asserted on what the service took
+crates/atomos-syscall/src/usb.rs	Duration::from_nanos(1)	a timeout handed to milliseconds() under test, below a millisecond, rounded up to one
+crates/atomos-syscall/src/usb.rs	Duration::from_millis(1)	a timeout handed to milliseconds() under test, and to a control transfer the kernel refuses at once (ENOTTY): no wait
+crates/atomos-syscall/src/usb.rs	Duration::from_micros(1001)	a timeout handed to milliseconds() under test, just over a millisecond, rounded up to two
+crates/atomos-syscall/src/usb.rs	Duration::from_secs(2)	a timeout handed to milliseconds() under test, whole milliseconds
+crates/atomos-syscall/src/usb.rs	Duration::from_millis(10)	a transfer's timeout handed to a call the kernel refuses at once (ENOTTY), its value no wait
+crates/atomos-testkit/src/ippusb.rs	Duration::from_millis(200)	a transfer's time to run out, the test's subject: what the transfer held is lost when it does, as usbfs loses it
+crates/atomos-testkit/src/ippusb.rs	Duration::from_millis(50)	a transfer's time to run out, the test's subject: nothing more waits, or what was held is lost
+crates/atomos-testkit/src/ippusb.rs	Duration::from_millis(10)	a transfer's time to run out, the test's subject: nothing waits after the rest was read or let go
+crates/atomos-usb/tests/channel.rs	Duration::from_secs(5)	the deadline handed to the channel under test, whose transfers' timeouts are made of it; the scripted pipe answers at once
+crates/atomos-usb/tests/channel.rs	Duration::from_secs(3600)	the least the channel under test hands a transfer where no deadline is named, asserted: a long bound, never none
+crates/atomos-usb/tests/channel.rs	Duration::from_millis(10 + 12)	ipp-usb's backoff after two packets of no bytes, 10 ms and a quarter more, asserted as the least the channel under test waited
+crates/atomos-usb/tests/channel.rs	Duration::from_millis(50)	a deadline handed to the channel under test that packets of no bytes run out, the test's subject
+crates/atomos-usb/src/device.rs	Duration::from_secs(1)	the timeout handed to the soft reset under test, asserted handed whole to its first ask and as the bound of its second
+crates/atomos-usb/src/device.rs	Duration::from_millis(1)	a timeout handed to the soft reset under test that its first ask uses up, so that none is left for a second
