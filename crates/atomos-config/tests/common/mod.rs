@@ -12,6 +12,7 @@
 pub(crate) mod administrators;
 pub(crate) mod claims;
 pub(crate) mod fields;
+pub(crate) mod golden;
 pub(crate) mod projects;
 pub(crate) mod refusals;
 

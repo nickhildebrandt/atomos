@@ -14,7 +14,7 @@ use atomos_vault::sealing;
 
 use common::files::text;
 use common::sandboxes::{Nothing, Recording};
-use common::{build, build_config, on};
+use common::{build, build_config, build_on, on};
 
 /// The lines of a file that are settings, comments and blank lines left out.
 fn settings(text: &str) -> Vec<&str> {
@@ -43,6 +43,34 @@ pools:
         path: /var/lib/copies
 ";
 
+/// A project that keeps its security evidence -- the journal among it --
+/// for thirty days.
+const EVIDENCE_30_DAYS: &str = "retention:\n  security_evidence: 30d\n";
+
+#[test]
+fn the_journal_keeps_an_entry_for_the_security_evidence_s_period() {
+    // Decision 0160: the journal is security evidence, kept for that class's
+    // period as the project's `retention` writes it -- the one value, from
+    // its bounds to the recommendation -- on a pool as in memory.
+    for days in [1, 7, 90, 3650] {
+        let blocks = format!("retention:\n  security_evidence: {days}d\n");
+        for machine in ["", WITH_A_POOL] {
+            let image = build_on(&blocks, machine, &Nothing);
+            let kept = format!("MaxRetentionSec={days}d");
+            assert!(
+                settings(&text(&image, CONFIGURATION)).contains(&kept.as_str()),
+                "{days} days, {}: {}",
+                if machine.is_empty() {
+                    "in memory"
+                } else {
+                    "on a pool"
+                },
+                text(&image, CONFIGURATION)
+            );
+        }
+    }
+}
+
 #[test]
 fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
     let image = build("", &Nothing);
@@ -67,7 +95,7 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
 
 #[test]
 fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() {
-    let image = build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing);
+    let image = build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing);
     assert_eq!(
         settings(&text(&image, CONFIGURATION)),
         [
@@ -315,7 +343,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
         ("in memory", build("", &Nothing)),
         (
             "on a pool",
-            build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing),
+            build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing),
         ),
         ("on a pool, sealed", build_config(&sealed, &Nothing)),
     ] {

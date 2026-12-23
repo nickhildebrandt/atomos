@@ -386,6 +386,11 @@ entries! {
     /// 0201, the owner's P-1).
     LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held, Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
+    /// A consumer that reads a kind of data further back than its class's
+    /// period keeps it (decision 0160): it would read what is no longer
+    /// there, or keep it past what the project agreed.
+    RETENTION_OUTLIVED = "retention-outlived", Sense, Refused, Configuration, None,
+        "A consumer reads data further back than its class keeps it";
     /// An encrypted pool whose keys are in a vault a TPM opens, which only
     /// the installer seals (M8.4).
     UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, Held, Configuration, None,

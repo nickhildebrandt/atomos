@@ -11,7 +11,8 @@
 //!
 //! A fact of the project's, written once in its file: where its receiver
 //! is. Without the block nothing leaves a machine, and each keeps its own
-//! journal as `journal.keep` says. With it, every machine keeps its journal
+//! journal for the security evidence's period, which the project's
+//! `retention` writes (decision 0160). With it, every machine keeps its journal
 //! as before -- sealed where it is kept on a pool -- and ships it too,
 //! read from journald's own files by `atomos-node`, so that the journal is
 //! the buffer while the receiver is away.

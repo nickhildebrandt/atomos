@@ -10,6 +10,8 @@ sites:
 
 # No microcode, no non-free firmware, no codecs under patent pools.
 proprietary: false
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
 acknowledge:
   - warning: proprietary-left-out

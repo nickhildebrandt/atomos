@@ -6,21 +6,27 @@ Everything an atomos machine runs logs to the journal — atomos's own services,
 every service a module enables, the kernel, everything — and nothing keeps a log
 file of its own beside it. That is the owner's rule (2026-10-17), and no field
 turns it off. This module decides where journald keeps what it is told and for
-how long: on the first pool, in a dataset of its own, where the machine has a
+how long: for the security evidence's period of the project's `retention`
+(decision 0160), on the first pool, in a dataset of its own, where the machine has a
 pool; in memory, at most 64 MiB, where it has none. Nothing is forwarded to a
 syslog daemon, because there is none, and a build that would bring one — or
 `logrotate` — stops.
 
 ## Parameters
 
+A machine's file has no `journal` block; one written is refused at its line
+(decision 0160). The journal is security evidence, and how long it keeps an
+entry is that class's period, which the project's file writes once for
+every machine of it:
+
 ```
-journal:
-  keep: 90d       # how long an entry is kept; a whole number of days
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 ```
 
 | Field | Type | Default | What it means |
 | --- | --- | --- | --- |
-| `keep` | days, `1d` to `3650d` | a choice, written on every machine; `90d` recommended | Entries older than this are removed, in memory as on the pool (`MaxRetentionSec=`) |
+| `retention.security_evidence` (project) | days, `1d` to `3650d` | a choice, written in every project; `90d` recommended | Entries older than this are removed, in memory as on the pool (`MaxRetentionSec=`) |
 
 How much the journal takes is no field (decision 0100): journald's own bound,
 a tenth of the pool that holds the state, at most 4 GiB, always 15 % of it
@@ -29,8 +35,10 @@ free; in memory, at most 64 MiB.
 Ninety days because the BSI's minimum standard for logging and detection (2.1,
 November 2024) names that period: long enough to look back at an attack found
 weeks after it began, and what the journal knows about people — addresses,
-account names — is kept no longer than that unless somebody decides otherwise
-for the law they operate under.
+account names — is kept no longer than that unless the project's `retention`
+says otherwise for the law, or the works agreement, it operates under. The
+classes, their sources and the works council's part are the manual's
+[retention](../../manual/src/concepts/retention.md).
 
 | What decides | What follows |
 | --- | --- |
@@ -42,9 +50,11 @@ for the law they operate under.
 The build says which, among the decisions at the end of every build:
 
 ```
-journal      kept on the pool system, 90 days,   because it is the first pool, and the journal has a
-             a tenth of the pool at most          dataset of its own there; the 90 days are atomos's
-                                                  own, as `journal.keep` is not written
+journal      kept on the pool system, a tenth of   because it is the pool that holds the machine's
+             it at most, 90 days                  state, and the journal has a dataset of its own
+                                                  there, which atomos's standard bounds; the journal
+                                                  is security evidence, and the project's
+                                                  `retention.security_evidence` says 90 days
 ```
 
 ## Sealed
@@ -431,8 +441,9 @@ the boot, 64 MiB at most, ninety days for a machine that runs that long.
 description: Display in the entrance hall
 ```
 
-A machine with a pool: the journal on `system`, kept a year, and never more than
-4 GiB of it.
+A machine with a pool: the journal on `system`, kept for the security
+evidence's period of its project's `retention`, and never more than 4 GiB of
+it.
 
 ```yaml
 # archive.atomos.yaml
@@ -442,8 +453,6 @@ pools:
     datasets:
       - name: srv
         path: /srv
-journal:
-  keep: 365d
 
 acknowledge:
   - warning: data-without-backup

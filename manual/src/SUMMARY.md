@@ -166,6 +166,7 @@
 - [Data and availability](concepts/data-and-availability.md)
   - [Backups](concepts/backups.md)
   - [Sealed journals](concepts/sealed-journals.md)
+  - [Retention: three classes](concepts/retention.md)
   - [High availability in the app](concepts/high-availability-in-the-app.md)
   - [Data classes and the runtime-data rule](concepts/data-classes.md)
   - [Replication and failover](concepts/replication-and-failover.md)

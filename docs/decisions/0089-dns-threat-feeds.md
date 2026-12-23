@@ -36,6 +36,10 @@ off switch); the virtual-machine scenario waiting for stage 3 · **Research:** a
 >   refusal is logged" names, once roadmap M7.51 separates it from the
 >   evidence -- the sealed journal cannot drop single lines (Q-439); the
 >   works-council note stays.
+>   **2026-12-23** (M7.51 built): `journal.keep` is gone; the journal, and
+>   the refusal lines in it, are kept for the project's
+>   `retention.security_evidence` until roadmap M7.69 keeps the lines apart
+>   under the personal detail's period.
 
 ## Context
 
