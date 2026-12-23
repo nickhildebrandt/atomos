@@ -79,8 +79,8 @@ msgstr "S'han detectat caràcters no vàlids"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "S'ha produït un error en convertir la codificació de caràcters i això ha fet necessari utilitzar un caràcter alternatiu."
 
-msgid "Change _Encoding…"
-msgstr "Canvia la _Codificació de caràcters…"
+msgid "Change _Encoding"
+msgstr "Canvia la _Codificació de caràcters"
 
 msgid "File Has Changed on Disk"
 msgstr "El fitxer ha canviat al disc"
@@ -97,8 +97,8 @@ msgstr "Document restaurat"
 msgid "Unsaved document has been restored."
 msgstr "S'ha restaurat el document sense desar."
 
-msgid "Save _As…"
-msgstr "_Anomena i desa…"
+msgid "Save _As"
+msgstr "_Anomena i desa"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Canvis d'esborrany restaurats"
 msgid "Unsaved changes to the document have been restored."
 msgstr "S'han restaurat els canvis no desats al document."
 
-msgid "_Discard…"
-msgstr "D_escarta…"
+msgid "_Discard"
+msgstr "_Descarta"
 
-msgid "_Save…"
-msgstr "_Desa…"
+msgid "_Save"
+msgstr "_Desa"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Finestra nova"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Desa"
+msgid "_Discard Changes"
+msgstr "_Descarta els canvis"
 
-msgid "_Discard Changes…"
-msgstr "_Descarta els canvis…"
+msgid "_Find/Replace"
+msgstr "_Cerca i reemplaça"
 
-msgid "_Find/Replace…"
-msgstr "_Cerca i reemplaça…"
-
-msgid "_Print…"
-msgstr "_Imprimeix…"
+msgid "_Print"
+msgstr "_Imprimeix"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -702,9 +699,6 @@ msgstr "_Cancel·la"
 
 msgid "_Clear All"
 msgstr "_Neteja-ho tot"
-
-msgid "_Discard"
-msgstr "_Descarta"
 
 msgid "_Discard All"
 msgstr "_Descarta-ho tot"

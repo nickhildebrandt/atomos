@@ -42,11 +42,11 @@ msgstr "Didelis tekstas"
 msgid "High Contrast"
 msgstr "Didelis kontrastas"
 
-msgid "Power Off…"
-msgstr "Išjungti…"
+msgid "Power Off"
+msgstr "Išjungti"
 
-msgid "Restart…"
-msgstr "Perleisti…"
+msgid "Restart"
+msgstr "Perleisti"
 
 msgctxt "title"
 msgid "Power Off"

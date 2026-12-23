@@ -42,11 +42,11 @@ msgstr "Stor tekst"
 msgid "High Contrast"
 msgstr "Høj kontrast"
 
-msgid "Power Off…"
-msgstr "Sluk …"
+msgid "Power Off"
+msgstr "Sluk"
 
-msgid "Restart…"
-msgstr "Genstart …"
+msgid "Restart"
+msgstr "Genstart"
 
 msgctxt "title"
 msgid "Power Off"

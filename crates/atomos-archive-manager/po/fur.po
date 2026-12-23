@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "_Gnûf Archivi…"
+msgid "_New Archive"
+msgstr "_Gnûf Archivi"
 
-msgid "_Open…"
-msgstr "_Vierç…"
+msgid "_Open"
+msgstr "_Vierç"
 
-msgid "_Save As…"
-msgstr "_Salve Come…"
+msgid "_Save As"
+msgstr "_Salve Come"
 
 msgid "_Test Integrity"
 msgstr "Prove la in_tegritât"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Vierç"
 
-msgid "_Open With…"
-msgstr "_Vierç cun…"
+msgid "_Open With"
+msgstr "_Vierç cun"
 
 msgid "Open _Item Location"
 msgstr "Vierç posizion e_lement"
 
-msgid "_Extract…"
-msgstr "Tir_e fûr…"
-
-msgid "_Rename…"
-msgstr "_Cambie non…"
+msgid "_Rename"
+msgstr "_Cambie non"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -579,9 +576,6 @@ msgstr "_Gnûf non dal file:"
 
 msgid "_New folder name:"
 msgstr "_Gnûf non de cartele:"
-
-msgid "_Rename"
-msgstr "_Cambie non"
 
 msgid "Save"
 msgstr "Salve"

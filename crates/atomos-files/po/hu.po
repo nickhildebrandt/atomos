@@ -64,8 +64,8 @@ msgstr "_Kivágás"
 msgid "_Copy"
 msgstr "_Másolás"
 
-msgid "Rena_me…"
-msgstr "Át_nevezés…"
+msgid "Rena_me"
+msgstr "Át_nevezés"
 
 msgid "Mo_ve to Trash"
 msgstr "Át_helyezés a Kukába"
@@ -73,8 +73,8 @@ msgstr "Át_helyezés a Kukába"
 msgid "_Restore From Trash"
 msgstr "_Helyreállítás a Kukából"
 
-msgid "_Delete Permanently…"
-msgstr "_Végleges törlés…"
+msgid "_Delete Permanently"
+msgstr "_Végleges törlés"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Új _mappa…"
+msgid "New _Folder"
+msgstr "Új _mappa"
 
 msgid "_Paste"
 msgstr "_Beillesztés"
@@ -97,8 +97,8 @@ msgstr "_Beillesztés"
 msgid "Select _All"
 msgstr "Ö_sszes kijelölése"
 
-msgid "Empty _Trash…"
-msgstr "_Kuka ürítése…"
+msgid "Empty _Trash"
+msgstr "_Kuka ürítése"
 
 msgid "Files"
 msgstr "Fájlok"
@@ -124,8 +124,8 @@ msgstr "Listanézet"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Kuka ü_rítése…"
+msgid "_Empty Trash"
+msgstr "Kuka ü_rítése"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -482,9 +482,6 @@ msgstr "Üríti a kukát?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "A Kukában lévő összes elem véglegesen törlésre kerül"
-
-msgid "Empty _Trash"
-msgstr "_Kuka ürítése"
 
 msgid "Emptying Trash"
 msgstr "Kuka ürítése"

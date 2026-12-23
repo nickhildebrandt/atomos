@@ -64,8 +64,8 @@ msgstr "_ᱜᱮᱫᱽ"
 msgid "_Copy"
 msgstr "_ᱱᱚᱠᱚᱞ"
 
-msgid "Rena_me…"
-msgstr "_ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ..."
+msgid "Rena_me"
+msgstr "_ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ"
 
 msgid "Mo_ve to Trash"
 msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
@@ -73,8 +73,8 @@ msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
 msgid "_Restore From Trash"
 msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ ᱫᱚᱦᱚᱭ ᱢᱮ"
 
-msgid "_Delete Permanently…"
-msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ..."
+msgid "_Delete Permanently"
+msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "ᱱᱟᱶᱟ _ᱯᱚᱴᱚᱢ..."
+msgid "New _Folder"
+msgstr "ᱱᱟᱶᱟ _ᱯᱚᱴᱚᱢ"
 
 msgid "_Paste"
 msgstr "_ᱞᱟᱴᱷᱟ"
@@ -97,8 +97,8 @@ msgstr "_ᱞᱟᱴᱷᱟ"
 msgid "Select _All"
 msgstr "_ᱡᱷᱚᱛᱚ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
 
-msgid "Empty _Trash…"
-msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ..."
+msgid "Empty _Trash"
+msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ"
 
 msgid "Files"
 msgstr "ᱨᱮᱫᱽ ᱠᱚ"
@@ -124,8 +124,8 @@ msgstr "ᱛᱟᱞᱠᱟ ᱧᱮᱞ"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ..."
+msgid "_Empty Trash"
+msgstr "_ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -483,9 +483,6 @@ msgstr "ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱢᱮᱱᱟᱜ ᱡᱷᱚᱛᱚ ᱡᱤᱱᱤᱥ ᱜᱮ ᱥᱟᱹᱢᱩᱫᱽ ᱞᱟᱹᱜᱤᱫ ᱢᱮᱴᱟᱣ ᱪᱟᱵᱟᱜᱼᱟ"
-
-msgid "Empty _Trash"
-msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ"
 
 msgid "Emptying Trash"
 msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱟᱹᱞᱤ ᱮᱫᱟᱭ"

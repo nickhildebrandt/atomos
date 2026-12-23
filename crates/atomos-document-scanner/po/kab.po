@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "Ales asmizwer n yisebtar (_R)…"
+msgid "_Reorder Pages"
+msgstr "Ales asmizwer n yisebtar (_R)"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -450,8 +450,8 @@ msgstr "Ḍumm asebter asuf"
 msgid "Scan Multiple Pages"
 msgstr "Ḍumm aṭas n isebtar"
 
-msgid "Save As…"
-msgstr "Sekles am…"
+msgid "Save As"
+msgstr "Sekles am"
 
 msgid "_Save"
 msgstr "_Sekles"

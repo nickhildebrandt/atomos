@@ -64,8 +64,8 @@ msgstr "В_ырезать"
 msgid "_Copy"
 msgstr "_Копировать"
 
-msgid "Rena_me…"
-msgstr "_Переименовать…"
+msgid "Rena_me"
+msgstr "_Переименовать"
 
 msgid "Mo_ve to Trash"
 msgstr "_Отправить в корзину"
@@ -73,8 +73,8 @@ msgstr "_Отправить в корзину"
 msgid "_Restore From Trash"
 msgstr "_Восстановить из корзины"
 
-msgid "_Delete Permanently…"
-msgstr "_Удалить безвозвратно…"
+msgid "_Delete Permanently"
+msgstr "_Удалить безвозвратно"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Создать _папку…"
+msgid "New _Folder"
+msgstr "Создать _папку"
 
 msgid "_Paste"
 msgstr "_Вставить"
@@ -97,8 +97,8 @@ msgstr "_Вставить"
 msgid "Select _All"
 msgstr "Выделить _всё"
 
-msgid "Empty _Trash…"
-msgstr "О_чистить корзину…"
+msgid "Empty _Trash"
+msgstr "О_чистить корзину"
 
 msgid "Files"
 msgstr "Файлы"
@@ -124,8 +124,8 @@ msgstr "Вид списком"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "О_чистить корзину…"
+msgid "_Empty Trash"
+msgstr "О_чистить корзину"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -487,9 +487,6 @@ msgstr "Очистить корзину?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Все объекты, находящиеся в корзине, будут безвозвратно удалены"
-
-msgid "Empty _Trash"
-msgstr "О_чистить корзину"
 
 msgid "Emptying Trash"
 msgstr "Очистка корзины"

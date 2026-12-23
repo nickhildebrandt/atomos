@@ -42,11 +42,11 @@ msgstr "Text mare"
 msgid "High Contrast"
 msgstr "Contrast ridicat"
 
-msgid "Power Off…"
-msgstr "Oprește…"
+msgid "Power Off"
+msgstr "Oprește"
 
-msgid "Restart…"
-msgstr "Repornește…"
+msgid "Restart"
+msgstr "Repornește"
 
 msgctxt "title"
 msgid "Power Off"

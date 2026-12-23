@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "_Ný safnskrá…"
+msgid "_New Archive"
+msgstr "_Ný safnskrá"
 
-msgid "_Open…"
-msgstr "_Opna…"
+msgid "_Open"
+msgstr "_Opna"
 
-msgid "_Save As…"
-msgstr "Vi_sta sem…"
+msgid "_Save As"
+msgstr "Vi_sta sem"
 
 msgid "_Test Integrity"
 msgstr "_Leita að göllum"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Opna"
 
-msgid "_Open With…"
-msgstr "_Opna með…"
+msgid "_Open With"
+msgstr "_Opna með"
 
 msgid "Open _Item Location"
 msgstr "Opna staðsetn_ingu atriðis"
 
-msgid "_Extract…"
-msgstr "_Afþjappa…"
-
-msgid "_Rename…"
-msgstr "Endu_rnefna…"
+msgid "_Rename"
+msgstr "Endu_rnefna"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -579,9 +576,6 @@ msgstr "_Nýtt skráarheiti:"
 
 msgid "_New folder name:"
 msgstr "_Nýtt möppuheiti:"
-
-msgid "_Rename"
-msgstr "Endu_rnefna"
 
 msgid "Save"
 msgstr "Vista"

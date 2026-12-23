@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Počet souborů"
 
-msgid "_New Archive…"
-msgstr "_Nový archiv…"
+msgid "_New Archive"
+msgstr "_Nový archiv"
 
-msgid "_Open…"
-msgstr "_Otevřít…"
+msgid "_Open"
+msgstr "_Otevřít"
 
-msgid "_Save As…"
-msgstr "_Uložit jako…"
+msgid "_Save As"
+msgstr "_Uložit jako"
 
 msgid "_Test Integrity"
 msgstr "O_testovat integritu"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Otevřít"
 
-msgid "_Open With…"
-msgstr "_Otevřít pomocí…"
+msgid "_Open With"
+msgstr "_Otevřít pomocí"
 
 msgid "Open _Item Location"
 msgstr "Otevřít u_místění položky"
 
-msgid "_Extract…"
-msgstr "_Rozbalit…"
-
-msgid "_Rename…"
-msgstr "Pře_jmenovat…"
+msgid "_Rename"
+msgstr "Pře_jmenovat"
 
 msgid "Main Menu"
 msgstr "Hlavní nabídka"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Rozbalit soubory"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Rozbalit…"
+msgid "_Extract"
+msgstr "_Rozbalit"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -588,9 +585,6 @@ msgstr "Název _nového souboru:"
 
 msgid "_New folder name:"
 msgstr "Název _nové složky:"
-
-msgid "_Rename"
-msgstr "Pře_jmenovat"
 
 msgid "Save"
 msgstr "Ukládání"

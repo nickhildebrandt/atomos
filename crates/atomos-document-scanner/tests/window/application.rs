@@ -248,7 +248,7 @@ fn keys_pressed() {
     assert!(pressed(&window, "<Control>s"));
     chooser_answered(gtk::ResponseType::Cancel, None, None);
     assert!(pressed(&window, "<Control>n"));
-    respond(&window, &text(messages::DISCARD));
+    respond(&window, &text(messages::DISCARD.message()));
     assert_eq!(pages_of(&window), 0);
     window.destroy();
 }

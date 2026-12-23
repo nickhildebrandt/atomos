@@ -64,8 +64,8 @@ msgstr "Kesmoq"
 msgid "_Copy"
 msgstr "Nusxalash"
 
-msgid "Rena_me…"
-msgstr "Qayta nomlash…"
+msgid "Rena_me"
+msgstr "Qayta nomlash"
 
 msgid "Mo_ve to Trash"
 msgstr "Chiqindiga ko'chirish"
@@ -73,8 +73,8 @@ msgstr "Chiqindiga ko'chirish"
 msgid "_Restore From Trash"
 msgstr "_Axlat qutisidan tiklash"
 
-msgid "_Delete Permanently…"
-msgstr "_Doimiy o'chirish…"
+msgid "_Delete Permanently"
+msgstr "_Doimiy o'chirish"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Yangi _Papka…"
+msgid "New _Folder"
+msgstr "Yangi _Papka"
 
 msgid "_Paste"
 msgstr "Qo'yish"
@@ -97,8 +97,8 @@ msgstr "Qo'yish"
 msgid "Select _All"
 msgstr "Hammasini tanlang"
 
-msgid "Empty _Trash…"
-msgstr "_Chiqindini bo‘shatish…"
+msgid "Empty _Trash"
+msgstr "_Chiqindini bo'shatish"
 
 msgid "Files"
 msgstr "Fayllar"
@@ -124,8 +124,8 @@ msgstr "Roʻyxat koʻrinishi"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Chiqindini bo‘shatish…"
+msgid "_Empty Trash"
+msgstr "_Chiqindini bo‘shatish"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -474,9 +474,6 @@ msgstr "Chiqindi bo'shatilsinmi?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Chiqindidagi barcha elementlar butunlay oʻchirib tashlanadi"
-
-msgid "Empty _Trash"
-msgstr "_Chiqindini bo'shatish"
 
 msgid "Emptying Trash"
 msgstr "Chiqindi tozalanmoqda"

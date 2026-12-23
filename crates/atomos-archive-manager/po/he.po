@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "מספר הקבצים"
 
-msgid "_New Archive…"
-msgstr "_ארכיון חדש…"
+msgid "_New Archive"
+msgstr "_ארכיון חדש"
 
-msgid "_Open…"
-msgstr "_פתיחה…"
+msgid "_Open"
+msgstr "_פתיחה"
 
-msgid "_Save As…"
-msgstr "שמירה _בשם…"
+msgid "_Save As"
+msgstr "שמירה _בשם"
 
 msgid "_Test Integrity"
 msgstr "בדיקת _שלמות"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "פתיחה"
 
-msgid "_Open With…"
-msgstr "פתיחה ב_אמצעות…"
+msgid "_Open With"
+msgstr "פתיחה ב_אמצעות"
 
 msgid "Open _Item Location"
 msgstr "פתיחת מיקום ה_פריט"
 
-msgid "_Extract…"
-msgstr "_חילוץ…"
-
-msgid "_Rename…"
-msgstr "שינוי _שם…"
+msgid "_Rename"
+msgstr "_שינוי שם"
 
 msgid "Main Menu"
 msgstr "תפריט ראשי"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "חילוץ קבצים"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_חילוץ…"
+msgid "_Extract"
+msgstr "_חילוץ"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -589,9 +586,6 @@ msgstr "שם ה_קובץ החדש:"
 
 msgid "_New folder name:"
 msgstr "שם התיקייה ה_חדשה:"
-
-msgid "_Rename"
-msgstr "_שינוי שם"
 
 msgid "Save"
 msgstr "שמירה"

@@ -20,7 +20,8 @@
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
-//! asserts the list empty: its primary [`menu`], its [`keys`], its
+//! asserts the list empty: its primary [`menu`], every command's
+//! [`label`], its [`keys`], its
 //! [`layout`] -- the widths its breakpoints name, and its window at the
 //! smallest size with nothing GTK [`warnings`] of -- its page of the
 //! [`manual`], its long work's [`operations`] indicator, its [`sidebar`]
@@ -45,6 +46,7 @@ pub mod conformance;
 pub mod display;
 pub mod harness;
 pub mod keys;
+pub mod label;
 pub mod layout;
 pub mod location;
 pub mod manual;

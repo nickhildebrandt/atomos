@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "จำนวนไฟล์"
 
-msgid "_New Archive…"
-msgstr "ไฟล์จัดเก็บใ_หม่…"
+msgid "_New Archive"
+msgstr "ไฟล์จัดเก็บใ_หม่"
 
-msgid "_Open…"
-msgstr "_เปิด…"
+msgid "_Open"
+msgstr "_เปิด"
 
-msgid "_Save As…"
-msgstr "_บันทึกเป็น…"
+msgid "_Save As"
+msgstr "_บันทึกเป็น"
 
 msgid "_Test Integrity"
 msgstr "_ทดสอบความสมบูรณ์"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "เปิด"
 
-msgid "_Open With…"
-msgstr "เปิด_ด้วย…"
+msgid "_Open With"
+msgstr "เปิด_ด้วย"
 
 msgid "Open _Item Location"
 msgstr "_เปิดตำแหน่งรายการ"
 
-msgid "_Extract…"
-msgstr "แ_ตกออก…"
-
-msgid "_Rename…"
-msgstr "เ_ปลี่ยนชื่อ…"
+msgid "_Rename"
+msgstr "เ_ปลี่ยนชื่อ"
 
 msgid "Main Menu"
 msgstr "เมนูหลัก"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "แตกไฟล์"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "แ_ตกออก…"
+msgid "_Extract"
+msgstr "แ_ตกออก"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -580,9 +577,6 @@ msgstr "ชื่อไฟล์ใ_หม่:"
 
 msgid "_New folder name:"
 msgstr "ชื่อโฟลเดอร์ใ_หม่:"
-
-msgid "_Rename"
-msgstr "เ_ปลี่ยนชื่อ"
 
 msgid "Save"
 msgstr "บันทึก"

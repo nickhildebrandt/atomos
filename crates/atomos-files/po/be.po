@@ -64,8 +64,8 @@ msgstr "_Выразаць"
 msgid "_Copy"
 msgstr "С_капіяваць"
 
-msgid "Rena_me…"
-msgstr "Перайме_наваць…"
+msgid "Rena_me"
+msgstr "Перайме_наваць"
 
 msgid "Mo_ve to Trash"
 msgstr "_Выкінуць у сметніцу"
@@ -73,8 +73,8 @@ msgstr "_Выкінуць у сметніцу"
 msgid "_Restore From Trash"
 msgstr "_Аднавіць са сметніцы"
 
-msgid "_Delete Permanently…"
-msgstr "Выдаліць _незваротна…"
+msgid "_Delete Permanently"
+msgstr "Выдаліць _незваротна"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Новая _папка…"
+msgid "New _Folder"
+msgstr "Новая _папка"
 
 msgid "_Paste"
 msgstr "_Уставіць"
@@ -97,8 +97,8 @@ msgstr "_Уставіць"
 msgid "Select _All"
 msgstr "Вы_лучыць усё"
 
-msgid "Empty _Trash…"
-msgstr "_Ачысціць сметніцу…"
+msgid "Empty _Trash"
+msgstr "А_чысціць сметніцу"
 
 msgid "Files"
 msgstr "Файлы"
@@ -124,8 +124,8 @@ msgstr "Рэжым спіса"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Ачысціць сметніцу…"
+msgid "_Empty Trash"
+msgstr "_Ачысціць сметніцу"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -488,9 +488,6 @@ msgstr "Ачысціць сметніцу?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Усё змесціва сметніцы будзе незваротна выдалена"
-
-msgid "Empty _Trash"
-msgstr "А_чысціць сметніцу"
 
 msgid "Emptying Trash"
 msgstr "Ачыстка сметніцы"

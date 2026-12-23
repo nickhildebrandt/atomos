@@ -19,9 +19,10 @@
 //! directory against it as [`Catalogues`]: the template `<domain>.pot` the
 //! sources make, every language's catalogue `<language>.po` holding
 //! exactly the template's messages in the canonical form `atomos_gettext`
-//! writes, the messages new in the port listed in `untranslated.tsv` in the
-//! template's order, and `LINGUAS` naming every language that translates
-//! all the others. Each check says what breaks it, one finding each, so
+//! writes, each translation ending in an ellipsis only where its message
+//! does (R23.6), the messages new in the port listed in `untranslated.tsv`
+//! in the template's order, and `LINGUAS` naming every language that
+//! translates all the others. Each check says what breaks it, one finding each, so
 //! that a test asserts the list empty. A note -- the comment a source gives
 //! a message for its translator -- is a line of the template's for each of
 //! its lines, trimmed, as `xgettext` writes it, wherever it comes from.
@@ -33,7 +34,7 @@
 
 mod catalogues;
 mod template;
-mod xml;
+pub(crate) mod xml;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -235,7 +236,7 @@ fn note_lines(comment: &str) -> Vec<String> {
 /// # Errors
 ///
 /// When the directory cannot be listed.
-fn files(directory: &Path, extension: &str) -> Result<Vec<PathBuf>, Error> {
+pub(crate) fn files(directory: &Path, extension: &str) -> Result<Vec<PathBuf>, Error> {
     let mut paths = Vec::new();
     for entry in std::fs::read_dir(directory).map_err(unreadable(directory))? {
         paths.push(entry.map_err(unreadable(directory))?.path());

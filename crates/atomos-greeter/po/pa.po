@@ -42,10 +42,10 @@ msgstr "ਵੱਡੇ ਅੱਖਰ"
 msgid "High Contrast"
 msgstr "ਵੱਧ ਕਨਟਰਾਸਟ"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr "…ਬੰਦ ਕਰੋ"
 
-msgid "Restart…"
+msgid "Restart"
 msgstr "...ਮੁੜ-ਚਾਲੂ ਕਰੋ"
 
 msgctxt "title"

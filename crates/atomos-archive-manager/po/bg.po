@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Брой файлове"
 
-msgid "_New Archive…"
-msgstr "_Нов архив…"
+msgid "_New Archive"
+msgstr "_Нов архив"
 
-msgid "_Open…"
-msgstr "_Отваряне…"
+msgid "_Open"
+msgstr "_Отваряне"
 
-msgid "_Save As…"
-msgstr "_Запазване като…"
+msgid "_Save As"
+msgstr "_Запазване като"
 
 msgid "_Test Integrity"
 msgstr "_Проверка на архива"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Отваряне"
 
-msgid "_Open With…"
-msgstr "Отваряне _с…"
+msgid "_Open With"
+msgstr "Отваряне _с"
 
 msgid "Open _Item Location"
 msgstr "Отваряне на _местоположение"
 
-msgid "_Extract…"
-msgstr "_Разархивиране…"
-
-msgid "_Rename…"
-msgstr "Преи_менуване…"
+msgid "_Rename"
+msgstr "П_реименуване"
 
 msgid "Main Menu"
 msgstr "Основно меню"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Разархивиране на файлове"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Разархивиране…"
+msgid "_Extract"
+msgstr "_Разархивиране"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -585,9 +582,6 @@ msgstr "_Ново име на файл:"
 
 msgid "_New folder name:"
 msgstr "_Ново име на папка:"
-
-msgid "_Rename"
-msgstr "П_реименуване"
 
 msgid "Save"
 msgstr "Запазване"

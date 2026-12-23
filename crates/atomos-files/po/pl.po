@@ -64,8 +64,8 @@ msgstr "_Wytnij"
 msgid "_Copy"
 msgstr "S_kopiuj"
 
-msgid "Rena_me…"
-msgstr "Zmień _nazwę…"
+msgid "Rena_me"
+msgstr "Zmień _nazwę"
 
 msgid "Mo_ve to Trash"
 msgstr "Prz_enieś do kosza"
@@ -73,8 +73,8 @@ msgstr "Prz_enieś do kosza"
 msgid "_Restore From Trash"
 msgstr "_Przywróć z kosza"
 
-msgid "_Delete Permanently…"
-msgstr "Usuń t_rwale…"
+msgid "_Delete Permanently"
+msgstr "Usuń t_rwale"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Nowy _katalog…"
+msgid "New _Folder"
+msgstr "Nowy _katalog"
 
 msgid "_Paste"
 msgstr "Wk_lej"
@@ -97,8 +97,8 @@ msgstr "Wk_lej"
 msgid "Select _All"
 msgstr "Z_aznacz wszystko"
 
-msgid "Empty _Trash…"
-msgstr "Op_różnij kosz…"
+msgid "Empty _Trash"
+msgstr "Op_różnij kosz"
 
 msgid "Files"
 msgstr "Pliki"
@@ -124,8 +124,8 @@ msgstr "Widok listy"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Opróżnij kosz…"
+msgid "_Empty Trash"
+msgstr "_Opróżnij kosz"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -493,9 +493,6 @@ msgstr "Opróżnić kosz?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Wszystkie elementy w koszu zostaną bezpowrotne usunięte"
-
-msgid "Empty _Trash"
-msgstr "Op_różnij kosz"
 
 msgid "Emptying Trash"
 msgstr "Opróżnianie kosza"

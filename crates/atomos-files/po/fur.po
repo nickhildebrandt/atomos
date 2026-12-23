@@ -64,8 +64,8 @@ msgstr "_Taie"
 msgid "_Copy"
 msgstr "_Copie"
 
-msgid "Rena_me…"
-msgstr "Cambie _non…"
+msgid "Rena_me"
+msgstr "Cambie _non"
 
 msgid "Mo_ve to Trash"
 msgstr "Mô_f te Scovacere"
@@ -73,8 +73,8 @@ msgstr "Mô_f te Scovacere"
 msgid "_Restore From Trash"
 msgstr "_Tire fûr de Scovacere"
 
-msgid "_Delete Permanently…"
-msgstr "_Elimine par simpri…"
+msgid "_Delete Permanently"
+msgstr "_Elimine par simpri"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Gnove _cartele…"
+msgid "New _Folder"
+msgstr "Gnove _cartele"
 
 msgid "_Paste"
 msgstr "_Tache"
@@ -97,8 +97,8 @@ msgstr "_Tache"
 msgid "Select _All"
 msgstr "Selezione d_ut"
 
-msgid "Empty _Trash…"
-msgstr "Dis_vuede scovacere…"
+msgid "Empty _Trash"
+msgstr "Dis_vuede scovacere"
 
 msgid "Files"
 msgstr "Files"
@@ -124,8 +124,8 @@ msgstr "Viodude a liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Disvuede scovacere…"
+msgid "_Empty Trash"
+msgstr "_Disvuede scovacere"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -474,9 +474,6 @@ msgstr "Disvuedâ la scovacere?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Ducj i elements te scovacere a vignaran eliminâts par simpri"
-
-msgid "Empty _Trash"
-msgstr "Dis_vuede scovacere"
 
 msgid "Emptying Trash"
 msgstr "Disvuede la scovacere"

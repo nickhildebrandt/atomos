@@ -24,6 +24,7 @@ use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::{
     DELAY, Indicator, LINGER, Operation, Operations, Placement, Scope, State, closing, launcher,
 };
@@ -42,7 +43,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Operations",
     name: "Operations Test",
     summary: "Tests the operations",
-    about: "_About Operations Test",
+    about: Label::new("_About Operations Test"),
     domain: "atomos-kit-operations-test",
     stylesheet: "",
     licence: Licence::Apache20,

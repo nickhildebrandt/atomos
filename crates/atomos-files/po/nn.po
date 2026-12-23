@@ -64,8 +64,8 @@ msgstr "_Klipp ut"
 msgid "_Copy"
 msgstr "_Kopier"
 
-msgid "Rena_me…"
-msgstr "Gje _nytt namn …"
+msgid "Rena_me"
+msgstr "Gje _nytt namn"
 
 msgid "Mo_ve to Trash"
 msgstr "Fly_tt til papirkorga"
@@ -73,8 +73,8 @@ msgstr "Fly_tt til papirkorga"
 msgid "_Restore From Trash"
 msgstr "_Gjenopprett frå papirkorga"
 
-msgid "_Delete Permanently…"
-msgstr "_Slett for godt …"
+msgid "_Delete Permanently"
+msgstr "_Slett for godt"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Ny _mappe …"
+msgid "New _Folder"
+msgstr "Ny _mappe"
 
 msgid "_Paste"
 msgstr "_Lim inn"
@@ -97,8 +97,8 @@ msgstr "_Lim inn"
 msgid "Select _All"
 msgstr "Vel _alt"
 
-msgid "Empty _Trash…"
-msgstr "_Tøm papirkorga …"
+msgid "Empty _Trash"
+msgstr "_Tøm papirkorga"
 
 msgid "Files"
 msgstr "Filer"
@@ -124,8 +124,8 @@ msgstr "Vis som liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Tøm papirkorga …"
+msgid "_Empty Trash"
+msgstr "_Tøm papirkorga"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -480,9 +480,6 @@ msgstr "Vil du tømme papirkorga?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Alle filene i papirkorga vert sletta for godt"
-
-msgid "Empty _Trash"
-msgstr "_Tøm papirkorga"
 
 msgid "Emptying Trash"
 msgstr "Tømmer papirkorga"
