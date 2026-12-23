@@ -18,9 +18,10 @@
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289); and the scan
+//! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
-//! and outliving a lost network (decision 0224, roadmap M22.96).
+//! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
+//! unsaved work holding the session's end (decision 0209).
 
 use std::path::Path;
 use std::time::Duration;
@@ -296,6 +297,36 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+}
+
+/// Verifies: R23.15. Technique: scenario. Oracle: observation.
+#[test]
+fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
+    // Decision 0209, M22.94: the session manager holds the apps'
+    // inhibitions -- ada's, a unit of the system manager in her account's
+    // slice, holding its name before the session starts. A page modified in
+    // the Text Editor holds the session's end off in the editor's name; a
+    // logout is refused while it does, no shell's dialog being there yet to
+    // ask ada, and the session goes on; saved, nothing holds the end. (Held
+    // at logind too once polkit is on the image: logind refuses a block
+    // inhibitor to all but root without it.) Then a logout with nothing held
+    // ends her graphical session alone (archreview-r31 R31-8): a program she
+    // left running from an SSH login survives it, and she has a new session.
+    use acceptance::inhibitions::{
+        a_logout_ends_the_graphical_session_alone, the_session_manager_serves,
+        unsaved_work_holds_the_end,
+    };
+
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    nothing_failed_to_start(&said);
+    let root = at.join("keys/ssh-root");
+    the_session_manager_serves(&machine, port, &key, &root);
+    unsaved_work_holds_the_end(&machine, port, &key, &root);
+    a_logout_ends_the_graphical_session_alone(port, &key);
+    nothing_failed_to_start(&plain(&machine.said()));
 }
 
 #[test]

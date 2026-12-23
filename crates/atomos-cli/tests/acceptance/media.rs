@@ -34,8 +34,7 @@ use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
 use atomos_modules::media::NEVER_PLAYED_BY;
 use atomos_testkit::timeout::Timeout;
 
-use super::alarms::{Desktop, a_desktop_with};
-use super::desktop::its_hardware;
+use super::alarms::{Desktop, a_desktop_to_log_in_to};
 
 /// What starts every line of a measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0157";
@@ -117,7 +116,7 @@ const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 /// A desktop session for `ada` on the desktop machine's own hardware -- a
 /// screen, so that her session runs on the seat, and its sound card.
 pub(crate) fn a_desktop_with_a_sound_card(at: &std::path::Path) -> Desktop {
-    a_desktop_with(at, |network| its_hardware(at, network))
+    a_desktop_to_log_in_to(at)
 }
 
 /// The card is `ada`'s by her session on the seat, not by a group: she may

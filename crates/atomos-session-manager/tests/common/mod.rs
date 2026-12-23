@@ -1,0 +1,569 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A session laid out for the session manager: its two buses, atomos's own
+//! broker hosted by atomos-testkit (CONTRIBUTING.md §7) -- the system bus,
+//! where the test plays logind and its name alone may be owned, and the
+//! person's session bus, where apps call the service and the test may play
+//! the shell's end-session dialog -- and the service itself on a thread,
+//! served until its buses go.
+//!
+//! The played logind answers `Inhibit` as systemd 257 does, with a
+//! descriptor: one end of a pair of sockets whose other end the test keeps,
+//! so that a test reads logind's own oracle -- an inhibitor holds exactly
+//! as long as its descriptor is open somewhere -- by whether the kept end
+//! hears its peer hang up.
+//!
+//! Nothing here waits by the clock. The played services are the test kit's
+//! stand-ins (`atomos_testkit::bus::Service`), and they, the journal and
+//! the played systemd tell one [`Changed`] of the session's each time they
+//! did something, which a test's wait looks at again; an inhibitor let go is
+//! waited for as its kept end hears the hang-up, and a bus name as the
+//! bus's `NameOwnerChanged` says it. Each wait has one deadline, and says
+//! what it waited for where it passes.
+
+#![expect(
+    dead_code,
+    reason = "every test binary compiles all of this and none uses all of it"
+)]
+
+use std::convert::Infallible;
+use std::os::fd::OwnedFd;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use atomos_dbus::connection::{self, BUS, Connection};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::ObjectPath;
+use atomos_dbus::value::Value;
+use atomos_journal::notify::Supervisor;
+use atomos_session_manager::ending::{ASKED_AT_MOST, DIALOG, DIALOG_PATH, SHELL};
+use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
+use atomos_session_manager::program::{Error, Places, Service};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
+use atomos_testkit::bus::{self, Bus, Configuration};
+use atomos_testkit::changed::Changed;
+use atomos_testkit::timeout::Timeout;
+
+/// The person the session is.
+pub(crate) const UID: u32 = 1000;
+
+/// The person's user, as logind names it.
+pub(crate) const USER: &str = "/org/freedesktop/login1/user/_1000";
+
+/// The person's graphical session, as logind names it.
+pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";
+
+/// GTK's `LOGOUT`.
+pub(crate) const LOGOUT: u32 = 1;
+/// GTK's `SWITCH`.
+pub(crate) const SWITCH: u32 = 2;
+/// GTK's `SUSPEND`.
+pub(crate) const SUSPEND: u32 = 4;
+/// GTK's `IDLE`.
+pub(crate) const IDLE: u32 = 8;
+
+/// What the service says, kept for the test to read, each write told.
+#[derive(Clone, Default)]
+pub(crate) struct Journal {
+    /// Everything said so far.
+    said: Arc<Mutex<Vec<u8>>>,
+    /// Told with each write.
+    changed: Changed,
+}
+
+impl Journal {
+    /// A journal whose writes are told to `changed`.
+    pub(crate) fn telling(changed: &Changed) -> Self {
+        Self {
+            said: Arc::default(),
+            changed: changed.clone(),
+        }
+    }
+
+    /// Everything said so far.
+    pub(crate) fn text(&self) -> String {
+        String::from_utf8_lossy(&self.said.lock().expect("the journal")).into_owned()
+    }
+
+    /// Waits until `words` have been said, looked at again with each write,
+    /// within [`Timeout::Answer`].
+    #[track_caller]
+    pub(crate) fn awaited(&self, words: &str) {
+        self.changed.awaited(words, Timeout::Answer.duration(), || {
+            self.text().contains(words)
+        });
+    }
+}
+
+impl std::io::Write for Journal {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.said
+            .lock()
+            .expect("the journal")
+            .extend_from_slice(bytes);
+        self.changed.tell();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// What a played service answers a call.
+pub(crate) enum Reply {
+    /// Its answer, with this body.
+    Values(Vec<Value>),
+    /// Its answer, `h` 0, carrying this descriptor.
+    Descriptor(OwnedFd),
+    /// Its refusal, as this error.
+    Refused(&'static str),
+}
+
+/// How a played service answers.
+pub(crate) type Answerer = Box<dyn FnMut(&Message) -> Reply + Send>;
+
+/// A service played on a bus: the test kit's stand-in, which owns its
+/// names, answers each call as the test says, keeps every call it was
+/// made, sends the signals the test hands it, and tells the session's
+/// [`Changed`] of each.
+pub(crate) struct Peer {
+    service: bus::Service,
+}
+
+impl Peer {
+    /// The service owning `names` on `bus`, answering by `answer`, telling
+    /// `changed`; serving once this returns.
+    pub(crate) fn start(
+        bus: &Bus,
+        names: &[&str],
+        changed: &Changed,
+        mut answer: Answerer,
+    ) -> Self {
+        let service = bus::Service::telling(
+            bus,
+            names,
+            changed,
+            move |call: &Message| {
+                vec![match answer(call) {
+                    Reply::Values(body) => bus::answer(call, body),
+                    Reply::Descriptor(descriptor) => {
+                        bus::answer(call, vec![Value::UnixFd(0)]).with_fds(vec![descriptor])
+                    }
+                    Reply::Refused(name) => bus::refusal(call, name, "refused by the test"),
+                }]
+            },
+            |_: &Message| Vec::new(),
+        );
+        Self { service }
+    }
+
+    /// The bodies of the calls of `member` made so far, in order.
+    pub(crate) fn calls(&self, member: &str) -> Vec<Vec<Value>> {
+        self.service.bodies(member)
+    }
+
+    /// The paths of the calls of `member` made so far, in order.
+    pub(crate) fn paths(&self, member: &str) -> Vec<String> {
+        self.service
+            .calls()
+            .into_iter()
+            .filter(|call| call.member == member)
+            .map(|call| call.path)
+            .collect()
+    }
+
+    /// Sends `signal`.
+    pub(crate) fn emit(&self, signal: Message) {
+        self.service.send(signal);
+    }
+
+    /// The service gone from the bus once this returns: its connection
+    /// closed, its names let go of -- as a service that exits.
+    pub(crate) fn stop(&mut self) {
+        self.service.stop();
+    }
+}
+
+/// How the played logind answers.
+#[derive(Clone)]
+pub(crate) struct Said {
+    /// The user's `Display`: the session's path, or `/` for none.
+    pub(crate) display: &'static str,
+    /// The members refused, as polkit refuses them.
+    pub(crate) refused: Vec<&'static str>,
+    /// `CanPowerOff`'s and `CanReboot`'s word.
+    pub(crate) can: &'static str,
+    /// Whether `Inhibit` is answered without its descriptor.
+    pub(crate) no_descriptor: bool,
+}
+
+impl Said {
+    /// A desktop's: the person's graphical session, every call answered.
+    pub(crate) fn desktop() -> Self {
+        Self {
+            display: SESSION,
+            refused: Vec::new(),
+            can: "yes",
+            no_descriptor: false,
+        }
+    }
+}
+
+/// The ends logind kept of the inhibitors it handed out, in order.
+pub(crate) type Inhibitors = Arc<Mutex<Vec<OwnedFd>>>;
+
+/// Whether the inhibitor whose kept end is `held` is let go: every copy of
+/// the end handed out closed -- now, without waiting.
+pub(crate) fn let_go(held: &OwnedFd) -> bool {
+    let mut watched = [PollFd::new(held, PollFlags::IN)];
+    let none = Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    atomos_syscall::event::poll(&mut watched, Some(&none)).expect("the kept end polled");
+    watched[0].revents().contains(PollFlags::HUP)
+}
+
+/// Waits until each inhibitor `which` names, by its place among those
+/// logind handed out, is let go: until its kept end hears the hang-up,
+/// within [`Timeout::Answer`].
+///
+/// # Panics
+///
+/// Where one is held still by then, saying `what` was waited for.
+#[track_caller]
+pub(crate) fn awaited_let_go(inhibitors: &Inhibitors, which: &[usize], what: &str) {
+    // Copies of the kept ends, waited on without the lock, which logind's
+    // thread takes to hand out the next.
+    let kept: Vec<OwnedFd> = {
+        let inhibitors = inhibitors.lock().expect("the inhibitors");
+        which
+            .iter()
+            .map(|at| inhibitors[*at].try_clone().expect("a copy of the kept end"))
+            .collect()
+    };
+    // Each waited for in turn: all are let go once the last is.
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    for end in &kept {
+        loop {
+            let mut watched = [PollFd::new(end, PollFlags::IN)];
+            let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+            match atomos_syscall::event::poll(&mut watched, Some(&left)) {
+                Ok(_) if watched[0].revents().contains(PollFlags::HUP) => break,
+                Ok(_) | Err(Errno::INTR) => assert!(
+                    Instant::now() < deadline,
+                    "waited {:?} in vain for {what}",
+                    Timeout::Answer.duration()
+                ),
+                Err(error) => panic!("the kept ends polled: {}", atomos_error::said(&error)),
+            }
+        }
+    }
+}
+
+/// logind played on `bus` as `said` says, telling `changed`.
+/// The test kit's logind has none of the members the service ends a
+/// session by yet; roadmap M0.315 moves them there, and this answerer goes.
+pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhibitors) -> Peer {
+    let said = said.clone();
+    Peer::start(
+        bus,
+        &["org.freedesktop.login1"],
+        changed,
+        Box::new(move |call| {
+            let member = call.member().map_or_default(ToString::to_string);
+            let body = call.body().map_or_default(<[Value]>::to_vec);
+            match member.as_str() {
+                refused if said.refused.contains(&refused) => {
+                    Reply::Refused("org.freedesktop.DBus.Error.AccessDenied")
+                }
+                "Inhibit" if said.no_descriptor => Reply::Values(Vec::new()),
+                "Inhibit" => {
+                    let (kept, handed) =
+                        std::os::unix::net::UnixStream::pair().expect("a pair of sockets");
+                    inhibitors.lock().expect("the inhibitors").push(kept.into());
+                    Reply::Descriptor(handed.into())
+                }
+                "GetUser" => Reply::Values(vec![ObjectPath::read(USER).expect("a path").into()]),
+                "Get" if body.get(1).and_then(Value::string) == Some("Display") => {
+                    let id = if said.display == "/" { "" } else { "c1" };
+                    Reply::Values(vec![Value::Variant(Box::new(Value::Struct(vec![
+                        id.into(),
+                        ObjectPath::read(said.display).expect("a path").into(),
+                    ])))])
+                }
+                "CanPowerOff" | "CanReboot" => Reply::Values(vec![said.can.into()]),
+                "Terminate" | "PowerOff" | "Reboot" => Reply::Values(Vec::new()),
+                _ => Reply::Refused("org.freedesktop.DBus.Error.UnknownMethod"),
+            }
+        }),
+    )
+}
+
+/// The shell's end-session dialog played on `session`'s bus: it opens, or
+/// refuses to where `refuses`.
+pub(crate) fn shell(session: &Session, refuses: bool) -> Peer {
+    Peer::start(
+        &session.bus,
+        &[SHELL],
+        &session.changed,
+        Box::new(move |_| {
+            if refuses {
+                Reply::Refused("org.freedesktop.DBus.Error.Failed")
+            } else {
+                Reply::Values(Vec::new())
+            }
+        }),
+    )
+}
+
+/// A signal of the dialog's, `member`.
+pub(crate) fn dialog_signal(member: &str) -> Message {
+    Message::signal(DIALOG_PATH, DIALOG, member).expect("a signal")
+}
+
+/// systemd as a test plays it: what it is told kept, and told to the
+/// session's [`Changed`]; its watchdog the test's.
+pub(crate) struct Watching {
+    pub(crate) told: Arc<Mutex<Vec<String>>>,
+    pub(crate) changed: Changed,
+    pub(crate) watchdog: Option<Duration>,
+}
+
+impl Supervisor for Watching {
+    fn tell(&mut self, state: &str) {
+        self.told.lock().expect("told").push(state.to_owned());
+        self.changed.tell();
+    }
+
+    fn watchdog(&self) -> Option<Duration> {
+        self.watchdog
+    }
+}
+
+/// A session, its service running.
+pub(crate) struct Session {
+    /// Where everything the test waits on is told: logind, the dialogs,
+    /// the journal and systemd.
+    pub(crate) changed: Changed,
+    /// What the service says.
+    pub(crate) journal: Journal,
+    /// logind.
+    pub(crate) logind: Peer,
+    /// The ends logind kept of the inhibitors it handed out, in order.
+    pub(crate) inhibitors: Inhibitors,
+    /// An app, a client of the service on the session bus.
+    pub(crate) app: Connection,
+    /// What the service told systemd.
+    pub(crate) told: Arc<Mutex<Vec<String>>>,
+    /// The service's thread, until it is joined.
+    pub(crate) service: Option<JoinHandle<Result<Infallible, Error>>>,
+    /// The system bus.
+    pub(crate) system: Bus,
+    /// The session bus.
+    pub(crate) bus: Bus,
+}
+
+impl Session {
+    /// A session whose logind answers as `said` says, the service started
+    /// and serving.
+    pub(crate) fn serving(said: &Said) -> Self {
+        Self::watched(said, None)
+    }
+
+    /// The same, systemd watching the service with `watchdog`.
+    pub(crate) fn watched(said: &Said, watchdog: Option<Duration>) -> Self {
+        Self::laid(said, watchdog, ASKED_AT_MOST)
+    }
+
+    /// The same, the person asked about the session's end for at most
+    /// `asked_at_most`.
+    pub(crate) fn laid(said: &Said, watchdog: Option<Duration>, asked_at_most: Duration) -> Self {
+        let system = Bus::configured(
+            "session-manager-system",
+            Configuration::system().owning("org.freedesktop.login1"),
+        );
+        let session = Bus::configured("session-manager-session", Configuration::session());
+        let changed = Changed::new();
+        let inhibitors = Inhibitors::default();
+        let logind = logind(&system, &changed, said, Arc::clone(&inhibitors));
+        let places = Places {
+            system_bus: system.address().to_owned(),
+            session_bus: session.address().to_owned(),
+            uid: UID,
+            asked_at_most,
+        };
+        let journal = Journal::telling(&changed);
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let service = {
+            let mut journal = journal.clone();
+            let mut watching = Watching {
+                told: Arc::clone(&told),
+                changed: changed.clone(),
+                watchdog,
+            };
+            std::thread::spawn(move || {
+                let mut service = Service::start(&places, &mut journal)?;
+                loop {
+                    service.serve_once(&mut journal, &mut watching)?;
+                }
+            })
+        };
+        owned(&session, NAME);
+        let app = session.connect();
+        Self {
+            changed,
+            journal,
+            logind,
+            inhibitors,
+            app,
+            told,
+            service: Some(service),
+            system,
+            bus: session,
+        }
+    }
+
+    /// Waits until `done` holds, looked at again as each thing the test
+    /// waits on is told, within [`Timeout::Answer`]; says `what` where it
+    /// never does.
+    #[track_caller]
+    pub(crate) fn awaited(&self, what: &str, done: impl FnMut() -> bool) {
+        self.changed.awaited(what, Timeout::Answer.duration(), done);
+    }
+
+    /// A call of `member` of the manager's interface by `client`, with
+    /// `body`.
+    pub(crate) fn call_by(
+        client: &mut Connection,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Result<Message, connection::Error> {
+        Self::call_at(client, PATH, INTERFACE, member, body)
+    }
+
+    /// A call of `member` of `interface` at `path` by `client`.
+    pub(crate) fn call_at(
+        client: &mut Connection,
+        path: &str,
+        interface: &str,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Result<Message, connection::Error> {
+        let call = Message::method_call(path, member)
+            .and_then(|call| call.with_interface(interface))
+            .and_then(|call| call.with_destination(NAME))
+            .and_then(|call| call.with_body(body))
+            .expect("a call");
+        client.call(&call, Timeout::Answer.duration())
+    }
+
+    /// A call of `member` of the manager's interface by the app.
+    pub(crate) fn call(
+        &mut self,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Result<Message, connection::Error> {
+        Self::call_by(&mut self.app, member, body)
+    }
+
+    /// The app's `Inhibit`, as GTK asks it on Wayland: its cookie.
+    pub(crate) fn inhibit(&mut self, application: &str, reason: &str, flags: u32) -> u32 {
+        inhibit_by(&mut self.app, application, reason, flags)
+    }
+
+    /// The service ended, as its unit's stop ends it: its result, once its
+    /// buses are gone.
+    pub(crate) fn ended(mut self) -> Result<Infallible, Error> {
+        drop(self.bus);
+        self.service
+            .take()
+            .expect("the service")
+            .join()
+            .expect("the service's thread")
+    }
+}
+
+/// Waits until `name` has an owner on `bus`, as the bus's
+/// `NameOwnerChanged` says it, within [`Timeout::Start`]: on a connection
+/// of its own, which matches the bus's word before it asks, so that an
+/// owner taken in between is said either way.
+///
+/// # Panics
+///
+/// Where it has none by then, saying so.
+#[track_caller]
+pub(crate) fn owned(bus: &Bus, name: &str) {
+    let patience = Timeout::Start.duration();
+    let deadline = Instant::now() + patience;
+    let mut watcher = bus.connect();
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(BUS)
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.argument(0, name))
+        .expect("a rule");
+    watcher.add_match(&rule, patience).expect("matched");
+    let mut held = watcher
+        .name_owner(name, patience)
+        .unwrap_or_else(|error| panic!("{name}'s owner: {}", atomos_error::said(&error)))
+        .is_some();
+    while !held {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let said = watcher
+            .receive(left)
+            .unwrap_or_else(|error| panic!("{name}'s owner: {}", atomos_error::said(&error)))
+            .unwrap_or_else(|| panic!("waited {patience:?} in vain for {name}'s owner"));
+        held = said.member().map(AsRef::as_ref) == Some("NameOwnerChanged")
+            && said
+                .body()
+                .ok()
+                .and_then(|body| body.get(2)?.string().map(|owner| !owner.is_empty()))
+                == Some(true);
+    }
+}
+
+/// `client`'s `Inhibit`, as GTK asks it on Wayland: its cookie.
+pub(crate) fn inhibit_by(
+    client: &mut Connection,
+    application: &str,
+    reason: &str,
+    flags: u32,
+) -> u32 {
+    let answer = Session::call_by(
+        client,
+        "Inhibit",
+        vec![
+            application.into(),
+            0_u32.into(),
+            reason.into(),
+            flags.into(),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("inhibited: {}", atomos_error::said(&error)));
+    match answer.body().expect("a body") {
+        [Value::Uint32(cookie)] => *cookie,
+        other => panic!("a cookie, not {other:?}"),
+    }
+}
+
+/// The name of the error a call was refused with.
+pub(crate) fn refused(answer: Result<Message, connection::Error>) -> String {
+    match answer {
+        Err(connection::Error::Refused { name, .. }) => name,
+        other => panic!("refused, not {other:?}"),
+    }
+}
+
+/// The one value an answer carries.
+pub(crate) fn value(answer: Result<Message, connection::Error>) -> Value {
+    match answer.expect("answered").body().expect("a body") {
+        [value] => value.clone(),
+        other => panic!("one value, not {other:?}"),
+    }
+}

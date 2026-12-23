@@ -2578,6 +2578,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-session-manager"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [

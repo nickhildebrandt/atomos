@@ -78,7 +78,7 @@ use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
 use reaching::families;
 use sayable::{left_behind, unlisted_makeshift, unsayable};
-use session::{SESSION_UNSET, session_confined};
+use session::{SESSION_UNSET, session_and_bus_confined};
 
 pub use accepting::{Accepting, Address, Answers};
 pub use clock::ClockAccess;
@@ -307,6 +307,13 @@ pub struct Service {
     /// A login session on a console of the machine's, for a service that
     /// puts something on its screen.
     pub session: Option<Session>,
+    /// The person's own bus, for a unit of the person's session that serves
+    /// on it or calls over it: `None` for one that speaks to none.
+    pub person_bus: Option<PersonBus>,
+    /// The slice it runs in (`Slice=`), for a unit of a person's session
+    /// below their account's slice; `None` leaves it its layer's
+    /// ([`Service::layer`]).
+    pub slice: Option<String>,
     /// The socket systemd listens on for it, for a service its first
     /// connection starts: a `.socket` unit of the service's name written
     /// beside it and enabled for `sockets.target`, the socket handed to the
@@ -1504,6 +1511,8 @@ impl Service {
             wanted_by: Vec::new(),
             exception: None,
             session: None,
+            person_bus: None,
+            slice: None,
             listening: None,
             accepting: None,
             serving: None,
@@ -1911,7 +1920,8 @@ fn restarts(out: &mut String, service: &Service) {
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
-    let _ = writeln!(out, "Slice={}", service.layer.slice());
+    let slice = service.slice.as_deref().unwrap_or(service.layer.slice());
+    let _ = writeln!(out, "Slice={slice}");
     streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
@@ -2216,9 +2226,7 @@ fn what_was_decided(out: &mut String, service: &Service) {
     if service.private_devices {
         let _ = writeln!(out, "PrivateDevices=yes");
     }
-    if let Some(session) = &service.session {
-        session_confined(out, session);
-    }
+    session_and_bus_confined(out, service.session.as_ref(), service.person_bus.as_ref());
 
     for (directive, value) in BASELINE {
         // An excepted unit is missing exactly the directives its case cannot
