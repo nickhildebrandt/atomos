@@ -1,13 +1,0 @@
-name: xm
-variables:
-  admins:
-    value:
-      lue:
-      - name- name: eaf
-        shell: /dok/dcks
-      - name: wtecd
-        shell: /auz/dagz
-users:
-services:{%- for admin in admins %}
-  - name:	~}	bcglq,uepf	|{				hpbpi?	}{ admin.shell }}
-{%- endfor %}

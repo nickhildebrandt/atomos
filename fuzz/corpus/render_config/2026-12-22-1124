@@ -1,13 +1,0 @@
-name
-variables:
- adminssssssss:
-    value:
-      - name: ada
-!       shell: /bin/bash
-      - name: grace
-        shell: /bin/bash
-users:
-{%-for       in admins %}
-  - name: {{ admin.name }}
-   [{ adni}}}}}
-{%- endfor %}

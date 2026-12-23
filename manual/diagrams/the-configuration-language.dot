@@ -6,7 +6,7 @@
 // its characters alone, and what the field it is written in takes of it.
 
 digraph "How atomos reads a value written in a file" {
-    written [label="A value in a file\nafter its variables are printed into it"];
+    written [label="A value written in a file\na variable's value goes in after it is read"];
     left_out [label="YAML atomos leaves out\nan anchor, an alias, a tag, ---,\na folded block, a tab as indentation,\na carriage return, a key written twice", class="refused"];
 
     subgraph cluster_scalar {
