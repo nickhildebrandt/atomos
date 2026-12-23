@@ -57,6 +57,7 @@ pub(crate) mod supply;
 pub mod tooling;
 mod tree;
 mod units;
+mod unprivileged;
 mod updater;
 pub mod upstream;
 pub mod variables;

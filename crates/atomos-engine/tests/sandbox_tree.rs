@@ -186,7 +186,7 @@ fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
     assert_eq!(
         binary.mode,
         Some(0o755),
-        "and its mode, because giving a file away takes the setuid bit with it"
+        "and its mode, which the builder does not set on what it writes"
     );
 }
 
@@ -688,6 +688,54 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
         !carries("srv/a", "system.posix_acl_access"),
         "and the access control list too: the next run's programs see the image"
     );
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_set_id_file_a_program_left_is_read_back_and_folded_in_without_its_bits() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let workspace = common::directory("set-id");
+    let base = workspace.path().join("root");
+    let manifest = materialise(&more(), &base).expect("written out");
+    take_ownership(&base, &manifest).expect("applied");
+    // What a maintainer script made set-user-ID, and a directory it made
+    // set-group-ID, which hands down its group and raises nothing.
+    let upper = workspace.path().join("upper");
+    left(&upper.join("usr/bin/elevated"), "ELF");
+    fs::set_permissions(
+        upper.join("usr/bin/elevated"),
+        fs::Permissions::from_mode(0o4755),
+    )
+    .expect("the owner may set it");
+    fs::create_dir_all(upper.join("var/mail")).expect("a directory");
+    for (directory, mode) in [
+        ("usr", 0o755),
+        ("usr/bin", 0o755),
+        ("var", 0o755),
+        ("var/mail", 0o2775),
+    ] {
+        fs::set_permissions(upper.join(directory), fs::Permissions::from_mode(mode))
+            .expect("a mode");
+    }
+
+    let changes = read_upper(&upper, &base).expect("read back");
+    let mode = |path: &str| changes.kept.entry(path).map(|entry| entry.mode);
+    assert_eq!(mode("/usr/bin/elevated"), Some(0o755), "not read back");
+    assert_eq!(mode("/var/mail"), Some(0o2775), "a directory's is");
+    fold(&base, &upper, &changes).expect("folded in");
+    let on_disk = |path: &str| {
+        fs::symlink_metadata(base.join(path))
+            .expect("folded in")
+            .permissions()
+            .mode()
+            & 0o7777
+    };
+    assert_eq!(
+        on_disk("usr/bin/elevated"),
+        0o755,
+        "nor folded in: the next run's programs see the image"
+    );
+    assert_eq!(on_disk("var/mail"), 0o2775);
 }
 
 #[test]

@@ -1059,7 +1059,7 @@ fn in_use(directory: &Path) -> bool {
 /// a path, its environment -- and a line break in that would start a line of
 /// the program's choosing, read as another notice or as why the sandbox
 /// failed. Every control character is written escaped.
-fn notice(text: &str) {
+pub(crate) fn notice(text: &str) {
     use std::io::Write as _;
     let text = one_line(text);
     let _ = writeln!(std::io::stderr(), "{NOTICE}{text}");

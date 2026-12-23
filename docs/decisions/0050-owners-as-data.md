@@ -9,6 +9,16 @@ check against the owners Debian gives, and Ubuntu's restriction answered the
 supported way · **Paragraphs:** §3, §12, §14 ("The build
 sandbox"), §15's fourth exception · round 16
 
+**Amended 2026-12-23** ([decision
+0325](0325-no-file-of-an-image-raises-a-privilege.md), block setidclear):
+no file of an image raises a privilege. The measured claims below that an
+image carries Debian's set-user-ID bits (`su`, `mount`, `passwd`, `chage`,
+`unix_chkpwd`), the launch helper as `root:messagebus 4754` and `fping`'s
+`cap_net_raw+ep` describe the images of 2026-12-06: a build now lays every
+file without its set-user-ID and set-group-ID bits and its capabilities,
+leaves `su`, `passwd`, `chage` and the launch helper out, and the
+networked apt test holds `fping` `0755` with no capability.
+
 ## Context
 
 The build sandbox maps a range of subordinate ids into its user namespace

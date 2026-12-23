@@ -21,15 +21,19 @@ use std::path::PathBuf;
 /// sandbox a package step runs in — what goes into it, what comes back out of
 /// it — and how a step's result is written down. A module's own epoch cannot
 /// see this crate, and a change here (the setuid bits a tree lost on the way
-/// back, once) changes what every package step produces. And the extractor:
+/// back, once) changes what every package step produces -- so does the rule
+/// of what raises a privilege, which the read-back holds every file to
+/// ([`unprivileged`]). And the extractor:
 /// which packages a step installs ([`resolve`]), in which order, and the
 /// essential packages' files laid before dpkg runs ([`bootstrap`]) -- and the
 /// tar reader that reads them.
 ///
 /// [`resolve`]: src/resolve.rs
 /// [`bootstrap`]: src/bootstrap.rs
+/// [`unprivileged`]: src/unprivileged.rs
 const MAKES_A_STEP: &[&str] = &[
     "src/sandbox",
+    "src/unprivileged.rs",
     "src/layer.rs",
     "src/resolve.rs",
     "src/bootstrap.rs",

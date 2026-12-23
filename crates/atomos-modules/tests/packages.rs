@@ -272,8 +272,18 @@ fn how_a_package_is_installed_is_this_projects_decision() {
             "{name} would be unpacked\n{dpkg}"
         );
     }
+    // Only the manual pages of a program left out with it (decision 0325),
+    // each by its name.
     assert!(
-        !dpkg.contains("path-exclude /usr/share/man"),
+        dpkg.lines()
+            .filter_map(|line| line.strip_prefix("path-exclude /usr/share/man/"))
+            .all(|page| {
+                page.starts_with("*/")
+                    && page
+                        .rsplit_once('.')
+                        .is_some_and(|(_, compressed)| compressed == "gz")
+                    && !page.contains("*.")
+            }),
         "the manual pages stay: an atomos machine is one where `man nft` works\n{dpkg}"
     );
     assert!(

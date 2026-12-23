@@ -13,6 +13,15 @@ removed (M15.20, M15.23); the extractor built, with no base image anywhere
 **Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
 fifth exceptions
 
+**Amended 2026-12-23** ([decision
+0325](0325-no-file-of-an-image-raises-a-privilege.md), block setidclear):
+the kernel keeps every owner and mode dpkg and the maintainer scripts set,
+and the image takes them, but for a file's set-user-ID and set-group-ID
+bits and its capabilities, which the sandbox does not read back; the
+integrity check holds a package's file to its `.deb`'s mode, or a
+statoverride's, less those bits. The set-ID programs no caller has are not
+unpacked (`path-exclude`).
+
 ## Context
 
 Debian's packages give files to `man`, `postgres`, `_apt` and a hundred
