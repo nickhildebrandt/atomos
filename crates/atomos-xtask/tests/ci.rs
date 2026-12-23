@@ -581,10 +581,9 @@ impl Fixture {
     /// ([`Self::conformant`]), the deps stage's workspace and tools beside
     /// it: the `PATH` and the `CARGO_HOME` a run is to be given.
     fn passing(&self) -> [String; 2] {
+        // The deps stage's jobs judge the workspace the fixture was made
+        // with ([`Fixture::new`]): one each passes.
         let conformant = self.conformant();
-        // The deps stage's jobs judge a workspace: one each passes.
-        deps_fixture::workspace(&self.root());
-        self.git(&["add", "."]);
         let cargo_home = self.directory.path().join("cargo-home");
         let tools = deps_fixture::tools(&self.directory.path().join("tools"), &cargo_home);
         [
@@ -953,7 +952,7 @@ const FUZZ: [(&str, &str); 4] = [
     (
         "fuzz/Cargo.toml",
         "[package]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
-         publish = false\n\n[[bin]]\nname = \"waits\"\npath = \"targets/waits.rs\"\n",
+         publish = false\n\n[workspace]\n\n[[bin]]\nname = \"waits\"\npath = \"targets/waits.rs\"\n",
     ),
     (
         "fuzz/Cargo.lock",
@@ -1837,11 +1836,13 @@ fn sleeping(
             .flatten()
             .flatten()
             .any(|run| {
-                ["contract-cryptography.log", "contract-toolchain.log"]
-                    .iter()
-                    .all(|log| {
-                        std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0)
-                    })
+                [
+                    "contract-cryptography.log",
+                    "contract-toolchain.log",
+                    "contract-suites.log",
+                ]
+                .iter()
+                .all(|log| std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0))
             })
     });
     let [stage, child]: [String; 2] = read
