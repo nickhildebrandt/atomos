@@ -970,6 +970,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-unbound-control",
  "atomos-version",
  "flate2",
  "proptest",
@@ -1561,6 +1562,7 @@ dependencies = [
  "atomos-reflect",
  "atomos-template",
  "atomos-testkit",
+ "atomos-unbound-control",
  "atomos-update",
  "atomos-vault",
  "atomos-wake",
@@ -2635,6 +2637,18 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-unbound-control"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 

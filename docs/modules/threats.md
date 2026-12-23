@@ -58,9 +58,13 @@ What the build writes for it:
   `atomos-feeds-load.path` while the request `/run/atomos-feeds/changed`
   is there: a user systemd makes up for it, in Unbound's group and the
   fetcher's, on local sockets alone, which takes the request away
-  (`atomos-feeds take changed`) and then runs
-  `unbound-control auth_zone_reload <zone>` for each feed's zone and the
-  versions'.
+  (`atomos-feeds take changed`) and then tells Unbound to read each
+  feed's zone again, and the versions' last -- `atomos-feeds reload
+  <zone>...`, by atomos's own client of Unbound's control socket
+  ([decision 0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md)),
+  `auth_zone_reload` a zone, each apart: a zone Unbound does not read is
+  said at `error` and fails the run, and the others are read all the same.
+  No program of Unbound's runs.
 - **Requests, never lost.** A path unit watches nothing while the unit it
   starts runs, and checks its paths again as that unit ends
   (systemd.path(5)). Each loader is therefore started while its request
@@ -555,12 +559,9 @@ fetcher scores 1.6 in `systemd-analyze security`, held under 1.9
 1.3. Neither is claimed running: each runs once and ends. The fetcher has
 the internet and nothing else, writes its state directory alone, and reads
 abuse.ch's key from its credentials; the loader has Unbound's control socket
-and no network at all -- netlink beside it, over which `unbound-control`
-lists the machine's addresses to resolve Unbound's `control-interface:`, and
-refuses to ask where it cannot. Where AppArmor profiles are loaded (roadmap
-M4.9),
-Debian's profile for Unbound needs `/var/lib/atomos-feeds/* r` beside
-what it allows.
+and no network at all, and no address family but the local one. Where
+AppArmor profiles are loaded (roadmap M4.9), Debian's profile for Unbound
+needs `/var/lib/atomos-feeds/* r` beside what it allows.
 
 ## Cut to atomos
 
