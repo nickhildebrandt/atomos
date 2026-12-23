@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
-use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
@@ -455,14 +455,15 @@ impl Facility for Watched<'_> {
         self.recipes()?.1.source(pinned)
     }
 
-    fn built(&self, key: &[u8; 32]) -> Option<Rootfs> {
-        let (_, recipes) = self.recipes().ok()?;
-        crate::facility::built(recipes.cache, key)
-    }
-
-    fn keep(&self, key: &[u8; 32], result: &Rootfs) {
-        let recipes = self.recipes().into_iter();
-        recipes.for_each(|(_, recipes)| crate::facility::keep(recipes.cache, key, result));
+    fn recipe(
+        &self,
+        (what, key): (&str, &[u8; 32]),
+        build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
+    ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
+        // Given only where there are recipes (`facility` above).
+        let refused = |refusal| atomos_modulekit::module::Error::sandboxed("build", what, refusal);
+        let (_, recipes) = self.recipes().map_err(refused)?;
+        recipes.made((what, key), build)
     }
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {

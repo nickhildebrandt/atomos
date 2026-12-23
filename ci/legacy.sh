@@ -11334,6 +11334,19 @@ stage_effect() {
         archive_reachable=0
     fi
 
+    # The recipes the tests' images build from source -- OpenZFS, the XDP
+    # program -- built before the first test into the store they share, by
+    # the driver's job of its own name, which says what each recipe was and
+    # writes its time down unjudged, and held to at the stage's end: a test
+    # that built one itself fails the stage, named
+    # (crates/atomos-ci/src/recipes.rs).
+    if [ "$archive_reachable" -eq 0 ]; then
+        skip "L3-L4: the recipes job builds from the archive, and deb.debian.org is not reachable"
+    elif ! "$ATOMOS_CI_DRIVER" recipes warm "$REPO_ROOT/target/release/atomos" "$REPO_ROOT/examples" "$REPO_ROOT/target/tmp" "$TIMES/recipes.tsv" "$KEPT"; then
+        fail "L3-L4 tests: the recipes they build from could not be built before them (above)"
+        return
+    fi
+
     for target in "${targets[@]}"; do
         local crate name
         # tracked_files yields absolute paths, so the crate is the directory
@@ -11356,6 +11369,11 @@ stage_effect() {
         fi
         acceptance_tests "$crate" "$name" || true
     done
+    if [ "$archive_reachable" -eq 0 ]; then
+        skip "L3-L4: the store of recipes is held to the recipes job's only where it ran, and deb.debian.org is not reachable"
+    elif ! "$ATOMOS_CI_DRIVER" recipes held "$REPO_ROOT/target/tmp"; then
+        fail "L3-L4 tests: a test built a recipe the recipes job had not (above)"
+    fi
 }
 
 # How many acceptance tests run at once, and in how much memory (Q-188, round

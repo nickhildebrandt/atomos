@@ -45,6 +45,7 @@ mod placing;
 mod proof;
 mod publish;
 mod reading;
+mod recipes;
 mod restore;
 mod scan;
 mod slot;
@@ -739,6 +740,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         from_record,
         locked,
         new_pcr_policy_key,
+        recipes_only,
     } = asked
     else {
         anyhow::bail!("atomos build was not asked for");
@@ -746,6 +748,12 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
     let reading::Located {
         places, reminders, ..
     } = reading::located(config.as_deref())?;
+    if *recipes_only {
+        let built = (places.iter())
+            .try_for_each(|place| recipes::built(place, (cache.as_ref(), *fresh), output));
+        reading::remind(output, &reminders);
+        return built;
+    }
     one_machine_where_asked(
         places.len(),
         named.is_some(),

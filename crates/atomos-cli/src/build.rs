@@ -495,8 +495,8 @@ fn ready(
         .chain([shared.as_path()])
         .collect();
     reading::trusting(&mut read.config, &given)?;
-    reading::linking(&display, &mut read.config, &given)?;
-    reading::backing_up(&display, &mut read.config, &given)?;
+    reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
+    reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
     // What the operator already has, before anything is built: a second image
     // of one machine is an update, and an update that rotates the identity
     // every client trusts is an update that breaks them all (§13). Made
@@ -1178,7 +1178,7 @@ impl Progress for Leg<'_> {
 /// With Debian's packages kept between builds and shared by all of them (§13) —
 /// but not for a build told to be fresh: that is a build that distrusts what is
 /// stored, and it fetches every package again too.
-fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
+pub(crate) fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
     let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
         .context("preparing the build sandbox")?;
     Ok(if fresh {

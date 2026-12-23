@@ -17,7 +17,7 @@
 //!   signature its project puts on it, by a key atomos carries by
 //!   fingerprint;
 //! - **a place to keep the result** under the hash of everything it depends
-//!   on, in the step store ([`Facility::built`]), so that a second build
+//!   on, in the step store ([`Facility::recipe`]), so that a second build
 //!   against the same kernel builds nothing;
 //! - **a signature** made outside the sandbox with the operator's Secure Boot
 //!   db key, which never enters it;
@@ -35,6 +35,15 @@
 
 use crate::rootfs::Rootfs;
 use crate::sandbox::{Refusal, Sandbox};
+
+/// Where a recipe's result came from ([`Facility::recipe`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Made {
+    /// Kept by an earlier build under the same key.
+    Kept,
+    /// Built by this one, and kept for the next.
+    Built,
+}
 
 /// A package as the verified indexes name it: what an environment is made of,
 /// and so what a result built in it is keyed by.
@@ -117,12 +126,22 @@ pub trait Facility: Sync {
     /// [`Refusal`], saying what could not be fetched or did not hold.
     fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal>;
 
-    /// What an earlier build kept under `key`, if anything.
-    fn built(&self, key: &[u8; 32]) -> Option<Rootfs>;
-
-    /// Keep `result` under `key`, for the next build. Never fatal: a result
-    /// that could not be kept is built again.
-    fn keep(&self, key: &[u8; 32], result: &Rootfs);
+    /// The result of a recipe, `(what, key)` -- what it makes in a person's
+    /// words, and its key: what an earlier build kept under the key, or what
+    /// `build` makes, kept then for the next build. The key is held from the look until the result is kept, so that two
+    /// builds that ask for it at once build it once: the second waits, and
+    /// finds it kept. A holder that is killed leaves nobody waiting. Never
+    /// fatal where the store fails: a result that cannot be kept is built
+    /// again next time.
+    ///
+    /// # Errors
+    ///
+    /// What `build` said, where it built nothing.
+    fn recipe(
+        &self,
+        recipe: (&str, &[u8; 32]),
+        build: &mut dyn FnMut() -> Result<Rootfs, crate::module::Error>,
+    ) -> Result<(Rootfs, Made), crate::module::Error>;
 
     /// `module`, a kernel module, signed as the kernel's own `sign-file`
     /// signs one, with the operator's Secure Boot db key -- outside the

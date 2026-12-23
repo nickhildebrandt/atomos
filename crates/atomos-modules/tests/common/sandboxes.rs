@@ -17,7 +17,8 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::download::{Downloads, Pin};
-use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::module::Error;
 use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
@@ -167,7 +168,11 @@ impl Facility for StandIn {
         Ok(Vec::new())
     }
 
-    fn built(&self, _: &[u8; 32]) -> Option<Rootfs> {
+    fn recipe(
+        &self,
+        _: (&str, &[u8; 32]),
+        _: &mut dyn FnMut() -> Result<Rootfs, Error>,
+    ) -> Result<(Rootfs, Made), Error> {
         let mut built = Rootfs::new();
         for (path, contents) in [
             ("/modules/spl.ko", &b"\x7fELF spl"[..]),
@@ -175,12 +180,12 @@ impl Facility for StandIn {
             ("/usr/sbin/zpool", b"\x7fELF zpool"),
             ("/ingress.o", b"\x7fELF ingress"),
         ] {
-            built.write(path, contents, 0o755).ok()?;
+            built
+                .write(path, contents, 0o755)
+                .map_err(|error| Error::tree("stand-in", "a kept result", error))?;
         }
-        Some(built)
+        Ok((built, Made::Kept))
     }
-
-    fn keep(&self, _: &[u8; 32], _: &Rootfs) {}
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
         Ok([module, b"~Module signature appended~\n"].concat())

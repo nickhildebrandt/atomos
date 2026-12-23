@@ -105,6 +105,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
     match task.as_str() {
         "ci" => ci(rest),
         "judge" => judge(rest),
+        "recipes" => crate::recipes::main(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
         "control-groups" => crate::control_groups::main(rest),
@@ -138,6 +139,8 @@ fn usage() -> String {
          \x20                    working tree, then cargo fmt\n\
          \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
          \x20                    a run's times judged against a machine's history\n\
+         \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
+         \x20                    the acceptance tests' recipes built before them, and held after\n\
          \x20 gating [--ignored] <ignored>\n\
          \x20                    the tests a stage runs of a test program: its listing, read\n\
          \x20                    from standard input, less the --ignored listing in <ignored>;\n\

@@ -173,6 +173,11 @@ use acceptance::vm::{
 use common::fixtures::edited;
 
 #[test]
+fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them_as_the_page_shows() {
+    acceptance::recipes::said_as_the_page_shows(&workspace());
+}
+
+#[test]
 fn a_configuration_becomes_a_machine_that_starts() {
     starts_with_every_claim_held(&workspace(), Processor::Newest);
 }

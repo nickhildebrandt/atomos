@@ -1,0 +1,659 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The recipes the acceptance tests' images need, built before the first
+//! test starts, into the store every test shares -- and held there at the
+//! stage's end.
+//!
+//! A recipe is what a step builds from source in the build facility
+//! (decision 0056) -- OpenZFS for the image's kernel, the XDP ingress
+//! program -- kept under a key of its inputs alone. The acceptance tests
+//! share one store of them, `acceptance-recipes` in the target's `tmp/`
+//! (`shared_with_every_test`): built by whichever test asked first, one of
+//! them took minutes more than the others, and which one changed from run
+//! to run (line I, 2026-12-23). So the effect stage builds them first, as a
+//! job of its own with its own name, time and level:
+//!
+//! - **`recipes warm`** runs `atomos build <project> --recipes-only` on
+//!   every example project, side by side, each in a cache laid as each test
+//!   lays its own -- its recipes and downloads the shared ones -- so that
+//!   what a test's build asks for is there. Which projects build from
+//!   source is their plans', not a list's: a project none of whose steps
+//!   does says so and costs its plan. What it judges is what each recipe
+//!   was -- `atomos` says it, kept or built, with the start of its key --
+//!   and its time is written down in its history under `recipes` and
+//!   shown, never judged: a run that builds a recipe and one that finds
+//!   them all kept take two times by construction, and a level of them
+//!   would fail the one it is there to remove. The store's entries are
+//!   written down beside it.
+//! - **`recipes held`**, at the stage's end, holds the store to what was
+//!   written down: an entry more is a recipe a test built itself, which the
+//!   warming missed -- a configuration whose recipe no example's reaches --
+//!   and fails the stage, named.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use atomos_output::Output;
+
+use crate::history::{self, Row};
+use crate::process::Program;
+
+/// What a project's recipes may take at most: OpenZFS compiled on a busy
+/// build machine, with the steps before it, is minutes.
+const WITHIN: Duration = Duration::from_mins(40);
+
+/// The name the job's runs are kept under in its history.
+const NAME: &str = "recipes";
+
+/// The file a project is known by in its directory.
+const PROJECT: &str = "atomos.project.yaml";
+
+/// The store of recipes every test shares, in the target's `tmp/`.
+const SHARED: &str = "acceptance-recipes";
+
+/// The downloads every test shares, in the target's `tmp/`.
+const DOWNLOADS: &str = "acceptance-downloads";
+
+/// The cache the job builds in, in the target's `tmp/`: its own steps, the
+/// shared recipes and downloads.
+const WARMING: &str = "acceptance-warming";
+
+/// The store's entries as the job left them, in the target's `tmp/`.
+const WRITTEN: &str = "acceptance-recipes.held";
+
+/// What the job could not do.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It was asked for something else.
+    #[error(
+        "recipes takes `warm <atomos> <examples> <shared> <history> <tier>` or `held <shared>`"
+    )]
+    Usage,
+    /// A file or folder could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
+        /// It.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A file or folder could not be made or written.
+    #[error("{} could not be made or written", path.display())]
+    Unmade {
+        /// It.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// `atomos` could not be run.
+    #[error("{program} could not be run")]
+    Unrun {
+        /// The command, as a person would type it.
+        program: String,
+        /// Why.
+        #[source]
+        source: crate::process::Error,
+    },
+    /// A project's recipes were not built.
+    #[error("the recipes of {} could not be built: {program} ended with {status}", project.display())]
+    Unbuilt {
+        /// The project.
+        project: PathBuf,
+        /// The command, as a person would type it.
+        program: String,
+        /// What it ended with.
+        status: i32,
+    },
+    /// A project's build ended in a panic of the thread that ran it.
+    #[error("a project's build ended in a panic")]
+    Panicked,
+    /// The run's time could not be written down.
+    #[error("the time of the run could not be written down")]
+    Unkept(#[source] history::Error),
+    /// The store is not as the job left it.
+    #[error(
+        "the store of recipes is not as the recipes job left it -- a recipe the tests needed \
+         and no example project's build reached:\n{}",
+        .0.join("\n")
+    )]
+    Changed(Vec<String>),
+}
+
+/// `recipes warm <atomos> <examples> <shared> <history> <tier>` or
+/// `recipes held <shared>`: what the process exits with.
+pub fn main(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let done = match arguments {
+        [verb, atomos, examples, shared, history, tier] if verb == "warm" => warm(
+            Path::new(atomos),
+            Path::new(examples),
+            Path::new(shared),
+            (Path::new(history), tier),
+            &output,
+        ),
+        [verb, shared] if verb == "held" => held(Path::new(shared), &output),
+        _ => Err(Error::Usage),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Every example project's recipes built into the store the tests share in
+/// `shared` by `atomos`, its time written down in `history` under `tier`,
+/// and the store's entries written down.
+///
+/// # Errors
+///
+/// A project whose recipes failed, or a cache, history or
+/// list that could not be read or written: what it was.
+fn warm(
+    atomos: &Path,
+    examples: &Path,
+    shared: &Path,
+    (history, tier): (&Path, &str),
+    output: &Output,
+) -> Result<(), Error> {
+    let projects = projects(examples)?;
+    // Absolute, as each link of the cache names what it links to.
+    let shared = &std::path::absolute(shared).map_err(|error| unread(shared, error))?;
+    let started = Instant::now();
+    // Side by side, each in a cache of its own as each test builds in its
+    // own: a recipe two of them ask for at once is built by one while the
+    // other waits for its key.
+    let ran: Vec<(String, Result<(), Error>)> = std::thread::scope(|scope| {
+        let running: Vec<_> = (projects.iter())
+            .map(|project| scope.spawn(|| built(atomos, project, shared)))
+            .collect();
+        let ended = running.into_iter().map(std::thread::ScopedJoinHandle::join);
+        ended.map(|ended| ended.unwrap_or_else(panicked)).collect()
+    });
+    for (said, _) in &ran {
+        said.lines().for_each(|line| output.note(line));
+    }
+    ran.into_iter().try_for_each(|(_, done)| done)?;
+    let seconds = started.elapsed().as_secs_f64();
+    let entries = entries(&shared.join(SHARED))?;
+    let written = shared.join(WRITTEN);
+    std::fs::write(&written, listed(&entries)).map_err(|error| unmade(&written, error))?;
+    kept(history, tier, seconds)?;
+    output.note(&format!(
+        "recipes: {} projects in {seconds:.1} s, {} entries in the store; the time written \
+         down, never judged: a run that builds a recipe and one that finds them all kept take \
+         two times by construction, and what each recipe was is said above",
+        projects.len(),
+        entries.len(),
+    ));
+    Ok(())
+}
+
+/// What could not be made or written at `path`, and why.
+fn unmade(path: &Path, source: std::io::Error) -> Error {
+    Error::Unmade {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// What could not be read at `path`, and why.
+fn unread(path: &Path, source: std::io::Error) -> Error {
+    Error::Unread {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// The example projects in `examples`, in order: each directory with a
+/// project file.
+fn projects(examples: &Path) -> Result<Vec<PathBuf>, Error> {
+    let read = std::fs::read_dir(examples).map_err(|error| unread(examples, error))?;
+    let mut projects: Vec<PathBuf> = read
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.join(PROJECT).is_file())
+        .collect();
+    projects.sort();
+    Ok(projects)
+}
+
+/// What a thread that panicked leaves: no output, and its failure.
+fn panicked(_: Box<dyn std::any::Any + Send>) -> (String, Result<(), Error>) {
+    (String::new(), Err(Error::Panicked))
+}
+
+/// The cache the job builds `project`'s recipes in, in `shared`, laid as
+/// each test lays its own (`shared_with_every_test`): its recipes and
+/// downloads linked to the shared ones, its steps and its sandbox its own.
+fn laid(shared: &Path, project: &Path) -> std::io::Result<PathBuf> {
+    let name = project.file_name().unwrap_or(project.as_os_str());
+    let cache = shared.join(WARMING).join(name);
+    std::fs::create_dir_all(&cache)?;
+    let downloads = shared.join(DOWNLOADS);
+    for (kept, there) in [
+        ("blobs", downloads.join("blobs")),
+        ("packages", downloads.join("packages")),
+        ("recipes", shared.join(SHARED)),
+    ] {
+        std::fs::create_dir_all(&there)?;
+        if std::fs::symlink_metadata(cache.join(kept)).is_err() {
+            std::os::unix::fs::symlink(&there, cache.join(kept))?;
+        }
+    }
+    Ok(cache)
+}
+
+/// `project`'s recipes built by `atomos` in a cache of its own in `shared`
+/// ([`laid`]): what it said, and whether it did.
+fn built(atomos: &Path, project: &Path, shared: &Path) -> (String, Result<(), Error>) {
+    let cache = match laid(shared, project) {
+        Ok(cache) => cache,
+        Err(error) => return (String::new(), Err(unmade(&shared.join(WARMING), error))),
+    };
+    let program = Program::new(atomos)
+        .arg("build")
+        .arg(project)
+        .args(["--recipes-only", "--cache"])
+        .arg(&cache);
+    let said = match program.output(WITHIN) {
+        Ok(said) => said,
+        Err(source) => {
+            let program = program.said();
+            return (String::new(), Err(Error::Unrun { program, source }));
+        }
+    };
+    let text = [said.output, said.errors].concat();
+    let text = String::from_utf8_lossy(&text).into_owned();
+    if !said.exit.success() {
+        let why = Error::Unbuilt {
+            project: project.to_owned(),
+            program: program.said(),
+            status: said.exit.status(),
+        };
+        return (text, Err(why));
+    }
+    (text, Ok(()))
+}
+
+/// The run of `seconds` written down in `history` under `tier`, as every
+/// run of the stages is.
+fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
+    let when = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let row = Row {
+        when: when.to_string(),
+        tier: tier.to_owned(),
+        commit: commit(),
+        seconds,
+        result: "ok".to_owned(),
+        name: NAME.to_owned(),
+    };
+    history::append(history, &row).map_err(Error::Unkept)
+}
+
+/// The commit the run is on, short, as the stages keep it: `-` outside a
+/// repository.
+fn commit() -> String {
+    std::env::current_dir()
+        .ok()
+        .and_then(|here| {
+            crate::repository::asked(&here, &["rev-parse", "--short", "HEAD"], None).ok()
+        })
+        .map(|said| String::from_utf8_lossy(&said).trim().to_owned())
+        .filter(|said| !said.is_empty())
+        .unwrap_or_else(|| "-".to_owned())
+}
+
+/// The store in `shared` held to the entries [`warm`] wrote down: one more,
+/// or one fewer, is named and fails.
+///
+/// # Errors
+///
+/// What differs, or a store or list that could not be read.
+fn held(shared: &Path, output: &Output) -> Result<(), Error> {
+    let written = shared.join(WRITTEN);
+    let before = std::fs::read_to_string(&written).map_err(|error| unread(&written, error))?;
+    let after = entries(&shared.join(SHARED))?;
+    let differences = differences(&read(&before), &after);
+    if differences.is_empty() {
+        output.note(&format!(
+            "recipes: the store holds the {} entries the recipes job left, and no test built one",
+            after.len()
+        ));
+        return Ok(());
+    }
+    Err(Error::Changed(differences))
+}
+
+/// The entries of the store at `store`, each by its key -- its directory
+/// and its file -- with its size: none where there is no store.
+fn entries(store: &Path) -> Result<BTreeMap<String, u64>, Error> {
+    let unread = |error: std::io::Error| unread(store, error);
+    let mut entries = BTreeMap::new();
+    let Ok(heads) = std::fs::read_dir(store) else {
+        return Ok(entries);
+    };
+    for head in heads {
+        let head = head.map_err(unread)?;
+        let name = head.file_name().to_string_lossy().into_owned();
+        if name.len() != 2 || !name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            continue;
+        }
+        for entry in std::fs::read_dir(head.path()).map_err(unread)? {
+            let entry = entry.map_err(unread)?;
+            let size = entry.metadata().map_err(unread)?.len();
+            let rest = entry.file_name().to_string_lossy().into_owned();
+            entries.insert(format!("{name}{rest}"), size);
+        }
+    }
+    Ok(entries)
+}
+
+/// `entries` written down, a line each: its key, a tab, its size.
+fn listed(entries: &BTreeMap<String, u64>) -> String {
+    let mut written = String::new();
+    for (key, size) in entries {
+        let _ = writeln!(written, "{key}\t{size}");
+    }
+    written
+}
+
+/// Entries written down by [`listed`], read again: a line that is not one
+/// is none.
+fn read(text: &str) -> BTreeMap<String, u64> {
+    text.lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter_map(|(key, size)| Some((key.to_owned(), size.parse().ok()?)))
+        .collect()
+}
+
+/// How `after` differs from `before`, a line each: an entry more, one fewer,
+/// or one of another size.
+fn differences(before: &BTreeMap<String, u64>, after: &BTreeMap<String, u64>) -> Vec<String> {
+    let mut said = Vec::new();
+    for (key, size) in after {
+        match before.get(key) {
+            None => said.push(format!("  {key}: built by a test, {size} bytes")),
+            Some(was) if was != size => {
+                said.push(format!(
+                    "  {key}: {was} bytes, now {size}: kept again by a test"
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    for key in before.keys().filter(|key| !after.contains_key(*key)) {
+        said.push(format!("  {key}: gone while the tests ran"));
+    }
+    said
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use atomos_output::Output;
+
+    use super::{
+        Error, differences, entries, held, laid, listed, main, panicked, projects, read, unmade,
+        unread, warm,
+    };
+
+    fn scratch() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("atomos-ci-recipes-")
+            .tempdir()
+            .expect("a directory of the test's own")
+    }
+
+    #[test]
+    fn a_project_is_a_directory_with_its_file_and_they_come_in_order() {
+        let directory = scratch();
+        for (name, project) in [("studio", true), ("lobby", true), ("notes", false)] {
+            std::fs::create_dir(directory.path().join(name)).expect("made");
+            if project {
+                std::fs::write(directory.path().join(name).join("atomos.project.yaml"), "")
+                    .expect("written");
+            }
+        }
+        std::fs::write(directory.path().join("README.md"), "").expect("written");
+        assert_eq!(
+            projects(directory.path()).expect("listed"),
+            [
+                directory.path().join("lobby"),
+                directory.path().join("studio")
+            ]
+        );
+        let none = atomos_error::said(
+            &projects(&directory.path().join("absent")).expect_err("no directory"),
+        );
+        assert!(
+            none.ends_with("absent could not be read: No such file or directory (os error 2)"),
+            "{none}"
+        );
+    }
+
+    #[test]
+    fn the_cache_is_laid_with_the_shared_recipes_and_downloads_once() {
+        let shared = scratch();
+        let cache = laid(shared.path(), Path::new("examples/office")).expect("laid");
+        assert_eq!(cache, shared.path().join("acceptance-warming/office"));
+        let target = |kept: &str| std::fs::read_link(cache.join(kept)).expect("a link");
+        assert_eq!(target("recipes"), shared.path().join("acceptance-recipes"));
+        assert_eq!(
+            target("blobs"),
+            shared.path().join("acceptance-downloads/blobs")
+        );
+        assert_eq!(
+            target("packages"),
+            shared.path().join("acceptance-downloads/packages")
+        );
+        let again = laid(shared.path(), Path::new("examples/office"));
+        assert_eq!(again.expect("laid again"), cache);
+    }
+
+    #[test]
+    fn the_store_s_entries_are_read_written_down_and_held_to_each_other() {
+        let shared = scratch();
+        let store = shared.path().join("acceptance-recipes");
+        assert!(entries(&store).expect("none").is_empty(), "no store, none");
+        for (head, rest, bytes) in [("ab", "cdef", 3), ("12", "3456", 5)] {
+            std::fs::create_dir_all(store.join(head)).expect("made");
+            std::fs::write(store.join(head).join(rest), vec![0; bytes]).expect("written");
+        }
+        std::fs::create_dir_all(store.join("staging")).expect("made");
+        std::fs::write(store.join("staging/.making-abcd.lock"), "").expect("written");
+        let found = entries(&store).expect("read");
+        assert_eq!(
+            found,
+            BTreeMap::from([("123456".to_owned(), 5), ("abcdef".to_owned(), 3)])
+        );
+        let written = listed(&found);
+        assert_eq!(written, "123456\t5\nabcdef\t3\n");
+        assert_eq!(read(&format!("{written}not a line\nab\tno size\n")), found);
+        assert_eq!(differences(&found, &found), Vec::<String>::new());
+        let mut after = found.clone();
+        after.insert("ff00".to_owned(), 9);
+        after.insert("abcdef".to_owned(), 4);
+        after.remove("123456");
+        assert_eq!(
+            differences(&found, &after),
+            [
+                "  abcdef: 3 bytes, now 4: kept again by a test",
+                "  ff00: built by a test, 9 bytes",
+                "  123456: gone while the tests ran",
+            ]
+        );
+    }
+
+    /// Two example projects in `at`, and the job's output.
+    fn examples_in(at: &Path) -> (std::path::PathBuf, Output) {
+        let examples = at.join("examples");
+        for name in ["office", "lobby"] {
+            std::fs::create_dir_all(examples.join(name)).expect("made");
+            std::fs::write(examples.join(name).join("atomos.project.yaml"), "").expect("written");
+        }
+        (examples, Output::new(false))
+    }
+
+    /// [`warm`] of `examples` by `atomos` into `shared`, kept in `history`.
+    fn warmed(
+        (atomos, examples): (&str, &Path),
+        (shared, history): (&Path, &Path),
+        output: &Output,
+    ) -> Result<(), Error> {
+        warm(
+            Path::new(atomos),
+            examples,
+            shared,
+            (history, "feature"),
+            output,
+        )
+    }
+
+    #[test]
+    fn every_project_s_recipes_are_built_its_time_kept_and_the_store_held_to_what_it_left() {
+        let at = scratch();
+        let (examples, output) = examples_in(at.path());
+        let shared = at.path().join("tmp");
+        let history = at.path().join("times/recipes.tsv");
+        // `true` for atomos: each project's recipes built, nothing said.
+        warmed(("true", &examples), (&shared, &history), &output).expect("warmed");
+        let rows = crate::history::read_file(&history).expect("kept");
+        let [row] = rows.as_slice() else {
+            panic!("one run kept: {rows:?}");
+        };
+        assert_eq!(
+            (row.tier.as_str(), row.result.as_str(), row.name.as_str()),
+            ("feature", "ok", "recipes")
+        );
+        assert_eq!(
+            std::fs::read_to_string(shared.join("acceptance-recipes.held")).expect("written"),
+            "",
+            "an empty store, written down"
+        );
+        held(&shared, &output).expect("as it was left");
+        let named = shared.display().to_string();
+        assert_eq!(main(&words(&["held", &named])), ExitCode::SUCCESS);
+        // A recipe a test built itself.
+        let store = shared.join("acceptance-recipes/ab");
+        std::fs::create_dir_all(&store).expect("made");
+        std::fs::write(store.join("cdef"), "built").expect("written");
+        let built = atomos_error::said(&held(&shared, &output).expect_err("an entry more"));
+        assert!(
+            built.ends_with("\n  abcdef: built by a test, 5 bytes"),
+            "{built}"
+        );
+        assert_eq!(main(&words(&["held", &named])), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn a_store_named_relatively_is_linked_to_where_it_is() {
+        let at = scratch();
+        let (examples, output) = examples_in(at.path());
+        let here = std::env::current_dir().expect("here");
+        let relative = here
+            .components()
+            .skip(1)
+            .fold(std::path::PathBuf::new(), |path, _| path.join(".."))
+            .join(at.path().strip_prefix("/").expect("absolute"))
+            .join("tmp");
+        let history = at.path().join("times/recipes.tsv");
+        warmed(("true", &examples), (&relative, &history), &output).expect("warmed");
+        let link = at.path().join("tmp/acceptance-warming/lobby/recipes");
+        let link = std::fs::read_link(link).expect("a link");
+        assert!(link.is_absolute(), "{}", link.display());
+        assert_eq!(
+            link.canonicalize().expect("it leads somewhere"),
+            at.path()
+                .join("tmp/acceptance-recipes")
+                .canonicalize()
+                .expect("there")
+        );
+    }
+
+    #[test]
+    fn what_was_not_built_laid_written_or_kept_fails_the_job_named() {
+        let at = scratch();
+        let (examples, output) = examples_in(at.path());
+        let shared = at.path().join("tmp");
+        let history = at.path().join("times/recipes.tsv");
+        let run = |atomos: &str, shared: &Path, history: &Path| {
+            warmed((atomos, &examples), (shared, history), &output)
+        };
+        // `false`: no project's recipes were built; the first is named.
+        let failed = atomos_error::said(&run("false", &shared, &history).expect_err("failed"));
+        assert!(
+            failed.starts_with(&format!(
+                "the recipes of {} could not be built: ",
+                examples.join("lobby").display()
+            )) && failed.ends_with(" ended with 1"),
+            "{failed}"
+        );
+        let absent =
+            atomos_error::said(&run("/nonexistent/atomos", &shared, &history).expect_err("absent"));
+        assert!(absent.contains("could not be started"), "{absent}");
+        let a_file = at.path().join("a-file");
+        std::fs::write(&a_file, "").expect("written");
+        let unlaid = atomos_error::said(&run("true", &a_file, &history).expect_err("no cache"));
+        assert!(
+            unlaid.contains("acceptance-warming could not be made"),
+            "{unlaid}"
+        );
+        let unkept = atomos_error::said(&run("true", &shared, at.path()).expect_err("no history"));
+        assert!(unkept.contains("could not be"), "{unkept}");
+        // Written down by the run before, whose history could not be kept.
+        std::fs::remove_file(shared.join("acceptance-recipes.held")).expect("removed");
+        std::fs::create_dir(shared.join("acceptance-recipes.held")).expect("made");
+        let unwritten =
+            atomos_error::said(&run("true", &shared, &history).expect_err("not written down"));
+        assert!(
+            unwritten.contains("acceptance-recipes.held could not be made"),
+            "{unwritten}"
+        );
+        let unread = atomos_error::said(&held(&shared, &output).expect_err("not read"));
+        assert!(
+            unread.contains("acceptance-recipes.held could not be read"),
+            "{unread}"
+        );
+        assert_eq!(main(&words(&["warm"])), ExitCode::FAILURE);
+        let (said, done) = panicked(Box::new("a panic"));
+        assert_eq!(said, "");
+        assert_eq!(
+            done.map_err(|error| atomos_error::said(&error)),
+            Err("a project's build ended in a panic".to_owned())
+        );
+    }
+
+    fn words(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[test]
+    fn what_could_not_be_read_or_made_is_named_with_why() {
+        let error = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            atomos_error::said(&unread(Path::new("/store"), error())),
+            "/store could not be read: permission denied"
+        );
+        assert_eq!(
+            atomos_error::said(&unmade(Path::new("/store"), error())),
+            "/store could not be made or written: permission denied"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::Usage),
+            "recipes takes `warm <atomos> <examples> <shared> <history> <tier>` or `held <shared>`"
+        );
+    }
+}
