@@ -27,6 +27,7 @@ pub mod boot_count;
 pub mod long_names;
 pub mod medium;
 pub mod shared;
+pub mod trial;
 
 /// The variable systemd-stub sets, as efivarfs names it: the GUID of the
 /// partition the UKI was loaded from, under systemd's vendor GUID.
@@ -320,7 +321,7 @@ pub fn alias_of_a_uki(name: &str) -> bool {
 /// trial then stays where it is, said, rather than restart for ever
 /// (decision 0067).
 #[must_use]
-pub fn a_try_left(names: &[String]) -> bool {
+pub(crate) fn a_try_left(names: &[String]) -> bool {
     names.iter().any(|name| match named(name) {
         Some(Named::Uki(left)) => left > 0,
         Some(Named::Alias) => true,
