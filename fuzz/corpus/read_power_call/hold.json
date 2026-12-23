@@ -1,1 +1,1 @@
-{"method":"org.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"org.gnome.Builder","reason":"building"}}
+{"method":"de.ts13.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"org.gnome.Builder","reason":"building"}}

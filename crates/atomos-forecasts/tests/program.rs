@@ -35,6 +35,10 @@ use common::{Moved, PATH, Said, forecast_document, oslo, path_of, service};
 /// How long the loop waits for a connection before it ends, here.
 const IDLE: Duration = Duration::from_secs(1);
 
+/// The error of a forecast not held, as the interface's description names
+/// it.
+const NOT_HELD: &str = "de.ts13.atomos.Forecasts.NotHeld";
+
 /// How long a run serves, here: until idle, never as long as its longest.
 const SERVING: Serving = Serving {
     idle: IDLE,
@@ -129,7 +133,7 @@ fn a_forecast_is_asked_over_varlink_and_given_for_the_cell_alone() {
     let (mut served, _cache) = serving(&published, &said);
     let mut client = served.first();
     let held = asked(&mut client, &precise("Held"));
-    assert_eq!(held.error.as_deref(), Some("org.atomos.Forecasts.NotHeld"));
+    assert_eq!(held.error.as_deref(), Some(NOT_HELD));
     let reply = asked(&mut client, &precise("Forecast"));
     assert_eq!(reply.error, None, "{reply:?}");
     let forecast = &reply.parameters["forecast"];
@@ -191,28 +195,28 @@ fn the_service_interface_is_answered_and_a_call_it_refuses_says_why() {
     assert_eq!(description.parameters["description"], json!(DESCRIPTION));
     for (method, parameters, error, named) in [
         (
-            "org.atomos.Forecasts.Forecast",
+            "de.ts13.atomos.Forecasts.Forecast",
             json!({ "latitude": 91.0, "longitude": 0.0 }),
             "org.varlink.service.InvalidParameter",
             json!({ "parameter": "latitude" }),
         ),
         (
-            "org.atomos.Forecasts.Held",
+            "de.ts13.atomos.Forecasts.Held",
             json!({ "latitude": 1.0 }),
             "org.varlink.service.InvalidParameter",
             json!({ "parameter": "longitude" }),
         ),
         (
-            "org.atomos.Forecasts.Watch",
+            "de.ts13.atomos.Forecasts.Watch",
             json!({}),
             "org.varlink.service.MethodNotFound",
-            json!({ "method": "org.atomos.Forecasts.Watch" }),
+            json!({ "method": "de.ts13.atomos.Forecasts.Watch" }),
         ),
         (
-            "org.atomos.Location.Watch",
+            "de.ts13.atomos.Location.Watch",
             json!({}),
             "org.varlink.service.InterfaceNotFound",
-            json!({ "interface": "org.atomos.Location" }),
+            json!({ "interface": "de.ts13.atomos.Location" }),
         ),
     ] {
         let reply = asked(&mut client, &call(method, &parameters));
@@ -277,7 +281,10 @@ fn connections_past_a_user_s_bound_are_answered_too_many_and_closed() {
         .receive(Timeout::Answer.duration())
         .expect("its reply")
         .reply;
-    assert_eq!(reply.error.as_deref(), Some("org.atomos.Forecasts.TooMany"));
+    assert_eq!(
+        reply.error.as_deref(),
+        Some("de.ts13.atomos.Forecasts.TooMany")
+    );
     assert!(ended(&mut past));
     // One gone, room for one more.
     drop(open.pop());
@@ -408,7 +415,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let running =
         std::thread::spawn(move || run(Some(listener), (Some(cache), &passwd), SERVING, &journal));
     let reply = asked(&mut client, &precise("Held"));
-    assert_eq!(reply.error.as_deref(), Some("org.atomos.Forecasts.NotHeld"));
+    assert_eq!(reply.error.as_deref(), Some(NOT_HELD));
     drop(client);
     assert_eq!(running.join().expect("ran"), 0);
     assert!(!file.exists());
@@ -442,7 +449,10 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
     std::thread::scope(|scope| {
         let running = scope.spawn(|| serve(&listener, &service, short, &said.journal()));
         let reply = asked(&mut open, &precise("Held"));
-        assert_eq!(reply.error.as_deref(), Some("org.atomos.Forecasts.NotHeld"));
+        assert_eq!(
+            reply.error.as_deref(),
+            Some("de.ts13.atomos.Forecasts.NotHeld")
+        );
         // Past its longest, it ends only once the call open ends.
         std::thread::sleep(short.longest * 2);
         assert!(!running.is_finished());
@@ -456,7 +466,10 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
     std::thread::scope(|scope| {
         let running = scope.spawn(|| serve(&listener, &service, short, &said.journal()));
         let reply = asked(&mut waiting, &precise("Held"));
-        assert_eq!(reply.error.as_deref(), Some("org.atomos.Forecasts.NotHeld"));
+        assert_eq!(
+            reply.error.as_deref(),
+            Some("de.ts13.atomos.Forecasts.NotHeld")
+        );
         drop(waiting);
         running.join().expect("served");
     });
@@ -513,8 +526,8 @@ fn varlinkctl(arguments: &[&str]) -> (bool, String) {
 #[test]
 #[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/org.atomos.Forecasts.varlink");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("data/de.ts13.atomos.Forecasts.varlink");
     let (valid, said) = varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
     assert!(valid, "{said}");
 }
@@ -539,7 +552,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
     let (answered, forecast) = varlinkctl(&[
         "call",
         &address,
-        "org.atomos.Forecasts.Forecast",
+        "de.ts13.atomos.Forecasts.Forecast",
         r#"{"latitude":59.9138,"longitude":10.7522}"#,
     ]);
     assert!(answered, "{forecast}");
@@ -553,9 +566,9 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
     );
     let (answered, refused) = varlinkctl(&[
         "call",
-        "--graceful=org.atomos.Forecasts.NotHeld",
+        "--graceful=de.ts13.atomos.Forecasts.NotHeld",
         &address,
-        "org.atomos.Forecasts.Held",
+        "de.ts13.atomos.Forecasts.Held",
         r#"{"latitude":0,"longitude":0}"#,
     ]);
     assert!(answered, "{refused}");

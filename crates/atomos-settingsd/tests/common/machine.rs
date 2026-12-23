@@ -15,6 +15,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_testkit::timeout::Timeout;
@@ -69,7 +70,7 @@ pub(crate) struct Setup {
 }
 
 /// Where Bluetooth is served, in the machine's directory.
-pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/org.atomos.Bluetooth";
+pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/de.ts13.atomos.Bluetooth";
 
 /// Where the callers' control groups are read, in the machine's
 /// directory: `/proc`'s place.
@@ -288,7 +289,7 @@ impl Machine {
     ) -> Result<Message, connection::Error> {
         let call = Message::method_call(PATH, member)
             .and_then(|call| call.with_interface(interface))
-            .and_then(|call| call.with_destination(NAME))
+            .and_then(|call| call.with_destination(NAME.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call");
         self.client.call(&call, Timeout::Answer.duration())
@@ -297,7 +298,13 @@ impl Machine {
     /// The daemon's property `name`, as the client reads it.
     pub(crate) fn property(&mut self, name: &str) -> Value {
         self.client
-            .property(NAME, PATH, INTERFACE, name, Timeout::Answer.duration())
+            .property(
+                NAME.word(),
+                PATH,
+                INTERFACE,
+                name,
+                Timeout::Answer.duration(),
+            )
             .expect("the property")
     }
 
@@ -326,7 +333,10 @@ fn notification_server(bus: &Bus) -> Peer {
     let next = Arc::new(AtomicU32::new(1));
     Peer::start(
         bus,
-        &["org.freedesktop.Notifications"],
+        &[ReverseDomainName::standard(
+            Standard::FreeDesktop,
+            "org.freedesktop.Notifications",
+        )],
         Box::new(
             move |call: &Message| match call.member().map(ToString::to_string).as_deref() {
                 Some("Notify") => Reply::Values(vec![next.fetch_add(1, Ordering::Relaxed).into()]),

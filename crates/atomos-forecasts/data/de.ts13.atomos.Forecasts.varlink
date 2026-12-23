@@ -4,7 +4,7 @@
 # served to the Weather app and its search. Units are MET's: degrees
 # Celsius, metres per second, millimetres, hectopascals, percent and
 # degrees of the compass. A time is seconds since the Unix epoch, UTC.
-interface org.atomos.Forecasts
+interface de.ts13.atomos.Forecasts
 
 # What MET forecasts for a period after a step's time: its symbol --
 # MET's code as MET sends it, such as `partlycloudy_day`, lowercase words

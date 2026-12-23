@@ -1,10 +1,11 @@
 # 0132 -- The world keeps the machine's clock
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20, the builder's (the
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20, the builder's (the
 brief named the direction, Q-533 logs it) · **Measured by:**
 [0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md) ·
 [the prober](../boot/testd.md#the-worlds-clock), [the long
-run](../planning/the-long-run.md)
+run](../planning/the-long-run.md) · **Amended by:**
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 
 > **Amended 2026-12-23** (disturbancecost, roadmap M3.197): **the scan of
 > every port sends SYNs of its own on either clock**, not only on the
@@ -16,6 +17,11 @@ run](../planning/the-long-run.md)
 > under the delay against 13 s on a clear link (measurement 0199, its
 > amendment). The waits of item 6 stay the virtual clock's alone; one
 > port asked alone (`port-open`) is still asked by connecting, one socket.
+
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the clock's port, now `de.ts13.atomos.clock` -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
 
 ## Context
 
@@ -43,7 +49,7 @@ machine's hypervisor at every moment it is needed.**
    time is the host's real-time clock less that, read anew at every request:
    the host's time at the machine's start plus the machine's time since. The
    harness asks the machine's own monitor socket (`atomos_qemu::monitor::
-   behind`) and answers on a port of the prober's, `org.atomos.clock`, a
+   behind`) and answers on a port of the prober's, `de.ts13.atomos.clock`, a
    numbered question `now <n>` with `<n>` and the nanoseconds since the
    epoch (`atomos-cli`'s `testing::timekeeping`). The number tells a late
    answer -- to a question the prober gave up on -- from the one it awaits,

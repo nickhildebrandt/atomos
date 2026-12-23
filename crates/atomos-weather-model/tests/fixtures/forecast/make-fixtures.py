@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Writes oslo.json, the answer the forecast service gives for Oslo
-# (org.atomos.Forecasts, crates/atomos-forecasts/data/
-# org.atomos.Forecasts.varlink): the parameters of a reply to Forecast,
+# (de.ts13.atomos.Forecasts, crates/atomos-forecasts/data/
+# de.ts13.atomos.Forecasts.varlink): the parameters of a reply to Forecast,
 # made from MET Norway's locationforecast/2.0/complete answer beside it,
 # fetched on 2026-12-21 for 59.91 N, 10.75 E. Each step keeps the periods
 # that start at it, shortest first; a value MET does not give is left out,
