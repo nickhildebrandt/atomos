@@ -323,11 +323,11 @@ fn a_file_is_written_for_a_tenth_of_the_days_kept_and_as_many_kept_as_they_need(
 
 #[test]
 fn the_retention_is_told_what_keeps_the_clock() {
-    // Review 1's first finding: a machine that serves time keeps its clock
-    // with chrony, which records nothing in the journal -- judged by the
-    // stamps once the kernel says the clock is set; one the time service
-    // keeps the clock of, by its steerer's records; one nothing can set,
-    // by the clock as it runs (above).
+    // Review 1's first finding: what keeps the clock decides how the
+    // journal is dated. The time service keeps it on every machine that
+    // can set it -- a router that serves time too, since chrony left every
+    // image (decision 0295) -- by its steerer's records; one nothing can
+    // set, by the clock as it runs (above).
     // The time module's own router of a network (`tests/time.rs`).
     let gateway = on(
         "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
@@ -338,7 +338,7 @@ fn the_retention_is_told_what_keeps_the_clock() {
     kept_by_the_retention(
         &build_config(&gateway, &Nothing),
         90,
-        "served",
+        "steered",
         "/run/log/journal",
     );
     let laptop = on(
