@@ -76,6 +76,7 @@ pub(super) fn restoring_tests() -> Vec<Test> {
             reopened_and_remembered,
         ),
         Test::new("quitting_writes_every_draft_and_the_session_last", quit),
+        Test::new("a_window_s_folder_is_restored_and_rewritten", folder_kept),
         Test::new(
             "quitting_waits_for_the_draft_being_written",
             quit_waits_for_draft,
@@ -296,6 +297,7 @@ fn kept_window(size: Option<Size>, active: bool, pages: Vec<model::Page>) -> mod
         size,
         maximised: false,
         active,
+        folder: None,
         pages,
     }
 }
@@ -837,8 +839,9 @@ fn not_kept() {
 }
 
 /// Files of the command line open in the window in front, or in a new one
-/// where asked; a file open already is raised; standard input becomes a
-/// document, an empty one where it fails; no file activates.
+/// where asked, and a folder in its folder pane; a file open already is
+/// raised; standard input becomes a document, an empty one where it fails;
+/// no file activates.
 fn command() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
@@ -855,6 +858,16 @@ fn command() {
     });
     assert_eq!(windows.list().len(), 1);
     assert_eq!(pages(&windows).len(), 2, "no new document beside them");
+    windows.command(&[file(scratch.path())], false, None);
+    until("the folder in the front window's pane", || {
+        windows.list().iter().any(|window| {
+            window
+                .folder_pane()
+                .folder()
+                .is_some_and(|folder| folder.equal(&file(scratch.path())))
+        })
+    });
+    assert_eq!(pages(&windows).len(), 2, "a folder opened as a document");
     windows.command(&[file(&third)], true, None);
     until("the third in a window of its own", || {
         windows.list().len() == 2 && read_file(&windows, &third).is_some()
@@ -1708,8 +1721,9 @@ fn standard_input_left_open() {
 }
 
 /// A file opened in an encoding the person chose is read as any file is:
-/// its language guessed, or the one remembered for it; a large one not
-/// highlighted.
+/// its language guessed, or the one remembered for it; a large one in the
+/// large-file mode, its guessed language set aside until the mode is
+/// left.
 fn opened_in_encoding() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
@@ -1743,14 +1757,19 @@ fn opened_in_encoding() {
     let large = read_file(&windows, &big).unwrap_or_else(|| panic!("no page"));
     assert_eq!(large.charset(), "ISO-8859-1");
     assert!(text_of(&large).starts_with("fn main() { let x = \"caf\u{e9}\"; }"));
+    assert_eq!(
+        large.large_file_mode(),
+        Some(atomos_text_editor::document::LargeFileMode::Large)
+    );
+    assert!(!large.is_highlight_syntax(), "a large file is highlighted");
+    assert!(!large.is_highlight_matching_brackets());
+    large.leave_large_file_mode();
     assert!(
         large
             .language()
             .is_some_and(|language| language.id() == "rust"),
         "the language was not guessed"
     );
-    assert!(!large.is_highlight_syntax(), "a large file is highlighted");
-    assert!(!large.is_highlight_matching_brackets());
     let plain = read_file(&windows, &remembered).unwrap_or_else(|| panic!("no page"));
     assert_eq!(text_of(&plain), "fn main() {}\n// caf\u{e9}");
     assert_eq!(plain.language_choice(), Some(Language::Plain));
@@ -2666,4 +2685,65 @@ fn outlived_session() {
     assert_eq!(text_of(&left), "read");
     left.set_modified(false);
     fresh_settings();
+}
+
+/// A window of the session file with a folder and no page opens with the
+/// folder in its pane and a new document, another folder opened is written
+/// at once, so that a crash keeps it, and quitting writes the folder back
+/// (requirement: "the folder is part of the window's session and restored
+/// with it", M12.22; technique: round trip; oracle: the session file read
+/// back).
+fn folder_kept() {
+    let scratch = scratch();
+    let kept = scratch.path().join("kept");
+    let project = scratch.path().join("project");
+    let other = scratch.path().join("other");
+    for folder in [&project, &other] {
+        std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let mut window = kept_window(None, true, Vec::new());
+    window.folder = Some(uri(&project));
+    write_state(
+        &kept,
+        &State {
+            windows: vec![window],
+            ..State::default()
+        },
+    );
+    let windows = own(&kept, true, true);
+    windows.activate();
+    until("the window restored with its folder", || {
+        windows.list().iter().any(|window| {
+            window
+                .folder_pane()
+                .folder()
+                .is_some_and(|folder| folder.equal(&gio::File::for_path(&project)))
+        })
+    });
+    for window in windows.list() {
+        window.open_folder(&gio::File::for_path(&other));
+    }
+    until("the folder opened written at once", || {
+        read_state(&kept).is_some_and(|state| {
+            !state.shutdown
+                && state
+                    .windows
+                    .iter()
+                    .any(|window| window.folder.as_ref() == Some(&uri(&other)))
+        })
+    });
+    for window in windows.list() {
+        window.open_folder(&gio::File::for_path(&project));
+    }
+    windows.quit();
+    until("the session written at quit", || {
+        read_state(&kept).is_some_and(|state| {
+            state.shutdown
+                && state
+                    .windows
+                    .iter()
+                    .any(|window| window.folder.as_ref() == Some(&uri(&project)))
+        })
+    });
+    session_ended(&windows);
 }

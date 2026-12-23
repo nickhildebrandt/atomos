@@ -183,6 +183,26 @@ Dialog AtomosTextEditorPreferences [named]
                                                 Switch AdwSwitchRow [named] [described]
                                                   Generic GtkBox
                                                     Generic GtkBox
+                                                      Label GtkLabel "Trim Trailing Whitespace on _Save" [named]
+                                                      Label GtkLabel "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files" [named]
+                                                    Generic GtkBox
+                                                      Switch GtkSwitch [named] [described]
+                                                        None GtkImage
+                                                        None GtkImage
+                                                        None GtkGizmo
+                                                Switch AdwSwitchRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Save _Automatically" [named]
+                                                      Label GtkLabel "Save documents that have a file two seconds after each change and when the window loses focus" [named]
+                                                    Generic GtkBox
+                                                      Switch GtkSwitch [named] [described]
+                                                        None GtkImage
+                                                        None GtkImage
+                                                        None GtkGizmo
+                                                Switch AdwSwitchRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
                                                       Label GtkLabel "_Restore Session" [named]
                                                       Label GtkLabel "Return to your previous session when Text Editor is started" [named]
                                                     Generic GtkBox

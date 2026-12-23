@@ -501,3 +501,6 @@ crates/atomos-reflect/tests/mdns.rs	Duration::from_secs(121)	a moment past the S
 crates/atomos-reflect/tests/mdns.rs	Duration::from_secs(61)	a moment past the claims' TTL (60 s), at which the table of claims has room again
 crates/atomos-reflect/tests/serving.rs	Duration::from_millis(10)	the reflector's tick the tests set, shortened from a second so that each sign of life and count comes at once
 crates/atomos-reflect/tests/serving.rs	Duration::from_millis(20)	the watchdog interval the stand-in supervisor reports, which the reflector is to say a sign of life within
+crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(100)	the measured time of the slowest file answered for a name, which the measurement holds the matcher to (gitignore::MAXIMUM_FILE_LENGTH)
+crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(200)	the measured time of the slowest file answered for a path 512 directories deep, which the measurement holds the matcher to
+crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(1)	the measured time of the most literal patterns answered for an entry, which the measurement holds the matcher to (gitignore::MAXIMUM_PATTERNS)

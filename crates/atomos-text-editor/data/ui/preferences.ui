@@ -197,6 +197,20 @@
               </object>
             </child>
             <child>
+              <object class="AdwSwitchRow" id="trim_trailing_whitespace">
+                <property name="title" translatable="yes">Trim Trailing Whitespace on _Save</property>
+                <property name="use-underline">true</property>
+                <property name="subtitle" translatable="yes">Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="autosave">
+                <property name="title" translatable="yes">Save _Automatically</property>
+                <property name="use-underline">true</property>
+                <property name="subtitle" translatable="yes">Save documents that have a file two seconds after each change and when the window loses focus</property>
+              </object>
+            </child>
+            <child>
               <object class="AdwSwitchRow" id="restore_session">
                 <property name="title" translatable="yes">_Restore Session</property>
                 <property name="use-underline">true</property>

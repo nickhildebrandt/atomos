@@ -113,6 +113,9 @@ impl ObjectSubclass for SourceView {
         class.install_action("buffer.duplicate-line", None, |view, _, _| {
             view.duplicate_line();
         });
+        class.install_action("buffer.trim-trailing-whitespace", None, |view, _, _| {
+            view.trim_trailing_whitespace();
+        });
         // The view's keys are the key table's (R7.3): its own line actions,
         // and the search's moves, which the page carries.
         for shortcut in keys::shortcuts(keys::rows(Scope::View)) {
@@ -135,6 +138,7 @@ impl ObjectImpl for SourceView {
         view.update_css();
         view.add_controllers();
         view.space_gutter();
+        view.add_context_menu_items();
     }
 
     fn dispose(&self) {

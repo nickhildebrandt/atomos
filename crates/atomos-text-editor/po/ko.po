@@ -22,6 +22,27 @@ msgstr "결과 없음"
 msgid "Try a different search"
 msgstr "다른 검색을 시도하세요"
 
+msgid "Folder Menu"
+msgstr ""
+
+msgid "Folder Contents"
+msgstr ""
+
+msgid "Folder Could Not Be Read"
+msgstr ""
+
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show _Ignored Files"
+msgstr ""
+
+msgid "_Open in Files"
+msgstr ""
+
+msgid "_Close Folder"
+msgstr ""
+
 msgid "Document Type"
 msgstr "문서 형식"
 
@@ -33,6 +54,9 @@ msgstr "문서 검색"
 
 msgid "Open New Document"
 msgstr "새 문서 열기"
+
+msgid "Open Folder"
+msgstr ""
 
 msgid "No Recent Documents"
 msgstr "최근 문서 없음"
@@ -159,6 +183,18 @@ msgstr "문서 설정 표시(_D)"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "다음의 modelines, editorconfig, 적절한 기본 값으로 설정을 적용합니다"
 
+msgid "Trim Trailing Whitespace on _Save"
+msgstr ""
+
+msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
+msgstr ""
+
+msgid "Save _Automatically"
+msgstr ""
+
+msgid "Save documents that have a file two seconds after each change and when the window loses focus"
+msgstr ""
+
 msgid "_Restore Session"
 msgstr "세션 복원(_R)"
 
@@ -253,6 +289,9 @@ msgid "_New Empty File"
 msgstr "새로운 빈 파일(_N)"
 
 msgid "Document Modified"
+msgstr ""
+
+msgid "Show Folder"
 msgstr ""
 
 msgid "_Open"
@@ -458,6 +497,15 @@ msgstr "파일: %s"
 msgid "Fullscreen"
 msgstr "전체화면"
 
+msgid "Highlight Anyway"
+msgstr ""
+
+msgid "Highlighting is off for this document’s very long lines"
+msgstr ""
+
+msgid "Highlighting is off for this large document"
+msgstr ""
+
 msgid "Just now"
 msgstr "지금"
 
@@ -470,6 +518,9 @@ msgstr "맥 OS 클래식 (CR)"
 
 msgid "New Document"
 msgstr "새 문서"
+
+msgid "Next Page"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "열어둔 문서에 저장하지 않은 내용이 있습니다. 저장하지 않은 내용은 완전히 잃게 됩니다."
@@ -485,8 +536,18 @@ msgstr "기타 문서 형식"
 msgid "Page %N of %Q"
 msgstr "%N/%Q 페이지"
 
+#. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
+msgid "Page %u of %u"
+msgstr ""
+
 msgid "Plain Text"
 msgstr "일반 텍스트"
+
+msgid "Previous Page"
+msgstr ""
+
+msgid "Print Preview"
+msgstr ""
 
 msgid "Print settings not kept"
 msgstr ""
@@ -526,7 +587,14 @@ msgstr ""
 msgid "The document was printed, but its print settings could not be kept: %s"
 msgstr ""
 
+#. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
+msgid "The file is %s, larger than the %s the Text Editor opens"
+msgstr ""
+
 msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The folder could not be opened in Files"
 msgstr ""
 
 msgid "The printing system gave no reason"
@@ -590,13 +658,24 @@ msgstr "버리기(_D)"
 msgid "_Discard All"
 msgstr "모두 버리기(_D)"
 
+msgid "_Trim Trailing Whitespace"
+msgstr ""
+
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
+msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
 msgstr ""
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "문서 열기 탐색"
+
+msgctxt "shortcut window"
+msgid "Browse to open folder"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -609,10 +688,6 @@ msgstr "모든 내용을 클립보드에 복사"
 msgctxt "shortcut window"
 msgid "Copy and Paste"
 msgstr "복사 및 붙여넣기"
-
-msgctxt "shortcut window"
-msgid "Copy current line down"
-msgstr "현재 행 복사"
 
 msgctxt "shortcut window"
 msgid "Copy selected text to clipboard"
@@ -653,6 +728,10 @@ msgstr "삭제"
 msgctxt "shortcut window"
 msgid "Documents"
 msgstr "문서"
+
+msgctxt "shortcut window"
+msgid "Duplicate current or selected lines"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -809,6 +888,10 @@ msgstr "키보드 바로 가기 표시"
 msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "기본 설정 표시"
+
+msgctxt "shortcut window"
+msgid "Toggle folder pane"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -984,3 +1067,27 @@ msgstr "일치하는 대괄호 강조"
 
 msgid "Highlight matching brackets and braces."
 msgstr "일치하는 대괄호 및 중괄호 강조."
+
+msgid "Trim Trailing Whitespace on Save"
+msgstr ""
+
+msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
+msgstr ""
+
+msgid "Save Automatically"
+msgstr ""
+
+msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
+msgstr ""
+
+msgid "Show Hidden Files"
+msgstr ""
+
+msgid "Whether the folder pane shows hidden files."
+msgstr ""
+
+msgid "Show Ignored Files"
+msgstr ""
+
+msgid "Whether the folder pane shows the files that .gitignore files ignore."
+msgstr ""

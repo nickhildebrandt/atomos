@@ -17,11 +17,9 @@
 //! the desktop's setting through the Settings portal itself; the program
 //! asks nothing on the bus (upstream asked the portal synchronously at
 //! start-up, #92).
-
-use std::path::Path;
-
-/// Where the style scheme the program prints with is installed.
-pub const SCHEMES_DIRECTORY: &str = "/usr/share/atomos-text-editor/styles";
+//!
+//! The scheme the program prints in, upstream's `printing`, is in the
+//! program's resource (`resources`), which GtkSourceView searches first.
 
 /// The scheme of the light style.
 pub const LIGHT_SCHEME: &str = "Adwaita";
@@ -35,14 +33,6 @@ pub const HIGH_CONTRAST_SCHEME: &str = "classic";
 
 /// The scheme of the dark high-contrast style: the same, white on black.
 pub const DARK_HIGH_CONTRAST_SCHEME: &str = "classic-dark";
-
-/// Puts the schemes in `directory` ahead of the system's: the printing
-/// scheme the program brings.
-pub fn add_schemes(directory: &Path) {
-    if let Some(directory) = directory.to_str() {
-        sourceview5::StyleSchemeManager::default().prepend_search_path(directory);
-    }
-}
 
 /// The font used where the desktop names none.
 pub const FALLBACK_FONT: &str = "Monospace 11";

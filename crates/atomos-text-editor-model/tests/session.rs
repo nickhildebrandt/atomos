@@ -63,6 +63,7 @@ fn window(pages: Vec<Page>, active: bool) -> Window {
         size: Some(size(800, 600)),
         maximised: false,
         active,
+        folder: None,
         pages,
     }
 }
@@ -104,6 +105,7 @@ fn full_session() -> State {
                 size: None,
                 maximised: true,
                 active: false,
+                folder: Some(uri("project")),
                 pages: vec![Page {
                     uri: Some(uri("notes.md")),
                     draft: draft_id(1),
@@ -934,7 +936,7 @@ mod bounds_and_meaning {
 }
 
 mod restoring {
-    use super::{State, Window, full_session, page, size, window};
+    use super::{State, Window, full_session, page, size, uri, window};
 
     #[test]
     fn a_session_is_restored_with_the_window_in_front_last() {
@@ -1010,6 +1012,29 @@ mod restoring {
             restoration.windows,
             vec![&state.windows[0], &state.windows[2]]
         );
+    }
+
+    /// A window with a folder and no pages is restored, in its place in
+    /// front where it was, and gives new windows no size (requirement:
+    /// the folder is part of the window's session, M12.22; technique:
+    /// partition of windows by pages and folder; oracle: the restoration's
+    /// specification in `State::restoration`).
+    #[test]
+    fn a_window_with_a_folder_and_no_pages_is_restored() {
+        let mut folder_only = window(Vec::new(), true);
+        folder_only.folder = Some(uri("project"));
+        folder_only.size = Some(size(1234, 567));
+        let state = State {
+            windows: vec![folder_only, window(vec![page(None, 2, true)], false)],
+            ..State::default()
+        };
+        let restoration = state.restoration(true);
+        assert_eq!(
+            restoration.windows,
+            vec![&state.windows[1], &state.windows[0]],
+            "the window in front opens last"
+        );
+        assert_eq!(restoration.default_window_size, state.default_window_size);
     }
 
     #[test]
@@ -1527,6 +1552,7 @@ fn any_state() -> impl Strategy<Value = State> {
                         size,
                         maximised,
                         active: front.is_some_and(|front| front % 4 == index),
+                        folder: (index % 2 == 1).then(|| uri(&format!("folder-{index}"))),
                         pages: Vec::new(),
                     };
                     for _ in pages {

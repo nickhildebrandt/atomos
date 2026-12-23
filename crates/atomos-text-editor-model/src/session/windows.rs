@@ -137,6 +137,9 @@ pub struct Window {
     pub maximised: bool,
     /// Whether the window was the one in front.
     pub active: bool,
+    /// The folder the window's folder pane showed, where it had one (new
+    /// in the port, which opens a folder in a window).
+    pub folder: Option<Uri>,
     /// The pages, in the order of the window's tabs. A page of an empty,
     /// unchanged draft is not kept, as upstream kept none
     /// (`editor_page_get_can_discard`, src/editor-session.c:263).
