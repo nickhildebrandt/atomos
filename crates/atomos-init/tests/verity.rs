@@ -11,7 +11,7 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     let image: Vec<u8> = (0..200 * verity::BLOCK)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [5; 32], [6; 16]).expect("whole blocks");
+    let written = verity::write(&image, [5; 32]).expect("whole blocks");
     let held = written.verity;
     let line = format!("quiet {} console=ttyS0", held.cmdline());
     let root = atomos_init::verity::read(&line)
@@ -53,7 +53,7 @@ fn the_signed_command_line_alone_says_where_the_system_comes_from() {
     let image: Vec<u8> = (0..64 * verity::BLOCK)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [7; 32], [8; 16]).expect("whole blocks");
+    let written = verity::write(&image, [7; 32]).expect("whole blocks");
     let named = format!("quiet {}", written.verity.cmdline());
 
     assert_eq!(
@@ -83,7 +83,7 @@ fn the_signed_command_line_alone_says_where_the_system_comes_from() {
 #[test]
 fn the_line_the_build_writes_for_an_image_of_one_block_is_read() {
     let image = vec![9u8; verity::BLOCK];
-    let written = verity::write(&image, [3; 32], [4; 16]).expect("one block");
+    let written = verity::write(&image, [3; 32]).expect("one block");
     let held = written.verity;
     assert_eq!(held.hash_blocks, 0, "no tree below the root");
     assert_eq!(held.parity_offset(), held.hash_offset());

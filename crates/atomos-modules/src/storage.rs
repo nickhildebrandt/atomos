@@ -1177,6 +1177,9 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
         "systemd-modules-load.service".to_owned(),
         "systemd-udev-trigger.service".to_owned(),
     ];
+    // Never in atomos Setup: the installed machine creates its pools at its
+    // own first start (Q-370).
+    service.conditions = vec![systemd::outside_setup()];
     systemd::install(image, ID, &service)
 }
 
@@ -1284,6 +1287,8 @@ fn imported(
         "systemd-udev-trigger.service".to_owned(),
         create,
     ];
+    // Nor imported there.
+    service.conditions = vec![systemd::outside_setup()];
     systemd::install(image, ID, &service)
 }
 
@@ -1398,6 +1403,8 @@ fn reserving(
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
     service.after = vec![import];
+    // Nothing of a pool's in atomos Setup, where it is not imported.
+    service.conditions = vec![systemd::outside_setup()];
     if early {
         service.requires.push(EARLY_KEY_UNIT.to_owned());
         service.after.push(EARLY_KEY_UNIT.to_owned());
@@ -1509,6 +1516,8 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     }
     program.limits.time = Some(KEY_LIMIT.to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Storage);
+    // Nothing of a pool's in atomos Setup, where it is not imported.
+    service.conditions = vec![systemd::outside_setup()];
     service.requires = vec![import.clone(), giver.to_owned()];
     service.after = vec![import, giver.to_owned()];
     service.early = loading.early;
@@ -1734,6 +1743,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
                 "block-sd rw",
                 "block-virtblk rw",
                 "block-blkext rw",
+                "block-mmc rw",
             ],
             system_calls: &[],
             lifted: &[],

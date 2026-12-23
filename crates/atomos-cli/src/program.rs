@@ -136,15 +136,22 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
+            config: None,
+            expectations,
+            plan,
             settings: Some(settings),
-            ..
-        } => machine::check(settings, output),
+        } => machine::check(settings, (*expectations, *plan), output),
         Command::Validate {
             config,
             expectations,
             plan,
-            settings: None,
-        } => validate::every(config.as_deref(), *expectations, *plan, output),
+            settings,
+        } => validate::every(
+            config.as_deref(),
+            (*expectations, *plan),
+            settings.as_ref(),
+            output,
+        ),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
         asked @ Command::Build { .. } => built(asked, yes, output),

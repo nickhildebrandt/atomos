@@ -180,6 +180,12 @@ pub enum Root {
     /// for them, by them -- held to [`crate::Exception::ContainerHost`], and
     /// refused without it.
     ContainerHost,
+    /// atomos Setup's install program (roadmap M8.29): what writes the
+    /// disks its settings name, which are root's, every one's ESP and the
+    /// firmware's boot entries, from the system the machine started, read
+    /// through its verity. It runs once to its end in Setup, where nothing
+    /// else of the image's does, and opens no socket.
+    Install,
 }
 
 impl Root {
@@ -219,7 +225,8 @@ impl Root {
             | Self::Consoles
             | Self::Sizing
             | Self::ClusterAuthorities
-            | Self::Power => None,
+            | Self::Power
+            | Self::Install => None,
         }
     }
 
@@ -240,7 +247,8 @@ impl Root {
             | Self::ConsoleHolder
             | Self::Sizing
             | Self::ClusterAuthorities
-            | Self::ContainerHost => false,
+            | Self::ContainerHost
+            | Self::Install => false,
         }
     }
 
@@ -277,6 +285,10 @@ impl Root {
             Self::PasswordAgent => {
                 "answers a question for a passphrase of a unit of root's, on the socket the \
                  question names"
+            }
+            Self::Install => {
+                "installs the machine onto its disks in atomos Setup: the disks, their ESPs and \
+                 the firmware's variables are root's"
             }
             Self::Update => {
                 "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \

@@ -1110,8 +1110,8 @@ fn sound(
     // reason (decision 0154).
     atomos_config::warnings::acknowledged(display, &config)?;
     // The sockets the configuration names itself are held to the settings'
-    // rules here, before anything is built: whether the rest is bound is the
-    // build's to say, which knows whether it has a file.
+    // rules here, before anything is built: whether the rest is bound is
+    // the binding's to say ([`crate::machine::bound`]), with or without a file.
     crate::machine::settings_for(display, &config, None)?;
     Ok(config)
 }

@@ -9,6 +9,9 @@
 //!   recommended level -- derived from its configuration by
 //!   `atomos_config::requirements`, carried in its build's record and
 //!   signed in its manifest, as two lines this module writes and reads;
+//! - [`asked`]: what a configuration asks of a machine before the UKI its
+//!   image is installed with is known, and the one rule that closes it over
+//!   that UKI, which the build and atomos Setup both hold an image to;
 //! - [`capability`]: what a processor and a platform can do, by name;
 //! - [`inventory`]: what a machine has, read from what its kernel says
 //!   ([`sysfs`] and [`cpulist`] read the kernel's files) and what its
@@ -37,6 +40,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod asked;
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;

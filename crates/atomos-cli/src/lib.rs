@@ -19,15 +19,12 @@ pub mod man;
 pub mod program;
 
 mod admin;
-mod admission;
 mod approve;
 mod brake;
 mod build;
 mod cache;
 mod coverage;
 mod derived;
-mod device;
-mod direct;
 mod dns;
 mod doc;
 mod doctor;

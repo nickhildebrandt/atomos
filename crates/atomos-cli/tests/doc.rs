@@ -156,8 +156,8 @@ fn a_changed_title_changes_the_design_digest_and_nothing_but_the_title() {
 fn bill(at: &Path, machine: &str) -> std::path::PathBuf {
     let config = atomos_config::recommended::alone(&format!("{machine}.atomos.yaml"), machine, "")
         .expect("a machine");
-    let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
-        .expect("held");
+    let held =
+        atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
     let version = "20261209T0130Z";
     let moment = atomos_engine::moment::of_version(version).expect("a version");
     let record = atomos_engine::manifest::Manifest::of(

@@ -43,6 +43,7 @@
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 
+use atomos_hardware::asked::{Above, Asked, BOOT_COPIES, InPhase, Kept, MEMORY_STEP};
 use atomos_hardware::capability::Capability;
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
@@ -59,10 +60,6 @@ use crate::warnings::{self, Said, Warning};
 /// among them, which its build lays out at this size where its pools need
 /// less: a sparse image, which costs nothing it does not hold.
 pub const BOOT_DISK: u64 = 20_000_000_000;
-
-/// The step memory is asked for in: a quarter of a gibibyte, which a
-/// virtual machine's memory is given in.
-const MEMORY_STEP: u64 = 256 << 20;
 
 /// What a build made that the requirements follow from, beside the
 /// configuration.
@@ -90,9 +87,14 @@ pub struct Contribution {
     /// A share of the machine's whole memory the part keeps, whatever else
     /// runs there, beside what it adds: none for a part that keeps none.
     pub kept: Option<Kept>,
-    /// The memory it adds in a phase of its own alone ([`Peaks::In`]):
-    /// the most of the phases is needed, not their sum.
-    pub phases: BTreeMap<Phase, u64>,
+    /// The copies of the UKI it holds whole while the machine runs, beside
+    /// its minimum: the boot image's, and a part's that holds the UKI
+    /// ([`Measured::uki`]), which follow from the UKI alone.
+    pub copies: u32,
+    /// What it adds in a phase of its own alone ([`Peaks::In`]), its copies
+    /// of the UKI among it: the most of the phases is needed, not their
+    /// sum.
+    pub phases: BTreeMap<Phase, InPhase>,
 }
 
 /// When a measured part holds its peak.
@@ -115,52 +117,6 @@ pub enum Phase {
     /// A push: a version received, written into the free slot and booted
     /// into, on a machine that has started.
     Push,
-}
-
-/// A share of a machine's whole memory a part keeps whatever else runs: the
-/// floor below which OpenZFS's ARC gives nothing back, `arc_c_min`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Kept {
-    /// The whole is divided in so many parts, and the part keeps one.
-    pub parts: NonZeroU64,
-    /// What it keeps at the least, in bytes, however small the whole.
-    pub least: u64,
-}
-
-impl Kept {
-    /// What it keeps of a machine whose whole memory is `whole` bytes.
-    #[must_use]
-    pub fn of(self, whole: u64) -> u64 {
-        self.least.max(whole.div_ceil(self.parts.get()))
-    }
-}
-
-/// The whole memory, in bytes, that leaves `rest` bytes once every share
-/// of `kept` is kept of it -- each share taken of the whole, the others'
-/// among it: the least such whole where one share is kept, one that leaves
-/// enough where more are, and the most there is where none does.
-#[must_use]
-pub fn whole(kept: &[Kept], rest: u64) -> u64 {
-    let leaves = |whole: u64| {
-        kept.iter()
-            .try_fold(rest, |needed, share| needed.checked_add(share.of(whole)))
-            .is_some_and(|needed| needed <= whole)
-    };
-    // A share grows by a byte at most for each byte of the whole, so what
-    // one leaves never shrinks: the least whole is searched for in halves.
-    let (mut low, mut high) = (rest, u64::MAX);
-    if !leaves(high) {
-        return high;
-    }
-    while low < high {
-        let middle = low + (high - low) / 2;
-        if leaves(middle) {
-            high = middle;
-        } else {
-            low = middle + 1;
-        }
-    }
-    high
 }
 
 /// The ARC's floor, as OpenZFS 2.4 sets it where nothing sets
@@ -194,8 +150,11 @@ pub struct Contributor {
     pub basis: &'static str,
     /// What its number waits for: where it does, it contributes nothing.
     pub waits: Waits,
-    /// Its contribution to the machine `config` describes, built as `image`.
-    pub contributes: fn(&Config, &Image) -> Contribution,
+    /// Its contribution to the machine `config` describes, every boot disk
+    /// of which holds the fixed share given -- known before the image is,
+    /// the UKI's copies counted as copies, which the record
+    /// ([`atomos_hardware::asked::Asked`]) is closed over the UKI by.
+    pub contributes: fn(&Config, u64) -> Contribution,
 }
 
 /// A floor a machine is held to at least, whatever its parts add: a
@@ -492,8 +451,8 @@ pub struct Measured {
     /// writer, which reads the command line of the very bytes it verified
     /// --, which follows exactly from the image rather than from a
     /// measurement: [`Measured::held`] without the UKI of the run that
-    /// measured it, the image's own counted beside it
-    /// ([`Measured::share_with`]).
+    /// measured it, the image's own counted beside it as one of the
+    /// record's copies of the UKI ([`Measured::share_with`]).
     pub uki: bool,
     /// When it holds its peak.
     pub peaks: Peaks,
@@ -545,7 +504,9 @@ impl Measured {
 
     /// What the requirements count it by for `count` on a machine whose
     /// UKI is `uki` bytes: its [`Measured::share`], and the UKI whole for
-    /// each where it holds one ([`Measured::uki`]).
+    /// each where it holds one ([`Measured::uki`]) -- the record's copies
+    /// of the UKI ([`atomos_hardware::asked::Asked`]) closed over it, as a
+    /// run's peaks are judged.
     #[must_use]
     pub fn share_with(&self, count: u32, uki: u64) -> u64 {
         let held = if self.uki {
@@ -629,19 +590,23 @@ pub fn the_rest(memory: u64) -> u64 {
 }
 
 /// The whole memory that leaves `rest` bytes once every share of `kept` is
-/// kept of it ([`whole`]) -- with the rest of the machine's growth among
+/// kept of it ([`whole`](atomos_hardware::asked::whole)) -- with the rest of the machine's growth among
 /// them -- and where that whole has more than [`BELOW_FOUR_GIB`], the rest
 /// [`ABOVE_FOUR_GIB`] holds besides: the least whole of the two cases that
-/// holds itself, in closed form over [`whole`].
+/// holds itself, in closed form over [`whole`](atomos_hardware::asked::whole).
 #[must_use]
 pub fn held_whole(kept: &[Kept], rest: u64) -> u64 {
-    let below = whole(kept, rest);
-    if below <= BELOW_FOUR_GIB {
-        below
-    } else {
-        whole(kept, rest.saturating_add(ABOVE_FOUR_GIB))
-    }
+    ABOVE.held_whole(kept, rest)
 }
+
+/// What the rest of a machine holds above where the firmware's devices
+/// begin, as the one rule that closes what a configuration asks takes it
+/// ([`atomos_hardware::asked::Above`]): above [`BELOW_FOUR_GIB`],
+/// [`ABOVE_FOUR_GIB`] besides.
+pub const ABOVE: Above = Above {
+    from: BELOW_FOUR_GIB,
+    adds: ABOVE_FOUR_GIB,
+};
 
 /// Unbound, the resolver of a machine that forwards or serves names.
 pub const UNBOUND: Measured = Measured {
@@ -1090,47 +1055,53 @@ fn known(waits: Waits) -> String {
 }
 
 /// What the image of the machine `config` describes, built as `image`,
-/// needs: every contributor's need, joined -- each one's recommended level
-/// at least its minimum, so one part's recommendation adds to the others'
-/// minimums rather than hiding in them -- raised to its [`floor`], and the
-/// memory asked for in quarters of a gibibyte.
+/// needs: what its configuration asks ([`asked`]), closed over the UKI it
+/// was built with and raised to its [`floor`] by the one rule
+/// ([`atomos_hardware::asked::Asked::needs`]) -- which the build records,
+/// and atomos Setup holds a machine to from what the image declares.
 #[must_use]
 pub fn derived(config: &Config, image: &Image) -> Requirements {
-    let (mut minimum, mut recommended) = needed(config, image);
-    minimum = minimum.at_least(&floor(config));
-    for level in [&mut minimum, &mut recommended] {
-        level.memory = level
-            .memory
-            .div_ceil(MEMORY_STEP)
-            .saturating_mul(MEMORY_STEP);
-    }
-    Requirements::new(&minimum, &recommended)
+    asked(config, image.fixed).needs(&floor(config), image.uki)
 }
 
-/// What the image of the machine `config` describes, built as `image`,
-/// needs at the minimum and the recommended level, before the memory is
-/// asked for in quarters of a gibibyte: every contributor's need, joined --
-/// what peaks while the machine runs added, and of the phases a part peaks
-/// in alone the one that needs the most -- and the whole the shares a part
-/// keeps of it leave that to.
-fn needed(config: &Config, image: &Image) -> (Level, Level) {
+/// What the configuration `config` asks of its machine's hardware, every
+/// boot disk's fixed share `fixed`, before its UKI is known: every
+/// contributor's need, joined -- each one's recommended level at least its
+/// minimum, so one part's recommendation adds to the others' minimums
+/// rather than hiding in them; what peaks while the machine runs added, the
+/// phases a part peaks in alone each, the shares a part keeps of the whole,
+/// and the copies of the UKI each holds. What an image declares of itself
+/// for its installation (`atomos_installer::declared`), as it is laid
+/// before its UKI is made.
+#[must_use]
+pub fn asked(config: &Config, fixed: u64) -> Asked {
     let (mut minimum, mut recommended) = (Level::default(), Level::default());
-    let (mut kept, mut phases) = (Vec::new(), BTreeMap::<Phase, u64>::new());
+    let (mut kept, mut phases, mut copies) = (Vec::new(), BTreeMap::<Phase, InPhase>::new(), 0);
     for contributor in CONTRIBUTORS {
-        let contribution = (contributor.contributes)(config, image);
+        let contribution = (contributor.contributes)(config, fixed);
         minimum = minimum.joined(&contribution.minimum);
         recommended = recommended.joined(&contribution.recommended.at_least(&contribution.minimum));
         kept.extend(contribution.kept);
-        for (phase, memory) in contribution.phases {
+        copies = u32::saturating_add(copies, contribution.copies);
+        for (phase, need) in contribution.phases {
             let adds = phases.entry(phase).or_default();
-            *adds = adds.saturating_add(memory);
+            adds.memory = adds.memory.saturating_add(need.memory);
+            adds.copies = adds.copies.saturating_add(need.copies);
         }
     }
-    let phase = phases.into_values().max().unwrap_or_default();
-    // What a part keeps of the whole, the rest of the machine's growth
-    // among it, the whole needs beside the rest.
-    minimum.memory = held_whole(&kept, minimum.memory.saturating_add(phase));
-    (minimum, recommended)
+    Asked {
+        minimum,
+        recommended,
+        copies,
+        // A phase no part of this machine peaks in needs nothing: the
+        // record carries the phases that do.
+        phases: phases
+            .into_values()
+            .filter(|phase| *phase != InPhase::default())
+            .collect(),
+        kept,
+        above: ABOVE,
+    }
 }
 
 /// The memory a machine whose UKI is `uki` bytes boots and runs in, as the
@@ -1138,17 +1109,13 @@ fn needed(config: &Config, image: &Image) -> (Level, Level) {
 /// in where no build's record asks for more.
 #[must_use]
 pub fn memory(uki: u64) -> u64 {
-    held_whole(&[THE_REST_GROWS], run(uki))
-        .div_ceil(MEMORY_STEP)
-        .saturating_mul(MEMORY_STEP)
-}
-
-/// What a machine whose UKI is `uki` bytes boots and runs in, as the
-/// system contributes it before the memory is asked for in quarters of a
-/// gibibyte and before what the rest holds of the memory: the boot image
-/// three times and what [`THE_REST`] counts.
-fn run(uki: u64) -> u64 {
-    uki.saturating_mul(3).saturating_add(THE_REST.share(1))
+    held_whole(
+        &[THE_REST_GROWS],
+        uki.saturating_mul(u64::from(BOOT_COPIES))
+            .saturating_add(THE_REST.share(1)),
+    )
+    .div_ceil(MEMORY_STEP)
+    .saturating_mul(MEMORY_STEP)
 }
 
 /// The least a disk of the machine `config` describes holds where it
@@ -1198,29 +1165,6 @@ pub fn acknowledged(config: &Config) -> Acknowledged {
     }
 }
 
-/// Why a machine is refused an image.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmet {
-    /// It falls short of the minimum.
-    #[error(
-        "the machine falls short of what the image needs at the minimum -- {0} -- and it would not run there"
-    )]
-    Minimum(String),
-    /// It falls short of the recommended level, and the configuration does
-    /// not acknowledge it (decision 0154).
-    #[error(
-        "the machine falls short of what the image recommends -- {} -- and the configuration \
-         does not acknowledge it: add more, or say why this machine is right anyway, `acknowledge: \
-         [{}]`",
-        .0.iter().map(|warning| warning.text.as_str()).collect::<Vec<_>>().join("; "),
-        .0.iter()
-            .map(|warning| format!("{{ warning: {}, because: <the reason> }}", warning.id()))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )]
-    Unacknowledged(Vec<Warning>),
-}
-
 /// The finding a machine below the image's recommended level in one
 /// dimension is.
 #[must_use]
@@ -1230,9 +1174,9 @@ pub fn below_recommended(shortfall: &Shortfall) -> Warning {
 
 /// Each shortfall of `judgement` below the recommended level: a held
 /// finding of the catalogue's `below-recommended-*`, with the
-/// configuration's reason where `acknowledged` has one -- what [`held`]
-/// holds a machine to, and what `atomos doctor` says whether or not the
-/// machine falls short of the minimum.
+/// configuration's reason where `acknowledged` has one -- what
+/// [`atomos_hardware::judged::held`] holds a machine to, and what `atomos
+/// doctor` says whether or not the machine falls short of the minimum.
 #[must_use]
 pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
     judgement
@@ -1250,46 +1194,26 @@ pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
         .collect()
 }
 
-/// A machine judged against an image held to the reasons its configuration
-/// acknowledged its hardware's findings with, `acknowledged`, as every place
-/// that knows a machine's hardware holds it -- the installer before it
-/// writes, `atomos doctor`: refused below the minimum; below the
-/// recommended level, each shortfall a held finding (the catalogue's
-/// `below-recommended-*`), said with its reason where the configuration
-/// acknowledged it, and refused where it did not (decision 0154).
-///
-/// # Errors
-///
-/// [`Unmet::Minimum`] with every shortfall of the minimum, and
-/// [`Unmet::Unacknowledged`] with every finding not acknowledged.
-pub fn held(acknowledged: &Acknowledged, judgement: &Judgement) -> Result<Vec<Said>, Unmet> {
-    if judgement.refuses() {
-        let said: Vec<String> = judgement
-            .below(Bound::Minimum)
-            .map(ToString::to_string)
-            .collect();
-        return Err(Unmet::Minimum(said.join("; ")));
-    }
-    let said = said(acknowledged, judgement);
-    let unacknowledged: Vec<Warning> = said
-        .iter()
-        .filter(|said| warnings::stops(said))
-        .map(|said| said.warning.clone())
-        .collect();
-    if unacknowledged.is_empty() {
-        Ok(said)
-    } else {
-        Err(Unmet::Unacknowledged(unacknowledged))
-    }
+/// The dimensions in which the configuration `config` acknowledges a
+/// machine below its image's recommended level -- each by the finding's
+/// identifier, `below-recommended-<dimension>` ([`Dimension::finding`]):
+/// what the image declares for its installation, which holds the machine it
+/// runs on to them ([`atomos_hardware::judged::held`]).
+#[must_use]
+pub fn acknowledged_below(config: &Config) -> std::collections::BTreeSet<Dimension> {
+    let reasons = acknowledged(config).reasons;
+    Dimension::ALL
+        .into_iter()
+        .filter(|dimension| reasons.contains_key(&dimension.finding()))
+        .collect()
 }
 
-/// What every image needs.
-fn system(_: &Config, image: &Image) -> Contribution {
-    let boot = image.uki.saturating_mul(3);
+/// What every image needs: what [`THE_REST`] counts, and the boot image's
+/// copies, which follow from the UKI ([`BOOT_COPIES`]).
+fn system(_: &Config, _: u64) -> Contribution {
     Contribution {
         minimum: Level {
-            boot,
-            memory: run(image.uki),
+            memory: THE_REST.share(1),
             cores: 1,
             capabilities: [
                 Capability::MicroarchitectureLevel,
@@ -1303,23 +1227,24 @@ fn system(_: &Config, image: &Image) -> Contribution {
         },
         recommended: Level::default(),
         kept: Some(THE_REST_GROWS),
+        copies: BOOT_COPIES,
         phases: BTreeMap::new(),
     }
 }
 
 /// What the machine's disks hold: one rule for every disk ([`disk`]).
-fn storage(config: &Config, image: &Image) -> Contribution {
+fn storage(config: &Config, fixed: u64) -> Contribution {
     let disks = if config.target.value == Target::Vm {
         // The one disk the installer writes, a member of each pool on it.
         let members = config.virtual_partitions().into_iter();
         vec![disk(
-            image.fixed,
+            fixed,
             members
                 .map(|partition| partition.bytes)
                 .fold(0, u64::saturating_add),
         )]
     } else if config.pools.is_empty() {
-        vec![disk(image.fixed, 0)]
+        vec![disk(fixed, 0)]
     } else {
         config
             .pools
@@ -1327,7 +1252,7 @@ fn storage(config: &Config, image: &Image) -> Contribution {
             .flat_map(|pool| {
                 let least = config.least_member(&pool.name.value);
                 let count = usize::try_from(pool.disks.value).unwrap_or(usize::MAX);
-                std::iter::repeat_n(disk(image.fixed, least), count)
+                std::iter::repeat_n(disk(fixed, least), count)
             })
             .collect()
     };
@@ -1338,12 +1263,13 @@ fn storage(config: &Config, image: &Image) -> Contribution {
         },
         recommended: Level::default(),
         kept: None,
+        copies: 0,
         phases: BTreeMap::new(),
     }
 }
 
 /// The wired ports the machine's networks are on.
-fn networks(config: &Config, _: &Image) -> Contribution {
+fn networks(config: &Config, _: u64) -> Contribution {
     let mut named = std::collections::BTreeSet::new();
     let mut wired = false;
     for network in config
@@ -1376,23 +1302,32 @@ fn networks(config: &Config, _: &Image) -> Contribution {
         },
         recommended: Level::default(),
         kept: None,
+        copies: 0,
         phases: BTreeMap::new(),
     }
 }
 
 /// What the memory of `parts`, each with how many of what it is counted by
-/// the machine runs, adds to the minimum of a machine built as `image`:
-/// while the machine runs, or in the phase a part peaks in alone -- the
-/// image's UKI beside the share of a part that holds it.
-fn measured<const N: usize>(image: &Image, parts: [(&Measured, usize); N]) -> Contribution {
+/// the machine runs, adds to the minimum: while the machine runs, or in the
+/// phase a part peaks in alone -- and the UKI's copies a part that holds it
+/// holds beside its share, one for each ([`Measured::uki`]).
+fn measured<const N: usize>(parts: [(&Measured, usize); N]) -> Contribution {
     let mut contribution = Contribution::default();
     for (part, count) in parts {
-        let share = part.share_with(u32::try_from(count).unwrap_or(u32::MAX), image.uki);
-        let adds = match part.peaks {
-            Peaks::Running => &mut contribution.minimum.memory,
-            Peaks::In(phase) => contribution.phases.entry(phase).or_default(),
-        };
-        *adds = adds.saturating_add(share);
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        let share = part.share(count);
+        let copies = if part.uki { count } else { 0 };
+        match part.peaks {
+            Peaks::Running => {
+                contribution.minimum.memory = contribution.minimum.memory.saturating_add(share);
+                contribution.copies = contribution.copies.saturating_add(copies);
+            }
+            Peaks::In(phase) => {
+                let adds = contribution.phases.entry(phase).or_default();
+                adds.memory = adds.memory.saturating_add(share);
+                adds.copies = adds.copies.saturating_add(copies);
+            }
+        }
     }
     contribution
 }
@@ -1409,52 +1344,46 @@ fn handed_out(config: &Config) -> usize {
 /// The services of the networks the machine serves: Unbound where it
 /// forwards or serves names, Kea for each network it hands addresses out
 /// on, and what names the clients that hold a lease.
-fn served(config: &Config, image: &Image) -> Contribution {
+fn served(config: &Config, _: u64) -> Contribution {
     let serves = config
         .networks
         .iter()
         .any(|network| network.role.value == Role::Provider);
     let handed = handed_out(config);
-    measured(
-        image,
-        [
-            (&UNBOUND, usize::from(config.dns.is_some() || serves)),
-            (&KEA, handed),
-            (&LEASE_NAMES, usize::from(handed > 0)),
-        ],
-    )
+    measured([
+        (&UNBOUND, usize::from(config.dns.is_some() || serves)),
+        (&KEA, handed),
+        (&LEASE_NAMES, usize::from(handed > 0)),
+    ])
 }
 
 /// The packet filter: nftables on every machine, the ingress program on
 /// each network it is attached to, its clients where it limits DHCP, and
 /// the threat feeds where a feed is fetched.
-fn filtered(config: &Config, image: &Image) -> Contribution {
+fn filtered(config: &Config, _: u64) -> Contribution {
     let attachments = crate::ingress::attachments(config);
     let limits = attachments
         .iter()
         .any(|attachment| attachment.protections.contains(&Protection::Dhcp));
-    measured(
-        image,
-        [
-            (&NFTABLES, 1),
-            (&INGRESS, usize::from(!attachments.is_empty())),
-            (&INGRESS_ATTACHED, attachments.len()),
-            (&INGRESS_CLIENTS, usize::from(limits)),
-            (
-                &FEEDS,
-                usize::from(crate::threats::fetched(config).is_some()),
-            ),
-        ],
-    )
+    measured([
+        (&NFTABLES, 1),
+        (&INGRESS, usize::from(!attachments.is_empty())),
+        (&INGRESS_ATTACHED, attachments.len()),
+        (&INGRESS_CLIENTS, usize::from(limits)),
+        (
+            &FEEDS,
+            usize::from(crate::threats::fetched(config).is_some()),
+        ),
+    ])
 }
 
 /// ZFS, on a machine with a pool: its event daemon, each pool's creation
 /// and import, and the ARC's floor of the whole.
-fn zfs(config: &Config, image: &Image) -> Contribution {
+fn zfs(config: &Config, _: u64) -> Contribution {
     let pools = config.pools.len();
     Contribution {
         kept: (pools > 0).then_some(ARC_FLOOR),
-        ..measured(image, [(&ZED, usize::from(pools > 0)), (&POOL, pools)])
+        ..measured([(&ZED, usize::from(pools > 0)), (&POOL, pools)])
     }
 }
 
@@ -1495,11 +1424,11 @@ pub const CLUSTER_RECOMMENDED: u64 = 2 << 30;
 /// ([`K3S`]) and two processors, k3s's own least for a server, at the
 /// least; [`CLUSTER_RECOMMENDED`] and four processors recommended
 /// (measurement 0136); nothing for any other machine.
-fn containers(config: &Config, image: &Image) -> Contribution {
+fn containers(config: &Config, _: u64) -> Contribution {
     if config.cluster.is_none() {
         return Contribution::default();
     }
-    let mut contribution = measured(image, [(&K3S, 1)]);
+    let mut contribution = measured([(&K3S, 1)]);
     contribution.minimum.cores = 2;
     contribution.recommended = Level {
         memory: CLUSTER_RECOMMENDED,
@@ -1512,21 +1441,18 @@ fn containers(config: &Config, image: &Image) -> Contribution {
 /// The journal on every machine, the keyring where a vault opens at boot,
 /// the updater where a project publishes versions, and a push where
 /// administrators push them.
-fn journal_vault_and_updater(config: &Config, image: &Image) -> Contribution {
-    measured(
-        image,
-        [
-            (&JOURNAL, 1),
-            (&KEYRING, usize::from(config.vault.is_some())),
-            (&UPDATER, usize::from(config.published.is_some())),
-            (&PUSHES, usize::from(config.receives_pushes())),
-            (&SLOT_WRITTEN, usize::from(config.receives_pushes())),
-        ],
-    )
+fn journal_vault_and_updater(config: &Config, _: u64) -> Contribution {
+    measured([
+        (&JOURNAL, 1),
+        (&KEYRING, usize::from(config.vault.is_some())),
+        (&UPDATER, usize::from(config.published.is_some())),
+        (&PUSHES, usize::from(config.receives_pushes())),
+        (&SLOT_WRITTEN, usize::from(config.receives_pushes())),
+    ])
 }
 
 /// What a part not built yet contributes: nothing.
-fn nothing(_: &Config, _: &Image) -> Contribution {
+fn nothing(_: &Config, _: u64) -> Contribution {
     Contribution::default()
 }
 
@@ -1560,7 +1486,7 @@ mod tests {
     /// quarters of a gibibyte: every contributor's, as [`derived`] joins
     /// them.
     fn needs(config: &Config) -> u64 {
-        super::needed(config, &image()).0.memory
+        super::asked(config, FIXED).memory(image().uki)
     }
 
     /// What every machine needs of memory, of an image of [`image`]: 300
@@ -1691,27 +1617,27 @@ mod tests {
         // Technique: partition over machines with pools and without;
         // oracle: measurement 0240's numbers and OpenZFS's `arc_c_min`.
         let pooled = pooled();
-        let zfs = super::zfs(&pooled, &image());
+        let zfs = super::zfs(&pooled, FIXED);
         assert_eq!(zfs.kept, Some(super::ARC_FLOOR));
         assert_eq!(
-            super::zfs(&config(""), &image()),
+            super::zfs(&config(""), FIXED),
             super::Contribution::default()
         );
         // The floor of the whole: what leaves the rest once a 32nd of it,
         // and 32 MiB at the least, is kept.
         let arc = [super::ARC_FLOOR];
-        assert_eq!(super::whole(&arc, 992 * MIB), GIB);
-        assert_eq!(super::whole(&arc, 31 * MIB), 63 * MIB);
-        assert_eq!(super::whole(&arc, 0), 32 * MIB);
-        assert_eq!(super::whole(&[], 5 * MIB), 5 * MIB);
+        assert_eq!(atomos_hardware::asked::whole(&arc, 992 * MIB), GIB);
+        assert_eq!(atomos_hardware::asked::whole(&arc, 31 * MIB), 63 * MIB);
+        assert_eq!(atomos_hardware::asked::whole(&arc, 0), 32 * MIB);
+        assert_eq!(atomos_hardware::asked::whole(&[], 5 * MIB), 5 * MIB);
         // A share that keeps the whole, or shares that keep more than it,
         // leave nothing: no whole is enough, and the most there is says so.
-        let all = super::Kept {
+        let all = atomos_hardware::asked::Kept {
             parts: std::num::NonZeroU64::MIN,
             least: 0,
         };
-        assert_eq!(super::whole(&[all], 1), u64::MAX);
-        assert_eq!(super::whole(&[all, all], 1), u64::MAX);
+        assert_eq!(atomos_hardware::asked::whole(&[all], 1), u64::MAX);
+        assert_eq!(atomos_hardware::asked::whole(&[all, all], 1), u64::MAX);
         // The whole the machine needs: what everything else adds, its event
         // daemon and each pool's among it, and the ARC's floor of it.
         assert_eq!(
@@ -1790,35 +1716,38 @@ mod tests {
     fn a_part_of_a_phase_of_its_own_adds_to_that_phase_alone() {
         // Technique: equivalence classes of `Peaks`; oracle: the shares,
         // placed by hand.
-        let image = super::Image {
-            uki: 40 * MIB,
-            ..image()
-        };
-        let contribution = super::measured(
-            &image,
-            [
-                (&super::JOURNAL, 1),
-                (&super::KEYRING, 1),
-                (&super::PUSHES, 1),
-                (&super::SLOT_WRITTEN, 1),
-            ],
-        );
+        let contribution = super::measured([
+            (&super::JOURNAL, 1),
+            (&super::KEYRING, 1),
+            (&super::PUSHES, 1),
+            (&super::SLOT_WRITTEN, 1),
+        ]);
         assert_eq!(contribution.minimum.memory, super::JOURNAL.share(1));
+        assert_eq!(contribution.copies, 0);
         assert_eq!(
             contribution.phases,
             std::collections::BTreeMap::from([
-                (super::Phase::Start, super::KEYRING.share(1)),
+                (
+                    super::Phase::Start,
+                    super::InPhase {
+                        memory: super::KEYRING.share(1),
+                        copies: 0,
+                    }
+                ),
                 (
                     super::Phase::Push,
                     // The writer holds the UKI whole beside its share.
-                    super::PUSHES.share(1) + super::SLOT_WRITTEN.share(1) + 40 * MIB
+                    super::InPhase {
+                        memory: super::PUSHES.share(1) + super::SLOT_WRITTEN.share(1),
+                        copies: 1,
+                    }
                 ),
             ])
         );
         // A part a machine does not run adds nothing, to no phase.
         assert_eq!(
-            super::measured(&image, [(&super::KEYRING, 0)]).phases,
-            std::collections::BTreeMap::from([(super::Phase::Start, 0)])
+            super::measured([(&super::KEYRING, 0)]).phases,
+            std::collections::BTreeMap::from([(super::Phase::Start, super::InPhase::default())])
         );
     }
 
@@ -1900,9 +1829,13 @@ mod tests {
             ..once
         };
         assert_eq!(exact.share(1), 105 * MIB);
-        // The UKI a part holds whole is the image's own, for each it is
-        // counted for; no other part counts it.
+        // The UKI a part holds whole is the image's own, a copy for each it
+        // is counted for; no other part counts it.
         let holding = super::Measured { uki: true, ..exact };
+        let counted = super::measured([(&holding, 2)]);
+        assert_eq!((counted.minimum.memory, counted.copies), (2 * 105 * MIB, 2));
+        let counted = super::measured([(&exact, 2)]);
+        assert_eq!((counted.minimum.memory, counted.copies), (2 * 105 * MIB, 0));
         assert_eq!(
             holding.share_with(2, 40 * MIB),
             2 * 105 * MIB + 2 * 40 * MIB
@@ -1972,7 +1905,7 @@ mod tests {
     #[test]
     fn a_machine_is_refused_below_the_minimum_and_warned_below_the_recommended() {
         use atomos_hardware::inventory::Inventory;
-        use atomos_hardware::judged::judged;
+        use atomos_hardware::judged::{held, judged};
         use atomos_hardware::sysfs::SecureBoot;
 
         let mut needs = derived(&config(""), &image());
@@ -1992,7 +1925,7 @@ mod tests {
         };
         // Short of memory: refused, whatever is acknowledged.
         let short = judged(&needs, &machine(256 * MIB));
-        let refused = super::held(&super::acknowledged(&config("")), &short).expect_err("refused");
+        let refused = held(&short, &super::acknowledged_below(&config(""))).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             format!(
@@ -2006,7 +1939,7 @@ mod tests {
         // lets the install go on (decision 0154).
         let modest = judged(&needs, &machine(4 * GIB));
         let unacknowledged =
-            super::held(&super::acknowledged(&config("")), &modest).expect_err("unacknowledged");
+            held(&modest, &super::acknowledged_below(&config(""))).expect_err("unacknowledged");
         let said = unacknowledged.to_string();
         assert!(
             said.contains("processors: 8 processors at the recommended")
@@ -2017,26 +1950,32 @@ mod tests {
             "acknowledge:\n  - warning: below-recommended-processors\n    because: a router of \
              four cores, measured fast enough\n",
         );
-        let acknowledged = super::acknowledged(&acknowledging);
         assert_eq!(
-            acknowledged
+            super::acknowledged(&acknowledging)
                 .reasons
                 .get("below-recommended-processors")
                 .map(String::as_str),
             Some("a router of four cores, measured fast enough")
         );
-        let held = super::held(&acknowledged, &modest).expect("acknowledged");
-        assert_eq!(held.len(), 1);
-        assert_eq!(held[0].warning.id(), "below-recommended-processors");
+        let acknowledged = super::acknowledged_below(&acknowledging);
         assert_eq!(
-            held[0].because.as_deref(),
-            Some("a router of four cores, measured fast enough")
+            acknowledged,
+            [atomos_hardware::judged::Dimension::Processors].into()
+        );
+        let said = held(&modest, &acknowledged).expect("acknowledged");
+        assert_eq!(said.len(), 1);
+        assert_eq!(
+            said[0].dimension,
+            atomos_hardware::judged::Dimension::Processors
         );
         // A machine that meets every level: nothing said.
         let mut fine = machine(4 * GIB);
         fine.cores = 8;
         assert_eq!(
-            super::held(&super::acknowledged(&config("")), &judged(&needs, &fine)),
+            held(
+                &judged(&needs, &fine),
+                &super::acknowledged_below(&config(""))
+            ),
             Ok(Vec::new())
         );
         // A build, which knows no machine's hardware, never says such an
@@ -2063,10 +2002,8 @@ mod tests {
                 needed: "more".to_owned(),
                 found: "less".to_owned(),
             });
-            assert_eq!(
-                warning.id(),
-                format!("below-recommended-{}", dimension.word())
-            );
+            // One identifier, which the installer's hold names too.
+            assert_eq!(warning.id(), dimension.finding());
             assert_eq!(warning.entry.category, atomos_catalogue::Category::Hardware);
             assert_eq!(warning.entry.kind, atomos_catalogue::Kind::Held);
             assert_eq!(warning.entry.known, atomos_catalogue::Known::Hardware);
@@ -2088,7 +2025,7 @@ mod tests {
             if let super::Waits::Building(row) = contributor.waits {
                 assert_eq!(live(&roadmap, row), Ok(()), "{}", contributor.name);
                 assert_eq!(
-                    (contributor.contributes)(&bare, &image()),
+                    (contributor.contributes)(&bare, FIXED),
                     super::Contribution::default(),
                     "{}",
                     contributor.name
@@ -2320,7 +2257,7 @@ mod tests {
         // 256 GB accepted; a larger disk not on NVMe beside a small NVMe one
         // refused.
         use atomos_hardware::inventory::{Disk, Inventory};
-        use atomos_hardware::judged::judged;
+        use atomos_hardware::judged::{held, judged};
         use atomos_hardware::sysfs::SecureBoot;
         let needs = derived(&plane_machine(), &image());
         let machine = |memory: u64, disks: Vec<Disk>| Inventory {
@@ -2343,8 +2280,8 @@ mod tests {
             identity: "sda".to_owned(),
             nvme: false,
         };
-        let acknowledged = super::acknowledged(&plane_machine());
-        let held = |inventory: &Inventory| super::held(&acknowledged, &judged(&needs, inventory));
+        let acknowledged = super::acknowledged_below(&plane_machine());
+        let held = |inventory: &Inventory| held(&judged(&needs, inventory), &acknowledged);
         assert_eq!(
             held(&machine(16 * GIB, vec![nvme(256_000_000_000)])),
             Ok(Vec::new())
