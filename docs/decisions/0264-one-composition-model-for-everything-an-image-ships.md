@@ -161,8 +161,22 @@ Debian's or atomos's own; an interface is named by its namespace:
 | | interface `slot` | has-member | package |
 | `kernel-dependency` | file | requires | interface `kmod` |
 | `softdep` | file | wants | interface `kmod` |
+| `weakdep` | file | observes | interface `kmod` |
+| `firmware` (a module's `.modinfo`) | file | observes | interface `firmware` |
 | `undeclared` (evidence required) | file | requires, wants | interface `soname`, `path`, `slot` |
 | `observed` (evidence required) | package | requires | interface `package` |
+
+*(Rows `weakdep` and `firmware` added 2026-12-23, roadmap M15.71: a
+module's weak dependencies, which `modules.weakdep` lists and modprobe
+never loads, and the firmware its `.modinfo` says it may ask for, drawn
+by `atomos-kernel-modules`' one reader of the kernel's module files. Both
+are observations (`observes`), as the coordinator ruled on the block's
+review the same day: no order, no availability and no closure follows
+one, so the run closure over all four strengths -- soft edges on, point
+4's policy and point 5's removal alike -- never reaches a firmware's
+package, and unconsented firmware cannot ship through a later walk that
+forgets an exclusion. A missing firmware is named by M24.15's check,
+never selected.)*
 
 Every reason handed to the record is held to the grammar, also one the
 graph does not keep because another reason for the same edge sorts before

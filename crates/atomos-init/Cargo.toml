@@ -11,6 +11,10 @@ description = "PID 1 inside the built image, and an ESP read and written in plac
 [dependencies]
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
+# The kernel's modules as `depmod` describes them, read as the build lays
+# them into the initramfs: one reader, and the order `modprobe` loads a
+# module in (roadmap M15.71).
+atomos-kernel-modules = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),
 # execv(3), dup2(2), reboot(2) -- safe to call, and the unsafe code that

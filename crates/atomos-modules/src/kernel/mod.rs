@@ -52,11 +52,11 @@
 //! no blocked module is in the tree -- a filter that no longer matches the
 //! kernel's file names would ship them silently -- and every module that is
 //! needs nothing that is not, by the modules each one names in its own
-//! `.modinfo` ([`modinfo`]), which the kernel's build worked out from the
-//! symbols it uses. A module that stayed and needs one that went refuses the
-//! image, naming both: the blocklist names every module that depends on one
-//! it names, and a kernel that grew a new one is found here, not on a
-//! machine that cannot load it.
+//! `.modinfo` ([`atomos_kernel_modules::modinfo`]), which the kernel's
+//! build worked out from the symbols it uses. A module that stayed and
+//! needs one that went refuses the image, naming both: the blocklist names
+//! every module that depends on one it names, and a kernel that grew a new
+//! one is found here, not on a machine that cannot load it.
 //!
 //! And none is built in: the kernel never loads a module that is part of
 //! it, so neither its own refusal by name (`module_blacklist=`, the
@@ -64,14 +64,13 @@
 //! kernel whose `modules.builtin` names a blocked module, as it refuses one
 //! that ships its file.
 
-pub mod modinfo;
-
 use std::collections::BTreeSet;
 use std::io::Read as _;
 
 use atomos_config::expectations::blocklist;
 use atomos_config::schema::Config;
 use atomos_error::said;
+use atomos_kernel_modules::{Name, builtin, modinfo};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -212,10 +211,10 @@ impl Module for Kernel {
 const LARGEST_MODULE: u64 = 128 << 20;
 
 /// A module file of the tree: its path, as the tree keys it, and its name,
-/// as Kbuild spells it ([`blocklist::normalised`]).
+/// as kmod compares one ([`Name`]).
 struct ModuleFile<'a> {
     path: &'a str,
-    name: String,
+    name: Name,
 }
 
 /// That no blocked module is in the image, and that every module that is
@@ -257,19 +256,20 @@ fn modules_whole(image: &Rootfs) -> Result<(), Error> {
                 blocked.path
             )));
         }
-        let builtin = builtin(image, &under)?;
-        if let Some(blocked) = builtin.iter().find(|name| blocklist::blocked(name)) {
+        let builtin = built_in(image, &under)?;
+        if let Some(blocked) = builtin.names().find(|name| blocklist::blocked(name)) {
             return Err(unsupported(format!(
                 "the kernel for {release} has {blocked} built in, a module every image blocks: \
                  the kernel never loads a module that is part of it, so nothing refuses it \
-                 (/{under}modules.builtin; atomos_config::expectations::blocklist)"
+                 (/{under}{}; atomos_config::expectations::blocklist)",
+                builtin::FILE
             )));
         }
-        let present: BTreeSet<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        let present: BTreeSet<&Name> = files.iter().map(|file| &file.name).collect();
         let mut wanting = Vec::new();
         for (file, needed) in all_needs(image, &files)? {
-            let needed = blocklist::normalised(&needed);
-            if !present.contains(needed.as_str()) && !builtin.contains(&needed) {
+            let needed = Name::new(&needed);
+            if !present.contains(&needed) && !builtin.contains(&needed) {
                 wanting.push(format!("{} needs {needed}", file.name));
             }
         }
@@ -319,7 +319,7 @@ fn module_files<'a>(
         {
             files.push(ModuleFile {
                 path,
-                name: blocklist::normalised(name),
+                name: Name::new(name),
             });
         } else if file.contains(COMPRESSED) {
             return Err(unsupported(format!(
@@ -345,12 +345,13 @@ fn module_files<'a>(
 const XZ: &[u8] = b"\xfd7zXZ\0";
 
 /// The modules built into the kernel of the tree under `under`, as
-/// `modules.builtin` lists them. Refused: a tree of modules without the
-/// file, which every kernel's build writes beside them -- where it is
-/// missing, no module built in could be proven not blocked, and a need met
-/// by one could not be told from one missed.
-fn builtin(image: &Rootfs, under: &str) -> Result<BTreeSet<String>, Error> {
-    let path = format!("/{under}modules.builtin");
+/// `modules.builtin` lists them, read by the one reader of the kernel's
+/// module files. Refused: a tree of modules without the file, which every
+/// kernel's build writes beside them -- where it is missing, no module
+/// built in could be proven not blocked, and a need met by one could not be
+/// told from one missed -- and one that is not of `depmod`'s form.
+fn built_in(image: &Rootfs, under: &str) -> Result<builtin::Builtin, Error> {
+    let path = format!("/{under}{}", builtin::FILE);
     let listed = image.read(&path).ok_or_else(|| {
         unsupported(format!(
             "the kernel's tree holds modules and no {path}, which its build writes beside them: \
@@ -358,11 +359,8 @@ fn builtin(image: &Rootfs, under: &str) -> Result<BTreeSet<String>, Error> {
              not be proven"
         ))
     })?;
-    Ok(String::from_utf8_lossy(listed)
-        .lines()
-        .filter_map(|line| line.rsplit('/').next()?.strip_suffix(".ko"))
-        .map(blocklist::normalised)
-        .collect())
+    builtin::read(&String::from_utf8_lossy(listed))
+        .map_err(|error| unsupported(format!("{path}: {}", said(&error))))
 }
 
 /// Every module each of `files` needs, beside it: read on every processor

@@ -67,8 +67,9 @@ pub fn implementations(hash: &str) -> [String; 2] {
     [format!("crypto-{hash}"), format!("crypto-{hash}-all")]
 }
 
-/// Every implementation of `hash` among the modules `aliases` names -- each
-/// a pattern of `modules.alias` and its module -- loaded by `load` before
+/// Every implementation of `hash` among the modules `aliases` names -- the
+/// initramfs's `modules.alias`, read by the one reader of the kernel's
+/// module files (`atomos-kernel-modules`) -- loaded by `load` before
 /// dm-verity takes its table: each module named for a name the kernel's
 /// crypto API asks one by ([`implementations`]), once, matched as `modprobe`
 /// matches a name. And what `atomos-init` says of them, once a boot: the
@@ -81,18 +82,18 @@ pub fn implementations(hash: &str) -> [String; 2] {
 /// implementation is built in, and hashes where nothing better is there.
 pub fn load_implementations(
     hash: &str,
-    aliases: &[(String, String)],
+    aliases: &atomos_kernel_modules::aliases::Aliases,
     mut load: impl FnMut(&str) -> Result<(), std::io::Error>,
 ) -> (Priority, String) {
     let absent = Some(atomos_syscall_process::Errno::NODEV.raw_os_error());
     let mut named = std::collections::BTreeSet::new();
     let (mut loaded, mut refused) = (Vec::new(), Vec::new());
     for name in implementations(hash) {
-        for (pattern, module) in aliases {
-            if !crate::esp::matches(pattern, &name) || !named.insert(module.as_str()) {
+        for module in aliases.modules(&name) {
+            if !named.insert(module.as_str()) {
                 continue;
             }
-            match load(module) {
+            match load(module.as_str()) {
                 Ok(()) => loaded.push(module.as_str()),
                 Err(why) if why.raw_os_error() == absent => {}
                 Err(why) => refused.push(format!("{module}: {why}")),
@@ -603,8 +604,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
     /// AVX2, AVX and SSSE3 in one, asked for by `crypto-sha256`; VIA's hash
     /// engine's, which needs a fallback, by `crypto-sha256-all` -- here by
     /// both -- and a disk's driver, which is none of them.
-    fn debian_s_aliases() -> Vec<(String, String)> {
-        crate::esp::aliases(
+    fn debian_s_aliases() -> atomos_kernel_modules::aliases::Aliases {
+        atomos_kernel_modules::aliases::read(
             "alias crypto-sha256-ni sha256_ssse3\n\
              alias crypto-sha256 sha256_ssse3\n\
              alias sha256 sha256_ssse3\n\
@@ -614,6 +615,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
              alias cpu:type:x86,ven*fam*mod*:feature:*00AA* padlock_sha\n\
              alias virtio:d00000002v* virtio_blk\n",
         )
+        .expect("modules.alias")
     }
 
     #[test]
@@ -661,7 +663,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
     fn modules_that_implement_no_hash_leave_the_kernel_s_own_and_say_so() {
         // An initramfs that carries none, as the test kit's guests: the
         // kernel's generic implementation hashes.
-        let disks = crate::esp::aliases("alias virtio:d00000002v* virtio_blk\n");
+        let disks = atomos_kernel_modules::aliases::read("alias virtio:d00000002v* virtio_blk\n")
+            .expect("modules.alias");
         let (priority, said) =
             load_implementations(HASH, &disks, |module| panic!("{module} implements no hash"));
         assert_eq!(

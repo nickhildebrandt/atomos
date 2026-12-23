@@ -43,10 +43,11 @@
 //! machine does (decisions 0061 and 0063): a squashfs of a few files in slot
 //! A, held by its verity partition, the disk laid out by the build's own
 //! writer. The drivers that find the slot and read it through dm-verity go
-//! into the initramfs as an image's do, with the `modules.dep` and
-//! `modules.alias` of just them -- read, as `depmod` reads them, out of each
-//! module's own `.modinfo`, so that nothing here is a second truth about
-//! Debian's kernel ([`disk_drivers`]).
+//! into the initramfs as an image's do, with the `modules.dep`,
+//! `modules.softdep` and `modules.alias` of just them -- written, as
+//! `depmod` writes them, out of each module's own `.modinfo`, read by
+//! `atomos-kernel-modules`, so that nothing here is a second truth about
+//! Debian's kernel ([`initramfs_modules`]).
 //!
 //! [Measurement 0003]: ../../../docs/measurements/0003-unprivileged-boot-harness.md
 
@@ -86,6 +87,11 @@ mod sandboxed;
 #[path = "qemu/blocked.rs"]
 mod blocked;
 
+// A module only a soft dependency asks for, refused by the kernel, and the
+// same module as a driver's need (roadmap M15.71): a seam of its own.
+#[path = "qemu/soft_dependencies.rs"]
+mod soft_dependencies;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -108,7 +114,7 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use drivers::{FOR_THE_DISKS, disk_drivers, measured, measured_line};
+use drivers::{FOR_THE_INITRAMFS, initramfs_modules, measured, measured_line};
 
 /// What a machine here boots: Debian's kernel, the modules the guests load, a
 /// static `busybox`, systemd's EFI stub and systemd-boot, and `fsck.fat`, each out of the
@@ -559,7 +565,7 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
     // And what an initramfs carries for its disks, read out of the modules
     // themselves: dm-verity after what it needs, and the disk's driver by
     // the devices it is for.
-    let drivers = disk_drivers(&parts);
+    let drivers = initramfs_modules(&parts);
     let listed = |name: &str| {
         drivers.iter().find(|(path, _)| path == name).map_or_else(
             || panic!("no {name}"),
@@ -583,20 +589,22 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
 }
 
 #[test]
-fn the_guests_carry_every_driver_atomos_init_loads_for_the_slot() {
+fn the_guests_carry_every_driver_atomos_init_loads() {
     // Stage 3 at 0ee0371e: the guests' initramfs lacked the kernel's hash
     // for programs, which `atomos-init` tells the slot with, and the guest
-    // stopped where no image does. What it loads is the one list, its own.
-    let carried: Vec<String> = FOR_THE_DISKS
+    // stopped where no image does. What it loads is its own lists, the
+    // roots the build carries (roadmap M15.71).
+    let carried: Vec<atomos_kernel_modules::Name> = FOR_THE_INITRAMFS
         .iter()
-        .map(|relative| {
-            let file = relative.rsplit('/').next().unwrap_or(relative);
-            file.trim_end_matches(".ko.xz").replace('-', "_")
-        })
+        .map(|relative| atomos_kernel_modules::Name::of_path(relative))
         .collect();
-    for module in atomos_init::verity::MODULES {
+    for module in atomos_init::boot::MODULES
+        .iter()
+        .chain(atomos_init::verity::MODULES)
+        .chain([&atomos_init::esp::EFIVARS_MODULE])
+    {
         assert!(
-            carried.contains(&module.replace('-', "_")),
+            carried.contains(&atomos_kernel_modules::Name::new(module)),
             "{module} is loaded by atomos-init and not carried by the guests: {carried:?}"
         );
     }
@@ -1129,29 +1137,19 @@ fn the_shipped_init_starting(
     parts: &Parts,
     root: &[u8],
 ) -> (Initramfs, String, Vec<u8>, atomos_image::verity::Written) {
+    the_shipped_init_starting_with(parts, root, initramfs_modules(parts))
+}
+
+/// [`the_shipped_init_starting`], its initramfs carrying the tree of
+/// modules `modules` -- each file by its place below the module directory.
+fn the_shipped_init_starting_with(
+    parts: &Parts,
+    root: &[u8],
+    modules: Vec<(String, Vec<u8>)>,
+) -> (Initramfs, String, Vec<u8>, atomos_image::verity::Written) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
-    for (name, relative) in [
-        ("squashfs.ko.xz", "fs/squashfs/squashfs.ko.xz"),
-        ("overlay.ko.xz", "fs/overlayfs/overlay.ko.xz"),
-    ] {
-        fs.add(
-            &format!("modules/{name}"),
-            0o644,
-            Entry::File(parts.module(relative)),
-        )
-        .unwrap();
-    }
-    for (path, bytes) in disk_drivers(parts) {
-        fs.add(
-            // `atomos-init`'s `boot::DISK_DRIVERS`, as the build's `deliver`
-            // names it too.
-            &format!("modules/disks/{path}"),
-            0o644,
-            Entry::File(bytes),
-        )
-        .unwrap();
-    }
+    add_these_modules(modules, &mut fs);
     let (system, written) = held(root);
     let line = measured(parts, &mut fs, &the_image_s_line(&written));
     add_the_line(&mut fs, &line);
@@ -1531,11 +1529,34 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
 /// home -- `/`, which is what the kernel gives PID 1 as `HOME`.
 const SHELL_PROMPT: &str = "~ # ";
 
-/// An initramfs with our init and a shell, and a command line that names no
-/// system for it to find, on the ESP of a workspace: nothing to start.
+/// The kernel's modules an initramfs carries, at the place `atomos-init`
+/// reads them from, as a build lays them ([`initramfs_modules`]).
+fn add_the_modules(parts: &Parts, fs: &mut Initramfs) {
+    add_these_modules(initramfs_modules(parts), fs);
+}
+
+/// The tree of modules `modules`, at the place `atomos-init` reads it from.
+fn add_these_modules(modules: Vec<(String, Vec<u8>)>, fs: &mut Initramfs) {
+    for (path, bytes) in modules {
+        fs.add(
+            &format!(
+                "{}/{path}",
+                atomos_init::boot::MODULE_DIRECTORY.trim_start_matches('/')
+            ),
+            0o644,
+            Entry::File(bytes),
+        )
+        .unwrap();
+    }
+}
+
+/// An initramfs with our init, its modules and a shell, and a command line
+/// that names no system for it to find, on the ESP of a workspace: nothing
+/// to start.
 fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
+    add_the_modules(parts, &mut fs);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
     let cmdline = measured(parts, &mut fs, cmdline);

@@ -48,14 +48,17 @@
 //! same program counts on in the same record, as LLVM merges records of one
 //! program.
 
+use atomos_kernel_modules::Name;
+use atomos_kernel_modules::dependencies::Module;
+use atomos_kernel_modules::tree::Tree;
+
 use crate::deliver::Error;
 
-/// The drivers the share needs, by their modules' names, each loaded after
-/// what `modules.dep` says it needs: persistent memory over virtio, its
-/// block device, and ext4 -- with `crc32c_generic`, which ext4 asks the
-/// kernel's crypto API for by name as it mounts, and `modules.dep` does not
-/// list (a soft dependency).
-pub const DRIVERS: &[&str] = &["crc32c_generic", "virtio_pmem", "nd_pmem", "ext4"];
+/// The drivers the share needs, by their modules' names: persistent memory
+/// over virtio, its block device, and ext4. What each needs -- ext4's
+/// checksum among it, which it asks the kernel's crypto API for by name, as
+/// its soft dependency says -- comes from the kernel's tree ([`ordered`]).
+pub const DRIVERS: &[&str] = &["virtio_pmem", "nd_pmem", "ext4"];
 
 /// The program the kernel starts first in a measured image's initramfs.
 pub const INIT: &str = "atomos/measurement/init";
@@ -80,43 +83,34 @@ pub const RECORD: &str = "%p-%m%c.profraw";
 /// The mount unit of the share in the running system, by its escaped name.
 pub const MOUNT_UNIT: &str = "run-atomos\\x2dmeasurement.mount";
 
-/// The paths of [`DRIVERS`] and of every module each needs, as
-/// `dependencies` -- a kernel's `modules.dep` -- names them, each after what
-/// it needs: the order they load in.
+/// The modules of [`DRIVERS`] and every module each needs, in the order
+/// they load in, as `modprobe` would load them out of `tree` -- the image's
+/// kernel's -- each once. A driver built into the kernel is there already,
+/// and nothing to load, as the initramfs's own roots are.
 ///
 /// # Errors
 ///
-/// [`Error::Missing`] for a driver `modules.dep` does not name.
-pub fn ordered(dependencies: &str) -> Result<Vec<String>, Error> {
-    let mut order: Vec<String> = Vec::new();
+/// [`Error::Missing`] for a driver the kernel has neither as a module nor
+/// built in.
+pub fn ordered(tree: &Tree) -> Result<Vec<&Module>, Error> {
+    let mut order: Vec<&Module> = Vec::new();
     for driver in DRIVERS {
-        let line = dependencies
-            .lines()
-            .filter_map(|line| line.split_once(':'))
-            .find(|(path, _)| module_name(path) == *driver)
-            .ok_or_else(|| Error::Missing {
+        let name = Name::new(driver);
+        if !tree.knows(&name) {
+            return Err(Error::Missing {
                 what: "driver of the measurement's share",
                 path: format!("modules.dep: {driver}"),
-                remedy: "a measured image mounts its share with it, and the image's kernel does \
-                         not have it as a module",
-            })?;
-        // `modules.dep` lists everything a module needs, what is needed
-        // first last: loaded from the end of the list.
-        let (path, needs) = line;
-        for needed in needs.split_whitespace().rev().chain([path.trim()]) {
-            if !order.iter().any(|known| known == needed) {
-                order.push(needed.to_owned());
+                remedy: "a measured image mounts its share with it, and the image's kernel has \
+                         it neither as a module nor built in",
+            });
+        }
+        for module in tree.load_order(&name) {
+            if !order.iter().any(|known| known.path == module.path) {
+                order.push(module);
             }
         }
     }
     Ok(order)
-}
-
-/// A module's name, as `modules.dep`'s path says it: its file's, without the
-/// ending, a hyphen an underscore.
-fn module_name(path: &str) -> String {
-    let file = path.trim().rsplit('/').next().unwrap_or_default();
-    file.split('.').next().unwrap_or_default().replace('-', "_")
 }
 
 /// What the first program says, on the kernel's log, when the machine's
@@ -167,11 +161,14 @@ pub fn first_program(busybox: &str, modules: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_kernel_modules::tree::Tree;
+    use atomos_kernel_modules::{aliases, builtin, dependencies, soft};
+
     use super::{DRIVERS, first_program, ordered};
     use crate::deliver::Error;
 
     /// The lines of Debian 13's `modules.dep` that name the share's drivers,
-    /// and two that do not.
+    /// and two that do not; with ext4's soft dependency, by an alias.
     const DEPENDENCIES: &str = "kernel/fs/mbcache.ko.xz:\n\
         kernel/fs/ext4/ext4.ko.xz: kernel/lib/crc16.ko.xz kernel/fs/mbcache.ko.xz \
         kernel/fs/jbd2/jbd2.ko.xz\n\
@@ -185,19 +182,33 @@ mod tests {
         kernel/drivers/nvdimm/virtio_pmem.ko.xz: kernel/drivers/nvdimm/nd_virtio.ko.xz \
         kernel/drivers/nvdimm/libnvdimm.ko.xz\n\
         kernel/drivers/nvdimm/nd_virtio.ko.xz:\n\
-        kernel/fs/xfs/xfs.ko.xz: kernel/lib/libcrc32c.ko.xz\n";
+        kernel/fs/xfs/xfs.ko.xz: kernel/lib/libcrc32c.ko.xz\n\
+        kernel/lib/libcrc32c.ko.xz:\n";
+
+    /// Debian 13's tree of those lines: ext4 asks for the checksum by its
+    /// alias, which its soft dependency names.
+    fn tree(listed: &str) -> Tree {
+        Tree::new(
+            dependencies::read(listed).expect("modules.dep"),
+            soft::read("softdep ext4 pre: crypto-crc32c\n").expect("modules.softdep"),
+            aliases::read("alias crypto-crc32c crc32c_generic\n").expect("modules.alias"),
+            builtin::Builtin::default(),
+        )
+    }
 
     #[test]
     fn the_share_s_drivers_load_each_after_what_it_needs_and_none_twice() {
-        let order = ordered(DEPENDENCIES).expect("every driver named");
+        // The checksum ext4 asks the crypto API for comes from its soft
+        // dependency, loaded before it, as `modprobe ext4` loads it.
+        let tree = tree(DEPENDENCIES);
+        let order = ordered(&tree).expect("every driver named");
         let names: Vec<&str> = order
             .iter()
-            .map(|path| path.rsplit('/').next().unwrap_or_default())
+            .map(|module| module.path.rsplit('/').next().unwrap_or_default())
             .collect();
         assert_eq!(
             names,
             [
-                "crc32c_generic.ko.xz",
                 "libnvdimm.ko.xz",
                 "nd_virtio.ko.xz",
                 "virtio_pmem.ko.xz",
@@ -206,24 +217,58 @@ mod tests {
                 "jbd2.ko.xz",
                 "mbcache.ko.xz",
                 "crc16.ko.xz",
+                "crc32c_generic.ko.xz",
                 "ext4.ko.xz",
             ]
         );
-        assert!(order[0].starts_with("kernel/crypto/"));
     }
 
     #[test]
     fn a_kernel_without_a_driver_of_the_share_is_named_as_the_one_that_lacks_it() {
-        let without = DEPENDENCIES
-            .lines()
-            .filter(|line| !line.starts_with("kernel/fs/ext4/"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let without = tree(
+            &DEPENDENCIES
+                .split_inclusive('\n')
+                .filter(|line| !line.starts_with("kernel/fs/ext4/"))
+                .collect::<String>(),
+        );
         match ordered(&without) {
             Err(Error::Missing { path, .. }) => assert_eq!(path, "modules.dep: ext4"),
             other => panic!("refused, naming ext4: {other:?}"),
         }
         assert_eq!(DRIVERS.last(), Some(&"ext4"));
+    }
+
+    #[test]
+    fn a_driver_of_the_share_built_into_the_kernel_is_there_and_nothing_to_load() {
+        // Requirement: M15.71's one tree, one rule -- a module built in is
+        // present, as the initramfs's roots are (the review of 2026-12-23).
+        // Technique: example-based, the boundary between a module file and
+        // none; oracle: the drivers above with ext4 built in (`=y`).
+        let listed: String = DEPENDENCIES
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with("kernel/fs/ext4/"))
+            .collect();
+        let built_in = Tree::new(
+            dependencies::read(&listed).expect("modules.dep"),
+            soft::read("softdep ext4 pre: crypto-crc32c\n").expect("modules.softdep"),
+            aliases::read("alias crypto-crc32c crc32c_generic\n").expect("modules.alias"),
+            builtin::read("kernel/fs/ext4/ext4.ko\n").expect("modules.builtin"),
+        );
+        let order = ordered(&built_in).expect("ext4 is there, built in");
+        let names: Vec<&str> = order
+            .iter()
+            .map(|module| module.path.rsplit('/').next().unwrap_or_default())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "libnvdimm.ko.xz",
+                "nd_virtio.ko.xz",
+                "virtio_pmem.ko.xz",
+                "nd_btt.ko.xz",
+                "nd_pmem.ko.xz",
+            ]
+        );
     }
 
     #[test]

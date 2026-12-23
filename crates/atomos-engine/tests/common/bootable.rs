@@ -2,17 +2,82 @@
 
 //! A bootable image and the UKI delivery makes of it, as the delivery's
 //! tests build them: a kernel, its configuration, the stub, the boot loader,
-//! the two drivers and the microcode in an image; the UKI of both halves of
-//! delivery; and the newc archive of its initrd, read back entry by entry.
+//! the modules every initramfs carries with the files `depmod` writes for
+//! them, and the microcode in an image; the UKI of both halves of delivery;
+//! and the newc archive of its initrd, read back entry by entry.
+
+use std::fmt::Write as _;
 
 use atomos_engine::deliver::{self, Kernel};
 use atomos_modulekit::rootfs::Rootfs;
 
 /// A kernel configuration with everything this system needs in it.
-pub(crate) const CAPABLE: &str = "CONFIG_SQUASHFS=m\n\
-                       CONFIG_OVERLAY_FS=m\n\
-                       CONFIG_SQUASHFS_ZSTD=y\n\
+pub(crate) const CAPABLE: &str = "CONFIG_SQUASHFS_ZSTD=y\n\
                        # CONFIG_SOMETHING_ELSE is not set\n";
+
+/// The kernel's modules every image's initramfs carries, by their places
+/// below the module directory, each with the modules it needs as Linux
+/// 7.3's `depmod` lists them: what `atomos-init` declares it loads --
+/// squashfs, the overlay, dm-verity with what it needs, the kernel's hash
+/// for programs and the EFI variables.
+pub(crate) const DECLARED: &[(&str, &[&str])] = &[
+    ("kernel/fs/squashfs/squashfs.ko.xz", &[]),
+    ("kernel/fs/overlayfs/overlay.ko.xz", &[]),
+    ("kernel/drivers/md/dm-mod.ko.xz", &[]),
+    (
+        "kernel/drivers/md/dm-bufio.ko.xz",
+        &["kernel/drivers/md/dm-mod.ko.xz"],
+    ),
+    ("kernel/lib/reed_solomon/reed_solomon.ko.xz", &[]),
+    (
+        "kernel/drivers/md/dm-verity.ko.xz",
+        &[
+            "kernel/drivers/md/dm-bufio.ko.xz",
+            "kernel/lib/reed_solomon/reed_solomon.ko.xz",
+            "kernel/drivers/md/dm-mod.ko.xz",
+        ],
+    ),
+    ("kernel/crypto/af_alg.ko.xz", &[]),
+    (
+        "kernel/crypto/algif_hash.ko.xz",
+        &["kernel/crypto/af_alg.ko.xz"],
+    ),
+    ("kernel/fs/efivarfs/efivarfs.ko.xz", &[]),
+];
+
+/// `image`'s kernel given the module tree of [`DECLARED`] and `more`: each
+/// module's file, holding its place, and the files `depmod` writes for them
+/// -- `modules.dep`, `modules.softdep` and `modules.weakdep`, `softdep` the
+/// soft dependencies' lines, `modules.alias` of `aliases`' lines, and
+/// `modules.builtin` of `builtin`'s places.
+pub(crate) fn with_modules(
+    image: &mut Rootfs,
+    more: &[(&str, &[&str])],
+    (softdep, aliases, builtin): (&str, &str, &str),
+) {
+    let under = format!("/usr/lib/modules/{VERSION}");
+    let mut dependencies = String::new();
+    for (path, needs) in DECLARED.iter().chain(more) {
+        image
+            .write(&format!("{under}/{path}"), path.as_bytes(), 0o644)
+            .expect("a module");
+        writeln!(dependencies, "{path}: {}", needs.join(" ")).expect("a string takes it");
+    }
+    for (file, text) in [
+        ("modules.dep", dependencies.as_str()),
+        ("modules.softdep", softdep),
+        (
+            "modules.weakdep",
+            "# Weak dependencies extracted from modules themselves.\n",
+        ),
+        ("modules.alias", aliases),
+        ("modules.builtin", builtin),
+    ] {
+        image
+            .write(&format!("{under}/{file}"), text.as_bytes(), 0o644)
+            .expect("a file of depmod's");
+    }
+}
 
 pub(crate) const VERSION: &str = "6.12.0-atomos-amd64";
 
@@ -78,7 +143,7 @@ pub(crate) fn held(system: &[u8]) -> atomos_image::verity::Written {
 }
 
 /// An image with a kernel in it, its configuration beside it, the stub, the
-/// two drivers and an os-release.
+/// modules every initramfs carries ([`DECLARED`]) and an os-release.
 pub(crate) fn bootable(settings: &str) -> Rootfs {
     let mut image = Rootfs::new();
     image
@@ -109,18 +174,7 @@ pub(crate) fn bootable(settings: &str) -> Rootfs {
         .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
         .expect("what it says it is");
 
-    for (driver, where_it_lives) in [
-        ("squashfs", "kernel/fs/squashfs"),
-        ("overlay", "kernel/fs/overlayfs"),
-    ] {
-        image
-            .write(
-                &format!("/usr/lib/modules/{VERSION}/{where_it_lives}/{driver}.ko.xz"),
-                driver.as_bytes(),
-                0o644,
-            )
-            .expect("a driver");
-    }
+    with_modules(&mut image, &[], ("", "", "kernel/fs/fat/fat.ko\n"));
 
     // The microcode both packages ship, in the shape Debian ships it: one file
     // per processor signature for Intel, one container per family for AMD, and

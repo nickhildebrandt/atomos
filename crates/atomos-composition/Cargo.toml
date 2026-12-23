@@ -11,6 +11,10 @@ description = "The composition model's vocabulary and record (decision 0264, and
 [dependencies]
 atomos-cryptography = { workspace = true }
 atomos-graph = { workspace = true }
+# A kernel's modules, read by their one reader, whose edges the derivations
+# `kernel-dependency`, `softdep`, `weakdep` and `firmware` draw (roadmap
+# M15.71).
+atomos-kernel-modules = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

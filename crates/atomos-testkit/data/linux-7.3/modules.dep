@@ -1,0 +1,76 @@
+kernel/fs/fat/vfat.ko.zst:
+kernel/fs/nfs/blocklayout/blocklayoutdriver.ko.zst:
+kernel/fs/nls/nls_cp437.ko.zst:
+kernel/fs/nls/nls_ascii.ko.zst:
+kernel/fs/mbcache.ko.zst:
+kernel/fs/ext4/ext4.ko.zst: kernel/lib/crc/crc16.ko.zst kernel/fs/mbcache.ko.zst kernel/fs/jbd2/jbd2.ko.zst
+kernel/fs/jbd2/jbd2.ko.zst:
+kernel/fs/squashfs/squashfs.ko.zst:
+kernel/fs/overlayfs/overlay.ko.zst:
+kernel/fs/efivarfs/efivarfs.ko.zst:
+kernel/crypto/crc32c-cryptoapi.ko.zst:
+kernel/crypto/af_alg.ko.zst:
+kernel/crypto/algif_hash.ko.zst: kernel/crypto/af_alg.ko.zst
+kernel/lib/crc/crc16.ko.zst:
+kernel/lib/crypto/libarc4.ko.zst:
+kernel/lib/reed_solomon/reed_solomon.ko.zst:
+kernel/drivers/block/virtio_blk.ko.zst:
+kernel/drivers/dax/dax.ko.zst:
+kernel/drivers/scsi/virtio_scsi.ko.zst:
+kernel/drivers/scsi/sd_mod.ko.zst:
+kernel/drivers/nvme/host/nvme-core.ko.zst:
+kernel/drivers/nvme/host/nvme.ko.zst: kernel/drivers/nvme/host/nvme-core.ko.zst
+kernel/drivers/net/phy/phy_package.ko.zst:
+kernel/drivers/net/phy/realtek/realtek.ko.zst: kernel/drivers/net/phy/phy_package.ko.zst
+kernel/drivers/net/ethernet/intel/e100.ko.zst:
+kernel/drivers/net/ethernet/realtek/r8169.ko.zst:
+kernel/drivers/net/wireless/intel/iwlwifi/iwlwifi.ko.zst: kernel/net/wireless/cfg80211.ko.zst
+kernel/drivers/net/wireless/intel/iwlwifi/dvm/iwldvm.ko.zst: kernel/drivers/net/wireless/intel/iwlwifi/iwlwifi.ko.zst kernel/net/mac80211/mac80211.ko.zst kernel/lib/crypto/libarc4.ko.zst kernel/net/wireless/cfg80211.ko.zst
+kernel/drivers/net/wireless/intel/iwlwifi/mvm/iwlmvm.ko.zst: kernel/drivers/net/wireless/intel/iwlwifi/iwlwifi.ko.zst kernel/net/mac80211/mac80211.ko.zst kernel/lib/crypto/libarc4.ko.zst kernel/net/wireless/cfg80211.ko.zst
+kernel/drivers/usb/host/ehci-hcd.ko.zst:
+kernel/drivers/usb/host/ehci-pci.ko.zst: kernel/drivers/usb/host/ehci-hcd.ko.zst
+kernel/drivers/usb/host/ohci-hcd.ko.zst:
+kernel/drivers/usb/host/ohci-pci.ko.zst: kernel/drivers/usb/host/ohci-hcd.ko.zst
+kernel/drivers/usb/host/uhci-hcd.ko.zst:
+kernel/drivers/usb/host/xhci-hcd.ko.zst:
+kernel/drivers/usb/host/xhci-pci.ko.zst: kernel/drivers/usb/host/xhci-hcd.ko.zst
+kernel/drivers/usb/storage/uas.ko.zst: kernel/drivers/usb/storage/usb-storage.ko.zst
+kernel/drivers/usb/storage/usb-storage.ko.zst:
+kernel/drivers/thermal/intel/x86_pkg_temp_thermal.ko.zst:
+kernel/drivers/md/dm-mod.ko.zst: kernel/drivers/dax/dax.ko.zst
+kernel/drivers/md/dm-bufio.ko.zst: kernel/drivers/md/dm-mod.ko.zst kernel/drivers/dax/dax.ko.zst
+kernel/drivers/md/dm-mirror.ko.zst: kernel/drivers/md/dm-region-hash.ko.zst kernel/drivers/md/dm-log.ko.zst kernel/drivers/md/dm-mod.ko.zst kernel/drivers/dax/dax.ko.zst
+kernel/drivers/md/dm-log.ko.zst: kernel/drivers/md/dm-mod.ko.zst kernel/drivers/dax/dax.ko.zst
+kernel/drivers/md/dm-region-hash.ko.zst: kernel/drivers/md/dm-log.ko.zst kernel/drivers/md/dm-mod.ko.zst kernel/drivers/dax/dax.ko.zst
+kernel/drivers/md/dm-zero.ko.zst: kernel/drivers/md/dm-mod.ko.zst kernel/drivers/dax/dax.ko.zst
+kernel/drivers/md/dm-verity.ko.zst: kernel/drivers/md/dm-bufio.ko.zst kernel/lib/reed_solomon/reed_solomon.ko.zst kernel/drivers/md/dm-mod.ko.zst kernel/drivers/dax/dax.ko.zst
+kernel/drivers/mmc/host/sdhci.ko.zst: kernel/drivers/mmc/core/mmc_core.ko.zst
+kernel/drivers/mmc/host/sdhci-uhs2.ko.zst: kernel/drivers/mmc/host/sdhci.ko.zst kernel/drivers/mmc/core/mmc_core.ko.zst
+kernel/drivers/mmc/host/sdhci-pci.ko.zst: kernel/drivers/mmc/host/sdhci-uhs2.ko.zst kernel/drivers/mmc/host/sdhci.ko.zst kernel/drivers/mmc/host/cqhci.ko.zst kernel/drivers/mmc/core/mmc_core.ko.zst
+kernel/drivers/mmc/host/cqhci.ko.zst: kernel/drivers/mmc/core/mmc_core.ko.zst
+kernel/drivers/mmc/core/mmc_core.ko.zst:
+kernel/drivers/mmc/core/mmc_block.ko.zst: kernel/drivers/mmc/core/mmc_core.ko.zst
+kernel/drivers/nvdimm/libnvdimm.ko.zst:
+kernel/drivers/nvdimm/nd_pmem.ko.zst: kernel/drivers/nvdimm/nd_btt.ko.zst kernel/drivers/nvdimm/libnvdimm.ko.zst kernel/drivers/dax/dax.ko.zst
+kernel/drivers/nvdimm/nd_btt.ko.zst: kernel/drivers/nvdimm/libnvdimm.ko.zst
+kernel/drivers/nvdimm/virtio_pmem.ko.zst: kernel/drivers/nvdimm/nd_virtio.ko.zst kernel/drivers/nvdimm/libnvdimm.ko.zst
+kernel/drivers/nvdimm/nd_virtio.ko.zst:
+kernel/drivers/ata/libata.ko.zst:
+kernel/drivers/ata/ahci.ko.zst: kernel/drivers/ata/libahci.ko.zst kernel/drivers/ata/libata.ko.zst
+kernel/drivers/ata/libahci.ko.zst: kernel/drivers/ata/libata.ko.zst
+kernel/drivers/ata/ata_piix.ko.zst: kernel/drivers/ata/libata.ko.zst
+kernel/drivers/ata/pata_amd.ko.zst: kernel/drivers/ata/libata.ko.zst
+kernel/drivers/ata/pata_oldpiix.ko.zst: kernel/drivers/ata/libata.ko.zst
+kernel/drivers/ata/pata_sch.ko.zst: kernel/drivers/ata/libata.ko.zst
+kernel/net/netfilter/nf_log_syslog.ko.zst:
+kernel/net/netfilter/xt_mark.ko.zst:
+kernel/net/netfilter/xt_LOG.ko.zst:
+kernel/net/netfilter/xt_MASQUERADE.ko.zst:
+kernel/net/netfilter/xt_addrtype.ko.zst:
+kernel/net/ipv4/netfilter/nf_reject_ipv4.ko.zst:
+kernel/net/ipv4/ip_tunnel.ko.zst:
+kernel/net/ipv4/tunnel4.ko.zst:
+kernel/net/ipv6/netfilter/nf_reject_ipv6.ko.zst:
+kernel/net/ipv6/sit.ko.zst: kernel/net/ipv4/tunnel4.ko.zst kernel/net/ipv4/ip_tunnel.ko.zst
+kernel/net/wireless/cfg80211.ko.zst:
+kernel/net/mac80211/mac80211.ko.zst: kernel/lib/crypto/libarc4.ko.zst kernel/net/wireless/cfg80211.ko.zst

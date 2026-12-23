@@ -45,6 +45,8 @@
 //! [`timed`].
 //! And a network of a test process's own, the loopback alone, with the
 //! world's resolvers stood in for on it: [`network_namespace`].
+//! And a kernel module's object, as far as its `.modinfo` is read:
+//! [`kernel_module`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -62,6 +64,7 @@ pub mod held;
 pub mod hosted;
 pub mod ippusb;
 pub mod journal_files;
+pub mod kernel_module;
 pub mod linked;
 pub mod listening;
 pub mod measured;

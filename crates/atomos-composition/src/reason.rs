@@ -76,6 +76,15 @@ pub enum Derivation {
     KernelDependency,
     /// A kernel module's soft dependency (`softdep`).
     Softdep,
+    /// A kernel module's weak dependency (`weakdep`): one the kernel may
+    /// ask for while the module binds a device. An observation: no order,
+    /// no availability and no closure follows it, as modprobe loads none.
+    Weakdep,
+    /// A firmware file a kernel module may ask the kernel to load, as its
+    /// `.modinfo` names it (`firmware`): a check of what consent selects,
+    /// never a selection (Q-466). An observation, so that no closure can
+    /// follow it to a package the consent leaves out.
+    Firmware,
     /// A load no metadata declares, written once with its cause.
     Undeclared,
     /// A requirement observed in the artefact that the archive does not
@@ -153,7 +162,7 @@ impl Kind {
 
 impl Derivation {
     /// Every derivation, once, in their order.
-    pub const EVERY: [Self; 30] = [
+    pub const EVERY: [Self; 32] = [
         Self::Field(Field::Package),
         Self::Field(Field::PreDepends),
         Self::Field(Field::Depends),
@@ -182,6 +191,8 @@ impl Derivation {
         Self::Registry,
         Self::KernelDependency,
         Self::Softdep,
+        Self::Weakdep,
+        Self::Firmware,
         Self::Undeclared,
         Self::Observed,
     ];
@@ -218,6 +229,8 @@ impl Derivation {
             Self::Registry => "registry",
             Self::KernelDependency => "kernel-dependency",
             Self::Softdep => "softdep",
+            Self::Weakdep => "weakdep",
+            Self::Firmware => "firmware",
             Self::Undeclared => "undeclared",
             Self::Observed => "observed",
         }
@@ -338,6 +351,12 @@ impl Derivation {
                 relation == hard && from == File && to == Interface(N::KernelModule)
             }
             Self::Softdep => relation == soft && from == File && to == Interface(N::KernelModule),
+            Self::Weakdep => {
+                relation == Relation::Observes && from == File && to == Interface(N::KernelModule)
+            }
+            Self::Firmware => {
+                relation == Relation::Observes && from == File && to == Interface(N::Firmware)
+            }
             Self::Undeclared => {
                 requires && from == File && matches!(to, Interface(N::Soname | N::Path | N::Slot))
             }
@@ -456,7 +475,7 @@ mod tests {
     /// derivation, the kinds an edge may start at, its relations and the
     /// kinds it may end at. The oracle the grammar is held to, over every
     /// combination.
-    const SPECIFICATION: [(&str, &str, &str, &str); 38] = [
+    const SPECIFICATION: [(&str, &str, &str, &str); 40] = [
         ("package", "package", "has-member", "debian local"),
         ("provides", "package", "has-member", "debian local"),
         ("pre-depends", "debian local", "requires", "package"),
@@ -518,6 +537,8 @@ mod tests {
         ("registry", "slot", "has-member", "debian local"),
         ("kernel-dependency", "file", "requires", "kmod"),
         ("softdep", "file", "wants", "kmod"),
+        ("weakdep", "file", "observes", "kmod"),
+        ("firmware", "file", "observes", "firmware"),
         ("undeclared", "file", "requires wants", "soname path slot"),
         ("observed", "debian local", "requires", "package"),
     ];
