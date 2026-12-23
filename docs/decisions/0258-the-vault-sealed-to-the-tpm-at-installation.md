@@ -8,7 +8,10 @@ Setup (M8.24); amended 2026-12-22 by the coordinator's decisions on its
 review -- the staged form refused once the TPM keeps the mark of the full
 one and replaced on every ESP of the boot set, the build held and `atomos
 install` refusing the machine until Setup is built, M8.2 and M8.4 amended
-for the early key · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
+for the early key; **superseded in part 2026-12-23** (Nick, voice, 02:42,
+D-20261223-0242): the installer seals the vault once and finally, so the
+two steps below are interim until setupseals (roadmap M8.30), see "Why
+Setup cannot close it" · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
 without a Management Server), [0057](0057-the-administrators-trust-model.md)
@@ -242,8 +245,18 @@ The staged form is weaker than the full one by PCR 12.
   PCR 12 non-zero and profile 0 leaves it at noughts, and each profile's
   PCR 11 matched the build's prediction. A seal Setup bound to PCR 12 would
   open in Setup alone, never in the system. The staged form without PCR 12,
-  sealed again by the system's first start, is therefore the design, not an
-  interim.
+  sealed again by the system's first start, was therefore built as the
+  design.
+
+  **Superseded 2026-12-23** (Nick, voice, 02:42, D-20261223-0242): the
+  installer seals the vault once and finally on every ESP, and nothing is
+  sealed again or copied at the first start. The limit above is the one
+  of `systemd-creds`, which seals to the values of the boot it runs in; a
+  TPM policy's digest can be computed from expected values instead, and
+  that Setup's seal so made opens in the system's first start and nowhere
+  else is the first thing the block setupseals (roadmap M8.30) proves. The
+  staged form, the re-seal at the first start and the TPM mark are
+  interim until setupseals seals once from Setup and removes them.
 
 **The same measurement for M8.24.** storage-design §9.4 keeps Setup from the
 vault by PCR 12 -- "systemd-stub measures a non-zero profile into PCR 12" --

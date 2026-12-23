@@ -8,6 +8,13 @@ for the journal's ninety days, [Q-136](../QUESTIONS.md#settled)'s ninety
 days as the one figure for everything the journal holds · **Q-row:** Q-562 ·
 **Paragraphs:** §6a, §11b, §12d
 
+> **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
+> the newest systemd's own sealing seals the journal well enough is tested
+> first (the block systemd263); atomos's own sealer is built only if it
+> does not, and then in the most elegant form. Where this record says that
+> atomos seals the journal itself (roadmap M4.123), that holds only on
+> that condition.
+
 ## Context
 
 atomos keeps data about people in several places: flow records, DNS

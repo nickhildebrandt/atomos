@@ -8,6 +8,13 @@ departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 [the port's specification](../desktop/ports/camera.md) ·
 [measurement 0164](../measurements/0164-the-camera-s-video-encoder.md)
 
+> **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
+> D-20261222-2346): a video is recorded on the graphics processor where it
+> can -- H.264 where the consent to patent-pool formats is given, a free
+> format otherwise -- and by libvpx on the processor as the fallback, and
+> fully adjustable by the project's setting and the machine. The formats
+> below are interim until the block cameraencode.
+
 ## Context
 
 GNOME Camera (Snapshot, `main` at 6a81ba8) reaches a camera through the

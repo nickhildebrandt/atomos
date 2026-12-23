@@ -6,6 +6,15 @@ atomos-wake") · **Paragraphs:** §3, §5 · rulebook R22.35 · roadmap M22.2,
 M12.35, M12.63 · decisions [0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md),
 [0201](0201-the-location-service.md)
 
+> **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
+> D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
+> each person had (`user@.service`), and every unit it ran, go completely;
+> a person's session, apps, sound and helpers live in the person's user
+> slice, and the system's own service manager starts them. What this
+> record builds or plans as a unit under `/usr/lib/systemd/user`, or as a
+> unit of a person's own manager, is interim until the blocks systemd263
+> and appunits move it.
+
 ## Context
 
 Rulebook R22.35 asks a privileged D-Bus or Varlink method to check its

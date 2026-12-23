@@ -8,6 +8,14 @@ wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 [decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) ·
 [measurement 0185](../measurements/0185-the-camera-s-av1-encoder.md)
 
+> **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
+> D-20261222-2346): a video is recorded on the graphics processor where it
+> can -- H.264 where the consent to patent-pool formats is given, a free
+> format otherwise -- and by libvpx on the processor as the fallback, and
+> fully adjustable by the project's setting and the machine. The formats
+> below (VP9 by default, AV1 where present, never H.264) are interim until
+> the block cameraencode.
+
 ## Context
 
 The owner asked (voice, 2026-12-22 ~12:35) for the Camera as a normal PC

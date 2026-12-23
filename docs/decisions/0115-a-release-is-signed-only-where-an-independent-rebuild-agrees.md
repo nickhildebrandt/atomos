@@ -9,6 +9,16 @@ in the pipeline (M2.14) · **Amends:** [0059](0059-the-test-strategy.md)'s
 "the test laptop makes the releases" · **Paragraphs:** §5, §9, §10 ·
 [the release](../releases.md)
 
+> **Superseded in part 2026-12-23** (Nick, voice, 02:29 and 06:52;
+> D-20261223-0229, D-20261223-0652-2): the release key is a file whose
+> security the owner looks after, and it signs every version, fix or large,
+> by itself once all tests and analyses are green -- no hardware token, no
+> security module, no button press. The key sealed to the test laptop's
+> TPM stays a test key, for tests only and signing no release, until
+> 2026-12-31 (D-20261222-2202); where this record has it sign releases
+> (points 2 and 5), that is interim until the blocks releasedeploy and
+> releasesigner amend it.
+
 ## Context
 
 Stage 3 made every release on the test laptop: it built the release's

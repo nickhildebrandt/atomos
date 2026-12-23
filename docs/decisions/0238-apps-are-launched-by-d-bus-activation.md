@@ -7,6 +7,12 @@ R22.46 · roadmap M22.3, M22.23, M22.134 · **Builds on:**
 [0216](0216-a-peer-s-identity-by-its-pidfd.md) (a peer's unit, not
 transient, its fragment under `/usr`)
 
+> **Amended 2026-12-23** (Nick, voice, 02:14, D-20261223-0214, on the
+> coordinator's amendment of 01:25): the dock and the search show and
+> start every valid desktop entry, through the one launcher, not only an
+> app D-Bus activates; where this record offers only activatable apps,
+> that is interim until the block foreignlaunch.
+
 ## Context
 
 Files's first slice (M22.23) opened a file by expanding its app's `Exec`
