@@ -47,6 +47,8 @@ XDP
 [Aa]synchronous replication
 atomos
 atomos Desktop
+atomos Identity
+atomos Management Plane
 atomos Manual
 [Aa]uthenticated encryption
 [Aa]vailability
@@ -90,6 +92,7 @@ eSCL
 [Hh]older
 [Hh]ybrid key exchange
 [Ii]mage
+[Ii]mage project
 [Ii]nitial file system
 [Ii]nterface
 [Kk]ernel
@@ -100,6 +103,7 @@ eSCL
 [Ll]ock list
 [Mm]achine
 [Mm]achine file
+[Mm]anaged project
 [Mm]easured boot
 [Mm]irror
 [Mm]odule
@@ -110,6 +114,8 @@ nftables
 [Pp]ackage
 [Pp]acket
 [Pp]artition
+[Pp]erimeter
+[Pp]lacement model
 [Pp]olicy routing
 [Pp]ool
 [Pp]ort
@@ -135,6 +141,7 @@ nftables
 [Ss]ecret sharing
 [Ss]elf-fencing
 [Ss]ettings file
+[Ss]hared project key
 [Ss]ignature database
 [Ss]ingle-active
 [Ss]ite

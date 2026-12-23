@@ -667,6 +667,47 @@ pub(crate) fn started_from(at: &Path) -> PathBuf {
     at.join("started-from.qcow2")
 }
 
+/// `described`, the machine built in `at`, held to the floor its image
+/// carries in its world (Q-513, decision 0099), as `atomos test` holds a
+/// machine to it: its memory raised to the floor's, and a blank `NVMe` disk
+/// of the floor's bytes after its other disks -- a sparse file in `at`,
+/// `floor.nvme.raw` -- so that it boots on what its hardware reader holds
+/// it to (`updates:hardware`). Unchanged where its image carries no floor,
+/// as every machine's but the Management Plane's does.
+pub(crate) fn on_its_floor(
+    at: &Path,
+    described: atomos_qemu::machine::Machine,
+) -> atomos_qemu::machine::Machine {
+    let uki = std::fs::read(output(at, "efi")).expect("the image the build wrote");
+    let world =
+        atomos_image::uki::carried(&uki, atomos_image::uki::Section::World).expect("its world");
+    let floor = atomos_config::expectations::wire::world_read(
+        std::str::from_utf8(world).expect("its world is text"),
+    )
+    .expect("its world reads")
+    .floor;
+    let Some(floor) = floor else {
+        return described;
+    };
+    let mut held = described;
+    held.memory = held.memory.max(atomos_qemu::machine::mebibytes(
+        floor.memory.div_ceil(1 << 20),
+    ));
+    if floor.nvme > 0 {
+        let disk = at.join("floor.nvme.raw");
+        std::fs::File::create(&disk)
+            .and_then(|file| file.set_len(floor.nvme))
+            .expect("a sparse disk for its floor");
+        let n = held.disks.len();
+        held.disks.push(atomos_testkit::qemu::beside(
+            &disk,
+            atomos_qemu::machine::Bus::Nvme,
+            n,
+        ));
+    }
+    held
+}
+
 /// The list of the partitions the machine of the disk `image` may create its
 /// pools on, as its ESP holds it (Q-370): nothing where it holds none.
 pub(crate) fn listed_on(image: &Path) -> Vec<u8> {
