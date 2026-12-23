@@ -7,6 +7,9 @@
 
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::migration::names::Name;
+use atomos_modulekit::migration::rules::Compatibility;
+use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error as ModuleError, Module};
 use atomos_modulekit::registry::{Cycle, Derived, Error, Registry};
 use atomos_modulekit::step::Step;
@@ -363,5 +366,68 @@ fn the_programs_run_are_of_those_a_module_names_and_no_others() {
             "atomos-keyring",
             "atomos-node"
         ]
+    );
+}
+
+/// A module that keeps the component `store`, declared at one line for
+/// every module of it.
+struct Keeper {
+    id: &'static str,
+}
+
+impl Module for Keeper {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn migrations(&self) -> Migrations {
+        Migrations::new().component(Component::new(Name::new("store"), Compatibility::OWN))
+    }
+    fn steps(
+        &self,
+        _: &Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, ModuleError> {
+        Ok(Vec::new())
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// Verifies: REQ-MIGRATIONS-9. Technique: partition. Oracle: specification.
+#[test]
+fn modules_whose_migrations_do_not_hold_together_make_no_registry() {
+    // The registry is refused whole, as for a cycle of after lists: a
+    // component two modules declare (atomos-migrations section 2.3, one
+    // owner of a component's state).
+    let one = Registry::new(vec![Box::new(Keeper { id: "alpha" })], |_| {
+        Derived::new(1, false)
+    });
+    assert_eq!(one.map(|registry| registry.len()).ok(), Some(1));
+    let error = Registry::new(
+        vec![
+            Box::new(Keeper { id: "alpha" }),
+            Box::new(Keeper { id: "beta" }),
+        ],
+        |_| Derived::new(1, false),
+    )
+    .unwrap_err();
+    let Error::Migrations(findings) = &error else {
+        panic!("{}", atomos_error::said(&error));
+    };
+    assert_eq!(findings.len(), 1);
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the modules' migrations do not hold together:\n{}",
+            findings[0]
+        )
+    );
+    assert!(
+        findings[0]
+            .to_string()
+            .starts_with("error[migration-component-declared-twice] "),
+        "{}",
+        findings[0]
     );
 }
