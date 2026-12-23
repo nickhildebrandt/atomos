@@ -18,25 +18,24 @@
 //! keeps no key but the chord `--administrator-key CHORD` names, and turns
 //! every monitor off after `--blank-after SECONDS` without input where
 //! that is given; both come before `--kiosk`. The keyboard's layout is the
-//! machine's, as `/etc/default/keyboard` says it. On a DRM device it
-//! takes the screen through the handover frame
-//! (decision 0269) -- black, with the firmware's logo where the firmware
-//! drew it, as `/sys/firmware/acpi/bgrt` describes it -- and reveals its
-//! content once a client draws; asked to stop, it conceals the content
-//! again before it ends. Its standard input, where
-//! it is a virtual terminal, is the session's console, on which a switch of
-//! the virtual terminal is made (`console`). It serves Wayland on the first
-//! free `wayland-N` in its runtime directory, a kiosk on `wayland-0` -- the
-//! directory systemd makes for its unit and names in `$RUNTIME_DIRECTORY`
+//! machine's, as `/etc/default/keyboard` says it. On a DRM device it takes the
+//! screen through the handover frame (decision 0269) -- black, with the
+//! firmware's logo where the firmware drew it, as `/sys/firmware/acpi/bgrt`
+//! describes it -- and reveals its content once a client draws; asked to stop,
+//! it conceals the content again before it ends. A switch of the virtual
+//! terminal, the desktop's Ctrl+Alt+F1 to F12 and the kiosk's administrator's
+//! chord alike, is asked of logind (decision 0293). It serves Wayland on the
+//! first free `wayland-N` in its runtime directory, a kiosk on `wayland-0` --
+//! the directory systemd makes for its unit and names in `$RUNTIME_DIRECTORY`
 //! (`RuntimeDirectory=`), never the session's `XDG_RUNTIME_DIR`, which PAM
-//! sets last of all to a directory its confinement hides -- and
-//! names it in its line `<6>serving wayland-N on ...` -- a kiosk's
-//! `<6>serving the kiosk on ..., at PATH` -- said once it is ready, when it
-//! also tells systemd it is (`READY=1`, where `NOTIFY_SOCKET` names
-//! where), and that it is alive (`WATCHDOG=1`, every half of
-//! `WATCHDOG_USEC`, where systemd watches it); it stops cleanly on SIGTERM,
-//! SIGINT or SIGHUP -- as its session's display server, the person's
-//! graphical session ended first (`ending`). Before it, it says what a failure in one client's request
+//! sets last of all to a directory its confinement hides -- and names it in
+//! its line `<6>serving wayland-N on ...` -- a kiosk's `<6>serving the kiosk
+//! on ..., at PATH` -- said once it is ready, when it also tells systemd it is
+//! (`READY=1`, where `NOTIFY_SOCKET` names where), and that it is alive
+//! (`WATCHDOG=1`, every half of `WATCHDOG_USEC`, where systemd watches it); it
+//! stops cleanly on SIGTERM, SIGINT or SIGHUP -- as its session's display
+//! server, the person's graphical session ended first (`ending`). Before it,
+//! it says what a failure in one client's request
 //! ends: that client alone, built to unwind as the `release-compositor`
 //! profile builds it, or, as a warning, the whole compositor where it was
 //! built to abort. SIGUSR1 switches the check of every frame drawn by its
@@ -55,7 +54,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_compositor::console::VirtualTerminal;
+use atomos_compositor::console;
 use atomos_compositor::ending;
 use atomos_compositor::firmware_logo;
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
@@ -173,13 +172,13 @@ enum Error {
     /// The session failed.
     #[error(transparent)]
     Session(#[from] session::Error),
+    /// The filter against switching the consoles was not put in place.
+    #[error(transparent)]
+    Console(#[from] console::Error),
     /// The monotonic clock, which the headless screen's frames are timed
     /// by, did not read.
     #[error("the monotonic clock could not be read")]
     Clock(#[from] atomos_syscall_process::Errno),
-    /// What standard input is could not be read.
-    #[error("the compositor's standard input could not be read as its console")]
-    Console(#[source] std::io::Error),
     /// No socket could be bound.
     #[error("no Wayland socket could be bound")]
     Socket(#[source] atomos_wayland::socket::Unbound),
@@ -222,6 +221,9 @@ const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
 };
 
 fn run() -> Result<(), Error> {
+    // First, before any thread or client (decision 0293, rule 2).
+    console::refuse_console_switches()?;
+    say(Priority::Info, console::REFUSED);
     say(ISOLATION.0, ISOLATION.1);
     let asked = asked(
         std::env::args().skip(1),
@@ -324,7 +326,6 @@ fn serve<S: session::Screen + 'static>(
     let mut session = Session::new(screen, keyboard, seat)?;
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
-    session.set_console(VirtualTerminal::standard_input().map_err(Error::Console)?);
     // The screen is taken through the handover frame (decision 0269), which
     // waits for the shell, a desktop's client of its own; a desktop without
     // one, and a kiosk, whose program its own unit starts, start none, and

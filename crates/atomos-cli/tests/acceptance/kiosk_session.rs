@@ -17,9 +17,11 @@
 //!   another window, close the one shown, end the session or reboot the
 //!   machine reaches the program and nothing else -- the console, the
 //!   compositor and the program are the same ones afterwards;
-//! - **the administrator's key does**: the chord the configuration names
-//!   switches to the second console, and back on the first the kiosk is in
-//!   front again;
+//! - **the administrator's key is logind's to grant**: the chord the
+//!   configuration names asks logind for the second console, which logind
+//!   refuses until atomos's authority answers (decision 0293, roadmap
+//!   M4.125), and the screen stays the program's, the same compositor and
+//!   program in front;
 //! - **a program killed comes back**: started again by its unit, the
 //!   compositor itself untouched, and the journal names it -- the unit's
 //!   restart, and the compositor's "left";
@@ -417,42 +419,74 @@ pub(crate) fn no_key_leads_out(kiosk: &OneProgram, before: &Running) {
     the_program_fills_the_screen(kiosk, "after every chord that leads out of a desktop");
 }
 
-/// The administrator's chord switches to the second console; back on the
-/// first, the kiosk is in front again, the same compositor and program.
-pub(crate) fn the_administrator_s_key_leads_to_the_console(kiosk: &OneProgram, before: &Running) {
+/// How many pictures of the screen are taken after the administrator's
+/// chord: some seconds of them on a build VM, each wholly the program's.
+const CHORD_PICTURES: usize = 60;
+
+/// The administrator's chord asks logind for the second console (decision
+/// 0293, rule 2: logind's `SwitchTo`, the one way of every profile), which
+/// logind refuses on every image until atomos's authority answers its
+/// question (roadmap M4.125; no owner of polkit's name on the bus): the
+/// screen stays the program's in every picture taken after it -- never
+/// dark, as it would be had the compositor let go of its picture before
+/// logind said yes --, the first console stays in front with the same
+/// compositor and program, and the compositor says the refusal in the
+/// journal. That the chord reaches the administrator's console is
+/// 07-authority's claim, once the authority answers.
+pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
+    kiosk: &OneProgram,
+    before: &Running,
+) {
     let (_, pressed) = ADMINISTRATOR_KEY;
     let _ = woken(kiosk);
     kiosk
         .machine
         .press_together(pressed)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    while kiosk.as_root("cat /sys/class/tty/tty0/active") != "tty2" {
+    for taken in 0..CHORD_PICTURES {
+        let picture = kiosk
+            .machine
+            .screen()
+            .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+        assert!(
+            picture.share_of(BACKGROUND, SLACK) >= FILLED,
+            "picture {taken} after the refused chord is not the program's: mostly {:?}",
+            picture.commonest()
+        );
+    }
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let refused = loop {
+        let said = kiosk.as_root(&format!(
+            "journalctl -b -o cat --no-pager \
+             _PID=$(systemctl show -p MainPID --value {UNIT}) \
+             --grep '^no switch to virtual terminal 2: ' || true"
+        ));
+        if !said.is_empty() {
+            break said;
+        }
         assert!(
             Instant::now() < deadline,
-            "the administrator's key switched to no other console; the journal of it:\n{}",
-            kiosk.as_root(
-                "journalctl -b -o cat --no-pager | grep -iE \
-                 'virtual terminal|chvt|polkit|SwitchTo' \
-                 || true"
-            )
+            "the compositor said nothing of the chord:\n{}",
+            tail(&plain(&kiosk.machine.said()))
         );
-        std::thread::sleep(Duration::from_secs(1));
-    }
-    // The kernel's own keymap switches a text console's terminal.
-    kiosk
-        .machine
-        .press_together(&["ctrl", "alt", "f1"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    while kiosk.as_root("cat /sys/class/tty/tty0/active") != "tty1" {
-        assert!(
-            Instant::now() < deadline,
-            "the second console did not switch back to the first"
-        );
-        std::thread::sleep(Duration::from_secs(1));
-    }
-    assert_eq!(&running(kiosk), before, "the kiosk, back in front");
-    the_program_fills_the_screen(kiosk, "back on the first console");
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    println!("the kiosk's answer to the administrator's chord:\n{refused}");
+    assert!(
+        refused.contains("org.freedesktop.DBus.Error.AccessDenied"),
+        "{refused}"
+    );
+    let polkit = kiosk.as_root(
+        "busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+         NameHasOwner s org.freedesktop.PolicyKit1",
+    );
+    assert_eq!(polkit, "b false", "polkit's name on the bus");
+    assert_eq!(
+        &running(kiosk),
+        before,
+        "the kiosk, after the refused chord"
+    );
+    the_program_fills_the_screen(kiosk, "after the refused administrator's chord");
 }
 
 /// The program killed is started again by its unit -- the same
