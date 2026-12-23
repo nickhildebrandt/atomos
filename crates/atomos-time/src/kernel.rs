@@ -72,6 +72,29 @@ pub fn synchronisation() -> Result<(bool, i64), Errno> {
     Ok((read.status.contains(TimexStatus::UNSYNC), read.maxerror))
 }
 
+impl crate::program::Clocks for Clock {
+    fn synchronisation(&mut self) -> Result<(bool, i64), Errno> {
+        synchronisation()
+    }
+
+    fn reading(&mut self) -> Result<crate::program::Reading, Errno> {
+        let realtime = clock_gettime(ClockId::Realtime)?;
+        let monotonic = clock_gettime(ClockId::Monotonic)?;
+        Ok(crate::program::Reading {
+            realtime: microseconds(realtime),
+            monotonic: microseconds(monotonic),
+        })
+    }
+}
+
+/// A time the kernel read, in microseconds; none before its clock's start.
+fn microseconds(time: Timespec) -> u64 {
+    u64::try_from(time.tv_sec)
+        .unwrap_or(0)
+        .saturating_mul(1_000_000)
+        .saturating_add(u64::try_from(time.tv_nsec).unwrap_or(0) / 1_000)
+}
+
 /// A time the kernel read, as a moment.
 fn moment(time: Timespec) -> Moment {
     Moment {
