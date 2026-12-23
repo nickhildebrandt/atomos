@@ -216,8 +216,8 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                     breaker: Breaker::OfItsKind,
                     id: format!("services:unreachable/{name}/{network}/{}", port.written()),
                     level: Level::Four,
-                    // The port is what the list left this network out of.
-                    origin: Origin::placed("services.ports", written),
+                    // What it speaks is what the list left this network out of.
+                    origin: Origin::placed("services.speaks", written),
                     check: Check::PortNotReachableFrom {
                         network: network.clone(),
                         on: network.clone(),

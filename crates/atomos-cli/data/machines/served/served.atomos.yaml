@@ -17,12 +17,12 @@ services:
   - name: answers
     package: socat
     command: [/usr/bin/socat, "TCP-LISTEN:8080,fork,reuseaddr", "OPEN:/dev/null"]
-    ports: [tcp/8080]
+    speaks: [tcp/8080]
     reachable_from: [lan]
   - name: spare
     package: socat
     command: [/usr/bin/socat, "TCP-LISTEN:8081,fork,reuseaddr", "OPEN:/dev/null"]
-    ports: [tcp/8081]
+    speaks: [tcp/8081]
     reachable_from: [lan]
 
 # The project's test of them, which the prober asks from the network; and
