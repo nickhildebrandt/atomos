@@ -128,6 +128,11 @@ new Debian 13 machine before it publishes anything (below).
 
 ## What is checked before a release is published
 
+Once the base is atomos's own ([decision
+0300](decisions/0300-the-exit-from-debian.md)), a patch version of the base
+reaches this step by the one way every upstream source takes, each step with
+one owner: [upstream sources](build/upstream-sources.md).
+
 The release run's own stages are not run again: `CHECKS.txt` names the
 stage-3 run that tested the programs, whose stages -- among them `deps`,
 which holds the crates to their advisories and licences, and `secrets` --

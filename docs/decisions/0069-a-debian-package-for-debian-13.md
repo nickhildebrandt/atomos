@@ -1,13 +1,26 @@
 # 0069 -- A Debian package for Debian 13: glibc, Debian's jemalloc, cargo-deb
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the owner; built
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by the
+owner; built
 -- the package, its checks and its stage -- and waiting for stage 3 on the
 test laptop · **Paragraphs:** §3, §4, §5, §10 ·  for the host command line
 and its release; restores [0039](0039-linked-against-debian.md) and
 [0020](0020-jemalloc.md) for it · **Supersedes in part:**
 [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md) (the host
 command line and its release) · **Amends:**
-[0039](0039-linked-against-debian.md) (its host command line restored)
+[0039](0039-linked-against-debian.md) (its host command line restored) ·
+**Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: a scope
+note: it stands for the host command line's package; the image programs come
+with the base line)
+
+> **Scope note 2026-12-23** ([decision 0300](0300-the-exit-from-debian.md);
+> the owner, voice, 02:06, 02:29): this record stands. The person's own
+> computer is the command line's host and may run Debian; this package is
+> for Debian 13 and links Debian 13's libraries, Debian's jemalloc
+> included. It is not the product: the programs an image carries
+> (`atomos-init`, `atomos-update` and the others) are built against the
+> base line's SDK and come with the base line's artefacts, not from this
+> package, once the image programs move (roadmap M24.4, M24.8).
 
 ## Context
 
