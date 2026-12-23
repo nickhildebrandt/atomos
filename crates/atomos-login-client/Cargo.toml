@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show"
 
+[package.metadata.atomos]
+# The login daemon's client, which the greeter and the lock screen show:
+# GPL, so it stays in its component (decision 0103).
+domain = "desktop/session/login"
+
 # A password entry's text kept as a secret: masked for GTK, read in
 # place, wiped where it is taken away, on a headless display.
 [[test]]

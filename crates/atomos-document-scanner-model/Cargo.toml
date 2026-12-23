@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service"
 
+[package.metadata.atomos]
+domain = "desktop/apps/document-scanner"
+
 [dependencies]
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations

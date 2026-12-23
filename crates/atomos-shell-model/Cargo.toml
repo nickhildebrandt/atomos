@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported"
 
+[package.metadata.atomos]
+# GPL: the shell's model, whose items its providers' interface carries; it
+# stays with the shell (decision 0103).
+domain = "desktop/session/shell"
+
 [dependencies]
 # The desktop's one message type, which the engine names gnome-shell's and
 # gnome-desktop's messages by (§5d rule 28).
