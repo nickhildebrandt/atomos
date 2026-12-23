@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! logind played on a test's system bus, as systemd 257 answers: a thread
+//! that owns its name, answers the seat's and the session's properties as
+//! the test sets them -- one of them garbled where the test asks --, sends
+//! the signals the test hands it, and lets its name go when the test stops
+//! it.
+
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::ObjectPath;
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+use atomos_hotplug::presence::logind::LOGIND;
+use atomos_testkit::bus::Bus;
+use atomos_testkit::timeout::Timeout;
+
+/// How long the played logind waits for a call before it looks for a
+/// signal the test handed it: a moment, so that a signal is sent soon.
+const PATIENCE: std::time::Duration = std::time::Duration::from_millis(20);
+
+/// The person's session.
+pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";
+
+/// The seat's facts as the played logind says them.
+#[derive(Clone, Default)]
+pub(crate) struct Seat {
+    /// The seat's active session's path, `/` for none.
+    pub(crate) active: Arc<Mutex<&'static str>>,
+    /// The session's `LockedHint`.
+    pub(crate) locked: Arc<AtomicBool>,
+    /// The manager's `PreparingForSleep`.
+    pub(crate) sleeping: Arc<AtomicBool>,
+    /// logind's end of each `delay` inhibitor handed out: it reads its end
+    /// of the file once the holder let go.
+    pub(crate) inhibitors: Arc<Mutex<Vec<UnixStream>>>,
+    /// The property answered in a shape logind never gives; `Inhibit`
+    /// refused, or `Inhibit's answer` given in a shape logind never gives.
+    pub(crate) garbled: Arc<Mutex<Option<&'static str>>>,
+    /// Whether the machine goes to sleep -- `PrepareForSleep` sent -- just
+    /// before the next `Inhibit` is answered, as the call waits.
+    pub(crate) sleep_at_inhibit: Arc<AtomicBool>,
+}
+
+impl Seat {
+    /// A seat whose person's session is active and unlocked.
+    pub(crate) fn unlocked() -> Self {
+        let seat = Self::default();
+        *seat.active.lock().expect("the seat") = SESSION;
+        seat
+    }
+}
+
+/// logind played on a bus.
+pub(crate) struct Logind {
+    signals: mpsc::Sender<Message>,
+    stopped: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Logind {
+    /// logind on `bus`, answering from `seat`; serving once this returns.
+    pub(crate) fn start(bus: &Bus, seat: Seat) -> Self {
+        let mut connection = bus.connect();
+        assert_eq!(
+            connection
+                .request_name(LOGIND, 4, Timeout::Answer.duration())
+                .expect("its name"),
+            1
+        );
+        let (signals, outgoing) = mpsc::channel::<Message>();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stopping = Arc::clone(&stopped);
+        let thread = std::thread::spawn(move || {
+            while !stopping.load(Ordering::SeqCst) {
+                while let Ok(signal) = outgoing.try_recv() {
+                    connection
+                        .send(&signal, Timeout::Answer.duration())
+                        .expect("a signal sent");
+                }
+                let Ok(Some(call)) = connection.receive(PATIENCE) else {
+                    continue;
+                };
+                if call.kind() == Kind::MethodCall {
+                    let inhibit = call
+                        .member()
+                        .is_some_and(|member| member.as_ref() == "Inhibit");
+                    if inhibit && seat.sleep_at_inhibit.swap(false, Ordering::SeqCst) {
+                        seat.sleeping.store(true, Ordering::SeqCst);
+                        connection
+                            .send(&sleep(true), Timeout::Answer.duration())
+                            .expect("a signal sent");
+                    }
+                    let answer = if inhibit {
+                        inhibited(&call, &seat)
+                    } else {
+                        answered(&call, &seat)
+                    };
+                    connection
+                        .send(&answer, Timeout::Answer.duration())
+                        .expect("an answer sent");
+                }
+            }
+        });
+        Self {
+            signals,
+            stopped,
+            thread: Some(thread),
+        }
+    }
+
+    /// `signal` sent as logind.
+    pub(crate) fn send(&self, signal: Message) {
+        self.signals.send(signal).expect("handed");
+    }
+
+    /// Stopped: its connection closed, its name let go.
+    pub(crate) fn stop(mut self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            thread.join().expect("its thread");
+        }
+    }
+}
+
+/// The answer to `call`, an `Inhibit`: a descriptor whose other end `seat`
+/// keeps, or logind's refusal where the test garbles it.
+fn inhibited(call: &Message, seat: &Seat) -> Message {
+    let garbled = *seat.garbled.lock().expect("the seat");
+    if garbled == Some("Inhibit") {
+        return Message::error(call, "org.freedesktop.DBus.Error.AccessDenied", "no")
+            .expect("an error");
+    }
+    if garbled == Some("Inhibit's answer") {
+        return Message::method_return(call).expect("an answer without a descriptor");
+    }
+    let (held, kept) = UnixStream::pair().expect("a pair");
+    seat.inhibitors.lock().expect("the seat").push(kept);
+    Message::method_return(call)
+        .and_then(|answer| answer.with_body(vec![Value::UnixFd(0)]))
+        .map(|answer| answer.with_fds(vec![OwnedFd::from(held)]))
+        .expect("an answer")
+}
+
+impl Seat {
+    /// How many inhibitors logind handed out.
+    pub(crate) fn inhibited(&self) -> usize {
+        self.inhibitors.lock().expect("the seat").len()
+    }
+
+    /// Whether the inhibitor handed out last was let go by its holder.
+    pub(crate) fn let_go(&self) -> bool {
+        self.inhibitors
+            .lock()
+            .expect("the seat")
+            .last()
+            .is_some_and(|kept| {
+                kept.set_nonblocking(true).expect("not blocking");
+                matches!(std::io::Read::read(&mut &*kept, &mut [0_u8; 1]), Ok(0))
+            })
+    }
+}
+
+/// The answer to `call`, a `Get` of a property of `seat`'s.
+fn answered(call: &Message, seat: &Seat) -> Message {
+    let body = call.body().unwrap_or_default().to_vec();
+    let property = body
+        .get(1)
+        .and_then(Value::string)
+        .unwrap_or_default()
+        .to_owned();
+    if *seat.garbled.lock().expect("the seat") == Some(property.as_str()) {
+        return returned(call, 7_u32.into());
+    }
+    let value: Value = match property.as_str() {
+        "ActiveSession" => Value::Struct(vec![
+            "c1".into(),
+            Value::ObjectPath(
+                ObjectPath::read(*seat.active.lock().expect("the seat")).expect("a path"),
+            ),
+        ]),
+        "Class" => "user".into(),
+        "Type" => "wayland".into(),
+        "State" => "active".into(),
+        "Remote" => false.into(),
+        "LockedHint" => seat.locked.load(Ordering::SeqCst).into(),
+        "PreparingForSleep" => seat.sleeping.load(Ordering::SeqCst).into(),
+        _ => {
+            return Message::error(call, "org.freedesktop.DBus.Error.UnknownProperty", "no")
+                .expect("an error");
+        }
+    };
+    returned(call, value)
+}
+
+/// The answer to `call` with `value` in its variant.
+fn returned(call: &Message, value: Value) -> Message {
+    Message::method_return(call)
+        .and_then(|answer| answer.with_body(vec![Value::Variant(Box::new(value))]))
+        .expect("an answer")
+}
+
+/// A signal of logind's.
+pub(crate) fn signal(path: &str, interface: &str, member: &str) -> Message {
+    Message::signal(path, interface, member).expect("a signal")
+}
+
+/// logind's `Lock` of the session.
+pub(crate) fn lock() -> Message {
+    signal(SESSION, "org.freedesktop.login1.Session", "Lock")
+}
+
+/// The manager's `PrepareForSleep`.
+pub(crate) fn sleep(sleeping: bool) -> Message {
+    signal(
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+        "PrepareForSleep",
+    )
+    .with_body(vec![sleeping.into()])
+    .expect("its body")
+}
+
+/// A `PropertiesChanged` of the session's `LockedHint`.
+pub(crate) fn hint(locked: bool) -> Message {
+    let changed = Array::variant_dictionary([("LockedHint".to_owned(), Value::from(locked))]);
+    signal(
+        SESSION,
+        "org.freedesktop.DBus.Properties",
+        "PropertiesChanged",
+    )
+    .with_body(vec![
+        "org.freedesktop.login1.Session".into(),
+        changed.into(),
+        Array::new(Type::String, Vec::new())
+            .expect("an array")
+            .into(),
+    ])
+    .expect("its body")
+}

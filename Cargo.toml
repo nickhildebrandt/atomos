@@ -112,6 +112,7 @@ members = [
     "crates/atomos-weather-model",
     "crates/atomos-weather",
     "crates/atomos-wake",
+    "crates/atomos-hotplug",
     "crates/atomos-graph",
     "crates/atomos-composition",
     "crates/atomos-kernel-modules",
