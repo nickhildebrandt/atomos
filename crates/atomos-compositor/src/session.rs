@@ -1414,13 +1414,20 @@ impl<S: Screen> Session<S> {
         Ok(picture)
     }
 
-    /// Tells the shell's components what changed, and sends every client
-    /// what was queued for it.
+    /// Tells the shell's components what changed, each its next piece
+    /// where its connection has room, sends every client what was queued
+    /// for it, and awaits room on the connections of the components that
+    /// have more to be told: the loop wakes once one has
+    /// ([`serve_clients`]' source of [`Clients::room_waker`]).
     pub fn flush(&mut self) {
-        self.desktop.tell_shell();
+        let display = self.display.handle();
+        let clients = &self.clients;
+        self.desktop
+            .tell_shell(|client| clients.room(&display, client));
         // A client whose socket is full or gone is disconnected by the
         // display; the others are not held up.
         let _flushed = self.display.flush_clients();
+        self.clients.await_room(&self.desktop.shell_waiting());
     }
 
     /// The time the session next has something to do without being woken
@@ -2248,6 +2255,38 @@ pub fn signals() -> Result<Signals, Error> {
     ])?)
 }
 
+/// Adds the sources of `session`'s clients to the loop of `handle`, each
+/// of which dispatches them ([`Session::dispatch_clients`]): their sockets,
+/// ready when one has something to read, and the room of the connections
+/// the shell's state waits on ([`Clients::room_waker`]), ready while one
+/// has room -- the dispatch's flush tells it its next piece. A connection
+/// awaited whose flush failed was ended ([`Clients::room`]) and stays
+/// ready until a dispatch forgets it: `wayland-backend` 0.3.17 marks a
+/// client ended (`rs/server_impl/client.rs:325-328`) and drops it only in
+/// a dispatch of a client that sent something
+/// (`rs/server_impl/common_poll.rs:81-106`), which none may do soon, and
+/// [`Clients::dispatch`] forgets the ended before it reads any.
+///
+/// # Errors
+///
+/// When a descriptor cannot be duplicated or a source registered.
+pub fn serve_clients<S: Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    session: &mut Session<S>,
+) -> Result<(), Error> {
+    let sockets = session.display.backend().poll_fd().try_clone_to_owned()?;
+    let room = session.clients.room_waker().try_clone_to_owned()?;
+    for ready in [sockets, room] {
+        handle.insert_source(Generic::new(ready), |(), session: &mut Session<S>| {
+            session
+                .dispatch_clients(now_us()?)
+                .map_err(io::Error::other)?;
+            Ok(PostAction::Continue)
+        })?;
+    }
+    Ok(())
+}
+
 /// The event loop of `session`, with the display, `socket`, `signals`
 /// ([`signals`]) and the DRM device as its sources; and the listening
 /// socket's place in it, which the session's end takes it out of
@@ -2263,13 +2302,7 @@ pub fn event_loop<S: Screen + 'static>(
 ) -> Result<(EventLoop<Session<S>>, RegistrationToken), Error> {
     let event_loop = EventLoop::<Session<S>>::new()?;
     let handle = event_loop.handle();
-    let clients = session.display.backend().poll_fd().try_clone_to_owned()?;
-    handle.insert_source(Generic::new(clients), |(), session: &mut Session<S>| {
-        session
-            .dispatch_clients(now_us()?)
-            .map_err(io::Error::other)?;
-        Ok(PostAction::Continue)
-    })?;
+    serve_clients(&handle, session)?;
     let listening = handle.insert_source(socket, |accepted, session: &mut Session<S>| {
         session.accept(accepted);
     })?;
