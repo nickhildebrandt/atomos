@@ -173,22 +173,10 @@ impl Verity {
 /// that does not say it as a build of atomos does.
 #[must_use]
 pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
-    let mut words = cmdline.split_ascii_whitespace();
-    let root: [u8; DIGEST] = words
-        .clone()
-        .find_map(|word| word.strip_prefix("roothash="))
-        .and_then(|text| hex::decode(text).ok())?
-        .try_into()
-        .ok()?;
-    let options = words.find_map(|word| word.strip_prefix("systemd.verity_root_options="))?;
-    let option = |name: &str| {
-        options
-            .split(',')
-            .find_map(|option| option.strip_prefix(name)?.strip_prefix('='))
-    };
-    let salt: [u8; SALT] = hex::decode(option("salt")?).ok()?.try_into().ok()?;
-    let data_blocks = option("data-blocks")?.parse().ok()?;
-    let parity_at: u64 = option("fec-offset")?.parse().ok()?;
+    let (root, salt) = rooted(cmdline)?;
+    let options = options_of(cmdline)?;
+    let data_blocks = option(options, "data-blocks")?.parse().ok()?;
+    let parity_at: u64 = option(options, "fec-offset")?.parse().ok()?;
     let hash_blocks = (parity_at / BLOCK as u64).checked_sub(1)?;
     let parity_blocks = (partition.len() / BLOCK) as u64;
     Some(Verity {
@@ -200,6 +188,42 @@ pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
     })
 }
 
+/// The root hash and the salt the command line a build wrote
+/// ([`Verity::cmdline`]) names, without the verity partition: what a system
+/// read through the kernel's verity is held to, and what its verity
+/// partition is made again with ([`write()`]) -- as atomos Setup makes it for
+/// the disks it installs, from the system it started (roadmap M8.29).
+/// Nothing for a line that names no root, or one that does not say it as a
+/// build of atomos does.
+#[must_use]
+pub fn rooted(cmdline: &str) -> Option<([u8; DIGEST], [u8; SALT])> {
+    let root: [u8; DIGEST] = cmdline
+        .split_ascii_whitespace()
+        .find_map(|word| word.strip_prefix("roothash="))
+        .and_then(|text| hex::decode(text).ok())?
+        .try_into()
+        .ok()?;
+    let salt: [u8; SALT] = hex::decode(option(options_of(cmdline)?, "salt")?)
+        .ok()?
+        .try_into()
+        .ok()?;
+    Some((root, salt))
+}
+
+/// The options the line gives the system's verity, as a build writes them.
+fn options_of(cmdline: &str) -> Option<&str> {
+    cmdline
+        .split_ascii_whitespace()
+        .find_map(|word| word.strip_prefix("systemd.verity_root_options="))
+}
+
+/// The option `name` of `options`, parted by commas, as `name=value`.
+fn option<'a>(options: &'a str, name: &str) -> Option<&'a str> {
+    options
+        .split(',')
+        .find_map(|option| option.strip_prefix(name)?.strip_prefix('='))
+}
+
 /// A verity partition, made: what it holds the image to, and its contents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
@@ -209,13 +233,16 @@ pub struct Written {
     pub partition: Vec<u8>,
 }
 
-/// The verity partition of `image`, its digests taken with `salt`; `uuid` is
-/// the superblock's, which nothing but a person reads.
+/// The verity partition of `image`, its digests taken with `salt`. The
+/// superblock's UUID, which nothing but a person reads, is the root hash's
+/// first sixteen bytes: what the image and the salt make, so that whoever
+/// makes the partition again of the same system -- the build, atomos Setup
+/// from the system the kernel verified -- makes the same bytes.
 ///
 /// # Errors
 ///
 /// [`Error`] for an image that is empty or not a whole number of blocks.
-pub fn write(image: &[u8], salt: [u8; SALT], uuid: [u8; 16]) -> Result<Written, Error> {
+pub fn write(image: &[u8], salt: [u8; SALT]) -> Result<Written, Error> {
     if image.is_empty() {
         return Err(Error::Empty);
     }
@@ -231,6 +258,8 @@ pub fn write(image: &[u8], salt: [u8; SALT], uuid: [u8; 16]) -> Result<Written, 
         .map(|level| level.len() / BLOCK)
         .sum::<usize>() as u64;
 
+    let mut uuid = [0; 16];
+    uuid.copy_from_slice(&root[..16]);
     let mut partition = superblock(&salt, uuid, data_blocks);
     // The top level first, the level over the image last, as the kernel looks
     // for them.
@@ -505,7 +534,7 @@ mod tests {
     #[test]
     fn a_flipped_bit_in_the_image_is_found_at_its_block() {
         let mut data = image(300);
-        let written = write(&data, [7; 32], [0; 16]).expect("an image of whole blocks");
+        let written = write(&data, [7; 32]).expect("an image of whole blocks");
         assert_eq!(verify(&data, &written.partition, &written.verity), Ok(()));
         data[123 * BLOCK + 17] ^= 0x10;
         assert_eq!(
@@ -517,7 +546,7 @@ mod tests {
     #[test]
     fn a_flipped_bit_in_the_tree_is_found_too() {
         let data = image(300);
-        let mut written = write(&data, [7; 32], [0; 16]).expect("an image of whole blocks");
+        let mut written = write(&data, [7; 32]).expect("an image of whole blocks");
         let parity = usize::try_from(written.verity.parity_blocks).expect("in memory");
         let last = written.partition.len() - parity * BLOCK - 1;
         written.partition[BLOCK] ^= 1;
@@ -530,7 +559,7 @@ mod tests {
     #[test]
     fn another_root_is_another_image() {
         let data = image(3);
-        let written = write(&data, [7; 32], [0; 16]).expect("an image of whole blocks");
+        let written = write(&data, [7; 32]).expect("an image of whole blocks");
         let mut other = written.verity;
         other.root[0] ^= 1;
         assert_eq!(
@@ -542,7 +571,7 @@ mod tests {
     #[test]
     fn what_the_command_line_names_is_what_the_partition_was_made_with() {
         let image = vec![3; 300 * BLOCK];
-        let written = super::write(&image, [4; 32], [5; 16]).expect("whole blocks");
+        let written = super::write(&image, [4; 32]).expect("whole blocks");
         let line = format!("quiet {} console=ttyS0", written.verity.cmdline());
         assert_eq!(
             super::named(&line, &written.partition),
@@ -555,6 +584,28 @@ mod tests {
             "a salt cut short"
         );
         assert_eq!(super::named(&line, &[]), None, "no room for the tree");
+        // The root and the salt alone, as atomos Setup takes them to make
+        // the partition again from the system it reads (roadmap M8.29).
+        assert_eq!(
+            super::rooted(&line),
+            Some((written.verity.root, written.verity.salt))
+        );
+        assert_eq!(super::rooted("quiet"), None);
+        assert_eq!(
+            super::rooted(&line.replace("salt=04", "salt=4")),
+            None,
+            "a salt cut short"
+        );
+        assert_eq!(
+            super::rooted(&line.replace("salt=04", "salt=")),
+            None,
+            "a salt a byte short"
+        );
+        let made_again = super::write(&image, written.verity.salt).expect("whole blocks");
+        assert_eq!(
+            made_again.verity, written.verity,
+            "made again, the same tree"
+        );
     }
 
     #[test]
@@ -566,7 +617,7 @@ mod tests {
     #[test]
     fn an_image_of_one_block_is_its_own_root() {
         let data = image(1);
-        let written = write(&data, [1; 32], [0; 16]).expect("one block");
+        let written = write(&data, [1; 32]).expect("one block");
         assert_eq!(written.verity.hash_blocks, 0);
         assert_eq!(written.verity.root, super::digest(&[1; 32], &data));
     }
@@ -574,16 +625,16 @@ mod tests {
     #[test]
     fn an_image_that_is_no_whole_number_of_blocks_is_refused() {
         assert_eq!(
-            write(&[0; 4097], [0; 32], [0; 16]),
+            write(&[0; 4097], [0; 32]),
             Err(Error::Unaligned { bytes: 4097 })
         );
-        assert_eq!(write(&[], [0; 32], [0; 16]), Err(Error::Empty));
+        assert_eq!(write(&[], [0; 32]), Err(Error::Empty));
     }
 
     #[test]
     fn the_levels_and_the_parity_are_as_large_as_the_kernel_counts_them() {
         // 129 blocks: two hash blocks over them, one over those.
-        let written = write(&image(129), [0; 32], [0; 16]).expect("whole blocks");
+        let written = write(&image(129), [0; 32]).expect("whole blocks");
         assert_eq!(written.verity.hash_blocks, 3);
         // 132 blocks covered: one round of 253, two parity blocks.
         assert_eq!(written.verity.parity_blocks, ROOTS as u64);
@@ -593,7 +644,7 @@ mod tests {
 
     #[test]
     fn the_command_line_names_the_root_and_no_partition_and_the_top_block_is_known_by_it() {
-        let written = write(&image(2), [0xab; 32], [0; 16]).expect("whole blocks");
+        let written = write(&image(2), [0xab; 32]).expect("whole blocks");
         let line = written.verity.cmdline();
         let root = written.verity.root_hash();
         assert!(line.starts_with(&format!("roothash={root} ")), "{line}");
@@ -611,7 +662,7 @@ mod tests {
         assert!(written.verity.tops(top));
         assert!(!written.verity.tops(&written.partition[..BLOCK]));
         assert!(!written.verity.tops(&top[..BLOCK - 1]));
-        let other = write(&image(3), [0xab; 32], [0; 16]).expect("whole blocks");
+        let other = write(&image(3), [0xab; 32]).expect("whole blocks");
         assert!(!other.verity.tops(top));
     }
 

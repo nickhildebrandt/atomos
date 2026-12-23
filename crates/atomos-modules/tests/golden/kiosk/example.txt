@@ -352,6 +352,9 @@ enable var-lib-atomos\x2dkiosk.mount
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
+# The units the setup module runs:
+enable atomos-setup.service
+
 # The units the systemd-unit module runs:
 enable getty@.service tty1
 enable remote-fs.target

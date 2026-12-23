@@ -32,6 +32,30 @@ fn listening_with(program: ProgramManifest, path: &str, mode: u32, framing: Fram
     }
 }
 
+#[test]
+fn a_service_started_by_its_socket_says_its_result_where_it_is_told_to_and_only_there() {
+    // A service handed its socket, whose output a person at the machine
+    // reads (setupinstall review, finding 2): its output to the journal and
+    // the console, said once, never also to the journal alone. Oracle:
+    // systemd.exec(5), whose last `StandardOutput=` wins.
+    let service = listening_with(
+        ProgramManifest {
+            standard_output: Output::JournalAndConsole,
+            ..plain()
+        },
+        "/run/thing/socket",
+        0o666,
+        Framing::Stream,
+    );
+    systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service).expect("installed");
+    let unit = unit_of(&service);
+    assert_eq!(unit.matches("StandardOutput=").count(), 1, "{unit}");
+    assert!(
+        unit.contains("StandardOutput=journal+console\nStandardInput=socket\n"),
+        "{unit}"
+    );
+}
+
 /// Requirement: a service its socket starts is handed that socket, which
 /// listens framed as the service's protocol is spoken. Technique:
 /// equivalence partitioning over the framings, records and a stream.

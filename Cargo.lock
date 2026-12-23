@@ -610,6 +610,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-init",
+ "atomos-installer",
  "atomos-journal",
  "atomos-ledger",
  "atomos-login",
@@ -1353,13 +1354,13 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-installer",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-peer",
- "atomos-pools",
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
@@ -1931,6 +1932,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-installer"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-init",
+ "atomos-mounts",
+ "atomos-output",
+ "atomos-pools",
+ "atomos-settings",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
@@ -2335,6 +2358,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-installer",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
@@ -2355,6 +2379,7 @@ dependencies = [
  "atomos-ruleset",
  "atomos-scand",
  "atomos-search-feed",
+ "atomos-settings",
  "atomos-signer",
  "atomos-template",
  "atomos-testkit",
@@ -3569,6 +3594,27 @@ dependencies = [
  "thiserror",
  "wayland-client",
  "wayland-server",
+]
+
+[[package]]
+name = "atomos-setup"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-init",
+ "atomos-installer",
+ "atomos-mounts",
+ "atomos-output",
+ "atomos-settings",
+ "atomos-testkit",
+ "atomos-update",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

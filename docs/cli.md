@@ -650,7 +650,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
 │ Expectations  194                                                                                │
-│ Build steps   19                                                                                 │
+│ Build steps   20                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
 │ revision  printed by /usr/bin/git rev-parse --short=12 HEAD                                      │
@@ -712,7 +712,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  434                                                                                │
-│ Build steps   37                                                                                 │
+│ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
@@ -871,6 +871,19 @@ anything is built, and without a VM.
 | --- | --- |
 | `--expectations` | List the claims, each with its level and the declaration it came from |
 | `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest — and the limit each declares ([decision 0051](decisions/0051-every-step-has-a-time-limit.md)) |
+| `--settings <file>` | The settings of the one machine the image is for: with a configuration, bound as [`atomos build --settings`](#atomos-build-config) binds them, its networks to their sockets; alone, the file checked by itself ([below](#atomos-validate---settings-file)) |
+
+A machine is bound to its sockets here as its build binds it, by the one
+function: what its file names itself, and the settings where `--settings`
+names them. So what a build of the same files would refuse is refused here,
+at the line: a **stateless** image -- one without a pool, which nothing
+installs -- whose network neither its file nor the settings bind,
+`the network staff is bound to no socket, and this image is stateless`. A
+class binds its networks by the PCI slot its cards are in, as udev names it
+(`pci-0000:00:10.0`), which every device of the class has alike -- never by a
+card's hardware address, which is one device's
+([the schema](schema/README.md)). A machine that is installed leaves what its
+file does not bind to the installer.
 
 The count of build steps is always shown, because a configuration that plans no steps
 builds nothing and that is worth seeing without asking for it. Working the plan
@@ -1102,8 +1115,19 @@ opens -- the TPM's way too
 
 ## `atomos validate --settings <file>`
 
-Reads the file that says **which machine** an image runs on, refuses one that
-contradicts itself, and says what it binds.
+Reads the file that says **which machine** an image runs on, by the one reader
+`atomos build` and `atomos install` read it with, refuses one that
+contradicts itself, and says what it binds. Named alone -- in a project's
+directory too -- the file is all that is checked, and the answer says so in
+one line; `--expectations` and `--plan`, which list what a build of a
+configuration expects and does, are refused with it. Named with a
+configuration, `atomos validate gw01.atomos.yaml --settings
+gw01.settings.yaml`, the configuration is bound by the file as
+[`atomos build --settings`](#atomos-build-config) binds it, by the same
+function: whatever that build refuses of the two files is refused here in
+the same words -- the file naming another machine, a network the
+configuration does not declare, a stateless image's network bound nowhere --
+and the expectations and the plan listed are those of the machine as bound.
 
 ```
 $ atomos validate --settings gw01.settings.yaml
@@ -1111,6 +1135,7 @@ Check gw01.settings.yaml · 1 step
  ✓ [1/1] Read settings and check them for contradictions                                       [..] s
 ┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
 │ File      gw01.settings.yaml                                                                     │
+│ Checked   the settings file alone; name a configuration to check it against                      │
 │ Hostname  gw01                                                                                   │
 │ Layout    0e5c1d2b9a7f4e63                                                                       │
 ├─ Bonds ──────────────────────────────────────────────────────────────────────────────────────────┤
@@ -1958,8 +1983,8 @@ release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init and
-the time service every build reads; each other is asked for only by a
+and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init, the
+time service and atomos Setup every build reads; each other is asked for only by a
 configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
@@ -3622,8 +3647,8 @@ A machine whose vault its TPM opens (`vault: { unlock: tpm }`) is refused as
 well, by `install`, `install --beside` and an installer medium's `installer
 write` alike, before anything is built or written: only atomos Setup seals the vault to its TPM as
 it installs it ([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)),
-and Setup is not built (M8.24) -- installed any other way, the machine would
-find no seal and stop at every start. `validate` and `build` hold it with
+and Setup does not seal yet (M8.30), so it refuses the machine too -- installed,
+the machine would find no seal and stop at every start. `validate` and `build` hold it with
 [`unbuilt-tpm-staging`](warnings/unbuilt-tpm-staging.md); `atomos test`
 stands in for Setup.
 
@@ -3676,7 +3701,9 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
   `/dev/disk/by-id`, `/dev/disk/by-path` or `/dev/mapper` is measured, and
   read in sysfs, as the device it opens, by its numbers.
 - **Its disks are found by their serials**, as the settings file names them
-  pool by pool, under `/dev/disk/by-id`. `--disk <serial>=<path>` names one
+  pool by pool: the serial udev records of each whole disk (`ID_SERIAL_SHORT`,
+  else `ID_SERIAL`), exactly; one not attached yet is waited for until udev
+  records it in its database, up to 60 seconds, said before the wait. `--disk <serial>=<path>` names one
   that is not attached: a device, or a file of the disk's size, made that
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
