@@ -10,6 +10,10 @@
 # kind: data
 # columns:	path	macros	why
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
+crates/atomos-composition/src/name.rs	1	repetition: text() and Display for each validated name type, one body for all
+crates/atomos-composition/src/record_term.rs	1	repetition: a record's term, its kind's word and its fields in order, for each parameter type of the resource kinds and effects
+crates/atomos-composition/src/resource.rs	1	repetition: the term of each fieldless enumeration, its word
+crates/atomos-composition/src/term.rs	1	repetition: the term of each type written by its own text, an atom read by its own read
 crates/atomos-config/src/expectations/asks.rs	1	repetition: the TLS groups as one literal, which concat! joins into several scripts and takes from a macro alone
 crates/atomos-config/src/schema/brake.rs	1	repetition: the same written() for each block of per-class rates
 crates/atomos-config/src/warnings.rs	1	repetition: each warning declared once, as its constant and its line of the catalogue
