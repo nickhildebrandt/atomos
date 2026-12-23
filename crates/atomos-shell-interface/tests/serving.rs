@@ -8,6 +8,7 @@
 use std::cell::RefCell;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -232,11 +233,27 @@ fn dropped_no_more() {
     let closing = connection();
     let served = Served::on(&closing, PATH, Interface::DateMenu)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The close's end is not the moment the connection refuses to send:
+    // GIO returns the close when its worker has shut the stream, and marks
+    // the connection closed when the worker's read then fails, two events
+    // of its thread in no fixed order. `closed` is said after the mark, so
+    // waiting for it settles the order (measurement 0214).
+    let vanished = Arc::new(OnceLock::new());
+    closing.connect_closed({
+        let vanished = Arc::clone(&vanished);
+        move |_, remote_peer_vanished, _| {
+            let _ = vanished.set(remote_peer_vanished);
+        }
+    });
     glib::MainContext::default()
         .block_on(closing.close_future())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    until("the connection's closed", || vanished.get().is_some());
+    assert_eq!(vanished.get(), Some(&false), "closed here, not by the bus");
     assert!(
-        served.set(items()).is_err(),
+        served
+            .set(items())
+            .is_err_and(|error| error.matches(gio::IOErrorEnum::Closed)),
         "a closed connection sends nothing"
     );
     assert_eq!(served.items(), items(), "the items are held all the same");
