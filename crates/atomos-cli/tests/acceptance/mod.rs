@@ -41,3 +41,10 @@ pub(crate) mod transfer;
 pub(crate) mod variants;
 pub(crate) mod vaulted;
 pub(crate) mod vm;
+
+/// The variables that say where a session's runtime directory and bus
+/// are, as a pattern of `grep -E`: systemd's for a unit's own directory,
+/// and the two PAM sets -- what a session's compositor is read for, on a
+/// desktop and on a kiosk alike.
+pub(crate) const SESSION_VARIABLES: &str =
+    "(RUNTIME_DIRECTORY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)";
