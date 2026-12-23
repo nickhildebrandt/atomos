@@ -1968,8 +1968,10 @@ check_dependency_direction() {
         # does. And the TLS of the publisher a scan's tests fetch from, as
         # the policy's server profile says it (decision 0074), and the ZIP
         # archive it publishes OSV's records in, by the one writer (decision
-        # 0135; the review of M4.74, 2026-12-21, item 2).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret"
+        # 0135; the review of M4.74, 2026-12-21, item 2). And the commit a
+        # simulation's failing seed names, as every program says it
+        # (decision 0068; roadmap M0.139).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-version"
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the

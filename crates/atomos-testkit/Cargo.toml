@@ -39,6 +39,9 @@ atomos-secret = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The commit a test was built from, as the build states it (decision 0068):
+# what a simulation's failing seed names beside the seed.
+atomos-version = { workspace = true }
 # A screen's reference picture, kept as a gzip-compressed binary PPM:
 # QEMU's own format, a twentieth of its size; and the feeds a scan's tests
 # fetch, published as their publishers publish them: FIRST's scores
@@ -47,6 +50,10 @@ flate2 = { workspace = true }
 # The feeds published current at a moment, each dated as its publisher
 # writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
 jiff = { workspace = true }
+# The draws of a simulation's seed (the simulation module): proptest's
+# generator, the stream it promises the same on every system for a seed --
+# and the machines of every kind of device the QEMU tests describe.
+proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of
@@ -80,8 +87,6 @@ hex = { workspace = true }
 # that what it depends on and the devices it is for are read out of its own
 # `.modinfo`, as depmod reads them.
 liblzma = { workspace = true }
-# Machines of every kind of device described, each taken by QEMU.
-proptest = { workspace = true }
 # QEMU's answer to `query-pci`, the devices it put in each slot, read. A
 # development dependency alone: as a dependency of the testkit its
 # comparisons of numbers with JSON values would reach every crate's tests,
