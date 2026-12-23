@@ -180,7 +180,9 @@ This is the shell's first part. Still to come:
 
 - the notifications' banners and their list in the date menu, and the
   mark in the bar while Do Not Disturb is on;
-- Super+V for the date menu;
+- Super+M for the date menu;
+- the clipboard history on Super+V, which keeps nothing while the screen
+  is locked and never a password;
 - quick settings: the network, sound, brightness, power and Do Not
   Disturb in one menu at the right of the bar;
 - the screenshot tool, the on-screen keyboard, and the prompts for a

@@ -267,7 +267,7 @@ The shell against the rulebook's §23 and gnome-shell main (`9f080c59`),
 |---|---|---|---|
 | Header (R23.1) | none: the top bar is the shell's own surface | the same | kept |
 | Primary menu (R23.2) | none; the clock's date menu is the top bar's only menu yet | the same, with the system menu | kept; the system menu is a later slice |
-| Keys (R23.9) | Escape and Enter in the search; Super and Alt+Tab are the compositor's to bind, and tell the shell over the protocol | Super, Alt+Tab, Super+V in Mutter's and the shell's bindings | kept; Super+V opens the date menu in a later slice |
+| Keys (R23.9) | Escape and Enter in the search; Super and Alt+Tab are the compositor's to bind, and tell the shell over the protocol | Super, Alt+Tab, and Super+V and Super+M (`toggle-message-tray`) in Mutter's and the shell's bindings | departure, for one key: Super+M opens the date menu in a later slice; Super+V, upstream's other binding for it, opens the clipboard history (Q-648, roadmap M22.161) |
 | Widths (R23.7) | the windows are the compositor's to size: the top bar spans the output, the overview fills it | the same | kept |
 | Search (R23.4) | the overview's entry, focused when it opens | the same | kept |
 | Long work (R23.5) | none | none | kept |

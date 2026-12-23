@@ -1077,10 +1077,13 @@ the shell's or Settings' block before it lands, in the kind named.)*
   - The clock follows the minute on a `timerfd` with
     `TFD_TIMER_CANCEL_ON_SET`, so a change of time or zone shows at once,
     and wakes the session no more often (R22.4, R22.5).
-  - A click on it, or `Super+V`, opens the date menu: the month's calendar
+  - A click on it, or `Super+M`, opens the date menu: the month's calendar
     with today and the week numbers the person chose, and the notification
     list beside it, in one popover, within two refreshes of the click
-    (FL-22) and without a dropped frame (R20.3).
+    (FL-22) and without a dropped frame (R20.3). *Amended 2026-12-23
+    (Q-648; the owner, 2026-12-20, F4):* `Super+M` replaces `Super+V`
+    here; `Super+V`, GNOME's other binding for the date menu, opens the
+    clipboard history (roadmap M22.161).
   - Everything in it is reachable by keyboard and named (§11).
 - **R21.2 Notifications.**
   - The shell serves `org.freedesktop.Notifications` and GTK's
@@ -1346,11 +1349,23 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   capture, whitelisted shortcuts only, no notification text, an empty
   clipboard. A dead lock client leaves a solid colour and is started
   again; only the lock-client role can unlock, and only after the login
-  daemon's authentication succeeded (SE-20 to SE-24).
+  daemon's authentication succeeded (SE-20 to SE-24). *Amended
+  2026-12-23 (decision 0303, the owner's choice of 2026-12-22):* the
+  empty clipboard is literal: the clipboard and the primary selection are
+  emptied when the lock engages, and none is set while locked.
 - **R22.37** The compositor never stores selection contents; capture always
   shows its indicator; trusted surfaces are excluded from every capture;
   password, PIN and sensitive fields never reach the input method (SE-25
-  to SE-28, SE-31).
+  to SE-28, SE-31). *Amended 2026-12-23 (Q-648; decision 0303, items 6
+  and 7):* SE-26's "no clipboard history" gives way to the history of
+  M22.161, under two guarantees: it is unreadable while locked (emptied
+  when the lock engages, offered no selection while locked, data-control
+  a privilege of its own shell role alone, never the lock's); and a
+  selection marked sensitive -- its source offers
+  `x-kde-passwordManagerHint`, or its client set it from a field
+  `TextState::is_sensitive` names -- is never offered to it. Every
+  atomos program that copies a secret from anything but such a field
+  offers `x-kde-passwordManagerHint` with the value `secret`.
 - **R22.38** (DQ-23, Q-576; its §3 clause with M22.3) Shell components are
   separate processes, restarted with backoff (100 ms to 5 s, at most 5 in
   60 s), then the built-in fallback and the emergency launcher; a UI
