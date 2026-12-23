@@ -1,0 +1,4 @@
+enable getty@.service tty1 tty2
+enable ssh.service
+# a comment
+disable *

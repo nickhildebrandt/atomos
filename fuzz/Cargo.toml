@@ -1936,3 +1936,7 @@ path = "targets/read_backup_list.rs"
 [[bin]]
 name = "read_restore_order"
 path = "targets/read_restore_order.rs"
+
+[[bin]]
+name = "read_unit_presets"
+path = "targets/read_unit_presets.rs"

@@ -305,11 +305,11 @@ impl Module for Kiosk {
             .map_or_else(String::new, |lit| lit.value.seconds().to_string());
         let presented = Shown::said(account, &shows, display == Display::Text, graphics)
             .on((key.as_str(), blank.as_str()));
-        let step = Step::new(
+        let step = systemd::presets::deciding(Step::new(
             ID,
             format!("Configure kiosk session: {summary} as {account}"),
             crate::limits::INSTALLS,
-        );
+        ));
         // A kiosk that installs a package runs dpkg, which can write anywhere;
         // one that installs nothing of its own -- an application on the
         // console, whose program the configuration's `packages` bring --
@@ -398,13 +398,14 @@ impl Module for Kiosk {
         }
         systemd::in_memory(
             build.image,
+            ID,
             &format!("/var/lib/{STATE}"),
             STATE_SHARE,
             "What the kiosk keeps, in memory of its own: a tenth of it",
         )?;
         units(&shown)
             .iter()
-            .try_for_each(|unit| systemd::install(build.image, unit))
+            .try_for_each(|unit| systemd::install(build.image, ID, unit))
     }
 }
 
