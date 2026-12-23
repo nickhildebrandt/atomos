@@ -114,7 +114,7 @@ fn examined(
         output.summary(&table("This machine", &found.inventory.rows()));
         match requirements {
             Some(requirements) => {
-                output.summary(&table("What the image needs", &requirements.rows()));
+                output.summary(&table(crate::build::NEEDS, &requirements.rows()));
             }
             None => output.note(
                 "no image is named, so the machine is held to nothing but Secure Boot: `--image` \
