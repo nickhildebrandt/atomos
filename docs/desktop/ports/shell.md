@@ -1,10 +1,11 @@
-# Porting specification: the shell's top bar, overview and switcher
+# Porting specification: the shell's top bar, overview, switcher and close dialog
 
 `atomos-shell` and `atomos-shell-model`, the first slice of the atomos
 Desktop's shell (roadmap M22.12, M22.13): the top bar with the Activities
 button, the workspace dots, the clock and its date menu; the activities
 overview with its search, workspace strip, window captions and dock; and
-the Alt+Tab window switcher. Ported from gnome-shell main (commit
+the Alt+Tab window switcher; and the close dialog over an app that does
+not respond (roadmap M22.283). Ported from gnome-shell main (commit
 `9f080c59`), checked against 48.7 as Debian 13 ships it; the clock's
 formats from gnome-desktop 44.1's `GnomeWallClock`. The quick settings
 and the system menu are ported from gnome-shell main at `119761e` (roadmap
@@ -24,7 +25,8 @@ taken by `atomos-syscall`'s `take_inherited` before GTK opens anything,
 `crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`) and GTK's at 4
 (`WAYLAND_SOCKET=4`); the private protocol tells the
 desktop -- windows, focus, workspaces, slots, the overview's and the
-switcher's state -- and carries the shell's requests back.
+switcher's state, the window the close dialog is shown over -- and carries
+the shell's requests back.
 
 | Upstream | Here |
 |---|---|
@@ -49,6 +51,7 @@ switcher's state -- and carries the shell's requests back.
 | `js/ui/status/system.js`, `js/misc/systemActions.js` | `quick_settings` (the `ViewModel`): the battery and the power menu's owners on the buses; `atomos-shell-model::quick_settings` (`Availability`, `Action`, `PowerMenu`, `battery_icon`, `power_icon`) |
 | `js/ui/status/brightness.js`, `js/misc/brightnessManager.js` | the slider on the settings daemon's `Brightness`, `StepUp` and `StepDown` (decision 0215) |
 | `js/ui/status/doNotDisturb.js` (a GSettings key) | the notification daemon's `SetDoNotDisturb` and `StateChanged` (`atomos-shell-model::quick_settings::Toggle`) |
+| `js/ui/closeDialog.js` `CloseDialog`, Mutter's `meta_window_check_alive` | `close_dialog` (template `close_dialog.ui`): a component of its own, shown over the window the compositor names (`close_dialog`); the ping, its bound, the darkening and Force Quit's signal are the compositor's (`compositor.md`, "A client that stops answering") |
 | `data/theme/gnome-shell-sass/` | `data/style.css`, the dark variant's values, each rule citing its file and line |
 
 The ViewModels (`State`, `Calendar`, `WallClock`, `AppItem`,
@@ -97,6 +100,16 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   leaves the overview; Enter launches the first result.
 - The switcher: a row of icons and the chosen entry's name, as upstream's
   `AppSwitcherPopup` draws it.
+- The close dialog: upstream's `MessageDialogContent` -- "“%s” Is Not
+  Responding" with the app's name, "You may choose to wait a short while
+  for it to continue or force the app to quit entirely" -- and the buttons
+  Force Quit and Wait, in gnome-shell's words, styles and order. The app
+  is named by its installed entry's name, else its window's title, else
+  its identifier. Shown while the compositor names a window, hidden at 0;
+  Wait (`wait_for_window`) and Force Quit (`force_quit_window`) name that
+  window, and closing the dialog, Escape among the ways, is Wait. The
+  compositor places it centred over the window, directly above it, and
+  gives it the keyboard that window would have.
 
 ## 3a. Starting an app
 
@@ -257,13 +270,13 @@ The shell writes none.
 
 ## 5. Command line
 
-`atomos-shell panel|overview|switcher`. Anything else, `ATOMOS_SHELL_SOCKET`
+`atomos-shell panel|overview|switcher|close-dialog`. Anything else, `ATOMOS_SHELL_SOCKET`
 naming another number than 3, or no Unix socket at descriptor 3, is refused on standard error with exit code 1. A
 component whose connection ends says so to the journal and quits.
 
 ## 6. Tests
 
-- `atomos-shell-model`: 71 unit tests and eight property tests (any events
+- `atomos-shell-model`: 74 unit tests and eight property tests (any events
   keep the desktop in bounds; any update keeps the launcher entries in
   range; a sender leaving drops exactly the entries it last updated; every month's grid is six weeks in a row around it; any list a provider
   sends is read within its bounds or refused whole; a running count never
@@ -272,10 +285,12 @@ component whose connection ends says so to the journal and quits.
   brightness the settings daemon publishes -- for any backlight, after a
   drag or any number of its steps -- is shown and asked back as the same
   percent, with the daemon's own `backlight.rs` as the oracle).
-- `atomos-shell`: 18 unit tests (the role, the launcher signal's reading,
+- `atomos-shell`: 21 unit tests (the role, the launcher signal's reading,
   the system clock's timer and zone, the protocol's generated code, the
-  messages, the quick settings' names held to the daemons' own); 65
+  messages, the quick settings' names held to the daemons' own); 71
   window tests on the harness's headless display -- the switcher, the
+  close dialog (its words, Wait focused and the default, each choice's
+  request, Escape a Wait, hidden at 0), the
   overview and its strip's threshold, the top bar and date menu, the
   protocol against the compositor's own server and spoken by hand, the
   binary on its command line and started as the compositor starts it, with
@@ -304,7 +319,7 @@ component whose connection ends says so to the journal and quits.
   session's end offered on an answered call alone, the keyboard alone --
   the Tab chain, an arrow key, the power menu opened and Suspend run by
   keys --, a menu toggle's setting and arrow, the Settings by activation,
-  no bus, the top bar started with them); six translation tests. Fifteen
+  no bus, the top bar started with them); six translation tests. Sixteen
   reference pictures with their accessibility trees (`tests/golden/`),
   the quick settings' among them in English and German.
 - Fuzz targets: `drive_shell_desktop` (any events against the model's
@@ -319,8 +334,10 @@ The catalogues are gnome-shell's and gnome-desktop's own, taken from Debian
 13's compiled catalogues (`gnome-shell-common` 48.7,
 `libgnome-desktop-4-2t64` 44.1), merged into the domain `atomos-shell`
 with its template: 91 languages, of which 45 translate every message
-(`LINGUAS`). Of the shell's own messages, "Workspace %d" is gnome-shell's
-too, and translated where gnome-shell's catalogue has it; the accessible
+(`LINGUAS`). Of the shell's own messages, "Workspace %d" and the close
+dialog's four -- its title, its description, Force Quit and Wait -- are
+gnome-shell's too, and translated where gnome-shell's catalogue has them;
+the accessible
 names of the providers' lists -- "Live Items", "World Clocks and Weather",
 "Search Results of the Apps" -- are new, listed in `po/untranslated.tsv`.
 
@@ -396,6 +413,19 @@ sees, which needs a product decision.
 11. **D** Suspend is logind's until M22.94 (section 3b): where an app
     blocks it, polkit asks for the administrator's password, where
     gnome-shell's session manager would ask the apps first.
+12. **D** The close dialog's default is Wait, not Force Quit: Enter waits,
+    so that a key meant for the frozen app ends nothing (gnome-shell#5781:
+    with Force Quit the default, an Enter meant for the app ends it). Force
+    Quit is a deliberate click, or Tab and Space.
+13. **F** Wait asks the app again at once, and the dialog comes back only
+    when that question too goes unanswered for the bound; upstream shows it
+    again after a fixed time whether or not the app was asked
+    (gnome-shell#7110).
+14. **F** An app that answers late, however late, is shown as responding
+    again at its answer, with no input needed; Force Quit ends the process
+    the kernel named at the connection, through its pidfd, and closes the
+    connection, so that a window held by a forked process goes too
+    (mutter#1822, mutter#4038).
 
 ## 10. Against the rulebook
 
@@ -425,7 +455,7 @@ The shell against the rulebook's §23 and gnome-shell main (`9f080c59`),
 | Widths (R23.7) | the windows are the compositor's to size: the top bar spans the output, the overview fills it | the same | kept |
 | Search (R23.4) | the overview's entry, focused when it opens | the same | kept |
 | Long work (R23.5) | none | none | kept |
-| Dialogs (R23.8) | none | none | kept |
+| Dialogs (R23.8) | the close dialog: a window of a component of its own, over another program's window, so no `AdwAlertDialog`, which needs a parent window in the same program; its content is upstream's `MessageDialogContent`, Wait the default | `CloseDialog`, a `ModalDialog` in the shell's own stage, Force Quit the default | departure: Wait the default (section 9, item 12) |
 | Preferences (R23.10) | none: the desktop's settings | none | kept |
 | Help (R23.11) | none yet: the manual's page on the shell is a later step | Help in the system menu | departure, a later slice |
 | About (R23.12) | none: the shell is no app | none | kept |

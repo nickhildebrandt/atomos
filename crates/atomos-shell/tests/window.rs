@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The shell's three components on a headless display: the top bar and its
-//! date menu, the overview with its search, captions and dock, and the
-//! window switcher, as a person and a screen reader meet them; what apps
-//! provide them, from fakes on the test's bus; the quick settings, against
-//! fakes of their owners there; the protocol's client
+//! The shell's four components on a headless display: the top bar and its
+//! date menu, the overview with its search, captions and dock, the window
+//! switcher and the close dialog, as a person and a screen reader meet
+//! them; what apps provide them, from fakes on the test's bus; the quick
+//! settings, against fakes of their owners there; the protocol's client
 //! against the compositor's own server; and the command line through the
 //! built binary.
 //!
@@ -31,6 +31,8 @@ use atomos_shell_model::desktop::{Area, Client, Event};
 
 pub(crate) use atomos_desktop_testkit::main_loop::{settled, until_unsettled as until};
 
+#[path = "window/close_dialog.rs"]
+mod close_dialog;
 #[path = "window/command_line.rs"]
 mod command_line;
 #[path = "window/conformance.rs"]
@@ -55,6 +57,7 @@ mod translations;
 fn main() -> ExitCode {
     let mut tests = Vec::new();
     tests.extend(switcher::switcher_tests());
+    tests.extend(close_dialog::close_dialog_tests());
     tests.extend(overview::overview_tests());
     tests.extend(panel::panel_tests());
     tests.extend(protocol::protocol_tests());

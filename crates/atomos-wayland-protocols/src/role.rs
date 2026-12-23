@@ -25,6 +25,11 @@ pub enum ShellRole {
     /// The application switcher of Alt+Tab, a process of its own so that
     /// it works while the overview's is gone (desktop-quality ST-1).
     Switcher,
+    /// The close dialog: the dialog shown over a window whose client does
+    /// not answer, with Wait and Force Quit, gnome-shell's `CloseDialog`
+    /// (`js/ui/closeDialog.js`). A process of its own, so that it is shown
+    /// whatever another component does.
+    CloseDialog,
     /// Notifications, as banners and in their list.
     Notifications,
     /// The lock screen, the one client that may lock and unlock the
@@ -43,10 +48,11 @@ pub enum ShellRole {
 
 impl ShellRole {
     /// Every role, in the order of the enumeration.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Panel,
         Self::Overview,
         Self::Switcher,
+        Self::CloseDialog,
         Self::Notifications,
         Self::Lock,
         Self::Greeter,
@@ -62,6 +68,7 @@ impl ShellRole {
             Self::Panel => "panel",
             Self::Overview => "overview",
             Self::Switcher => "switcher",
+            Self::CloseDialog => "close-dialog",
             Self::Notifications => "notifications",
             Self::Lock => "lock",
             Self::Greeter => "greeter",

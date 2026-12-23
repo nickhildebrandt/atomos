@@ -44,7 +44,7 @@ protocols:
   - module: atomos_shell
     sides: [server, client]
     path: atomos-shell-v1.xml
-    sha256: 3e25980a92479b1351139fef35f13a32f5a797fd54c26d38efd4b27e00c7fa33
+    sha256: 1395a9bfd518cf7273794d918237eb732dfa2d929b82e5803a7319ecdacb1c5c
   - module: text_input
     sides: [server, client]
     upstream: wayland-protocols

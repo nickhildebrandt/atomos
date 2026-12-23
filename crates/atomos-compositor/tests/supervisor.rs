@@ -11,7 +11,7 @@ use std::io::Read as _;
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
 use atomos_compositor::session::SessionLocations;
@@ -80,7 +80,7 @@ fn located() -> SessionLocations {
 fn reaped_until(
     supervisor: &mut Supervisor,
     now_us: i64,
-    processes: &[Rc<OwnedFd>],
+    processes: &[Arc<OwnedFd>],
     done: impl Fn(&[(Priority, String)]) -> bool,
 ) -> Vec<(Priority, String)> {
     let deadline = Instant::now() + Timeout::Start.duration();
@@ -134,9 +134,9 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
     let mut supervisor = Supervisor::new(&shell, &ROLES, environment(), &located());
     let mut started: Vec<Started> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
-    let processes: Vec<Rc<OwnedFd>> = started
+    let processes: Vec<Arc<OwnedFd>> = started
         .iter()
-        .map(|component| Rc::clone(&component.process))
+        .map(|component| Arc::clone(&component.process))
         .collect();
     assert_eq!(
         supervisor.take_said(),
