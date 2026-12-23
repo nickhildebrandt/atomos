@@ -72,7 +72,7 @@ impl ObjectImpl for Indicator {
         // The face is the button's: it changes at once.
         crate::motion::instant(&self.face);
         self.obj().placed();
-        self.obj().labelled();
+        crate::accessible::name_toggle(&self.button);
     }
 
     fn dispose(&self) {
