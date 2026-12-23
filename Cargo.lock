@@ -793,9 +793,9 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-syscall",
  "atomos-testkit",
  "proptest",
- "socket2",
  "thiserror",
 ]
 
@@ -2519,7 +2519,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde_json",
- "socket2",
  "tempfile",
  "thiserror",
  "ureq",
@@ -4985,16 +4984,6 @@ name = "smallvec"
 version = "1.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
-
-[[package]]
-name = "socket2"
-version = "0.6.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
-dependencies = [
- "libc",
- "windows-sys 0.61.2",
-]
 
 [[package]]
 name = "sourceview5"

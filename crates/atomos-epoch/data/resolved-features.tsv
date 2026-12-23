@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	1ced07a9e9ea5b42
+inputs	bfaede0a904198ac
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -386,7 +386,6 @@ workspace	siphasher 1.0.5	default,std
 workspace	slab 0.4.12	std
 workspace	smallvec 1.16.1	-
 workspace	smallvec 1.16.1	const_generics,const_new,union,write
-workspace	socket2 0.6.7	all
 workspace	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	stacker 0.1.25	-
@@ -838,7 +837,6 @@ workspace-tests	siphasher 1.0.5	default,std
 workspace-tests	slab 0.4.12	std
 workspace-tests	smallvec 1.16.1	-
 workspace-tests	smallvec 1.16.1	const_generics,const_new,union,write
-workspace-tests	socket2 0.6.7	all
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	stacker 0.1.25	-
