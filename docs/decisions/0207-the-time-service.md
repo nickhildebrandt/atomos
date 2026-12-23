@@ -1,6 +1,6 @@
 # 0207 -- The time service: a network process with no privilege, a steerer with bounds, and agreement counted per operator
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: chrony replaced by
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20: chrony replaced by
 ntpd-rs adopted (R-110, the owner, about 22:12), the process that sets the
 clock separate and confined (the owner, 2026-12-12), agreement counted per
 operator and three operators by default (time-service Q1, about 23:08),
@@ -12,7 +12,9 @@ them · **Amends:** the `time` module's chrony
 image integration lands (roadmap M5.156) · **Paragraphs:** §3, §4, §5,
 §11d, §12 · roadmap M5.151--M5.156,
 [decision 0153](0153-the-network-time-protocol-adopted-from-ntp-proto.md),
-the research `time-service.md` of 2026-12-20 · **Amended 2026-12-22**
+the research `time-service.md` of 2026-12-20 · **Amended by:**
+[decision 0295](0295-the-journal-kept-by-the-clock-as-set.md) (2026-12-22:
+a sixth role, `retain-journal`) · **Amended 2026-12-22**
 (the owner, voice, the coordinator's transcripts of that morning): (1)
 the clock is stepped only until it is first set after the machine booted,
 and slewed alone after that -- the bounded later steps of the first text
@@ -39,7 +41,10 @@ service): every certificate judged before the clock is set counts only
 inside its window; every session agreed before the clock was set is
 agreed again once it is; the server a key exchange names is checked where
 it is read; and what is left is said in plain words. Each is written below
-where it applies.
+where it applies. · **Amended 2026-12-22** by [decision
+0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
+`retain-journal`, keeps the journal for `journal.keep` days by the clock
+as the steerer's records say it was set.
 
 ## Context
 
@@ -64,7 +69,10 @@ the daemon is written here, as `atomos-time`.
 
 **One program, its role named by its first argument** (as decision 0067's
 updater): `atomos-time synchronise`, `steer`, `wait`, `status`, `check` and,
-on a machine that serves time, `serve` (M5.155, *The server* below).
+on a machine that serves time, `serve` (M5.155, *The server* below). And
+`retain-journal` (decision 0295, 2026-12-22): the journal's files removed
+once `journal.keep` days have passed by the clock as set, read from the
+steerer's own records of its steps in the journal.
 
 **The process that talks to the network sets nothing.** `synchronise`
 holds no capability. It asks the NTS servers, reads the hypervisor's clock,
