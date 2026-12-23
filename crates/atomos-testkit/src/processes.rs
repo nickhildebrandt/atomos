@@ -24,8 +24,19 @@
 //! A kernel built without `CONFIG_PROC_CHILDREN` lists no children at all,
 //! and every process has none: [`listed`] says whether this one lists
 //! them.
+//!
+//! **Whether a process has ended** is waited for as the kernel says it
+//! ([`ended_within`]): its pidfd turns readable as it ends (`pidfd_open(2)`),
+//! and the wait blocks in `poll(2)` until then or until its bound -- never a
+//! look, a pause and another look (CONTRIBUTING.md §5d rule 44).
 
 use std::path::Path;
+use std::time::{Duration, Instant};
+
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::process::{PidfdFlags, pidfd_open};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 
 /// The processes `process` started, and theirs, as the machine's kernel
 /// lists them now; never `process` itself.
@@ -70,11 +81,75 @@ fn listed_under(proc: &Path, process: u32) -> Vec<u32> {
     found
 }
 
+/// Whether `process` has ended within `within`: ended and not yet reaped
+/// -- a zombie -- or gone. The wait blocks until the kernel says so, its
+/// pidfd readable, or until `within` has passed. A process already reaped,
+/// or an ID no process has, has ended; an ID reused since by another process
+/// is that process's, as every ID is, so a caller waits for a process it
+/// knows is not reaped yet, or one whose parent it is.
+///
+/// # Errors
+///
+/// What the kernel answered to `pidfd_open(2)` -- but [`Errno::SRCH`], a
+/// process gone -- or to `poll(2)`; a signal handled meanwhile
+/// ([`Errno::INTR`]) is no answer, and the wait goes on for the time left
+/// (the kit's own `polled` module).
+pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
+    let Some(pid) = i32::try_from(process).ok().and_then(Pid::from_raw) else {
+        return Ok(true);
+    };
+    let named = match pidfd_open(pid, PidfdFlags::empty()) {
+        Err(Errno::SRCH) => return Ok(true),
+        opened => opened?,
+    };
+    let deadline = Instant::now() + within;
+    let ready = crate::polled::within(deadline, |left| {
+        poll(&mut [PollFd::new(&named, PollFlags::IN)], Some(left))
+    })?;
+    Ok(ready > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use std::process::{Command, Stdio};
+    use std::time::Duration;
 
-    use super::{descendants, listed, listed_under};
+    use super::{descendants, ended_within, listed, listed_under};
+    use crate::timeout::Timeout;
+
+    /// State transition of a child, oracle `pidfd_open(2)`'s contract: running
+    /// (the bound passes, not ended), ended but not reaped (ended at once,
+    /// woken by the end, not the bound), reaped (ended, its ID no process's).
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_process_is_waited_for_until_it_ends_and_its_end_wakes_the_wait() {
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("cat runs");
+        assert_eq!(
+            ended_within(child.id(), Duration::ZERO),
+            Ok(false),
+            "cat waits on its input"
+        );
+        drop(child.stdin.take());
+        assert_eq!(
+            ended_within(child.id(), Timeout::Answer.duration()),
+            Ok(true)
+        );
+        assert!(child.wait().expect("cat ended").success());
+        assert_eq!(ended_within(child.id(), Duration::ZERO), Ok(true), "reaped");
+    }
+
+    /// Boundary values of the ID, oracle `pidfd_open(2)`'s range: nought and
+    /// one past `i32` are no process's.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn an_id_no_process_has_has_ended() {
+        assert_eq!(ended_within(0, Duration::ZERO), Ok(true));
+        assert_eq!(ended_within(u32::MAX, Duration::ZERO), Ok(true));
+    }
 
     #[test]
     fn descendants_are_each_task_s_children_taken_once_and_unreadable_ones_none() {
