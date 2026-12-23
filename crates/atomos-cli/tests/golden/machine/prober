@@ -16,6 +16,8 @@ ICH9-LPC.disable_s3=0
 if=pflash,format=raw,unit=0,readonly=on,file.driver=file,file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
 -drive
 if=pflash,format=raw,unit=1,file.driver=file,file.filename=<run>/prober.vars.fd
+-sandbox
+on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
 -no-user-config
 -display

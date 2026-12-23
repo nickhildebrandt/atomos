@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::Result;
 use atomos_output::{Output, Summary};
 
+use super::booting::{refusals, starting_the_prober};
 use super::report::{Answer, Broken, BrokenClaim};
 use super::telling::{Counting, Telling, asked_once, broken_told, last_said, operators_step};
 use super::{ANSWERING, BREAKING, Carried, PROBING, STANDING, qemu, report};
@@ -32,13 +33,7 @@ pub(super) fn broken_by(
     prober: Option<&qemu::Machine<'_>>,
 ) -> Result<String> {
     let route = output.route(format!("Break what {display} claims"));
-    let standing = prober.map(|_| {
-        route.add(format!(
-            "Start the prober on {} wire{}",
-            carried.wires.len(),
-            if carried.wires.len() == 1 { "" } else { "s" }
-        ))
-    });
+    let standing = prober.map(|_| route.add(starting_the_prober(carried.wires.len())));
     let starting = route.add(format!("Start {display} again"));
     let answering = route.add("Wait for its answers");
     let probing = prober.map(|_| route.add("Wait for the prober's answers"));
@@ -130,7 +125,28 @@ pub(super) fn broken_by(
         )?;
         Ok::<_, anyhow::Error>(said.get(from..).unwrap_or_default().to_owned())
     })?;
+    // What AppArmor refused while every claim was broken and mended, asked
+    // at the end of the breaking run.
+    none_refused(&refusals(&mut running, carried)?, display)?;
     Ok(said + &asked_from_the_networks)
+}
+
+/// Whether the image was refused nothing by `AppArmor` while its claims were
+/// broken and mended, by `denied`, its daemon's last answer to
+/// `hardening:apparmor/nothing_denied`: a breaker that a profile refuses
+/// fails the run as a claim would (STD-SEC-38).
+///
+/// # Errors
+///
+/// The answer says the claim failed.
+fn none_refused(denied: &str, display: &str) -> Result<()> {
+    if denied.contains("TESTD failed ") {
+        anyhow::bail!(
+            "AppArmor refused something on {display} while its claims were broken and mended: {}",
+            denied.trim_end()
+        );
+    }
+    Ok(())
 }
 
 /// Each of `asked` broken from the networks while the prober asks it, and
@@ -321,4 +337,31 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
         }
     }
     summary
+}
+
+#[cfg(test)]
+mod tests {
+    use super::none_refused;
+
+    /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor` fails,
+    /// the breaking run's included). Technique: partition -- the daemon's
+    /// last answer held, failed, or not asked. Oracle: testd's answer lines
+    /// (docs/boot/testd.md).
+    #[test]
+    fn a_refusal_while_the_claims_were_broken_fails_the_breaking_run() {
+        let refused = "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\tAppArmor \
+                       refused, in this boot:\n";
+        let said = atomos_error::said(none_refused(refused, "gw").expect_err("refused").as_ref());
+        assert!(
+            said.starts_with("AppArmor refused something on gw while its claims were broken")
+                && said.ends_with("refused, in this boot:"),
+            "{said}"
+        );
+        for held in [
+            "TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
+            "",
+        ] {
+            assert!(none_refused(held, "gw").is_ok(), "{held}");
+        }
+    }
 }

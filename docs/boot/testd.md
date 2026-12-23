@@ -667,6 +667,11 @@ says so in a line of its own: `TESTD probed ok ssh:reachable/private [...]`;
 to the machine's own daemon, the same of one of its claims, `TESTD ok
 links:carries/ber-ham [...]` -- or `TESTD failed <id> [-]` and why, where it
 has no such claim.
+`atomos test` gives the image its line on every run, and ends each run,
+the breaking run's too, with `ask hardening:apparmor/nothing_denied`: a
+refusal of AppArmor that came after the claim was first asked -- of the
+prober's traffic, a disturbance, a breaker -- is its answer then
+(STD-SEC-38).
 **`ask`**, to the prober, is its round again: every claim it was handed
 asked, with the same settling as the first, after a line that numbers it
 from two, `TESTD probed round 2`, and with its summary. Each claim is

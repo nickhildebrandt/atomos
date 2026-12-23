@@ -414,7 +414,6 @@ impl Boot<'_> {
                     beyond: &besides.world_cards,
                 },
                 self.memory,
-                breaking || !self.disturbing.is_empty(),
                 self.capture && !breaking,
             ),
         )
@@ -693,7 +692,7 @@ fn machines<'a>(
         Vec<PathBuf>,
     ),
     prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
-    (wiring, memory, asked, capture): (Wiring<'_>, Option<std::num::NonZeroU64>, bool, bool),
+    (wiring, memory, capture): (Wiring<'_>, Option<std::num::NonZeroU64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let image = qemu::Machine {
         name: "image",
@@ -726,8 +725,11 @@ fn machines<'a>(
         vault,
         credentials,
         stood_in: Vec::new(),
+        // Always: a run ends by asking it once more what AppArmor refused
+        // while it ran ([`refusals`]), and the breaking run and a
+        // disturbance ask it on its line as well.
         lines: qemu::Lines {
-            asked,
+            asked: true,
             timekeeping: None,
         },
     };
@@ -815,13 +817,7 @@ pub(super) fn asked_by_both(
     ),
 ) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
-    let standing = prober.map(|_| {
-        route.add(format!(
-            "Start the prober on {} wire{}",
-            carried.wires.len(),
-            if carried.wires.len() == 1 { "" } else { "s" }
-        ))
-    });
+    let standing = prober.map(|_| route.add(starting_the_prober(carried.wires.len())));
     let starting = route.add(format!("Start {display}"));
     let answering = route.add("Wait for its answers to what is asked from inside");
     let probing = prober.map(|_| route.add("Wait for the prober's answers from every network"));
@@ -913,7 +909,46 @@ pub(super) fn asked_by_both(
             disturbing,
         )?
     };
+    // Last: what AppArmor refused at any time of the run, the prober's
+    // traffic and every disturbance included.
+    let image_said = image_said + &refusals(&mut running, carried)?;
     Ok((image_said, prober_said, disturbed))
+}
+
+/// The step of a run that starts the prober, on each of the image's
+/// `wires`.
+pub(super) fn starting_the_prober(wires: usize) -> String {
+    format!(
+        "Start the prober on {wires} wire{}",
+        if wires == 1 { "" } else { "s" }
+    )
+}
+
+/// The image's daemon asked, once more, whether `AppArmor` refused anything
+/// in this boot (`hardening:apparmor/nothing_denied`), at the end of a run --
+/// after every claim, breaker and disturbance and all of the prober's
+/// traffic, which a refusal may come of after the claim was first asked
+/// (STD-SEC-38: a VM test with any refusal fails). Its line, for the
+/// answers, whose last line for a claim is its answer; nothing where the
+/// image does not make the claim.
+///
+/// # Errors
+///
+/// The image's line to its daemon cannot be written, or it does not answer
+/// within an answer's patience.
+pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<String> {
+    let id = atomos_config::expectations::NOTHING_DENIED;
+    if !carried
+        .claims
+        .lines()
+        .any(|line| line.split('\t').next() == Some(id))
+    {
+        return Ok(String::new());
+    }
+    let line = running.told(&format!("ask {id}"), ANSWERING, |line| {
+        answer_told(line, "TESTD ").is_some_and(|told| told.id == id)
+    })?;
+    Ok(line + "\n")
 }
 
 #[cfg(test)]
@@ -1144,6 +1179,12 @@ mod tests {
     }
 
     #[test]
+    fn the_prober_s_start_names_its_wires_in_the_singular_or_the_plural() {
+        assert_eq!(super::starting_the_prober(1), "Start the prober on 1 wire");
+        assert_eq!(super::starting_the_prober(3), "Start the prober on 3 wires");
+    }
+
+    #[test]
     fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = temporary.path();
@@ -1174,7 +1215,6 @@ mod tests {
                     beyond: &[],
                 },
                 None,
-                false,
                 false,
             ),
         )
@@ -1212,7 +1252,6 @@ mod tests {
                         beyond: &[],
                     },
                     None,
-                    false,
                     false,
                 ),
             )
@@ -1279,7 +1318,6 @@ mod tests {
                     beyond: &[],
                 },
                 None,
-                true,
                 true,
             ),
         )

@@ -113,7 +113,6 @@ pub(super) fn tested(
         unbroken: &unbroken,
         enrolled: &enrolled,
         memory: asked.memory,
-        disturbing: &disturbing,
         capture,
         neighbours: asked.neighbours,
         found: asked.found,

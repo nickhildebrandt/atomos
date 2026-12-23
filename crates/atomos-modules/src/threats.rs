@@ -496,7 +496,9 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Re
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
         fetcher.credentials = vec![(CREDENTIAL.to_owned(), GIVE.to_owned())];
-        fetcher.after.push("atomos-keyring.service".to_owned());
+        fetcher
+            .after
+            .push(atomos_config::schema::vault::KEYRING_UNIT.to_owned());
     }
     systemd::install(build.image, &fetcher)?;
     systemd::timer(

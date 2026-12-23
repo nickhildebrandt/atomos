@@ -214,6 +214,14 @@ struct ModuleFile<'a> {
 
 /// That no blocked module is in the image, and that every module that is
 /// finds every module it needs, in each release's tree.
+///
+/// Verifies: STD-SEC-37 (no module of a blocked category shipped; Q-064,
+/// Q-074, the owner 2026-12-20), every name of [`blocklist::BLOCKED`] on
+/// every image -- class S: the absence is the property, as a module that is
+/// shipped is attack surface the decision removes, whether anything loads
+/// it or not (the blocklist refuses it by name; a module of the tree is one
+/// signature check away from the kernel). The running machine is asked per
+/// category beside it (`hardening:not_shipped/<category>`).
 fn modules_whole(image: &Rootfs) -> Result<(), Error> {
     let tree = MODULE_TREE.trim_start_matches('/');
     let releases: BTreeSet<&str> = image

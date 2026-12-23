@@ -733,3 +733,233 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
         )
     );
 }
+
+/// Runs the claim `id` of a machine of `source`, a script, with `fakes` --
+/// each a program's name and its text -- before everything else on `PATH`
+/// and `argument` in place of its first argument where it has one: whether
+/// it passed, and what it said.
+fn script_against(
+    source: &str,
+    id: &str,
+    fakes: &[(&str, String)],
+    argument: Option<&std::path::Path>,
+) -> (bool, String) {
+    let claims = claims(source);
+    let claim = super::common::claims::claim(&claims, id);
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-script-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    for (name, text) in fakes {
+        atomos_testkit::executable::write(temporary.path().join(name), text, 0o755);
+    }
+    let mut command = atomos_testkit::run::command(&argv[0]);
+    // The test daemon, where a test image has it, is a program of `fakes`.
+    command.args(
+        argv[1..3]
+            .iter()
+            .map(|word| word.replace(atomos_config::expectations::reading::TESTD, "atomos-testd")),
+    );
+    if let Some(argument) = argument {
+        command
+            .arg(argument)
+            .args(argv.get(4..).unwrap_or_default());
+    }
+    let out = command
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                temporary.path().display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .output()
+        .expect("sh runs");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// A `systemctl` that lists `running` -- each a unit and its process's
+/// `AppArmor` label, none where the label is empty -- as running, each in a
+/// control group of its own under `groups` holding one process; and a
+/// `cat` and a `readlink` that answer for each process as the kernel
+/// would: its label, and its program, named after its unit. The process of
+/// `veiled.service` is one whose program cannot be read: PID 1, there,
+/// and no `readlink` answer for it. `groupless` are listed too, each with
+/// no control group, and whether `systemctl is-active` says it still runs.
+fn processes_saying(
+    groups: &std::path::Path,
+    running: &[(&str, &str)],
+    groupless: &[(&str, bool)],
+) -> Vec<(&'static str, String)> {
+    use std::fmt::Write as _;
+    let mut systemctl = String::from("#!/bin/sh\ncase \"$1 $3 $4\" in\n");
+    let mut listed = String::new();
+    let mut cat = String::from("#!/bin/sh\ncase \"$1\" in\n");
+    let mut readlink = String::from("#!/bin/sh\ncase \"$1\" in\n");
+    for (at, (unit, label)) in running.iter().enumerate() {
+        let _ = writeln!(listed, "{unit} loaded active running something");
+        // The test's own daemon in the test's slice, as systemd places it.
+        let group = if *unit == "atomos-testd.service" {
+            groups.join(format!(
+                "atomos.slice/{}/{unit}",
+                atomos_test_world::TEST_SLICE
+            ))
+        } else {
+            groups.join(format!("unit{at}"))
+        };
+        std::fs::create_dir_all(&group).expect("a control group");
+        let pid = if *unit == "veiled.service" {
+            1
+        } else {
+            900_000 + at
+        };
+        std::fs::write(group.join("cgroup.procs"), format!("{pid}\n")).expect("its process");
+        let _ = writeln!(
+            systemctl,
+            "  'show --value {unit}') echo '{}' ;;",
+            group
+                .strip_prefix(groups)
+                .map(|inside| format!("/{}", inside.display()))
+                .expect("under the groups")
+        );
+        if pid != 1 {
+            let _ = writeln!(readlink, "  /proc/{pid}/exe) echo /usr/sbin/{unit} ;;");
+        }
+        if !label.is_empty() {
+            let _ = writeln!(
+                cat,
+                "  /proc/{pid}/attr/apparmor/current) echo '{label}' ;;"
+            );
+        }
+    }
+    for (unit, active) in groupless {
+        let _ = writeln!(listed, "{unit} loaded active running something");
+        let _ = writeln!(systemctl, "  'show --value {unit}') ;;");
+        let _ = writeln!(
+            systemctl,
+            "  'is-active {unit} ') exit {} ;;",
+            if *active { 0 } else { 3 }
+        );
+    }
+    let _ = writeln!(systemctl, "  'list-units '*) printf '{listed}' ;;");
+    systemctl.push_str("esac\n");
+    cat.push_str("  /proc/*) exit 1 ;;\n  *) exec /bin/cat \"$@\" ;;\nesac\n");
+    readlink.push_str("  *) exit 1 ;;\nesac\n");
+    vec![
+        ("systemctl", systemctl),
+        ("cat", cat),
+        ("readlink", readlink),
+    ]
+}
+
+/// Verifies: STD-SEC-38 (the server half). Technique: partition -- a
+/// process under an enforcing profile, one unconfined of a unit the
+/// debt row knows, one in complain mode of a unit nobody knows, one with
+/// no `AppArmor` label at all. Oracle: the kernel's label format
+/// (`attr/apparmor/current`, `<profile> (enforce)`) and the debt row's
+/// definition (`UNPROFILED`).
+#[test]
+fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_row() {
+    let id = "hardening:apparmor/every_process_profiled";
+    let groups = tempfile::Builder::new()
+        .prefix("atomos-groups-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory for the control groups");
+    let groups = groups.path();
+    let fakes = processes_saying(
+        groups,
+        &[
+            ("chrony.service", "chronyd (enforce)"),
+            ("ssh.service", "unconfined"),
+            ("atomos-testd.service", "unconfined"),
+        ],
+        // Stopped between being listed and being asked.
+        &[("ended.service", false)],
+    );
+    let (passed, said) = script_against("", id, &fakes, Some(groups));
+    assert!(passed, "{said}");
+    assert!(
+        said.contains("each a debt row of UNPROFILED (M4.9): ssh.service:/usr/sbin/ssh.service"),
+        "the process let through is said: {said}"
+    );
+    assert!(!said.contains("chrony"), "{said}");
+    assert!(!said.contains("atomos-testd"), "the test's own: {said}");
+    assert!(!said.contains("ended"), "a unit that stopped: {said}");
+    let fakes = processes_saying(
+        groups,
+        &[
+            ("rogue.service", "rogue (complain)"),
+            ("bare.service", ""),
+            ("veiled.service", ""),
+        ],
+        &[("lost.service", true)],
+    );
+    let (passed, said) = script_against("", id, &fakes, Some(groups));
+    assert!(!passed, "{said}");
+    for named in [
+        "rogue.service:/usr/sbin/rogue.service(rogue (complain))",
+        "bare.service:/usr/sbin/bare.service(no AppArmor label)",
+        "veiled.service:(unreadable)(no AppArmor label)",
+        "lost.service(no control group)",
+    ] {
+        assert!(said.contains(named), "{named} is not said: {said}");
+    }
+    // A machine whose units cannot be listed is not seen to be confined.
+    let silent = [("systemctl", "#!/bin/sh\nexit 1\n".to_owned())];
+    let (passed, said) = script_against("", id, &silent, Some(groups));
+    assert!(!passed, "{said}");
+    // A desktop's image is not asked: its half waits for its question.
+    assert!(
+        !claims(
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n"
+        )
+        .iter()
+        .any(|claim| claim.id == id)
+    );
+}
+
+/// Verifies: STD-SEC-38 (any denial fails the test). Technique:
+/// partition -- a journal without a refusal, one with, one the test
+/// daemon could not read whole.
+/// Oracle: the kernel's audit record of a refusal, `apparmor="DENIED"`.
+#[test]
+fn a_refusal_of_apparmor_in_this_boot_fails_the_claim_on_every_image() {
+    let id = "hardening:apparmor/nothing_denied";
+    // The test daemon's read of the whole journal, asked of this boot.
+    let journal = |said: &str, status: u8| {
+        vec![(
+            "atomos-testd",
+            format!(
+                "#!/bin/sh\n[ \"$*\" = 'read-journal --boot --output=cat --no-pager' ] || exit 9\n\
+                 printf '%s\\n' '{said}'\nexit {status}\n"
+            ),
+        )]
+    };
+    let (passed, said) = script_against(
+        "",
+        id,
+        &journal(
+            "audit: type=1400 apparmor=\"ALLOWED\" operation=\"open\"",
+            0,
+        ),
+        None,
+    );
+    assert!(passed, "{said}");
+    let denied = "audit: type=1400 apparmor=\"DENIED\" operation=\"open\" profile=\"unbound\"";
+    let (passed, said) = script_against("", id, &journal(denied, 0), None);
+    assert!(!passed && said.contains(denied), "{said}");
+    let (passed, said) = script_against("", id, &journal("", 1), None);
+    assert!(!passed && said.contains("could not be read"), "{said}");
+}
