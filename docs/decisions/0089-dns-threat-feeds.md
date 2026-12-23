@@ -56,6 +56,13 @@ allowances and off switch); the virtual-machine scenario waiting for stage 3
 > atomos seals the journal itself (roadmap M4.123), that holds only on
 > that condition.
 
+> **Amended 2026-12-23** ([decision
+> 0313](0313-unbound-s-control-spoken-by-atomos-s-own-client.md), the
+> controlclients block): the loader tells Unbound by atomos's own client of
+> its control socket, `atomos-feeds reload <zone>...`, each zone apart and
+> the versions' last, in place of a Debian `unbound-control` started for
+> each zone; it has the local address family alone, no longer netlink.
+
 ## Context
 
 A machine that serves a network is its clients' resolver. Every name a
