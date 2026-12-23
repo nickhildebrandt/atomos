@@ -189,6 +189,12 @@ pub(crate) struct Told {
     /// Each `send` the client's sources were asked for: the mime type and
     /// the descriptor to write the data to.
     pub(crate) sends: Vec<(String, std::os::fd::OwnedFd)>,
+    /// Whether the client leaves pings unanswered: a client that stopped.
+    /// Answered at once otherwise, as a client that runs answers.
+    pub(crate) silent: bool,
+    /// The pings told, in order: the `xdg_wm_base` asking and the serial,
+    /// for a silent client to answer late.
+    pub(crate) pings: Vec<(xdg_wm_base::XdgWmBase, u32)>,
 }
 
 /// What a presentation feedback was told.
@@ -357,7 +363,10 @@ impl<S: Screen> World<S> {
     fn kiosk_on(mut session: Session<S>, kiosk: Kiosk, stepped: Option<Stepped>) -> Self {
         session.set_kiosk(kiosk, session.now_us().expect("the clock"));
         let (client, server) = UnixStream::pair().expect("a socket pair");
-        session.accept(Accepted::Client(server));
+        session.accept(Accepted::Client {
+            stream: server,
+            process: None,
+        });
         let connection = Connection::from_socket(client).expect("a connection");
         let queue = connection.new_event_queue();
         Self::of_client(session, connection, queue, stepped)
@@ -918,7 +927,7 @@ fn connect<S: Screen>(
 ) -> (Connection, EventQueue<Told>) {
     let (client, server) = UnixStream::pair().expect("a socket pair");
     match role {
-        Some(role) => session.insert_shell_client(server, role),
+        Some(role) => session.insert_shell_client(server, role, None),
         None => session.insert_client(server),
     }
     .expect("the client served");
@@ -978,6 +987,22 @@ pub(crate) fn heard_by<S: Screen>(world: &mut World<S>, guest: &mut Guest) -> Ve
     world.as_guest(guest, |world| {
         world.pump();
         world.told.take_heard()
+    })
+}
+
+/// The lines of the shell's protocol `guest` heard since it was last
+/// asked, `shell ` taken off, its connection pumped twice first: once for
+/// what it asked, once for what that told.
+pub(crate) fn told_shell<S: Screen>(world: &mut World<S>, guest: &mut Guest) -> Vec<String> {
+    world.as_guest(guest, |world| {
+        world.pump();
+        world.pump();
+        world
+            .told
+            .take_heard()
+            .into_iter()
+            .filter_map(|line| line.strip_prefix("shell ").map(str::to_owned))
+            .collect()
     })
 }
 
@@ -1084,7 +1109,7 @@ impl Dispatch<wl_surface::WlSurface, ()> for Told {
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Told {
     fn event(
-        _told: &mut Self,
+        told: &mut Self,
         wm_base: &xdg_wm_base::XdgWmBase,
         event: xdg_wm_base::Event,
         (): &(),
@@ -1092,7 +1117,10 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Told {
         _handle: &QueueHandle<Self>,
     ) {
         let xdg_wm_base::Event::Ping { serial } = event;
-        wm_base.pong(serial);
+        told.pings.push((wm_base.clone(), serial));
+        if !told.silent {
+            wm_base.pong(serial);
+        }
     }
 }
 

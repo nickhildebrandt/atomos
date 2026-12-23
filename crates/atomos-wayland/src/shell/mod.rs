@@ -8,14 +8,16 @@
 //! The protocol's one global is a privileged one,
 //! [`Privilege::Shell`]: it is shown to the
 //! connections of the roles the access table gives it -- the top bar, the
-//! overview and the switcher -- and to no other, and a client not shown it
+//! overview, the switcher and the close dialog -- and to no other, and a
+//! client not shown it
 //! can neither see nor bind it (the rulebook's R22.34: no privileged global
 //! on the public socket).
 //!
 //! The state is the compositor's: it says what changed -- a window shown,
 //! changed or gone, the workspaces, the focus, the overview and its slots,
-//! the switcher -- and each bound component is told the newest state of
-//! what changed as its connection takes it ([`ShellState::tell`],
+//! the switcher, the window the close dialog is shown over -- and each
+//! bound component is told the newest state of what changed as its
+//! connection takes it ([`ShellState::tell`],
 //! `outbox`): in pieces of at most [`PIECE_BYTES`], one at a time while
 //! its connection has room, each window, slot and value once a group, each
 //! group closed by `done`. A component bound is told the whole state so,
@@ -32,10 +34,12 @@
 //! What a component asks -- the overview opened or left, a window or an
 //! application's window brought to the front, a window closed or moved, a
 //! workspace shown, the overview's free areas, a click on the switcher's
-//! list -- goes to the compositor's
-//! [`ShellHandler`], its values checked first: a value outside a request's
-//! range ends the component with `invalid_value`, as the protocol says. A
-//! window or a workspace a component names may have gone since it was told
+//! list, the person's choice in the close dialog -- goes to the
+//! compositor's [`ShellHandler`], its values checked first: a value outside
+//! a request's range ends the component with `invalid_value`, and a choice
+//! in the close dialog asked by another component than the close dialog's
+//! ends it with `unpermitted`, as the protocol says. A window or a
+//! workspace a component names may have gone since it was told
 //! of it, so a number of none is no error: the handler ignores it.
 
 mod outbox;
@@ -44,10 +48,11 @@ use std::collections::{BTreeMap, HashMap};
 
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
-use crate::access::{Privilege, permits};
+use crate::access::{Privilege, permits, role_of};
 use outbox::{Changed, Outbox, State};
 
 /// The version of `atomos_shell_v1` served.
@@ -143,6 +148,16 @@ pub trait ShellHandler {
     /// application chosen: the compositor's switcher decides what it does;
     /// one it does not show is ignored.
     fn click_switcher_window(&mut self, window: u32);
+
+    /// The person chose, in the close dialog, to wait for `window`: asked
+    /// by the close dialog's component alone. A number other than the one
+    /// the dialog was told ([`ShellState::close_dialog`]) is ignored.
+    fn wait_for_window(&mut self, window: u32);
+
+    /// The person chose, in the close dialog, to end the program of
+    /// `window`: asked by the close dialog's component alone. A number
+    /// other than the one the dialog was told is ignored.
+    fn force_quit_window(&mut self, window: u32);
 }
 
 /// The global's data: none, as who may see it is the access table's.
@@ -482,6 +497,22 @@ impl ShellState {
         waiting
     }
 
+    /// The window numbered `window` is shown with the close dialog, 0
+    /// none: told where it changed.
+    pub fn close_dialog(&mut self, window: u32) {
+        if self.state.close_dialog != window {
+            self.state.close_dialog = window;
+            self.changed(Changed::CloseDialog);
+        }
+    }
+
+    /// The window the close dialog was last shown over, 0 none: the one a
+    /// choice in it may name.
+    #[must_use]
+    pub const fn told_close_dialog(&self) -> u32 {
+        self.state.close_dialog
+    }
+
     /// `changed` is stale for every component bound.
     fn changed(&mut self, changed: Changed) {
         for component in &mut self.components {
@@ -574,15 +605,21 @@ where
 {
     fn request(
         state: &mut D,
-        _client: &Client,
+        client: &Client,
         instance: &AtomosShellV1,
         request: atomos_shell_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
-        if let Err(refused) = handle(state, request) {
-            instance.post_error(atomos_shell_v1::Error::InvalidValue, refused.to_string());
+        if let Err(refused) = handle(state, role_of(client), request) {
+            let code = match refused {
+                Refused::Shown(_) | Refused::NegativeArea { .. } => {
+                    atomos_shell_v1::Error::InvalidValue
+                }
+                Refused::Unpermitted { .. } => atomos_shell_v1::Error::Unpermitted,
+            };
+            instance.post_error(code, refused.to_string());
         }
     }
 
@@ -601,7 +638,7 @@ where
 }
 
 /// Why a request was refused: a value out of its range, the protocol's
-/// `invalid_value`.
+/// `invalid_value`, or a request of another role's, `unpermitted`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 enum Refused {
     /// `set_overview`'s value is neither 0 nor 1.
@@ -615,12 +652,23 @@ enum Refused {
         /// Its height.
         height: i32,
     },
+    /// A choice in the close dialog, asked by another component than the
+    /// close dialog's.
+    #[error("{request} is the close dialog's to ask, not the {role}'s")]
+    Unpermitted {
+        /// The request.
+        request: &'static str,
+        /// The word of the role that asked, `public` for none.
+        role: &'static str,
+    },
 }
 
-/// Hands `request` to `state`'s handler, its values checked; why it was
-/// refused, where it was.
+/// Hands `request` of a component in `role` to `state`'s handler, its
+/// values checked and a choice in the close dialog taken from the close
+/// dialog's component alone; why it was refused, where it was.
 fn handle<D: ShellHandler>(
     state: &mut D,
+    role: Option<ShellRole>,
     request: atomos_shell_v1::Request,
 ) -> Result<(), Refused> {
     match request {
@@ -657,10 +705,30 @@ fn handle<D: ShellHandler>(
         atomos_shell_v1::Request::ClickSwitcherWindow { window } => {
             state.click_switcher_window(window);
         }
+        atomos_shell_v1::Request::WaitForWindow { window } => {
+            closing_dialog(role, "wait_for_window")?;
+            state.wait_for_window(window);
+        }
+        atomos_shell_v1::Request::ForceQuitWindow { window } => {
+            closing_dialog(role, "force_quit_window")?;
+            state.force_quit_window(window);
+        }
         // The destructor: forgotten when it is destroyed.
         atomos_shell_v1::Request::Destroy => {}
     }
     Ok(())
+}
+
+/// Whether `role`, the role of the component that asked `request`, is the
+/// close dialog's, whose alone a choice in it is.
+fn closing_dialog(role: Option<ShellRole>, request: &'static str) -> Result<(), Refused> {
+    match role {
+        Some(ShellRole::CloseDialog) => Ok(()),
+        other => Err(Refused::Unpermitted {
+            request,
+            role: other.map_or("public", ShellRole::word),
+        }),
+    }
 }
 
 /// Delegates `atomos_shell_v1`'s dispatch on `$ty` to [`ShellState`].
@@ -678,7 +746,32 @@ macro_rules! delegate_shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{Area, entries};
+    use atomos_wayland_protocols::role::ShellRole;
+
+    use super::{Area, Refused, closing_dialog, entries};
+
+    #[test]
+    fn a_choice_in_the_close_dialog_is_the_close_dialog_s_alone() {
+        // Partition over every role, and a client of no role.
+        for role in ShellRole::ALL {
+            let asked = closing_dialog(Some(role), "wait_for_window");
+            if role == ShellRole::CloseDialog {
+                assert_eq!(asked, Ok(()));
+            } else {
+                assert_eq!(
+                    asked,
+                    Err(Refused::Unpermitted {
+                        request: "wait_for_window",
+                        role: role.word()
+                    })
+                );
+            }
+        }
+        assert_eq!(
+            closing_dialog(None, "force_quit_window").map_err(|refused| refused.to_string()),
+            Err("force_quit_window is the close dialog's to ask, not the public's".to_owned())
+        );
+    }
 
     #[test]
     fn the_switcher_s_entries_are_numbers_in_the_host_s_byte_order() {

@@ -41,8 +41,8 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::server::xdg_surface::{self, XdgSurface};
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{self, XdgToplevel};
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
-use wayland_server::backend::GlobalId;
-use wayland_server::{DisplayHandle, GlobalDispatch, Resource};
+use wayland_server::backend::{ClientId, GlobalId};
+use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
 
 use crate::compositor::{BufferAssignment, with_inner};
 use crate::geometry::{Logical, Rectangle, Size};
@@ -60,11 +60,13 @@ pub use wm_base::WmBaseData;
 /// manager's capabilities, the suspended state and the constrained edges.
 pub const XDG_WM_BASE_VERSION: u32 = 7;
 
-/// The `xdg_wm_base` global, and the windows and popups alive.
+/// The `xdg_wm_base` global, the `xdg_wm_base`s bound, and the windows and
+/// popups alive.
 #[derive(Debug)]
 pub struct XdgShellState {
     global: GlobalId,
     serials: Arc<SerialCounter>,
+    wm_bases: Vec<XdgWmBase>,
     toplevels: Vec<ToplevelSurface>,
     popups: Vec<PopupSurface>,
 }
@@ -79,9 +81,43 @@ impl XdgShellState {
         Self {
             global: display.create_global::<D, XdgWmBase, ()>(XDG_WM_BASE_VERSION, ()),
             serials,
+            wm_bases: Vec::new(),
             toplevels: Vec::new(),
             popups: Vec::new(),
         }
+    }
+
+    /// `wm_base` was bound: held while it is alive, so that its client can
+    /// be pinged whether or not it shows a surface.
+    pub(crate) fn bound(&mut self, wm_base: XdgWmBase) {
+        self.wm_bases.retain(Resource::is_alive);
+        self.wm_bases.push(wm_base);
+    }
+
+    /// Pings `client` on the `xdg_wm_base` it bound first of those alive,
+    /// whether or not it shows a surface: a client hidden until it is told
+    /// to show is asked as one shown is. The serial sent, where it bound
+    /// one; a client that bound none cannot be asked.
+    pub fn ping_client(&mut self, client: &ClientId) -> Option<Serial> {
+        self.wm_bases.retain(Resource::is_alive);
+        let wm_base = self.wm_base_of(client)?;
+        let serial = self.serials.next_serial();
+        Self::ping(wm_base, serial);
+        Some(serial)
+    }
+
+    /// The `xdg_wm_base` alive `client` bound first, where it bound one.
+    #[must_use]
+    pub fn wm_base_of(&self, client: &ClientId) -> Option<&XdgWmBase> {
+        self.wm_bases
+            .iter()
+            .find(|wm_base| wm_base.client().is_some_and(|its| its.id() == *client))
+    }
+
+    /// The clients connected that bound an `xdg_wm_base`, each once per
+    /// `xdg_wm_base`, in the order they bound it.
+    pub fn bound_clients(&self) -> impl Iterator<Item = Client> + '_ {
+        self.wm_bases.iter().filter_map(Resource::client)
     }
 
     /// The global.
@@ -148,6 +184,15 @@ pub trait XdgShellHandler {
     /// pointer, or to show its window menu.
     fn window_request(&mut self, toplevel: ToplevelSurface, request: WindowRequest) {
         let _ = (toplevel, request);
+    }
+
+    /// `client` answered the ping its `xdg_wm_base` was last sent
+    /// ([`XdgShellState::ping_client`], [`ToplevelSurface::ping`]): it reads
+    /// and answers its events, and so is responding. Told once a ping, when
+    /// the answer with its serial arrives; never for a ping a later one
+    /// replaced. By default an answer is waited for by no one.
+    fn answered(&mut self, client: &Client) {
+        let _ = client;
     }
 
     /// Whether the compositor acts on `request` when a window asks it: the

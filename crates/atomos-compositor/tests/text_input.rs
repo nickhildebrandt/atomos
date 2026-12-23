@@ -143,7 +143,7 @@ fn method_of(world: &mut World, deactivated: Deactivated) -> Running {
     let (near, far) = UnixStream::pair().expect("a socket pair");
     world
         .session
-        .insert_shell_client(near, ShellRole::InputMethod)
+        .insert_shell_client(near, ShellRole::InputMethod, None)
         .expect("the input method served");
     started(far, deactivated)
 }
@@ -639,7 +639,12 @@ fn the_input_method_s_globals_are_shown_to_the_input_method_s_connection_alone()
         Vec::<String>::new(),
         "an ordinary client"
     );
-    for role in [ShellRole::Panel, ShellRole::Overview, ShellRole::Switcher] {
+    for role in [
+        ShellRole::Panel,
+        ShellRole::Overview,
+        ShellRole::Switcher,
+        ShellRole::CloseDialog,
+    ] {
         let shell = world.shell(role);
         assert_eq!(seen(&shell.told), Vec::<String>::new(), "{role:?}");
     }

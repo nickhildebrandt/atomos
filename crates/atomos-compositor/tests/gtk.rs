@@ -1534,7 +1534,7 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     let mut session = small_session(de());
     let (near, far) = UnixStream::pair().expect("a socket pair");
     session
-        .insert_shell_client(near, ShellRole::InputMethod)
+        .insert_shell_client(near, ShellRole::InputMethod, None)
         .expect("the input method served");
     // J, pressed, is the input method's Japanese.
     let method = common::input_method::started(far, Deactivated::KeepsGrab);

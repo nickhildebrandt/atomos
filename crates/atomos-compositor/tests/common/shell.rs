@@ -233,6 +233,7 @@ impl Dispatch<atomos_shell_v1::AtomosShellV1, ()> for Told {
                     .collect();
                 format!("switcher {windows:?} {chosen}")
             }
+            atomos_shell_v1::Event::CloseDialog { window } => format!("close dialog {window}"),
             atomos_shell_v1::Event::Done => "done".to_owned(),
         };
         told.heard.push(format!("shell {line}"));

@@ -533,6 +533,12 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         (&key, &at.join("keys/ssh-root")),
     );
     an_alarm_opens_the_clocks(&machine, port, &key);
+    acceptance::desktop::a_frozen_app_is_shown_as_not_responding(
+        &machine,
+        port,
+        &key,
+        &at.join("keys/ssh-root"),
+    );
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);

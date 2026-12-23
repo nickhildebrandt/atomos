@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The shell in German: the overview's search, the date menu's buttons, the
-//! quick settings and the clock's format from gnome-shell's and
-//! gnome-desktop's catalogues,
+//! The shell in German: the overview's search, the close dialog, the date
+//! menu's buttons, the quick settings and the clock's format from
+//! gnome-shell's and gnome-desktop's catalogues,
 //! compiled from `po/de.po` and bound for the test, then bound back.
 
 use std::path::Path;
@@ -13,6 +13,7 @@ use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
 use atomos_shell::application;
+use atomos_shell::close_dialog::CloseDialog;
 use atomos_shell::messages::DOMAIN;
 use atomos_shell::overview::Overview;
 use atomos_shell_model::desktop::{Client, Event};
@@ -59,6 +60,26 @@ fn the_shell_in_german() {
     until("no results", || state.no_results());
     assert!(texts(&overview).contains(&"Keine Ergebnisse".to_owned()));
     overview.destroy();
+    // The close dialog in gnome-shell's German.
+    let (dialog_state, _) = crate::state();
+    let dialog = CloseDialog::new(&registered(), &dialog_state);
+    told(
+        &dialog_state,
+        &mut Client::new(),
+        vec![
+            window(1, "test.atomos.Files", "", 0),
+            Event::CloseDialog { window: 1 },
+        ],
+    );
+    let shown = texts(&dialog);
+    for text in [
+        "\u{bb}Files\u{ab} antwortet nicht",
+        "Warten",
+        "Beenden erzwingen",
+    ] {
+        assert!(shown.contains(&text.to_owned()), "{text:?} in {shown:?}");
+    }
+    dialog.destroy();
     // The clock in German's format: the day before the month.
     let clock = clock();
     clock.set_format(atomos_shell_model::clock::Format {
