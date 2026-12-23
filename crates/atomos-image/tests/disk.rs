@@ -383,7 +383,7 @@ fn slot_a_holds_the_system_where_the_table_says_and_each_slot_is_named_for_where
     let image: Vec<u8> = (0..3 * 4096u32)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let written = verity::write(&image, [7; 32]).expect("held");
     let uki = vec![0xAB; 4096];
     let layout = Layout {
         sector: Size::Bytes512,
@@ -434,7 +434,7 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
     let image: Vec<u8> = (0..3 * 4096u32)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let written = verity::write(&image, [7; 32]).expect("held");
     let uki = vec![0xAB; 4096];
     let layout = Layout {
         sector: Size::Bytes512,
@@ -535,7 +535,7 @@ fn a_disk_s_esp_holds_the_boot_loader_and_the_version_s_uki_alone() {
     // UKI, so the ESP a build lays holds systemd-boot and the UKI under its
     // version's name, and nothing beside them.
     let image = vec![5; 4096];
-    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let written = verity::write(&image, [7; 32]).expect("held");
     let uki = vec![0xAB; 4096];
     let loader = b"MZ, systemd-boot";
     let layout = Layout {
@@ -634,7 +634,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
 
     let uki: Vec<u8> = (0..700_000u32).map(|n| (n % 251) as u8).collect();
     let image = common::noise(300 * 4096);
-    let verity = atomos_image::verity::write(&image, [3; 32], [4; 16]).expect("a verity partition");
+    let verity = atomos_image::verity::write(&image, [3; 32]).expect("a verity partition");
     let mut file = std::fs::File::create(&qcow2).expect("a file");
     disk::write(
         &Layout {
@@ -1309,7 +1309,7 @@ fn a_boot_disk_laid_out_in_4096_byte_sectors_puts_its_slots_where_one_of_512_doe
     let image: Vec<u8> = (0..3 * 4096u32)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let written = verity::write(&image, [7; 32]).expect("held");
     let small = laid_in(Size::Bytes512, &image, &written);
     let large = laid_in(Size::Bytes4096, &image, &written);
     // The table at the front in six sectors of 4096, the backup in the last
@@ -1425,7 +1425,7 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
     let image: Vec<u8> = (0..3 * 4096u32)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let written = verity::write(&image, [7; 32]).expect("held");
     let extents = laid_in(Size::Bytes4096, &image, &written);
     let directory = tempfile::Builder::new()
         .prefix("atomos-disk-4096-")

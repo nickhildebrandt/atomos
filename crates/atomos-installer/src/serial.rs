@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A disk of `atomos install` by the serial its settings name it by (Q-139,
-//! V4): found by it among the disks attached, or named for it by `--disk
-//! <serial>=<path>` and held to it -- by one reading of a disk's serials, so
+//! A disk of an installation held to the serial its settings name it by
+//! (Q-139, V4): found by it among the disks attached ([`crate::attached`]),
+//! or named for it by the front end -- `atomos install --disk
+//! <serial>=<path>` -- and held to it by one reading of a disk's serials, so
 //! that a disk found and a disk named answer to the same rule.
 //!
 //! **Where a disk's serial is read.** In udev's links in
 //! `/dev/disk/by-id`, each a bus and the `ID_SERIAL` udev made of what it
 //! asked the disk -- `ata-CT250MX500SSD1_1904E1E50870`,
 //! `nvme-<model>_<serial>`, `scsi-3<identifier>`, `virtio-<serial>`,
-//! `usb-<vendor>_<model>_<serial>-0:0` -- where a disk is found by its
-//! serial, and where the serial `lsblk` shows is, also of a SATA disk in a
-//! USB enclosure; and in what the kernel shows ([`crate::device::serial_of`]):
+//! `usb-<vendor>_<model>_<serial>-0:0` -- where the serial `lsblk` shows
+//! is, also of a SATA disk in a USB enclosure; and in what the kernel shows ([`crate::device::serial_of`]):
 //! a virtio disk's own, a SCSI or SATA disk's unit serial number, an `NVMe`
 //! controller's, a USB device's -- also where nothing runs udev. Each as
 //! udev writes it, as a settings file names a disk. A link of a scheme that
@@ -46,15 +46,14 @@
 //! "where a serial is read and differs, refused" for links and a bridge's
 //! serial alone (the coordinator's ruling on the review, 2026-12-24).
 
-use std::path::{Path, PathBuf};
-
-use anyhow::{Context as _, Error};
+use std::path::Path;
 
 use crate::admission::{Found, Identity};
 use crate::device::KernelSerial;
+use crate::error::Error;
 
 /// Where udev names the disks by their serials.
-const BY_ID: &str = "/dev/disk/by-id";
+pub const BY_ID: &str = "/dev/disk/by-id";
 
 /// The buses of udev's links that name a disk by the serial it read of it
 /// (`60-persistent-storage.rules`): `<bus>-<ID_SERIAL>`, where
@@ -70,26 +69,27 @@ const NAMESPACE_IDS: [&str; 3] = ["eui.", "nvme.", "uuid."];
 /// Where a disk's serial is read: udev's links and the kernel's directory
 /// of each block device, by its numbers.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Sources<'a> {
+pub struct Sources<'a> {
     /// udev's links by serial, `/dev/disk/by-id`.
-    pub(super) by_id: &'a Path,
+    pub by_id: &'a Path,
     /// The kernel's block devices by their numbers, `/sys/dev/block`.
-    pub(super) devices: &'a Path,
+    pub devices: &'a Path,
 }
 
 impl Sources<'static> {
     /// This machine's.
-    pub(super) fn this() -> Self {
+    #[must_use]
+    pub fn this() -> Self {
         Self {
             by_id: Path::new(BY_ID),
-            devices: Path::new(super::DEVICES),
+            devices: Path::new(crate::install::DEVICES),
         }
     }
 }
 
 /// How a disk named for a serial is known to be the one named.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Identification {
+pub enum Identification {
     /// A source that can prove it names it by the serial named.
     BySerial,
     /// No source identifies it as the one named: installed as `--disk`
@@ -105,17 +105,18 @@ pub(super) enum Identification {
 /// Who reads the confirmation that says what each disk is before it is
 /// written over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reader {
+pub enum Reader {
     /// A person, who confirms by typing the machine's name.
     Person,
-    /// Nobody: `--yes`.
+    /// Nobody: `atomos install --yes`, and atomos Setup, which asks nobody.
     Nobody,
 }
 
 impl Reader {
     /// Who reads the confirmation of an installation `--yes` is given to
     /// (`yes`) or not: nobody, or a person.
-    pub(super) const fn under_yes(yes: bool) -> Self {
+    #[must_use]
+    pub const fn under_yes(yes: bool) -> Self {
         if yes { Self::Nobody } else { Self::Person }
     }
 }
@@ -182,46 +183,6 @@ fn digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// The disk whose serial is `serial`, among those attached: the one whole
-/// disk a link of udev's in `sources` names by it ([`names`]), reached as
-/// what the link leads to.
-///
-/// # Errors
-///
-/// No link to read, none that names it, or links that name it leading to
-/// two disks.
-pub(super) fn found(serial: &str, sources: &Sources<'_>) -> Result<PathBuf, Error> {
-    let by_id = sources.by_id;
-    let entries = std::fs::read_dir(by_id).with_context(|| {
-        format!(
-            "{} cannot be read, so no disk is found by its serial: name it with --disk \
-             {serial}=<path>",
-            by_id.display()
-        )
-    })?;
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| names(&entry.file_name().to_string_lossy(), serial))
-        .filter_map(|entry| entry.path().canonicalize().ok())
-        .collect();
-    found.sort();
-    found.dedup();
-    match found.as_slice() {
-        [one] => Ok(one.clone()),
-        [] => anyhow::bail!(
-            "no disk attached has the serial {serial}: name it with --disk {serial}=<path>"
-        ),
-        more => anyhow::bail!(
-            "{} disks have the serial {serial}: {}",
-            more.len(),
-            more.iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
-}
-
 /// The disk `found`, named for the serial `serial`, held to it by its
 /// serials in `sources` ([`serials_of`]), the confirmation read by
 /// `reader`: the module's rule.
@@ -232,7 +193,7 @@ pub(super) fn found(serial: &str, sources: &Sources<'_>) -> Result<PathBuf, Erro
 /// reads the confirmation, one no source identifies as the one named and
 /// of which a serial shows: said with the path, the serials and where each
 /// is read, and that nothing has been written.
-pub(super) fn identified(
+pub fn identified(
     serial: &str,
     found: &Found,
     sources: &Sources<'_>,
@@ -295,13 +256,15 @@ fn judged(
     });
     let bridge = match &serials.kernel {
         Some(KernelSerial::Disk(own)) if own == serial => return Ok(Identification::BySerial),
-        Some(KernelSerial::Disk(own)) => anyhow::bail!(
-            "{} is not the disk whose serial is {serial}: the kernel shows the serial {own}{} -- \
-             and nothing has been written: name the disk whose serial is {serial}, or name this \
-             one in the settings by its own serial",
-            at.display(),
-            links.map_or_default(|links| format!(", and {links}"))
-        ),
+        Some(KernelSerial::Disk(own)) => {
+            return Err(Error::new(format!(
+                "{} is not the disk whose serial is {serial}: the kernel shows the serial \
+                 {own}{} -- and nothing has been written: name the disk whose serial is {serial}, \
+                 or name this one in the settings by its own serial",
+                at.display(),
+                links.map_or_default(|links| format!(", and {links}"))
+            )));
+        }
         Some(KernelSerial::Bridge(bridge)) => Some(bridge),
         None => None,
     };
@@ -316,14 +279,14 @@ fn judged(
         .chain(links)
         .collect();
     if reader == Reader::Nobody && !shown.is_empty() {
-        anyhow::bail!(
+        return Err(Error::new(format!(
             "{} is not shown to be the disk whose serial is {serial} -- {} -- and under --yes \
              nobody reads that before it is written over, so nothing has been written: name the \
              disk whose serial is {serial}, confirm this one by the machine's name without \
              --yes, or name it in the settings by its own serial",
             at.display(),
             shown.join("; ")
-        );
+        )));
     }
     Ok(Identification::Unidentified { shown })
 }
@@ -332,9 +295,7 @@ fn judged(
 mod tests {
     use std::path::Path;
 
-    use super::{
-        Identification, Reader, Serials, Sources, found, identified, judged, names, serials_of,
-    };
+    use super::{Identification, Reader, Serials, Sources, identified, judged, names, serials_of};
     use crate::admission::Found;
     use crate::device::KernelSerial;
 
@@ -381,68 +342,6 @@ mod tests {
         ] {
             assert!(!names(link, "1904E1E50870"), "{link}: {why}");
         }
-    }
-
-    #[test]
-    fn a_disk_is_found_by_the_one_link_naming_its_serial() {
-        // Partition of discovery: one disk with the serial (by two links,
-        // one disk), none, two, and no links at all.
-        let directory = tempfile::tempdir().expect("a directory");
-        let by_id = directory.path().join("by-id");
-        std::fs::create_dir(&by_id).expect("made");
-        let sources = Sources {
-            by_id: &by_id,
-            devices: directory.path(),
-        };
-        let disk = |name: &str| {
-            let at = directory.path().join(name);
-            std::fs::write(&at, b"").expect("written");
-            at.canonicalize().expect("there")
-        };
-        let (sdb, sdc) = (disk("sdb"), disk("sdc"));
-        for (link, to) in [
-            ("ata-CT250_S1", &sdb),
-            ("usb-ASMT_2115_S1-0:0", &sdb),
-            ("ata-CT250_S1-part1", &sdc),
-            ("ata-CT250_S2", &sdc),
-            ("virtio-S3", &sdb),
-            ("virtio-S3X", &sdc),
-        ] {
-            std::os::unix::fs::symlink(to, by_id.join(link)).expect("a link");
-        }
-        assert_eq!(found("S1", &sources).expect("found"), sdb);
-        assert_eq!(found("S3", &sources).expect("found"), sdb);
-        let none = found("S9", &sources).expect_err("none");
-        assert_eq!(
-            none.to_string(),
-            "no disk attached has the serial S9: name it with --disk S9=<path>"
-        );
-        std::os::unix::fs::symlink(&sdc, by_id.join("scsi-0QEMU_S1")).expect("a link");
-        let two = found("S1", &sources).expect_err("two");
-        assert_eq!(
-            two.to_string(),
-            format!(
-                "2 disks have the serial S1: {}, {}",
-                sdb.display(),
-                sdc.display()
-            )
-        );
-        let unread = found(
-            "S1",
-            &Sources {
-                by_id: &directory.path().join("gone"),
-                devices: directory.path(),
-            },
-        )
-        .expect_err("no links");
-        assert_eq!(
-            unread.to_string(),
-            format!(
-                "{} cannot be read, so no disk is found by its serial: name it with --disk \
-                 S1=<path>",
-                directory.path().join("gone").display()
-            )
-        );
     }
 
     #[test]
@@ -632,7 +531,7 @@ mod tests {
         // A block device: the kernel's serial under its numbers, as udev
         // writes it, and a link of udev's that leads to it. Every machine
         // the tests run on has a block device the kernel names.
-        let disk = crate::admission::tests::a_disk_of_this_machine()
+        let disk = atomos_testkit::disks::a_disk_of_this_machine()
             .expect("a block device of this machine, which every test machine has");
         let device = Found::at(&disk).expect("found");
         let crate::admission::Identity::Device(numbers) = device.identity() else {

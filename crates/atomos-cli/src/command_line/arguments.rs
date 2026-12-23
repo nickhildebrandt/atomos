@@ -85,12 +85,18 @@ pub enum Command {
         #[arg(long)]
         plan: bool,
 
-        /// A machine's settings file, checked by itself in place of a
-        /// project: read, refused where it contradicts itself, and what it
-        /// binds said. A file written by hand -- how a machine built for its
-        /// wiring gets its bindings -- is checked so before an installer
-        /// exists.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["config", "expectations", "plan"])]
+        /// A machine's settings file. Named alone, it is checked by itself,
+        /// also in a project's directory: read, refused where it contradicts
+        /// itself, and what it binds said -- a file written by hand, how a
+        /// machine built for its wiring gets its bindings, is checked so
+        /// before an installer exists. Named with a configuration, that
+        /// configuration is bound by it as `atomos build --settings` binds it
+        /// (Q-052), by the same function: what that build would refuse is
+        /// refused here -- a stateless image's network bound nowhere among
+        /// it -- and the expectations and the plan are the machine's as
+        /// bound. `--expectations` and `--plan` are refused with the file
+        /// alone, which has neither.
+        #[arg(long, value_name = "FILE")]
         settings: Option<PathBuf>,
     },
 

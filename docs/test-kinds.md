@@ -141,6 +141,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-ingress-definition | yes | no -- data and pure readers, each held by its unit and property tests where it is, and what the build and the units make of them by atomos-modules' and atomos-config's integration tests | yes | yes |
 | atomos-init | yes | yes | yes | yes |
+| atomos-installer | yes | no -- a library of the two installers, held through its public functions by its unit tests on files and directories of the test's own, by `atomos install`'s and `atomos installer write`'s tests, and on a machine by the QEMU tests of both (`installed`, `installed_by_setup`) | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | yes | yes | yes |
 | atomos-keyring | yes | yes | yes | yes |
@@ -172,6 +173,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |
+| atomos-setup | yes | yes | yes | no -- what it reads is read by its libraries' readers, each fuzzed there: the declared installation (`read_installation`), the settings (`read_settings`), the verified root's words (`read_verity_parameters`, which holds `verity::rooted` too) and systemd-boot's entry (`check_boot_entry`) |
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | no -- it reads nothing: what it hands the kernel are numbers, names and contents it is given, and the replacement writes what its caller hands it |
 | atomos-template | yes | yes | yes | yes |

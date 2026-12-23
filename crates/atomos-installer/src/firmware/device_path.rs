@@ -37,10 +37,28 @@ use atomos_image::load_option::{DIRECT, Node};
 
 use super::boot_entry::Efivars;
 
+/// Why the firmware's path to a disk is not named: what the kernel shows
+/// of it, or a way to it no firmware path is named for here, said as a
+/// person reads it -- the reason an entry names its partition alone.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Unnamed(pub String);
+
+impl From<String> for Unnamed {
+    fn from(why: String) -> Self {
+        Self(why)
+    }
+}
+
 /// The nodes before a partition's by which the firmware names the disk the
 /// kernel numbers `numbers`, as `devices` (`/sys/dev/block`) links to it --
 /// or why they cannot be named.
-pub(super) fn of(devices: &Path, (major, minor): (u32, u32)) -> Result<Vec<Node>, String> {
+///
+/// # Errors
+///
+/// Why: the kernel shows no device by the numbers, or the firmware has no
+/// path for what it is.
+pub fn of(devices: &Path, (major, minor): (u32, u32)) -> Result<Vec<Node>, Unnamed> {
     let link = devices.join(format!("{major}:{minor}"));
     let real = std::fs::canonicalize(&link).map_err(|error| {
         format!(
@@ -61,11 +79,11 @@ pub(super) fn of(devices: &Path, (major, minor): (u32, u32)) -> Result<Vec<Node>
 /// never written: a wrong one starts nothing, where the short form starts
 /// the disk on any firmware that keeps it (CONTRIBUTING section 7, "What
 /// the installer binds, it proves").
-pub(super) fn confirmed(
+pub fn confirmed(
     efivars: &Efivars<'_>,
     devices: &Path,
     numbers: (u32, u32),
-) -> (Vec<Node>, Result<u16, String>) {
+) -> (Vec<Node>, Result<u16, Unnamed>) {
     let disk = match of(devices, numbers) {
         Ok(disk) => disk,
         Err(why) => return (Vec::new(), Err(why)),
@@ -75,26 +93,27 @@ pub(super) fn confirmed(
         Ok(Some(number)) => (disk, Ok(number)),
         Ok(None) => (
             Vec::new(),
-            Err(format!(
+            Err(Unnamed(format!(
                 "no entry the firmware made itself names the disk {}, as the kernel shows it, so \
                  the firmware does not confirm it",
                 said.join("/")
-            )),
+            ))),
         ),
-        Err(error) => (Vec::new(), Err(atomos_error::said(error.as_ref()))),
+        Err(error) => (Vec::new(), Err(Unnamed(atomos_error::said(&error)))),
     }
 }
 
 /// What an entry that names the disk by `named` is said with: its path,
 /// as the firmware's own entry of that number names the disk; or the
 /// short form, and why ([`confirmed`]).
-pub(super) fn said(named: &Result<u16, String>) -> String {
+#[must_use]
+pub fn said(named: &Result<u16, Unnamed>) -> String {
     match named {
         Ok(number) => format!(
             "it names the disk as the firmware's own entry {} does",
             atomos_image::boot_order::entry(*number)
         ),
-        Err(why) => short_form(why),
+        Err(why) => short_form(&why.0),
     }
 }
 
@@ -112,7 +131,7 @@ fn short_form(why: &str) -> String {
 const AHCI: u32 = 0x01_0601;
 
 /// The nodes that name the disk whose directory in sysfs is `real`.
-fn named(real: &Path) -> Result<Vec<Node>, String> {
+fn named(real: &Path) -> Result<Vec<Node>, Unnamed> {
     let mut components = real.components();
     let mut at = PathBuf::new();
     // Up to the PCI root bridge, `pci<domain>:<bus>`.
@@ -126,7 +145,9 @@ fn named(real: &Path) -> Result<Vec<Node>, String> {
         }
     }
     let uid = value(&at.join("firmware_node/uid"), sysfs::count)
-        .and_then(|uid| u32::try_from(uid).map_err(|_| format!("the _UID {uid} is above 32 bits")))
+        .and_then(|uid| {
+            u32::try_from(uid).map_err(|_| Unnamed(format!("the _UID {uid} is above 32 bits")))
+        })
         .map_err(|why| format!("the firmware names the PCI root bridge by no number: {why}"))?;
     let mut nodes = vec![Node::pci_root(uid)];
     // A canonical path's components after the root are names, each.
@@ -155,10 +176,10 @@ fn named(real: &Path) -> Result<Vec<Node>, String> {
             nodes.extend(usb(&at.join(hub), beneath)?);
         }
         _ => {
-            return Err(format!(
+            return Err(Unnamed(format!(
                 "its disk hangs off {}, a way to a disk no firmware path is named for here",
                 rest.first().map_or("the PCI device itself", String::as_str)
-            ));
+            )));
         }
     }
     Ok(nodes)
@@ -167,9 +188,10 @@ fn named(real: &Path) -> Result<Vec<Node>, String> {
 /// `NVMe(<namespace>,<EUI-64>)` of the namespace whose directory is `disk`:
 /// its ID, and its EUI-64 -- noughts where the controller gives none, as
 /// the kernel then shows no `eui`.
-fn nvme_namespace(disk: &Path) -> Result<Node, String> {
+fn nvme_namespace(disk: &Path) -> Result<Node, Unnamed> {
     let namespace = value(&disk.join("nsid"), sysfs::count).and_then(|namespace| {
-        u32::try_from(namespace).map_err(|_| format!("the namespace {namespace} is above 32 bits"))
+        u32::try_from(namespace)
+            .map_err(|_| Unnamed(format!("the namespace {namespace} is above 32 bits")))
     })?;
     let eui = if disk.join("eui").exists() {
         value(&disk.join("eui"), sysfs::eui64)?
@@ -186,20 +208,20 @@ fn nvme_namespace(disk: &Path) -> Result<Node, String> {
 /// refused behind a port multiplier, and on any controller but AHCI's,
 /// which the firmware names otherwise: an IDE one's `Ata`, a RAID one's
 /// by its own driver.
-fn sata(controller: &Path, name: &str, unit: &str) -> Result<Node, String> {
+fn sata(controller: &Path, name: &str, unit: &str) -> Result<Node, Unnamed> {
     let class = value(&controller.join("class"), sysfs::pci_class)?;
     if class != AHCI {
-        return Err(format!(
+        return Err(Unnamed(format!(
             "its disk is on {name} of a controller of class {class:#08x}, not AHCI's, a way to a \
              disk no firmware path is named for here"
-        ));
+        )));
     }
     let said = controller.join(name).join("ata_port").join(name);
     if value(&said.join("nr_pmp_links"), sysfs::count)? != 0 {
-        return Err(format!(
+        return Err(Unnamed(format!(
             "its disk is behind a port multiplier on {name}, a way to a disk no firmware path is \
              named for here"
-        ));
+        )));
     }
     let number = value(&said.join("port_no"), sysfs::count)?;
     let port = number
@@ -213,22 +235,22 @@ fn sata(controller: &Path, name: &str, unit: &str) -> Result<Node, String> {
 /// `beneath` it: each device on the way, `<bus>-<port>[.<port>...]`, the
 /// disk's interface, `<bus>-<ports>:<configuration>.<interface>`, and its
 /// SCSI host, target and unit before `block/<disk>`.
-fn usb(hub: &Path, beneath: &[String]) -> Result<Vec<Node>, String> {
+fn usb(hub: &Path, beneath: &[String]) -> Result<Vec<Node>, Unnamed> {
     let devices = beneath
         .iter()
         .take_while(|name| !name.contains(':'))
         .count();
     let (on_the_way, after) = beneath.split_at(devices);
     let ([interface, host, target, unit, block, _], false) = (after, on_the_way.is_empty()) else {
-        return Err(format!(
+        return Err(Unnamed(format!(
             "its disk is on USB beneath {}, by a way no firmware path is named for here",
             beneath.join("/")
-        ));
+        )));
     };
     if !(is_numbered(host, "host") && block == "block") {
-        return Err(format!(
+        return Err(Unnamed(format!(
             "its disk is on USB at {interface}, by a way no firmware path is named for here"
-        ));
+        )));
     }
     let mut at = hub.to_path_buf();
     let mut nodes = Vec::new();
@@ -279,7 +301,7 @@ fn usb(hub: &Path, beneath: &[String]) -> Result<Vec<Node>, String> {
 /// The number the host controller gives the root hub's port the USB device
 /// at `device` is on, counted from one: what the firmware's ACPI tables say
 /// of the port its `port` links to.
-fn root_port(device: &Path) -> Result<u64, String> {
+fn root_port(device: &Path) -> Result<u64, Unnamed> {
     let port = std::fs::canonicalize(device.join("port")).map_err(|error| {
         format!(
             "the kernel names no port for {} ({})",
@@ -288,17 +310,17 @@ fn root_port(device: &Path) -> Result<u64, String> {
         )
     })?;
     value(&port.join("firmware_node/adr"), sysfs::acpi_address).map_err(|why| {
-        format!(
+        Unnamed(format!(
             "the firmware's ACPI tables do not number the USB root port {}: {why}",
             port.file_name()
                 .map_or(String::new(), |name| name.to_string_lossy().into_owned())
-        )
+        ))
     })
 }
 
 /// The logical unit of a SCSI device's name, `<host>:<channel>:<target>:
 /// <unit>`.
-fn logical_unit(name: &str) -> Result<u16, String> {
+fn logical_unit(name: &str) -> Result<u16, Unnamed> {
     let fields: Vec<&str> = name.split(':').collect();
     match fields.as_slice() {
         [host, channel, target, unit]
@@ -307,14 +329,14 @@ fn logical_unit(name: &str) -> Result<u16, String> {
                 .all(|field| field.parse::<u32>().is_ok()) =>
         {
             unit.parse()
-                .map_err(|_| format!("{name} names a logical unit above sixteen bits"))
+                .map_err(|_| Unnamed(format!("{name} names a logical unit above sixteen bits")))
         }
-        _ => Err(format!("{name} is no SCSI device's name")),
+        _ => Err(Unnamed(format!("{name} is no SCSI device's name"))),
     }
 }
 
 /// What `reader` reads in `file`, or why nothing.
-fn value<T>(file: &Path, reader: fn(&str) -> Option<T>) -> Result<T, String> {
+fn value<T>(file: &Path, reader: fn(&str) -> Option<T>) -> Result<T, Unnamed> {
     let text = std::fs::read_to_string(file).map_err(|error| {
         format!(
             "reading {} ({})",
@@ -323,10 +345,10 @@ fn value<T>(file: &Path, reader: fn(&str) -> Option<T>) -> Result<T, String> {
         )
     })?;
     reader(&text).ok_or_else(|| {
-        format!(
+        Unnamed(format!(
             "{} says {text:?}, as the kernel says nothing",
             file.display()
-        )
+        ))
     })
 }
 
@@ -378,8 +400,6 @@ mod tests {
 
     use atomos_image::load_option::{DIRECT, Node};
 
-    use super::of;
-
     /// A tree of sysfs under a directory of the test's own: its devices,
     /// and `dev/block`, whose links name them by their numbers.
     struct Sysfs {
@@ -429,6 +449,21 @@ mod tests {
     /// The root bridge of these machines, `_UID` 0, as its firmware says it.
     fn root(sysfs: &Sysfs) {
         sysfs.written("pci0000:00/firmware_node/uid", "0\n");
+    }
+
+    /// [`super::of`], why a path is not named said as its text.
+    fn of(devices: &Path, numbers: (u32, u32)) -> Result<Vec<Node>, String> {
+        super::of(devices, numbers).map_err(|why| why.0)
+    }
+
+    /// [`super::confirmed`], why a path is not named said as its text.
+    fn confirmed(
+        efivars: &super::super::boot_entry::Efivars<'_>,
+        devices: &Path,
+        numbers: (u32, u32),
+    ) -> (Vec<Node>, Result<u16, String>) {
+        let (disk, how) = super::confirmed(efivars, devices, numbers);
+        (disk, how.map_err(|why| why.0))
     }
 
     #[test]
@@ -788,7 +823,6 @@ mod tests {
         use atomos_image::load_option::{ACTIVE, LoadOption, MADE_BY_THE_FIRMWARE};
 
         use super::super::boot_entry::Efivars;
-        use super::confirmed;
 
         let sysfs = Sysfs::new();
         root(&sysfs);
@@ -890,7 +924,7 @@ mod tests {
 
     #[test]
     fn names_are_read_as_sysfs_writes_them() {
-        use super::{is_a_pci_root, is_numbered, logical_unit, pci_address};
+        use super::{Unnamed, is_a_pci_root, is_numbered, logical_unit, pci_address};
         assert!(is_a_pci_root("pci0000:00") && is_a_pci_root("pci0001:80"));
         for name in [
             "pci0000:0",
@@ -916,15 +950,17 @@ mod tests {
         assert_eq!(logical_unit("6:0:0:3"), Ok(3));
         assert_eq!(
             logical_unit("6:0:0:65536"),
-            Err("6:0:0:65536 names a logical unit above sixteen bits".to_owned())
+            Err(Unnamed(
+                "6:0:0:65536 names a logical unit above sixteen bits".to_owned()
+            ))
         );
         assert_eq!(
             logical_unit("6:0:x:0"),
-            Err("6:0:x:0 is no SCSI device's name".to_owned())
+            Err(Unnamed("6:0:x:0 is no SCSI device's name".to_owned()))
         );
         // What a path is given needs only to name its own components.
         assert_eq!(
-            super::named(Path::new("relative/pci0000:00")),
+            super::named(Path::new("relative/pci0000:00")).map_err(|why| why.0),
             Err(
                 "the firmware names the PCI root bridge by no number: reading \
                  relative/pci0000:00/firmware_node/uid (No such file or directory (os error 2))"

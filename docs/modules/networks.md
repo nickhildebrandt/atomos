@@ -493,6 +493,8 @@ office hands out:
 # laptop.atomos.yaml
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
@@ -570,6 +572,8 @@ backend and nothing served.
 # laptop.atomos.yaml
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 ```
 
 A gateway that uses every field there is: in the project, two networks it
@@ -624,12 +628,18 @@ hardware: [wifi]
 
 networks:
   - network: private
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
 
   - network: visitors
+    socket: pci-0000:00:11.0
+    tagged: false
     role: provider
 
   - network: uplink
+    socket: pci-0000:00:12.0
+    tagged: false
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
@@ -637,6 +647,8 @@ networks:
 
   # The way out while the line is down.
   - network: fallback
+    socket: pci-0000:00:13.0
+    tagged: false
     priority: 2
 
 dns:

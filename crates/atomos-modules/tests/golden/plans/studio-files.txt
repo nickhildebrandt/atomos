@@ -7,6 +7,7 @@ kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
 memory	Swap to compressed memory (zRAM, zstd), and bound every login
 nss	Find the accounts systemd makes up by name (libnss-systemd)
+setup	Install the libraries atomos Setup's install program links
 time	Configure time synchronisation over NTS (atomos-time)
 updates	Count a new version's boots
 zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
@@ -19,7 +20,7 @@ ssh	Install OpenSSH server
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool projects, 90 days
-setup	Write atomos Setup's target, which the UKI's Setup profile starts into
+setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 ssh	Allow SSH login: lena
