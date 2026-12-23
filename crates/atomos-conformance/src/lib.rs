@@ -3,22 +3,18 @@
 //! The repository's rules, as pure functions over the tree a commit holds
 //! (decision 0200).
 //!
-//! A rule is a value ([`Rule`]): the paragraph of CONTRIBUTING.md it holds,
-//! its class (decision 0279) and its stage's set, the places it reads, the
-//! function that reads them, and its cases -- the
-//! breakers, trees that break the rule and that the rule must find, and the
-//! passers, trees that keep it and that it must pass. [`RULES`] is every
-//! rule; a test of this crate fails a rule without a breaker, a breaker it
-//! does not find and a passer it does, so that no rule can stand that could
-//! not fail.
+//! A rule is a value ([`Rule`]): its paragraph of CONTRIBUTING.md, its
+//! class (decision 0279), its stage's set, the places it reads, the function
+//! that reads them, and its cases -- breakers it must find, passers it must
+//! pass. [`RULES`] is every rule; a test of this crate fails a rule without
+//! a breaker, a breaker it does not find and a passer it does, so that no
+//! rule can stand that could not fail.
 //!
 //! The tree ([`Tree`]) is what the CI's driver reads from the index or the
-//! commit being gated, never the working directory around it, and a Rust
-//! file in it is read as the compiler reads it, by `syn`, once for every
-//! rule that reads Rust -- in place of the regular expressions over its text
-//! each check of the shell script wrote for itself. Nothing here starts a
-//! program, reads a file or looks at the clock: the driver hands the tree
-//! in, and says what comes back.
+//! commit being gated, never the working directory, and a Rust file in it
+//! is read as the compiler reads it, by `syn`, once for every rule that
+//! reads Rust. Nothing here starts a program, reads a file or looks at the
+//! clock: the driver hands the tree in, and says what comes back.
 //!
 //! The rules so far:
 //!
@@ -117,24 +113,14 @@
 //!   secret passes through holding a cause of another crate's that could
 //!   say its input ([`errors`](self));
 //! - **§6**, no `unwrap` or `expect` outside the tests: no product code
-//!   lifts Clippy's `unwrap_used` or `expect_used`, which the clippy
-//!   stage's pass over the product's code denies ([`panics`](self));
-//! - **C-TEST-44** (§5d rule 44), a test waits for an event, never for a
-//!   while: every pause of a test or a test kit that clippy's
-//!   `disallowed-methods` refuses and the code keeps as a debt has its row
-//!   in `ci/pauses.tsv`, and every row its pauses ([`pauses`](self)).
-//! - **C-CODE-44** (§5d rule 44), a program waits for its event: every
-//!   poll of a program's own that the code keeps as a debt has its row in
-//!   `ci/polls.tsv`, naming the work's owner, and every row its polls.
+//!   lifts Clippy's `unwrap_used` or `expect_used` ([`panics`](self));
+//! - **C-TEST-44** and **C-CODE-44** (§5d rule 44), a debt's pause on its
+//!   row of `ci/pauses.tsv` or `ci/polls.tsv` ([`pauses`](self)).
 //! - **§8**, every internal link, anchor, reference and reference definition
 //!   of every page resolves ([`documents`]).
-//! - **C-DOCS-1**, every page reached: every page under `docs/` is reached
-//!   by links from `docs/README.md` or `manual/src/SUMMARY.md`, and one
-//!   that is not is said with the index that should link it
-//!   ([`pages`](self)).
-//! - **C-GENERATED-1**, every generated file marked and registered: the
-//!   files marked `@generated` and the rows of `ci/generated.tsv` are one
-//!   set, each row held to its source or a debt ([`generated`](self)).
+//! - **C-DOCS-1**, every page of `docs/` linked from its two entries
+//!   ([`pages`](self)); **C-GENERATED-1**, the `@generated` files and
+//!   `ci/generated.tsv` one set, each held to its source ([`generated`](self)).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
 //!   the index, and is raised; every page is an entry's.
 //! - **Q-355**, the API Standard's table of rules has its form; **§12g**, the
@@ -626,6 +612,11 @@ mod tests {
 
     use super::{Case, Class, Finding, RULES, Rule, Set, Tree, owners};
 
+    /// The paragraphs of the rules `set` holds, in their order.
+    fn paragraphs(set: Set) -> Vec<&'static str> {
+        super::of(set).iter().map(|rule| rule.paragraph).collect()
+    }
+
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
     /// the stages names them: the `deps` stage's among them.
@@ -633,12 +624,6 @@ mod tests {
     fn each_stage_s_set_is_the_rules_that_name_it() {
         // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
         // table of the stages names them.
-        let paragraphs = |set| {
-            super::of(set)
-                .iter()
-                .map(|rule| rule.paragraph)
-                .collect::<Vec<_>>()
-        };
         assert_eq!(
             paragraphs(Set::Lint),
             [
