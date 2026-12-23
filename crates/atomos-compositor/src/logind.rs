@@ -3,7 +3,8 @@
 //! The compositor's session, as systemd-logind keeps it: the compositor runs
 //! as the person logged in, never as root, and logind opens the devices of
 //! the session's seat for it -- the DRM device, keyboards, mice and
-//! touchpads -- and takes them away while another session is in front.
+//! touchpads -- takes them away while another session is in front, and
+//! switches the virtual terminal when asked.
 //!
 //! The design is Mutter's, read in `src/backends/meta-launcher.c` and
 //! `src/backends/native/meta-device-pool.c`; the code is atomos's own, over
@@ -30,13 +31,8 @@
 //!   virtual terminals. Here each is a [`Change`], and a `pause` is
 //!   answered (`PauseDeviceComplete`) once the compositor says it stopped
 //!   using the device ([`Logind::paused`]).
-//! - **A switch of the virtual terminal** is not logind's: its seat's
-//!   `SwitchTo` asks polkit (`org.freedesktop.login1.chvt`) of a caller
-//!   without `CAP_SYS_ADMIN`, and no atomos image has polkit's daemon
-//!   until polkit 128 ships (decision 0244), so logind refuses it. The
-//!   compositor asks the kernel on its own console instead
-//!   (`crate::console`), the switch logind then follows as it follows the
-//!   kernel's Ctrl+Alt+Fn on a text console.
+//! - **A switch of the virtual terminal** is the seat's `SwitchTo`, for
+//!   Ctrl+Alt+F1 to F12.
 //! - **Locking** is asked by logind's `Lock` on the session -- `loginctl
 //!   lock-session`, a lock of every session, the person's idle policy
 //!   (the settings daemon, roadmap M22.19) -- and is a [`Change::Lock`],
@@ -101,6 +97,9 @@ const MANAGER_INTERFACE: &str = "org.freedesktop.login1.Manager";
 /// A session's interface.
 const SESSION_INTERFACE: &str = "org.freedesktop.login1.Session";
 
+/// A seat's interface.
+const SEAT_INTERFACE: &str = "org.freedesktop.login1.Seat";
+
 /// logind's error for an inhibitor of an operation already running.
 const OPERATION_IN_PROGRESS: &str = "org.freedesktop.login1.OperationInProgress";
 
@@ -138,6 +137,9 @@ pub enum Error {
     /// The session is on no seat: it has no screen or keyboard of its own.
     #[error("the session is on no seat")]
     NoSeat,
+    /// The session has no virtual terminal to switch from.
+    #[error("the session has no virtual terminal to switch from")]
+    NoTerminal,
     /// What the kernel says of a device could not be read.
     #[error("the device {path} could not be read")]
     Device {
@@ -321,6 +323,8 @@ pub struct Logind {
     owner: String,
     session: String,
     seat: String,
+    seat_path: String,
+    terminal: Option<u32>,
     active: bool,
     changes: Vec<Change>,
 }
@@ -331,6 +335,7 @@ impl std::fmt::Debug for Logind {
             .debug_struct("Logind")
             .field("session", &self.session)
             .field("seat", &self.seat)
+            .field("terminal", &self.terminal)
             .field("active", &self.active)
             .finish_non_exhaustive()
     }
@@ -426,20 +431,25 @@ impl Logind {
             listen(&mut connection, rule)?;
         }
         let seat = property(&mut connection, &path, "Seat", "name the session's seat")?;
-        let seat = seat
+        let (seat, seat_path) = seat
             .fields()
             .and_then(|fields| match fields {
-                [name, path] => {
-                    path.object_path()?;
-                    name.string()
-                }
+                [name, path] => Some((name.string()?, path.object_path()?)),
                 _ => None,
             })
-            .map(str::to_owned)
+            .map(|(name, path)| (name.to_owned(), path.to_string()))
             .ok_or_else(|| unexpected("Get", "name the session's seat"))?;
         if seat.is_empty() {
             return Err(Error::NoSeat);
         }
+        let terminal = property(
+            &mut connection,
+            &path,
+            "VTNr",
+            "name the session's virtual terminal",
+        )?
+        .uint32()
+        .ok_or_else(|| unexpected("Get", "name the session's virtual terminal"))?;
         let active = is_active(&mut connection, &path)?;
         call(
             &mut connection,
@@ -457,6 +467,8 @@ impl Logind {
             owner,
             session: path,
             seat,
+            seat_path,
+            terminal: (terminal != 0).then_some(terminal),
             active,
             changes: Vec::new(),
         })
@@ -472,6 +484,12 @@ impl Logind {
     #[must_use]
     pub const fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// The session's virtual terminal, where it has one.
+    #[must_use]
+    pub const fn terminal(&self) -> Option<u32> {
+        self.terminal
     }
 
     /// The device at `path`, opened by logind for the session: a descriptor
@@ -520,6 +538,29 @@ impl Logind {
             "PauseDeviceComplete",
             device,
             "take the answer to a device's pause",
+        )?;
+        self.gather()
+    }
+
+    /// Switches the seat to the virtual terminal `terminal`.
+    ///
+    /// # Errors
+    ///
+    /// When the session has no virtual terminal, or logind refuses.
+    pub fn switch_to(&mut self, terminal: u32) -> Result<(), Error> {
+        if self.terminal.is_none() {
+            return Err(Error::NoTerminal);
+        }
+        call(
+            &mut self.connection,
+            Call::new(
+                LOGIND,
+                &self.seat_path,
+                SEAT_INTERFACE,
+                "SwitchTo",
+                vec![terminal.into()],
+            ),
+            "switch the virtual terminal",
         )?;
         self.gather()
     }
