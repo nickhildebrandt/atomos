@@ -722,16 +722,29 @@ points](#the-tests-own-access-points)). Each says `TESTD air off`, or after a
 tab why it could not.
 
 **`full`** fills each place the machine writes to in turn (Q-265): the
-root's writable layer, which every machine has, and each pool's file system,
-once however many subvolumes it is mounted as -- never the ESP. Each is
-filled as root, a mebibyte of the kernel's randomness at a time, which no
-compression makes smaller, until a write is refused for want of space; held
-full five seconds, for what runs to meet it; and emptied. Each says `TESTD
-full upper 1073741824`, `TESTD full pool at /srv/home 1006632960` -- the bytes
-it took -- or after a tab why it was not filled, and the last `TESTD full
-done`. A place that is not full in five minutes is said so, emptied, and not
-filled further. It is how [the disturbance](../cli.md#disturbing-it) fills a
-machine's disk.
+root's writable layer, which every machine has, and every pool ZFS has
+imported (`zpool list`), once each -- through the first dataset a
+configuration declares on it, or, where it declares none, through a dataset
+of the daemon's own, `<pool>/atomos-full`, mounted at
+`/run/atomos-full/<pool>`, made for the fill and destroyed after it whether
+the fill held or not. Never the ESP, and never one of atomos's own datasets,
+named `atomos-`, whose reservations are what a full pool leaves them. Each
+is filled as root, a mebibyte of the kernel's randomness at a time, which no
+compression makes smaller, until a write is refused for want of space.
+While a pool is full, its room watch, `atomos-pool-room-<pool>`, is run
+once: it has to fail, and a line of its after its start has to say at the
+journal's warning level how full the pool is (Q-296). Then it is held full
+five seconds, for what runs to meet it, and emptied; and the room watch run
+again, four seconds apart, until it passes -- for 30 seconds at most, as
+ZFS gives back what a removed file took once the transaction group that
+freed it is written. Each says `TESTD full upper 1073741824`, `TESTD full
+pool data at /srv/home 1006632960` or `TESTD full pool tank through
+tank/atomos-full 1006632960` -- the bytes it took -- or after a tab why it
+was not filled, or what its watch did instead, and the last `TESTD full
+done`. A place that is not full in five minutes is said so, emptied, and
+not filled further. It is how [the disturbance](../cli.md#disturbing-it)
+fills a machine's disk; the disturbance fails a pool the configuration
+declares that the daemon said nothing of.
 
 **`way <address>`** says which of the machine's ways out a packet to the
 address leaves by, as the kernel routes it, and whether the world answers

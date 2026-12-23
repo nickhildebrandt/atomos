@@ -137,6 +137,7 @@ use acceptance::login::{
     a_machine_of_its_project_to_log_in_to, a_machine_to_log_in_to, logged_in, logged_in_as,
 };
 use acceptance::manual::every_page_followed;
+use acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use acceptance::pooled::{
     loads_the_openzfs_its_build_signed, seals_its_journal_against_a_changed_file,
 };
@@ -1582,6 +1583,20 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
 }
 
 #[test]
+fn a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back() {
+    // Decision 0054 and Q-296 on a running machine (archreview-r7 R7-4): a
+    // mirror of two disks started with one absent is imported without it,
+    // never forced, and said at the error level; the health check fails
+    // with OpenZFS's own reason, and exactly the claims of its health and
+    // its disks fail. The member back, ZFS resilvers it and every claim
+    // holds. Then Q-265: every place it writes to filled, the pool's room
+    // watch failing with its warning while it is full, and every claim
+    // holding again once it is emptied. And what OpenZFS printed held to
+    // the texts the host tests of the scripts run against.
+    a_mirror_absent_a_member_and_back(&workspace());
+}
+
+#[test]
 fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification() {
     // Q-439, decision 0083: the journal kept on the pool sealed from its
     // first file, the verification key escrowed to the project's
@@ -1985,6 +2000,13 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             // disturbance, and holding, or the run would not have passed.
             assert!(
                 said.contains("Fill its writable layer and each pool"),
+                "{said}"
+            );
+            // Each filled -- the pool through the dataset its configuration
+            // declares, its room watch failing with its warning while it
+            // was full (Q-296).
+            assert!(
+                said.contains("filled: upper, pool data at /srv/home;"),
                 "{said}"
             );
             assert!(said.contains("journal:boot_kept"), "{said}");
