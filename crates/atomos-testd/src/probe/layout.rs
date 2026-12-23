@@ -7,11 +7,11 @@
 use std::net::Ipv4Addr;
 
 use atomos_ip_address::Prefix;
+use atomos_test_answer::unescape;
 
 use super::{
     Address, BEYOND, DIALLED, Internet, LEASED, Network, PROVIDING, Provided, Side, Stand, Wire,
 };
-use crate::claim::unescape;
 
 /// The networks, as the file a test image carries says them.
 ///

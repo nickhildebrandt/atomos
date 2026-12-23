@@ -2,23 +2,22 @@
 
 //! What the daemon says of a share of the machine's memory: what a file
 //! holds as a number of bytes -- or the size of the root's writable layer --
-//! as a share of `MemTotal` in `/proc/meminfo`, compared with the claim's
-//! bounds and said with both values; read here, not by a claim's script
-//! through `awk`, which the image does not carry (archreview-r26 R26-6).
+//! as a share of the memory the kernel manages, `MemTotal`, as sysinfo(2)
+//! counts it too (`atomos_syscall::system::total_memory`), compared with
+//! the claim's bounds and said with both values; read here, not by a
+//! claim's script through `awk`, which the image does not carry
+//! (archreview-r26 R26-6).
 
 use atomos_error::said;
 use atomos_syscall_process::Errno;
+use atomos_test_world::claim::Shared;
 
 use crate::answer::Answer;
 
-/// The answer to `memory-share <of> <least> <most>`, or `None` where the
-/// claim is of another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("memory-share", [of, least, most]) = (kind, fields) else {
-        return None;
-    };
-    let meminfo = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    Some(share_held(of, (least, most), &meminfo))
+/// The answer to `memory-share`: what `of` measures, `least` to `most`
+/// percent of the memory.
+pub(crate) fn about(of: &Shared, least: u8, most: u8) -> Answer {
+    share_held(of, (least, most), atomos_syscall::system::total_memory())
 }
 
 /// The magic number statfs(2) says of an overlay (`OVERLAYFS_SUPER_MAGIC`,
@@ -26,45 +25,39 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
 const OVERLAY: i64 = 0x794c_7630;
 
 /// Whether what `of` measures -- a file's bytes, or `upper`, the root's
-/// writable layer -- is, as a share of `MemTotal` in `meminfo` rounded down
-/// to a whole percent, within `least` and `most`: a `memory-share` claim,
-/// said with both values.
-fn share_held(of: &str, (least, most): (&str, &str), meminfo: &str) -> Answer {
-    let (Ok(least), Ok(most)) = (least.parse::<u64>(), most.parse::<u64>()) else {
-        return Answer::Failed(format!("{least:?} {most:?} are no shares"));
-    };
-    let measured = if of == "upper" {
-        upper(
+/// writable layer -- is, as a share of `total`, the memory the kernel
+/// manages in bytes, rounded down to a whole percent, within `least` and
+/// `most`: a `memory-share` claim, said with both values.
+fn share_held(of: &Shared, (least, most): (u8, u8), total: Result<u64, Errno>) -> Answer {
+    let measured = match of {
+        Shared::Upper => upper(
             atomos_syscall::fs::statfs("/").map(|status| status.f_type),
             atomos_syscall::fs::statvfs("/").map(|room| (room.f_blocks, room.f_frsize)),
-        )
-    } else {
-        std::fs::read_to_string(of)
+        ),
+        Shared::File(of) => std::fs::read_to_string(of)
             .map_err(|error| format!("{of} cannot be read: {}", said(&error)))
             .and_then(|held| {
                 held.trim()
                     .parse::<u64>()
                     .map_err(|_| format!("{of} holds no number of bytes: {:?}", held.trim()))
-            })
+            }),
     };
-    let total = meminfo
-        .lines()
-        .find_map(|line| line.strip_prefix("MemTotal:"))
-        .and_then(|rest| rest.trim().strip_suffix("kB"))
-        .and_then(|kibibytes| kibibytes.trim().parse::<u64>().ok())
-        .map(|kibibytes| kibibytes.saturating_mul(1024))
-        .filter(|total| *total > 0);
     let (bytes, total) = match (measured, total) {
         (Err(why), _) => return Answer::Failed(why),
-        (_, None) => {
-            return Answer::Failed("/proc/meminfo says no MemTotal in kB".to_owned());
+        (_, Err(error)) => {
+            return Answer::Failed(format!(
+                "the kernel says no total of its memory: {}",
+                said(&error)
+            ));
         }
-        (Ok(bytes), Some(total)) => (bytes, total),
+        (_, Ok(0)) => return Answer::Failed("the kernel says its memory is 0 bytes".to_owned()),
+        (Ok(bytes), Ok(total)) => (bytes, total),
     };
     let share = u128::from(bytes) * 100 / u128::from(total);
     let holds = (u128::from(least)..=u128::from(most)).contains(&share);
     let expected = format!("{least} to {most} percent");
     let found = format!("{share} percent");
+    let of = of.word();
     Answer::compared(
         holds,
         if holds {
@@ -94,6 +87,8 @@ fn upper(typed: Result<i64, Errno>, room: Result<(u64, u64), Errno>) -> Result<u
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_world::claim::Shared;
+
     use super::{Errno, OVERLAY, about, share_held, upper};
     use crate::answer::Answer;
 
@@ -119,40 +114,34 @@ mod tests {
     fn a_share_of_the_memory_is_compared_with_its_bounds_and_said_with_both_values() {
         // 2 KiB of memory; a file of 1,000 bytes is 48 percent of it, rounded
         // down, and one of 1,024 bytes 50.
-        let meminfo = "MemTotal:       2 kB\nMemFree:        1 kB\n";
+        let memory = Ok(2048);
         let (_kept, half) = file("half", "1024\n");
         let (_also, less) = file("less", "1000");
-        let held = share_held(&half, ("50", "50"), meminfo);
-        assert_eq!(held.word(), "ok", "{held:?}");
-        assert_eq!(held.values(), Some(("50 to 50 percent", "50 percent")));
-        let held = share_held(&less, ("48", "51"), meminfo);
-        assert_eq!(held.word(), "ok", "{held:?}");
-        let answer = share_held(&less, ("49", "51"), meminfo);
+        let (of_half, of_less) = (Shared::File(half.clone()), Shared::File(less.clone()));
+        assert!(share_held(&of_half, (50, 50), memory).holds());
+        let held = share_held(&of_less, (48, 51), memory);
+        assert!(held.holds(), "{held:?}");
+        assert_eq!(held.values(), Some(("48 to 51 percent", "48 percent")));
+        let answer = share_held(&of_less, (49, 51), memory);
         assert_eq!(answer.values(), Some(("49 to 51 percent", "48 percent")));
         assert_eq!(
             answer.detail(),
             format!("{less} is 1000 bytes of 2048, 48 percent, not 49 to 51 percent")
         );
-        let above = share_held(&half, ("48", "49"), meminfo);
+        let above = share_held(&of_half, (48, 49), memory);
         assert_eq!(above.values(), Some(("48 to 49 percent", "50 percent")));
         let (_words, words) = file("words", "a lot\n");
-        for (of, bounds, meminfo, why) in [
-            (
-                half.as_str(),
-                ("half", "51"),
-                meminfo,
-                "\"half\" \"51\" are no shares".to_owned(),
-            ),
+        for (of, bounds, memory, why) in [
             (
                 words.as_str(),
-                ("0", "100"),
-                meminfo,
+                (0, 100),
+                memory,
                 format!("{words} holds no number of bytes: \"a lot\""),
             ),
             (
                 "/nonexistent/size",
-                ("0", "100"),
-                meminfo,
+                (0, 100),
+                memory,
                 format!(
                     "/nonexistent/size cannot be read: {}",
                     atomos_error::said(
@@ -162,18 +151,24 @@ mod tests {
             ),
             (
                 half.as_str(),
-                ("0", "100"),
-                "MemTotal: 0 kB\n",
-                "/proc/meminfo says no MemTotal in kB".to_owned(),
+                (0, 100),
+                Ok(0),
+                "the kernel says its memory is 0 bytes".to_owned(),
             ),
             (
                 half.as_str(),
-                ("0", "100"),
-                "",
-                "/proc/meminfo says no MemTotal in kB".to_owned(),
+                (0, 100),
+                Err(Errno::NOSYS),
+                format!(
+                    "the kernel says no total of its memory: {}",
+                    atomos_error::said(&Errno::NOSYS)
+                ),
             ),
         ] {
-            assert_eq!(share_held(of, bounds, meminfo), Answer::Failed(why));
+            assert_eq!(
+                share_held(&Shared::File(of.to_owned()), bounds, memory),
+                Answer::Failed(why)
+            );
         }
         // The root's writable layer: its size where `/` is an overlay, and
         // where it is not, the magic number it is instead.
@@ -189,7 +184,7 @@ mod tests {
         // Asked of this machine's root, as the claim asks it: what statfs(2)
         // says of `/` decides which.
         let typed = atomos_syscall::fs::statfs("/").expect("the root").f_type;
-        let root = about("memory-share", &["upper", "0", "1000000"]).expect("judged");
+        let root = about(&Shared::Upper, 0, u8::MAX);
         if typed == OVERLAY {
             assert!(root.holds(), "{root:?}");
         } else {
@@ -200,11 +195,5 @@ mod tests {
                 ))
             );
         }
-    }
-
-    #[test]
-    fn a_claim_of_another_kind_is_not_one_of_a_share() {
-        assert!(about("memory-available", &["1", "at-least"]).is_none());
-        assert!(about("memory-share", &["upper", "1"]).is_none());
     }
 }

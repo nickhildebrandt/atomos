@@ -23,21 +23,18 @@ use atomos_netlink::route::{Framing, KernelLink, RouteNetlinkMessage};
 use atomos_netlink::{Heard, Interrupted, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_test_world::claim::{Addressed, LinkLayer};
 
 use crate::answer::{Answer, value};
 
-/// The claims about the machine's interfaces and routes, answered from the
-/// kernel's route netlink.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    Some(match (kind, fields) {
-        ("link-held", [interface, layer, address]) => {
-            match asked(|kernel| kernel.held(interface)) {
-                Ok((link, addresses)) => judged_link(interface, link, &addresses, layer, address),
-                Err(why) => Answer::Failed(format!("the kernel's {interface}: {why}")),
-            }
-        }
-        _ => return None,
-    })
+/// `link-held`: the link `interface` there with its link `layer` says,
+/// holding the addresses `address` says, as the kernel's route netlink
+/// tells it.
+pub(crate) fn link_held(interface: &str, layer: LinkLayer, address: &Addressed) -> Answer {
+    match asked(|kernel| kernel.held(interface)) {
+        Ok((link, addresses)) => judged_link(interface, link, &addresses, layer, address),
+        Err(why) => Answer::Failed(format!("the kernel's {interface}: {why}")),
+    }
 }
 
 /// A link as the kernel says it.
@@ -65,27 +62,27 @@ struct Address {
 }
 
 /// Whether `link` and `addresses` are what a `link-held` claim of
-/// `interface` says: its `layer`, `carrier` or `session`, and its
-/// `address`, `global`, `none` or an address with its prefix.
+/// `interface` says: its `layer`, and its `address` -- an IPv4 address of
+/// global scope, none at all, or an address with its prefix; where it
+/// holds, the addresses it holds.
 fn judged_link(
     interface: &str,
     link: Option<Link>,
     addresses: &[Address],
-    layer: &str,
-    address: &str,
+    layer: LinkLayer,
+    address: &Addressed,
 ) -> Answer {
     let Some(link) = link else {
         return Answer::Failed(format!("the kernel has no interface {interface}"));
     };
     let layered = match layer {
-        "carrier" => link.carrier,
-        "session" => link.session,
-        _ => return Answer::Failed(format!("{layer:?} is no link's layer")),
+        LinkLayer::Carrier => link.carrier,
+        LinkLayer::Session => link.session,
     };
     if !layered {
         return Answer::Failed(match layer {
-            "carrier" => format!("{interface} has no carrier"),
-            _ => format!("{interface} is no PPP session's link"),
+            LinkLayer::Carrier => format!("{interface} has no carrier"),
+            LinkLayer::Session => format!("{interface} is no PPP session's link"),
         });
     }
     let held: Vec<&str> = addresses
@@ -93,11 +90,11 @@ fn judged_link(
         .map(|address| address.prefix.as_str())
         .collect();
     let holds = match address {
-        "global" => addresses.iter().any(|found| found.four && found.global),
-        "none" => addresses.is_empty(),
-        exactly => addresses
+        Addressed::Global => addresses.iter().any(|found| found.four && found.global),
+        Addressed::Nothing => addresses.is_empty(),
+        Addressed::Exactly(exactly) => addresses
             .iter()
-            .any(|found| found.four && found.prefix == exactly),
+            .any(|found| found.four && found.prefix == *exactly),
     };
     let holding = if held.is_empty() {
         format!("{interface} holds no address")
@@ -108,9 +105,9 @@ fn judged_link(
         return Answer::Ok(value(holding));
     }
     let wanted = match address {
-        "global" => "an IPv4 address of global scope",
-        "none" => "no address",
-        exactly => exactly,
+        Addressed::Global => "an IPv4 address of global scope",
+        Addressed::Nothing => "no address",
+        Addressed::Exactly(exactly) => exactly.as_str(),
     };
     Answer::Failed(format!("{holding}, not {wanted}"))
 }
@@ -302,8 +299,19 @@ mod tests {
     //! every network namespace has: up, `127.0.0.1/8` of host scope, the
     //! local route to it.
 
-    use super::{Address, Link, about, judged_link};
+    use atomos_test_world::claim::{Addressed, LinkLayer};
+
+    use super::{Address, Link, judged_link, link_held};
     use crate::answer::Answer;
+
+    /// Whether `answer` is a pass.
+    fn ok(answer: &Answer) -> bool {
+        matches!(answer, Answer::Ok(_))
+    }
+
+    fn exactly(address: &str) -> Addressed {
+        Addressed::Exactly(address.to_owned())
+    }
 
     fn link(carrier: bool, session: bool) -> Link {
         Link {
@@ -322,11 +330,6 @@ mod tests {
         }
     }
 
-    /// Whether `answer` is a pass.
-    fn ok(answer: &Answer) -> bool {
-        matches!(answer, Answer::Ok(_))
-    }
-
     fn failed(answer: Answer) -> String {
         match answer {
             Answer::Failed(why) => why,
@@ -339,56 +342,56 @@ mod tests {
     #[test]
     fn a_link_holds_where_its_layer_and_its_addresses_are_what_the_claim_says() {
         let global = [address("192.0.2.7/24", true)];
-        let held = |link, addresses: &[Address], layer, wanted| {
-            judged_link("lan", link, addresses, layer, wanted)
+        let held = |link, addresses: &[Address], layer, wanted: Addressed| {
+            judged_link("lan", link, addresses, layer, &wanted)
         };
+        let carrier = LinkLayer::Carrier;
+        let session = LinkLayer::Session;
         assert!(ok(&held(
             Some(link(true, false)),
             &global,
-            "carrier",
-            "global"
+            carrier,
+            Addressed::Global
         )));
         assert!(ok(&held(
             Some(link(false, true)),
             &global,
-            "session",
-            "global"
+            session,
+            Addressed::Global
         )));
-        assert!(ok(&held(Some(link(true, false)), &[], "carrier", "none")));
+        assert!(ok(&held(
+            Some(link(true, false)),
+            &[],
+            carrier,
+            Addressed::Nothing
+        )));
         assert!(ok(&held(
             Some(link(true, false)),
             &global,
-            "carrier",
-            "192.0.2.7/24"
+            carrier,
+            exactly("192.0.2.7/24")
         )));
         for (link, addresses, layer, wanted, why) in [
             (
                 None,
                 &global[..],
-                "carrier",
-                "global",
+                carrier,
+                Addressed::Global,
                 "the kernel has no interface lan",
             ),
             (
                 Some(link(false, false)),
                 &global,
-                "carrier",
-                "global",
+                carrier,
+                Addressed::Global,
                 "lan has no carrier",
             ),
             (
                 Some(link(true, false)),
                 &global,
-                "session",
-                "global",
+                session,
+                Addressed::Global,
                 "lan is no PPP session's link",
-            ),
-            (
-                Some(link(true, true)),
-                &global,
-                "wire",
-                "global",
-                "\"wire\" is no link's layer",
             ),
             (
                 Some(link(true, false)),
@@ -396,36 +399,36 @@ mod tests {
                     address("169.254.1.1/16", false),
                     address("fe80::1/64", false),
                 ],
-                "carrier",
-                "global",
+                carrier,
+                Addressed::Global,
                 "lan holds 169.254.1.1/16 fe80::1/64, not an IPv4 address of global scope",
             ),
             (
                 Some(link(true, false)),
                 &[address("2001:db8::1/64", true)],
-                "carrier",
-                "global",
+                carrier,
+                Addressed::Global,
                 "lan holds 2001:db8::1/64, not an IPv4 address of global scope",
             ),
             (
                 Some(link(true, false)),
                 &global,
-                "carrier",
-                "none",
+                carrier,
+                Addressed::Nothing,
                 "lan holds 192.0.2.7/24, not no address",
             ),
             (
                 Some(link(true, false)),
                 &global,
-                "carrier",
-                "192.0.2.7/2",
+                carrier,
+                exactly("192.0.2.7/2"),
                 "lan holds 192.0.2.7/24, not 192.0.2.7/2",
             ),
             (
                 Some(link(true, false)),
                 &[],
-                "carrier",
-                "10.0.0.1/8",
+                carrier,
+                exactly("10.0.0.1/8"),
                 "lan holds no address, not 10.0.0.1/8",
             ),
         ] {
@@ -439,25 +442,23 @@ mod tests {
     /// and the kernel's local route to it.
     #[test]
     fn the_kernel_is_asked_of_the_loopback_and_answers_as_every_namespace_has_it() {
-        let asked = |kind: &str, fields: &[&str]| about(kind, fields).expect("a claim of these");
-        assert!(ok(&asked("link-held", &["lo", "carrier", "127.0.0.1/8"])));
+        let carrier = LinkLayer::Carrier;
+        assert!(ok(&link_held("lo", carrier, &exactly("127.0.0.1/8"))));
         // The loopback's IPv6 address too, where the kernel gives it one.
-        let loopback = failed(asked("link-held", &["lo", "carrier", "global"]));
+        let loopback = failed(link_held("lo", carrier, &Addressed::Global));
         assert!(
             loopback.starts_with("lo holds 127.0.0.1/8")
                 && loopback.ends_with(", not an IPv4 address of global scope"),
             "{loopback}"
         );
         assert_eq!(
-            failed(asked("link-held", &["lo", "session", "global"])),
+            failed(link_held("lo", LinkLayer::Session, &Addressed::Global)),
             "lo is no PPP session's link"
         );
         assert_eq!(
-            failed(asked("link-held", &["atomos-none0", "carrier", "none"])),
+            failed(link_held("atomos-none0", carrier, &Addressed::Nothing)),
             "the kernel has no interface atomos-none0"
         );
-        assert!(about("link-held", &["lo"]).is_none());
-        assert!(about("route-held", &["lo", "-", "-"]).is_none());
         // The loopback runs no XDP program; a link the kernel lacks is said.
         assert_eq!(super::xdp_attached("lo"), Ok(None));
         assert_eq!(
@@ -466,9 +467,10 @@ mod tests {
         );
         // A name longer than any the kernel gives a link is refused, not
         // missing: the refusal said.
-        let long = failed(asked(
-            "link-held",
-            &["atomos-a-name-too-long", "carrier", "none"],
+        let long = failed(link_held(
+            "atomos-a-name-too-long",
+            carrier,
+            &Addressed::Nothing,
         ));
         assert!(
             long.starts_with("the kernel's atomos-a-name-too-long: ")

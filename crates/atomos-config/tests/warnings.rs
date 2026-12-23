@@ -1549,7 +1549,7 @@ fn a_machine_its_tpm_opens_is_held_where_its_project_has_no_recovery_key_and_now
             if let Some(carried) = carried {
                 assert_eq!(
                     carried.check,
-                    atomos_config::expectations::Check::FileContains {
+                    atomos_test_world::claim::Check::FileContains {
                         path: "/etc/atomos/recovery".to_owned(),
                         needle: format!("{key}\n"),
                     },

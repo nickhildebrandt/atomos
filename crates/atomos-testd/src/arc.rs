@@ -14,9 +14,6 @@ use std::path::Path;
 
 use crate::answer::{Answer, value};
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "arc-limits";
-
 /// Where the kernel says what the machine has.
 const MEMINFO: &str = "/proc/meminfo";
 
@@ -27,16 +24,13 @@ const ARCSTATS: &str = "/proc/spl/kstat/zfs/arcstats";
 /// `2ULL << SPA_MAXBLOCKSHIFT`, 32 MiB (`arc_set_limits`, `arc_init`).
 const LEAST_FLOOR: u64 = 32 << 20;
 
-/// `arc-limits` asked with `fields`: none where they are not one share.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [share]) => Some(read(share, Path::new(MEMINFO), Path::new(ARCSTATS))),
-        _ => None,
-    }
+/// `arc-limits` asked of the share of the memory, in hundredths.
+pub(crate) fn about(share: u8) -> Answer {
+    read(share, Path::new(MEMINFO), Path::new(ARCSTATS))
 }
 
 /// [`limits`] of what the files at `meminfo` and `arcstats` say.
-fn read(share: &str, meminfo: &Path, arcstats: &Path) -> Answer {
+fn read(share: u8, meminfo: &Path, arcstats: &Path) -> Answer {
     limits(
         share,
         &std::fs::read_to_string(meminfo).unwrap_or_default(),
@@ -49,14 +43,11 @@ fn read(share: &str, meminfo: &Path, arcstats: &Path) -> Answer {
 /// none -- says holds the most `share` derives of the memory `meminfo` says,
 /// and the least OpenZFS derives beside it; compared, and said with both
 /// where it does not.
-fn limits(share: &str, meminfo: &str, arcstats: Result<String, String>) -> Answer {
-    let Some(share) = share
-        .parse::<u64>()
-        .ok()
-        .filter(|share| (1..=100).contains(share))
-    else {
-        return Answer::Failed(format!("{share:?} is no share from 1 to 100"));
-    };
+fn limits(share: u8, meminfo: &str, arcstats: Result<String, String>) -> Answer {
+    if !(1..=100).contains(&share) {
+        return Answer::Failed(format!("{share} is no share from 1 to 100"));
+    }
+    let share = u64::from(share);
     // The account read by its one parser (`atomos_syscall_process::meminfo`).
     let memory = match atomos_syscall_process::meminfo::read(meminfo.as_bytes()) {
         Ok(account) => match account.total() {
@@ -123,7 +114,7 @@ fn statistic(statistics: &str, name: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, LEAST_FLOOR, about, least_beside, limits, read, statistic};
+    use super::{LEAST_FLOOR, least_beside, limits, read, statistic};
     use crate::answer::{Answer, value};
 
     /// `/proc/meminfo` as the kernel writes it, of a machine of 2 GiB less
@@ -157,7 +148,7 @@ mod tests {
         let most = MEMORY * 50 / 100;
         let least = MEMORY / 32;
         assert_eq!(
-            limits("50", MEMINFO, Ok(arcstats_of(most, least))),
+            limits(50, MEMINFO, Ok(arcstats_of(most, least))),
             Answer::Ok(value(format!("c_min {least} c_max {most}")))
         );
     }
@@ -170,7 +161,7 @@ mod tests {
         let most = MEMORY * 3 / 100;
         let least = least_beside(MEMORY, most);
         let kept = MEMORY - (1 << 30);
-        let answer = limits("3", MEMINFO, Ok(arcstats_of(kept, least)));
+        let answer = limits(3, MEMINFO, Ok(arcstats_of(kept, least)));
         assert_eq!(
             answer,
             Answer::compared(
@@ -183,7 +174,7 @@ mod tests {
         assert!(answer.fails());
         // And another least alone, with the most it should have.
         let most = MEMORY / 2;
-        assert!(limits("50", MEMINFO, Ok(arcstats_of(most, LEAST_FLOOR))).fails());
+        assert!(limits(50, MEMINFO, Ok(arcstats_of(most, LEAST_FLOOR))).fails());
     }
 
     #[test]
@@ -205,29 +196,29 @@ mod tests {
     #[test]
     fn what_is_no_share_no_memory_or_no_statistics_is_said() {
         // Technique: partition of what may be missing, each said apart.
-        for share in ["0", "101", "half", ""] {
+        for share in [0, 101, u8::MAX] {
             assert_eq!(
                 limits(share, MEMINFO, Ok(arcstats_of(1, 1))),
-                Answer::Failed(format!("{share:?} is no share from 1 to 100")),
+                Answer::Failed(format!("{share} is no share from 1 to 100")),
             );
         }
         assert_eq!(
-            limits("50", "MemFree: 1 kB\n", Ok(arcstats_of(1, 1))),
+            limits(50, "MemFree: 1 kB\n", Ok(arcstats_of(1, 1))),
             Answer::Failed("/proc/meminfo says no MemTotal in kB".to_owned())
         );
         // A file its one parser refuses is said with the parser's reason.
         let unread = atomos_syscall_process::meminfo::read(b"MemTotal 1 kB\n")
             .expect_err("a line without its colon");
         assert_eq!(
-            limits("50", "MemTotal 1 kB\n", Ok(arcstats_of(1, 1))),
+            limits(50, "MemTotal 1 kB\n", Ok(arcstats_of(1, 1))),
             Answer::Failed(format!("/proc/meminfo: {}", atomos_error::said(&unread)))
         );
         assert_eq!(
-            limits("50", MEMINFO, Err("no ZFS".to_owned())),
+            limits(50, MEMINFO, Err("no ZFS".to_owned())),
             Answer::Failed("no ZFS".to_owned())
         );
         assert_eq!(
-            limits("50", MEMINFO, Ok("c_min 4 1\n".to_owned())),
+            limits(50, MEMINFO, Ok("c_min 4 1\n".to_owned())),
             Answer::Failed("/proc/spl/kstat/zfs/arcstats says no c_max and c_min".to_owned())
         );
     }
@@ -254,23 +245,16 @@ mod tests {
         std::fs::write(&meminfo, MEMINFO).expect("written");
         std::fs::write(&arcstats, arcstats_of(MEMORY / 2, MEMORY / 32)).expect("written");
         assert_eq!(
-            read("50", &meminfo, &arcstats),
+            read(50, &meminfo, &arcstats),
             Answer::Ok(value(format!("c_min {} c_max {}", MEMORY / 32, MEMORY / 2)))
         );
         let missing = scratch.path().join("none");
-        let Answer::Failed(why) = read("50", &meminfo, &missing) else {
+        let Answer::Failed(why) = read(50, &meminfo, &missing) else {
             panic!("no statistics are no cache");
         };
         assert!(
             why.starts_with(&format!("{}: ", missing.display())),
             "{why}"
         );
-    }
-
-    #[test]
-    fn only_its_kind_with_one_field_is_answered_here() {
-        assert_eq!(about("file-equals", &["50"]), None);
-        assert_eq!(about(KIND, &["50", "more"]), None);
-        assert!(about(KIND, &["50"]).is_some());
     }
 }

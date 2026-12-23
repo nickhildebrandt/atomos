@@ -28,6 +28,8 @@
 //! given. That the update reaches the kernel early is proved where it can be:
 //! the delivery step's own test finds both files at the start of the initrd.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, FIRMWARE_RECORD, Level, Origin, Why, quoted};
 use crate::schema::Config;
 
@@ -49,7 +51,7 @@ fn off_the_record(needle: Option<&str>) -> Breaker {
             quoted(&script)
         ),
         mends: format!("mv /run/atomos-broken-firmware {FIRMWARE_RECORD}"),
-        outcome: atomos_test_world::answer::Outcome::Otherwise,
+        outcome: atomos_test_answer::Outcome::Otherwise,
     }
 }
 
@@ -86,15 +88,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::placed("target", &config.target),
         check: Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "sha256sum",
                 "--check",
                 "--strict",
                 "--quiet",
                 FIRMWARE_RECORD,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
         },
     });
     if crate::proprietary::microcode_and_firmware(config) {

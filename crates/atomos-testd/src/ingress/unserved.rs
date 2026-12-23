@@ -13,19 +13,13 @@
 use super::units::{Units, answered};
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "kea-serves-not";
-
-/// `kea-serves-not` asked with `fields`: none where they are not one
-/// interface.
-pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
-    match fields {
-        [interface] => Some(answered(unserved(interface, units))),
-        _ => None,
-    }
+/// `kea-serves-not`, asked of `interface`.
+pub(crate) fn about(interface: &str, units: &mut dyn Units) -> Answer {
+    answered(unserved(interface, units))
 }
 
-/// No Kea serving `interface`, which is there, while one serves elsewhere.
+/// No Kea serving `interface`, which is there, while one serves elsewhere:
+/// where it held, the interface and the networks whose Kea serves.
 fn unserved(interface: &str, units: &mut dyn Units) -> Result<String, String> {
     let Some(index) = units.index(interface) else {
         return Err(format!(
@@ -78,9 +72,9 @@ mod tests {
     }
 
     fn asked(machine: &mut Machine) -> String {
-        match about(&["external"], machine) {
-            Some(Answer::Ok(_)) => "held".to_owned(),
-            Some(Answer::Failed(why)) => why,
+        match about("external", machine) {
+            Answer::Ok(_) => "held".to_owned(),
+            Answer::Failed(why) => why,
             other => format!("{other:?}"),
         }
     }
@@ -108,18 +102,12 @@ mod tests {
     }
 
     #[test]
-    fn a_claim_of_no_one_interface_is_not_this_kind_s() {
-        assert!(about(&[], &mut machine(true, &[3])).is_none());
-        assert!(about(&["a", "b"], &mut machine(true, &[3])).is_none());
-    }
-
-    #[test]
     fn where_it_holds_it_says_the_interface_and_who_serves() {
         assert_eq!(
-            about(&["external"], &mut machine(true, &[3])),
-            Some(Answer::Ok(crate::answer::value(
+            about("external", &mut machine(true, &[3])),
+            Answer::Ok(crate::answer::value(
                 "no Kea holds a packet socket on external (index 5); the Kea of lan serves"
-            )))
+            ))
         );
     }
 }

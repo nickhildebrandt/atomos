@@ -198,8 +198,8 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_config::coverage::record::Connection;
-    use atomos_config::schema::firewall::Port;
     use atomos_packet::capture;
+    use atomos_port::Port;
 
     use super::{Window, Windows};
     use crate::testing::plan::{Placed, Wire};
@@ -486,7 +486,7 @@ pub(crate) mod tests {
             seen,
             [Connection {
                 port: Port::udp(5683),
-                ..connection("readings", "plant", 0)
+                ..connection("readings", "plant", 5683)
             }]
         );
     }

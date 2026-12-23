@@ -79,6 +79,7 @@ use atomos_objects::{
     AbstractName, Bus, DbusName, DeviceName, Endpoint, NetworkNamespace, Object, Port, Sharing,
     SocketKey, SocketPath, UnixType,
 };
+use atomos_test_world::claim::{Check, Claim, NetworkRole};
 
 /// PID 1's unit: the service manager's own group.
 const MANAGER: &str = "init.scope";
@@ -683,40 +684,19 @@ pub(crate) struct Networks {
     pub(crate) joined: BTreeMap<String, BTreeSet<u16>>,
 }
 
-/// The networks and their TCP ports a claim's fields say: a network's
-/// name, what the machine is on it -- `provider` or `consumer` --, then its
-/// ports apart by commas, `-` for none, triple after triple.
-///
-/// # Errors
-///
-/// Fields that are no such triples.
-pub(crate) fn networks(fields: &[&str]) -> Result<Networks, String> {
-    if fields.len() % 3 != 0 {
-        return Err(format!(
-            "{} field(s): a network's name, its role and its ports, triple after triple",
-            fields.len()
-        ));
-    }
-    let mut declared = Networks::default();
-    for triple in fields.chunks(3) {
-        let held = match triple[1] {
-            "provider" => &mut declared.served,
-            "consumer" => &mut declared.joined,
-            role => return Err(format!("{role:?} is no role on a network")),
+/// The networks and their TCP ports a claim declares: each network's
+/// name, what the machine is on it -- a provider or a consumer -- and its
+/// ports.
+pub(crate) fn networks(declared: &[(String, NetworkRole, Vec<u16>)]) -> Networks {
+    let mut networks = Networks::default();
+    for (network, role, ports) in declared {
+        let held = match role {
+            NetworkRole::Provider => &mut networks.served,
+            NetworkRole::Consumer => &mut networks.joined,
         };
-        let ports = match triple[2] {
-            "-" => BTreeSet::new(),
-            ports => ports
-                .split(',')
-                .map(|port| {
-                    port.parse::<u16>()
-                        .map_err(|_| format!("{port:?} is no port"))
-                })
-                .collect::<Result<_, _>>()?,
-        };
-        held.insert(triple[0].to_owned(), ports);
+        held.insert(network.clone(), ports.iter().copied().collect());
     }
-    Ok(declared)
+    networks
 }
 
 /// The networks of `declared` a TCP listener outside the harness reaches,
@@ -1095,57 +1075,55 @@ fn inet_line(
     )
 }
 
-/// The tunnels a claim's fields declare: an interface's module and name,
-/// `wireguard/<network>` or `links/<name>`, then its UDP port, pair after
-/// pair.
-///
-/// # Errors
-///
-/// Fields that are no such pairs.
-pub(crate) fn tunnels(fields: &[&str]) -> Result<BTreeMap<u16, String>, String> {
-    if fields.len() % 2 != 0 {
-        return Err(format!(
-            "{} field(s): an interface and its port, pair after pair",
-            fields.len()
-        ));
-    }
-    fields
-        .chunks(2)
-        .map(|pair| {
-            pair[1]
-                .parse::<u16>()
-                .map(|port| (port, pair[0].to_owned()))
-                .map_err(|_| format!("{:?} is no port", pair[1]))
-        })
+/// The tunnels a claim declares, by their UDP ports: an interface's module
+/// and name, `wireguard/<network>` or `links/<name>`, at each.
+pub(crate) fn tunnels(declared: &[(String, u16)]) -> BTreeMap<u16, String> {
+    declared
+        .iter()
+        .map(|(interface, port)| (*port, interface.clone()))
         .collect()
 }
 
-/// What the claims of the machine's sockets say of it (`kind`, `fields`),
-/// the machine read by `read`: none for a claim of another kind.
-pub(crate) fn about_read(
-    kind: &str,
-    fields: &[&str],
+/// `sockets-attributed`, of the tunnels `declared`, the machine read by
+/// `read`.
+fn attributed_read(
+    declared: &[(String, u16)],
     read: impl Fn() -> Result<Facts, String>,
-) -> Option<crate::answer::Answer> {
-    use crate::answer::Answer;
-    Some(match (kind, fields) {
-        ("sockets-attributed", fields) => match (tunnels(fields), read()) {
-            (Err(why), _) | (_, Err(why)) => Answer::Failed(why),
-            (Ok(tunnels), Ok(facts)) => attributed(&inventory(&facts, &tunnels)),
-        },
-        ("listeners-declared", fields) => match (networks(fields), read()) {
-            (Err(why), _) | (_, Err(why)) => Answer::Failed(why),
-            (Ok(declared_on), Ok(facts)) => {
-                declared(&inventory(&facts, &BTreeMap::new()), &declared_on, &facts)
-            }
-        },
-        _ => return None,
-    })
+) -> crate::answer::Answer {
+    match read() {
+        Err(why) => crate::answer::Answer::Failed(why),
+        Ok(facts) => attributed(&inventory(&facts, &tunnels(declared))),
+    }
 }
 
-/// What the claims of the machine's sockets say of it now.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<crate::answer::Answer> {
-    about_read(kind, fields, machine::read)
+/// `listeners-declared`, of the networks `declared_on`, the machine read
+/// by `read`.
+fn declared_read(
+    declared_on: &[(String, NetworkRole, Vec<u16>)],
+    read: impl Fn() -> Result<Facts, String>,
+) -> crate::answer::Answer {
+    match read() {
+        Err(why) => crate::answer::Answer::Failed(why),
+        Ok(facts) => declared(
+            &inventory(&facts, &BTreeMap::new()),
+            &networks(declared_on),
+            &facts,
+        ),
+    }
+}
+
+/// `sockets-attributed`, of the machine now: every socket and bus name has
+/// an owner, the tunnels `declared` theirs.
+pub(crate) fn about_attributed(declared: &[(String, u16)]) -> crate::answer::Answer {
+    attributed_read(declared, machine::read)
+}
+
+/// `listeners-declared`, of the machine now: every TCP listener on a
+/// network's address is at a port declared there.
+pub(crate) fn about_declared(
+    declared_on: &[(String, NetworkRole, Vec<u16>)],
+) -> crate::answer::Answer {
+    declared_read(declared_on, machine::read)
 }
 
 /// The serial line the harness reads the machine on, by the kernel's own
@@ -1195,7 +1173,7 @@ fn bounded(line: &str) -> String {
 /// tunnels attributed and the served networks' ports read as `claims`' own
 /// claims of the sockets declare them. Where the line cannot be written,
 /// why is said on the daemon's own console and journal.
-pub(crate) fn said(after: &str, claims: &[crate::claim::Claim]) {
+pub(crate) fn said(after: &str, claims: &[Claim]) {
     said_to(after, claims, &serial());
 }
 
@@ -1209,7 +1187,7 @@ pub(crate) fn said(after: &str, claims: &[crate::claim::Claim]) {
     clippy::disallowed_methods,
     reason = "a process's own record, appended a line at a time on the test machine's serial console: no state its next start reads (§5d rule 52)"
 )]
-fn said_to(after: &str, claims: &[crate::claim::Claim], serial: &std::path::Path) {
+fn said_to(after: &str, claims: &[Claim], serial: &std::path::Path) {
     let lines = said_of(after, claims, machine::read);
     if let Err(why) = said_on(&lines, || {
         // Appended: each line is opened anew, and goes after the last.
@@ -1236,32 +1214,30 @@ fn said_on<W: std::io::Write>(
     Ok(())
 }
 
-/// The fields of `claims`' claim of `kind`, none where there is no such
-/// claim.
-fn fields_of<'a>(claims: &'a [crate::claim::Claim], kind: &str) -> Vec<&'a str> {
-    claims
-        .iter()
-        .find(|claim| claim.kind == kind)
-        .map_or_else(Vec::new, |claim| {
-            claim.fields.iter().map(String::as_str).collect()
-        })
+/// The tunnels and the networks `claims`' own claims of the sockets
+/// declare: none where there is no such claim.
+fn declared_by(claims: &[Claim]) -> (BTreeMap<u16, String>, Networks) {
+    let mut declared = (BTreeMap::new(), Networks::default());
+    for claim in claims {
+        match &claim.check {
+            Check::SocketsAttributed { tunnels: by } if declared.0.is_empty() => {
+                declared.0 = tunnels(by);
+            }
+            Check::ListenersDeclared { networks: on } if declared.1 == Networks::default() => {
+                declared.1 = networks(on);
+            }
+            _ => {}
+        }
+    }
+    declared
 }
 
 /// The lines [`said`] says, the machine read by `read`.
-fn said_of(
-    after: &str,
-    claims: &[crate::claim::Claim],
-    read: impl Fn() -> Result<Facts, String>,
-) -> Vec<String> {
-    let declared = (
-        tunnels(&fields_of(claims, "sockets-attributed")),
-        networks(&fields_of(claims, "listeners-declared")),
-    );
-    match (declared, read()) {
-        ((Ok(tunnels), Ok(networks)), Ok(facts)) => {
-            lines(&inventory(&facts, &tunnels), &facts, &networks, after)
-        }
-        ((Err(why), _) | (_, Err(why)), _) | (_, Err(why)) => vec![
+fn said_of(after: &str, claims: &[Claim], read: impl Fn() -> Result<Facts, String>) -> Vec<String> {
+    let (tunnels, networks) = declared_by(claims);
+    match read() {
+        Ok(facts) => lines(&inventory(&facts, &tunnels), &facts, &networks, after),
+        Err(why) => vec![
             format!("{SAID}after {after}"),
             format!("{SAID}could not be read: {why}"),
         ],
@@ -1276,14 +1252,51 @@ mod tests {
     use atomos_netlink::diagnostics::{
         InetSocket, KernelSocket, PacketSocket, Transport, UnixName, UnixSocket,
     };
+    use atomos_test_world::claim::{Check, Claim};
 
     use super::{
-        BusName, Facts, Held, Holder, Inventory, Kind, Listening, Networks, Owner, Recorded, about,
-        about_read, attributed, declared, inventory, key, key_said, kind, lines, listeners_of,
-        networks, owner, said, said_of, tunnels,
+        BusName, Facts, Held, Holder, Inventory, Kind, Listening, Networks, Owner, Recorded,
+        about_attributed, attributed, attributed_read, declared, declared_read, inventory, key,
+        key_said, kind, lines, listeners_of, owner, said, said_of,
     };
     use crate::answer::Answer;
-    use crate::claim::Claim;
+
+    /// The networks a `listeners-declared` claim with `fields` declares,
+    /// read as its line is -- or why the reader refused it.
+    fn networks(fields: &[&str]) -> Result<Networks, String> {
+        match crate::program::tests::read("sockets:listeners", "listeners-declared", fields)?.check
+        {
+            Check::ListenersDeclared { networks } => Ok(super::networks(&networks)),
+            other => Err(format!("read as {other:?}")),
+        }
+    }
+
+    /// The tunnels a `sockets-attributed` claim with `fields` declares,
+    /// read as its line is -- or why the reader refused it.
+    fn tunnels(fields: &[&str]) -> Result<BTreeMap<u16, String>, String> {
+        match crate::program::tests::read("sockets:attributed", "sockets-attributed", fields)?.check
+        {
+            Check::SocketsAttributed { tunnels } => Ok(super::tunnels(&tunnels)),
+            other => Err(format!("read as {other:?}")),
+        }
+    }
+
+    /// What a claim of the sockets of `kind` with `fields` says of the
+    /// machine `read` reads: none where the line is no such claim.
+    fn about_read(
+        kind: &str,
+        fields: &[&str],
+        read: impl Fn() -> Result<Facts, String>,
+    ) -> Option<Answer> {
+        match crate::program::tests::read("sockets:any", kind, fields)
+            .ok()?
+            .check
+        {
+            Check::SocketsAttributed { tunnels } => Some(attributed_read(&tunnels, read)),
+            Check::ListenersDeclared { networks } => Some(declared_read(&networks, read)),
+            _ => None,
+        }
+    }
 
     /// The groups the tests' sockets are made in, by their inodes.
     const GROUPS: [(u64, &str); 8] = [
@@ -2086,14 +2099,8 @@ mod tests {
         );
         assert_eq!(networks(&[]), Ok(Networks::default()));
         assert!(networks(&["lan", "-"]).is_err());
-        assert_eq!(
-            networks(&["lan", "provider", "65536"]),
-            Err("\"65536\" is no port".to_owned())
-        );
-        assert_eq!(
-            networks(&["lan", "router", "22"]),
-            Err("\"router\" is no role on a network".to_owned())
-        );
+        assert!(networks(&["lan", "provider", "65536"]).is_err());
+        assert!(networks(&["lan", "router", "22"]).is_err());
         assert_eq!(
             tunnels(&["wireguard/vpn", "51820", "links/b", "51821"]),
             Ok(BTreeMap::from([
@@ -2102,10 +2109,7 @@ mod tests {
             ]))
         );
         assert!(tunnels(&["wireguard/vpn"]).is_err());
-        assert_eq!(
-            tunnels(&["wireguard/vpn", "x"]),
-            Err("\"x\" is no port".to_owned())
-        );
+        assert!(tunnels(&["wireguard/vpn", "x"]).is_err());
     }
 
     // Requirement: every socket and bus name is said a line each, a
@@ -2310,13 +2314,7 @@ mod tests {
 
     /// A claim of `kind` with `fields`.
     fn claim(kind: &str, fields: &[&str]) -> Claim {
-        Claim {
-            id: format!("sockets:{kind}"),
-            origin: "-:-".to_owned(),
-            live: true,
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        }
+        crate::program::tests::claimed(&format!("sockets:{kind}"), kind, fields)
     }
 
     // Requirement: the two claims are answered from the machine read once
@@ -2338,12 +2336,8 @@ mod tests {
             about_read("sockets-attributed", &[], read),
             Some(Answer::Failed(_))
         ));
-        assert_eq!(
-            about_read("sockets-attributed", &["x"], read),
-            Some(Answer::Failed(
-                "1 field(s): an interface and its port, pair after pair".to_owned()
-            ))
-        );
+        // A line that is no such claim is refused where it is read.
+        assert_eq!(about_read("sockets-attributed", &["x"], read), None);
         assert_eq!(
             about_read("listeners-declared", &["lan", "provider", "-"], read),
             Some(Answer::Measured(
@@ -2356,13 +2350,8 @@ mod tests {
             )),
             Some(Answer::Failed("refused".to_owned()))
         );
-        assert_eq!(about_read("file-mode", &[], read), None);
         // The daemon's own tests read no machine.
-        assert!(matches!(
-            about("sockets-attributed", &[]),
-            Some(Answer::Failed(_))
-        ));
-        assert_eq!(about("timezone", &["UTC"]), None);
+        assert!(matches!(about_attributed(&[]), Answer::Failed(_)));
 
         let claims = [claim("sockets-attributed", &["wireguard/vpn", "51820"])];
         let lines = said_of("the round", &claims, read);
@@ -2377,11 +2366,7 @@ mod tests {
                 "SOCKET could not be read: refused"
             ]
         );
-        assert_eq!(
-            said_of("the round", &[claim("listeners-declared", &["lan"])], read)[1],
-            "SOCKET could not be read: 1 field(s): a network's name, its role and its ports, \
-             triple after triple"
-        );
+
         // The daemon's own tests have no serial line: why is said instead.
         said("the round", &claims);
         // A serial line there: the lines are on it, the inventory's header

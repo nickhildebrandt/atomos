@@ -46,6 +46,7 @@
 //!   saying so.
 
 use atomos_secret::credential::NOT_GIVEN;
+use atomos_test_world::claim::Argv;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::expectations::reading::{LATE, TESTD, cursor, read, says};
@@ -189,7 +190,7 @@ fn breaker() -> Breaker {
     Breaker::Commands {
         breaks: drop_in.laid(&[(Section::Service, &one_missing())]),
         mends: drop_in.taken(),
-        outcome: atomos_test_world::answer::Outcome::Otherwise,
+        outcome: atomos_test_answer::Outcome::Otherwise,
     }
 }
 
@@ -202,14 +203,16 @@ pub(super) fn quorum_uncredentialed(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "timeout".to_owned(),
-                format!("--kill-after={KILLED_AFTER}"),
-                BOUND.to_string(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                script(),
-            ],
+                vec![
+                    format!("--kill-after={KILLED_AFTER}"),
+                    BOUND.to_string(),
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    script(),
+                ],
+            ),
         },
     }
 }

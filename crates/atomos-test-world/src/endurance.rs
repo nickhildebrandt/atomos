@@ -84,7 +84,7 @@
 
 use std::time::Duration;
 
-use crate::answer::PREFIX;
+use atomos_test_answer::PREFIX;
 
 /// How often the machine's resources are sampled, on its own clock.
 pub const EVERY: Duration = Duration::from_mins(10);
@@ -505,7 +505,7 @@ impl Endured {
             self.verdict.word(),
             self.resource.word(),
             self.subject.name(),
-            crate::escape(&self.reason)
+            atomos_test_answer::escape(&self.reason)
         )
     }
 
@@ -529,7 +529,7 @@ impl Endured {
             verdict,
             resource,
             subject,
-            reason: crate::unescape(reason),
+            reason: atomos_test_answer::unescape(reason),
         })
     }
 }

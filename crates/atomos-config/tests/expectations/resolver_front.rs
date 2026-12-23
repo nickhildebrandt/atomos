@@ -3,8 +3,9 @@
 //! The resolver's front of DNS over TLS under its own profile, enforced
 //! (Q-634, D-20270101-0213), apart from the standing hardening's claims.
 
-use atomos_config::expectations::{Breaker, Check, Level, Origin};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Origin};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::claim;
 use super::common::projects::alone;

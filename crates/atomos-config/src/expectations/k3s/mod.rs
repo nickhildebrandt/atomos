@@ -16,6 +16,7 @@
 //! (`atomos test`, a member of its cluster beside it).
 
 use atomos_feeds::sets::TABLE;
+use atomos_test_world::claim::Argv;
 
 use super::{
     Breaker, Check, DropIn, Expectation, Guarded, Level, Origin, Outcome, Section, Stopped, Takes,
@@ -119,12 +120,17 @@ pub(super) fn taken_by_an_attack(config: &Config) -> Takes {
 }
 
 /// `script`, run by the shell with `arguments` after it as `$0`, `$1`...
-fn shell(script: &str, arguments: &[&str]) -> Vec<String> {
-    ["sh", "-c", script]
-        .into_iter()
-        .chain(arguments.iter().copied())
-        .map(str::to_owned)
-        .collect()
+fn shell(script: &str, arguments: &[&str]) -> Argv {
+    let mut argv = Argv::from(["sh", "-c", script]);
+    argv.extend(arguments.iter().map(|argument| (*argument).to_owned()));
+    argv
+}
+
+/// `argv`, given up after `within`, as `timeout(1)` writes a duration.
+fn timed(within: &str, argv: &[String]) -> Argv {
+    let mut timed = Argv::from(["timeout", within]);
+    timed.extend(argv.iter().cloned());
+    timed
 }
 
 /// k3s's own client, asked as root with the kubeconfig k3s writes for it
@@ -275,7 +281,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin("sites.cluster"),
             check: Check::CommandOutputContains {
-                argv: vec!["sha256sum".to_owned(), K3S_PROGRAM.to_owned()],
+                argv: Argv::new("sha256sum".to_owned(), vec![K3S_PROGRAM.to_owned()]),
                 needle: format!("{K3S_SHA256}  {K3S_PROGRAM}"),
             },
         },
@@ -439,9 +445,9 @@ fn granted_devices(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), GRANTED_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                GRANTED_WITHIN,
+                &shell(
                     &format!(
                         "{}{}; {}",
                         granted_devices_script(),
@@ -456,8 +462,8 @@ fn granted_devices(name: &str, origin: Origin) -> Expectation {
                         super::reading::TESTD,
                         &runc(),
                     ],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -658,10 +664,10 @@ fn pod_security(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), POD_SECURITY_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(&pod_security_script(), &[POLICY]))
-                .collect(),
+            argv: timed(
+                POD_SECURITY_WITHIN,
+                &shell(&pod_security_script(), &[POLICY]),
+            ),
         },
     }
 }
@@ -806,9 +812,9 @@ fn workload_objects(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), WORKLOAD_OBJECTS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                WORKLOAD_OBJECTS_WITHIN,
+                &shell(
                     &namespace_taken_away(WORKLOAD_OBJECTS, WORKLOAD_OBJECTS_ASKED),
                     &[
                         OBJECTS_POLICY,
@@ -819,8 +825,8 @@ fn workload_objects(name: &str, origin: Origin) -> Expectation {
                         REFUSAL,
                         CONTROLLERS,
                     ],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -973,9 +979,9 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), WORKLOAD_BOUNDS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                WORKLOAD_BOUNDS_WITHIN,
+                &shell(
                     &namespace_taken_away(WORKLOAD_BOUNDS, WORKLOAD_BOUNDS_ASKED),
                     &[
                         OBJECTS_POLICY,
@@ -987,8 +993,8 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
                         &deployment,
                         &autoscaler,
                     ],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -1022,10 +1028,7 @@ fn pod_sources(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), POD_SOURCES_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(POD_SOURCES, &[name, PODS_SET]))
-                .collect(),
+            argv: timed(POD_SOURCES_WITHIN, &shell(POD_SOURCES, &[name, PODS_SET])),
         },
     }
 }
@@ -1089,13 +1092,13 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), PODS_RESOLVER_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                PODS_RESOLVER_WITHIN,
+                &shell(
                     PODS_RESOLVER_CLAIM,
                     &[name, PODS_RESOLVER, address.unwrap_or("")],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -1154,9 +1157,9 @@ fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), TLS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                TLS_WITHIN,
+                &shell(
                     TLS,
                     &[
                         &cluster.address,
@@ -1165,8 +1168,8 @@ fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
                         &certificate,
                         &key,
                     ],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -1203,9 +1206,9 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
-                argv: ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
-                    .into_iter()
-                    .chain(shell(
+                argv: timed(
+                    BELOW_THE_BASE_WITHIN,
+                    &shell(
                         &below_the_base(),
                         &[
                             crate::layers::WORKLOAD,
@@ -1213,8 +1216,8 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
                             &KUBELET_PORT.to_string(),
                             K3S_SUBGROUP,
                         ],
-                    ))
-                    .collect(),
+                    ),
+                ),
             },
         },
     ]
@@ -1308,17 +1311,17 @@ fn controllers(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), KUBELET_CONTROLLERS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                KUBELET_CONTROLLERS_WITHIN,
+                &shell(
                     KUBELET_CONTROLLERS,
                     &[
                         &[name, &PODS_ROOT[1..], UNMANAGED_CONTROLLER][..],
                         &DELEGATED_CONTROLLERS[..],
                     ]
                     .concat(),
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -1491,20 +1494,26 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
-                argv: [
+                argv: Argv::new(
                     "timeout".to_owned(),
-                    format!("--kill-after={KILLED_AFTER}"),
-                    APART_WITHIN.to_string(),
-                ]
-                .into_iter()
-                .chain(shell(
-                    &format!(
-                        "{APART_FROM_THE_START}{}\n{APART_FROM_THE_START_ASKED}",
-                        super::layers::on_every_end("gone", "exit 1", "TERM")
-                    ),
-                    &[START, K3S_UNIT, "multi-user.target", "boot-complete.target"],
-                ))
-                .collect(),
+                    [
+                        format!("--kill-after={KILLED_AFTER}"),
+                        APART_WITHIN.to_string(),
+                    ]
+                    .into_iter()
+                    .chain(
+                        shell(
+                            &format!(
+                                "{APART_FROM_THE_START}{}\n{APART_FROM_THE_START_ASKED}",
+                                super::layers::on_every_end("gone", "exit 1", "TERM")
+                            ),
+                            &[START, K3S_UNIT, "multi-user.target", "boot-complete.target"],
+                        )
+                        .iter()
+                        .cloned(),
+                    )
+                    .collect(),
+                ),
             },
         },
     ]
@@ -1537,9 +1546,7 @@ fn founding(cluster: &Cluster, name: &str) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
-            argv: ["systemctl", "show", "-P", "ExecStartPre", K3S_UNIT]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["systemctl", "show", "-P", "ExecStartPre", K3S_UNIT]),
             needle: format!("cluster-join {role}"),
         },
     }

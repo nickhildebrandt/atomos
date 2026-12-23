@@ -103,6 +103,8 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
+use atomos_test_world::claim::Argv;
+
 use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why};
 use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
@@ -305,10 +307,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Two,
         origin: origin(),
         check: Check::CommandSucceeds {
-            argv: ["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            argv: Argv::from(["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]),
         },
     });
     out.push(favoured_dynamic_modifications(origin()));
@@ -407,16 +406,14 @@ fn app_openable(
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "systemctl",
                 "--user",
                 manager.as_str(),
                 "show",
                 "--property=LoadState",
                 unit.as_str(),
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "LoadState=loaded".to_owned(),
         },
     })
@@ -453,12 +450,14 @@ pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) ->
         level: Level::Two,
         origin,
         check: Check::CommandOutputExcludes {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=ExecStart".to_owned(),
-                unit.to_owned(),
-            ],
+                vec![
+                    "show".to_owned(),
+                    "--property=ExecStart".to_owned(),
+                    unit.to_owned(),
+                ],
+            ),
             needle: ASKED.to_owned(),
         },
     }
@@ -574,10 +573,7 @@ fn fonts_mapped(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: [super::reading::TESTD, "mapping", FONTS, VOLATILE_ROOT]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            argv: Argv::from([super::reading::TESTD, "mapping", FONTS, VOLATILE_ROOT]),
         },
     }
 }
@@ -601,12 +597,10 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=LoadState".to_owned(),
-                unit,
-            ],
+                vec!["show".to_owned(), "--property=LoadState".to_owned(), unit],
+            ),
             needle: "LoadState=not-found".to_owned(),
         },
     }

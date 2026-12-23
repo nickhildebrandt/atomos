@@ -17,25 +17,15 @@ use super::units::{PACE, Pace, Units, answered, undisturbed, within};
 use super::{Kernel, program_on};
 use crate::answer::{Answer, Failing, Outcome};
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "xdp-vlan-remade";
-
-/// `xdp-vlan-remade` asked with `fields`: none where they are not an
-/// interface and the script that makes it again.
+/// `xdp-vlan-remade`, asked of `interface` and the script `remaking` that
+/// makes it again.
 pub(crate) fn about(
-    fields: &[&str],
+    interface: &str,
+    remaking: &str,
     kernel: &mut dyn Kernel,
     units: &mut dyn Units,
-) -> Option<Answer> {
-    match fields {
-        [interface, remaking] => Some(answered(remade(
-            interface,
-            remaking,
-            (kernel, units),
-            &PACE,
-        ))),
-        _ => None,
-    }
+) -> Answer {
+    answered(remade(interface, remaking, (kernel, units), &PACE))
 }
 
 /// `interface` made again by `remaking`, and the program and its Kea back
@@ -242,20 +232,15 @@ mod tests {
     }
 
     #[test]
-    fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
-        assert_eq!(
-            about(&["guests"], &mut Attached(true), &mut Machine::default()),
-            None
-        );
+    fn asked_of_an_interface_that_is_not_there_nothing_is_made_again() {
         assert_eq!(
             about(
-                &["guests", REMAKING],
+                "guests",
+                REMAKING,
                 &mut Attached(true),
                 &mut Machine::default()
             ),
-            Some(Answer::Failed(
-                "guests is not there: nothing is made again".to_owned()
-            ))
+            Answer::Failed("guests is not there: nothing is made again".to_owned())
         );
     }
 }

@@ -31,10 +31,11 @@
 //! asked there -- the answer the prober gives a claim that nothing of it
 //! answers on the way out.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
+use atomos_config::expectations::{Breaker, Expectation, Origin, wire};
 use atomos_qemu::machine;
+use atomos_test_answer::{Answer, Speaker, Verdict};
 use atomos_test_image::fitting::Laid;
-use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_world::claim::{Check, Level};
 use atomos_testkit::qemu::{self, Machine, Machines, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 

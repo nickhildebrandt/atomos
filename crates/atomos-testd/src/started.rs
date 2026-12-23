@@ -27,10 +27,8 @@ use atomos_dbus::connection::Connection;
 use atomos_error::said;
 use atomos_systemd_client::manager::{self, Instance};
 use atomos_systemd_client::unit::{self, Activation, ActiveState};
-use atomos_test_world::patience::ONCE_STARTED;
 
 use crate::answer::Answer;
-use crate::claim::Claim;
 use crate::fresh_run::{Heard, heard, left, state, unit_said};
 use crate::service_manager::Failed;
 
@@ -78,33 +76,24 @@ pub(crate) fn over(address: &str, name: &str, within: Duration) -> Result<(), Fa
     Ok(())
 }
 
-/// The answer to `claim`, of the kind [`ONCE_STARTED`]: the claim inside it
-/// asked by `inside` once its unit's start is over ([`over`], of the manager
-/// on the bus at `address`); failed, with why, where it was not in time or
-/// the manager could not be asked, or where the claim holds none.
-pub(crate) fn asked(claim: &Claim, address: &str, inside: &dyn Fn(&Claim) -> Answer) -> Answer {
-    let [unit, seconds, kind, rest @ ..] = &claim.fields[..] else {
-        return Answer::Failed(format!(
-            "{ONCE_STARTED} takes a unit, its seconds and a claim inside it, not {:?}",
-            claim.fields
-        ));
-    };
-    let Ok(seconds) = seconds.parse::<u64>() else {
-        return Answer::Failed(format!(
-            "{ONCE_STARTED} waits whole seconds, not {seconds:?}"
-        ));
-    };
-    if let Err(failed) = over(address, unit, Duration::from_secs(seconds)) {
+/// The answer to a claim of the kind
+/// [`ONCE_STARTED`](atomos_test_world::patience::ONCE_STARTED): the claim
+/// inside it, asked by `inside` once the start of `unit` is over, `within`
+/// seconds at most ([`over`], of the manager on the bus at `address`);
+/// failed, with why, where it was not in time or the manager could not be
+/// asked.
+pub(crate) fn asked(
+    (unit, within): (&str, u32),
+    address: &str,
+    inside: impl FnOnce() -> Answer,
+) -> Answer {
+    if let Err(failed) = over(address, unit, Duration::from_secs(u64::from(within))) {
         return Answer::Failed(format!(
             "asked once the start of {unit} is over, which could not be waited for: {}",
             said(&failed)
         ));
     }
-    inside(&Claim {
-        kind: kind.clone(),
-        fields: rest.to_vec(),
-        ..claim.clone()
-    })
+    inside()
 }
 
 #[cfg(test)]
@@ -119,7 +108,6 @@ mod tests {
 
     use super::{asked, over};
     use crate::answer::Answer;
-    use crate::claim::Claim;
     use crate::service_manager::tests::{changed, course};
 
     /// The manager's name, as the specification gives it: the test's own
@@ -249,68 +237,34 @@ mod tests {
         }
     }
 
-    /// The claim `fields` of the kind `once-started`, as the daemon reads
-    /// it.
-    fn claim(fields: &[&str]) -> Claim {
-        Claim {
-            id: "time:synchronised".to_owned(),
-            origin: "time:-".to_owned(),
-            live: true,
-            kind: "once-started".to_owned(),
-            fields: fields.iter().map(|&field| field.to_owned()).collect(),
-        }
-    }
-
     /// Verifies: a `once-started` claim is answered as the claim inside it,
     /// asked once the wait is over, and fails -- the claim inside never
     /// asked -- where the start was not over within its seconds, said with
-    /// the unit as its manager said it last, where its seconds are no
-    /// number, or where it holds no claim. Technique: partitions. Oracle:
-    /// docs/boot/testd.md, `once-started`.
+    /// the unit as its manager said it last; seconds that are no number
+    /// and a claim that holds none are the reader's to refuse. Technique:
+    /// partitions. Oracle: docs/boot/testd.md, `once-started`.
     #[test]
     fn a_once_started_claim_is_answered_as_the_claim_inside_it_once_its_wait_is_over() {
         let bus = played_starts();
-        let asked_inside = std::cell::RefCell::new(Vec::new());
-        let inside = |inner: &Claim| {
-            asked_inside
-                .borrow_mut()
-                .push((inner.kind.clone(), inner.fields.clone()));
+        let asked_inside = std::cell::Cell::new(0_u32);
+        let inside = || {
+            asked_inside.set(asked_inside.get() + 1);
             Answer::Measured("held".to_owned())
         };
         assert_eq!(
-            asked(
-                &claim(&["queued.timer", "60", "command-succeeds", "true"]),
-                bus.address(),
-                &inside
-            ),
+            asked(("queued.timer", 60), bus.address(), inside),
             Answer::Measured("held".to_owned())
         );
-        assert_eq!(
-            asked_inside.take(),
-            [("command-succeeds".to_owned(), vec!["true".to_owned()])]
-        );
-        let failed = |fields: &[&str]| match asked(&claim(fields), bus.address(), &inside) {
-            Answer::Failed(why) => why,
-            other => panic!("{fields:?}: {other:?}"),
+        assert_eq!(asked_inside.take(), 1);
+        let Answer::Failed(why) = asked(("stuck.service", 3), bus.address(), inside) else {
+            panic!("a start not over in time holds nothing");
         };
         assert_eq!(
-            failed(&["stuck.service", "3", "command-succeeds", "true"]),
+            why,
             "asked once the start of stuck.service is over, which could not be waited for: \
              stuck.service was still starting after 3 s: activating (start), job 7 queued, run \
              01010101010101010101010101010101"
         );
-        assert_eq!(
-            failed(&["queued.timer", "a minute", "command-succeeds", "true"]),
-            "once-started waits whole seconds, not \"a minute\""
-        );
-        assert_eq!(
-            failed(&["queued.timer", "60"]),
-            "once-started takes a unit, its seconds and a claim inside it, not [\"queued.timer\", \
-             \"60\"]"
-        );
-        assert!(
-            asked_inside.borrow().is_empty(),
-            "asked inside: {asked_inside:?}"
-        );
+        assert_eq!(asked_inside.get(), 0, "asked inside a start not over");
     }
 }

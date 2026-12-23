@@ -4,8 +4,9 @@
 //! (decision 0202, roadmap M12.104), and claimed alike on each.
 
 use atomos_config::expectations::{
-    Breaker, Check, Expectation, Level, Origin, POWER_SOCKET, POWER_UNIT, under_its_ceiling,
+    Breaker, Expectation, Origin, POWER_SOCKET, POWER_UNIT, under_its_ceiling,
 };
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -50,16 +51,13 @@ fn a_machine_of_no_declaration_claims_its_power_service_answers_on_its_socket() 
     assert_eq!(
         answers.check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "varlinkctl",
                 "call",
                 POWER_SOCKET,
                 "de.ts13.atomos.Power.GetState",
                 "{}",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            ]),
             needle: "\"profile\"".to_owned(),
         }
     );
@@ -68,7 +66,7 @@ fn a_machine_of_no_declaration_claims_its_power_service_answers_on_its_socket() 
         Breaker::Commands {
             breaks: "systemctl stop atomos-power.socket atomos-power.service".to_owned(),
             mends: "systemctl start atomos-power.socket atomos-power.service".to_owned(),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         }
     );
 }

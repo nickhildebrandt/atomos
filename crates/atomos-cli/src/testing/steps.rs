@@ -46,7 +46,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_output::{Outcome, Output, Route};
 use atomos_provider_simulator::Concentrator;
-use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+use atomos_test_answer::{Answer as Line, Speaker, Verdict};
+use atomos_test_world::claim::Claim;
 use atomos_test_world::steps::{Act, Step, Steps};
 
 use super::admission::{self, Need, Room};
@@ -449,7 +450,7 @@ impl Stepped {
     /// `here`, with every test's and step's of its own.
     pub(super) fn answers(
         &self,
-        claims: &str,
+        claims: &[Claim],
         (image, prober): (&str, &str),
         (left, mut here): (&BTreeMap<String, String>, BTreeMap<String, Answer>),
     ) -> Vec<report::Claim> {
@@ -592,7 +593,7 @@ impl Main {
 /// no record, or any machine differs -- an image of another digest, a
 /// machine the main world did not run, or one it ran that the world does
 /// not: that world asks every claim itself.
-pub(super) fn held_to(main: Option<&Main>, images: &Images, claims: &str) -> Option<Held> {
+pub(super) fn held_to(main: Option<&Main>, images: &Images, claims: &[Claim]) -> Option<Held> {
     main.filter(|main| main.images == *images)
         .map(|main| Held::derived(&main.image, &main.prober, claims))
 }
@@ -605,7 +606,7 @@ pub(super) trait Boots {
     type Planned;
 
     /// The image's claims file, as the build wrote it.
-    fn claims(&self) -> &str;
+    fn claims(&self) -> &[Claim];
 
     /// The image's name, as the run says it.
     fn display(&self) -> &str;
@@ -701,7 +702,7 @@ pub(super) fn asked(
 /// Where the claims file's steps do not read as the build writes them.
 pub(super) fn whole(
     left: &mut BTreeMap<String, String>,
-    claims: &str,
+    claims: &[Claim],
     display: &str,
 ) -> Result<(), Error> {
     for test in read(claims, display)? {
@@ -722,7 +723,7 @@ pub(super) fn whole(
 /// The tests of steps `claims` holds -- `display`'s claims file -- but those
 /// `left` out, which nobody asks.
 fn tests_of(
-    claims: &str,
+    claims: &[Claim],
     display: &str,
     left: &BTreeMap<String, String>,
 ) -> Result<Vec<Steps>, Error> {
@@ -734,7 +735,7 @@ fn tests_of(
 
 /// The tests of steps `claims` holds -- `display`'s claims file -- as the
 /// one reader of them reads them.
-fn read(claims: &str, display: &str) -> Result<Vec<Steps>, Error> {
+fn read(claims: &[Claim], display: &str) -> Result<Vec<Steps>, Error> {
     atomos_test_world::steps::read(claims).map_err(|refused| {
         anyhow!(
             "{display}: its claims file's steps: {}",
@@ -744,14 +745,9 @@ fn read(claims: &str, display: &str) -> Result<Vec<Steps>, Error> {
 }
 
 /// Where the claim `id` of `claims` was written, `-` for none.
-fn origin_of(claims: &str, id: &str) -> String {
-    claims
-        .lines()
-        .find_map(|line| {
-            let mut fields = line.split('\t');
-            (fields.next() == Some(id)).then(|| fields.nth(1))?
-        })
-        .unwrap_or("-")
+fn origin_of(claims: &[Claim], id: &str) -> String {
+    atomos_test_world::claim::by_id(claims, id)
+        .map_or("-", |claim| claim.origin.as_str())
         .to_owned()
 }
 
@@ -818,7 +814,7 @@ fn in_its_world(
 /// every claim of a boot is, counted -- each with where `claims` says it
 /// was written -- and how each settling's first round was waited for, a
 /// note each ([`settlings`]).
-fn told(output: &Output, test: &Steps, ran: &Ran, claims: &str) {
+fn told(output: &Output, test: &Steps, ran: &Ran, claims: &[Claim]) {
     let counting = Counting::said(output, test.steps.len() + 1);
     for (outcome, what, why) in tellings(test, ran, claims) {
         output.outcome(outcome, &counting.next(&what), &why);
@@ -830,7 +826,7 @@ fn told(output: &Output, test: &Steps, ran: &Ran, claims: &str) {
 
 /// What [`told`] tells of `test`: each step that was answered and then the
 /// test, each as it came out, `id [origin]` and why.
-fn tellings(test: &Steps, ran: &Ran, claims: &str) -> Vec<(Outcome, String, String)> {
+fn tellings(test: &Steps, ran: &Ran, claims: &[Claim]) -> Vec<(Outcome, String, String)> {
     let ids = test.steps.iter().map(Step::id).chain([test.id.as_str()]);
     ids.filter_map(|id| Some((id, answered(ran, id)?)))
         .map(|(id, answer)| {
@@ -873,7 +869,7 @@ fn answered(ran: &Ran, id: &str) -> Option<Answer> {
 /// How a test came out of its last check, `id`, being broken: as the check
 /// came out, said of the check -- after what the machine's host took, where
 /// `taken` says it and why begins with it ([`breaking::host_first`]).
-fn last_check(id: &str, came: Broken, taken: Option<atomos_test_world::answer::Taken>) -> Broken {
+fn last_check(id: &str, came: Broken, taken: Option<atomos_test_answer::Taken>) -> Broken {
     let of = |why: String| breaking::host_first(taken, &format!("its last check, {id}: "), &why);
     match came {
         Broken::Failed(why) => Broken::Failed(of(why)),
@@ -1027,7 +1023,8 @@ mod tests {
     use anyhow::{Error, anyhow};
     use atomos_monotonic::{Clock, Moved};
     use atomos_output::{Outcome, Route};
-    use atomos_test_world::answer::Speaker;
+    use atomos_test_answer::Speaker;
+    use atomos_test_world::claim::Claim;
     use atomos_test_world::steps::{Act, Step, Steps};
     use proptest::prelude::*;
 
@@ -1348,7 +1345,7 @@ mod tests {
     /// its daemon could not judge ends the test as not judged, every step
     /// after it not asked, and each is told as a failure that says so.
     /// Technique: error guessing, the fourth verdict of a check's line.
-    /// Oracle: the daemons' line format (`atomos_test_world::answer`) and
+    /// Oracle: the daemons' line format (`atomos_test_answer`) and
     /// the record's outcomes (M3.149).
     #[test]
     fn a_check_its_daemon_could_not_judge_ends_the_test_not_judged() {
@@ -1371,7 +1368,7 @@ mod tests {
             Some(&Answer::Unasked("step 2 before it did not hold".to_owned()))
         );
         assert_eq!(
-            super::tellings(&test, &ran, ""),
+            super::tellings(&test, &ran, &[]),
             [
                 (Outcome::Held, "tests:t/1 [-]".to_owned(), String::new()),
                 (
@@ -1477,13 +1474,15 @@ mod tests {
             },
             broken: Vec::new(),
         };
-        let claims = "a:one\t3\to\tfile-exists\t/x\ntests:t\t3\to\tsteps\tcheck\n\
-                      tests:t/1\t3\to\tport\ttcp/22\nb:two\t3\to\tfile-exists\t/y\n\
-                      c:three\t3\to\tfile-exists\t/z\n";
+        let claims = crate::testing::tests::claims_of(
+            "a:one\t3\to\tpath-is\t/x\tfile\ntests:t\t3\to\tsteps\tcheck\n\
+             tests:t/1\t3\to\tport-open\tlan\ttcp/22\tlan\nb:two\t3\to\tpath-is\t/y\tfile\n\
+             c:three\t3\to\tpath-is\t/z\tfile\n",
+        );
         let left = BTreeMap::from([("b:two".to_owned(), "--leave-out b:two".to_owned())]);
         let here = BTreeMap::from([("c:three".to_owned(), Answer::Held)]);
         let answers: Vec<(String, Answer)> = stepped
-            .answers(claims, ("TESTD ok a:one [o]\n", ""), (&left, here))
+            .answers(&claims, ("TESTD ok a:one [o]\n", ""), (&left, here))
             .into_iter()
             .map(|claim| (claim.id, claim.answer))
             .collect();
@@ -1568,9 +1567,9 @@ mod tests {
             ..ran
         };
         let test = steps(vec![check(1), check(2), check(3), check(4)]);
-        let claims = "tests:t/1\t3\ttests.steps.file:5\tfile-exists\t/x\n";
+        let claims = "tests:t/1\t3\ttests.steps.file:5\tpath-is\t/x\tfile\n";
         assert_eq!(
-            super::tellings(&test, &ran, claims),
+            super::tellings(&test, &ran, &crate::testing::tests::claims_of(claims)),
             [
                 (
                     Outcome::Held,
@@ -1714,10 +1713,10 @@ mod tests {
     /// Oracle: the claims file's form (docs/boot/testd.md).
     #[test]
     fn a_test_of_steps_is_left_out_whole_where_it_or_any_step_of_it_is() {
-        let claims = "tests:a\t3\to\tsteps\tcheck\tact\ntests:a/1\t3\to\tfile-exists\t/x\n\
+        let claims = "tests:a\t3\to\tsteps\tcheck\tact\ntests:a/1\t3\to\tpath-is\t/x\tfile\n\
                       tests:a/2\t3\to\trestart\tx.service\n\
-                      tests:b\t3\to\tsteps\tcheck\ntests:b/1\t3\to\tfile-exists\t/y\n\
-                      tests:c\t3\to\tsteps\tcheck\ntests:c/1\t3\to\tfile-exists\t/z\n";
+                      tests:b\t3\to\tsteps\tcheck\ntests:b/1\t3\to\tpath-is\t/y\tfile\n\
+                      tests:c\t3\to\tsteps\tcheck\ntests:c/1\t3\to\tpath-is\t/z\tfile\n";
         let mut left = BTreeMap::from([
             (
                 "tests:a/2".to_owned(),
@@ -1728,7 +1727,7 @@ mod tests {
                 "left out: --leave-out tests:b".to_owned(),
             ),
         ]);
-        super::whole(&mut left, claims, "gw").expect("read");
+        super::whole(&mut left, &crate::testing::tests::claims_of(claims), "gw").expect("read");
         assert_eq!(
             left,
             BTreeMap::from([
@@ -1754,8 +1753,12 @@ mod tests {
                 ),
             ])
         );
-        let refused = super::whole(&mut left, "tests:a\t3\to\tsteps\tcheck\n", "gw")
-            .expect_err("a step with no line");
+        let refused = super::whole(
+            &mut left,
+            &crate::testing::tests::claims_of("tests:a\t3\to\tsteps\tcheck\n"),
+            "gw",
+        )
+        .expect_err("a step with no line");
         let refused = atomos_error::said(refused.as_ref());
         assert!(
             refused.starts_with("gw: its claims file's steps: "),
@@ -1768,10 +1771,11 @@ mod tests {
     /// form.
     #[test]
     fn the_tests_of_steps_are_read_from_the_claims_file_but_those_left_out() {
-        let claims = "tests:a\t3\to\tsteps\tcheck\ntests:a/1\t3\to\tfile-exists\t/x\n\
-                      tests:b\t3\to\tsteps\tcheck\ntests:b/1\t3\to\tfile-exists\t/y\n";
+        let claims = "tests:a\t3\to\tsteps\tcheck\ntests:a/1\t3\to\tpath-is\t/x\tfile\n\
+                      tests:b\t3\to\tsteps\tcheck\ntests:b/1\t3\to\tpath-is\t/y\tfile\n";
         let left = BTreeMap::from([("tests:b".to_owned(), "--leave-out tests:b".to_owned())]);
-        let tests = super::tests_of(claims, "gw", &left).expect("read");
+        let tests =
+            super::tests_of(&crate::testing::tests::claims_of(claims), "gw", &left).expect("read");
         assert_eq!(
             tests
                 .iter()
@@ -1779,8 +1783,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["tests:a"]
         );
-        let refused = super::tests_of("tests:a\t3\to\tsteps\tcheck\n", "gw", &left)
-            .expect_err("a step with no line");
+        let refused = super::tests_of(
+            &crate::testing::tests::claims_of("tests:a\t3\to\tsteps\tcheck\n"),
+            "gw",
+            &left,
+        )
+        .expect_err("a step with no line");
         let refused = atomos_error::said(refused.as_ref());
         assert!(
             refused.starts_with("gw: its claims file's steps: "),
@@ -1793,9 +1801,10 @@ mod tests {
     #[test]
     fn a_claim_s_origin_is_its_third_field() {
         let claims = "tests:t\t3\ttests.steps:4\tsteps\tcheck\ntests:t/1\t3\ttests.steps.file:5\t\
-                      file-exists\t/x\n";
-        assert_eq!(super::origin_of(claims, "tests:t"), "tests.steps:4");
-        assert_eq!(super::origin_of(claims, "tests:u"), "-");
+                      path-is\t/x\tfile\n";
+        let claims = crate::testing::tests::claims_of(claims);
+        assert_eq!(super::origin_of(&claims, "tests:t"), "tests.steps:4");
+        assert_eq!(super::origin_of(&claims, "tests:u"), "-");
     }
 
     /// Requirement decision 0277 §3 (a test of steps broken by its last check): partition of
@@ -1827,7 +1836,7 @@ mod tests {
             assert_eq!(super::last_check("tests:t/2", came, None), said);
         }
         // What the host took stays first.
-        let taken = atomos_test_world::answer::Taken {
+        let taken = atomos_test_answer::Taken {
             steal: 1,
             unaccounted: 0,
         };
@@ -1974,7 +1983,7 @@ mod tests {
     /// `at_once` of them -- for one where it says none.
     #[derive(Default)]
     struct Disks {
-        claims: String,
+        claims: Vec<Claim>,
         unbroken: BTreeMap<String, String>,
         one: Option<PathBuf>,
         failing: Option<&'static str>,
@@ -1997,7 +2006,7 @@ mod tests {
     impl Boots for Disks {
         type Planned = ();
 
-        fn claims(&self) -> &str {
+        fn claims(&self) -> &[Claim] {
             &self.claims
         }
 
@@ -2056,7 +2065,7 @@ mod tests {
             };
             taken(&mut Booted::new(
                 &mut disk,
-                Held::derived("", "", ""),
+                Held::derived("", "", &[]),
                 Depends::default(),
                 false,
             ))
@@ -2067,13 +2076,13 @@ mod tests {
     /// `count`: each its own unit restarted -- which writes the machine's
     /// file -- and a check that reads it, before the restart where `before`
     /// says so, else after.
-    fn claims_of(count: usize, before: &[bool], order: &[usize]) -> String {
+    fn claims_of(count: usize, before: &[bool], order: &[usize]) -> Vec<Claim> {
         use std::fmt::Write as _;
         let mut claims = String::new();
         for index in order.iter().filter(|index| **index < count) {
             let id = format!("tests:t{index}");
             let (check, act) = (
-                "file-exists\t/x".to_owned(),
+                "path-is\t/x\tfile".to_owned(),
                 format!("restart\tt{index}.service"),
             );
             let (one, two, roles) = if before.get(*index).copied().unwrap_or_default() {
@@ -2087,7 +2096,7 @@ mod tests {
             )
             .expect("written");
         }
-        claims
+        crate::testing::tests::claims_of(&claims)
     }
 
     /// Every test of steps of `disks` taken, each in its world, in `run`:
@@ -2156,7 +2165,7 @@ mod tests {
                 resolves: true,
                 ..Depends::default()
             };
-            let held = Held::derived("", "", "");
+            let held = Held::derived("", "", &[]);
             let mut booted = Booted::new(&mut *disk, held, depends, by_the_record);
             let mut firsts = Vec::new();
             for act in acts {
@@ -2237,8 +2246,10 @@ mod tests {
             images(1, Some(2), &beside),
             ("TESTD ok dns:asks/lan [networks.role:4]\n", ""),
         );
-        let claims = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
-        let same = super::held_to(Some(&main), &images(1, Some(2), &beside), claims);
+        let claims = crate::testing::tests::claims_of(
+            "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\tlan\texample.org\t-\tplain\n",
+        );
+        let same = super::held_to(Some(&main), &images(1, Some(2), &beside), &claims);
         assert_eq!(
             holds(&same.expect("the main world's machines")),
             [("dns:asks/lan".to_owned(), "networks.role:4".to_owned())]
@@ -2258,12 +2269,12 @@ mod tests {
             ),
         ] {
             assert!(
-                super::held_to(Some(&main), &other, claims).is_none(),
+                super::held_to(Some(&main), &other, &claims).is_none(),
                 "{what}"
             );
         }
         assert!(
-            super::held_to(None, &images(1, Some(2), &beside), claims).is_none(),
+            super::held_to(None, &images(1, Some(2), &beside), &claims).is_none(),
             "no record"
         );
     }
@@ -2287,7 +2298,7 @@ mod tests {
                       TESTD probed ok tests:from-lan [tests.from:9:3]\n\
                       TESTD probed summary 2 answered, 0 failed\n";
         let main = super::Main::new(images(1, None, &[]), (image, prober));
-        let held = super::held_to(Some(&main), &images(1, None, &[]), "").expect("held");
+        let held = super::held_to(Some(&main), &images(1, None, &[]), &[]).expect("held");
         assert_eq!(
             holds(&held),
             [
@@ -2309,10 +2320,10 @@ mod tests {
             claims_of(2, &[false, true], &[0, 1]),
             claims_of(2, &[false, true], &[1, 0]),
         );
-        let one = |claims: &str| {
+        let one = |claims: &[Claim]| {
             let run = tempfile::tempdir().expect("a run");
             let disks = Disks {
-                claims: claims.to_owned(),
+                claims: claims.to_vec(),
                 one: Some(run.path().to_owned()),
                 at_once: 1,
                 ..Disks::default()
@@ -2324,10 +2335,10 @@ mod tests {
         assert_eq!(first.get("tests:t0"), Some(&Answer::Held));
         assert!(matches!(again.get("tests:t0"), Some(Answer::Failed(_))));
         assert_eq!(again.get("tests:t1"), Some(&Answer::Held));
-        let own = |claims: &str| {
+        let own = |claims: &[Claim]| {
             let run = tempfile::tempdir().expect("a run");
             let disks = Disks {
-                claims: claims.to_owned(),
+                claims: claims.to_vec(),
                 at_once: 2,
                 ..Disks::default()
             };
@@ -2554,12 +2565,13 @@ mod tests {
     fn a_world_restarts_disturbs_and_settles_its_machines_on_their_lines() {
         let run = tempfile::tempdir().expect("a run");
         let disks = Disks {
-            claims: "tests:w\t3\to\tsteps\tact\tact\tact\tcheck\n\
-                     tests:w/1\t3\to\trestart\tw.service\n\
-                     tests:w/2\t3\to\tdisturb\treboot\n\
-                     tests:w/3\t3\to\tdisturb\tdns\n\
-                     tests:w/4\t3\to\tfile-exists\t/x\n"
-                .to_owned(),
+            claims: crate::testing::tests::claims_of(
+                "tests:w\t3\to\tsteps\tact\tact\tact\tcheck\n\
+                 tests:w/1\t3\to\trestart\tw.service\n\
+                 tests:w/2\t3\to\tdisturb\treboot\n\
+                 tests:w/3\t3\to\tdisturb\tdns\n\
+                 tests:w/4\t3\to\tpath-is\t/x\tfile\n",
+            ),
             ..Disks::default()
         };
         let ran = taken_in(&disks, run.path(), false).ran;

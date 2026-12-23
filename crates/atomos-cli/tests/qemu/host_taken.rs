@@ -14,7 +14,7 @@ use atomos_qemu::machine::Display;
 use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal};
-use atomos_test_world::answer::{Answer, Taken, Verdict};
+use atomos_test_answer::{Answer, Taken, Verdict};
 use atomos_testkit::qemu::{self, Machine, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -89,7 +89,7 @@ fn a_failed_answer_says_first_what_its_host_took_stopped_or_throttled() {
         broke.trim_end(),
         format!(
             "TESTD broke {CLAIM} {}",
-            atomos_test_world::answer::Outcome::Otherwise.word()
+            atomos_test_answer::Outcome::Otherwise.word()
         )
     );
     as_root(&format!(

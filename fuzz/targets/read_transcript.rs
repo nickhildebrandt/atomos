@@ -9,7 +9,7 @@
 //! begun, every line it read is a line of text without a line feed, and
 //! its lines written again as records, numbered from 1, read back as
 //! themselves. The frame's length and its line feed tell a record whole
-//! from one cut (`atomos_test_world::transcript`).
+//! from one cut (`atomos_test_answer::transcript`).
 //!
 //! Each record is its number, its length and its line, the numbers from 1
 //! again at each start of the daemon. A transcript is torn by bytes that
@@ -23,7 +23,7 @@
 //!
 //! Checksums: none.
 
-use atomos_test_world::transcript::{lines, read, record};
+use atomos_test_answer::transcript::{lines, read, record};
 
 /// One run: the bytes read as a transcript, and what is read held to the
 /// frame and written again.
