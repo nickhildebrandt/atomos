@@ -8,8 +8,9 @@
 //! back as itself; its intended state, compared with a kernel that has
 //! nothing, makes links and rules, and takes nothing away.
 
+use atomos_netlink::route::Observed;
 use atomos_network_manager::intended::{Facts, intended};
-use atomos_network_manager::kernel::{Action, Observed};
+use atomos_network_manager::kernel::Action;
 use atomos_network_manager::reconciler::compare;
 
 /// One run: read the input as a network plan.

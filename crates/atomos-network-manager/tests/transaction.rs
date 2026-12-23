@@ -15,9 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
+use atomos_netlink::route::Observed;
 use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Hardware, Lease, Served};
-use atomos_network_manager::kernel::{Action, Kernel, Observed};
+use atomos_network_manager::kernel::{Action, Kernel};
 use atomos_network_manager::model::{CauseKind, Delta, Kind, Model, enforcement_key};
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::server::{Asked, Asking};
