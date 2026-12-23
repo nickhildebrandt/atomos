@@ -34,7 +34,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_event_loop::{EventLoop, Generic, PostAction, RegistrationToken};
+use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_peer::{Roots, UserUnit, group_of};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -799,50 +799,6 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
     assert_eq!(place.interfaces.judging(), 0);
 }
 
-/// The answer to `client`'s call of `serial`, served by `event_loop` on
-/// `world`'s session and by `manager`: the manager's socket and the
-/// client's wake the loop too while it waits -- copies of them its sources
-/// until the answer came -- so that what the bus brings either is served
-/// after the turn it ends.
-fn answered_in_the_loop(
-    event_loop: &mut EventLoop<Session<Headless>>,
-    world: &mut World,
-    manager: &mut Manager,
-    client: &mut Connection,
-    serial: NonZeroU32,
-) -> Message {
-    let handle = event_loop.handle();
-    let woken: Vec<RegistrationToken> = [manager.connection.as_fd(), client.as_fd()]
-        .into_iter()
-        .map(|socket| {
-            let copy = socket.try_clone_to_owned().expect("a copy");
-            handle
-                .insert_source(Generic::new(copy), |(), _: &mut Session<Headless>| {
-                    Ok(PostAction::Continue)
-                })
-                .expect("a source")
-        })
-        .collect();
-    let start = Instant::now();
-    let answer = loop {
-        event_loop
-            .dispatch(
-                Some(PATIENCE.saturating_sub(start.elapsed())),
-                &mut world.session,
-            )
-            .expect("a turn");
-        manager.serve();
-        if let Some(message) = answered(client, serial) {
-            break message;
-        }
-        assert!(start.elapsed() < PATIENCE, "no answer came");
-    };
-    for token in woken {
-        handle.disable(token).expect("no longer woken");
-    }
-    answer
-}
-
 #[test]
 fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     let place = Place::in_unit(&ASKING);
@@ -1182,7 +1138,11 @@ fn judged_by_a_stalled_manager(
             answered(&mut place.client, serial).is_none(),
             "answered while the manager was stalled"
         );
-        thread::sleep(Duration::from_millis(5));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session served every 5 ms through the manager's stall; the event it should wait on instead: the session's sockets readable, polled with the stall's remaining time"
+        )]
+        std::thread::sleep(Duration::from_millis(5));
     }
     let told = place.manager().told(&question);
     let _told = place

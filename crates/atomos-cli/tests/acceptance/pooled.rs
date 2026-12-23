@@ -234,6 +234,10 @@ fn kept_on_the_pool(port: u16, root: &Path, line: &str) {
             Timeout::Start.duration()
         );
         // A pause between reads, the time journald takes to read a stream.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the pool's journal read every second until it holds the line; the event it should wait on instead: the line, followed as journalctl --follow says it"
+        )]
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }

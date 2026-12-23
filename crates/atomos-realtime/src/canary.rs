@@ -447,10 +447,18 @@ mod tests {
                         break first;
                     }
                     assert!(Instant::now() < until, "never found starved");
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/pauses.tsv): the guard read every cheep until the canary is found starved; the event it should wait on instead: a Condvar the watch notifies as it refuses"
+                    )]
                     std::thread::sleep(watch.cheep);
                 };
                 while guard.lock().expect("the guard").refused_until == Some(first) {
                     assert!(Instant::now() < until, "never found starved again");
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/pauses.tsv): the guard read every cheep until the canary is found starved; the event it should wait on instead: a Condvar the watch notifies as it refuses"
+                    )]
                     std::thread::sleep(watch.cheep);
                 }
                 drop(stop);

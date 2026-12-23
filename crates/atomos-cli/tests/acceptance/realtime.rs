@@ -99,6 +99,10 @@ impl Seated {
                 Instant::now() < until,
                 "no such line of the grant's:\n{journal}"
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the grant's journal read every second for the line; the event it should wait on instead: the line, followed as journalctl --follow says it"
+            )]
             std::thread::sleep(Duration::from_secs(1));
         }
     }
@@ -180,6 +184,10 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
             "ada could not log in:\n{}",
             tail(&plain(&seated.machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's login tried over ssh every three seconds; the event it should wait on instead: sshd's line of listening, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
     // ada's desktop session, in the foreground of seat0.
@@ -205,6 +213,10 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
             Instant::now() < until,
             "seat0's session is not ada's desktop:\n{session}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): seat0's session asked over ssh every second; the event it should wait on instead: logind's line of ada's session, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     seated
@@ -461,6 +473,10 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
             Instant::now() < until,
             "ada is not logged in at no seat's screen:\n{record}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's sessions asked over ssh every second; the event it should wait on instead: logind's line of her session, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     seated.as_ada("systemctl --user restart pipewire.service");
@@ -478,6 +494,10 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
             Instant::now() < until,
             "PipeWire started no data thread:\n{readout}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): PipeWire's threads asked over ssh every second; the event it should wait on instead: the grant's line of the data thread, followed as journalctl --follow says it"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     };
     let refused = seated.said(|line| {

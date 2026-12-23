@@ -332,6 +332,10 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
     if late {
         // Past the service's patience, by a margin the service's own
         // timer cannot miss.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "answered late on purpose: past the service's patience, the test's subject"
+        )]
         std::thread::sleep(manager::PATIENCE + manager::PATIENCE / 10);
     }
     let _ = connection.send(&answer.expect("an answer"), Timeout::Answer.duration());
