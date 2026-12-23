@@ -73,9 +73,10 @@ pub const SHELL_SOCKET_NUMBER: RawFd = 3;
 /// The variables of the compositor's own environment a component is
 /// handed, where the compositor has them: who and where the person is,
 /// their language, the session's bus, where GLib finds data and schemas,
-/// the directories `PATH` names for the apps a component launches, and the
-/// GL driver the session's unit chose.
-pub const PASSED: [&str; 19] = [
+/// the directories `PATH` names for the apps a component launches, and how
+/// the session's unit has Mesa draw: the software rasteriser it chose, and
+/// no shader cache on disk, which its confinement hides the home for.
+pub const PASSED: [&str; 20] = [
     "HOME",
     "USER",
     "LOGNAME",
@@ -95,6 +96,7 @@ pub const PASSED: [&str; 19] = [
     "DBUS_SESSION_BUS_ADDRESS",
     "GSETTINGS_SCHEMA_DIR",
     "GALLIUM_DRIVER",
+    "MESA_SHADER_CACHE_DISABLE",
 ];
 
 /// The two variables naming the sockets' numbers, as [`SHELL_SOCKET`],

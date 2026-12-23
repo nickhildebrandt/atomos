@@ -81,9 +81,9 @@ commands:
                      own boot counting, and the machine back on the version it ran (900 s)
   help               this
 
-claims: suspend, power, thermal, gpu, pointer-latency, touchpad-latency, overview,
-        window-switcher, lid, camera, sound, wifi, and rollback, which judges a trial
-        reboot --rollback left on the machine and takes it away
+claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
+        overview, window-switcher, lid, camera, sound, wifi, and rollback, which judges
+        a trial reboot --rollback left on the machine and takes it away
 the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
 
 exit: 0 held or recorded, 1 failed, 2 unmet (a skip), 3 usage,
@@ -98,11 +98,12 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 13] = [
+pub const CLAIMS: [&str; 14] = [
     "suspend",
     "power",
     "thermal",
     "gpu",
+    "renderer",
     "pointer-latency",
     "touchpad-latency",
     "overview",
@@ -323,7 +324,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
     )]
     Claim(String),
     /// A machine SSH could take for an option, or one no file can be

@@ -79,7 +79,9 @@ pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
-pub use session::{PersonBus, RENDER_NODES, Screen, Session};
+pub use session::{
+    MESA_ENVIRONMENT, PersonBus, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
+};
 pub use targets::{Target, target};
 pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
