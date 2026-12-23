@@ -270,3 +270,75 @@ Upholds=atomos-ingress@lab.service
 == /usr/lib/atomos/xdp/ingress.o  file, 0644, 0:0
 ELF ingress
 (no newline at the end)
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the k3s module runs:
+enable k3s.service
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-keyring.service
+
+# The units the networks module runs:
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable NetworkManager.service
+
+# The units the storage module runs:
+enable atomos-device-errors-data.timer
+enable atomos-pool-create-data.service
+enable atomos-pool-import-data.service
+enable atomos-pool-reserve-data.service
+enable atomos-pool-room-data.timer
+enable atomos-scrub-data.timer
+enable atomos-trim-data.timer
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-rancher-k3s.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+enable zfs-zed.service
+enable zfs.target
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *
