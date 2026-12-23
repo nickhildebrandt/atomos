@@ -570,3 +570,5 @@ crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation t
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
 crates/atomos-modules/tests/ipv6.rs	Duration::from_secs(2)	the window the IPv6 oracle listens in for the machine's answer on a wire: its end, nothing arriving within it, is what each unanswered case expects
 crates/atomos-modules/tests/ipv6.rs	Duration::from_millis(100)	a receive's slice of that window on the oracle's packet socket, after which it looks at the window again; nothing fails at it
+crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of a wait for a disk no announcement brings, which the test shortens from PID 1's fifteen seconds to see the wait end there and no later
+crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
