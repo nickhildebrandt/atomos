@@ -7,10 +7,12 @@
 //! recovery key whose checksum holds, a service's token and a value given
 //! to a secret's name; and a list of the findings a test holds on purpose.
 //! Whoever writes a file of the repository writes both. Whatever they are,
-//! every suspect is on a line of the text, and every row the list keeps is
-//! a path and sixteen hexadecimal digits.
+//! what every suspect found begins on the line it names, a line of the text
+//! as the scan decoded it, counted by its line feeds as an editor counts
+//! them; and every row the list keeps is a path and sixteen hexadecimal
+//! digits.
 
-use atomos_conformance::secret_scan::{allowed_rows, fingerprint_input, scan};
+use atomos_conformance::secret_scan::{Suspect, allowed_rows, decoded, fingerprint_input, scan};
 
 /// The paths a file is scanned at: a source, where only a literal's value
 /// counts, a configuration and a vault, each read its own way.
@@ -23,11 +25,18 @@ fn exercise(data: &[u8]) {
         return;
     };
     let path = PATHS[usize::from(*pick) % PATHS.len()];
-    let lines = rest.iter().filter(|byte| **byte == b'\n').count() + 1;
+    let text = decoded(rest);
+    let lines = text.matches('\n').count() + 1;
     for suspect in scan(path, rest) {
-        // UTF-16 holds a line's end in two bytes, so a line is never past
-        // the bytes' own count.
-        assert!(suspect.line <= lines.max(rest.len() / 2 + 1), "{suspect:?}");
+        assert!(
+            (1..=lines).contains(&suspect.line),
+            "{suspect:?} of {lines}"
+        );
+        assert!(begins_on_its_line(&text, &suspect), "{suspect:?}");
+        assert!(
+            !suspect.found.is_empty() || suspect.line == 1,
+            "{suspect:?}"
+        );
         let _ = fingerprint_input(&suspect.found);
     }
     let (rows, _) = allowed_rows(&String::from_utf8_lossy(data));
@@ -38,6 +47,23 @@ fn exercise(data: &[u8]) {
             "{digest:?}"
         );
     }
+}
+
+/// Whether what `suspect` found stands in `text` from a place on its line:
+/// the line one of the text's, counted from one by its line feeds.
+fn begins_on_its_line(text: &str, suspect: &Suspect) -> bool {
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+        .collect();
+    suspect
+        .line
+        .checked_sub(1)
+        .and_then(|index| starts.get(index))
+        .is_some_and(|start| {
+            let rest = &text[*start..];
+            let length = rest.find('\n').unwrap_or(rest.len());
+            rest.find(&suspect.found).is_some_and(|at| at <= length)
+        })
 }
 
 /// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
