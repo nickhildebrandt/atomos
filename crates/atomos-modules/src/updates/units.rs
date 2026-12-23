@@ -376,9 +376,10 @@ fn reporter() -> Service {
 /// start again starts what has no try left, for ever, and the machine
 /// stays, said, the unit failed. Confined, reading the firmware's variable
 /// and the ESP itself (`atomos-update trial`), its decision the reason it
-/// leaves for [`REBOOT`] ([`deciding_a_restart`]). With `atomos-init` and
-/// its drop-in for a unit that stops the machine, a version that never
-/// completes a boot runs out of tries (decision 0067).
+/// leaves for [`REBOOT`] ([`deciding_a_restart`]). With
+/// `atomos-trial-generator` and its drop-in for a unit that stops the
+/// machine, a version that never completes a boot runs out of tries
+/// (decision 0067).
 fn fallback() -> Service {
     deciding_a_restart(
         of_root(
@@ -1247,9 +1248,10 @@ mod tests {
     /// for it; what decides runs confined; a unit that would stop the machine
     /// starts it again on trial, and emergency and rescue mode do too within
     /// the window. Technique: specification-based checks of the fallback, the
-    /// timer and the two drop-ins `atomos-init` lays. Oracle: decision 0067,
-    /// systemd.timer(5) (`OnActiveSec=`, `Unit=`, default dependencies) and
-    /// systemd.unit(5) (`FailureAction=`, `SuccessAction=`, `OnSuccess=`).
+    /// timer and the two drop-ins `atomos-trial-generator` lays. Oracle:
+    /// decision 0067, systemd.timer(5) (`OnActiveSec=`, `Unit=`, default
+    /// dependencies) and systemd.unit(5) (`FailureAction=`, `SuccessAction=`,
+    /// `OnSuccess=`).
     #[test]
     fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
         let rootfs = written(true, true);
@@ -1314,17 +1316,29 @@ mod tests {
             ),
             "{rescued}"
         );
+        // And the generator that lays both, which systemd runs before it
+        // loads a unit.
+        assert_eq!(
+            link(
+                &rootfs,
+                "/etc/systemd/system-generators/atomos-trial-generator"
+            ),
+            Some(Content::Symlink(
+                atomos_config::schema::update::TRIAL_GENERATOR.to_owned()
+            ))
+        );
     }
 
-    /// The names `atomos-init`, the configuration's claims and the units share.
+    /// The names `atomos-init`, `atomos-trial-generator`, the
+    /// configuration's claims and the units share.
     ///
-    /// Requirement: decisions 0067 and 0098 -- `atomos-init` lays the
-    /// drop-ins where the build carries them, over the units where the build
-    /// writes them; each socket starts the template the configuration names
-    /// beside it. Technique: equality of each name to the one its reader
-    /// holds. Oracle: the readers' own constants (`atomos_init::slot`) and
-    /// systemd.socket(5) (a socket with `Accept=yes` named `<name>.socket`
-    /// starts `<name>@.service`).
+    /// Requirement: decisions 0067 and 0098 -- `atomos-trial-generator`
+    /// lays the drop-ins where the build carries them, over the units where
+    /// the build writes them; each socket starts the template the
+    /// configuration names beside it. Technique: equality of each name to the
+    /// one its reader holds. Oracle: the readers' own constants
+    /// (`atomos_init::slot`) and systemd.socket(5) (a socket with
+    /// `Accept=yes` named `<name>.socket` starts `<name>@.service`).
     #[test]
     fn the_names_atomos_init_and_the_configuration_read_are_the_ones_written() {
         assert_eq!(&DIRECTORY[1..], atomos_init::slot::UNITS);
@@ -1458,8 +1472,8 @@ mod tests {
     ///
     /// Requirement: decision 0067 -- a version on trial in emergency or rescue
     /// mode starts the machine again within the trial window; laid as
-    /// `atomos-init` lays it over the units Debian's systemd ships, every word
-    /// of it read. Technique: the drop-in laid over both units, and a mutant
+    /// `atomos-trial-generator` lays it over the units Debian's systemd
+    /// ships, every word of it read. Technique: the drop-in laid over both units, and a mutant
     /// that proves the drop-in is read. Oracle: `systemd-analyze verify` over
     /// Debian's own `emergency.service` and `rescue.service`.
     #[test]

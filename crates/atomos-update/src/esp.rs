@@ -589,8 +589,8 @@ impl Esp {
     /// The state of the boot that runs as a version on trial, counted in the
     /// file `counted` names -- systemd-boot's `LoaderBootCountPath`, as
     /// [`atomos_init::slot::counted_file`] reads it, none where the boot is
-    /// not counted -- read by the one reader PID 1 asks too ([`Trial::of`])
-    /// over the names of the versions' UKIs here:
+    /// not counted -- read by the one reader PID 1 and the trial's generator
+    /// ask too ([`Trial::of`]) over the names of the versions' UKIs here:
     /// whether `atomos-update trial` starts the machine again (decision
     /// 0067), and whether `atomos-update marked-good` finds the version
     /// marked good, which the minimum is raised to (decision 0078). An
@@ -1453,8 +1453,8 @@ mod tests {
     }
 
     /// Requirement: decisions 0067 and 0078 -- the updater reads the
-    /// boot's state as a version on trial by the one reader PID 1 asks,
-    /// over the UKIs the mounted ESP lists.
+    /// boot's state as a version on trial by the one reader PID 1 and the
+    /// trial's generator ask, over the UKIs the mounted ESP lists.
     /// Technique: state transition through the filesystem -- never counted,
     /// on trial with a try left, on trial with none, marked good, marked
     /// bad, renamed by another -- and the two it cannot be read in. Oracle:
