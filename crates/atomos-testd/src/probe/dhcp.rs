@@ -2157,6 +2157,10 @@ exec sleep 600
                     "Kea never listened: {}",
                     std::fs::read_to_string(&said_by_kea).unwrap_or_default()
                 );
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): Kea's socket tried every 50 ms until it listens; the event it should wait on instead: Kea's line of listening in its log, watched by inotify"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             running

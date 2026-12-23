@@ -30,7 +30,6 @@ use atomos_files::settings;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 use atomos_files_model::trash::Trash;
-use atomos_testkit::timeout::Timeout;
 
 #[path = "window/application.rs"]
 mod application;

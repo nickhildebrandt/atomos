@@ -278,17 +278,9 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     });
     let mut lines = Vec::new();
     let wait_for = |session: &mut Session<Headless>, line: &str, lines: &mut Vec<String>| {
-        let start = Instant::now();
-        while !lines.iter().any(|said| said == line) && start.elapsed() < PATIENCE {
-            turn(session, &listener);
-            lines.extend(heard.try_iter());
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
-            )]
-            thread::sleep(Duration::from_millis(2));
-        }
-        lines.iter().any(|said| said == line)
+        turned_until(session, &listener, &heard, lines, |lines| {
+            lines.iter().any(|said| said == line)
+        })
     };
     let ready = wait_for(&mut session, "ready", &mut lines);
     let key = |session: &mut Session<Headless>, code: u32, pressed: bool| {

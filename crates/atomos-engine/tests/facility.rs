@@ -453,6 +453,10 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
         let by = deadline();
         while !holds() {
             assert!(std::time::Instant::now() < by, "{what}");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the builders' state read every 5 ms until it holds; the event it should wait on instead: the build's files and locks changed, watched by inotify"
+            )]
             std::thread::sleep(Duration::from_millis(5));
         }
     };
@@ -678,6 +682,10 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
         let by = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
         while !heard.has("waits") {
             assert!(std::time::Instant::now() < by, "the asking build waits");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the heard words read every 5 ms until the asking build waits; the event it should wait on instead: a Condvar the listener notifies on each word"
+            )]
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(heard.taken(), ["waits"], "nothing timed while it waits");

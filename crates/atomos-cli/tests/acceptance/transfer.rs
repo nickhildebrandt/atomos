@@ -86,6 +86,10 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
             "the Text Editor drew no window\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the screen read every second until the Text Editor drew its window; the event it should wait on instead: the compositor's line of its first frame, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     drag(&mut monitor(machine), HEADER, MOVED_TO, SCREEN)
@@ -143,6 +147,10 @@ fn dragged(machine: &Machine) {
     // Pointed at the answer and let rest, then pressed there.
     point(&mut monitor(machine), THE_ANSWER, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the pointer's pace: it rests before the press, as a person's hand does, so the drag begins where it points"
+    )]
     std::thread::sleep(Duration::from_millis(40));
     hold_button(&mut monitor(machine), Button::Left, true)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -157,6 +165,10 @@ fn dragged(machine: &Machine) {
              drags:\n{}",
             drags_said(machine)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the compositor's journal read every 200 ms until the drag began; the event it should wait on instead: its line of the drag, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(200));
     }
     for step in 1..=STEPS {
@@ -170,6 +182,10 @@ fn dragged(machine: &Machine) {
         );
         point(&mut monitor(machine), at, SCREEN)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the pointer's pace: a person's hand moving across the screen, one step at a time"
+        )]
         std::thread::sleep(Duration::from_millis(40));
     }
     let _ = settled(machine, "the drag over the Text Editor");
@@ -234,6 +250,10 @@ fn drafted(machine: &Machine, port: u16, key: &Path, before: usize, what: &str) 
             drags_said(machine),
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the draft asked over ssh every second; the event it should wait on instead: the Text Editor's line of the drop, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
