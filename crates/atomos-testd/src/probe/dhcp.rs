@@ -14,17 +14,105 @@ use super::{ARRIVING, Prober, RUN, Stand, itself, run};
 use crate::answer::{Answer, Ran, output_within};
 use crate::asked::Service;
 
+/// What a client of the prober's does with the address an exchange of
+/// busybox's DHCP client hands it -- which decides the script the client
+/// runs and how it asks ([`exchanged`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Exchange {
+    /// Said and taken for nothing (`handed.sh`): which server answers, and
+    /// with what.
+    Said,
+    /// Taken and used (`bound`): first probed by ARP, as RFC 5227 (2.1)
+    /// has a host probe an address before it uses it, and declined where
+    /// another card answers for it (RFC 2131, 3.1.5) -- the client then
+    /// asks again after [`DECLINED_FOR`]. A router that lost its leases, as
+    /// one without a pool loses them at every start (decision 0094), hands
+    /// an address a client of the prober's still holds -- the prober's own
+    /// card, whose lease outlives the router's start -- to the next client
+    /// that asks; taken unprobed, the router's neighbour entry for it follows
+    /// whichever client spoke last, and the other's connections go
+    /// unanswered (line H's project test, 2026-12-23: the card's connection
+    /// to the router's resolver timed out after the router's reboot, its
+    /// SYN-ACKs sent to the flood claim's client).
+    Taken,
+    /// The address the client holds asked for again and given back (`-R`)
+    /// as the client ends: probed as [`Exchange::Taken`] probes one, since
+    /// the client asks for none by name and may be handed another, which it
+    /// holds until it gives it back.
+    GivenBack,
+}
+
+/// How long a client of the prober's listens for another card's answer to
+/// its probe of an address it was handed (RFC 5227, 2.1.1): busybox's
+/// client sends one probe and no announcement, listened to for as long as
+/// atomos's own client probes a lease in all (decision 0137, 4: three
+/// probes within 0.45 s).
+const PROBED_FOR: Duration = Duration::from_millis(450);
+
+/// How long a client of the prober's that declined an address waits before
+/// it asks again: the least RFC 2131 (3.1.5) asks, which atomos's own
+/// client holds too (decision 0137, 4).
+const DECLINED_FOR: Duration = Duration::from_secs(10);
+
+/// The command busybox's DHCP client is run by for one `exchange` in
+/// `namespace` -- `tries` discoveries at most, `pause` seconds apart --
+/// asking for the name `label` where one is given, with the script the
+/// exchange runs in [`RUN`]. Every client of the prober's asks through it,
+/// so that none takes an address it did not probe first; and asks on the
+/// namespace's card `wire`, a name busybox's probe can send on ([`client`]).
+fn exchanged(
+    namespace: &str,
+    exchange: Exchange,
+    (tries, pause): (u8, u8),
+    label: Option<&str>,
+) -> Vec<String> {
+    let script = match exchange {
+        Exchange::Said => "handed.sh",
+        Exchange::Taken | Exchange::GivenBack => "bound",
+    };
+    let mut argv: Vec<String> = [
+        "ip", "netns", "exec", namespace, "busybox", "udhcpc", "-i", "wire", "-n", "-q", "-f",
+    ]
+    .map(str::to_owned)
+    .into();
+    if exchange != Exchange::Said {
+        argv.extend([
+            format!("-a{}", PROBED_FOR.as_millis()),
+            "-A".to_owned(),
+            DECLINED_FOR.as_secs().to_string(),
+        ]);
+    }
+    if exchange == Exchange::GivenBack {
+        argv.push("-R".to_owned());
+    }
+    argv.extend([
+        "-t".to_owned(),
+        tries.to_string(),
+        "-T".to_owned(),
+        pause.to_string(),
+    ]);
+    if let Some(label) = label {
+        argv.extend(["-x".to_owned(), format!("hostname:{label}")]);
+    }
+    argv.extend([
+        "-s".to_owned(),
+        Path::new(RUN).join(script).display().to_string(),
+    ]);
+    argv
+}
+
+/// The words of `argv`, as the runners take them.
+fn words(argv: &[String]) -> Vec<&str> {
+    argv.iter().map(String::as_str).collect()
+}
+
 /// What a client of busybox's says asking once for an address on the wire
 /// in `namespace` -- three times at most, two seconds each -- with
 /// `handed.sh` as its script, which says what it was handed and takes it
 /// for nothing.
 pub(super) fn asked_once(namespace: &str) -> Result<Ran, String> {
-    let script = Path::new(RUN).join("handed.sh").display().to_string();
     output_within(
-        &[
-            "ip", "netns", "exec", namespace, "busybox", "udhcpc", "-i", "wire", "-n", "-q", "-f",
-            "-t", "3", "-T", "2", "-s", &script,
-        ],
+        &words(&exchanged(namespace, Exchange::Said, (3, 2), None)),
         Duration::from_secs(20),
     )
 }
@@ -219,28 +307,35 @@ type Waiter<'a> = &'a dyn Fn(Duration);
 /// A client of the prober's own beside its wire: a card of a hardware
 /// address the claim names, on the wire's network, in a network namespace
 /// of its own -- where the address it is handed, and the route that comes
-/// with it, are its alone.
+/// with it, are its alone -- and named `wire` there, as the prober's own
+/// card is in each of its namespaces.
 pub(super) struct Client {
     /// Its namespace.
     namespace: String,
-    /// Its card there.
-    card: String,
+    /// The name its card is made with beside the wire, before it moves into
+    /// its namespace.
+    made: String,
 }
 
 /// The client asking from `hardware`, beside the wire in `namespace`, made
-/// afresh: whatever a run before left of it taken away first. Its card and
-/// its namespace are named by its hardware address -- `ask` and its twelve
-/// digits, the longest name a card may have -- so that clients asked beside
-/// each other are each one of their own.
+/// afresh: whatever a run before left of it taken away first. Its card is
+/// made, and its namespace named, by its hardware address -- `ask` and its
+/// twelve digits, the longest name a card may have -- so that clients asked
+/// beside each other are each one of their own; in its namespace the card
+/// is `wire`. A name of fifteen characters is one busybox's ARP probe cannot
+/// send on: it names the card in a socket address of fourteen bytes
+/// (`SOCK_PACKET`'s), finds no such card, and takes the address for free
+/// without a word -- a client handed an address another card holds took it,
+/// probed or not (2026-12-23, measured).
 pub(super) fn client(
     namespace: &str,
     hardware: &str,
     runner: Runner<'_>,
 ) -> (Client, Result<(), String>) {
-    let card = format!("ask{}", hardware.replace(':', ""));
+    let made = format!("ask{}", hardware.replace(':', ""));
     let client = Client {
-        namespace: format!("{namespace}-{card}"),
-        card,
+        namespace: format!("{namespace}-{made}"),
+        made,
     };
     left_nothing(namespace, &client, runner);
     let made = runner(&["ip", "netns", "add", &client.namespace])
@@ -254,7 +349,7 @@ pub(super) fn client(
                 "link",
                 "wire",
                 "name",
-                &client.card,
+                &client.made,
                 "address",
                 hardware,
                 "type",
@@ -270,7 +365,7 @@ pub(super) fn client(
                 namespace,
                 "link",
                 "set",
-                &client.card,
+                &client.made,
                 "netns",
                 &client.namespace,
             ])
@@ -282,10 +377,12 @@ pub(super) fn client(
                 &client.namespace,
                 "link",
                 "set",
-                &client.card,
-                "up",
+                &client.made,
+                "name",
+                "wire",
             ])
         })
+        .and_then(|_| runner(&["ip", "-n", &client.namespace, "link", "set", "wire", "up"]))
         .map(|_| ());
     (client, made)
 }
@@ -294,34 +391,18 @@ pub(super) fn client(
 /// moved there yet -- what is not there to take away, not taken.
 pub(super) fn left_nothing(namespace: &str, client: &Client, runner: Runner<'_>) {
     let _ = runner(&["ip", "netns", "del", &client.namespace]);
-    let _ = runner(&["ip", "-n", namespace, "link", "del", &client.card]);
+    let _ = runner(&["ip", "-n", namespace, "link", "del", &client.made]);
 }
 
 /// The address `client` is handed asking for the name `label`, which it
 /// then holds.
 pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result<Ipv4Addr, String> {
-    let bound = Path::new(RUN).join("bound").display().to_string();
-    runner(&[
-        "ip",
-        "netns",
-        "exec",
+    runner(&words(&exchanged(
         &client.namespace,
-        "busybox",
-        "udhcpc",
-        "-i",
-        &client.card,
-        "-n",
-        "-q",
-        "-f",
-        "-t",
-        "3",
-        "-T",
-        "2",
-        "-x",
-        &format!("hostname:{label}"),
-        "-s",
-        &bound,
-    ])?;
+        Exchange::Taken,
+        (3, 2),
+        Some(label),
+    )))?;
     let shown = runner(&[
         "ip",
         "-n",
@@ -331,7 +412,7 @@ pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result
         "address",
         "show",
         "dev",
-        &client.card,
+        "wire",
     ])?;
     shown
         .split_whitespace()
@@ -339,35 +420,135 @@ pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result
         .nth(1)
         .and_then(|address| address.split('/').next())
         .and_then(|address| address.parse().ok())
-        .ok_or_else(|| format!("{} was handed no address", client.card))
+        .ok_or_else(|| format!("{} was handed no address", client.made))
+}
+
+/// The card that defends, in the namespace beside the wire's named by it
+/// ([`defended_beside`]), the address the wire's card holds.
+const DEFENDER: &str = "defender";
+
+/// The address `own` the wire's card in `namespace` holds, defended against
+/// a probe of it (RFC 5227, 2.1.1, 2.4) from a client of the prober's beside
+/// the wire ([`client`]) as a host of its own defends it. A client is a
+/// `macvlan` card of the wire's, and the kernel hands a `macvlan` card's
+/// frames to the other cards of the wire and out through it, never to the
+/// wire's own stack: the wire's card never hears its clients' probes, and
+/// a router that lost its leases hands a client the very address the card
+/// holds, unprobed (line H's project test, 2026-12-23; [`Exchange::Taken`]).
+/// So a card of its own beside them, [`DEFENDER`], in a namespace named by
+/// the wire's and it, holds the address too: alone, as a `/32`, with no
+/// subnet route, no IPv6 and nothing listening, its kernel answering a
+/// request for it from no address -- a probe -- and, by `arp_ignore` 2,
+/// never one from any other address, which no subnet of a `/32` holds: the
+/// router asking for the address is answered by the wire's card alone, as
+/// before. And nothing it says leaves the machine: every frame whose source
+/// is its hardware address is dropped as the wire sends it (`tc`'s
+/// `clsact` and `flower`, the only filter on the wire), from before the
+/// card comes up, while its answers to the prober's own cards go from card
+/// to card and never through the wire. A probe from outside -- a router
+/// that probes an address before it offers it -- is answered by the wire's
+/// card alone, with its own hardware address: the defender's answer, a
+/// second one with another, would move the router's entry for the address
+/// to the defender once that entry is older than the kernel's lock time (a
+/// second), and the wire's connections would go unanswered as they did
+/// (measured 2026-12-23: moved 5 of 5 times unfiltered, 0 of 5 filtered).
+/// Whatever a run before left of it is taken away first.
+pub(super) fn defended_beside(
+    namespace: &str,
+    own: Ipv4Addr,
+    runner: Runner<'_>,
+) -> Result<(), String> {
+    let beside = format!("{namespace}-{DEFENDER}");
+    let _ = runner(&["ip", "netns", "del", &beside]);
+    let _ = runner(&["ip", "-n", namespace, "link", "del", DEFENDER]);
+    let _ = runner(&[
+        "tc", "-n", namespace, "qdisc", "del", "dev", "wire", "clsact",
+    ]);
+    let made: [&[&str]; 2] = [
+        &["ip", "netns", "add", &beside],
+        &[
+            "ip", "-n", namespace, "link", "add", "link", "wire", "name", DEFENDER, "type",
+            "macvlan", "mode", "bridge",
+        ],
+    ];
+    for step in made {
+        runner(step)?;
+    }
+    let shown = runner(&["ip", "-n", namespace, "-o", "link", "show", DEFENDER])?;
+    let hardware = shown
+        .split_whitespace()
+        .skip_while(|word| *word != "link/ether")
+        .nth(1)
+        .ok_or_else(|| format!("{DEFENDER} in {namespace} has no hardware address: {shown}"))?;
+    let address = format!("{own}/32");
+    let silent = format!("net.ipv6.conf.{DEFENDER}.disable_ipv6=1");
+    let probes_only = format!("net.ipv4.conf.{DEFENDER}.arp_ignore=2");
+    let steps: [&[&str]; 6] = [
+        &[
+            "tc", "-n", namespace, "qdisc", "add", "dev", "wire", "clsact",
+        ],
+        &[
+            "tc", "-n", namespace, "filter", "add", "dev", "wire", "egress", "pref", "1",
+            "protocol", "all", "flower", "src_mac", hardware, "action", "drop",
+        ],
+        &[
+            "ip", "-n", namespace, "link", "set", DEFENDER, "netns", &beside,
+        ],
+        &[
+            "ip",
+            "netns",
+            "exec",
+            &beside,
+            "sysctl",
+            "-q",
+            "-w",
+            &silent,
+            &probes_only,
+        ],
+        &[
+            "ip", "-n", &beside, "address", "add", &address, "dev", DEFENDER,
+        ],
+        &["ip", "-n", &beside, "link", "set", DEFENDER, "up"],
+    ];
+    for step in steps {
+        runner(step)?;
+    }
+    Ok(())
+}
+
+/// The address the wire's card in `namespace` was handed, defended beside
+/// it ([`defended_beside`]) -- or none, where the card holds none.
+pub(super) fn defended_on_the_wire(
+    namespace: &str,
+    runner: Runner<'_>,
+) -> Result<Option<Ipv4Addr>, String> {
+    let shown = runner(&[
+        "ip", "-n", namespace, "-4", "-o", "addr", "show", "dev", "wire",
+    ])?;
+    let Some(own) = shown
+        .split_whitespace()
+        .skip_while(|word| *word != "inet")
+        .nth(1)
+        .and_then(|address| address.split('/').next())
+        .and_then(|address| address.parse().ok())
+    else {
+        return Ok(None);
+    };
+    defended_beside(namespace, own, runner).map_err(|why| {
+        format!("the wire's address {own} in {namespace} is defended by no card beside it: {why}")
+    })?;
+    Ok(Some(own))
 }
 
 /// The lease of `client` given back, asked for again first as a client
 /// gives back what it holds -- and the client taken away.
 fn given_back(namespace: &str, client: &Client, label: &str, runner: Runner<'_>) {
-    let bound = Path::new(RUN).join("bound").display().to_string();
-    let _ = runner(&[
-        "ip",
-        "netns",
-        "exec",
+    let _ = runner(&words(&exchanged(
         &client.namespace,
-        "busybox",
-        "udhcpc",
-        "-i",
-        &client.card,
-        "-n",
-        "-q",
-        "-f",
-        "-R",
-        "-t",
-        "3",
-        "-T",
-        "2",
-        "-x",
-        &format!("hostname:{label}"),
-        "-s",
-        &bound,
-    ]);
+        Exchange::GivenBack,
+        (3, 2),
+        Some(label),
+    )));
     left_nothing(namespace, client, runner);
 }
 
@@ -579,22 +760,11 @@ impl Prober {
     /// An address on the wire, from the network's DHCP server, waited for
     /// as the machine that runs the network boots: where one came, kept with
     /// the address and what came with it ([`Lease`]).
-    pub(super) fn lease(
-        &mut self,
-        namespace: &str,
-        name: &str,
-        bound: &Path,
-    ) -> Result<(), String> {
-        let script = bound.to_string_lossy();
+    pub(super) fn lease(&mut self, namespace: &str, name: &str) -> Result<(), String> {
+        let asked = exchanged(namespace, Exchange::Taken, (5, 3), None);
         let started = std::time::Instant::now();
         let handed = loop {
-            let tried = output_within(
-                &[
-                    "ip", "netns", "exec", namespace, "busybox", "udhcpc", "-i", "wire", "-n",
-                    "-q", "-f", "-t", "5", "-T", "3", "-s", &script,
-                ],
-                Duration::from_secs(40),
-            );
+            let tried = output_within(&words(&asked), Duration::from_secs(40));
             if let Ok(ran) = tried
                 && ran.worked
             {
@@ -606,16 +776,7 @@ impl Prober {
         };
         if let Some(handed) = handed {
             self.leased.insert(name.to_owned(), handed);
-            let shown = run(&[
-                "ip", "-n", namespace, "-4", "-o", "addr", "show", "dev", "wire",
-            ])?;
-            if let Some(own) = shown
-                .split_whitespace()
-                .skip_while(|word| *word != "inet")
-                .nth(1)
-                .and_then(|address| address.split('/').next())
-                .and_then(|address| address.parse().ok())
-            {
+            if let Some(own) = defended_on_the_wire(namespace, &run)? {
                 self.own.insert(name.to_owned(), own);
             }
         }
@@ -789,8 +950,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ASKED_EVERY, BOUND, HANDED_TO, Lease, NAMED_WITHIN, heard, name_refused, range_of, scripts,
-        server_in,
+        ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
+        defended_on_the_wire, exchanged, heard, name_refused, range_of, scripts, server_in,
     };
     use crate::answer::{Answer, output_within};
 
@@ -844,9 +1005,11 @@ mod tests {
                 ["ip", "netns", "del", ..] | ["ip", "-n", _, "link", "del", ..] => {
                     Err("Cannot find device".to_owned())
                 }
-                [.., "address", "show", "dev", card] => {
-                    // The client of hardware address `...:4e:01` at .150, and on.
-                    let last = u8::from_str_radix(&card[card.len() - 2..], 16).unwrap_or(1);
+                ["ip", "-n", namespace, .., "address", "show", "dev", card] => {
+                    // The client of hardware address `...:4e:01` -- its
+                    // namespace named by it -- at .150, and on.
+                    let last =
+                        u8::from_str_radix(&namespace[namespace.len() - 2..], 16).unwrap_or(1);
                     let at = 149 + u16::from(last);
                     Ok(format!(
                         "5: {card}    inet 192.0.2.{at}/24 brd 192.0.2.255 scope global {card}\n"
@@ -914,15 +1077,16 @@ mod tests {
                     "ip -n probe1 link add link wire name ask020000004e02 address {SECOND} type macvlan mode bridge"
                 ),
                 "ip -n probe1 link set ask020000004e02 netns probe1-ask020000004e02".to_owned(),
-                "ip -n probe1-ask020000004e02 link set ask020000004e02 up".to_owned(),
+                "ip -n probe1-ask020000004e02 link set ask020000004e02 name wire".to_owned(),
+                "ip -n probe1-ask020000004e02 link set wire up".to_owned(),
                 format!(
-                    "ip netns exec probe1-ask020000004e02 busybox udhcpc -i ask020000004e02 -n -q -f -t 3 -T 2 -x hostname:wpad -s {bound}"
+                    "ip netns exec probe1-ask020000004e02 busybox udhcpc -i wire -n -q -f -a450 -A 10 -t 3 -T 2 -x hostname:wpad -s {bound}"
                 ),
-                "ip -n probe1-ask020000004e02 -4 -o address show dev ask020000004e02".to_owned(),
+                "ip -n probe1-ask020000004e02 -4 -o address show dev wire".to_owned(),
                 "ip netns exec probe1 dig +time=2 +tries=2 @192.0.2.1 wpad.lan.example.org A"
                     .to_owned(),
                 format!(
-                    "ip netns exec probe1-ask020000004e02 busybox udhcpc -i ask020000004e02 -n -q -f -R -t 3 -T 2 -x hostname:wpad -s {bound}"
+                    "ip netns exec probe1-ask020000004e02 busybox udhcpc -i wire -n -q -f -a450 -A 10 -R -t 3 -T 2 -x hostname:wpad -s {bound}"
                 ),
                 "ip netns del probe1-ask020000004e02".to_owned(),
                 "ip -n probe1 link del ask020000004e02".to_owned(),
@@ -1002,7 +1166,7 @@ mod tests {
         // Handed no address, for the first or the second.
         for asking in [&[FIRST, SECOND][..], &[SECOND][..]] {
             let mut world = World::new(vec![vec![]]);
-            world.refusing = Some("udhcpc -i ask");
+            world.refusing = Some("udhcpc -i wire");
             let (answer, _) = asked_of(&world, "wpad.example.org", asking);
             assert!(
                 matches!(&answer, Answer::Failed(why) if why.starts_with("not asked: ip netns exec probe1-ask")),
@@ -1013,7 +1177,7 @@ mod tests {
         let mut world = World::new(vec![vec![]]);
         world.refusing = None;
         let shown = |argv: &[&str]| {
-            if argv.ends_with(&["dev", "ask020000004e02"]) && argv.contains(&"show") {
+            if argv.ends_with(&["dev", "wire"]) && argv.contains(&"show") {
                 return Ok(String::new());
             }
             world.run(argv)
@@ -1406,5 +1570,589 @@ mod tests {
         ))
         .expect_err("not asked");
         assert!(why.starts_with("/nonexistent/ip could not be run"), "{why}");
+    }
+
+    #[test]
+    fn an_address_used_is_probed_first_and_one_declined_is_asked_for_again_ten_seconds_on() {
+        // Taken and used: probed by ARP for 450 ms first (RFC 5227, 2.1;
+        // decision 0137's bound for atomos's own client), and asked again
+        // ten seconds after a decline (RFC 2131, 3.1.5), on the namespace's
+        // card `wire`, with the script that puts the address on it.
+        let run = super::RUN;
+        assert_eq!(
+            exchanged(
+                "probe1-ask020000004e02",
+                Exchange::Taken,
+                (3, 2),
+                Some("desk"),
+            ),
+            [
+                "ip",
+                "netns",
+                "exec",
+                "probe1-ask020000004e02",
+                "busybox",
+                "udhcpc",
+                "-i",
+                "wire",
+                "-n",
+                "-q",
+                "-f",
+                "-a450",
+                "-A",
+                "10",
+                "-t",
+                "3",
+                "-T",
+                "2",
+                "-x",
+                "hostname:desk",
+                "-s",
+                &format!("{run}/bound"),
+            ]
+        );
+        // The card's own lease, waited for longer, and asking for no name.
+        assert_eq!(
+            exchanged("probe1", Exchange::Taken, (5, 3), None)[6..],
+            [
+                "-i",
+                "wire",
+                "-n",
+                "-q",
+                "-f",
+                "-a450",
+                "-A",
+                "10",
+                "-t",
+                "5",
+                "-T",
+                "3",
+                "-s",
+                &format!("{run}/bound"),
+            ]
+        );
+        // Asked only, the address said and taken for nothing: nothing is
+        // used that a probe would guard.
+        assert_eq!(
+            exchanged("probe1", Exchange::Said, (3, 2), None)[6..],
+            [
+                "-i",
+                "wire",
+                "-n",
+                "-q",
+                "-f",
+                "-t",
+                "3",
+                "-T",
+                "2",
+                "-s",
+                &format!("{run}/handed.sh"),
+            ]
+        );
+        // Given back: an address asked for again -- probed, since it may be
+        // another than the one the client holds -- and released as the
+        // client ends.
+        assert_eq!(
+            exchanged(
+                "probe1-ask020000004e02",
+                Exchange::GivenBack,
+                (3, 2),
+                Some("wpad"),
+            )[6..],
+            [
+                "-i",
+                "wire",
+                "-n",
+                "-q",
+                "-f",
+                "-a450",
+                "-A",
+                "10",
+                "-R",
+                "-t",
+                "3",
+                "-T",
+                "2",
+                "-x",
+                "hostname:wpad",
+                "-s",
+                &format!("{run}/bound"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_defender_holds_the_wire_s_address_beside_it_and_nothing_it_says_leaves_the_wire() {
+        // Whatever a run before left taken away; then a namespace beside the
+        // wire's and a `macvlan` card of the wire, whose frames the wire
+        // drops as it sends them, by the hardware address the card was given,
+        // before the card is moved there; IPv6 off, ARP answered only where the asker is in a subnet of the card's -- of a
+        // `/32`, a probe's, from no address -- and the address alone on it,
+        // before it comes up.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let runner = |argv: &[&str]| {
+            let line = argv.join(" ");
+            asked.borrow_mut().push(line.clone());
+            Ok(if line.contains("link show") {
+                "41: defender@wire: <BROADCAST,MULTICAST,M-DOWN> mtu 1500 qdisc noop state DOWN \\    \
+                 link/ether 7e:21:90:60:47:ad brd ff:ff:ff:ff:ff:ff"
+                    .to_owned()
+            } else {
+                String::new()
+            })
+        };
+        defended_beside(
+            "probe1",
+            "192.0.2.151".parse().expect("an address"),
+            &runner,
+        )
+        .expect("made");
+        assert_eq!(
+            asked.into_inner(),
+            [
+                "ip netns del probe1-defender",
+                "ip -n probe1 link del defender",
+                "tc -n probe1 qdisc del dev wire clsact",
+                "ip netns add probe1-defender",
+                "ip -n probe1 link add link wire name defender type macvlan mode bridge",
+                "ip -n probe1 -o link show defender",
+                "tc -n probe1 qdisc add dev wire clsact",
+                "tc -n probe1 filter add dev wire egress pref 1 protocol all flower src_mac \
+                 7e:21:90:60:47:ad action drop",
+                "ip -n probe1 link set defender netns probe1-defender",
+                "ip netns exec probe1-defender sysctl -q -w net.ipv6.conf.defender.disable_ipv6=1 \
+                 net.ipv4.conf.defender.arp_ignore=2",
+                "ip -n probe1-defender address add 192.0.2.151/32 dev defender",
+                "ip -n probe1-defender link set defender up",
+            ]
+        );
+        // A step refused: said, and nothing after it done.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let refusing = |argv: &[&str]| {
+            let line = argv.join(" ");
+            asked.borrow_mut().push(line.clone());
+            if line.contains("flower") {
+                Err(format!("{line}: refused"))
+            } else {
+                Ok("link/ether 7e:21:90:60:47:ad".to_owned())
+            }
+        };
+        let why = defended_beside(
+            "probe1",
+            "192.0.2.151".parse().expect("an address"),
+            &refusing,
+        )
+        .expect_err("refused");
+        assert!(why.ends_with("action drop: refused"), "{why}");
+        assert!(
+            asked
+                .into_inner()
+                .last()
+                .is_some_and(|line| line.contains("flower")),
+        );
+        // A card whose hardware address is not shown: no filter can name
+        // it, and it never comes up.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let unshown = |argv: &[&str]| {
+            asked.borrow_mut().push(argv.join(" "));
+            Ok(String::new())
+        };
+        assert_eq!(
+            defended_beside(
+                "probe1",
+                "192.0.2.151".parse().expect("an address"),
+                &unshown,
+            ),
+            Err("defender in probe1 has no hardware address: ".to_owned())
+        );
+        assert_eq!(
+            asked.into_inner().last().map(String::as_str),
+            Some("ip -n probe1 -o link show defender")
+        );
+    }
+
+    #[test]
+    fn the_wire_s_address_is_defended_once_it_holds_one_and_a_defence_refused_says_where() {
+        // Held: read off the wire, and defended beside it.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let holding = |argv: &[&str]| {
+            let line = argv.join(" ");
+            asked.borrow_mut().push(line.clone());
+            Ok(if line.ends_with("addr show dev wire") {
+                "2: wire    inet 192.0.2.151/24 brd 192.0.2.255 scope global wire".to_owned()
+            } else {
+                "link/ether 7e:21:90:60:47:ad".to_owned()
+            })
+        };
+        assert_eq!(
+            defended_on_the_wire("probe1", &holding),
+            Ok(Some("192.0.2.151".parse().expect("an address")))
+        );
+        let asked = asked.into_inner();
+        assert_eq!(
+            asked.first().map(String::as_str),
+            Some("ip -n probe1 -4 -o addr show dev wire")
+        );
+        assert_eq!(
+            asked.last().map(String::as_str),
+            Some("ip -n probe1-defender link set defender up")
+        );
+        // None held: nothing to defend, and nothing made.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let empty = |argv: &[&str]| {
+            asked.borrow_mut().push(argv.join(" "));
+            Ok(String::new())
+        };
+        assert_eq!(defended_on_the_wire("probe1", &empty), Ok(None));
+        assert_eq!(asked.into_inner().len(), 1);
+        // The wire not shown: why, and nothing made.
+        let unshown = |argv: &[&str]| Err(format!("{}: refused", argv.join(" ")));
+        assert_eq!(
+            defended_on_the_wire("probe1", &unshown),
+            Err("ip -n probe1 -4 -o addr show dev wire: refused".to_owned())
+        );
+        // The defence refused: said with the address and the wire's
+        // namespace it was for.
+        let undefended = |argv: &[&str]| {
+            let line = argv.join(" ");
+            if line.ends_with("addr show dev wire") {
+                Ok("2: wire    inet 192.0.2.151/24 brd 192.0.2.255 scope global wire".to_owned())
+            } else if line.contains("qdisc add") {
+                Err(format!("{line}: refused"))
+            } else {
+                Ok("link/ether 7e:21:90:60:47:ad".to_owned())
+            }
+        };
+        assert_eq!(
+            defended_on_the_wire("probe1", &undefended),
+            Err(
+                "the wire's address 192.0.2.151 in probe1 is defended by no card beside it: \
+                 tc -n probe1 qdisc add dev wire clsact: refused"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// A router and the prober's wire beside it, each a network namespace
+    /// in the user, mount and network namespaces of the script's own: the
+    /// pinned Kea's `/usr` and `/etc` laid over the machine's first, then
+    /// `/run`, `/var/lib` and `/var/log` of its own -- Kea writes its leases
+    /// and its log only where Debian's package puts them -- the prober's
+    /// scripts, written to the first argument's directory, where the prober
+    /// runs them, the second's -- the router's card `lan` at 10.30.0.1/24,
+    /// the lock time of its neighbour entries 0, so that an answer after the
+    /// first moves one at once; the wire's card `wire` of the prober's
+    /// hardware address beside it; and Kea's configuration: the pool
+    /// 10.30.0.100 to 10.30.0.110, its leases in a file of their own. Says
+    /// `ready`, then holds the namespaces while the test asks.
+    const BESIDE_A_ROUTER: &str = r#"
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mount -t tmpfs tmpfs /run && mkdir -p /run/netns /run/kea "$2"
+mount --bind "$1" "$2"
+mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea
+mount -t tmpfs tmpfs /var/log && mkdir -p /var/log/kea
+ip link set lo up
+ip netns add router
+ip netns add probe0
+ip -n router link set lo up
+ip -n probe0 link set lo up
+ip -n router link add lan type veth peer name wire netns probe0
+ip -n router address add 10.30.0.1/24 dev lan
+ip -n router link set lan up
+ip netns exec router sysctl -q -w net.ipv4.neigh.lan.locktime=0
+ip -n probe0 link set wire address 52:54:00:a1:00:00
+ip -n probe0 link set wire up
+cat > /run/kea.json <<'CONFIGURATION'
+{"Dhcp4": {
+  "interfaces-config": {"interfaces": ["lan"], "dhcp-socket-type": "raw"},
+  "lease-database": {"type": "memfile", "persist": true, "lfc-interval": 0,
+                     "name": "/var/lib/kea/kea-leases4-lan.csv"},
+  "valid-lifetime": 43200,
+  "subnet4": [{"id": 1, "subnet": "10.30.0.0/24",
+               "pools": [{"pool": "10.30.0.100-10.30.0.110"}],
+               "option-data": [{"name": "routers", "data": "10.30.0.1"}]}],
+  "loggers": [{"name": "kea-dhcp4", "severity": "INFO",
+               "output-options": [{"output": "/var/log/kea/kea-dhcp4.log"}]}]
+}}
+CONFIGURATION
+echo ready
+exec sleep 600
+"#;
+
+    #[test]
+    #[ignore = "an oracle: needs the pinned kea-dhcp4, ip, tc, busybox, sysctl, nsenter and unshare, and the mechanism stage runs it"]
+    fn a_router_that_forgot_its_leases_hands_a_client_of_the_prober_s_no_address_its_wire_holds() {
+        // Line H's project test, 2026-12-23, with the prober's own
+        // commands: the wire's card leased the pool's first address; the
+        // router started again without its leases, as one without a pool
+        // does (decision 0094), and its Kea handed a client of the prober's
+        // beside the wire the address the card still held -- the router's
+        // answers to the card went to that client. The client probes the
+        // address now, the defender beside the wire answers for the card,
+        // and the client declines it: handed the next, Kea told of the
+        // decline, and the router finding the address at the wire's card
+        // alone -- asking for it, and probing it.
+
+        // The wire's card leased, as the prober stands on a network another
+        // machine runs, and its address defended beside it.
+        let lab = Lab::started();
+        let runner = |argv: &[&str]| lab.run(argv);
+        let first = lab.kea();
+        runner(&super::words(&exchanged(
+            "probe0",
+            Exchange::Taken,
+            (3, 2),
+            None,
+        )))
+        .expect("the card is leased");
+        assert_eq!(
+            defended_on_the_wire("probe0", &runner),
+            Ok(Some("10.30.0.100".parse().expect("an address")))
+        );
+
+        // The router started again, its leases lost -- and the first Kea's
+        // process file with them, which names a process that is gone.
+        drop(first);
+        runner(&[
+            "rm",
+            "-f",
+            "/var/lib/kea/kea-leases4-lan.csv",
+            "/run/kea/kea.kea-dhcp4.pid",
+        ])
+        .expect("the leases lost");
+        let again = lab.kea();
+
+        // The flood claim's client, as the prober makes and leases it.
+        let (client, made) = super::client("probe0", "02:00:00:00:a7:01", &runner);
+        made.expect("the client is made");
+        let handed = super::leased(&client, "starved", &runner);
+        super::left_nothing("probe0", &client, &runner);
+        let log = runner(&["cat", "/var/log/kea/kea-dhcp4.log"]).unwrap_or_default();
+        // Who answers the router for the card's address, asked by ARP twice.
+        let router = |argv: &[&str]| {
+            runner(&[&["ip", "netns", "exec", "router"], argv].concat()).unwrap_or_else(|why| why)
+        };
+        let answered = router(&[
+            "busybox",
+            "arping",
+            "-c",
+            "2",
+            "-w",
+            "3",
+            "-I",
+            "lan",
+            "10.30.0.100",
+        ]);
+        // The router's own probe of the address, as a router probes one before
+        // it offers it, once its kernel has an entry for the card -- made by a
+        // packet it sends there; its lock time 0, a second answer moves the
+        // entry at once: the entry still the card's after it, and the
+        // defender's answer to it dropped at the wire.
+        let pinged = router(&["busybox", "ping", "-c", "1", "-W", "2", "10.30.0.100"]);
+        let before = lab.dropped();
+        let probed = router(&[
+            "busybox",
+            "arping",
+            "-D",
+            "-c",
+            "3",
+            "-w",
+            "3",
+            "-I",
+            "lan",
+            "10.30.0.100",
+        ]);
+        let entry = router(&["ip", "neigh", "show", "10.30.0.100", "dev", "lan"]);
+        let after = lab.dropped();
+        drop(again);
+        drop(lab);
+
+        assert_eq!(
+            handed,
+            Ok("10.30.0.101".parse().expect("an address")),
+            "{log}"
+        );
+        assert!(
+            log.contains(
+                "Received DHCPDECLINE for addr 10.30.0.100 from client [hwtype=1 02:00:00:00:a7:01]"
+            ),
+            "{log}"
+        );
+        let repliers: std::collections::BTreeSet<&str> = answered
+            .lines()
+            .filter_map(|line| {
+                line.split_once("reply from 10.30.0.100 [")?
+                    .1
+                    .split_once(']')
+            })
+            .map(|(mac, _)| mac)
+            .collect();
+        assert_eq!(
+            repliers,
+            std::collections::BTreeSet::from(["52:54:00:a1:00:00"]),
+            "{answered}"
+        );
+        assert!(
+            entry.starts_with("10.30.0.100 lladdr 52:54:00:a1:00:00 "),
+            "{entry} after {probed}, and before it {pinged}"
+        );
+        assert!(
+            matches!((before.0, after.0), (Some(before), Some(after)) if after > before),
+            "the defender's answers dropped at the wire before the router's probe: {}, and \
+             after it: {}",
+            before.1,
+            after.1
+        );
+    }
+
+    /// The router and the wire beside it of [`BESIDE_A_ROUTER`], held until
+    /// it is dropped, and what is run there.
+    struct Lab {
+        /// The process that holds its namespaces.
+        held: atomos_testkit::run::Kept,
+        /// Where the prober's scripts are written, and what Kea says before
+        /// its log is open.
+        scratch: tempfile::TempDir,
+    }
+
+    impl Lab {
+        /// The lab, once it says it is ready.
+        fn started() -> Self {
+            use std::io::BufRead as _;
+
+            let scratch = tempfile::Builder::new()
+                .prefix("atomos-forgotten-leases-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let written = scratch.path().join("run");
+            std::fs::create_dir(&written).expect("a directory for the scripts");
+            for (name, script) in [("bound", super::BOUND), ("handed.sh", super::HANDED_TO)] {
+                atomos_testkit::executable::write(written.join(name), script, 0o755);
+            }
+            let script = format!("{}\n{BESIDE_A_ROUTER}", atomos_testkit::oracle::laid_over());
+            let written = written.display().to_string();
+            let mut held = atomos_testkit::run::Kept::started(
+                "unshare",
+                [
+                    "--user",
+                    "--map-root-user",
+                    "--net",
+                    "--mount",
+                    "--fork",
+                    "--kill-child",
+                    "sh",
+                    "-c",
+                    &script,
+                    "sh",
+                    &written,
+                    super::RUN,
+                ],
+            )
+            .expect("unshare runs");
+            let ready = held.said().expect("its output");
+            let (tell, told) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut said = String::new();
+                let read = std::io::BufReader::new(ready).read_line(&mut said);
+                let _ = tell.send(read.map(|_| said));
+            });
+            let said = told
+                .recv_timeout(Timeout::Start.duration())
+                .expect("the lab says something in time")
+                .expect("the lab says it is ready");
+            assert_eq!(said.trim(), "ready");
+            Self { held, scratch }
+        }
+
+        /// `argv` run in the lab's namespaces as their root -- the user it
+        /// maps this one to, whose groups a user namespace never lets it set
+        /// -- with the system's programs on the path, as the prober has them.
+        fn entered(&self, argv: &[&str]) -> Vec<String> {
+            let pid = self.held.id().to_string();
+            [
+                "nsenter",
+                "-t",
+                &pid,
+                "--user",
+                "--mount",
+                "--net",
+                "--preserve-credentials",
+                "--",
+                "env",
+                "PATH=/usr/sbin:/usr/bin:/sbin:/bin",
+            ]
+            .iter()
+            .chain(argv)
+            .map(|word| (*word).to_owned())
+            .collect()
+        }
+
+        /// How many frames the wire's filter dropped -- the defender's, as
+        /// the wire sent them ([`defended_beside`]) -- where `tc` says, and
+        /// what it said.
+        fn dropped(&self) -> (Option<u64>, String) {
+            let shown = self
+                .run(&[
+                    "tc", "-n", "probe0", "-s", "filter", "show", "dev", "wire", "egress",
+                ])
+                .unwrap_or_else(|why| why);
+            let count = shown
+                .split_once("(dropped ")
+                .and_then(|(_, after)| after.split_once(','))
+                .and_then(|(count, _)| count.parse::<u64>().ok());
+            (count, shown)
+        }
+
+        /// What the prober runs, run in the lab ([`super::run`]).
+        fn run(&self, argv: &[&str]) -> Result<String, String> {
+            super::run(&super::words(&self.entered(argv)))
+        }
+
+        /// Kea in the router's namespace -- the program itself, which the
+        /// shell, `nsenter`, `env` and `ip netns exec` become, so that ending
+        /// it ends Kea -- what it says before its log is open written to a
+        /// file of the lab's, and waited for until it listens.
+        fn kea(&self) -> atomos_testkit::run::Kept {
+            let said_by_kea = self.scratch.path().join("kea-dhcp4.said");
+            let said_by_kea_named = said_by_kea.display().to_string();
+            let argv = self.entered(&[
+                "ip",
+                "netns",
+                "exec",
+                "router",
+                "env",
+                "KEA_LOCKFILE_DIR=none",
+                "KEA_PIDFILE_DIR=/run/kea",
+                "kea-dhcp4",
+                "-c",
+                "/run/kea.json",
+            ]);
+            let running = atomos_testkit::run::Kept::started(
+                "sh",
+                [
+                    "-c",
+                    "said=$1; shift; exec \"$@\" >>\"$said\" 2>&1",
+                    "sh",
+                    &said_by_kea_named,
+                ]
+                .into_iter()
+                .chain(argv.iter().map(String::as_str)),
+            )
+            .expect("Kea starts");
+            let deadline = std::time::Instant::now() + Timeout::Start.duration();
+            while !self
+                .run(&["ip", "netns", "exec", "router", "cat", "/proc/net/udp"])
+                .is_ok_and(|table| table.contains(":0043 "))
+            {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "Kea never listened: {}",
+                    std::fs::read_to_string(&said_by_kea).unwrap_or_default()
+                );
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            running
+        }
     }
 }

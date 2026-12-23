@@ -10143,6 +10143,12 @@ oracle_groups() {
         # server of the daemon's own that nothing stands in front of, its
         # offers and acknowledgements counted (decision 0086).
         "atomos-testd:unshare nsenter ip busybox:a_flood_of_made_up_clients_is_sent"
+        # And a router that forgot its leases, as one without a pool does at
+        # every start: the pinned Kea hands the prober's client the address
+        # its wire still holds, which the client's probe finds defended by
+        # a card beside the wire, and declines; the router's own probe of
+        # the address still finds the wire's card alone.
+        "atomos-testd:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/tc /usr/sbin/sysctl busybox nsenter unshare:a_router_that_forgot_its_leases"
         # The DHCPv4 client against Kea as an atomos router runs it, from a
         # network namespace of Kea's own: leased, renewed, confirmed by
         # INIT-REBOOT, refused, released, and leased on the project's own

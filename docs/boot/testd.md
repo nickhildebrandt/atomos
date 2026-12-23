@@ -824,6 +824,42 @@ into, the router of somebody else's that translates addresses, handing the
 machine an address out of the network's own `range` (Q-330) -- what the
 machine accepts its inward services from -- and the machine's way out.
 
+**An address the prober takes** -- its wire's lease, and every lease a
+client of its own beside the wire takes for a claim (`name-refused`,
+`name-held`, `dhcp-flood-withstood`), or asks for again as it gives its
+lease back -- is probed before it is used, as RFC 5227 (2.1) has a host
+probe one: busybox's client sends one ARP probe and listens for 450 ms -- as
+long as atomos's own client probes in all ([decision
+0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md)) --
+declines the address where another card answers for it (`DHCPDECLINE`), and
+asks again ten seconds later (RFC 2131, 3.1.5); it announces nothing. A
+router whose leases are lost at a start -- one without a pool, whose state
+is in memory ([decision 0094](../decisions/0094-one-state-model.md)) --
+hands an address a client still holds to the next client that asks; taken
+unprobed, the router's neighbour entry follows whichever client spoke last,
+and the other's connections go unanswered (line H's project test,
+2026-12-23: the wire's connection to the router's resolver timed out after
+the router's reboot, its SYN-ACKs sent to the flood claim's client). The
+clients are `macvlan` cards of the wire's, and the kernel hands a `macvlan`
+card's frames to the other cards of the wire and out through it but never to
+the wire's own stack, so the wire would never hear their probes. So once
+leased, the wire's address is defended (RFC 5227, 2.4) by a card of its own
+beside it, `defender` in the namespace named by the wire's and `-defender`:
+a `/32`, no subnet route, no IPv6, nothing listening, and `arp_ignore` 2, so
+that its kernel answers a probe of the address, from no address, and never a
+request from any other address. Nothing it says leaves the machine: the wire
+drops every frame whose source is the defender's hardware address as it
+sends it (`tc`'s `clsact` and `flower`), and the defender's answers reach
+the prober's own cards from card to card. A router that probes the address
+itself is answered by the wire's card alone: a second answer, the
+defender's, would move the router's entry for the address to the defender
+once that entry is older than the kernel's lock time of a second. A client's
+card is made beside the wire under a name of its hardware address, `ask` and
+twelve digits, and is `wire` once in its namespace: busybox's probe names
+its card in a socket address of fourteen bytes (`SOCK_PACKET`'s, the last
+its terminating zero), and on a name longer than thirteen characters it
+finds no card, sends nothing and takes the address for free.
+
 **On two ways out at once** -- the machine under test's and the
 other end's of a link between sites, each a provider's -- it is the internet
 between them too: a namespace of its own with a bridge, `internet`, a cable

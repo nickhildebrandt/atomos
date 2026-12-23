@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use super::lookup::{a_card, found_by_card, looked_up};
@@ -31,10 +31,6 @@ impl Prober {
         (clock, authority, provider, logins, hub): (&str, &str, &str, &str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
-        // In the directory the DHCP client's scripts were written to, as
-        // what the prober was handed was read.
-        let bound = PathBuf::from(RUN).join("bound");
-
         let mut prober = Self {
             sides,
             targets: BTreeMap::new(),
@@ -89,7 +85,7 @@ impl Prober {
         // a quarter-hour's fetch failed too before the world was up, and
         // the retry after it was due two minutes later).
         for index in served {
-            prober.addressed(index, &bound)?;
+            prober.addressed(index)?;
         }
         prober.internet()?;
         // The world's pages before its resolvers: a name the world answers
@@ -101,7 +97,7 @@ impl Prober {
         println!("TESTD probing: on every wire, waiting for the machine");
         // Then the networks it is a client on, which wait for the machine.
         for index in joined {
-            prober.addressed(index, &bound)?;
+            prober.addressed(index)?;
         }
         prober.hubbed(hub, &super::hub::on_the_prober())?;
         // The machine found where another machine of the project runs the
@@ -194,7 +190,7 @@ impl Prober {
     }
 
     /// An address on the wire, as the network gives one.
-    fn addressed(&mut self, index: usize, bound: &Path) -> Result<(), String> {
+    fn addressed(&mut self, index: usize) -> Result<(), String> {
         let side = self.sides[index].clone();
         let namespace = side.namespace.as_str();
         let name = side.network.name.clone();
@@ -225,13 +221,13 @@ impl Prober {
             } => self.serve(namespace, name, (own, target, prefix))?,
             Stand::Beyond { own, target } => self.beyond(namespace, name, own, target)?,
             Stand::Client => {
-                self.lease(namespace, &name, bound)?;
+                self.lease(namespace, &name)?;
                 self.targets
                     .extend(side.target().map(|target| (name, target)));
             }
             // Found once the world is there ([`Self::found`]).
             Stand::Leased => {
-                self.lease(namespace, &name, bound)?;
+                self.lease(namespace, &name)?;
             }
         }
         Ok(())
