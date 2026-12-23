@@ -15,6 +15,12 @@ an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md
 (2026-12-23) -- no plugins and no foreign installation program (below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
+**Narrowed 2026-12-23** (the owner, 08:03; [decision
+0326](0326-a-project-s-build-time-commands.md#the-network)) in point 8
+and F2: a command gets no network, so the network is no grant; everything
+a command needs arrives as a pinned download through the lock, on the
+owner's condition that a person can realise everything that way.
+
 ## Context
 
 The owner (2026-12-22, ~07:55): whatever a machine's administrator would
