@@ -15,6 +15,9 @@ description = "The Settings' model, without a screen: GNOME Settings' panels, th
 atomos-gettext = { workspace = true }
 # The search's folding, the desktop's one (decision 0205).
 atomos-matching = { workspace = true }
+# The settings daemon's Bluetooth methods, named from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # The `PulseAudio` native protocol (decision 0241): the devices and the
 # defaults the Sound page shows, and the requests it makes of them.
 atomos-pulseaudio = { workspace = true }

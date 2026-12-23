@@ -56,6 +56,9 @@ atomos-journal = { workspace = true }
 # read by the one reader the configuration is checked with (decision 0288).
 atomos-jsonpath = { workspace = true }
 atomos-mounts = { workspace = true }
+# Its port and the firmware's files, named from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # NTS's key exchange records and NTP's packets, which the daemon's own
 # client composes to ask a clock of the machine's as a device does
 # (`nts-time`), apart from the time service's synchroniser: adopted from

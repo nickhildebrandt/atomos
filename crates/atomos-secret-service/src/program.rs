@@ -50,6 +50,7 @@ use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -334,7 +335,11 @@ fn serving(
         source,
     })?;
     let taken = bus
-        .request_name(NAME, DO_NOT_QUEUE, PATIENCE)
+        .request_name(
+            const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
+            DO_NOT_QUEUE,
+            PATIENCE,
+        )
         .map_err(Error::Unasked)?;
     if taken != 1 {
         return Err(Error::Taken);

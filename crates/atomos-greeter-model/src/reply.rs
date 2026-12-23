@@ -8,7 +8,7 @@
 //! each, and a reply names no call: what it answers is known only from the
 //! call it follows. So a reply is read for the call awaited ([`Asked`]),
 //! and what that call cannot be answered with is refused whole. The
-//! interface is `crates/atomos-login/data/io.atomos.Login.varlink`; the
+//! interface is `crates/atomos-login/data/de.ts13.atomos.Login.varlink`; the
 //! greeter speaks it by its own reader, depending on no crate of the
 //! daemon's, and its tests hold the reader to the daemon's own replies.
 //!
@@ -36,7 +36,7 @@ use serde_json::{Map, Value};
 use crate::people::{self, Person};
 
 /// The interface's name.
-pub const INTERFACE: &str = "io.atomos.Login";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Login");
 
 /// The most notes a step carries: PAM's most messages in one call of a
 /// conversation (`PAM_MAX_NUM_MSG`).
@@ -66,7 +66,7 @@ pub enum Request {
 }
 
 impl Request {
-    /// The method's name, of the interface's: `io.atomos.Login.Begin`.
+    /// The method's name, of the interface's: `de.ts13.atomos.Login.Begin`.
     #[must_use]
     pub fn method(&self) -> String {
         format!("{INTERFACE}.{}", self.asked().member())
@@ -419,8 +419,8 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::{
-        Asked, LONGEST_TEXT, LONGEST_WAIT, MOST_NOTES, Note, NoteKind, Prompt, PromptStyle,
-        Refusal, Reply, Request, Step, Unreadable, read,
+        Asked, INTERFACE, LONGEST_TEXT, LONGEST_WAIT, MOST_NOTES, Note, NoteKind, Prompt,
+        PromptStyle, Refusal, Reply, Request, Step, Unreadable, read,
     };
     use crate::people::{LONGEST_ACCOUNT, MOST_PEOPLE, Person};
 
@@ -438,7 +438,7 @@ mod tests {
     fn refused(asked: Asked, name: &str, parameters: Value) -> Result<Reply, Unreadable> {
         read(
             asked,
-            Some(&format!("io.atomos.Login.{name}")),
+            Some(&format!("{INTERFACE}.{name}")),
             object(parameters),
         )
     }
@@ -457,7 +457,7 @@ mod tests {
             (Request::StartSession, "StartSession", json!({})),
         ];
         for (request, member, parameters) in cases {
-            assert_eq!(request.method(), format!("io.atomos.Login.{member}"));
+            assert_eq!(request.method(), format!("{INTERFACE}.{member}"));
             assert_eq!(Value::Object(request.parameters()), parameters);
             assert_eq!(request.asked().member(), member);
         }
@@ -617,9 +617,9 @@ mod tests {
         );
         for name in [
             "org.varlink.service.InvalidParameter",
-            "io.atomos.Login.Unknown",
-            "io.atomos.LoginX.Unavailable",
-            "io.atomos.Login",
+            "de.ts13.atomos.Login.Unknown",
+            "de.ts13.atomos.LoginX.Unavailable",
+            "de.ts13.atomos.Login",
         ] {
             assert_eq!(
                 read(Asked::Cancel, Some(name), Map::new()),

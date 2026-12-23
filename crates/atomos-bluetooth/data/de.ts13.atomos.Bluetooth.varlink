@@ -8,7 +8,7 @@
 # other than Settings is not served at all until the person can allow it
 # (decision 0274); while the session is locked, nothing that could bond a
 # device is done (Locked).
-interface org.atomos.Bluetooth
+interface de.ts13.atomos.Bluetooth
 
 # A Bluetooth controller of the machine.
 type Adapter (
