@@ -49,6 +49,7 @@ source that owes them named in the inventory.
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
+| SERVICES | A service's protocols, what it says it speaks, and how the risk analysis judges the internet reaching it | `REQ-SERVICES-<n>` | [services.md](services.md) | `crates/atomos-config/src/protocols.rs`, `crates/atomos-config/src/schema/services.rs`, `crates/atomos-config/src/warnings.rs` |
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
@@ -553,6 +554,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/project/host_keys.rs | critical | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | the SSH host keys the project's authority certifies and those it revoked; a revoked key still trusted lets an impostor host in |
 | crates/atomos-config/src/proprietary.rs | major | [0118](../decisions/0118-one-consent-for-everything-proprietary.md); Q-521 | what the one consent for proprietary software takes on a machine |
 | crates/atomos-config/src/protection.rs | critical | Q-494; M5.69 | the protection matrix's layers every service is claimed against; a layer missed passes an image less confined than listed |
+| crates/atomos-config/src/protocols.rs | critical | Q-336; Q-479; REQ-SERVICES-1; REQ-SERVICES-13 | the protocols a service speaks and which of them have business on the internet; a protocol misjudged lets a database reach the internet unsaid |
 | crates/atomos-config/src/recommended.rs | minor | Q-518 | a test helper writing every left-out choice as recommended, compiled for tests alone |
 | crates/atomos-config/src/reflection.rs | critical | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md); Q-492 | what the reflector passes between networks along the firewall's allowances; a pair too many announces one network's services into another |
 | crates/atomos-config/src/requirements.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md) | what an image needs of its hardware; a wrong need refuses an installation, visibly |

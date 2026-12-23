@@ -39,7 +39,7 @@ const ON_BOTH: &str = "networks:\n  - network: home\n  - network: lab\n    addre
 
 /// The release page: a port reached from home, a path it reads.
 const RELEASES: &str = "services:\n  - name: releases\n    package: nginx\n    command: \
-                        [/usr/sbin/nginx, -g, \"daemon off;\"]\n    ports: [tcp/80]\n    \
+                        [/usr/sbin/nginx, -g, \"daemon off;\"]\n    speaks: [tcp/80]\n    \
                         reachable_from: [home]\n    reads: [/srv/work/releases]\n";
 
 /// The pool whose dataset holds what the release page reads.
@@ -201,7 +201,7 @@ fn a_dataset_is_on_the_surface_where_it_holds_a_read_path_deepest_or_lies_below_
 fn service(name: &str, ports: &[Port], from: &[&str]) -> String {
     let ports: Vec<String> = ports.iter().map(|port| port.written()).collect();
     format!(
-        "  - name: {name}\n    command: [/usr/bin/socat, TCP-LISTEN:1]\n    ports: [{}]\n    \
+        "  - name: {name}\n    command: [/usr/bin/socat, TCP-LISTEN:1]\n    speaks: [{}]\n    \
          reachable_from: [{}]\n",
         ports.join(", "),
         from.join(", ")
@@ -327,7 +327,7 @@ fn a_udp_port_is_asked_by_a_resolver_s_test_or_a_clock_s_from_its_network() {
     // from a network: a name asked, on udp/53, and the time, on udp/123;
     // the same from another network asks neither. The oracle is the
     // kinds' documented meaning (`docs/schema/README.md`).
-    let served = RELEASES.replace("ports: [tcp/80]", "ports: [udp/53, udp/123]");
+    let served = RELEASES.replace("speaks: [tcp/80]", "speaks: [udp/53, udp/123]");
     let naming = |lines: &str, number: u16| -> Vec<String> {
         let coverage = coverage_of(&format!("{served}{}", with_a_test("asked", lines)));
         let port = Item::Port {
@@ -481,7 +481,7 @@ fn every_proposal_filled_in_reads_as_a_test_and_unfilled_is_refused_at_its_part(
     // refused at the proposal's field, naming the open part. A port over
     // UDP but a resolver's and a unit, which no kind asks yet, and the
     // dataset the path's test reaches carry why instead, which names them.
-    let udp = RELEASES.replace("ports: [tcp/80]", "ports: [tcp/80, udp/53, udp/5683]");
+    let udp = RELEASES.replace("speaks: [tcp/80]", "speaks: [tcp/80, udp/53, udp/5683]");
     let rest = format!("{udp}{POOL}");
     let coverage = coverage_of(&rest);
     assert_eq!(coverage.reached(), (0, 6));
@@ -538,7 +538,7 @@ fn a_page_is_proposed_at_the_machine_s_name_and_its_domain_by_its_port_s_scheme(
     // domain, whose name is its host name in it, and without. The oracle
     // is RFC 3986's authority, whose port is left out where it is the
     // scheme's (section 6.2.3), and `http:`'s documented form.
-    let ports = RELEASES.replace("ports: [tcp/80]", "ports: [tcp/80, tcp/443, tcp/8080]");
+    let ports = RELEASES.replace("speaks: [tcp/80]", "speaks: [tcp/80, tcp/443, tcp/8080]");
     let entry = |config: &Config, number: u16| {
         let coverage = covered(config, &derive(config));
         let port = Item::Port {

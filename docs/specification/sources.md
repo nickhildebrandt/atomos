@@ -100,7 +100,7 @@ entered by the block that adds it.
 | [0079](../decisions/0079-a-guest-s-vault-key-in-two-halves.md) | - | superseded by Q-424, in its own amendment of 2026-12-20 | REQ-VAULT-101, REQ-VAULT-102; owed: VM, CLUSTER |
 | [0080](../decisions/0080-physical-access-and-the-pin.md) | amended 2026-12-20 | in force in part; superseded in part by Q-585 | REQ-BOOT-129, REQ-LOGIN-136, REQ-UPDATE-50, REQ-UPDATE-51, REQ-VAULT-92, REQ-VAULT-93, REQ-VAULT-94, REQ-VAULT-96; owed: CONFIG |
 | [0081](../decisions/0081-the-site-switch-by-majority.md) | - | in force | REQ-VAULT-209; owed: BACKUP, CLUSTER |
-| [0082](../decisions/0082-no-compatibility-before-1-0.md) | - | in force | REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272; owed: CONFIG |
+| [0082](../decisions/0082-no-compatibility-before-1-0.md) | - | in force | REQ-SERVICES-12, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272; owed: CONFIG |
 | [0083](../decisions/0083-the-incident-assistant.md) | - | in force | REQ-FIREWALL-172, REQ-FIREWALL-173, REQ-VAULT-154, REQ-VAULT-189; owed: OBSERVE, FLEET |
 | [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | owed: CLUSTER, BACKUP, CONFIG |
 | [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151; owed: NET, IDENTITY |
@@ -160,7 +160,7 @@ entered by the block that adds it.
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
-| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | owed: BUILD, CONFIG |
+| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-SERVICES-14; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
 | [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | owed: DATABASE |
@@ -559,14 +559,14 @@ entered by the block that adds it.
 | Q-328 | - | in force | REQ-CI-337; owed: BUILD |
 | Q-329 | - | in force | none: wording and layout of the agents' documents |
 | Q-330 | - | in force | REQ-FIREWALL-39; owed: NET, CONFIG |
-| Q-331 | amended 2026-12-14 | in force in part; superseded in part by Q-452 | owed: CONFIG |
+| Q-331 | amended 2026-12-14 | in force in part; superseded in part by Q-452 | REQ-SERVICES-3, REQ-SERVICES-11, REQ-SERVICES-17; owed: CONFIG |
 | Q-332 | - | in force | REQ-SIGN-136 |
 | Q-333 | - | in force | REQ-CI-415, REQ-CI-427; owed: TEST |
 | Q-334 | - | in force | REQ-CI-405 |
 | Q-335 | - | in force | REQ-UPDATE-180, REQ-UPDATE-181, REQ-UPDATE-182, REQ-VAULT-57; owed: TEST |
-| Q-336 | amended by Q-479 | in force | REQ-FIREWALL-40, REQ-FIREWALL-41, REQ-FIREWALL-60, REQ-FIREWALL-170; owed: NET, CONFIG |
+| Q-336 | amended by Q-479 | in force | REQ-FIREWALL-40, REQ-FIREWALL-41, REQ-FIREWALL-60, REQ-FIREWALL-170, REQ-SERVICES-1, REQ-SERVICES-2, REQ-SERVICES-3, REQ-SERVICES-12, REQ-SERVICES-13, REQ-SERVICES-14, REQ-SERVICES-15; owed: NET, CONFIG |
 | Q-337 | amended 2026-12-20 | in force in part; superseded in part by Q-509 | REQ-PERM-36; owed: CONFIG, STORAGE |
-| Q-338 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | owed: CONFIG |
+| Q-338 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-SERVICES-13; owed: CONFIG |
 | Q-339 | - | in force | none: codebase structure, ruled by CONTRIBUTING |
 | Q-340 | - | in force | owed: IMAGE, MODULE, NET |
 | Q-341 | - | in force | REQ-FIREWALL-24, REQ-FIREWALL-124; owed: NET |
@@ -680,7 +680,7 @@ entered by the block that adds it.
 | Q-449 | amended by Q-487, Q-493 | in force | none: carried by 0085 |
 | Q-450 | amended 2026-12-20 | in force | none: carried by 0085 |
 | Q-451 | amended 2026-12-20 | in force | none: carried by 0088 |
-| Q-452 | - | in force | none: carried by 0082 |
+| Q-452 | - | in force | REQ-SERVICES-12 |
 | Q-453 | - | in force | none: carried by 0087 |
 | Q-454 | amended 2026-12-20 | in force | owed: BACKUP, STORAGE |
 | Q-455 | - | in force | none: carried by 0091 |
@@ -707,7 +707,7 @@ entered by the block that adds it.
 | Q-476 | - | in force | owed: OBSERVE |
 | Q-477 | - | in force | owed: OBSERVE, CONFIG |
 | Q-478 | - | in force | owed: OBSERVE |
-| Q-479 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-FIREWALL-41; owed: CONFIG, CLI |
+| Q-479 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-FIREWALL-41, REQ-SERVICES-1, REQ-SERVICES-13, REQ-SERVICES-14; owed: CONFIG, CLI |
 | Q-480 | - | in force | REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97; owed: FLEET, IDENTITY |
 | Q-481 | amended 2026-12-20 | in force | REQ-VAULT-185; owed: FLEET, IDENTITY |
 | Q-482 | - | in force | REQ-PERM-127, REQ-PERM-129, REQ-PERM-134, REQ-VAULT-186; owed: IDENTITY |
@@ -764,7 +764,7 @@ entered by the block that adds it.
 | Q-540 | - | in force | none: carried by 0138 |
 | Q-545 | - | in force | none: carried by 0143 |
 | Q-560 | - | in force | owed: NET, CRYPTO |
-| Q-561 | - | in force | REQ-FIREWALL-73, REQ-FIREWALL-74, REQ-FIREWALL-75, REQ-FIREWALL-76 |
+| Q-561 | - | in force | REQ-FIREWALL-73, REQ-FIREWALL-74, REQ-FIREWALL-75, REQ-FIREWALL-76, REQ-SERVICES-16, REQ-SERVICES-18 |
 | Q-562 | - | in force | none: carried by 0160 |
 | Q-563 | - | in force | REQ-FIREWALL-77 |
 | Q-564 | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
@@ -820,7 +820,7 @@ entered by the block that adds it.
 | Q-614 | - | in force | REQ-FIREWALL-83, REQ-UPDATE-164; owed: NET, CLUSTER |
 | Q-615 | - | in force | none: how the project handles findings in adopted code |
 | Q-616 | - | in force | owed: DESKTOP |
-| Q-617 | - | in force | owed: CONFIG |
+| Q-617 | - | in force | REQ-SERVICES-14; owed: CONFIG |
 | Q-618 | - | in force | none: the project's nightly reconciliation |
 | Q-619 | - | in force | REQ-CI-572; owed: BUILD |
 | Q-620 | - | in force | REQ-UPDATE-165 |
@@ -1427,8 +1427,8 @@ entered by the block that adds it.
 | M5.121 | amended 2026-12-20 | in force | none: writing decision records and amendment notes, bookkeeping |
 | M5.122 | - | in force | owed: NET |
 | M5.123 | - | in force | owed: NET, CRYPTO |
-| M5.124 | - | in force | REQ-FIREWALL-73, REQ-FIREWALL-74; owed: OBSERVE |
-| M5.125 | - | in force | REQ-FIREWALL-75, REQ-FIREWALL-76; owed: NET, CONFIG |
+| M5.124 | - | in force | REQ-FIREWALL-73, REQ-FIREWALL-74, REQ-SERVICES-16, REQ-SERVICES-18; owed: OBSERVE |
+| M5.125 | - | in force | REQ-FIREWALL-75, REQ-FIREWALL-76, REQ-SERVICES-16, REQ-SERVICES-18; owed: NET, CONFIG |
 | M5.126 | - | in force | REQ-FIREWALL-77; owed: CONFIG |
 | M5.127 | - | in force | REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187; owed: SEC |
 | M5.128 | - | in force | REQ-FIREWALL-78 |

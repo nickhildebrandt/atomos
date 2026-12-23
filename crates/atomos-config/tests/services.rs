@@ -8,8 +8,11 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::openings::{Of, openings};
+use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{Port, Protocol};
 
@@ -29,7 +32,7 @@ const HOME: &str = "networks:\n  - network: home\n  - network: lab\n    address:
 /// The release page, as Q-332 asks for it.
 const RELEASES: &str = "services:\n  - name: releases\n    package: nginx\n    command: \
                         [/usr/sbin/nginx, -e, stderr, -c, /etc/releases/nginx.conf, -g, \"daemon \
-                        off;\"]\n    ports: [tcp/80]\n    reachable_from: [home]\n    reads: \
+                        off;\"]\n    speaks: [http]\n    reachable_from: [home]\n    reads: \
                         [/srv/work/releases]\n";
 
 /// The machine at home with `services` -- a block, as the file writes it.
@@ -155,33 +158,148 @@ fn no_service_runs_a_postgresql_server_and_cloudnativepg_is_said() {
     accepted_at_home(&at_home("packages:\n  - postgresql-17\n"));
 }
 
+/// Verifies: REQ-SERVICES-1, REQ-SERVICES-2, REQ-SERVICES-3. Technique:
+/// partition. Oracle: specification.
+///
+/// Each kind of entry in one service -- a protocol of the catalogue, one
+/// moved, one of two transports moved, software the catalogue does not
+/// describe -- read into the ports their standards and the entries give,
+/// in the order written.
 #[test]
-fn a_port_is_a_port_once_and_reached_from_a_network() {
-    let refused = refused_at_home(&one(&format!(
-        "{COMMAND}    ports: [80/tcp]\n    reachable_from: [home]\n"
+fn what_it_speaks_is_read_into_the_ports_its_protocols_give() {
+    let config = accepted_at_home(&one(&format!(
+        "{COMMAND}    speaks: [http, https/8443, dns/5353, tcp/7777]\n    reachable_from: [home]\n"
     )));
     assert_eq!(
-        (refused.field.as_str(), refused.problem.as_str()),
-        ("services.ports", "not a port")
+        config.services[0]
+            .ports()
+            .map(|(port, _)| port)
+            .collect::<Vec<_>>(),
+        [
+            Port::tcp(80),
+            Port::tcp(8443),
+            Port::udp(5353),
+            Port::tcp(5353),
+            Port::tcp(7777)
+        ]
+    );
+}
+
+/// Verifies: REQ-SERVICES-11. Technique: partition. Oracle: specification.
+///
+/// Each class of what is no entry, refused at its own line by the reader,
+/// saying what to write: a port the other way round, a word the catalogue
+/// does not know, a near miss, the standard port written, a protocol with
+/// no port of its own without one, a number, and a value of another kind.
+#[test]
+fn what_is_no_entry_of_speaks_is_refused_at_its_line_saying_what_to_write() {
+    for (written, said) in [
+        ("80/tcp", "80/tcp"),
+        ("ftp", "\"ftp\" is no application protocol atomos knows"),
+        ("htps", "did you mean `https`?"),
+        ("https/443", "write https alone"),
+        ("administration", "administration/<port>"),
+        ("80", "80 is a number and no protocol"),
+        ("true", "an application protocol of atomos's catalogue"),
+    ] {
+        let said_now = on(
+            NETWORKS,
+            &one(&format!(
+                "{COMMAND}    speaks: [{written}]\n    reachable_from: [home]\n"
+            )),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(said_now.contains(said), "{written}: {said_now}");
+        assert!(
+            said_now.contains(":8:"),
+            "{written}: at its line: {said_now}"
+        );
+    }
+}
+
+/// Verifies: REQ-SERVICES-17. Technique: partition. Oracle: specification.
+///
+/// A port answers one program once: the same entry twice, two entries that
+/// come to one port, refused at the second as what each is; the same
+/// number over another transport is another port. And what it speaks and
+/// the networks that reach it come together or not at all.
+#[test]
+fn what_it_speaks_names_no_port_twice_and_is_reached_from_a_network() {
+    let refused = refused_at_home(&one(&format!(
+        "{COMMAND}    speaks: [http, http]\n    reachable_from: [home]\n"
+    )));
+    assert_eq!(
+        (
+            refused.problem.as_str(),
+            refused.found.as_str(),
+            refused.location.line
+        ),
+        ("the same protocol twice", "\"http\"", 8)
     );
     let refused = refused_at_home(&one(&format!(
-        "{COMMAND}    ports: [tcp/80, tcp/80]\n    reachable_from: [home]\n"
+        "{COMMAND}    speaks: [https, tcp/443]\n    reachable_from: [home]\n"
     )));
-    assert_eq!(refused.problem, "the same port twice");
+    assert_eq!(
+        (
+            refused.field.as_str(),
+            refused.problem.as_str(),
+            refused.found.as_str()
+        ),
+        ("services.speaks", "the same port twice", "\"tcp/443\"")
+    );
+    assert!(
+        refused
+            .remedy
+            .starts_with("https answers on tcp/443 already, at line 8"),
+        "{}",
+        refused.remedy
+    );
+    accepted_at_home(&one(&format!(
+        "{COMMAND}    speaks: [https, http3]\n    reachable_from: [home]\n"
+    )));
     let refused = refused_at_home(&one(&format!(
-        "{COMMAND}    ports: [tcp/80]\n    reachable_from: [home, home]\n"
+        "{COMMAND}    speaks: [http]\n    reachable_from: [home, home]\n"
     )));
     assert_eq!(refused.problem, "the same network twice");
-    let refused = refused_at_home(&one(&format!("{COMMAND}    ports: [tcp/80]\n")));
+    let refused = refused_at_home(&one(&format!("{COMMAND}    speaks: [http]\n")));
     assert_eq!(
         (refused.field.as_str(), refused.problem.as_str()),
-        ("services.ports", "a port no network reaches")
+        ("services.speaks", "a protocol no network reaches")
     );
     let refused = refused_at_home(&one(&format!("{COMMAND}    reachable_from: [home]\n")));
     assert_eq!(
         (refused.field.as_str(), refused.problem.as_str()),
-        ("services.reachable_from", "a network that reaches no port")
+        ("services.reachable_from", "a network that reaches nothing")
     );
+}
+
+/// Verifies: REQ-SERVICES-12. Technique: partition. Oracle: specification.
+///
+/// Services, never ports (Q-336), and nothing translated before 1.0
+/// (decision 0082): a service's `ports` refused where its value begins,
+/// whatever it holds -- a list, an empty one, a bare text.
+#[test]
+fn a_service_s_ports_are_no_key_and_q_336_and_decision_0082_are_said() {
+    for ports in ["[tcp/80]", "[]", "tcp/80"] {
+        let said = on(
+            NETWORKS,
+            &one(&format!(
+                "{COMMAND}    ports: {ports}\n    reachable_from: [home]\n"
+            )),
+        )
+        .expect_err("refused")
+        .to_string();
+        for part in [
+            "a service's ports is no key any more",
+            "Q-336",
+            "decision 0082",
+            "speaks",
+        ] {
+            assert!(said.contains(part), "{ports}: {part}: {said}");
+        }
+        assert!(said.contains(":8:"), "{ports}: at its line: {said}");
+    }
 }
 
 #[test]
@@ -230,7 +348,7 @@ fn a_field_the_block_does_not_have_is_refused() {
 #[test]
 fn a_service_is_reached_from_a_declared_inward_network_alone() {
     let refused = contradicted_at_home(&one(&format!(
-        "{COMMAND}    ports: [tcp/80]\n    reachable_from: [guests]\n"
+        "{COMMAND}    speaks: [http]\n    reachable_from: [guests]\n"
     )));
     assert_eq!(refused.primary.field, "services.reachable_from");
     assert!(
@@ -240,7 +358,7 @@ fn a_service_is_reached_from_a_declared_inward_network_alone() {
     );
     assert_eq!(refused.remedy, "the declared networks are: home, lab");
     let refused = expect_contradiction(
-        "services:\n  - name: releases\n    command: [/usr/sbin/nginx]\n    ports: [tcp/80]\n    \
+        "services:\n  - name: releases\n    command: [/usr/sbin/nginx]\n    speaks: [http]\n    \
          reachable_from: [home]\n",
     );
     assert!(
@@ -250,7 +368,7 @@ fn a_service_is_reached_from_a_declared_inward_network_alone() {
     );
     // The internet reaches a service like any other network (Q-336).
     let exposed = "networks:\n  - network: uplink\nservices:\n  - name: releases\n    command: \
-                   [/usr/sbin/nginx]\n    ports: [tcp/443]\n    reachable_from: [uplink]\n";
+                   [/usr/sbin/nginx]\n    speaks: [https]\n    reachable_from: [uplink]\n";
     let public = on(
         "networks:\n  - name: uplink\n    internet: exposed\n",
         exposed,
@@ -259,18 +377,18 @@ fn a_service_is_reached_from_a_declared_inward_network_alone() {
     assert_eq!(public.services[0].reachable_from[0].value, "uplink");
 }
 
-/// The line `releases`' port is written on in `at_home(RELEASES)`.
+/// The line `releases`' protocol is written on in `at_home(RELEASES)`.
 const PORT_LINE: u64 = 9;
 
 #[test]
 fn a_port_is_the_machine_s_for_one_service_alone() {
     let second = format!(
-        "{RELEASES}  - name: mirror\n    command: [/usr/sbin/nginx]\n    ports: [tcp/80]\n    \
+        "{RELEASES}  - name: mirror\n    command: [/usr/sbin/nginx]\n    speaks: [http]\n    \
          reachable_from: [lab]\n"
     );
     let refused = contradicted_at_home(&at_home(&second));
-    assert_eq!(refused.primary.field, "services.ports");
-    assert_eq!(refused.related[0].field, "services.ports");
+    assert_eq!(refused.primary.field, "services.speaks");
+    assert_eq!(refused.related[0].field, "services.speaks");
     assert_eq!(refused.related[0].location.line, PORT_LINE);
     assert!(
         refused
@@ -279,11 +397,14 @@ fn a_port_is_the_machine_s_for_one_service_alone() {
         "{}",
         refused.problem
     );
-    // Another protocol on the same number is another port.
-    accepted_at_home(&at_home(&second.replace(
-        "ports: [tcp/80]\n    reachable_from: [lab]",
-        "ports: [udp/80]\n    reachable_from: [lab]",
-    )));
+    // The same protocol moved, and the same number over another
+    // transport, are other ports.
+    for moved in ["http/8080", "udp/80"] {
+        accepted_at_home(&at_home(&second.replace(
+            "speaks: [http]\n    reachable_from: [lab]",
+            &format!("speaks: [{moved}]\n    reachable_from: [lab]"),
+        )));
+    }
 }
 
 #[test]
@@ -294,7 +415,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
         "{}users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lab]\n  users:\n    - user: nick\n      \
          keys: [generate]\n",
         one(&format!(
-            "{COMMAND}    ports: [tcp/22]\n    reachable_from: [home]\n"
+            "{COMMAND}    speaks: [ssh]\n    reachable_from: [home]\n"
         ))
     );
     let refused = contradicted_at_home(&ssh);
@@ -314,7 +435,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     };
     let resolver = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
                     provider\nservices:\n  - name: names\n    command: [/usr/sbin/unbound]\n    \
-                    ports: [tcp/53]\n    reachable_from: [lan]\n";
+                    speaks: [dns]\n    reachable_from: [lan]\n";
     let refused = expect_contradiction_on(&lan("home.arpa"), resolver);
     assert_eq!(refused.related[0].field, "networks.role");
 
@@ -325,7 +446,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
                      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
     let tunnel = "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\ndns:\n  \
                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nservices:\n  \
-                  - name: beacon\n    command: [/usr/bin/beacon]\n    ports: [udp/51820]\n    \
+                  - name: beacon\n    command: [/usr/bin/beacon]\n    speaks: [wireguard]\n    \
                   reachable_from: [vpn]\n";
     let refused = expect_contradiction_on(tunnelled, tunnel);
     // The tunnel is the project's network's, said at its line there.
@@ -358,7 +479,7 @@ fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
         router(
             "lan-ber",
             "uplink-ber",
-            "services:\n  - name: beacon\n    command: [/usr/bin/beacon]\n    ports: \
+            "services:\n  - name: beacon\n    command: [/usr/bin/beacon]\n    speaks: \
              [udp/51820]\n    reachable_from: [lan-ber]\n",
         ),
         router("lan-ham", "uplink-ham", ""),
@@ -416,7 +537,7 @@ fn each_port_is_opened_on_each_network_it_is_reached_from_and_on_no_other() {
     );
     assert_eq!(
         opened[0].because(),
-        "service releases, which this file asked for"
+        "service releases (http), which this file asked for"
     );
     // Accepted from home's own subnet alone, as every opening on a network
     // the internet is behind is.
@@ -441,7 +562,7 @@ fn what_a_service_runs_as_is_said_among_the_build_s_decisions() {
     assert!(service.because.contains("line 6"), "{}", service.because);
     assert!(service.because.contains("tcp/80"), "{}", service.because);
     let decided = atomos_config::decisions::derive(&accepted_at_home(&one(&format!(
-        "{COMMAND}    ports: [tcp/8080]\n    reachable_from: [home]\n"
+        "{COMMAND}    speaks: [http/8080]\n    reachable_from: [home]\n"
     ))));
     let service = decided
         .iter()
@@ -544,7 +665,7 @@ fn a_port_answers_from_the_networks_it_names_and_from_no_other() {
         }
     );
     let unreachable = claim(&claims, "services:unreachable/releases/lab/tcp/80");
-    assert_eq!(unreachable.origin.field, "services.ports");
+    assert_eq!(unreachable.origin.field, "services.speaks");
     assert_eq!(unreachable.origin.line, Some(PORT_LINE));
     assert_eq!(
         unreachable.check,
@@ -572,7 +693,7 @@ fn a_port_answers_from_the_networks_it_names_and_from_no_other() {
 fn a_port_over_udp_is_claimed_closed_where_it_is_and_not_asked_where_it_is_open() {
     // A program that answers in its own protocol answers a scanner nothing.
     let claims = claims_at_home(&one(&format!(
-        "{COMMAND}    ports: [udp/5683]\n    reachable_from: [home]\n"
+        "{COMMAND}    speaks: [udp/5683]\n    reachable_from: [home]\n"
     )));
     assert!(
         !claims
@@ -596,7 +717,7 @@ fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its
     // project runs and so is named; a service there is refused, the line
     // that names the network for the receiver beside it.
     let mut config = accepted_at_home(&one(
-        "    command: [/usr/sbin/nginx]\n    ports: [tcp/7443]\n    reachable_from: [lab]\n",
+        "    command: [/usr/sbin/nginx]\n    speaks: [https/7443]\n    reachable_from: [lab]\n",
     ));
     // As the machine's file says the vault and `updates`, which read alone,
     // and as the project's administrators make the machine one pushed to.
@@ -640,4 +761,352 @@ fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its
         panic!("a vault opened for nothing taken");
     };
     assert_eq!(refused.primary.field, "vault.unlock");
+}
+
+// --- what the internet reaches (Q-336) ---------------------------------
+
+/// A project whose `uplink` the internet reaches into, and a network of
+/// its own beside it.
+const EXPOSED: &str = "networks:\n  - name: uplink\n    internet: exposed\n  - name: home\n    \
+                       range: 192.168.1.0/24\n    internet: none\n";
+
+/// Where a service is reached from: the network the internet reaches
+/// into, or the machine's own alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reached {
+    /// From `uplink`, and `home` beside it.
+    FromTheInternet,
+    /// From `home` alone.
+    FromItsOwnNetwork,
+}
+
+impl Reached {
+    /// As `reachable_from` writes it.
+    fn written(self) -> &'static str {
+        match self {
+            Self::FromTheInternet => "uplink, home",
+            Self::FromItsOwnNetwork => "home",
+        }
+    }
+}
+
+/// The findings `reached-from-the-internet` of a machine on [`EXPOSED`]
+/// whose `services` are each a name and what it speaks, reached as
+/// `reached` says.
+fn reached_from_the_internet(
+    services: &[(&str, &str)],
+    reached: Reached,
+) -> Vec<atomos_config::warnings::Warning> {
+    let mut listed = String::new();
+    for (name, speaks) in services {
+        write!(
+            listed,
+            "  - name: {name}\n    command: [/usr/bin/{name}]\n    speaks: [{speaks}]\n    \
+             reachable_from: [{}]\n",
+            reached.written()
+        )
+        .expect("a text takes what is written to it");
+    }
+    let source = format!(
+        "networks:\n  - network: uplink\n  - network: home\n    address: \
+         192.168.1.5\nservices:\n{listed}"
+    );
+    let config =
+        on(EXPOSED, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_config::caveats::derive(&config)
+        .into_iter()
+        .filter(|warning| warning.id() == "reached-from-the-internet")
+        .collect()
+}
+
+/// The digest a `reached-from-the-internet` of `service` is acknowledged by
+/// whose facts are the protocols `judged`, as the finding's page says them:
+/// each once, in order of their names, never a port number or a line.
+fn judged_facts(service: &str, judged: &[&str]) -> Option<String> {
+    atomos_config::warnings::Warning::held(
+        &atomos_config::warnings::REACHED_FROM_THE_INTERNET,
+        format!("speaks: {}", judged.join(", ")),
+        "",
+    )
+    .of(format!("service {service}"))
+    .digest()
+}
+
+/// The oracle: what Q-336 says of `spoken`, by its protocol's row of the
+/// catalogue -- never by its port -- and of software nobody has judged.
+fn judged(spoken: &Spoken) -> Option<&'static str> {
+    match spoken.protocol().map(|protocol| protocol.internet) {
+        Some(Judgement::Ordinary) => None,
+        Some(Judgement::NoBusiness(why)) => Some(why),
+        None => Some(atomos_config::protocols::UNLISTED),
+    }
+}
+
+/// Verifies: REQ-SERVICES-13, REQ-SERVICES-14. Technique: combinatorial
+/// (exhaustive over the catalogue). Oracle: specification.
+///
+/// Every protocol of the catalogue on its standard ports and moved, and
+/// software the catalogue does not describe, each reached from the
+/// internet and from its own network alone: a finding exactly where the
+/// internet reaches what has no business there, saying why, its subject
+/// the service, its facts what the entry is judged as -- its protocol,
+/// wherever it listens.
+#[test]
+fn the_internet_reaching_a_service_is_judged_by_its_protocol_wherever_it_listens() {
+    let mut entries: Vec<String> = Vec::new();
+    for protocol in CATALOGUE {
+        if protocol.standard_number().is_some() || protocol.standard_ports().is_empty() {
+            entries.push(format!("{}/40000", protocol.name));
+        }
+        if !protocol.standard_ports().is_empty() {
+            entries.push(protocol.name.to_owned());
+        }
+    }
+    entries.extend(["tcp/5432".to_owned(), "udp/40000".to_owned()]);
+    for written in &entries {
+        let spoken: Spoken = written
+            .parse()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for reached in [Reached::FromTheInternet, Reached::FromItsOwnNetwork] {
+            let found = reached_from_the_internet(&[("app", written)], reached);
+            match (reached, judged(&spoken)) {
+                (Reached::FromTheInternet, Some(why)) => {
+                    assert_eq!(found.len(), 1, "{written}: {found:?}");
+                    assert!(found[0].text.ends_with(why), "{written}: {}", found[0].text);
+                    assert_eq!(found[0].subject.as_deref(), Some("service app"));
+                    assert_eq!(
+                        found[0].digest(),
+                        judged_facts("app", &[&spoken.judged_as()]),
+                        "{written}"
+                    );
+                }
+                _ => assert_eq!(found, Vec::new(), "{written} {reached:?}"),
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-SERVICES-13. Technique: boundary. Oracle: specification.
+///
+/// The case of Q-336's finding (archreview-r11 R11-10): a database moved to
+/// the web's port is still a database, and the web moved to a database's
+/// port is still the web.
+#[test]
+fn a_database_on_the_web_s_port_is_a_database_and_the_web_on_a_database_s_port_is_the_web() {
+    let moved = reached_from_the_internet(&[("db", "postgresql/443")], Reached::FromTheInternet);
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert!(
+        moved[0].text.contains("postgresql/443 on tcp/443"),
+        "{}",
+        moved[0].text
+    );
+    assert_eq!(
+        reached_from_the_internet(&[("web", "https/5432")], Reached::FromTheInternet),
+        Vec::new()
+    );
+}
+
+/// Verifies: REQ-SERVICES-14. Technique: metamorphic. Oracle: relation.
+///
+/// Q-617, one finding per root cause: protocols that have no business on
+/// the internet, added to a service that speaks one, add no finding but
+/// are said in the one with their ports, and the ordinary beside them is
+/// not; a second such service is a finding of its own.
+#[test]
+fn a_service_is_one_finding_whatever_number_of_misplaced_protocols_it_speaks() {
+    let one = reached_from_the_internet(&[("db", "postgresql")], Reached::FromTheInternet);
+    let more = reached_from_the_internet(
+        &[("db", "https, postgresql, redis, tcp/9999")],
+        Reached::FromTheInternet,
+    );
+    assert_eq!((one.len(), more.len()), (1, 1), "{more:?}");
+    assert_eq!(more[0].subject.as_deref(), Some("service db"));
+    assert_eq!(
+        more[0].digest(),
+        judged_facts("db", &["postgresql", "redis", "tcp/9999"])
+    );
+    for said in [
+        "postgresql on tcp/5432 (line ",
+        "redis on tcp/6379 (line ",
+        "tcp/9999 (line ",
+    ] {
+        assert!(more[0].text.contains(said), "{said}: {}", more[0].text);
+    }
+    assert!(!more[0].text.contains("https"), "{}", more[0].text);
+    let two = reached_from_the_internet(
+        &[("db", "postgresql"), ("cache", "memcache")],
+        Reached::FromTheInternet,
+    );
+    let subjects: Vec<_> = two
+        .iter()
+        .map(|warning| warning.subject.as_deref())
+        .collect();
+    assert_eq!(subjects, [Some("service db"), Some("service cache")]);
+}
+
+/// The machine on [`EXPOSED`] whose service `game` speaks `speaks` to the
+/// internet, with `acknowledged` beside it.
+fn game(speaks: &str, acknowledged: &str) -> Config {
+    let source = format!(
+        "networks:\n  - network: uplink\n  - network: home\n    address: \
+         192.168.1.5\nservices:\n  - name: game\n    command: [/usr/bin/game]\n    speaks: \
+         [{speaks}]\n    reachable_from: [uplink]\n{acknowledged}"
+    );
+    on(EXPOSED, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Whether `game`'s `reached-from-the-internet` still holds its build where
+/// it speaks `speaks`, acknowledged as the refusal said it of the same
+/// service speaking `acknowledged_for`: its digest copied.
+fn holds_game(speaks: &str, acknowledged_for: &str) -> bool {
+    let acknowledgement = common::acknowledging(
+        &game(acknowledged_for, ""),
+        "reached-from-the-internet",
+        Some("service game"),
+        "a game server, public by design",
+    );
+    let config = game(speaks, &format!("acknowledge:\n{acknowledgement}"));
+    match atomos_config::warnings::acknowledged("game.atomos.yaml", &config) {
+        Ok(()) => false,
+        Err(atomos_config::error::Error::Unacknowledged(unacknowledged)) => unacknowledged
+            .findings
+            .iter()
+            .any(|stopped| stopped.warning.id() == "reached-from-the-internet"),
+        Err(other) => panic!("{}", atomos_error::said(&other)),
+    }
+}
+
+/// Verifies: REQ-SERVICES-14. Technique: state-transition. Oracle:
+/// specification.
+///
+/// Acknowledged for the service and what it speaks, the finding is
+/// answered; once the service speaks one thing more that has no business
+/// there, the same acknowledgement answers it no more, and the build is
+/// held again (Q-479).
+#[test]
+fn a_service_s_finding_is_answered_for_what_it_was_acknowledged_and_held_again_when_it_grows() {
+    assert!(!holds_game("udp/27015", "udp/27015"));
+    assert!(holds_game("udp/27015, tcp/27016", "udp/27015"));
+}
+
+/// Verifies: REQ-SERVICES-14. Technique: metamorphic. Oracle: relation.
+///
+/// What an acknowledgement answers depends on the protocols judged and
+/// never on the port numbers or the order they are written in: the same
+/// protocols moved to another port, written in another order, or one of
+/// them twice on two ports, are answered by the one acknowledgement; and
+/// software the catalogue does not describe, which is its port, is
+/// answered on that port alone.
+#[test]
+fn a_service_s_acknowledgement_holds_wherever_its_protocols_listen_and_however_they_are_ordered() {
+    for speaks in [
+        "postgresql, redis",
+        "postgresql/15433, redis",
+        "redis/16379, postgresql",
+        "redis, postgresql, postgresql/15432, https",
+    ] {
+        assert!(!holds_game(speaks, "postgresql, redis"), "{speaks}");
+    }
+    assert!(holds_game("udp/27016", "udp/27015"));
+}
+
+proptest::proptest! {
+    /// Verifies: REQ-SERVICES-13. Technique: property. Oracle: invariant.
+    ///
+    /// Whether the internet reaching a service is a finding, and what it
+    /// says why, depend on its protocol's judgement and where it is
+    /// reached from alone -- never on the port it listens on, the
+    /// well-known ones below 1024 among them.
+    #[test]
+    fn the_finding_depends_on_the_protocol_and_the_reach_never_on_the_port(
+        index in 0..CATALOGUE.len(),
+        port in 1_u16..,
+        from_the_internet in proptest::bool::ANY,
+    ) {
+        let protocol = &CATALOGUE[index];
+        proptest::prop_assume!(
+            protocol.standard_number().is_some_and(|standard| standard != port)
+                || protocol.standard_ports().is_empty()
+        );
+        let reached = if from_the_internet {
+            Reached::FromTheInternet
+        } else {
+            Reached::FromItsOwnNetwork
+        };
+        let written = format!("{}/{port}", protocol.name);
+        let spoken: Spoken = written.parse().expect("a protocol moved");
+        let found = reached_from_the_internet(&[("app", &written)], reached);
+        let expected = judged(&spoken).filter(|_| from_the_internet);
+        proptest::prop_assert_eq!(found.len(), usize::from(expected.is_some()));
+        if let Some(why) = expected {
+            proptest::prop_assert!(found[0].text.ends_with(why), "{}", found[0].text);
+        }
+    }
+}
+
+/// Verifies: REQ-SERVICES-16, REQ-SERVICES-18. Technique: exhaustive.
+/// Oracle: specification.
+///
+/// docs/schema/protocols.md, a row for each protocol of the catalogue --
+/// its name, what it is, a server's ports, its registered ports, its
+/// family, its standard and its
+/// judgement -- and one for each family, and no row besides.
+#[test]
+fn the_catalogue_s_page_lists_each_protocol_as_atomos_knows_it() {
+    let page = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/schema/protocols.md"
+    ))
+    .expect("the catalogue's page");
+    let (_, listed) = page
+        .split_once("## The catalogue\n")
+        .expect("the catalogue's section");
+    for protocol in CATALOGUE {
+        let ports = match protocol.assignment {
+            Assignment::Ports(ports) => ports
+                .iter()
+                .map(|port| port.written())
+                .collect::<Vec<_>>()
+                .join(", "),
+            Assignment::Unassigned(transport) => {
+                format!("none of its own: {}, written", transport.word())
+            }
+        };
+        let judged = match protocol.internet {
+            Judgement::Ordinary => "ordinary".to_owned(),
+            Judgement::NoBusiness(why) => format!("no business there: {why}"),
+        };
+        let registered = if protocol.registered.is_empty() {
+            "none".to_owned()
+        } else {
+            protocol
+                .registered
+                .iter()
+                .map(|port| port.written())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let row = format!(
+            "| `{}` | {} | {ports} | {registered} | {} | {} | {judged} |",
+            protocol.name,
+            protocol.title,
+            protocol.family.word(),
+            protocol.standard
+        );
+        assert!(listed.lines().any(|line| line == row), "no row {row}");
+    }
+    assert_eq!(
+        listed
+            .lines()
+            .filter(|line| line.starts_with("| `"))
+            .count(),
+        CATALOGUE.len()
+    );
+    for family in Family::ALL {
+        let row = format!("| `{}` | ", family.word());
+        assert!(
+            page.lines().any(|line| line.starts_with(&row)),
+            "no row {row}"
+        );
+    }
 }

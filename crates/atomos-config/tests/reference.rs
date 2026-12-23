@@ -291,6 +291,12 @@ const UNWRITTEN: &[Unwritten] = &[
         refused: "syntax",
         text: "firewall:\n  threat_protection: false\n",
     },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "services.ports",
+        refused: "syntax",
+        text: "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: [tcp/80]\n",
+    },
 ];
 
 /// Whether `field` is `unwritten` or a field below it.
