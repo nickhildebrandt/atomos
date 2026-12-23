@@ -270,6 +270,10 @@ fn hold_a_frame(world: &mut World<Pair>, window: &Window) -> usize {
         if world.session.screen().drawn[0] > drawn {
             break;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session pumped every 2 ms until the frame is drawn; the event it should wait on instead: the session's deadline or its display socket readable, polled with the remaining bound"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     assert!(world.session.screen().drawn[0] > drawn, "the frame drawn");
@@ -541,6 +545,10 @@ fn passage_drawn(at: (f64, f64), to: (f64, f64)) -> ([usize; 2], [usize; 2]) {
             .session
             .advance(now_us().expect("the clock"))
             .expect("a frame");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session advanced every 1 ms until the passage is drawn; the event it should wait on instead: the session's deadline, slept to as frames_until_still in windows.rs does"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     let screen = world.session.screen();
@@ -993,6 +1001,10 @@ fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_ow
             if screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1] {
                 break;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the session pumped every 2 ms until both monitors are drawn; the event it should wait on instead: the session's deadline or its display socket readable, polled with the remaining bound"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         let screen = world.session.screen();
@@ -1003,6 +1015,10 @@ fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_ow
         );
         for _ in 0..10 {
             world.pump();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): ten turns 10 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         // The second monitor still shows what it showed before: no
@@ -1192,6 +1208,10 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
     let drawn = world.session.screen().drawn;
     for _ in 0..20 {
         world.pump();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): twenty turns 5 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(world.session.is_blanked());
@@ -1220,6 +1240,10 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
             std::time::Instant::now() < until,
             "{drawn:?} then {now:?}: both monitors never drawn"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session pumped every 2 ms until both monitors are drawn; the event it should wait on instead: the session's deadline or its display socket readable, polled with the remaining bound"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
 }

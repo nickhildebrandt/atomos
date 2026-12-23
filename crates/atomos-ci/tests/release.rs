@@ -196,6 +196,10 @@ fn signer(exchange: PathBuf, credentials: PathBuf) -> std::thread::JoinHandle<Op
             if Instant::now() >= deadline {
                 return None;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
+            )]
             std::thread::sleep(Duration::from_millis(20));
         }
         Some(sign(&exchange, &credentials).expect("the exchange is writable"))
@@ -1152,6 +1156,10 @@ fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_re
             std::thread::spawn(move || {
                 let deadline = Instant::now() + Timeout::Answer.duration();
                 while !exchange.join(REQUEST).is_dir() && Instant::now() < deadline {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
+                    )]
                     std::thread::sleep(Duration::from_millis(20));
                 }
                 let part = exchange.join("answer.part");
@@ -1275,6 +1283,10 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
         let asker = scope.spawn(|| {
             let deadline = Instant::now() + Timeout::Answer.duration();
             while !pid.is_file() && Instant::now() < deadline {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the build's pid file looked for every 20 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
+                )]
                 std::thread::sleep(Duration::from_millis(20));
             }
             let script = fs::read_to_string(&pid).expect("the script's process");

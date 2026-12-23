@@ -252,6 +252,10 @@ fn listed_until(
         if done(&listed) || took >= within {
             return (listed, took);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the list asked every 10 ms; the event it should wait on instead: the service's signal of a changed list"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -423,6 +427,10 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
         .send(b"add@/devices/usb1/1-1\0SUBSYSTEM=usb\0")
         .expect("announced");
     while first.requests().is_empty() && announced.elapsed() < Duration::from_secs(1) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the fake device's requests read every 5 ms; the event it should wait on instead: a Condvar the fake notifies on each request"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(first.requests(), ["GET /eSCL/ScannerCapabilities"]);
@@ -447,6 +455,10 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
     ours.write_all(b"add@/devices/usb1/1-3\0SUBSYSTEM=usb\0")
         .expect("announced");
     while lide.requests().is_empty() && announced.elapsed() < Duration::from_secs(1) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the fake device's requests read every 5 ms; the event it should wait on instead: a Condvar the fake notifies on each request"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(

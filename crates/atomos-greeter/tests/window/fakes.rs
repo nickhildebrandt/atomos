@@ -106,6 +106,10 @@ impl Peer {
                         "the greeter made no call in time"
                     );
                     context.iteration(false);
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/pauses.tsv): the main context turned every 2 ms until the greeter calls; the event it should wait on instead: the fake's socket readable, a source of the context"
+                    )]
                     std::thread::sleep(Duration::from_millis(2));
                 }
                 Err(error) => panic!("{}", atomos_error::said(&error)),
@@ -475,6 +479,10 @@ impl Drop for Daemon {
             if Instant::now() > deadline {
                 break;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the connections counted every 5 ms until they are gone; the event it should wait on instead: a Condvar the last one notifies"
+            )]
             std::thread::sleep(Duration::from_millis(5));
         }
     }
