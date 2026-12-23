@@ -105,6 +105,11 @@ image blocks ([below](#no-module-that-is-blocked-and-none-that-needs-one);
 
 ## Prerequisites
 
+**Needed by** [`zfs`](zfs.md) on its machine (Q-464): the pool's module is
+built against this kernel, and this module plans its step on every image, so
+the need always holds ([`atomos module show kernel`](../cli.md#atomos-module-verb)
+names it).
+
 It runs after [system-file](system-file.md), [apt](apt.md) and
 [packages](packages.md) — after the packages the configuration asked for, so
 that two package installs in one build happen in an order somebody can predict.

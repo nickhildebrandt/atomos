@@ -62,7 +62,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
                 (
                     "crates/atomos-modules/tests/timeout.rs",
@@ -76,7 +76,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
                 (
                     "crates/atomos-modules/tests/time.rs",
@@ -98,7 +98,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
                 (
                     "crates/atomos-modules/tests/time.rs",
@@ -127,15 +127,15 @@ pub(crate) const RULE: Rule = Rule {
         files: &[
             (
                 "crates/atomos-modules/src/time.rs",
-                "pub const ID: &str = \"time\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
             ),
             (
                 "crates/atomos-modules/src/backup/mod.rs",
-                "pub const ID: &str = \"backup\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"backup\");\n",
             ),
             (
                 "crates/atomos-modules/src/account.rs",
-                "pub const ID: &str = \"account\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"account\");\n",
             ),
             (
                 "crates/atomos-modules/src/systemd/mounts.rs",
@@ -167,8 +167,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
             line: 0,
             column: 0,
             rule: PARAGRAPH,
-            message: "holds no module -- no file declares `pub const ID: &str = \"<id>\";` -- and \
-                      the test levels' rule reads them: a rule with nothing to read holds nothing \
+            message: "holds no module -- no file declares `pub const ID: ModuleId = \
+                      ModuleId::new(\"<id>\");` -- and the test levels' rule reads them: a rule \
+                      with nothing to read holds nothing \
                       (\u{a7}10); point the rule at where the modules went, or remove it with what \
                       it held"
                 .to_owned(),
@@ -346,7 +347,7 @@ mod tests {
             said[2],
             [
                 "crates/atomos-modules/src/:0:0: holds no module -- no file declares `pub const ID: \
-              &str = \"<id>\";` -- and the test levels' rule reads them: a rule with nothing to \
+              ModuleId = ModuleId::new(\"<id>\");` -- and the test levels' rule reads them: a rule with nothing to \
               read holds nothing (\u{a7}10); point the rule at where the modules went, or remove \
               it with what it held (\u{a7}7 test levels)"
             ]
@@ -381,11 +382,11 @@ mod tests {
             let mut tree = Tree::new();
             tree.insert(
                 "crates/atomos-modules/src/backup/mod.rs",
-                "pub const ID: &str = \"backup\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"backup\");\n",
             );
             tree.insert(
                 "crates/atomos-modules/src/time.rs",
-                "pub const ID: &str = \"time\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
             );
             tree.insert(test.0, test.1);
             check(&tree)
@@ -453,7 +454,7 @@ mod tests {
             for id in &ids {
                 tree.insert(
                     format!("crates/atomos-modules/src/{id}.rs"),
-                    format!("pub const ID: &str = \"{id}\";\n"),
+                    format!("pub const ID: ModuleId = ModuleId::new(\"{id}\");\n"),
                 );
             }
             tree.insert("crates/atomos-modules/tests/none.rs", "#[test]\nfn f() {}\n");

@@ -73,14 +73,14 @@ use atomos_error::said;
 use atomos_kernel_modules::{Name, builtin, modinfo};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, MODULE_TREE, Request};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "kernel";
+pub const ID: ModuleId = ModuleId::new("kernel");
 
 /// The kernel and the program the firmware starts.
 ///
@@ -139,11 +139,11 @@ const DISTRIBUTION_INITRAMFS: &str = "boot/initrd.img-";
 pub struct Kernel;
 
 impl Module for Kernel {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).

@@ -241,7 +241,7 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
     let registry = atomos_modules::registry().expect("the registry");
     let (base, planning): (Vec<&str>, Vec<&str>) = registry
         .ordered()
-        .map(atomos_modulekit::module::Module::id)
+        .map(|module| module.id().word())
         .partition(|id| BASE.iter().any(|(base, _)| base == id));
     assert_eq!(
         base.len(),
@@ -249,9 +249,13 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
         "a base module that is none: {BASE:?}"
     );
     let planned = |id: &str| {
-        [&built, &desk]
-            .iter()
-            .any(|machine| machine.plan.steps.iter().any(|step| step.module == id))
+        [&built, &desk].iter().any(|machine| {
+            machine
+                .plan
+                .steps
+                .iter()
+                .any(|step| step.module.word() == id)
+        })
     };
     let idle: Vec<&str> = planning.into_iter().filter(|id| !planned(id)).collect();
     assert!(

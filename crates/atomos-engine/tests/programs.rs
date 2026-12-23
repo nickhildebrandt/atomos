@@ -180,7 +180,13 @@ fn laid(
         "what the environment is given"
     );
     common::offline::lay(build, false)?;
-    let tree = |error| atomos_modulekit::module::Error::tree("programs", "the stand-ins", error);
+    let tree = |error| {
+        atomos_modulekit::module::Error::tree(
+            atomos_modulekit::module::ModuleId::new("programs"),
+            "the stand-ins",
+            error,
+        )
+    };
     for applet in APPLETS {
         let link = Entry {
             content: Content::Symlink("busybox".to_owned()),

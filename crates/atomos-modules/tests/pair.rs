@@ -290,7 +290,7 @@ fn a_failover_that_says_too_little_is_refused_rather_than_guessed_at() {
         written: &atomos_modulekit::written::Written::default(),
     };
     let step = Step::new(
-        "networks",
+        atomos_modules::networks::ID,
         "hand addresses out",
         atomos_modulekit::limit::Limit::minutes(1),
     )

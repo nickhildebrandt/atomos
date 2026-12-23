@@ -17,13 +17,13 @@ use atomos_modulekit::step::Step;
 pub(crate) struct Reads(pub(crate) Vec<Need>);
 
 impl Module for Reads {
-    fn id(&self) -> &'static str {
-        "reads"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("reads")
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![self.0.iter().cloned().fold(
             Step::new(
-                "reads",
+                atomos_modulekit::module::ModuleId::new("reads"),
                 "place what the configuration shipped",
                 Limit::minutes(1),
             ),
@@ -43,15 +43,20 @@ pub(crate) struct Writes {
 }
 
 impl Module for Writes {
-    fn id(&self) -> &'static str {
-        self.id
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new(self.id)
     }
-    fn after(&self) -> &'static [&'static str] {
-        self.after
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        Box::leak(
+            self.after
+                .iter()
+                .map(|&name| atomos_modulekit::module::ModuleId::new(name))
+                .collect(),
+        )
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
-            Step::new(self.id, format!("write {}", self.id), Limit::minutes(1))
+            Step::new(self.id(), format!("write {}", self.id), Limit::minutes(1))
                 .reads_nothing()
                 .writes(Place::path(format!("/etc/{}", self.id))),
         ])
@@ -60,6 +65,12 @@ impl Module for Writes {
         build
             .image
             .write(&format!("/etc/{}", self.id), self.id.as_bytes(), 0o644)
-            .map_err(|source| Error::tree("writes", "writing", source))
+            .map_err(|source| {
+                Error::tree(
+                    atomos_modulekit::module::ModuleId::new("writes"),
+                    "writing",
+                    source,
+                )
+            })
     }
 }

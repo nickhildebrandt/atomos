@@ -145,6 +145,13 @@ and `atomos validate` and `atomos build` say so (§6a).
 
 ## Prerequisites
 
+- **Needed by** [`desktop`](desktop.md), [`kiosk`](kiosk.md) and
+  [`media`](media.md) on their machine (Q-464): this module's package opens the
+  login session the desktop and the kiosk start in, and its profile must be
+  in place before media's packages are installed (Q-229). This module plans
+  its step on every image, so the need always holds ([`atomos module show memory`](../cli.md#atomos-module-verb)
+  names them).
+
 [`system-file`](system-file.md) for the generator's file, the profile and
 `pam_namespace`'s file; [`systemd-unit`](systemd-unit.md) for the slices'
 bounds and the services' guarantee; [`apt`](apt.md) for the two packages.
