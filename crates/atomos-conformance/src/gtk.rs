@@ -34,7 +34,8 @@
 //! prefix (`#[glib::derivedProperties]` was `derived`); and a list or a
 //! source the Python could not decode, which it crashed on and the stage
 //! passed, is a finding -- as are a source that does not lex, a symbolic
-//! link to a Rust file, and a tree with no Rust of the crates to read.
+//! link among the sources, which the compiler may follow to a file or a
+//! directory of them, and a tree with no Rust of the crates to read.
 
 use std::collections::BTreeSet;
 
@@ -170,9 +171,13 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a symbolic link to a Rust file",
+            name: "a symbolic link to a Rust file, to a directory of them, and to any file",
             files: &[FOUR, ("crates/atomos-a/src/lib.rs", "fn f() {}")],
-            links: &["crates/atomos-a/src/linked.rs"],
+            links: &[
+                "crates/atomos-a/src/linked.rs",
+                "crates/atomos-a/src/sys",
+                "crates/atomos-a/src/data.txt",
+            ],
         },
     ],
     passers: &[
@@ -213,14 +218,14 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a macro outside the places read or in no Rust file, and a link that is no Rust",
+            name: "a macro outside the places read or in no Rust file",
             files: &[
                 FOUR,
                 ("examples/a.rs", "glib::g_message!(\"x\");"),
                 ("crates/atomos-a/data/plan.txt", "glib::g_message!(\"x\");"),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}"),
             ],
-            links: &["crates/atomos-a/data/linked"],
+            links: &[],
         },
     ],
 };
@@ -703,15 +708,24 @@ mod tests {
                 )],
             ),
             (
-                "a symbolic link to a Rust file",
-                vec![(
+                "a symbolic link to a Rust file, to a directory of them, and to any file",
+                [
+                    "crates/atomos-a/src/data.txt",
                     "crates/atomos-a/src/linked.rs",
-                    0,
-                    0,
-                    "is a symbolic link, which the compiler follows and the rule does not: what \
-                     it points at would be compiled unread; write the file itself"
-                        .to_owned(),
-                )],
+                    "crates/atomos-a/src/sys",
+                ]
+                .into_iter()
+                .map(|path| {
+                    (
+                        path,
+                        0,
+                        0,
+                        "is a symbolic link, which the compiler follows and the rule does not: \
+                         what it points at would be compiled unread; write the file itself"
+                            .to_owned(),
+                    )
+                })
+                .collect(),
             ),
         ]
     }

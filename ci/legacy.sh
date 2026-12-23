@@ -1425,7 +1425,7 @@ check_dependency_direction() {
         # refusal names (decision 0126).
         # And the test world's names in DNSSEC's canonical order and form,
         # by DNS's one codec (decision 0271).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
+        "atomos-engine: atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
         "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -1661,7 +1661,7 @@ check_dependency_direction() {
         # (decision 0225). No crate of the product: the commit-msg hook
         # builds it from a tree whose product may not build (decision
         # 0059). Nothing depends on it but cargo xtask.
-        "atomos-ci: atomos-conformance atomos-epoch atomos-error atomos-output atomos-syscall-process atomos-frametrace"
+        "atomos-ci: atomos-cargo-configuration atomos-conformance atomos-epoch atomos-error atomos-output atomos-syscall-process atomos-frametrace"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
@@ -1825,6 +1825,9 @@ check_dependency_direction() {
         # What the build scripts share (§5d rule 8): only ever a build
         # dependency, of atomos-engine and atomos-modules.
         "atomos-epoch:"
+        # The one reader of Cargo's configuration: a leaf, which the image
+        # programs' build and the CI's deps stage both read with.
+        "atomos-cargo-configuration:"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
         # revision the tooling states, through atomos-revision -- only ever a

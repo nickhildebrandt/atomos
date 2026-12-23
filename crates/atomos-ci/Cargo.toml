@@ -9,6 +9,11 @@ rust-version.workspace = true
 description = "The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; and the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; never shipped"
 
 [dependencies]
+# Every configuration of Cargo's the index holds, held by the deps stage
+# to the keys the repository uses, by the one reader of Cargo's
+# configuration -- the image programs' build reads the workspace's with it
+# (decision 0149).
+atomos-cargo-configuration = { workspace = true }
 # The repository's rules, read from the index the run gates (decision
 # 0200).
 atomos-conformance = { workspace = true }

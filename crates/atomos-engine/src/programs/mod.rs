@@ -20,7 +20,7 @@
 //! | **The toolchain**: `rustc`, `cargo` and `rust-std`, the release `rust-toolchain.toml` names, where rustup lays one | The Rust project's release key, carried and pinned by the SHA-256 of its key packet (Q-283), over the release's manifest, which names each component's SHA-256 ([`toolchain`]) |
 //! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's | Each `.crate` to the checksum `Cargo.lock` names, the lock file read strictly ([`vendored`]) |
 //! | **The source**: the workspace's manifest, lock file and crates, and the revision the tooling states it is (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`) | A revision stated clean, or uncommitted changes allowed; the digest of what was read, and the revision, recorded and said by every program ([`workspace`]) |
-//! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor | Read strictly, and written into cargo's home, the one configuration cargo reads ([`cargo_config`]) |
+//! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor | Read strictly, and written into cargo's home, the one configuration cargo reads ([`atomos_cargo_configuration`]) |
 //!
 //! ## How it runs
 //!
@@ -61,7 +61,6 @@
 //! [decision 0045]: ../../../docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
-pub mod cargo_config;
 pub mod toolchain;
 pub mod vendored;
 pub mod workspace;
@@ -70,6 +69,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::SystemTime;
 
+// Every string the readers beneath read, read as the Cargo configuration's
+// are: one reading of TOML's basic string.
+use atomos_cargo_configuration::basic_string;
 use atomos_config::warnings::Warning;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
@@ -149,17 +151,6 @@ fn target() -> String {
 /// as rustup lays one.
 fn toolchain(version: &str) -> String {
     format!("{RUSTUP_HOME}/toolchains/{version}-{}", toolchain::TARGET)
-}
-
-/// The string `value` is, written as TOML's basic string without an escape
-/// -- every string the workspace's files and a release's manifest are read
-/// for -- or none for anything else, an escape among it: nothing is read one
-/// way here and another by cargo.
-fn basic_string(value: &str) -> Option<&str> {
-    value
-        .strip_prefix('"')?
-        .strip_suffix('"')
-        .filter(|inner| !inner.contains(['"', '\\']))
 }
 
 /// The largest release file or index fetched: what a build of an image
@@ -315,7 +306,7 @@ pub enum Error {
     /// The workspace's `.cargo/config.toml` says what does not reach the
     /// compile.
     #[error(".cargo/config.toml: {0}")]
-    Configured(cargo_config::Malformed),
+    Configured(atomos_cargo_configuration::Malformed),
     /// The build runs as the machine's root.
     #[error(
         "atomos runs as root: the programs are compiled as root of a user namespace of their \
@@ -542,7 +533,7 @@ fn read(
         workspace::Workspace,
         String,
         Vec<vendored::Locked>,
-        cargo_config::Settings,
+        atomos_cargo_configuration::Settings,
     ),
     Error,
 > {
@@ -552,8 +543,12 @@ fn read(
     let version =
         toolchain::named(workspace.text(at, "rust-toolchain.toml")?).map_err(Error::Named)?;
     let locked = vendored::read(workspace.text(at, "Cargo.lock")?).map_err(Error::Locked)?;
-    let settings =
-        cargo_config::read(workspace.text(at, ".cargo/config.toml")?).map_err(Error::Configured)?;
+    // Held to the baseline, which the compile builds for (decision 0301).
+    let settings = atomos_cargo_configuration::read(
+        workspace.text(at, ".cargo/config.toml")?,
+        atomos_cargo_configuration::Processor::Baseline(atomos_hardware::level::BASELINE.word()),
+    )
+    .map_err(Error::Configured)?;
     means
         .sandbox
         .ready()
@@ -1576,7 +1571,7 @@ mod tests {
         assert!(
             matches!(
                 configured,
-                Error::Configured(super::cargo_config::Malformed::Unpassed { line: 1, .. })
+                Error::Configured(atomos_cargo_configuration::Malformed::Unpassed { line: 1, .. })
             ),
             "{}",
             atomos_error::said(&configured)
