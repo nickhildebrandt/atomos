@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2024-09-10 22:30+0300\n"
+"Last-Translator: Rūdolfs Mazurs\n"
+"Language-Team: Latvian\n"
+"Language: lv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Nav sarakstā?"
+
+msgid "Username"
+msgstr "Lietotājvārds"
+
+msgid "Password"
+msgstr "Parole"
+
+msgid "Cancel"
+msgstr "Atcelt"
+
+msgid "Authentication error"
+msgstr "Autentifikācijas kļūda"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Diemžēl tas nenostrādāja. Lūdzu, mēģiniet vēlreiz."
+
+msgid "Login Window"
+msgstr "Ierakstīšanās logs"
+
+msgid "Accessibility"
+msgstr "Pieejamība"
+
+msgid "Large Text"
+msgstr "Liels teksts"
+
+msgid "High Contrast"
+msgstr "Augsts kontrasts"
+
+msgid "Power Off…"
+msgstr "Izslēgt…"
+
+msgid "Restart…"
+msgstr "Pārstartēt…"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Izslēgt"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Pārstartēt"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Izslēgt"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Pārstartēt"
+
+msgid "Power Off Menu"
+msgstr "Izslēgšana izvēlne"
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%-e_ %b, %R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

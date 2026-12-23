@@ -56,6 +56,18 @@ crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	the claim: a run p
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
 crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	the claim: a refusal takes no registry's time
 crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	the claim: a command past its bound is stopped, not waited for
+crates/atomos-greeter-model/src/conversation.rs	Duration::from_millis(500)	time passed on the model's clock: half of the shortest reading
+crates/atomos-greeter-model/src/conversation.rs	Duration::from_millis(300)	time passed on the model's clock: a part of a second of a wait
+crates/atomos-greeter-model/src/conversation.rs	Duration::from_millis(700)	time passed on the model's clock: the rest of that second, and the deadline it makes
+crates/atomos-greeter-model/src/conversation.rs	Duration::from_millis(1)	time passed on the model's clock: the last moment before a deadline, and the deadline
+crates/atomos-greeter-model/src/conversation.rs	Duration::from_secs(1)	time passed on the model's clock: a whole second of a wait, and the deadline it makes
+crates/atomos-greeter/tests/window/breakers.rs	Duration::from_millis(300)	the bound under test: how long the greeter waits for a reply
+crates/atomos-greeter/tests/window/breakers.rs	Duration::from_millis(50)	a window: nothing more is to be shown within it
+crates/atomos-greeter/tests/window/conversation.rs	Duration::from_millis(50)	a window: nothing more is to be called within it
+crates/atomos-greeter/tests/window/conversation.rs	Duration::from_secs(2)	the lockout the test's daemon asks for, the subject: the line emptied and the person asked again no sooner than its end
+crates/atomos-greeter/tests/window/program.rs	Duration::from_millis(500)	how long the program serves before the test ends it
+crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(100)	a window: logind is to be asked nothing more within it
+crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(200)	a window: nothing is to be offered within it
 crates/atomos-https/src/lib.rs	Duration::from_millis(20)	how often a peer under test gives or takes a byte, well inside each read's bound
 crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the agent's timeout under test, which a dripping server outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast

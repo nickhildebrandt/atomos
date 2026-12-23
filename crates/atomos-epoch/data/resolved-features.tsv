@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	6c0ae74ef556a570
+inputs	1406bbf2e42f2d1d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -75,6 +75,8 @@ workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
 workspace	atomos-graph 0.1.0	-
 workspace	atomos-graphics 0.1.0	-
+workspace	atomos-greeter 0.1.0	-
+workspace	atomos-greeter-model 0.1.0	-
 workspace	atomos-hardware 0.1.0	-
 workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-https 0.1.0	-
@@ -88,6 +90,7 @@ workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
+workspace	atomos-login-client 0.1.0	-
 workspace	atomos-manual-build 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
@@ -512,6 +515,8 @@ workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
 workspace-tests	atomos-graph 0.1.0	-
 workspace-tests	atomos-graphics 0.1.0	-
+workspace-tests	atomos-greeter 0.1.0	-
+workspace-tests	atomos-greeter-model 0.1.0	-
 workspace-tests	atomos-hardware 0.1.0	-
 workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-https 0.1.0	-
@@ -525,6 +530,7 @@ workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
+workspace-tests	atomos-login-client 0.1.0	-
 workspace-tests	atomos-manual-build 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
