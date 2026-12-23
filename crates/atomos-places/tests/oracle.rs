@@ -245,7 +245,7 @@ fn the_table_is_libgweather_s() {
     let xml = std::fs::read_to_string(LOCATIONS_XML)
         .unwrap_or_else(|error| panic!("{LOCATIONS_XML} reads: {}", atomos_error::said(&error)));
     let made = table_of(&xml);
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(TABLE_PATH, &made)
             .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_error::said(&error)));
     }

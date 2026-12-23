@@ -51,7 +51,9 @@ zstd = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # How long a test waits for a helper, and Debian's GNU tar, gzip, xz and
 # unzip, pinned and laid over the machine's in a namespace of the oracle
-# test's own (decision 0077; §5d rule 35).
+# test's own (decision 0077; §5d rule 35); and whether the run compares
+# with its golden files or blesses them, the one reading of `ATOMOS_BLESS`
+# (§5d rule 32).
 atomos-testkit = { workspace = true }
 # The tests a `harness = false` target lists and runs (decision 0104).
 libtest-mimic = { workspace = true }

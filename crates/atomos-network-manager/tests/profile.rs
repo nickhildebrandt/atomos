@@ -84,7 +84,7 @@ fn golden(name: &str, made: &Profile) {
     let path = format!("{root}/tests/fixtures/profiles/{name}");
     let seed = format!("{root}/../../fuzz/corpus/read_profile/{name}");
     let written = String::from_utf8(made.json().expose_secret().clone()).expect("text");
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&path, &written).expect("the golden written");
         std::fs::write(&seed, &written).expect("the seed written");
     }

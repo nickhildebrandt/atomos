@@ -116,7 +116,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 # to: one truth, not a fixture's copy of it.
 atomos-image = { workspace = true }
 # The stand-ins a claim's script runs, written so that starting one is never
-# refused as busy (§5d rule 36).
+# refused as busy (§5d rule 36); and whether the run compares with its
+# golden files or blesses them, the one reading of `ATOMOS_BLESS` (§5d rule
+# 32).
 atomos-testkit = { workspace = true }
 indoc = { workspace = true }
 # The derivation's string literals, read as its tokens
