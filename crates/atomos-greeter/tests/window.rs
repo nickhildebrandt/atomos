@@ -82,6 +82,10 @@ pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
     while !done() {
         assert!(Instant::now() < deadline, "{what} did not happen in time");
         context.iteration(false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the main context turned every 2 ms until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
+        )]
         std::thread::sleep(Duration::from_millis(2));
     }
     settled();
@@ -93,6 +97,10 @@ pub(crate) fn for_a_while(time: Duration) {
     let context = glib::MainContext::default();
     while Instant::now() < deadline {
         context.iteration(false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the main context turned every 2 ms for a span; the event it should wait on instead: iteration(true), the span's end a timeout source"
+        )]
         std::thread::sleep(Duration::from_millis(2));
     }
     settled();

@@ -246,6 +246,10 @@ mod tests {
         let by = std::time::Instant::now() + Timeout::Answer.duration();
         while !waited_for(path) {
             assert!(std::time::Instant::now() < by, "{what}");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "no event says a process waits on a lock: /proc/locks is read every 1 ms until it shows the waiter"
+            )]
             std::thread::sleep(Duration::from_millis(1));
         }
     }

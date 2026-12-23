@@ -72,6 +72,10 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     let asking = "Starting password query on /dev/ttyS0";
     let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
     assert!(said.contains(asking), "it did not ask:\n{}", tail(&said));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the agent asks before it reads the serial line, and no line says it reads: the passphrase is typed a second after the question"
+    )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
@@ -115,6 +119,10 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         "the agent did not ask on the serial line:\n{}",
         tail(&said)
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the agent asks before it reads the serial line, and no line says it reads: the answer is typed a second after the question"
+    )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(ANSWER);
     let until = std::time::Instant::now() + Timeout::Boot.duration();
@@ -124,6 +132,10 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
             break answer;
         }
         // Not faster: the machine takes thirty logins a minute.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the answer asked over ssh every three seconds, the logins the machine takes; the event it should wait on instead: the agent's line of the answer, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     };
     assert_eq!(

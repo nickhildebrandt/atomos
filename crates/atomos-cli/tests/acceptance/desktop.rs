@@ -380,6 +380,10 @@ pub(crate) fn first_app_frame(
                 atomos_testkit::contention::Contention::now()
             );
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(250));
     }
 }
@@ -1058,6 +1062,10 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
             "the session never failed for good:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(300));
     };
     // The consoles' unit runs once the session's has failed: read until it
@@ -1075,6 +1083,10 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
             "the consoles' unit never ran:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(300));
         said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
     }
@@ -2064,6 +2076,10 @@ fn as_ada_until(
                 "the journal"
             )
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's state asked over ssh every second; the event it should wait on instead: the journal's line of the state, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
