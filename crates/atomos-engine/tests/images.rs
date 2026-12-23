@@ -216,10 +216,7 @@ fn every_kind_a_layer_holds_is_the_tree_s_kind_and_a_link_carries_no_attribute()
         mode: 0o755,
         uid: 1,
         gid: 2,
-        xattrs: std::collections::BTreeMap::from([(
-            "security.capability".to_owned(),
-            b"cap".to_vec(),
-        )]),
+        xattrs: std::collections::BTreeMap::from([("user.atomos".to_owned(), b"mark".to_vec())]),
     };
     for (kind, content) in [
         (Kind::Directory, Content::Directory),
@@ -238,4 +235,30 @@ fn every_kind_a_layer_holds_is_the_tree_s_kind_and_a_link_carries_no_attribute()
         assert_eq!(entry.mode, 0o755);
         assert_eq!(entry.xattrs.is_empty(), link, "{content:?}");
     }
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_layer_s_file_is_held_as_a_sandbox_step_hands_it_back_without_what_raises_a_privilege() {
+    use atomos_oci::layer::{Kind, Present};
+    let present = |kind: Kind, mode: u32| Present {
+        path: "x".to_owned(),
+        kind,
+        mode,
+        uid: 0,
+        gid: 0,
+        xattrs: std::collections::BTreeMap::from([
+            ("security.capability".to_owned(), b"cap".to_vec()),
+            ("user.atomos".to_owned(), b"mark".to_vec()),
+        ]),
+    };
+    let file = images::entry_of(present(Kind::File(b"ELF".to_vec()), 0o4755));
+    assert_eq!(file.mode, 0o755, "no set-user-ID bit (decision 0325)");
+    assert_eq!(
+        file.xattrs.keys().collect::<Vec<_>>(),
+        ["user.atomos"],
+        "and no capability"
+    );
+    let directory = images::entry_of(present(Kind::Directory, 0o2775));
+    assert_eq!(directory.mode, 0o2775, "a directory hands down its group");
 }

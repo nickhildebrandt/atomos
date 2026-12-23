@@ -171,7 +171,7 @@ fn sound_units() -> impl Iterator<Item = &'static str> {
     SOUND_UNITS.into_iter().chain(SOUND_SOCKETS)
 }
 
-/// What the claim's script, run as `su` runs it for `nobody`, says of a
+/// What the claim's script, run as `runuser -l` runs it for `nobody`, says of a
 /// service manager that answers `is-system-running` with each of `states`
 /// in turn (the last for good) -- an empty one as `systemctl` answers where
 /// the manager's socket is not there: nothing on its standard output -- and
@@ -214,7 +214,7 @@ fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
     );
     atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
     let out = atomos_testkit::run::command("/bin/sh")
-        .args(["-c", &argv[4]])
+        .args(["-c", &argv[5]])
         .env(
             "PATH",
             format!(
@@ -239,7 +239,7 @@ fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
 #[test]
 fn each_kind_of_account_that_is_no_person_s_is_asked_in_a_session_of_its_own() {
     // `@system` asked of base-passwd's `daemon`, and `nobody` of itself:
-    // the same script, in a session `su` opens for the account.
+    // the same script, in a session `runuser -l` opens for the account.
     let claimed = claims("hardware: [audio]\n");
     let script = |account: &str| {
         let claim = claim(
@@ -256,12 +256,12 @@ fn each_kind_of_account_that_is_no_person_s_is_asked_in_a_session_of_its_own() {
         assert_eq!(
             argv.iter()
                 .enumerate()
-                .filter(|(at, _)| *at != 4)
+                .filter(|(at, _)| *at != 5)
                 .map(|(_, word)| word.as_str())
                 .collect::<Vec<_>>(),
-            ["su", "-s", "/bin/sh", "-c", account]
+            ["runuser", "-l", "-s", "/bin/sh", "-c", account]
         );
-        argv[4].clone()
+        argv[5].clone()
     };
     assert_eq!(script("daemon"), script("nobody"));
 }

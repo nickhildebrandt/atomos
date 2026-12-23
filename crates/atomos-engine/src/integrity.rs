@@ -7,9 +7,12 @@
 //! did not carry across, a maintainer script that changed a file it should
 //! not have -- shows as a file that is not what its package says. So each
 //! file a package installed is held to its `.deb`'s tar header: its owner
-//! and group, by name as dpkg resolves them, and its mode.
-//! `dpkg-statoverride` says otherwise for a path, and is believed; a path
-//! `dpkg-divert` moved is looked for where it was moved to.
+//! and group, by name as dpkg resolves them, and its mode, less the
+//! set-user-ID and set-group-ID bits, which the build lays no file with
+//! (decision 0325): one rule for every package, so a file that kept a bit
+//! is as unlike its package as one that lost its owner.
+//! `dpkg-statoverride` says otherwise for a path, and is believed, under the
+//! same rule; a path `dpkg-divert` moved is looked for where it was moved to.
 //!
 //! Directories are not asked: dpkg leaves one that is there as it is, and
 //! several packages ship the same one. A path that is not in the image is
@@ -147,11 +150,11 @@ pub fn unlike_their_packages(image: &Rootfs, installed: &[(String, Vec<Shipped>)
                 continue;
             };
             let said = match overrides.get(&path) {
-                Some(given) => (given.uid, given.gid, Some(given.mode)),
+                Some(given) => (given.uid, given.gid, Some(laid(given.mode))),
                 None => (
                     resolved(&file.user, file.uid, &users),
                     resolved(&file.group, file.gid, &groups),
-                    (file.kind != Kind::Symlink).then_some(file.mode),
+                    (file.kind != Kind::Symlink).then_some(laid(file.mode)),
                 ),
             };
             if let Some(what) = differs(entry, said) {
@@ -318,6 +321,12 @@ fn packages_behind(image: &Rootfs, paths: &BTreeSet<String>) -> Result<Vec<Behin
             })
         })
         .collect())
+}
+
+/// The mode a package's file is laid with, directories passed over above:
+/// its package's, less what raises a privilege (decision 0325).
+const fn laid(mode: u32) -> u32 {
+    crate::unprivileged::laid(mode, false)
 }
 
 /// What is not as `said` -- owner, group, and the mode where there is one
@@ -499,8 +508,12 @@ mod tests {
         Rootfs::seeded(entries).expect("a tree")
     }
 
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_as_its_package_says_is_not_named_and_one_otherwise_is() {
+        // A package's set-user-ID file is as its package says without the
+        // bit, which the build lays no file with (decision 0325); one that
+        // kept it is not.
         let helper = "usr/lib/helper";
         let installed = vec![(
             "dbus".to_owned(),
@@ -514,14 +527,14 @@ mod tests {
         let right = image(&[
             (
                 helper,
-                Entry::file("x", 0o4754).owned_by(Owner::user(0, 101)),
+                Entry::file("x", 0o754).owned_by(Owner::user(0, 101)),
             ),
             ("usr/bin/link", link("helper")),
         ]);
         assert_eq!(unlike_their_packages(&right, &installed), Vec::new());
 
         let wrong = image(&[
-            (helper, Entry::file("x", 0o755).owned_by(Owner::user(0, 0))),
+            (helper, Entry::file("x", 0o4755).owned_by(Owner::user(0, 0))),
             (
                 "usr/bin/link",
                 link("helper").owned_by(Owner::user(100, 101)),
@@ -537,7 +550,7 @@ mod tests {
             [
                 (
                     "/usr/lib/helper",
-                    "owned by 0:101, the image has 0:0; mode 4754, the image has 0755"
+                    "owned by 0:101, the image has 0:0; mode 0754, the image has 4755"
                 ),
                 ("/usr/bin/link", "owned by 0:0, the image has 100:101"),
             ]
@@ -545,8 +558,11 @@ mod tests {
         assert!(unlike.iter().all(|unlike| unlike.package == "dbus"));
     }
 
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
     fn statoverride_is_believed_a_diversion_followed_and_an_unknown_name_is_its_id() {
+        // dbus's script makes its helper 4754 by `dpkg-statoverride`: its
+        // owner and group are believed, its bit is not laid (decision 0325).
         let installed = vec![
             (
                 "dbus".to_owned(),
@@ -580,7 +596,7 @@ mod tests {
             ),
             (
                 "usr/lib/helper",
-                Entry::file("x", 0o4754).owned_by(Owner::user(0, 101)),
+                Entry::file("x", 0o754).owned_by(Owner::user(0, 101)),
             ),
             ("usr/bin/tool", Entry::file("other", 0o700)),
             ("usr/bin/tool.real", Entry::file("x", 0o755)),

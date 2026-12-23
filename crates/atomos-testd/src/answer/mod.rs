@@ -277,13 +277,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("file-mode", [path, bits]) => match mode(path) {
             None => missing(path),
-            Some(found) => {
-                if format!("{found:o}") == *bits {
-                    Answer::Ok
-                } else {
-                    Answer::Failed(format!("{path} is {found:o}"))
-                }
-            }
+            Some(found) if format!("{found:o}") == *bits => Answer::Ok,
+            Some(found) => Answer::Failed(format!("{path} is {found:o}")),
         },
 
         ("file-owner", [path, owner]) => match owner_of(path) {
@@ -292,6 +287,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
         },
 
         ("file-acl", [path, entry]) => acl_holds(path, entry),
+
+        ("password-locked", [account]) => password_locked(Path::new(SHADOW), account),
 
         ("file-group", [path, group]) => match owner_of(path) {
             None => missing(path),
@@ -738,6 +735,42 @@ fn mode(path: &str) -> Option<u32> {
 
 /// Where the kernel keeps a path's access control list.
 pub(crate) const ACL: &str = "system.posix_acl_access";
+
+/// Where the accounts' password fields are.
+const SHADOW: &str = "/etc/shadow";
+
+/// Whether no password opens `account`: its entry in the shadow file at
+/// `shadow` holds a password field that begins with `!` or `*`, which no
+/// hash `crypt(3)` writes. Read here, since no image carries `passwd`, the
+/// program that once said so (decision 0325).
+fn password_locked(shadow: &Path, account: &str) -> Answer {
+    let text = match std::fs::read_to_string(shadow) {
+        Ok(text) => text,
+        Err(error) => {
+            return Answer::Failed(format!(
+                "{} cannot be read: {}",
+                shadow.display(),
+                said(&error)
+            ));
+        }
+    };
+    // An entry of the name alone has no password field, and fails as an
+    // empty one does: nothing says it is locked.
+    let field = text.lines().find_map(|line| {
+        let mut fields = line.split(':');
+        (fields.next() == Some(account)).then(|| fields.next().unwrap_or_default())
+    });
+    match field {
+        None => Answer::Failed(format!("{} has no entry for {account}", shadow.display())),
+        Some(field) if field.starts_with(['!', '*']) => Answer::Ok,
+        Some("") => Answer::Failed(format!(
+            "{account}'s password field is empty, which lets a login with no password in"
+        )),
+        Some(_) => Answer::Failed(format!(
+            "{account}'s password field holds a hash, which a password opens"
+        )),
+    }
+}
 
 /// Whether a path's access control list holds this entry.
 fn acl_holds(path: &str, entry: &str) -> Answer {
@@ -1524,6 +1557,45 @@ mod tests {
         assert_eq!(super::entries(&acl(&[(0x40, 7, any)])), None, "no such tag");
     }
 
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_account_is_locked_where_no_password_opens_its_entry() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-shadow-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let shadow = temporary.path().join("shadow");
+        std::fs::write(
+            &shadow,
+            "root:*:20000:0:99999:7:::\nada:!:::::::\nbob:!$y$j9T$salt$hash:::::::\n\
+             carl::::::::\ndora:$y$j9T$salt$hash:20000::::::\nada2:x\nerin\n",
+        )
+        .expect("written");
+        let asked = |account: &str| super::password_locked(&shadow, account);
+        assert_eq!(asked("root"), Answer::Ok, "Debian's `*`");
+        assert_eq!(asked("ada"), Answer::Ok, "atomos's `!`");
+        assert_eq!(asked("bob"), Answer::Ok, "a hash behind `!`, locked");
+        let failed = |account: &str| match asked(account) {
+            Answer::Failed(why) => why,
+            other => panic!("{account}: {other:?}"),
+        };
+        assert!(failed("carl").ends_with("is empty, which lets a login with no password in"));
+        assert!(failed("erin").ends_with("is empty, which lets a login with no password in"));
+        assert!(failed("dora").ends_with("holds a hash, which a password opens"));
+        assert!(
+            failed("ad").ends_with(" has no entry for ad"),
+            "a name is whole"
+        );
+        let _ = std::fs::remove_file(&shadow);
+        assert!(failed("root").contains("cannot be read"));
+        // As the daemon asks it: of the machine's own file.
+        let Answer::Failed(why) = about(&claim("password-locked", &["atomos-no-such-account"]))
+        else {
+            panic!("no account of that name is on this machine");
+        };
+        assert!(why.starts_with("/etc/shadow "), "{why}");
+    }
+
     #[test]
     fn a_path_without_an_access_control_list_holds_no_entry() {
         let temporary = tempfile::Builder::new()
@@ -1932,8 +2004,8 @@ mod tests {
 
     #[test]
     fn a_command_that_failed_says_nothing_about_what_it_did_not_print() {
-        // `passwd -S` for an account that is not there prints an error, and
-        // the error has no `P` in it: excluded, it would have passed.
+        // A command that fails prints its error, and the error has no
+        // `secret` in it: excluded, it would have passed.
         let Answer::Failed(why) = about(&claim(
             "command-excludes",
             &["secret", "sh", "-c", "echo boom >&2; exit 3"],
