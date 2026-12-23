@@ -2744,8 +2744,10 @@ mod tests {
         let asked = std::sync::Mutex::new(Vec::new());
         let leasing = |argv: &[&str]| -> Result<String, String> {
             asked.lock().expect("the list").push(argv.join(" "));
+            // As `ip -4 -o address show dev wire` prints a card in its
+            // namespace, where it is `wire` (`dhcp::client`).
             Ok(if argv.contains(&"show") {
-                "5: ask020000007e01    inet 192.168.10.150/24 brd 192.168.10.255 scope global\n"
+                "5: wire    inet 192.168.10.150/24 brd 192.168.10.255 scope global wire\n"
                     .to_owned()
             } else if argv.contains(&"flood-announcements") {
                 "sent\t200\t2500\n".to_owned()
