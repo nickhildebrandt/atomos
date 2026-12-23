@@ -55,6 +55,21 @@ pub(crate) fn release_tier() -> bool {
 /// release tier on every machine.
 pub(crate) const FIREWALL_ANSWERS: &str = "firewall:answers/";
 
+/// What every breaking test but the flagship's asks and does not break in a
+/// merge: the layers' claims (decision 0152), the same on every image,
+/// which the flagship's breaking test breaks
+/// (`the_flagship_bound_by_atomos_test_holds_every_claim`) and the release
+/// tier on every machine.
+pub(crate) const THE_FLAGSHIP_BREAKS: &str = "layers:";
+
+/// What every test but the flagship's leaves out in a merge: the catalogue
+/// of exhaustion attacks (decision 0152), the same on every image, a fifth
+/// of a minute each time it is asked and an attack again for each breaker
+/// -- which the flagship's tests ask and break once for all, and the
+/// release tier on every machine. Asked in the vaulted machine's scenario as
+/// well, the catalogue took it past its quarter of an hour (2026-12-21).
+pub(crate) const THE_FLAGSHIP_ATTACKS: &str = "exhaustion:";
+
 /// How many machines told `claim` as held when it was first answered --
 /// the line that says how many of all it was, after the note that says
 /// they are said as they are answered -- and not as it was asked again

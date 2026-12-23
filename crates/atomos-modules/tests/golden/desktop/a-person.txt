@@ -61,6 +61,7 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
+Slice=workload.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen
 Restart=no
@@ -110,6 +111,7 @@ After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
 Type=simple
+Slice=workload.slice
 ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus /usr/lib/atomos/atomos-compositor
 Restart=always
 RestartMode=direct
@@ -178,6 +180,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
+Slice=workload.slice
 ExecStart=/usr/lib/atomos/atomos-realtime
 Restart=on-failure
 RestartSec=1s
@@ -228,6 +231,7 @@ After=atomos-wake.socket
 
 [Service]
 Type=simple
+Slice=workload.slice
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal

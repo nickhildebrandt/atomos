@@ -78,6 +78,7 @@ After=atomos-time-serve.socket
 
 [Service]
 Type=exec
+Slice=base-network.slice
 ExecStart=/usr/lib/atomos/atomos-time serve
 Restart=on-failure
 User=atomos-time-serve
@@ -150,6 +151,7 @@ After=atomos-time-steer.socket
 
 [Service]
 Type=exec
+Slice=base.slice
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -221,6 +223,7 @@ Before=time-sync.target shutdown.target
 
 [Service]
 Type=oneshot
+Slice=base-network.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-time wait 180
 Restart=no
@@ -272,6 +275,7 @@ After=network-online.target nss-lookup.target
 
 [Service]
 Type=exec
+Slice=base-network.slice
 ExecStart=/usr/lib/atomos/atomos-time synchronise
 Restart=on-failure
 User=atomos-time
