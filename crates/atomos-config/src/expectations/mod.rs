@@ -293,6 +293,21 @@ pub enum Check {
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },
+    /// Running this command fails, and what it complained of -- its standard
+    /// error, never its output -- contains this substring.
+    ///
+    /// For the claims whose answer is a refusal, which a command says where
+    /// it says an error: the system bus refusing a caller, as `busctl` says
+    /// it (`Access denied`). A command that worked was refused nothing, and
+    /// one that failed for another reason -- a program missing, a service
+    /// gone -- says something else, so the needle is the refusal's own
+    /// words.
+    CommandRefused {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The substring its complaint must contain.
+        needle: String,
+    },
     /// A port answers when approached from this network.
     ///
     /// Checked from outside the guest, on the simulated network, because

@@ -19,7 +19,8 @@ fn scripts(check: &Check) -> Vec<String> {
     match check {
         Check::CommandSucceeds { argv }
         | Check::CommandOutputContains { argv, .. }
-        | Check::CommandOutputExcludes { argv, .. } => {
+        | Check::CommandOutputExcludes { argv, .. }
+        | Check::CommandRefused { argv, .. } => {
             let journalctl = argv
                 .first()
                 .is_some_and(|program| program.rsplit('/').next() == Some("journalctl"));

@@ -228,14 +228,32 @@ passphrase shows only as a failed handshake.
    `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW`, the two its bounding set
    keeps; its group stays Debian's `netdev`, its control sockets'), and a
    bus policy that lets that user hold `fi.w1.wpa_supplicant1` and ask the
-   bus for nothing else. Who may call it stays Debian's policy's -- root,
-   which NetworkManager runs as, and `netdev` -- while NetworkManager drives
-   the radio in the images; when the atomos Network Manager takes its place
-   (M21.3), its group `atomos-network-manager-wifi` alone, and Debian's
-   policy is no longer installed. Tested by the module's tests and its
-   golden tree; the acceptance test that joins a WLAN on `mac80211_hwsim`
-   (measurement 0064's fixture) is the proof on a running machine, in the
-   acceptance tier.
+   bus for nothing else. **Who may call it is atomos's policy, whole, on
+   every image** (amended 2026-12-23, supplicantcallers; Nick, 2026-12-23
+   07:20, makeshift point 42): the one function that writes the policy's
+   owner writes its callers too, from the typed list of what drives the
+   radio in the image -- NetworkManager, which runs as root (Q-120), today;
+   the atomos Network Manager's engine, by its group
+   `atomos-network-manager-wifi`, joins it behind `network-manager-preview`
+   (M21.12) and takes NetworkManager's place at the switch (M21.27). Nobody
+   else may hold the name, call it (by the name or by its holder's unique
+   name) or hear its signals, which tell the networks in range. Debian's
+   policy (`/usr/share/dbus-1/system.d/wpa_supplicant.conf`: root, and every
+   member of `netdev`, a group no account of an atomos machine is in) is
+   never unpacked -- dpkg's filters keep it out of every image -- since the
+   bus merges every policy file into one set of rules and applies a group's
+   after the default context's, so its grant to `netdev` would override
+   atomos's denial. On an image without a radio, where NetworkManager may
+   bring the package all the same, nobody may hold or call the name. Before,
+   who called it stayed Debian's policy's until the switch. Tested by the
+   module's tests and its golden tree, the policy held to a golden copy of
+   its own, real dpkg over the wifi image's whole package set leaving
+   atomos's the one policy that names the supplicant; the acceptance
+   test that joins a WLAN on `mac80211_hwsim` (measurement 0064's fixture)
+   is the proof on a running machine, in the acceptance tier: joined by SAE
+   as NetworkManager asks over the bus, and a process in `netdev` refused
+   (`hardware:wifi/supplicant_callers`, broken by Debian's grant written
+   back).
    **Measured 2026-12-21** in Debian's package `2:2.10-24+deb13u2`: the
    changelog's `2:2.10-22` ("Only load libraries from trusted path
    (CVE-2024-5290)") and the binary's refusal "Not in trusted path" --
