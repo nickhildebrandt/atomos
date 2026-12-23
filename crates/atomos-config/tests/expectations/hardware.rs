@@ -48,6 +48,10 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
     // One claim per category, and the package chosen is in each case the one the
     // category would be useless without -- so a category that silently installed

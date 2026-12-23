@@ -29,6 +29,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The port a client asks this machine's NTS keys on (RFC 8915's NTS-KE),
 /// where it serves NTS.
@@ -200,6 +201,32 @@ pub struct Time {
     /// least -- an empty list is refused (D1).
     #[serde(default)]
     pub servers: Vec<Spanned<String>>,
+}
+
+impl Described for Time {
+    const BLOCK: &'static Block = {
+        let (servers,) = match None::<&Self> {
+            Some(Self { servers }) => (Some(servers),),
+            None => (None,),
+        };
+        &Block {
+            name: "Time",
+            help: "The block itself.",
+            closed: true,
+            fields: &[Field::of(
+                servers,
+                "servers",
+                Kind::Choice,
+                Absence::Unwritten(
+                    "choice-not-written: where a machine of the project reaches the internet; \
+                        PTB's and Netnod's, over NTS, are recommended",
+                ),
+                "The servers to keep time from: names or IPv4 addresses, one at least -- an empty \
+                    list is refused (D1).",
+            )
+            .recommending(crate::choices::recommended_time_servers)],
+        }
+    };
 }
 
 /// Check the block on its own terms.

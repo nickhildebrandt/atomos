@@ -14,6 +14,10 @@ fn test_claim(block: &str, name: &str) -> Expectation {
 }
 
 /// The claim of the operator's test `name` among `claims`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn the_test(claims: Vec<Expectation>, name: &str) -> Expectation {
     claims
         .into_iter()

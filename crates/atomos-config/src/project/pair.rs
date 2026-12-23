@@ -549,6 +549,10 @@ pub(super) fn partnered(machines: &mut [(&Entry, String, Config)]) {
 }
 
 /// An address without its prefix length.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn host(address: &str) -> String {
     address.split('/').next().unwrap_or(address).to_owned()
 }

@@ -6,6 +6,10 @@
 use super::{built, decides};
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
     let config = built(
         "target: vm\nmounts:\n  - path: /srv/cache\n    uuid: \

@@ -117,6 +117,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a prefix's mask: no field of the schema"
+    )]
     fn no_list_the_world_serves_covers_the_forged_name_or_its_address() {
         use atomos_feeds::feed::Format;
         use atomos_feeds::zone::{self, Action, Trigger};

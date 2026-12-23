@@ -143,6 +143,10 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     let expectations = claims_on(
         indoc! {"

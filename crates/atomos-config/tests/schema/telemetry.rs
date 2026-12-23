@@ -57,6 +57,10 @@ fn a_receiver_over_https_is_taken_with_its_host_port_and_path() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_receiver_that_is_no_https_address_is_refused_with_what_to_write() {
     for (written, read) in [
         ("http://telemetry.office.example.com:4318", None),

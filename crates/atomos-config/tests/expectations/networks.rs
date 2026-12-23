@@ -323,6 +323,10 @@ fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_place() {
     // Multi-WAN (Q-272): the route the kernel takes is the fibre's, of its
     // `priority`'s line; each way out has its default route at the metric
@@ -654,6 +658,10 @@ fn agreed(check: &Check, path: &str, mode: &str) -> bool {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_wlan_claims_sae_alone_with_protected_management_frames_and_that_sae_was_agreed() {
     let expectations = on_the_office_wlan("Office");
     let by_id = |id: &str| {
@@ -735,6 +743,10 @@ fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     // The negative is the one the vault exists for: `1` is NetworkManager's
     // flag for a secret an agent owns, and anything else means the image is
@@ -894,6 +906,10 @@ fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
     // The claim that nothing answers DHCP on a network without a pool is
     // broken by a server after all, for a moment: the test daemon's, offering

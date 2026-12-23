@@ -24,6 +24,10 @@ pub(crate) fn claims_on(blocks: &str, source: &str) -> Vec<Expectation> {
 }
 
 /// The claim `id` among `claims`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 pub(crate) fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation {
     claims
         .iter()

@@ -208,6 +208,10 @@ impl Keyring {
     ///
     /// A key, or its directory, refused ([`Error::Key`]), or one that
     /// cannot be read ([`Error::Unkeyed`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     pub fn read(&self) -> Result<Option<JournalKey>, Error> {
         let Some(file) = &self.file else {
             return Ok(None);
@@ -259,6 +263,10 @@ impl Keyring {
     /// a key or its directory refused ([`Error::Key`]), one that cannot
     /// be read or made ([`Error::Unkeyed`]), or no randomness to make it of
     /// ([`Error::Unsealed`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     pub fn made(&self) -> Result<JournalKey, Error> {
         if let Some(key) = self.read()? {
             return Ok(key);
@@ -281,6 +289,10 @@ impl Keyring {
 /// `key` written whole to `partial`, a name of its own, synced, and renamed
 /// to `file` where nothing is there -- where another command made one
 /// first, theirs is the key, and `partial` is taken away.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a place in a file's text: no field of the schema"
+)]
 fn placed(key: &JournalKey, partial: &Path, file: &Path) -> std::io::Result<()> {
     let written = (|| {
         let mut made = std::fs::OpenOptions::new()

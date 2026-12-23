@@ -14,6 +14,10 @@ use crate::common::projects::{FILE, alone, on};
 use crate::common::refusals::{expect_invalid, expect_invalid_on};
 
 /// A machine of an example project, as `atomos validate` assembles it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn example(at: &str) -> atomos_config::schema::Config {
     common::configurations()
         .into_iter()

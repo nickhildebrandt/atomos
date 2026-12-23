@@ -140,6 +140,12 @@ mod tests {
         assert_eq!(named, expected, "{why}");
         std::fs::create_dir_all(root.join("crates/atomos-ci/src")).expect("made");
         std::fs::write(root.join("crates/atomos-ci/src/plan.rs"), "fn f() {}\n").expect("written");
+        std::fs::create_dir_all(root.join("crates/atomos-config/src/schema")).expect("made");
+        std::fs::write(
+            root.join("crates/atomos-config/src/schema/mod.rs"),
+            "//! The schema.\n",
+        )
+        .expect("written");
         git(&["add", "."]);
         // A rule of its own that reads nothing fails the stage, though the
         // others read.
@@ -162,7 +168,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("over 2 file(s) of the index: 0 finding(s)"),
+            said.contains("over 3 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         std::fs::write(

@@ -379,6 +379,10 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     // Resolvers atomos knows, with the port and the name each proves (M3.55:
     // no `dns.tls_name` written), asked over TLS 1.3 alone, and reached the

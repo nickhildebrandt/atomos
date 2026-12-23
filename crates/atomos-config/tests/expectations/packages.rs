@@ -9,6 +9,10 @@ use indoc::indoc;
 use super::common::claims::claims;
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn every_declared_package_is_claimed_on_the_image_s_list() {
     let source = indoc! {"
         packages:

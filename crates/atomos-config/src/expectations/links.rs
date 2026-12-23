@@ -43,6 +43,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// Another port for a moment: one nothing else of this machine's answers
 /// on, as the kernel lets the tunnel move to any.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a port no other end holds, else the link's own: no field of the schema"
+)]
 fn another_port(config: &Config, link: &LinkEnd) -> u16 {
     (1..=u16::MAX)
         .map(|step| link.port.wrapping_add(step).max(1))
@@ -57,6 +61,10 @@ fn another_port(config: &Config, link: &LinkEnd) -> u16 {
 }
 
 /// Every claim of one end of one link.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
     let device = link.name.as_str();
     let origin = Origin::in_the_project("links.name", Some(link.entered.line));

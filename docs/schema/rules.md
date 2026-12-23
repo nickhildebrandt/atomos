@@ -252,9 +252,11 @@ after 10 s, the test's limit").
 
 ### The kinds
 
-[Every field](fields.md) is a row of one table, with its kind, and the
-contract stage holds the table to the schema. The kinds are the classes
-named for what a field does:
+[Every field](fields.md) is a row of one table, with its kind, generated
+by the schema registry (decision 0320) from the description beside each of
+the reader's types: each field's kind and what its absence means, of the
+classes above, written in Rust with the field's type, which says its shape.
+The kinds are the classes named for what a field does:
 
 | Kind | Class | Examples |
 | --- | --- | --- |
@@ -432,10 +434,15 @@ choice is required where it applies, and `validate` refuses all that are
 missing at once (`choice-not-written`), each with the line to copy, after
 which line of which file, what atomos recommends and why; nothing fills one
 in. The fields this section names as removed are refused at their line.
-[The table](fields.md) still names some kinds the reader had before --
-`derived`, `tuning` and `settings` -- beside the rulebook's; M3.56 holds
-the reader to the classes, M3.57 brings every example, fixture and listing
-to them, and M3.59 generates the table from the schema. What is built from
+[The table](fields.md) is generated from the descriptions beside the
+reader's types (M3.59), in the rulebook's kinds alone, and each field's
+absence is held to what its kind explains; thirteen fields still fill a
+value in where nothing is written -- a copy's `owner`, `group` and
+`recursive`, a pool's `external`, a link's and a tunnel's `port`, a
+mount's `subvolume`, a test's `network`, `authenticated`, `status` and
+`holds` and its files' `owner`, a variable's `working_directory` --
+listed as departures until M3.56 holds them to the classes, and M3.57
+brings every example, fixture and listing to them. What is built from
 now on is built to the rules above.
 
 ## References
@@ -639,9 +646,9 @@ And the values, which are words of the language as much as the keys are:
 | --- | --- |
 | Values' forms | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- the variables block, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
 | Names' grammar | One reader for every name |
-| Keys in `snake_case`, the glossary's words | The contract stage, walking every field of the schema (`check_schema_words`) |
+| Keys in `snake_case`, the glossary's words | The schema registry's test, over every path the registry walks (`every_key_of_the_schema_is_a_word_of_the_rules`) |
 | No former spelling read | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |
-| Every field's kind, what its absence means, and why a required one is; one kind for one word; an identity required | The contract stage: [`fields.md`](fields.md), a section for each file, held to the schema's walk of that file (`check_field_kinds`, `ci/field-kinds.py`), which refuses a table broken each way first -- in the reader's kinds as it stands. Not yet: the classes, held by M3.56's contract test over the reader's own types; the table generated from the schema, and `ci/field-kinds.py` gone, by M3.59 |
+| Every field's kind, what its absence means, and why a required one is; one kind for one word; an identity required; absence explained by the kind | The schema registry (decision 0320): each of the reader's types described beside it in Rust (`schema::registry::Described`) -- its fields' keys, kinds, what each one's absence means of the classes (`Absence`) and its help -- by one const that destructures the type, so that a field without a description does not compile; each field's shape is its type's; an optional field described as one a file has to write does not compile. Its test holds every path to the kinds -- what holds others, what is required, one kind for one word -- and each absence to what its kind explains (`Kind::explains`), the departures the reader still has listed (M3.56); [`fields.md`](fields.md) and each file's JSON Schema are generated from it, and the JSON Schema is held to the reader on documents generated from it, the reference's and the examples' |
 | A choice written exactly where it applies, every missing one refused at once with its recommended line (D7); the standard and a consequence refused where written; a choice refused outside its home | Not yet: the reader (M3.54, the error `choice-not-written`), and its contract (M3.56): no default in the reader for a choice, the standard read only as its deviation, each with a breaker |
 | A recommended value raises no warning (D6) | Not yet: a property test over every recommendation (M3.56) |
 | No second dialect | The schema's types: what a person writes is a project file and a machine's file (`project::MachineFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |

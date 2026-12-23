@@ -430,6 +430,10 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
     // Roadmap M5.64: the network's named limit each way it holds, and that
     // rules count through it; its own ceilings beside everyone's -- each

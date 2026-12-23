@@ -57,6 +57,10 @@ const BOUNDS: [char; 6] = ['\'', '"', '\\', '<', '>', '('];
 /// file named (`--header` with `--file`), which it opens by its name
 /// without listing the journal.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 pub fn reads_the_journal(script: &str) -> bool {
     let bound = |c: char| c.is_whitespace() || ENDS.contains(&c) || BOUNDS.contains(&c);
     script.match_indices(JOURNALCTL).any(|(at, _)| {

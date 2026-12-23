@@ -177,6 +177,10 @@ fn no_breaker_writes_a_whole_file_the_image_s_own_overrides() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() {
     // `sysctl -w` refuses a word for a setting that is a number, and a breaker
     // the kernel refuses breaks nothing: the claim holds while it is "broken".

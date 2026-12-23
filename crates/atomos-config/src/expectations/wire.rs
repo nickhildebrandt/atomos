@@ -60,6 +60,10 @@ pub fn write(claims: &[Expectation]) -> String {
 /// wire, and so not among them: a peer reaches it over the network the
 /// internet reaches into.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a table's cell for nothing, `-`: no field of the schema"
+)]
 pub fn networks(config: &Config) -> String {
     let mut out = String::new();
     for network in config
@@ -398,6 +402,10 @@ impl Fed {
     /// it again within minutes, as a host that never answered would be
     /// (decision 0089); the sets of countries hold by the image's floor.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a table's cell for nothing, `-`: no field of the schema"
+    )]
     pub fn page(&self, key: &str) -> String {
         let host = self.feed.host();
         // Every feed has an address ([`atomos_feeds::feed::Feed::urls`]);
@@ -818,6 +826,10 @@ fn page_read(
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a table's cell for nothing, `-`: no field of the schema"
+)]
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
     if let Some(dns) = &config.dns {
@@ -1146,6 +1158,10 @@ fn level(level: Level) -> &'static str {
     clippy::too_many_lines,
     reason = "the format's writer: one arm per kind, exhaustive, so that a kind added and not written here is a compile error"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a table's cell for nothing, `-`: no field of the schema"
+)]
 fn check(check: &Check) -> Vec<String> {
     let two = |kind: &str, first: &str, second: &str| {
         vec![kind.to_owned(), first.to_owned(), second.to_owned()]
@@ -1391,6 +1407,10 @@ fn check(check: &Check) -> Vec<String> {
 /// A name asked for from a network: the kind, the network, the network
 /// whose address is asked, the name, the address or `-`, and whether the
 /// answer is to be authenticated.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a table's cell for nothing, `-`: no field of the schema"
+)]
 fn resolving(asked: &super::NameFrom) -> Vec<String> {
     vec![
         either(asked.answered, "resolves", "resolves-not"),
@@ -1914,6 +1934,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a table's cell for nothing, `-`: no field of the schema"
+    )]
     fn a_resolver_is_written_with_the_name_it_proves_or_a_dash_in_the_clear() {
         // A name written, which the world's certificate is for; and in the
         // clear, a dash, which the prober serves on port 53 alone.

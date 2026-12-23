@@ -35,6 +35,7 @@ use serde::Deserialize;
 use super::at;
 use super::vault_ref::VaultRef;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One feed the project takes.
 #[derive(Debug, Clone, Deserialize)]
@@ -47,6 +48,40 @@ pub struct Threat {
     /// entry. Refused beside a free feed.
     #[serde(default)]
     pub key: Option<Spanned<VaultRef>>,
+}
+
+impl Described for Threat {
+    const BLOCK: &'static Block = {
+        let (feed, key) = match None::<&Self> {
+            Some(Self { feed, key }) => (Some(feed), Some(key)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Threat",
+            help: "One feed the project takes.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    feed,
+                    "feed",
+                    Kind::Identity,
+                    Absence::Refused("the feed, by its word in the catalogue"),
+                    "The feed, by the catalogue's word: `feodo`, `urlhaus`, `threatfox`, `drop`.",
+                ),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none, for a free feed, where it is refused; refused where not written \
+                            beside a feed published under a key",
+                    ),
+                    "The account's key a feed that needs one is fetched with: a vault entry. \
+                        Refused beside a free feed.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Threat {

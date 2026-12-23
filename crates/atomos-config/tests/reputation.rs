@@ -718,6 +718,10 @@ fn every_address_the_machine_reaches_by_its_address_is_needed() {
 
 /// Each machine of the project `source`, its file the text `files` holds
 /// under its name, assembled.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn machines_of(source: &str, files: &[(&str, &str)]) -> Vec<atomos_config::schema::Config> {
     let read_project =
         atomos_config::project::read(atomos_config::project::FILE, source).expect("the project");

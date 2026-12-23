@@ -127,6 +127,10 @@ impl Fixture {
             ("ci/build-sweep.py", SWEEP),
             ("ci/revision.py", REVISION),
             ("ci/tools.tsv", tools),
+            (
+                "crates/atomos-config/src/schema/mod.rs",
+                "//! The schema.\n",
+            ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
         ] {
@@ -376,7 +380,7 @@ fn a_whole_tier_sweeps_first_runs_the_rules_and_keeps_its_own_time() {
     let all = said.all();
     assert!(all.contains("swept the build directories"), "{all}");
     assert!(
-        all.contains("rule(s) over 6 file(s) of the index: 0 finding(s)"),
+        all.contains("rule(s) over 7 file(s) of the index: 0 finding(s)"),
         "{all}"
     );
     let kept = fixture.kept();

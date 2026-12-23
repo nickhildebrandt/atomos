@@ -3523,9 +3523,10 @@ Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
 **Enforcement:** every line covered in CI, but for the two lists (§7).
-The `contract` stage fails when a schema field — by its full path — has neither
-a derived expectation nor an argued entry in the unassertable list, and when a
-module is named by no test. The `effect` stage runs the L3 and L4 tests
+The schema registry's test (`crates/atomos-config/tests/registry`) fails
+when a schema field — by its full path, as the registry walks it — has
+neither a derived expectation nor an argued entry in the unassertable list;
+the `contract` stage, when a module is named by no test. The `effect` stage runs the L3 and L4 tests
 themselves, and the `replay` stage fails a target that has no
 committed corpus.
 
@@ -3943,8 +3944,11 @@ the brain; §8a binds the manual.
 - **Every module parameter appears in the documentation and has at least one
   example.** Being mentioned in a table is not the same as being shown.
 - **CI enforces this.** A module without a documentation page breaks the build.
-  A schema field not mentioned in the documentation breaks the build. An
-  example that no longer validates breaks the build.
+  A schema field is in the documentation by construction: its type's
+  description beside it (`schema::registry::Described`, decision 0320)
+  names it with its help, a field without one does not compile, and [the
+  field table](docs/schema/fields.md) is generated from the descriptions.
+  An example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
   `#![warn(missing_docs)]` is an error in CI.
 - **An index's id names one row**: a question's `Q-<n>`, a decision's and
@@ -5380,9 +5384,13 @@ them -- `schema::Config`, a machine's `Network` -- derives no `Deserialize`, so
 nothing reads it from text and no second dialect of the language can grow. A
 test writes the two files, or a machine's file read as the one machine of a
 project that declares nothing else (`project::alone`); never a third shape.
-**Enforcement:** the types; and the contract stage's walk of the schema
-(`schema_fields`) starts at the two written types and fails a struct read from
-text that neither reaches.
+**Enforcement:** the types; and the conformance rule §11c (class C,
+`atomos-conformance`'s `reached`) reads the reader's source from the two
+written types and the variables block, which either file's reader reads
+alone before the rest can be rendered, and fails a type read from text that
+none of them reaches, and a field read by serde's `deserialize_with`, `with`
+or `flatten` rather than by its type, whose shape the schema registry takes
+(decision 0320).
 
 The rule removes a class of question rather than answering it. A block that
 could *either* reference an existing thing *or* create a new one has to say

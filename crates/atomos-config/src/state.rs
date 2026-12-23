@@ -112,6 +112,10 @@ impl Place {
     /// The directory under `/var/lib`, as the unit's `StateDirectory=`
     /// names it.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "text or a path taken apart: no field of the schema"
+    )]
     pub fn directory(&self) -> &'static str {
         self.path.strip_prefix("/var/lib/").unwrap_or(self.path)
     }
@@ -357,6 +361,10 @@ pub const OPERATORS: Unkept = Unkept {
 /// ([`OPERATORS`]) where the unit is a service the operator declares and the
 /// directory its own name. None for one this model does not know.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 pub fn class_in(unit: &str, marked: Option<&str>, directory: &str) -> Option<Class> {
     class(directory).or_else(|| {
         let name = directory.split(':').next().unwrap_or(directory);
@@ -383,6 +391,10 @@ pub enum Class {
 /// is the name's; none for one this model does not know, which an image may
 /// not carry.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 pub fn class(directory: &str) -> Option<Class> {
     let name = directory.split(':').next().unwrap_or(directory);
     let named = |list: &'static [Unkept]| list.iter().find(|one| one.directory == name);

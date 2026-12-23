@@ -80,6 +80,10 @@ fn a_project_s_test_is_refused_of_the_project_file() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
     use atomos_config::expectations::{Breaker, Check};
 
@@ -173,6 +177,10 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
     use atomos_config::expectations::{Breaker, Check};
 

@@ -23,6 +23,7 @@ use serde::Deserialize;
 use super::removed::{DyndnsEvery, Removed};
 use super::{VaultRef, at};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// How often `address_from` is asked, in seconds: every five minutes, the
 /// standard.
@@ -42,8 +43,7 @@ pub const UNIT: &str = "atomos-dyndns.service";
 pub const CREDENTIAL: &str = "secret";
 
 /// How the record is kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Protocol {
     /// The `nic/update` request of `DynDNS` and the providers that took it up:
     /// HTTPS, a user name and a password.
@@ -77,6 +77,10 @@ impl Protocol {
 /// it names none, and the path asked for there, `/` where it names none. None
 /// for what is no such URL, which the block's check refuses.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 pub fn url_at(url: &str) -> Option<(String, u16, String)> {
     let rest = url.strip_prefix("https://")?;
     let at = rest.find(['/', '?']).unwrap_or(rest.len());
@@ -156,6 +160,107 @@ pub struct Dyndns {
     pub every: Removed<DyndnsEvery>,
 }
 
+impl Described for Dyndns {
+    const BLOCK: &'static Block = {
+        let (dyndns2, rfc2136, username, password, key_name, key, address_from, every) =
+            match None::<&Self> {
+                Some(Self {
+                    dyndns2,
+                    rfc2136,
+                    protocol: _,
+                    server: _,
+                    username,
+                    password,
+                    key_name,
+                    key,
+                    address_from,
+                    every,
+                }) => (
+                    Some(dyndns2),
+                    Some(rfc2136),
+                    Some(username),
+                    Some(password),
+                    Some(key_name),
+                    Some(key),
+                    Some(address_from),
+                    Some(every),
+                ),
+                None => (None, None, None, None, None, None, None, None),
+            };
+        &Block {
+            name: "Dyndns",
+            help: "The block.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    dyndns2,
+                    "dyndns2",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `dyndns2` and `rfc2136` is written"),
+                    "The record kept by `dyndns2`, at this update URL: \
+                        `https://\u{2026}/nic/update`. This or `rfc2136`, the kind as the field's \
+                        name (Q-337).",
+                ),
+                Field::of(
+                    rfc2136,
+                    "rfc2136",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `dyndns2` and `rfc2136` is written"),
+                    "The record kept by a DNS UPDATE (RFC 2136) to this server, the zone's \
+                        primary: a name or an address, and a port where it is not 53.",
+                ),
+                Field::of(
+                    username,
+                    "username",
+                    Kind::Fact,
+                    Absence::Nothing("none; beside `dyndns2`, which needs it, refused without"),
+                    "The account, for `dyndns2`.",
+                ),
+                Field::of(
+                    password,
+                    "password",
+                    Kind::Fact,
+                    Absence::Nothing("none; beside `dyndns2`, which needs it, refused without"),
+                    "The account's password, for `dyndns2`: a vault reference.",
+                ),
+                Field::of(
+                    key_name,
+                    "key_name",
+                    Kind::Fact,
+                    Absence::Nothing("none; beside `rfc2136`, which needs it, refused without"),
+                    "The name of the shared key, for `rfc2136`, as the server knows it.",
+                ),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Fact,
+                    Absence::Nothing("none; beside `rfc2136`, which needs it, refused without"),
+                    "The shared key, for `rfc2136`: a vault reference.",
+                ),
+                Field::of(
+                    address_from,
+                    "address_from",
+                    Kind::Fact,
+                    Absence::Derived("the exposed network's own address"),
+                    "Where to ask what the public address is, behind somebody else's NAT: an HTTPS \
+                        URL that answers with the address alone.",
+                ),
+                Field::of(
+                    every,
+                    "every",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: the domain is asked about every \
+                            five minutes, a bound of the standard (Q-518, decision 0100)",
+                    ),
+                    "How often to ask `address_from`: removed, and refused where written \
+                        (`DyndnsEvery`).",
+                ),
+            ],
+        }
+    };
+}
+
 /// A protocol not yet read: the block's own fields say which, as the file is
 /// read, and a block that names none is refused then.
 fn unkept() -> Spanned<Protocol> {
@@ -220,6 +325,10 @@ impl Dyndns {
 impl Dyndns {
     /// A line of the block: the first of its fields written, where the
     /// block says nothing that a line could be pointed at for.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "where a refusal points, the first written line: no field of the schema"
+    )]
     fn anywhere(&self) -> crate::error::Location {
         [
             self.username.as_ref().map(at),

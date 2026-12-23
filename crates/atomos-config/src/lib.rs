@@ -99,6 +99,10 @@ const EMPTY_MEANS_SOMETHING: &[&str] = &["tests.reachable", "updates.reachable_f
 /// be there ([the rules](../../../docs/schema/rules.md#defaults-and-absence)).
 /// Read off the text, as the schema's types cannot tell a list written
 /// empty from one not written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
     let lines: Vec<&str> = source.lines().collect();
     // The keys above this line, by the column each starts at, so that a

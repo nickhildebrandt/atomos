@@ -42,6 +42,10 @@ fn fields(line: &str) -> Vec<String> {
 
 /// The run `written` is: an address and its prefix length, or an address
 /// alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn run(written: &str) -> (u64, u64) {
     let (base, length) = written
         .split_once('/')

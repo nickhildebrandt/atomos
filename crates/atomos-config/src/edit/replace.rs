@@ -304,6 +304,10 @@ struct Held {
 /// The journal of `replacements`, whose new texts are written under
 /// `staged` by the write `id`, sealed under `key`, written beside the first
 /// under its partial name and synced.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a place in a file's text: no field of the schema"
+)]
 fn journaled(
     disk: &impl Disk,
     key: &JournalKey,

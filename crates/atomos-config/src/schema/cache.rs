@@ -30,6 +30,7 @@ use serde::Deserialize;
 use super::at;
 use super::units::Size;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The smallest size a cache may be held to: a gibibyte, the packages of
 /// an image's root and its compressed blocks. Below it a cap would take
@@ -43,6 +44,32 @@ pub struct Cache {
     /// How much what the project's roots alone reach may take: `80GiB`.
     #[serde(default)]
     pub size: Option<Spanned<Size>>,
+}
+
+impl Described for Cache {
+    const BLOCK: &'static Block = {
+        let (size,) = match None::<&Self> {
+            Some(Self { size }) => (Some(size),),
+            None => (None,),
+        };
+        &Block {
+            name: "Cache",
+            help: "The block itself.",
+            closed: true,
+            fields: &[Field::of(
+                size,
+                "size",
+                Kind::Narrowing,
+                Absence::Nothing(
+                    "none: reachability alone decides what the build machine's cache keeps -- what \
+                        an image, a project or a record still uses, and nothing else. A size \
+                        bounds what this project's roots alone reach, never what another project \
+                        uses as well",
+                ),
+                "How much what the project's roots alone reach may take: `80GiB`.",
+            )],
+        }
+    };
 }
 
 impl Cache {

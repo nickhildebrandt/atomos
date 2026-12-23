@@ -65,6 +65,10 @@ vault:
 /// The machine `name` of [`PROJECT`], read from `source`, beside its
 /// router `gw`, [`ROUTER`] -- which provides `lan` -- and the rest of the
 /// project's machines, each of whose files is empty.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn of_the_office(name: &str, source: &str) -> Result<atomos_config::schema::Config, Error> {
     let files = if name == "gw" {
         vec![(name, source)]
@@ -90,6 +94,10 @@ fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> atomos_config::error
 
 /// A claim's origin, by its id among `claims`: the file it is said of, the
 /// field and the line.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn origin(
     claims: &[atomos_config::expectations::Expectation],
     id: &str,

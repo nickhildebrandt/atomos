@@ -102,6 +102,10 @@ impl Sources {
 
 /// A fixed address's range, `192.168.<o>.1` in it, and whether the address
 /// is the range's first host.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn range_of((octet, prefix): (u8, u8)) -> (String, bool) {
     let own = u32::from(std::net::Ipv4Addr::new(192, 168, octet, 1));
     let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);

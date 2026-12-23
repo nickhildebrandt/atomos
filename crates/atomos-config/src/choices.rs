@@ -76,6 +76,74 @@ pub const TIME_SERVERS: [&str; 4] = [
     "sth2.nts.netnod.se",
 ];
 
+/// What atomos recommends for `keyboard`, as a file writes it: the
+/// schema registry's recommendation (`Field::recommend`).
+pub(crate) fn recommended_keyboard() -> String {
+    KEYBOARD.to_owned()
+}
+
+/// What atomos recommends for `locale`.
+pub(crate) fn recommended_locale() -> String {
+    LOCALE.to_owned()
+}
+
+/// What atomos recommends for `target`.
+pub(crate) fn recommended_target() -> String {
+    Target::Installation.word().to_owned()
+}
+
+/// What atomos recommends for `sleep`.
+pub(crate) fn recommended_sleep() -> String {
+    Sleep::Allowed.word().to_owned()
+}
+
+/// What atomos recommends for `file_cache`.
+pub(crate) fn recommended_file_cache() -> String {
+    format!("{FILE_CACHE}%")
+}
+
+/// What atomos recommends for `journal.keep`.
+pub(crate) fn recommended_journal() -> String {
+    format!("{}d", crate::schema::journal::RECOMMENDED)
+}
+
+/// What atomos recommends for `time.servers`.
+pub(crate) fn recommended_time_servers() -> String {
+    format!("[{}]", TIME_SERVERS.join(", "))
+}
+
+/// What atomos recommends for `location.lookup`.
+pub(crate) fn recommended_lookup() -> String {
+    crate::schema::location::Lookup::RECOMMENDED
+        .word()
+        .to_owned()
+}
+
+/// What atomos recommends for `backup.every`.
+pub(crate) fn recommended_backup_every() -> String {
+    format!("{}d", crate::schema::backup::EVERY_DAYS)
+}
+
+/// What atomos recommends for `backup.keep`.
+pub(crate) fn recommended_backup_keep() -> String {
+    format!("{}d", crate::schema::backup::KEEP_DAYS)
+}
+
+/// What atomos recommends for `proprietary`.
+pub(crate) fn recommended_proprietary() -> String {
+    "true".to_owned()
+}
+
+/// What atomos recommends for a person's `shell`.
+pub(crate) fn recommended_shell() -> String {
+    SHELL.to_owned()
+}
+
+/// What atomos recommends for a peer's `tunnel`.
+pub(crate) fn recommended_tunnel() -> String {
+    "split".to_owned()
+}
+
 /// One choice a file does not write where it applies.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {

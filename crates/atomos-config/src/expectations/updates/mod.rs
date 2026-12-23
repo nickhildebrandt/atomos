@@ -1170,6 +1170,10 @@ mod tests {
     /// The claim of `claims` called `id`: the claims of the updater's are
     /// looked up by name, as their order is what the machine starts units
     /// in.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own text or lookup: no field of the schema"
+    )]
     pub(super) fn claimed<'a>(
         claims: &'a [super::Expectation],
         id: &str,

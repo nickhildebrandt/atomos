@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The table of every field, docs/schema/fields.md, read as its rows: the
-//! one statement of each field's kind and of what its absence means: held
-//! to the schema by `ci/field-kinds.py` and `tests/defaults.rs`, and the
-//! module pages' tables of parameters held to it by
-//! `tests/parameter_tables.rs`.
+//! The table of every field, the schema registry's (decision 0320), read
+//! as its rows: the one statement of each field's kind and of what its
+//! absence means, generated from the descriptions beside the reader's types
+//! and shown in docs/schema/fields.md; `tests/defaults.rs` holds the
+//! schema's defaults to it, and `tests/parameter_tables.rs` the module
+//! pages' tables of parameters.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
-/// What the table calls each file's section, and the file it is.
-const SECTIONS: [(&str, &str); 2] = [
-    ("## A machine's file", "machine"),
-    ("## The project file", "project"),
-];
+use atomos_config::schema::registry::{File, registry};
 
 /// One field's row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +31,9 @@ impl Row {
 
     /// Whether a missing one is refused as a choice not written.
     pub(crate) fn is_a_choice(&self) -> bool {
-        self.absent.starts_with("choice-not-written")
+        self.absent
+            .trim_start_matches("Refused: ")
+            .starts_with("choice-not-written")
     }
 
     /// Its default where the row says it as one value -- `consumer`, `true`,
@@ -60,38 +58,17 @@ impl Row {
 /// Every row of the table, by the file whose section it is in, `machine` or
 /// `project`, and the field's path.
 pub(crate) fn rows() -> BTreeMap<(String, String), Row> {
-    let table = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/fields.md"),
-    )
-    .expect("the table of the fields");
-    let mut file = None;
     let mut out = BTreeMap::new();
-    for line in table.lines() {
-        if line.starts_with("## ") {
-            file = SECTIONS
-                .iter()
-                .find(|(heading, _)| line.trim() == *heading)
-                .map(|(_, file)| *file);
-            continue;
+    for file in File::ALL {
+        for path in registry().paths(file) {
+            out.insert(
+                (file.word().to_owned(), path.path),
+                Row {
+                    kind: path.field.kind.word().to_owned(),
+                    absent: path.field.absence.to_string(),
+                },
+            );
         }
-        let Some(file) = file else { continue };
-        let Some(mut cells) = line.strip_prefix("| `").map(|row| row.splitn(3, " | ")) else {
-            continue;
-        };
-        let (Some(path), Some(kind), Some(absent)) = (cells.next(), cells.next(), cells.next())
-        else {
-            continue;
-        };
-        let Some(path) = path.strip_suffix('`') else {
-            continue;
-        };
-        out.insert(
-            (file.to_owned(), path.to_owned()),
-            Row {
-                kind: kind.to_owned(),
-                absent: absent.trim_end_matches(" |").to_owned(),
-            },
-        );
     }
     out
 }

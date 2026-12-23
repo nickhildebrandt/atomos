@@ -504,6 +504,10 @@ impl Builder<'_> {
     /// A collection of `shape`, between `brackets` where it is a flow one,
     /// and otherwise from where its first child begins -- a block list's at
     /// its dash -- to where its last ends, and its tail.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     fn collection(
         &mut self,
         shape: Shape,
@@ -550,6 +554,10 @@ impl Builder<'_> {
 /// Where the dash of the block list item whose text begins at `start` is:
 /// the last `-` outside a comment between `from`, where the token before it
 /// ends, and there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a place in a file's text: no field of the schema"
+)]
 fn dash(text: &str, from: usize, start: usize) -> usize {
     last_outside_comments(text, from, start, |character| character == '-').unwrap_or(start)
 }
@@ -599,6 +607,10 @@ pub(super) fn blanked(text: &str, at: usize) -> String {
 }
 
 /// The one-based line of the byte `at` of `text`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a place in a file's text: no field of the schema"
+)]
 pub(super) fn line(text: &str, at: usize) -> usize {
     text.get(..at).unwrap_or(text).matches('\n').count() + 1
 }

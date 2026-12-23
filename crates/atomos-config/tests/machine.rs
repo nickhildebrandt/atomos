@@ -196,6 +196,10 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
     // Untagged, the device of the network's name is the socket -- by its
     // address or by the slot, as udev names it; tagged, the kernel has a VLAN
@@ -285,6 +289,10 @@ fn a_wlan_on_a_radio_it_names_is_claimed_on_that_radio_without_a_tag() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
     // Q-112, Q-121: the device of the network's name is the session's; the
     // socket and the VLAN device under it have names of their own, are up,
@@ -388,6 +396,10 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     let blocks = "networks:\n  - name: uplink\n    internet: exposed\n";
     let source = "networks:\n  - network: uplink\n    socket: trunk\n    tagged: false\nbonds:\n  \

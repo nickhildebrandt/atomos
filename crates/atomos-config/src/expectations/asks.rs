@@ -209,6 +209,10 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
 }
 
 /// A site's certificate, at its port or 443.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn certificate(test: &Test, site: &Spanned<String>) -> Made {
     let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
     let (seconds, flag) = given(test);
@@ -302,6 +306,10 @@ fn whole_name(config: &Config, machine: &str) -> String {
 }
 
 /// The host, the port and the path a page over TLS is asked at.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 pub(super) fn page(url: &str) -> Option<(&str, &str, String)> {
     let rest = url.strip_prefix("https://")?;
     let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());

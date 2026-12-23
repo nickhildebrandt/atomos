@@ -57,6 +57,10 @@ fn site_assembled(project_source: &str, sources: &[(&str, &str)]) -> Result<Vec<
 }
 
 /// The machine named `name` of `machines`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn machine_named<'a>(machines: &'a [Config], name: &str) -> &'a Config {
     machines
         .iter()

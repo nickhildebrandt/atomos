@@ -61,6 +61,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// What `wg` and the kernel answer about an access's tunnel, `device`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a port no other end holds, else the tunnel's own: no field of the schema"
+)]
 fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
     let network = &access.network.value;
     let port = access.port_or_default();

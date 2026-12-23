@@ -19,6 +19,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// Two or more sockets bundled into one, which a network's `socket` names.
 #[derive(Debug, Deserialize)]
@@ -34,6 +35,55 @@ pub struct Bond {
 
     /// The sockets, each by its hardware address or its PCI slot.
     pub sockets: Vec<Spanned<String>>,
+}
+
+impl Described for Bond {
+    const BLOCK: &'static Block = {
+        let (name, mode, sockets) = match None::<&Self> {
+            Some(Self {
+                name,
+                mode,
+                sockets,
+            }) => (Some(name), Some(mode), Some(sockets)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Bond",
+            help: "Two or more sockets bundled into one, which a network's `socket` names.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("how a network's `socket` names the bond"),
+                    "What a network's `socket` calls it.",
+                ),
+                Field::of(
+                    mode,
+                    "mode",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "what the switch the bond is plugged into is set to, a fact atomos does \
+                            not guess -- a bond whose mode the switch does not share never comes \
+                            up (decision 0100)",
+                    ),
+                    "How the sockets share the traffic: a fact of the switch the bond is plugged \
+                        into, written on every bond (decision 0100) -- a bond whose mode the \
+                        switch does not share never comes up.",
+                ),
+                Field::of(
+                    sockets,
+                    "sockets",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "which sockets the bond bundles; atomos cannot know the machine's wiring",
+                    ),
+                    "The sockets, each by its hardware address or its PCI slot.",
+                ),
+            ],
+        }
+    };
 }
 
 /// How a bond's sockets share the traffic, under the settings file's words.
@@ -54,10 +104,50 @@ pub enum Mode {
     BalanceAlb,
 }
 
+impl Shaped for Mode {
+    const SHAPE: Shape = {
+        let (Some(
+            Self::Lacp
+            | Self::ActiveBackup
+            | Self::BalanceRr
+            | Self::BalanceXor
+            | Self::BalanceTlb
+            | Self::BalanceAlb,
+        )
+        | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Lacp.word(),
+                help: "IEEE 802.3ad, negotiated with the switch.",
+            },
+            Word {
+                word: Self::ActiveBackup.word(),
+                help: "One socket at a time, another taking over.",
+            },
+            Word {
+                word: Self::BalanceRr.word(),
+                help: "Packet by packet, each socket in turn.",
+            },
+            Word {
+                word: Self::BalanceXor.word(),
+                help: "By a hash of the addresses.",
+            },
+            Word {
+                word: Self::BalanceTlb.word(),
+                help: "Outgoing by load.",
+            },
+            Word {
+                word: Self::BalanceAlb.word(),
+                help: "Both directions by load.",
+            },
+        ]))
+    };
+}
+
 impl Mode {
     /// The word the configuration and the settings file write.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Lacp => "lacp",
             Self::ActiveBackup => "active-backup",

@@ -10,6 +10,10 @@ use indoc::indoc;
 use super::common::claims::claims;
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn declared_file_metadata_carries_its_own_line() {
     // Each of mode, owner and group points at the line it was written on
     // rather than at the copy as a whole, so a wrong group sends the reader

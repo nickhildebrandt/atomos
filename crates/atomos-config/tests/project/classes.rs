@@ -198,6 +198,10 @@ machines:
 
 /// The machine `name` of `shared` -- [`SHARED`] or one written after it --
 /// read from `source`, beside its router `gw`, the end of `vpn`'s tunnel.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn of_shared(
     shared: &str,
     name: &str,

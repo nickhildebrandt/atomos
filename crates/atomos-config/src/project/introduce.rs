@@ -354,6 +354,10 @@ fn routed_out(machines: &[(&Entry, String, Config)], network: &str) -> bool {
 
 /// A way out written on another network than the one the project knows,
 /// or beside a network the internet is behind, which is the machine's own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "where a refusal points, `way_out`'s line else the name's: no field of the schema"
+)]
 fn said_twice(
     path: &str,
     written: &crate::schema::networks::Network,
@@ -413,6 +417,10 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
 
 /// `machine` as the provider of `network` answers it, where it is on it:
 /// which of its attachments that is, and what the provider is told.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, Neighbour)> {
     let (there, attachment) = machine
         .networks

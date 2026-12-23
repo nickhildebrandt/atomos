@@ -21,6 +21,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The SSH service.
 #[derive(Debug, Deserialize)]
@@ -38,6 +39,46 @@ pub struct Ssh {
     pub users: Spanned<Vec<SshUser>>,
 }
 
+impl Described for Ssh {
+    const BLOCK: &'static Block = {
+        let (reachable_from, users) = match None::<&Self> {
+            Some(Self {
+                reachable_from,
+                users,
+            }) => (Some(reachable_from), Some(users)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Ssh",
+            help: "The SSH service.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    reachable_from,
+                    "reachable_from",
+                    Kind::Opening,
+                    Absence::Nothing(
+                        "none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused \
+                            as one that does nothing",
+                    ),
+                    "The networks the service answers on: an opening, so that absent, nothing \
+                        reaches it -- and SSH that nothing reaches is a service nobody asked for, \
+                        refused as a block that does nothing. Where the list itself was written, \
+                        too, so that an empty one can be pointed at.",
+                ),
+                Field::of(
+                    users,
+                    "users",
+                    Kind::List,
+                    Absence::Refused("who logs in; SSH that lets nobody in is SSH off"),
+                    "The accounts allowed in, and where each one's key comes from; where the list \
+                        was written, for the same reason.",
+                ),
+            ],
+        }
+    };
+}
+
 /// One account permitted to log in.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,6 +92,42 @@ pub struct SshUser {
     /// and nowhere else, so that what lets an account in is written where it
     /// is let in.
     pub keys: Spanned<Vec<Spanned<String>>>,
+}
+
+impl Described for SshUser {
+    const BLOCK: &'static Block = {
+        let (user, keys) = match None::<&Self> {
+            Some(Self { user, keys }) => (Some(user), Some(keys)),
+            None => (None, None),
+        };
+        &Block {
+            name: "SshUser",
+            help: "One account permitted to log in.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    user,
+                    "user",
+                    Kind::Fact,
+                    Absence::Refused("which account is let in"),
+                    "The account, which must exist under `users` -- or root, which every image \
+                        has.",
+                ),
+                Field::of(
+                    keys,
+                    "keys",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "its public keys, or `generate`; SSH is by key alone, and atomos cannot \
+                            know a person's",
+                    ),
+                    "What it logs in with: public keys, each as a `.pub` file holds it, and \
+                        `GENERATE` for a pair the build makes (Q-250). Declared here and nowhere \
+                        else, so that what lets an account in is written where it is let in.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The word in `keys` for a pair the build makes, the first time; a later

@@ -1146,6 +1146,10 @@ fn shown_under(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>)
 
 /// What a shown line `- feed: <word>  # <comment>` says is wrong, against
 /// the comment the refusal proposes for the feed: none where it is that.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn feed_line_disagreement(line: &str) -> Option<String> {
     let rest = line.trim_start().strip_prefix("- feed: ")?;
     let (word, comment) = rest.split_once("  # ").unwrap_or((rest, ""));

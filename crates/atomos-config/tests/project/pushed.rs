@@ -207,6 +207,10 @@ fn recommended_the_networks_the_project_runs_but_the_guests_and_the_uplink() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn written_as_recommended_the_receiver_answers_there_alone() {
     let [gw, desk, laptop] = office_machines().expect("the office");
     assert_eq!(gw.pushed_from(), ["lan"]);

@@ -76,6 +76,10 @@ fn script_of(id: &str) -> String {
 }
 
 /// The breaker of the claim `id`: what breaks it and what mends it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn breaker_of(id: &str) -> (String, String) {
     let claims = claims("");
     let claim = claims
@@ -99,6 +103,10 @@ const REGISTERED: &[(&str, &str)] = &[
 ];
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn every_machine_claims_its_crash_records_are_written_read_and_journalled() {
     // Decision 0250: the four claims on every machine, whatever it declares
     // -- one with nothing written, a virtual machine and real hardware

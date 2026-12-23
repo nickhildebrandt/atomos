@@ -114,6 +114,10 @@ pub fn is_a_known_zone(zone: &str) -> bool {
 
 /// Which release of tzdata the copies are, as its own `tzdata.zi` says.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a package's release, where it names none: no field of the schema"
+)]
 pub fn tzdata_release() -> &'static str {
     OTHER_ZONE_NAMES
         .lines()

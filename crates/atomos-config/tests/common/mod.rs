@@ -111,6 +111,10 @@ fn documentation() -> &'static atomos_config::project::Project {
 /// # Panics
 ///
 /// A machine the documentation's project has no entry for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 pub(crate) fn documented(
     at: &str,
     text: &str,

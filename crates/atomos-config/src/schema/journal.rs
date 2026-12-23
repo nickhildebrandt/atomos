@@ -34,6 +34,7 @@ use super::at;
 use super::removed::{JournalSize, Removed};
 use super::units::Duration;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// How many days atomos recommends an entry is kept: what `init` writes, and
 /// a refusal of a machine that writes none proposes.
@@ -95,6 +96,45 @@ pub struct Journal {
     /// where written ([`JournalSize`]).
     #[serde(default)]
     pub size: Removed<JournalSize>,
+}
+
+impl Described for Journal {
+    const BLOCK: &'static Block = {
+        let (keep, size) = match None::<&Self> {
+            Some(Self { keep, size }) => (Some(keep), Some(size)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Journal",
+            help: "The block itself.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    keep,
+                    "keep",
+                    Kind::Choice,
+                    Absence::Refused(
+                        "choice-not-written: on every machine, the block's one field; 90d is \
+                            recommended",
+                    ),
+                    "How long an entry is kept: whole days, `90d`. The block's one field, which a \
+                        block written says.",
+                )
+                .recommending(crate::choices::recommended_journal),
+                Field::of(
+                    size,
+                    "size",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: a tenth of the pool, at most 4 GiB, \
+                            is the standard's bound (Q-518, decision 0100)",
+                    ),
+                    "How much of the pool the journal may take: removed, and refused where written \
+                        (`JournalSize`).",
+                ),
+            ],
+        }
+    };
 }
 
 impl Journal {

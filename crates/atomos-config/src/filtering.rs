@@ -299,6 +299,10 @@ pub fn translated(config: &Config) -> Vec<&str> {
 
 /// Whether `address` is one the internet routes to: in none of [`BOGONS`].
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a prefix's mask: no field of the schema"
+)]
 pub fn globally_reachable(address: Ipv4Addr) -> bool {
     let address = u32::from(address);
     !BOGONS.iter().any(|(base, prefix)| {
@@ -435,6 +439,10 @@ mod tests {
     };
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a prefix's mask: no field of the schema"
+    )]
     fn every_bogon_is_a_network_with_no_host_bit_set() {
         for (base, prefix) in BOGONS {
             let mask = u32::MAX.checked_shl(32 - u32::from(*prefix)).unwrap_or(0);

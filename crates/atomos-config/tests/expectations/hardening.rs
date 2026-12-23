@@ -50,6 +50,10 @@ fn every_image_claims_the_standing_hardening() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
     let expectations = claims("");
     let find = |id: &str| {
@@ -91,6 +95,10 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
     // Q-636: UDF comes off the blocklist on every machine, mounted
     // read-only alone; HFS+ stays blocked, and is the filesystem the
@@ -164,6 +172,10 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
     // Asked of what the kernel reports, says or does -- never of
     // `/proc/cmdline`, which keeps a word the kernel did not understand as
@@ -326,6 +338,10 @@ fn every_image_claims_no_snakeoil_pair_and_one_placed_breaks_it() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_breaks_each() {
     // Decision 0139: Landlock's ABI and a seccomp filter, asked of the
     // running kernel by a process of a user of its own in a transient
@@ -562,6 +578,10 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_periodic_package_job_is_claimed_disabled_or_gone_with_the_tooling() {
     // Q-402: apt's and dpkg's timers go with the package tooling, and
     // systemd then knows no such unit; where the image keeps its tooling,

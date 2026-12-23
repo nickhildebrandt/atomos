@@ -41,6 +41,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Shape, Shaped, Value, Word};
 
 /// A coarse category of hardware support.
 ///
@@ -70,10 +71,49 @@ pub enum Hardware {
     Wifi,
 }
 
+impl Shaped for Hardware {
+    const SHAPE: Shape = {
+        let (Some(
+            Self::AmdGraphics
+            | Self::IntelGraphics
+            | Self::NvidiaGraphics
+            | Self::Audio
+            | Self::Wifi,
+        )
+        | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::AmdGraphics.word(),
+                help: "An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.",
+            },
+            Word {
+                word: Self::IntelGraphics.word(),
+                help: "Intel integrated graphics: `i915` or `xe`, its firmware, and the Mesa \
+                    stack.",
+            },
+            Word {
+                word: Self::NvidiaGraphics.word(),
+                help: "An NVIDIA card, through the **open-source** driver: `nouveau`, its \
+                    firmware, and the Mesa stack.",
+            },
+            Word {
+                word: Self::Audio.word(),
+                help: "A sound card: the kernel's own drivers need firmware on most modern \
+                    machines, and something has to be listening for them.",
+            },
+            Word {
+                word: Self::Wifi.word(),
+                help: "Wireless networking: the firmware for the chipsets Debian can distribute, \
+                    and what the backend needs to authenticate with them.",
+            },
+        ]))
+    };
+}
+
 impl Hardware {
     /// The name the configuration spells it with.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::AmdGraphics => "amd_graphics",
             Self::IntelGraphics => "intel_graphics",

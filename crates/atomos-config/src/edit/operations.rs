@@ -78,6 +78,10 @@ enum Children<'l> {
 impl Step<'_> {
     /// Where the child taken begins -- an entry's key, an item's dash -- and
     /// where it ends and what it owns ends.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     fn child(&self, index: usize) -> (usize, usize, usize) {
         match self.children {
             Children::Entries(entries) => {
@@ -471,6 +475,10 @@ impl Editing<'_> {
     }
 
     /// [`Operation::Append`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     fn append(&self, site: &Site<'_>, path: &Path, value: &Value) -> Result<Planned, Error> {
         let node = site.node;
         let items: &[Item] = match &node.shape {
@@ -671,6 +679,10 @@ impl Editing<'_> {
     /// Where the text a child of a flow collection that ends at `end` owns
     /// ends: the end of its line, where a comment follows it there -- after
     /// its comma, where it has one -- and `end` otherwise.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     fn flow_own_end(&self, end: usize) -> usize {
         let line_end = layout::line_end(self.text, end);
         let rest = self.text[end..line_end].trim_start_matches(layout::BLANK);
@@ -684,6 +696,10 @@ impl Editing<'_> {
     /// Where the white space and the comma after a flow child's own text,
     /// ending at `own`, end on its line: taken with the last child, they
     /// would leave `[,]`, or a tab first on its line.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     fn flow_trailing(&self, own: usize) -> usize {
         let blank = [' ', '\t'];
         let rest = &self.text[own..layout::line_end(self.text, own)];
@@ -916,6 +932,10 @@ impl Editing<'_> {
 
     /// [`Self::flow_removed`]'s range and text, before its line is held to
     /// read as no document marker.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a place in a file's text: no field of the schema"
+    )]
     fn flow_removal(
         &self,
         parent: &Step<'_>,
@@ -1338,6 +1358,10 @@ fn colon_end(text: &str, key: &Node) -> usize {
 }
 
 /// Where `key` lands among `keys` by `placement`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a place in a file's text: no field of the schema"
+)]
 fn position(placement: &Placement, keys: &[&str], key: &str) -> usize {
     let Placement::Ordered(order) = placement else {
         return keys.len();

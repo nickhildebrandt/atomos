@@ -84,6 +84,10 @@ const COHERENT: &str = indoc! {"
       unlock: passphrase
 "};
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str) -> Check {
     expectations
         .iter()

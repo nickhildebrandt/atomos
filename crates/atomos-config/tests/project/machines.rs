@@ -430,6 +430,10 @@ fn a_network_s_own_fields_are_checked_where_the_project_declares_them() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_claim_from_the_project_names_the_project_file_and_the_field_written_there() {
     // Line 7 of both files: the range `lan` takes its router's address from,
     // and the address the router writes for itself on `dmz`.

@@ -985,6 +985,10 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
 /// documentation ranges keep for nobody (RFC 5737) that no declared network
 /// holds -- one that does is answered on that network, or by the machine
 /// itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an address nobody holds: no field of the schema"
+)]
 fn nobodys(config: &Config) -> String {
     const NOBODYS: [[u8; 4]; 3] = [[192, 0, 2, 1], [198, 51, 100, 1], [203, 0, 113, 1]];
     let held = |address: [u8; 4]| {

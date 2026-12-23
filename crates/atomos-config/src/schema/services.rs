@@ -33,6 +33,7 @@ use super::firewall::{Port, parse_port};
 use super::units::{NAME, Program, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The first port nobody but root binds: a service that answers on one below
 /// it is granted the one capability that binds it, and nothing else.
@@ -158,6 +159,104 @@ pub struct Service {
     /// it. Read-only, as everything is to it.
     #[serde(default)]
     pub reads: Vec<Spanned<String>>,
+}
+
+impl Described for Service {
+    const BLOCK: &'static Block = {
+        let (name, package, command, ports, reachable_from, countries, reads) = match None::<&Self>
+        {
+            Some(Self {
+                name,
+                package,
+                command,
+                ports,
+                reachable_from,
+                countries,
+                reads,
+            }) => (
+                Some(name),
+                Some(package),
+                Some(command),
+                Some(ports),
+                Some(reachable_from),
+                Some(countries),
+                Some(reads),
+            ),
+            None => (None, None, None, None, None, None, None),
+        };
+        &Block {
+            name: "Service",
+            help: "One service.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the service's name, its unit's"),
+                    "What the operator calls it: its unit is `<name>.service`, and its directories \
+                        `/run/<name>` and `/var/lib/<name>`.",
+                ),
+                Field::of(
+                    package,
+                    "package",
+                    Kind::Fact,
+                    Absence::Nothing("none"),
+                    "The Debian package that brings the program, installed as packages are; \
+                        absent, the program is one the image has already. The units the package \
+                        enables do not start: the service is the unit atomos writes.",
+                ),
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Refused("the program it runs; nothing else says it"),
+                    "The program and its arguments, the program by its absolute path. It runs in \
+                        the foreground: systemd keeps it, and what it writes to its standard \
+                        output and error is the journal's.",
+                ),
+                Field::of(
+                    ports,
+                    "ports",
+                    Kind::Opening,
+                    Absence::Nothing("none: the service answers nobody"),
+                    "The ports it answers on, `tcp/80`, each opened on every network \
+                        `reachable_from` names and on no other. Absent, it answers on none.",
+                ),
+                Field::of(
+                    reachable_from,
+                    "reachable_from",
+                    Kind::Opening,
+                    Absence::Nothing("none"),
+                    "The networks that reach its ports. Required with `ports`, and refused without \
+                        them.",
+                ),
+                Field::of(
+                    countries,
+                    "countries",
+                    Kind::Narrowing,
+                    Absence::Nothing(
+                        "the whole internet: a service is reached from every country the networks \
+                            it names reach it from",
+                    ),
+                    "The countries the internet reaches its ports from, each ISO 3166's code in \
+                        capitals: a narrowing of a network `reachable_from` names that the \
+                        internet reaches into, by DB-IP's database, fetched and kept current by \
+                        the machine (decision 0092). Absent, the whole internet; refused where no \
+                        network it is reached from is one the internet reaches into.",
+                ),
+                Field::of(
+                    reads,
+                    "reads",
+                    Kind::Fact,
+                    Absence::Nothing("none"),
+                    "The paths it reads beyond the system's own files, each of which has to be \
+                        there for it to start -- and is waited for, where a mount brings it. \
+                        Read-only, as everything is to it.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Service {

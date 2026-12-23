@@ -34,6 +34,10 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 /// An account that joins another declared account's group is made after it,
 /// whose group that is -- so a circle of accounts each joining the next one's
 /// group is one none of which can be made first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the group a refusal names, else the account: no field of the schema"
+)]
 fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), Error> {
     let joins = |name: &str| -> Vec<&str> {
         config

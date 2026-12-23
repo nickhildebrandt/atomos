@@ -35,6 +35,10 @@
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
+//! - **§11c**, what is written and what is assembled are types apart
+//!   (class C): every type atomos-config's reader reads from text is
+//!   reached from a file a person writes, through fields each read by its
+//!   own type ([`reached`](self));
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -48,6 +52,7 @@ mod ids;
 mod markers;
 mod motion;
 mod programs;
+mod reached;
 mod secrets;
 pub mod syntax;
 
@@ -189,6 +194,7 @@ pub const RULES: &[Rule] = &[
     motion::RULE,
     ids::RULE,
     markers::RULE,
+    reached::RULE,
     programs::RULE,
 ];
 

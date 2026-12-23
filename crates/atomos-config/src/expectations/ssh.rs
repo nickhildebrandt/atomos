@@ -972,6 +972,10 @@ fn allows(name: &str, allowed: bool) -> Vec<String> {
 }
 
 /// The base64 body of a public key, which is the part that authenticates.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn key_body(key: &str) -> String {
     key.split_whitespace().nth(1).unwrap_or(key).to_owned()
 }

@@ -126,6 +126,10 @@ fn as_its_owner(place: &Place) -> String {
 /// and renamed, and the boot said where it was not yet. Everything in the
 /// place is read and written as the account that owns it
 /// ([`as_its_owner`]); the journal is asked as root.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a witness's content: no field of the schema"
+)]
 fn outlived(place: &Place) -> String {
     let path = place.path;
     let witness = quoted(&format!("{path}/{WITNESS}"));

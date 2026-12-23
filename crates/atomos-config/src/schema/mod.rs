@@ -30,6 +30,7 @@ pub mod operator_tests;
 mod packages;
 pub mod passwords;
 pub mod recovery;
+pub mod registry;
 pub mod removed;
 pub mod secret_floor;
 pub mod services;
@@ -706,6 +707,10 @@ impl Config {
     /// resolver and clock, without its prefix length: its pair's virtual one
     /// there, where it is a member of a pair, or its own.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "text or a path taken apart: no field of the schema"
+    )]
     pub fn served_address<'a>(&'a self, network: &'a networks::Network) -> &'a str {
         self.pair
             .as_ref()

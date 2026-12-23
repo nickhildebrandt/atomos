@@ -195,6 +195,10 @@ fn packaged(kind: Kind) -> impl Iterator<Item = (&'static str, &'static str)> {
 
 /// Which release the packages' list was written from, as it says.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a package's release, where it names none: no field of the schema"
+)]
 pub fn release() -> &'static str {
     PACKAGED
         .lines()
@@ -243,6 +247,10 @@ pub fn first_free(taken: &BTreeSet<u32>, range: Range<u32>, from: u32) -> Option
 /// written first. An account a package or the root has may hold the
 /// number too; that only the build sees, and it says so.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an account's number, its own where the range is full: no field of the schema"
+)]
 pub fn planned(users: &[User]) -> BTreeMap<String, u32> {
     let mut by_name: Vec<&User> = users.iter().collect();
     by_name.sort_by(|one, other| one.name.value.cmp(&other.name.value));

@@ -411,6 +411,10 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
     // Decision 0154: whatever the risk analysis weighs, a weakening written
     // in the file is held until the configuration acknowledges it with a
@@ -617,6 +621,10 @@ fn data_nothing_backs_up_and_backups_held_once_are_findings_of_their_own() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn the_catalogue_s_page_names_each_warning_s_category_as_atomos_does() {
     // docs/warnings/README.md, a row for each finding: its identifier, its
     // category by the name atomos says it with, its title, its kind, and

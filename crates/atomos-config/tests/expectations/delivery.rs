@@ -158,6 +158,10 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
     // Q-149: whatever the pools, a machine booted from a disk runs with the
     // ID atomos-init kept on its ESP -- asked at L3, of what atomos-init said.

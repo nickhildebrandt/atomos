@@ -40,6 +40,10 @@ const LAN_AND_UPLINK: &str = indoc! {"
 /// re-indented here so that a fixture written with `indoc!` and one written as
 /// a plain literal end up the same -- getting that right per fixture is how
 /// the last three of these tests failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn fw(body: &str) -> String {
     let lines: Vec<&str> = body.lines().filter(|l| !l.trim().is_empty()).collect();
     let common = lines

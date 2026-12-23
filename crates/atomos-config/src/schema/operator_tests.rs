@@ -33,6 +33,7 @@ use super::at;
 use super::firewall::{Protocol, parse_port};
 use super::units::{Duration, Program, Size};
 use crate::error::{Error, Location};
+use crate::schema::registry::{self, Absence, Block, Described, Field};
 
 /// How long a command or a page is given where its test says nothing: ten
 /// seconds.
@@ -228,6 +229,529 @@ pub struct Test {
     pub in_the_project: bool,
 }
 
+impl Described for Test {
+    const BLOCK: &'static Block = {
+        let (
+            name,
+            command,
+            file,
+            directory,
+            mount,
+            unit,
+            process,
+            sysctl,
+            kernel,
+            user,
+            group,
+            package,
+            link,
+            listening,
+            memory,
+            disk,
+            port,
+            route,
+            ping,
+            resolves,
+            http,
+            tls,
+            ntp,
+            dhcp,
+            reachable,
+            encrypted,
+            audit,
+            latency,
+            postgres,
+            logged_by,
+            contains,
+            value,
+            version,
+            to,
+            free,
+            within,
+            from,
+            by,
+            network,
+            address,
+            authenticated,
+            status,
+            holds,
+            timeout,
+            on,
+            files,
+        ) = match None::<&Self> {
+            Some(Self {
+                name,
+                command,
+                file,
+                directory,
+                mount,
+                unit,
+                process,
+                sysctl,
+                kernel,
+                user,
+                group,
+                package,
+                link,
+                listening,
+                memory,
+                disk,
+                port,
+                route,
+                ping,
+                resolves,
+                http,
+                tls,
+                ntp,
+                dhcp,
+                reachable,
+                encrypted,
+                audit,
+                latency,
+                postgres,
+                logged_by,
+                contains,
+                value,
+                version,
+                to,
+                free,
+                within,
+                from,
+                by,
+                network,
+                address,
+                authenticated,
+                status,
+                holds,
+                timeout,
+                on,
+                files,
+                in_the_project: _,
+            }) => (
+                Some(name),
+                Some(command),
+                Some(file),
+                Some(directory),
+                Some(mount),
+                Some(unit),
+                Some(process),
+                Some(sysctl),
+                Some(kernel),
+                Some(user),
+                Some(group),
+                Some(package),
+                Some(link),
+                Some(listening),
+                Some(memory),
+                Some(disk),
+                Some(port),
+                Some(route),
+                Some(ping),
+                Some(resolves),
+                Some(http),
+                Some(tls),
+                Some(ntp),
+                Some(dhcp),
+                Some(reachable),
+                Some(encrypted),
+                Some(audit),
+                Some(latency),
+                Some(postgres),
+                Some(logged_by),
+                Some(contains),
+                Some(value),
+                Some(version),
+                Some(to),
+                Some(free),
+                Some(within),
+                Some(from),
+                Some(by),
+                Some(network),
+                Some(address),
+                Some(authenticated),
+                Some(status),
+                Some(holds),
+                Some(timeout),
+                Some(on),
+                Some(files),
+            ),
+            None => (
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None,
+            ),
+        };
+        &Block {
+            name: "Test",
+            help: "One test.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    registry::Kind::Identity,
+                    Absence::Refused("the test's name, which its claim carries"),
+                    "What it is called: its claim is `tests:<name>`.",
+                ),
+                Field::of(
+                    command,
+                    "command",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A program and its arguments, run on the machine with no shell: the test holds \
+                        where it ends with 0.",
+                ),
+                Field::of(
+                    file,
+                    "file",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A file that is there -- holding `contains`, where it says.",
+                ),
+                Field::of(
+                    directory,
+                    "directory",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A directory that is there.",
+                ),
+                Field::of(
+                    mount,
+                    "mount",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A path something is mounted on.",
+                ),
+                Field::of(
+                    unit,
+                    "unit",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A unit that is active.",
+                ),
+                Field::of(
+                    process,
+                    "process",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A process running, by the name the kernel gives it (`comm`).",
+                ),
+                Field::of(
+                    sysctl,
+                    "sysctl",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A kernel setting, by its `sysctl` name, holding `value`.",
+                ),
+                Field::of(
+                    kernel,
+                    "kernel",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A kernel module that is loaded.",
+                ),
+                Field::of(
+                    user,
+                    "user",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "An account the machine knows.",
+                ),
+                Field::of(
+                    group,
+                    "group",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A group the machine knows (Q-254).",
+                ),
+                Field::of(
+                    package,
+                    "package",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A package of Debian's installed -- of a `version` beginning so, where it says \
+                        (Q-254).",
+                ),
+                Field::of(
+                    link,
+                    "link",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A path that is a symbolic link to `target` (Q-254).",
+                ),
+                Field::of(
+                    listening,
+                    "listening",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A port something on the machine listens on, `tcp/22` -- asked of the machine \
+                        itself, whatever the firewall lets through (Q-254).",
+                ),
+                Field::of(
+                    memory,
+                    "memory",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "Memory the machine has available, at least (Q-256): a size, `256MiB`.",
+                ),
+                Field::of(
+                    disk,
+                    "disk",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A path on a filesystem with `free` space on it, at least (Q-256).",
+                ),
+                Field::of(
+                    port,
+                    "port",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A port of the machine's that answers, `tcp/22`, asked from `from` -- or, \
+                        beside `route`, the port a route is asked on.",
+                ),
+                Field::of(
+                    route,
+                    "route",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A network that what is sent from `from` reaches, through the machine.",
+                ),
+                Field::of(
+                    ping,
+                    "ping",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A network a host on which answers an echo sent from `from`, through the \
+                        machine.",
+                ),
+                Field::of(
+                    resolves,
+                    "resolves",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A name the machine's resolver answers with an address, asked from `from` at \
+                        its address on `network`.",
+                ),
+                Field::of(
+                    http,
+                    "http",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A page, by its URL, that the machine answers with `status` -- holding \
+                        `contains`, where it says -- asked from `from` at its address on \
+                        `network`.",
+                ),
+                Field::of(
+                    tls,
+                    "tls",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A name the machine serves a certificate for that the world or the instance \
+                        trusts -- on 443, or on the port after a colon -- asked from `from` at its \
+                        address on `network`.",
+                ),
+                Field::of(
+                    ntp,
+                    "ntp",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "The network at whose address of the machine its clock answers a time request \
+                        sent from `from`.",
+                ),
+                Field::of(
+                    dhcp,
+                    "dhcp",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "Where an address the machine hands a client on `from` is: a run of addresses, \
+                        `192.168.10.100-192.168.10.200`, as a network's `dhcp` is written, or \
+                        `any`.",
+                ),
+                Field::of(
+                    reachable,
+                    "reachable",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "The ports that answer at the machine's address on `network`, asked from \
+                        `from` -- of every TCP port, the UDP ones a scanner can tell, and DHCP's, \
+                        asked as a client asks where `from` is `network` -- and no others: \
+                        `[tcp/443]`, or `[]` for none.",
+                ),
+                Field::of(
+                    encrypted,
+                    "encrypted",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.",
+                ),
+                Field::of(
+                    audit,
+                    "audit",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "What an auditor finds nothing weak in, asked from `from` at `network`: `ssh`, \
+                        the SSH server, or a TLS server by its name, on 443.",
+                ),
+                Field::of(
+                    latency,
+                    "latency",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: a kind of test, one of which each test writes"),
+                    "A TCP port of the machine's that answers `within` a time, asked from `from` \
+                        at its address on `network` (Q-256): the time a connection takes to be \
+                        made, the middle of five.",
+                ),
+                Field::of(
+                    postgres,
+                    "postgres",
+                    registry::Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- the query of a machine's own \
+                            PostgreSQL went with the native module (Q-362)",
+                    ),
+                    "Refused: a query of the machine's own PostgreSQL, which runs only through \
+                        `CloudNativePG` in k3s (Q-362).",
+                ),
+                Field::of(
+                    logged_by,
+                    "logged_by",
+                    registry::Kind::Fact,
+                    Absence::Nothing(
+                        "none: what a command prints is what the test asks; beside `command`, the \
+                            unit that logs a line holding `contains` after it, refused without \
+                            `contains`",
+                    ),
+                    "Beside `command`: the unit that logs a line with `contains` in it after the \
+                        command has run, its journal waited for within the test's `timeout` -- as \
+                        journald reads the unit's line from its stream after the unit has gone on.",
+                ),
+                Field::of(
+                    contains,
+                    "contains",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: whatever the answer holds"),
+                    "What a `file`, a page or a line `logged_by` a unit holds: a line, or a part \
+                        of one.",
+                ),
+                Field::of(
+                    value,
+                    "value",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none; beside `sysctl`, which needs it, refused without"),
+                    "What a `sysctl` is set to.",
+                ),
+                Field::of(
+                    version,
+                    "version",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: any version installed"),
+                    "What a `package`'s version begins with.",
+                ),
+                Field::of(
+                    to,
+                    "to",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none; beside `link`, which needs it, refused without"),
+                    "Where a `link` points, as it is written.",
+                ),
+                Field::of(
+                    free,
+                    "free",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none; beside `disk`, which needs it, refused without"),
+                    "How much a `disk` has free, at least: a size, `1GiB`.",
+                ),
+                Field::of(
+                    within,
+                    "within",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none; beside `latency`, which needs it, refused without"),
+                    "How long a `latency` takes at most: a duration, `5ms`.",
+                ),
+                Field::of(
+                    from,
+                    "from",
+                    registry::Kind::Fact,
+                    Absence::Nothing(
+                        "none; with a kind asked from outside, which needs it, refused without",
+                    ),
+                    "The network a kind asked from outside is asked from: where the prober stands.",
+                ),
+                Field::of(
+                    by,
+                    "by",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: the test is asked as a client of `from` asks"),
+                    "In a project's tests, the machine of the project the test is asked by, of \
+                        another (round 15): never in a machine's own file.",
+                ),
+                Field::of(
+                    network,
+                    "network",
+                    registry::Kind::Fact,
+                    Absence::Filled("on `from`"),
+                    "The network whose address of the machine a `port`, a name or a page is asked \
+                        at: `from`, where it names none.",
+                ),
+                Field::of(
+                    address,
+                    "address",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: any address it is answered with"),
+                    "An address a name `resolves` to, among those it is answered with.",
+                ),
+                Field::of(
+                    authenticated,
+                    "authenticated",
+                    registry::Kind::Fact,
+                    Absence::Filled("false: any answer, authenticated or not"),
+                    "Whether the answer to a name `resolves` is to be authenticated: the resolver \
+                        checked its signatures (DNSSEC) and says so.",
+                ),
+                Field::of(
+                    status,
+                    "status",
+                    registry::Kind::Fact,
+                    Absence::Filled("200"),
+                    "The status a page is answered with: 200 unless written.",
+                ),
+                Field::of(
+                    holds,
+                    "holds",
+                    registry::Kind::Fact,
+                    Absence::Filled("true"),
+                    "Whether the claim holds: `false` turns the kind round -- the file not there, \
+                        the unit not active. Unwritten, it holds.",
+                ),
+                Field::of(
+                    timeout,
+                    "timeout",
+                    registry::Kind::Tool,
+                    Absence::Limit("10s"),
+                    "A command's or a page's time limit: `30s`, `2min`.",
+                ),
+                Field::of(
+                    on,
+                    "on",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: the test is of the machine whose file writes it"),
+                    "In a project's tests, the machine of the project it is a test of (round 15): \
+                        never in a machine's own file, whose tests are its own.",
+                ),
+                Field::of(
+                    files,
+                    "files",
+                    registry::Kind::List,
+                    Absence::Nothing("none: the test places no file"),
+                    "The files it places on the machine just before it is asked, and removes after \
+                        it (roadmap M3.151): none unless written.",
+                ),
+            ],
+        }
+    };
+}
+
 /// A file a test places on the machine just before it is asked, and removes
 /// after it (roadmap M3.151, decision 0277 §4): an entry of the `files`
 /// block's shape -- each of its four fields the same value, read by the same
@@ -246,12 +770,71 @@ pub struct TestFile {
     /// Permission bits, octal and quoted: `"0644"`, as a copy's. Absent
     /// means Git's -- `0644`, or `0755` where the source's owner may
     /// execute it -- and is required for an absolute `from`.
-    #[serde(default, deserialize_with = "super::files::quoted")]
-    pub mode: Option<Spanned<String>>,
+    #[serde(default)]
+    pub mode: Option<Spanned<super::files::Mode>>,
 
     /// Owning user, by name, as a copy's. Absent means `root`.
     #[serde(default)]
     pub owner: Option<Spanned<String>>,
+}
+
+impl Described for TestFile {
+    const BLOCK: &'static Block = {
+        let (from, to, mode, owner) = match None::<&Self> {
+            Some(Self {
+                from,
+                to,
+                mode,
+                owner,
+            }) => (Some(from), Some(to), Some(mode), Some(owner)),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "TestFile",
+            help: "A file a test places on the machine just before it is asked, and removes after \
+                it (roadmap M3.151, decision 0277 \u{a7}4): an entry of the `files` block's shape \
+                -- each of its four fields the same value, read by the same reader -- and nothing \
+                else of that block's: a test places one file, of its owner and root's group, and \
+                never one atomos writes.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    from,
+                    "from",
+                    registry::Kind::Fact,
+                    Absence::Refused("the file the test places; nothing else says it"),
+                    "Source path on the build machine, relative to the file that names it: the \
+                        machine's, or the project's for a test the project writes.",
+                ),
+                Field::of(
+                    to,
+                    "to",
+                    registry::Kind::Fact,
+                    Absence::Refused("where the test places it; nothing else says it"),
+                    "Absolute path on the machine it is placed at.",
+                ),
+                Field::of(
+                    mode,
+                    "mode",
+                    registry::Kind::Fact,
+                    Absence::Derived(
+                        "derived: Git's, 0644, or 0755 where the source's owner may execute it; \
+                            refused without for an absolute `from`",
+                    ),
+                    "Permission bits, octal and quoted: `\"0644\"`, as a copy's. Absent means \
+                        Git's -- `0644`, or `0755` where the source's owner may execute it -- and \
+                        is required for an absolute `from`.",
+                ),
+                Field::of(
+                    owner,
+                    "owner",
+                    registry::Kind::Fact,
+                    Absence::Filled("root"),
+                    "Owning user, by name, as a copy's. Absent means `root`.",
+                ),
+            ],
+        }
+    };
 }
 
 impl TestFile {
@@ -267,7 +850,7 @@ impl TestFile {
     pub fn declared_mode(&self) -> Option<u32> {
         self.mode
             .as_ref()
-            .and_then(|mode| super::files::parse_mode(&mode.value))
+            .and_then(|mode| super::files::parse_mode(mode.value.written()))
     }
 }
 
@@ -574,6 +1157,10 @@ impl Test {
 
     /// Its time limit, in seconds.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "`tests.timeout`'s absence, the tool's own limit: its description's `Absence::Limit`"
+    )]
     pub fn timeout_seconds(&self) -> u32 {
         self.timeout
             .as_ref()
@@ -618,6 +1205,10 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), Error> {
 /// # Errors
 ///
 /// The first [`Error::Invalid`] found.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "where a refusal points: no field of the schema"
+)]
 pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
     one(
         path,
@@ -868,6 +1459,10 @@ fn worded(path: &str, kind: Kind<'_>) -> Result<(), Error> {
 
 /// Whether `value` is a name DNS has: labels of letters, digits and hyphens,
 /// apart by dots, a dot at its end or none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn named(value: &str) -> bool {
     let value = value.strip_suffix('.').unwrap_or(value);
     !value.is_empty()
@@ -885,6 +1480,10 @@ fn named(value: &str) -> bool {
 
 /// A site whose certificate a test asks for: a name, and a port after a
 /// colon where it is not 443.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn a_site(path: &str, site: &Spanned<String>) -> Result<(), Error> {
     let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
     if named(name) && port.parse::<u16>().is_ok_and(|port| port > 0) {
@@ -923,6 +1522,10 @@ fn a_range(path: &str, within: &Spanned<String>) -> Result<(), Error> {
 /// A page a test asks for: `http://` or `https://`, a host, a port where it
 /// is not the scheme's, and a path -- nothing a shell or a line would read
 /// as more than that.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn a_page(path: &str, url: &Spanned<String>) -> Result<(), Error> {
     let value = &url.value;
     let rest = value
@@ -1027,6 +1630,10 @@ fn latent(path: &str, port: &Spanned<String>) -> Result<(), Error> {
 
 /// What an auditor is asked of: `ssh`, or a TLS server by its name, and a
 /// port after a colon where it is not 443, as `tls` writes it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn audited(path: &str, target: &Spanned<String>) -> Result<(), Error> {
     let (name, port) = target
         .value

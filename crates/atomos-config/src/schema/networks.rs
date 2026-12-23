@@ -21,6 +21,7 @@ use super::firewall::{Connections, Rated};
 use super::units::Rate;
 use super::vault_ref::VaultRef;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// One network, as the machine is on it: the project's network and the
 /// machine's attachment to it, assembled ([`crate::project::assemble_every`]) --
@@ -204,10 +205,34 @@ pub enum Internet {
     Exposed,
 }
 
+impl Shaped for Internet {
+    const SHAPE: Shape = {
+        let (Some(Self::None | Self::Outbound | Self::Exposed) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::None.word(),
+                help: "It is not behind the network. The default.",
+            },
+            Word {
+                word: Self::Outbound.word(),
+                help: "It is behind the network and does not reach in: a router of somebody else's \
+                    translates the addresses. The machine takes its default route there, and the \
+                    network is an inward one, whose inward services are accepted from its own \
+                    subnet alone.",
+            },
+            Word {
+                word: Self::Exposed.word(),
+                help: "It reaches in: a public address, a `PPPoE` session. A network the internet \
+                    reaches into reaches the services named for it, and nothing else (Q-336).",
+            },
+        ]))
+    };
+}
+
 impl Internet {
     /// Its name, as a file writes it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::None => "none",
             Self::Outbound => "outbound",
@@ -226,6 +251,22 @@ pub enum Isolation {
     /// Its clients: nothing passes this machine from one of them to
     /// another.
     Clients,
+}
+
+impl Shaped for Isolation {
+    const SHAPE: Shape = {
+        let (Some(Self::None | Self::Clients) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "none",
+                help: "Nothing: they reach each other, as the hosts on one wire do. The default.",
+            },
+            Word {
+                word: "clients",
+                help: "Its clients: nothing passes this machine from one of them to another.",
+            },
+        ]))
+    };
 }
 
 impl Network {
@@ -402,6 +443,59 @@ pub struct Pppoe {
     pub authentication: Option<Spanned<Authentication>>,
 }
 
+impl Described for Pppoe {
+    const BLOCK: &'static Block = {
+        let (username, password, authentication) = match None::<&Self> {
+            Some(Self {
+                username,
+                password,
+                authentication,
+            }) => (Some(username), Some(password), Some(authentication)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Pppoe",
+            help: "What a `PPPoE` session logs in with. A block rather than two fields on the \
+                network, like `dhcp` and `wifi`: the two only mean anything together, and one of \
+                them is a secret \u{2014} which is the same shape `wifi` already has for its \
+                passphrase.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    username,
+                    "username",
+                    Kind::Fact,
+                    Absence::Refused("the account the provider issued; atomos cannot know it"),
+                    "The account name the provider issued. Often an address-shaped thing.",
+                ),
+                Field::of(
+                    password,
+                    "password",
+                    Kind::Fact,
+                    Absence::Refused("the account's password, in the vault; atomos cannot know it"),
+                    "The password, as a vault reference. Never the password itself.",
+                ),
+                Field::of(
+                    authentication,
+                    "authentication",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: negotiated with the other end among the methods the cryptography \
+                            standard keeps",
+                    ),
+                    "How the two ends agree on how to prove it. Left out means **negotiate** among \
+                        the three methods there are: try the stronger method first and fall back \
+                        the way the other end asks. A method is written down only where a provider \
+                        insists on one, and writing one down is therefore a statement that \
+                        somebody found out rather than a default nobody chose. MS-CHAPv1 and EAP \
+                        are refused either way, and cannot be written (the cryptography standard \
+                        of 2026-12-13).",
+                ),
+            ],
+        }
+    };
+}
+
 /// How a `PPPoE` session proves who it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authentication {
@@ -415,6 +509,28 @@ pub enum Authentication {
     MsChapV2,
 }
 
+impl Shaped for Authentication {
+    const SHAPE: Shape = {
+        let (Some(Self::Pap | Self::Chap | Self::MsChapV2) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Pap.word(),
+                help: "The password in the clear, on a link somebody else owns. Only where a \
+                    provider allows nothing else.",
+            },
+            Word {
+                word: Self::Chap.word(),
+                help: "A challenge and a hash of it.",
+            },
+            Word {
+                word: Self::MsChapV2.word(),
+                help: "Microsoft's second version of the same idea, which is what most providers \
+                    that ask for anything ask for.",
+            },
+        ]))
+    };
+}
+
 /// What a method the cryptography standard never admits is refused with,
 /// by the words a provider's documentation writes it in: refused, not
 /// translated, as no method of the three stands in for it.
@@ -424,13 +540,28 @@ const NEVER_ADMITTED: &str = "is never offered: MS-CHAPv1's response falls to si
      standard of 2026-12-13). Leave `authentication` out to negotiate among `pap`, `chap` and \
      `ms_chap_v2`, or write the one the provider takes";
 
+impl Authentication {
+    /// Every method a file may name.
+    const ALL: [Self; 3] = [Self::Pap, Self::Chap, Self::MsChapV2];
+
+    /// The word a file writes it with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Pap => "pap",
+            Self::Chap => "chap",
+            Self::MsChapV2 => "ms_chap_v2",
+        }
+    }
+}
+
 impl<'de> Deserialize<'de> for Authentication {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let word = String::deserialize(deserializer)?;
+        if let Some(method) = Self::ALL.into_iter().find(|method| method.word() == word) {
+            return Ok(method);
+        }
         match word.as_str() {
-            "pap" => Ok(Self::Pap),
-            "chap" => Ok(Self::Chap),
-            "ms_chap_v2" => Ok(Self::MsChapV2),
             "ms_chap" | "ms_chap_v1" | "eap" | "eap_md5" => {
                 Err(serde::de::Error::custom(format!("{word} {NEVER_ADMITTED}")))
             }
@@ -489,6 +620,22 @@ pub enum Role {
     Provider,
 }
 
+impl Shaped for Role {
+    const SHAPE: Shape = {
+        let (Some(Self::Consumer | Self::Provider) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "consumer",
+                help: "Somebody else runs this network and we are on it.",
+            },
+            Word {
+                word: "provider",
+                help: "We run this network: we address it, serve DHCP and answer DNS.",
+            },
+        ]))
+    };
+}
+
 /// The addresses handed out on a network we serve.
 #[derive(Debug)]
 pub struct Dhcp {
@@ -505,6 +652,38 @@ pub struct Wifi {
 
     /// The passphrase, as a vault reference. Never the passphrase itself.
     pub passphrase: Spanned<VaultRef>,
+}
+
+impl Described for Wifi {
+    const BLOCK: &'static Block = {
+        let (ssid, passphrase) = match None::<&Self> {
+            Some(Self { ssid, passphrase }) => (Some(ssid), Some(passphrase)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Wifi",
+            help: "A wireless network to join.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    ssid,
+                    "ssid",
+                    Kind::Fact,
+                    Absence::Refused("the radio network's name; atomos cannot know it"),
+                    "The network name as it is broadcast.",
+                ),
+                Field::of(
+                    passphrase,
+                    "passphrase",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the radio network's key, in the vault; atomos cannot know it",
+                    ),
+                    "The passphrase, as a vault reference. Never the passphrase itself.",
+                ),
+            ],
+        }
+    };
 }
 
 /// That every secret a network needs is a vault reference and not the secret
@@ -1008,6 +1187,10 @@ pub fn parse_cidr(value: &str) -> Option<([u8; 4], u8)> {
 /// The mask a prefix length stands for: `/24` is `255.255.255.0`, and `/0` is
 /// nothing at all rather than a shift past the width of the number.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a prefix's mask: no field of the schema"
+)]
 pub fn mask(prefix: u8) -> u32 {
     u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0)
 }

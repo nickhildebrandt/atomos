@@ -170,6 +170,10 @@ pub fn test_sources(
 
 /// The file that names `test`: its project's, `project_path`, for a test
 /// the project writes, and the machine's own, `config_path`, otherwise.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the directory a test's files are read from: no field of the schema"
+)]
 fn named_in<'a>(
     test: &crate::schema::operator_tests::Test,
     config_path: &'a Path,
@@ -184,6 +188,10 @@ fn named_in<'a>(
 /// relative to: a file named without a directory is in `.`, whose parent is
 /// the empty path rather than none -- and the empty path resolves to
 /// nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn directory_of(path: &Path) -> &Path {
     path.parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -257,6 +265,10 @@ impl Found {
     ///
     /// One look, failing as one: whatever about a source cannot be looked at,
     /// it is not there for the build either.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "text or a path taken apart: no field of the schema"
+    )]
     fn at(base: &Path, resolved: &Path) -> std::io::Result<Self> {
         let metadata = std::fs::metadata(resolved)?;
         let (copied, place) = if metadata.is_dir() {
@@ -510,6 +522,10 @@ fn unreadable(display: &str, location: Location, path: &Path, error: &std::io::E
 /// A leading `./` is dropped, because the resolved path goes into an error
 /// message and `config/./motd` reads like a mistake in the tool rather than
 /// in the file.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn resolve(base: &Path, declared: &str) -> PathBuf {
     let trimmed = declared.strip_prefix("./").unwrap_or(declared);
     let path = Path::new(trimmed);

@@ -27,6 +27,10 @@ fn decided_on(blocks: &str, source: &str) -> Vec<Decision> {
 
 /// What the machine `name` decides, of a project `project_source` whose
 /// machines' files are `files`, each by its machine's name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn decided_in(project_source: &str, files: &[(&str, &str)], name: &str) -> Vec<Decision> {
     let config = atomos_config::recommended::by_name(project_source, files)
         .unwrap_or_else(|error| panic!("the project assembles:\n{}", atomos_error::said(&error)))
@@ -56,6 +60,10 @@ const PRIVATE_AND_WAN: &str = indoc! {"
         internet: exposed
 "};
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
     decisions
         .iter()

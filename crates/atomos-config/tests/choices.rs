@@ -60,6 +60,10 @@ fn refused_where_it_does_not_apply(
 /// `files` -- the project's text and each machine's, by its file's name --
 /// with every line `missing` proposes pasted after the line it says, as a
 /// person copying the refusal would, a count it asks for written in.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn pasted(mut files: Vec<(String, String)>, missing: &[Missing]) -> Vec<(String, String)> {
     let mut by: Vec<&Missing> = missing.iter().collect();
     // The last line first, so that the lines before stay where they are;
@@ -500,6 +504,10 @@ fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
     let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\n";
     let project_with = |blocks: &str| {

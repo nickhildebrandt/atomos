@@ -377,6 +377,10 @@ pub fn project_of(blocks: &str) -> String {
 ///
 /// A file that cannot be read or written; one the reader refuses, or a
 /// choice written where it does not apply, said as the reader says it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a machine's name from its file's: no field of the schema"
+)]
 pub fn write(path: &std::path::Path) -> std::io::Result<()> {
     let refused = std::io::Error::other::<Error>;
     let directory = if path.is_dir() {

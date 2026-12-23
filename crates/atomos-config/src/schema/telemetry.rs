@@ -41,6 +41,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The program that ships the journal.
 pub const PROGRAM: &str = "/usr/lib/atomos/atomos-node";
@@ -62,6 +63,32 @@ pub struct Telemetry {
     /// not 443, and a path where it is under one -- the base of OTLP/HTTP's
     /// paths, `/v1/logs` after it.
     pub to: Spanned<String>,
+}
+
+impl Described for Telemetry {
+    const BLOCK: &'static Block = {
+        let (to,) = match None::<&Self> {
+            Some(Self { to }) => (Some(to),),
+            None => (None,),
+        };
+        &Block {
+            name: "Telemetry",
+            help: "The block itself.",
+            closed: true,
+            fields: &[Field::of(
+                to,
+                "to",
+                Kind::Fact,
+                Absence::Refused(
+                    "the receiver every machine of the project ships its journal to, `https://` \
+                        with a domain (decision 0122); atomos cannot know where it is",
+                ),
+                "The receiver's address: `https://`, its host, its port where it is not 443, and a \
+                    path where it is under one -- the base of OTLP/HTTP's paths, `/v1/logs` after \
+                    it.",
+            )],
+        }
+    };
 }
 
 /// The vault's entry that holds the certificate `machine` shows the

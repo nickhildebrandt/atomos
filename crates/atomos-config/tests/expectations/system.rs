@@ -405,6 +405,10 @@ fn found_wherever_it_is(check: &Check) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_virtual_machine_claims_its_console_and_its_disk() {
     let vm = claims(indoc! {"
         target: vm

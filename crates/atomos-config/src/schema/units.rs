@@ -20,6 +20,8 @@ use std::str::FromStr;
 
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 
+use crate::schema::registry::{Shape, Shaped, Value};
+
 /// Text that is not a value of the kind asked for: what was expected, as the
 /// kind's `EXPECTED` says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -141,6 +143,10 @@ pub struct Size {
     written: String,
 }
 
+impl Shaped for Size {
+    const SHAPE: Shape = Shape::Value(Value::Size);
+}
+
 impl Size {
     /// What a size is, for a message that says what was expected.
     pub const EXPECTED: &'static str =
@@ -152,6 +158,10 @@ impl Size {
     /// is it, in the spelling the field takes. Not zero, which no file can
     /// write: every size made here reads back as itself.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a size's largest whole unit: no field of the schema"
+    )]
     pub fn of_bytes(bytes: NonZeroU64) -> Self {
         let bytes = bytes.get();
         let (unit, factor) = SIZES
@@ -212,6 +222,10 @@ pub struct Share {
     percent: u8,
 }
 
+impl Shaped for Share {
+    const SHAPE: Shape = Shape::Value(Value::Share);
+}
+
 impl Share {
     /// What a share is.
     pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 25%, 50%";
@@ -264,6 +278,10 @@ impl<'de> Deserialize<'de> for Share {
 pub struct Duration {
     milliseconds: u64,
     written: String,
+}
+
+impl Shaped for Duration {
+    const SHAPE: Shape = Shape::Value(Value::Duration);
 }
 
 impl Duration {
@@ -351,6 +369,10 @@ pub struct Distance {
     written: String,
 }
 
+impl Shaped for Distance {
+    const SHAPE: Shape = Shape::Value(Value::Distance);
+}
+
 impl Distance {
     /// What a distance is.
     pub const EXPECTED: &'static str = "a distance: a whole number and m or km -- 100m, 2km";
@@ -399,6 +421,10 @@ pub enum Limit {
     Unlimited,
     /// At most this long.
     Within(Duration),
+}
+
+impl Shaped for Limit {
+    const SHAPE: Shape = Shape::Value(Value::Limit);
 }
 
 impl Limit {
@@ -489,6 +515,10 @@ pub struct Rate {
     counted: Counted,
     per: Per,
     written: String,
+}
+
+impl Shaped for Rate {
+    const SHAPE: Shape = Shape::Value(Value::Rate);
 }
 
 impl Rate {
@@ -658,6 +688,10 @@ impl<'de> Deserialize<'de> for TimeOfDay {
 /// space, a quote or a `|` in an argument is that character and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Program(Vec<String>);
+
+impl Shaped for Program {
+    const SHAPE: Shape = Shape::Value(Value::Program);
+}
 
 impl Program {
     /// What a program is.

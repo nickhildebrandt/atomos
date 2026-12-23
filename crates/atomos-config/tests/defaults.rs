@@ -375,6 +375,10 @@ fn the_table_s_defaults_are_the_schema_s() {
 
 /// The table's row for `path`, of the project file's section, without its
 /// path: `| <kind> | <absent> |`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn table_row(path: &str) -> String {
     let rows = common::fields::rows();
     let row = rows
@@ -419,7 +423,7 @@ fn a_network_s_subdomain_is_derived_as_its_row_says() {
     assert_eq!(own(""), None);
     let row = table_row("networks.subdomain");
     assert!(
-        row.contains("| derived | the network's name, where its provider hands addresses out")
+        row.contains("| consequence | the network's name, where its provider hands addresses out")
             && row.contains("none where it hands none out"),
         "{row}"
     );

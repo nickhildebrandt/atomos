@@ -220,6 +220,10 @@ fn ways_out_say_their_order(path: &str, config: &Config) -> Result<(), Error> {
 }
 
 /// Of several ways out, each says its place, and no two say one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the other way out a refusal names: no field of the schema"
+)]
 fn each_way_out_has_its_own_place(path: &str, ways: &[&Network]) -> Result<(), Error> {
     // A way out a machine's file of a project says (`way_out`) is said only
     // where none is derived, and beside one is refused as said twice, at

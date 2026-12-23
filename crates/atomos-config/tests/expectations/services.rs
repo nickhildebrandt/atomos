@@ -241,6 +241,10 @@ fn every_running_service_is_confined_or_named_with_its_reason() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
     // Q-230: stopped and started again -- but never the keyring holding the
     // vault open, which would want a passphrase nothing on the machine has.

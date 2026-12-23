@@ -39,6 +39,10 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 /// codecs under patent pools, so a project that takes nothing proprietary
 /// shows an application on the console alone (Q-521) -- said here, at the
 /// kiosk, rather than by the build once it has resolved what it installs.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "where a refusal points, the block's line where neither field is written: no field of the schema"
+)]
 fn it_is_drawn_with_what_the_project_takes(
     path: &str,
     config: &Config,

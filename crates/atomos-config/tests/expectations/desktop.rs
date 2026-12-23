@@ -17,6 +17,10 @@ fn a_desktop_with(files: &str) -> String {
 }
 
 /// The claim of what `text/html` opens in, of `source`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn opens(source: &str) -> (Option<String>, Breaker) {
     let claim = claims(source)
         .into_iter()

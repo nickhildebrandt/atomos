@@ -373,6 +373,10 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
 
 /// The claim of a kind the prober asks of what the machine serves a client
 /// on a network: a certificate, the time, an address.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "text or a path taken apart: no field of the schema"
+)]
 fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Tls(site) => {
@@ -600,6 +604,10 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
 /// How a name's test is broken: the machine's resolver told, for a moment,
 /// that the name is nowhere -- or, where it is not to resolve, or not to
 /// `address`, that it is there, at that address or at one of TEST-NET-1's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a breaker's address, one of documentation's: no field of the schema"
+)]
 pub(super) fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
     let told = if not {
         format!(

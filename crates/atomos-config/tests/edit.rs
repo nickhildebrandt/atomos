@@ -247,6 +247,10 @@ fn json_from(nodes: &[Event<'_>], at: &mut usize) -> Json {
 /// Whether `line` holds no node: blank, a comment, or a document's marker
 /// with nothing after it but a comment -- a file of nothing else is read as
 /// an empty mapping.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn holds_no_node(line: &str) -> bool {
     let line = line.trim_end();
     let rest = ["---", "..."]
@@ -1069,6 +1073,10 @@ fn value(indent: usize, depth: u32) -> BoxedStrategy<String> {
 }
 
 /// An operation for the place `pick` chooses in `document`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own text or lookup: no field of the schema"
+)]
 fn operation(document: &Document, pick: usize, kind: u8, text: &str) -> Option<Operation> {
     let paths = document.paths();
     let path = paths.get(pick % paths.len().max(1))?.clone();

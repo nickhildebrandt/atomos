@@ -43,6 +43,10 @@ fn keystone(driver: Hardware, firmware: bool) -> &'static str {
 }
 
 /// One or two claims per category the configuration named.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "where a claim's origin points, the overriding line else the field's: no field of the schema"
+)]
 pub(super) fn derive(
     hardware: &[Spanned<Hardware>],
     firmware: bool,
