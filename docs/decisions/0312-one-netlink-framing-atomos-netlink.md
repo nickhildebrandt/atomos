@@ -1,0 +1,178 @@
+# 0312 -- Netlink framed and read once: `atomos-netlink`
+
+**Date:** 2026-12-23 · **Status:** proposed 2026-12-23 by the netlinkonce
+block (architecture review r4, R4-7; review r25, R25-4), for the
+coordinator's review · **Paragraphs:** §4, §5, §5d rules 11 and 17, §7 ·
+**Cites:** [0121](0121-the-network-manager-speaks-route-netlink-itself.md),
+[0125](0125-atomos-syscall.md), [0092](0092-ip-reputation-and-country-narrowing.md)
+
+## Context
+
+Decision 0121 gave the Network Manager `netlink-packet-route` and
+`netlink-packet-core` for route netlink, and named hand framing "as
+`atomos-dyndns` does" the rejected alternative. On develop (0442d3ba5) four
+more readers still framed netlink by hand, each under rules of its own:
+
+| reader | sequence checked | `NLMSG_DONE` carrying `-errno` | `NLM_F_DUMP_INTR` | a code no errno is |
+|---|---|---|---|---|
+| Network Manager, `netlink/mod.rs` | yes | refused | dump read again, 8 times at most | a positive end read as the end; a positive error refused with a negative "errno"; `i32::MIN` refused as `i32::MAX` |
+| `atomos-dyndns`, `address.rs` | no | **read as the end** | not read | any error a refusal, no errno kept |
+| `atomos-feeds`, `conntrack.rs` | no | **read as the end** | not read | an error outside `-4095..=0` refused as no errno |
+| `atomos-testkit`, `sockets.rs` | yes | refused | not read | refused, its negation saturated |
+| `atomos-testkit`, `held.rs` | yes | -- | -- | refused, its negation saturated |
+
+Two of them took a dump the kernel ended early -- out of memory, a
+filter that failed -- for the whole list: dyndns read an interface as
+having no address, feeds forgot fewer connections than its sets hold.
+None but the Network Manager read again a dump the kernel changed under
+it. nf_tables (M5.45, M21.19), generic netlink (M21.2's remainder, M21.10)
+and the command that shows the kernel's network (`lsnetwork`) are planned
+on top; each would have added a sixth rule set. And the route family's
+typed reading -- links, addresses, routes, rules -- lived inside the
+Network Manager's crate, where neither `lsnetwork` nor the claims runner
+can reach it without the program.
+
+Decision 0121 (lines 108-110) says each further netlink family's crate is
+a decision of its own: this is that record for `netlink-packet-sock-diag`,
+and for the framing all families share.
+
+## Decision
+
+1. **One leaf, `atomos-netlink`, sans input and output.** It frames a
+   request (`Requests::framed`: the header, the next sequence number --
+   never nought, the number of the kernel's announcements --,
+   `NLM_F_REQUEST` and the flags asked, any payload that is
+   `NetlinkSerializable`) and reads the kernel's answer to it
+   (`Answer::read`, generic over any `NetlinkDeserializable`): the
+   messages of its sequence handed on in order, those of another passed
+   over unread; an acknowledgement; a refusal with its errno, whether an
+   error message's or a dump's end's; the end of a dump; and whether the
+   kernel changed what it dumped (`NLM_F_DUMP_INTR`). `redumped` asks a
+   changed dump again, eight times at most, told so by the answer it was
+   read by -- handed back itself, not a flag taken from it.
+   It is the Network Manager's
+   reader of 0121, made generic and given its request builder; every
+   caller keeps its own socket and its own way of waiting, over
+   `atomos-syscall` (0125): the manager polls, dyndns waits through a
+   frozen unit's signal, the harness reads without waiting.
+2. **One rule set, the strictest of the five.** An answer is read whole or
+   refused: a datagram that is no netlink message, a message of the
+   answer its family's reader cannot read, and a code outside
+   `-MAX_ERRNO..=-1` (`include/linux/err.h`) are `Undecodable` -- the
+   feeds' rule, which the manager's reading as a refusal of `i32::MAX`
+   gave way to; a dump's end carrying an errno is a refusal; an
+   interrupted dump is asked again.
+3. **The route family's objects are the leaf's** (`atomos_netlink::route`):
+   the links, addresses, routes and rules the Network Manager compares
+   with its plan, moved out of its crate, and neighbours, read for the
+   readers to come. They are said in the network plan's prefixes and
+   families (the leaf depends on `atomos-network-plan`, itself a leaf), so
+   that what the kernel has and what the plan wants are compared in one
+   vocabulary. What a reader needs beyond what is read today is added
+   there, never beside it. **The leaf gives the kernel's facts whole, and
+   each reader chooses among them** (the coordinator's ruling on the
+   review, 2026-12-23): every routing rule of an IP family is read, either
+   with every selector it has where it asks a table by a whole mark at
+   most (`ObservedRule::Marked`, the kind the Network Manager writes; a
+   whole mask the kernel says without a mark is mark 0, as
+   `fib_nl_fill_rule` writes it) or
+   said to select by more (`ObservedRule::Wider`: addresses, interfaces,
+   ports, a partial or inverted mark, an attribute the reader does not
+   know, or an action other than a table), never left out; which rules
+   are the Network Manager's to compare is its reconciler's filter. A
+   property holds it: every rule message is one or the other, with the
+   family, priority and maker it says.
+4. **The sockets' diagnostics: `netlink-packet-sock-diag` 0.5.0** (MIT, the
+   rust-netlink project's, 2026-08-24; 2,999 lines, no `unsafe`), for the
+   test harness's two lookups -- the dump of a port's sockets and the
+   exact lookup of a connection, now one module and one request builder
+   (roadmap M0.152) -- and later `lsnetwork`'s sockets (§4, every new
+   direct dependency):
+   - *What it does:* writes `inet_diag_req_v2` and reads `inet_diag_msg`
+     with its attributes (and the Unix family's), as
+     `NetlinkSerializable`/`NetlinkDeserializable` payloads the leaf frames
+     and reads.
+   - *Why this one:* the one maintained crate of the family, kept by the
+     rust-netlink project beside `netlink-packet-core` and
+     `netlink-packet-route` (decision 0121), released since 2020-09-28;
+     measured on crates.io on 2026-12-23: 1,542,018 downloads, 540,593 in
+     the last 90 days, 11 crates depending on it (`netstat2` among them).
+     Measured against the workspace's lock: its dependencies --
+     `bitflags`, `libc`, `netlink-packet-core`, `smallvec`, `zerocopy` --
+     are all there already; it adds itself alone.
+   - *The alternative:* the harness's own reader, as it was: two of them,
+     about 220 lines of hand framing and parsing in `sockets.rs` and
+     `held.rs` at 0442d3ba5, under two rule sets.
+   - *What dropping it would cost:* a reader of our own of
+     `inet_diag_req_v2`, `inet_diag_msg` and the one attribute read
+     (`INET_DIAG_SKV6ONLY`), about 120 lines as a payload of the leaf,
+     with its fuzz target `read_socket_diagnostics` kept; no caller
+     outside `atomos-testkit` changes, as the crate's types end at its
+     `sockets` module.
+5. **The connection tracker's messages stay atomos's** (`atomos-feeds`,
+   `conntrack::Asked` and `Reply`), their attributes walked by
+   `netlink-packet-core`'s `NlasIterator`. `netlink-packet-netfilter`
+   0.4.0 (2026-08-22, 7,384 lines, no `unsafe`) reads conntrack and
+   nf_tables, but measured against the lock it adds five crates --
+   itself, `derive_more` 0.99.20 (a procedural macro of a superseded
+   major), `convert_case` 0.4, `rustc_version` 0.4 and `semver` -- for a
+   reader of four attributes; and an entry is deleted by naming it with
+   the kernel's own bytes, which a reader that parses the tuple into types
+   and writes it again gives back only as far as it knows every
+   protocol's fields. Its nf_tables half is 40-firewallowner's to weigh
+   (M21.19), against this record.
+6. **dyndns reads its addresses through the leaf**, over
+   `netlink-packet-route` (M21.22 removes the code once the switch,
+   M21.27, carries the address of a way out; until then this is the one
+   path, not a second).
+
+## Alternatives
+
+- **The framing in each crate, a helper copied**: what was there, five
+  rule sets, two of them wrong on a dump ended early.
+- **A blocking socket in the leaf**, over `atomos-syscall`: the waiting
+  differs per caller (a poll beside other descriptors, a timeout no
+  signal ends, no wait at all), and a leaf that makes system calls is no
+  longer one every reader -- the fuzz targets among them -- reaches
+  without them.
+- **`netlink-packet-netfilter` for conntrack now**: point 5.
+- **The leaf's objects in the kernel's own words** -- a bond's every mode,
+  every selector of every rule: the right shape for `lsnetwork`, which
+  will widen them. Today a bond's or a macvlan link's mode the plan has no
+  word for reads as unsaid, and a rule that selects by more than a whole
+  mark is said as such without its further selectors; both are widened
+  with their first reader. A rule left out of the leaf's reading, as the
+  Network Manager's comparison had it before the review, was ruled out:
+  a reader of the kernel would not see it at all.
+
+## Consequences
+
+- The Network Manager, dyndns, the feeds' settle and the harness read
+  netlink by one reader, held by its unit tests, properties (frames
+  written read back in order, foreign sequences passed over; any bytes
+  read or refused) and the fuzz targets `read_route_netlink`,
+  `read_conntrack_dump`, `read_socket_diagnostics` and, new,
+  `read_interface_addresses`, each fed through it.
+- dyndns refuses a dump the kernel ended with an errno instead of reading
+  the interface as without address, and asks again one the kernel changed
+  under it; the feeds' settle does both, and refuses a dump whose entry's
+  attributes overrun its message rather than skipping the entry.
+- The leaf's public items name `netlink-packet-core`'s and
+  `netlink-packet-route`'s types (the two payload traits, the route
+  family's message and each kind of it `route` reads, a neighbour's
+  state); each is re-exported once, at the leaf's root, with why (§5d
+  rule 11), so that a caller names the very types the leaf was built
+  against. A caller still depends on those crates for what it builds its
+  requests of -- attributes, flags, headers --, as a caller of
+  `atomos-clocks-model` does on `jiff`.
+- Every crate whose tests link the harness now links the network plan, and
+  with it `serde_json`, through the harness's `atomos-netlink`: a
+  comparison left to inference among `PartialEq` impls -- a vector against
+  `[]` -- became ambiguous in four test files of the compositor and the
+  desktop kit, now typed. A framing leaf free of the plan, the route
+  objects a crate beside it, would have avoided that edge; the review's
+  word (R25-4) was one leaf, and the edge costs no program anything.
+- nf_tables (40-firewallowner), generic netlink (46-netlinkfamilies,
+  08-netwaysout), `lsnetwork` (46-lsnetwork) and the claims runner
+  (03-claimsrunner) build on this layer and its objects; a family crate
+  they add is a decision of its own, citing 0121 and this one.

@@ -693,7 +693,10 @@ mod tests {
         let found = exposures(&words, &[false; 9], &named(&["openssl"]));
         assert_eq!(found, [4]);
         let words = unclosed(&["pub", "struct", "S", ")", "openssl", "::", "X"]);
-        assert_eq!(exposures(&words, &[false; 7], &named(&["openssl"])), []);
+        assert_eq!(
+            exposures(&words, &[false; 7], &named(&["openssl"])),
+            Vec::<usize>::new()
+        );
         // A crate's name as the very first word, and `::` at the very
         // start: no word before either.
         assert_eq!(
@@ -714,7 +717,7 @@ mod tests {
                 &[false; 2],
                 &named(&["openssl"])
             ),
-            []
+            Vec::<usize>::new()
         );
     }
 
