@@ -37,7 +37,6 @@ use atomos_polkit_agent::dialog::Dialog;
 use atomos_polkit_agent::interface;
 use atomos_polkit_agent::session::Session;
 use atomos_testkit::bus::Configuration;
-use atomos_testkit::timeout::Timeout;
 
 use fakes::{Helper, Polkitd, Said, Script, World};
 

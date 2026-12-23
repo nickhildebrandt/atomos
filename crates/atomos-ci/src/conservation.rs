@@ -1183,6 +1183,10 @@ mod tests {
                 let deadline = Instant::now() + Timeout::Start.duration();
                 while !ready.exists() {
                     assert!(Instant::now() < deadline, "the tool never ran");
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/pauses.tsv): the tool's ready file looked for every 10 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
+                    )]
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 stop.store(true, Ordering::SeqCst);

@@ -186,6 +186,10 @@ pub(crate) fn reachable(kiosk: &OneProgram) {
             "root could not log in:\n{}",
             tail(&plain(&kiosk.machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): root's login tried over ssh every three seconds; the event it should wait on instead: sshd's line of listening, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
 }
@@ -210,6 +214,10 @@ pub(crate) fn first_frame(kiosk: &OneProgram) -> (Duration, Duration) {
             "the compositor never said the program showed a frame\n{}",
             tail(&said)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the compositor's journal read every 250 ms for the program's first frame; the event it should wait on instead: the line, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(250));
     }
 }
@@ -223,6 +231,10 @@ fn woken(kiosk: &OneProgram) -> Instant {
         .machine
         .press_together(&["shift"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the screen given a second to wake after a key; the event it should wait on instead: the compositor's line of the screen woken, watched on the serial console as said_times waits"
+    )]
     std::thread::sleep(Duration::from_secs(1));
     pressed
 }
@@ -261,6 +273,10 @@ pub(crate) fn the_program_fills_the_screen(kiosk: &OneProgram, what: &str) {
             picture.commonest(),
             tail(&plain(&kiosk.machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the screen read every second until the program fills it; the event it should wait on instead: the compositor's line of the program's frame, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -302,6 +318,10 @@ pub(crate) fn running(kiosk: &OneProgram) -> Running {
             "the program is not running: {said}\n{}",
             tail(&plain(&kiosk.machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the program's state asked over ssh every second; the event it should wait on instead: the unit's line of its start, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -388,6 +408,10 @@ pub(crate) fn no_key_leads_out(kiosk: &OneProgram, before: &Running) {
             .machine
             .press_together(chord)
             .unwrap_or_else(|error| panic!("{chord:?}: {}", atomos_error::said(&error)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the time a chord is given to lead somewhere: a step not taken says nothing, so its absence is read after a span"
+        )]
         std::thread::sleep(Duration::from_secs(2));
         assert_eq!(&running(kiosk), before, "{chord:?} led somewhere");
     }
@@ -414,6 +438,10 @@ pub(crate) fn the_administrator_s_key_leads_to_the_console(kiosk: &OneProgram, b
                  || true"
             )
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the console asked over ssh every second; the event it should wait on instead: logind's line of the console switched, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     // The kernel's own keymap switches a text console's terminal.
@@ -426,6 +454,10 @@ pub(crate) fn the_administrator_s_key_leads_to_the_console(kiosk: &OneProgram, b
             Instant::now() < deadline,
             "the second console did not switch back to the first"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the active console asked over ssh every second; the event it should wait on instead: logind's line of the console switched, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     assert_eq!(&running(kiosk), before, "the kiosk, back in front");
@@ -444,6 +476,10 @@ pub(crate) fn a_program_killed_comes_back(kiosk: &OneProgram, before: &Running) 
             break now;
         }
         assert!(Instant::now() < deadline, "the program did not come back");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the program's process asked over ssh every 500 ms; the event it should wait on instead: the unit's line of its restart, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     };
     assert_eq!(
@@ -628,6 +664,10 @@ fn both_anew(kiosk: &OneProgram, before: &Running, what: &str) -> Running {
                 "journalctl -b -o cat --no-pager -u {UNIT} -u {PROGRAM_UNIT} | tail -n 40"
             ))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the compositor and its program asked over ssh every 500 ms; the event it should wait on instead: the units' lines of their restart, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -654,6 +694,10 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
             picture.commonest(),
             tail(&plain(&kiosk.machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the screen read every two seconds until it blanks; the event it should wait on instead: the compositor's line of the screen blanked, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(2));
     }
     assert!(
