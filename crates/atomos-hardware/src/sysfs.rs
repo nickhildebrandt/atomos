@@ -96,6 +96,76 @@ pub fn eui64(text: &str) -> Option<[u8; 8]> {
     bytes.next().is_none().then_some(eui)
 }
 
+/// A PCI function's sixteen-bit identifier, as its `vendor`, `device`,
+/// `subsystem_vendor` and `subsystem_device` say it: `0x` and four
+/// lowercase hexadecimal digits, a line's end after (`0x%04x\n`,
+/// `drivers/pci/pci-sysfs.c`).
+#[must_use]
+pub fn pci_word(text: &str) -> Option<u16> {
+    let digits = text.strip_prefix("0x")?;
+    usb_word(digits)
+}
+
+/// A PCI function's revision, as its `revision` says it: `0x` and two
+/// lowercase hexadecimal digits, a line's end after (`0x%02x\n`).
+#[must_use]
+pub fn pci_byte(text: &str) -> Option<u8> {
+    byte(text.strip_prefix("0x")?)
+}
+
+/// A USB device's sixteen-bit field, as its `idVendor`, `idProduct` and
+/// `bcdDevice` say it: four lowercase hexadecimal digits and a line's end
+/// (`%04x\n`, `drivers/usb/core/sysfs.c`).
+#[must_use]
+pub fn usb_word(text: &str) -> Option<u16> {
+    let digits = text.strip_suffix('\n')?;
+    (digits.len() == 4)
+        .then(|| lowercase_hexadecimal(digits))
+        .flatten()
+        .and_then(|value| u16::try_from(value).ok())
+}
+
+/// A processor's microcode revision, as its `microcode/version` says it:
+/// `0x`, lowercase hexadecimal without a leading nought, a line's end
+/// (`0x%x\n`, `arch/x86/kernel/cpu/microcode/core.c`).
+#[must_use]
+pub fn microcode(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix("0x")?.strip_suffix('\n')?;
+    (digits == "0" || !digits.starts_with('0'))
+        .then(|| lowercase_hexadecimal(digits))
+        .flatten()
+        .and_then(|value| u32::try_from(value).ok())
+}
+
+/// A GUID as the kernel writes one with `%pUl` -- an ESRT entry's
+/// `fw_class` (`drivers/firmware/efi/esrt.c`): five groups of eight, four,
+/// four, four and twelve lowercase hexadecimal digits, a hyphen between,
+/// a line's end after; the thirty-six characters without it.
+#[must_use]
+pub fn guid(text: &str) -> Option<&str> {
+    let guid = text.strip_suffix('\n')?;
+    let groups: Vec<&str> = guid.split('-').collect();
+    let shaped = groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
+        && groups
+            .iter()
+            .all(|group| lowercase_hexadecimal(group).is_some());
+    shaped.then_some(guid)
+}
+
+/// The unit serial number a SCSI disk's `vpd_pg80` holds: the page of vital
+/// product data 0x80 as the disk answered it -- the peripheral's byte, the
+/// page's code 0x80, its length in two bytes, most significant first, and
+/// that many bytes of the serial (SPC-5, 7.7.18) -- which libata answers
+/// for a SATA disk with the serial of its IDENTIFY DEVICE data. None where
+/// the page is not that.
+#[must_use]
+pub fn unit_serial(page: &[u8]) -> Option<&[u8]> {
+    let [_, 0x80, high, low, serial @ ..] = page else {
+        return None;
+    };
+    (serial.len() == usize::from(u16::from_be_bytes([*high, *low]))).then_some(serial)
+}
+
 /// The value of `digits`, every one lowercase hexadecimal, at most sixteen.
 fn lowercase_hexadecimal(digits: &str) -> Option<u64> {
     (!digits.is_empty()
@@ -186,8 +256,8 @@ pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Opt
 #[cfg(test)]
 mod tests {
     use super::{
-        SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, pci_class,
-        secure_boot, switch,
+        SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, guid, microcode,
+        pci_byte, pci_class, pci_word, secure_boot, switch, unit_serial, usb_word,
     };
 
     #[test]
@@ -288,6 +358,74 @@ mod tests {
             "",
         ] {
             assert_eq!(eui64(refused), None, "{refused:?}");
+        }
+    }
+
+    /// Requirement: M17.3 -- each identifier of a PCI function and a USB
+    /// device is read as the kernel writes it. Technique: boundary values
+    /// (the widths, the least and greatest values) and equivalence classes
+    /// of what the kernel never writes. Oracle: the format strings of
+    /// `drivers/pci/pci-sysfs.c` and `drivers/usb/core/sysfs.c`.
+    #[test]
+    fn identifiers_of_pci_and_usb_are_read_in_the_kernel_s_widths() {
+        assert_eq!(pci_word("0x8086\n"), Some(0x8086));
+        assert_eq!(pci_word("0x0000\n"), Some(0));
+        assert_eq!(pci_word("0xffff\n"), Some(0xffff));
+        assert_eq!(pci_byte("0x01\n"), Some(1));
+        assert_eq!(usb_word("1d6b\n"), Some(0x1d6b));
+        for refused in ["8086\n", "0x808\n", "0x80860\n", "0x8086", "0x80A6\n"] {
+            assert_eq!(pci_word(refused), None, "{refused:?}");
+        }
+        for refused in ["0x1\n", "01\n", "0x001\n"] {
+            assert_eq!(pci_byte(refused), None, "{refused:?}");
+        }
+        for refused in ["0x1d6b\n", "1d6\n", "1D6B\n", "1d6b"] {
+            assert_eq!(usb_word(refused), None, "{refused:?}");
+        }
+    }
+
+    /// Requirement: M17.3 -- a microcode revision and an ESRT entry's class
+    /// are read as the kernel writes them. Technique: boundary values and
+    /// equivalence classes. Oracle: `0x%x\n` and `%pUl\n` (printk-formats).
+    #[test]
+    fn a_microcode_revision_and_a_guid_are_read_as_the_kernel_prints_them() {
+        assert_eq!(microcode("0x4129\n"), Some(0x4129));
+        assert_eq!(microcode("0x0\n"), Some(0));
+        assert_eq!(microcode("0xffffffff\n"), Some(u32::MAX));
+        for refused in ["0x04129\n", "4129\n", "0x4129", "0x100000000\n", "0xG\n"] {
+            assert_eq!(microcode(refused), None, "{refused:?}");
+        }
+        let class = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
+        assert_eq!(guid(&format!("{class}\n")), Some(class));
+        for refused in [
+            class,
+            "8BE4DF61-93CA-11D2-AA0D-00E098032B8C\n",
+            "8be4df6193ca11d2aa0d00e098032b8c\n",
+            "8be4df61-93ca-11d2-aa0d-00e098032b8\n",
+            "8be4df61-93ca-11d2-aa0d-00e098032b8c-\n",
+        ] {
+            assert_eq!(guid(refused), None, "{refused:?}");
+        }
+    }
+
+    /// Requirement: M17.3 -- a SATA or SCSI disk's serial is read from its
+    /// page 0x80. Technique: boundary values of the page's length.
+    /// Oracle: SPC-5 7.7.18, and libata's `ata_scsiop_inq_80`.
+    #[test]
+    fn a_unit_serial_is_the_page_s_bytes_as_long_as_it_says() {
+        assert_eq!(
+            unit_serial(b"\x00\x80\x00\x14     WD-WCC4N1234567"),
+            Some(&b"     WD-WCC4N1234567"[..])
+        );
+        assert_eq!(unit_serial(b"\x00\x80\x00\x00"), Some(&b""[..]));
+        for refused in [
+            &b"\x00\x83\x00\x01x"[..],
+            b"\x00\x80\x00\x02x",
+            b"\x00\x80\x00\x00x",
+            b"\x00\x80\x00",
+            b"",
+        ] {
+            assert_eq!(unit_serial(refused), None, "{refused:?}");
         }
     }
 

@@ -340,10 +340,12 @@ mod tests {
                 Disk {
                     name: "sda".to_owned(),
                     bytes: 20 * GB,
+                    identity: "sda".to_owned(),
                 },
                 Disk {
                     name: "sdb".to_owned(),
                     bytes: 30 * GB,
+                    identity: "sdb".to_owned(),
                 },
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
@@ -366,6 +368,7 @@ mod tests {
             disks: vec![Disk {
                 name: "sda".to_owned(),
                 bytes: 40 * GB,
+                identity: "sda".to_owned(),
             }],
             ports: vec!["eno1".to_owned()],
         };
