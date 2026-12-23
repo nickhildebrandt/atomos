@@ -15,7 +15,7 @@
 //! | TPM 2.0 | `tpm_version_major` of a TPM in `/sys/class/tpm` | The kernel's own word on the TPM's version |
 //! | UEFI | `/sys/firmware/efi` | The kernel makes it where UEFI started it |
 //! | Secure Boot | the variables `SecureBoot` and `SetupMode` in efivarfs | The firmware's word on whether it has Secure Boot, and whether it enforces it ([`SecureBoot`]) |
-//! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none |
+//! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size and which disk it is -- its serial, an `NVMe` namespace's with its NGUID, EUI-64 or number ([`Disk::identity`]) | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none |
 //! | Network ports | `/sys/class/net`: each with a device under it, Ethernet, not wireless, no modem, no virtual function, no switch's conduit | A wired socket of the machine's own: a bridge, a bond, a VLAN, a radio, a mobile modem's interface (`DEVTYPE=wwan`), an SR-IOV virtual function (`device/physfn`) and the interface a DSA switch hangs off (`dsa`) are none -- the switch's own ports are |
 //!
 //! The files are read under a root, `/` on a machine, so that a test can
@@ -34,12 +34,13 @@
 //! cores 2
 //! capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! secure-boot on
-//! disk vda 21474836480
+//! disk vda 21474836480 vd-serial-1
 //! port enp0s2
 //! ```
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -68,7 +69,7 @@ const KVM: &str = "sys/class/misc/kvm";
 const IOMMU_GROUPS: &str = "sys/kernel/iommu_groups";
 
 /// The TPMs the kernel found, under the root.
-const TPMS: &str = "sys/class/tpm";
+pub(crate) const TPMS: &str = "sys/class/tpm";
 
 /// Where the kernel says UEFI started it, under the root.
 const EFI: &str = "sys/firmware/efi";
@@ -81,7 +82,7 @@ const SECURE_BOOT: [&str; 2] = [
 ];
 
 /// The block devices, under the root.
-const BLOCKS: &str = "sys/block";
+pub(crate) const BLOCKS: &str = "sys/block";
 
 /// The network interfaces, under the root.
 const INTERFACES: &str = "sys/class/net";
@@ -90,7 +91,7 @@ const INTERFACES: &str = "sys/class/net";
 const ETHERNET: u64 = 1;
 
 /// The most of any one of these files read: none is a page.
-const LARGEST_FILE: u64 = 64 << 10;
+pub(crate) const LARGEST_FILE: u64 = 64 << 10;
 
 /// One disk of the machine's own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -99,6 +100,14 @@ pub struct Disk {
     pub name: String,
     /// How many bytes it holds.
     pub bytes: u64,
+    /// Which disk it is, written as [`escaped`] writes a name: its serial
+    /// -- an `NVMe` namespace's, its controller's serial, a `/` and the
+    /// namespace's NGUID, else its EUI-64, else its number, as namespaces
+    /// share their controller's serial -- or its kernel name where its
+    /// driver says no serial. The kernel names disks in the order they
+    /// answer, which may change from one start to the next; a disk is the
+    /// one its identity says ([`crate::parts`]).
+    pub identity: String,
 }
 
 /// What a machine has.
@@ -154,6 +163,50 @@ pub enum Unread {
         /// What it says.
         said: String,
     },
+    /// An SMBIOS structure the firmware handed over that is no whole
+    /// Memory Device ([`crate::smbios`]).
+    #[error("{} is no memory device as SMBIOS describes one", path.display())]
+    MemoryDevice {
+        /// Where.
+        path: PathBuf,
+        /// Why not.
+        #[source]
+        source: crate::smbios::Error,
+    },
+    /// A Secure Boot variable whose data is no run of signature lists
+    /// ([`crate::signatures`]).
+    #[error("{} holds no signature lists as UEFI lays them out", path.display())]
+    SignatureLists {
+        /// Where.
+        path: PathBuf,
+        /// Why not.
+        #[source]
+        source: crate::signatures::Error,
+    },
+    /// A part whose key or a value is longer than a record of the parts
+    /// writes one ([`crate::parts`]).
+    #[error("{} says more of a part than a record of the parts writes", path.display())]
+    Oversized {
+        /// Where.
+        path: PathBuf,
+        /// Which part.
+        #[source]
+        source: crate::parts::Oversized,
+    },
+}
+
+impl Unread {
+    /// The file it names.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::File { path, .. }
+            | Self::Malformed { path, .. }
+            | Self::MemoryDevice { path, .. }
+            | Self::SignatureLists { path, .. }
+            | Self::Oversized { path, .. } => path,
+        }
+    }
 }
 
 impl Inventory {
@@ -178,7 +231,7 @@ impl Inventory {
             self.secure_boot.word()
         );
         for disk in &self.disks {
-            let _ = writeln!(text, "disk {} {}", disk.name, disk.bytes);
+            let _ = writeln!(text, "disk {} {} {}", disk.name, disk.bytes, disk.identity);
         }
         for port in &self.ports {
             let _ = writeln!(text, "port {port}");
@@ -369,7 +422,8 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         ports: Vec::new(),
     };
     for (line, whole) in (1..).zip(all.iter().copied()).skip(4) {
-        let expected = "a disk, `disk <name> <bytes>`, or a port after them, `port <name>`";
+        let expected =
+            "a disk, `disk <name> <bytes> <identity>`, or a port after them, `port <name>`";
         let whole = whole.ok_or(refused(line, expected))?;
         if let Some(port) = whole.strip_prefix("port ").filter(|port| named(port)) {
             inventory.ports.push(port.to_owned());
@@ -377,12 +431,22 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         }
         let disk = whole
             .strip_prefix("disk ")
-            .and_then(|rest| rest.split_once(' '))
-            .filter(|(name, _)| named(name) && inventory.ports.is_empty())
-            .and_then(|(name, bytes)| {
+            .and_then(|rest| {
+                let (name, rest) = rest.split_once(' ')?;
+                let (bytes, identity) = rest.split_once(' ')?;
+                Some((name, bytes, identity))
+            })
+            .filter(|(name, _, identity)| {
+                named(name)
+                    && named(identity)
+                    && escaped(OsStr::from_bytes(&unescaped(identity))) == *identity
+                    && inventory.ports.is_empty()
+            })
+            .and_then(|(name, bytes, identity)| {
                 Some(Disk {
                     name: name.to_owned(),
                     bytes: number(bytes)?,
+                    identity: identity.to_owned(),
                 })
             })
             .ok_or(refused(line, expected))?;
@@ -394,7 +458,7 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
 /// Whether `name` is a name as [`escaped`] writes one: printable ASCII, no
 /// space, each backslash the start of an escape `\xNN` of two small
 /// hexadecimal digits, at most a page.
-fn named(name: &str) -> bool {
+pub(crate) fn named(name: &str) -> bool {
     let bytes = name.as_bytes();
     let mut at = 0;
     while let Some(byte) = bytes.get(at) {
@@ -422,13 +486,36 @@ fn named(name: &str) -> bool {
 #[must_use]
 pub fn escaped(name: &OsStr) -> String {
     use std::fmt::Write as _;
-    use std::os::unix::ffi::OsStrExt as _;
     let mut out = String::new();
     for byte in name.as_bytes() {
         if byte.is_ascii_graphic() && *byte != b'\\' {
             out.push(char::from(*byte));
         } else {
             let _ = write!(out, "\\x{byte:02x}");
+        }
+    }
+    out
+}
+
+/// The bytes `text`, a name as [`escaped`] writes one, stands for: each
+/// `\xNN` the byte it names, every other byte itself.
+#[must_use]
+pub fn unescaped(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(byte) = bytes.get(at) {
+        let escape = bytes
+            .get(at + 2..at + 4)
+            .filter(|_| *byte == b'\\' && bytes.get(at + 1) == Some(&b'x'))
+            .and_then(|digits| std::str::from_utf8(digits).ok())
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+        if let Some(escaped) = escape {
+            out.push(escaped);
+            at += 4;
+        } else {
+            out.push(*byte);
+            at += 1;
         }
     }
     out
@@ -480,7 +567,7 @@ fn tpm2(tpms: &Path) -> Result<bool, Unread> {
 
 /// Whether the firmware of the machine under `root` has Secure Boot and
 /// enforces it, as its variables say.
-fn secure_boot(root: &Path) -> Result<SecureBoot, Unread> {
+pub(crate) fn secure_boot(root: &Path) -> Result<SecureBoot, Unread> {
     let [enforced, setup] = SECURE_BOOT.map(|variable| {
         let at = root.join(variable);
         match std::fs::read(&at) {
@@ -500,24 +587,133 @@ fn secure_boot(root: &Path) -> Result<SecureBoot, Unread> {
 
 /// The disks under `blocks`: each with a device under it, fixed in the
 /// machine ([`crate::transport::external`]).
-fn disks(blocks: &Path) -> Result<Vec<Disk>, Unread> {
+pub(crate) fn disks(blocks: &Path) -> Result<Vec<Disk>, Unread> {
     let mut disks = Vec::new();
     for name in entries(blocks, true)? {
         let at = blocks.join(&name);
-        if !at.join("device").exists() || crate::transport::external(&at, &at).is_some() {
+        if !mine(&at) {
             continue;
         }
-        // The kernel's size is in sectors of 512 bytes, whatever the disk's
-        // own sector is (`Documentation/ABI/stable/sysfs-block`).
-        let size_at = at.join("size");
-        let said = text(&size_at)?;
-        let sectors = crate::sysfs::count(&said).ok_or_else(|| malformed(&size_at, &said))?;
         disks.push(Disk {
             name: escaped(&name),
-            bytes: sectors.saturating_mul(512),
+            bytes: bytes_of(&at)?,
+            identity: identity(&at, &name)?,
         });
     }
     Ok(disks)
+}
+
+/// Whether the block device at `at` is a disk of the machine's own: one
+/// with a device under it, fixed in the machine.
+pub(crate) fn mine(at: &Path) -> bool {
+    at.join("device").exists() && crate::transport::external(at, at).is_none()
+}
+
+/// How many bytes the disk at `at` holds: the kernel's size is in sectors
+/// of 512 bytes, whatever the disk's own sector is
+/// (`Documentation/ABI/stable/sysfs-block`).
+pub(crate) fn bytes_of(at: &Path) -> Result<u64, Unread> {
+    let size_at = at.join("size");
+    let said = text(&size_at)?;
+    let sectors = crate::sysfs::count(&said).ok_or_else(|| malformed(&size_at, &said))?;
+    Ok(sectors.saturating_mul(512))
+}
+
+/// Which disk the one at `at`, the kernel's `name`, is, as
+/// [`Disk::identity`] says it: its name where its driver says no serial,
+/// or one longer than a record writes.
+pub(crate) fn identity(at: &Path, name: &OsStr) -> Result<String, Unread> {
+    Ok(identified(at)?
+        .map(|identity| escaped(OsStr::from_bytes(&identity)))
+        .filter(|identity| named(identity))
+        .unwrap_or_else(|| escaped(name)))
+}
+
+/// What [`identity`] says, as the bytes the driver gave; none where it
+/// says no serial.
+fn identified(at: &Path) -> Result<Option<Vec<u8>>, Unread> {
+    let Some(serial) = serial(at)? else {
+        return Ok(None);
+    };
+    let nguid_at = at.join("nguid");
+    let eui_at = at.join("eui");
+    let namespace = if let Some(nguid) = bytes(&nguid_at)? {
+        let said = String::from_utf8_lossy(&nguid);
+        crate::sysfs::guid(&said)
+            .ok_or_else(|| malformed(&nguid_at, &said))?
+            .as_bytes()
+            .to_vec()
+    } else if let Some(eui) = bytes(&eui_at)? {
+        let said = String::from_utf8_lossy(&eui);
+        let eui = crate::sysfs::eui64(&said).ok_or_else(|| malformed(&eui_at, &said))?;
+        hex::encode(eui).into_bytes()
+    } else if let Some(nsid) = said(&at.join("nsid"))? {
+        nsid
+    } else {
+        return Ok(Some(serial));
+    };
+    Ok(Some(
+        [serial.as_slice(), b"/", namespace.as_slice()].concat(),
+    ))
+}
+
+/// A disk's serial: `NVMe`'s controller and virtio's disk say it as text,
+/// a SCSI disk -- and a SATA disk, through libata -- in its page 0x80.
+pub(crate) fn serial(at: &Path) -> Result<Option<Vec<u8>>, Unread> {
+    for file in ["device/serial", "serial"] {
+        if let Some(serial) = said(&at.join(file))? {
+            return Ok(Some(serial));
+        }
+    }
+    let page_at = at.join("device/vpd_pg80");
+    let Some(page) = bytes(&page_at)? else {
+        return Ok(None);
+    };
+    let serial = crate::sysfs::unit_serial(&page)
+        .ok_or_else(|| malformed(&page_at, &format!("{page:?}")))?;
+    Ok(trimmed(serial))
+}
+
+/// The bytes of the file at `path`; none where there is none, and refused
+/// where it is longer than [`LARGEST_FILE`], which no file read here is.
+pub(crate) fn bytes(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
+    use std::io::Read as _;
+    let unread = |source| Unread::File {
+        path: path.to_path_buf(),
+        source,
+    };
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(unread(error)),
+    };
+    let mut read = Vec::new();
+    file.take(LARGEST_FILE + 1)
+        .read_to_end(&mut read)
+        .map_err(unread)?;
+    if u64::try_from(read.len()).unwrap_or(u64::MAX) > LARGEST_FILE {
+        return Err(malformed(path, &format!("more than {LARGEST_FILE} bytes")));
+    }
+    Ok(Some(read))
+}
+
+/// What the file at `path` says, as a value: without its line's end and
+/// the padding at either end; none where there is no file or it says
+/// nothing.
+pub(crate) fn said(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
+    Ok(bytes(path)?.and_then(|mut read| {
+        if read.last() == Some(&b'\n') {
+            read.pop();
+        }
+        trimmed(&read)
+    }))
+}
+
+/// `value` without the spaces padding it at either end; none where nothing
+/// is left.
+pub(crate) fn trimmed(value: &[u8]) -> Option<Vec<u8>> {
+    let kept = value.trim_ascii();
+    (!kept.is_empty()).then(|| kept.to_vec())
 }
 
 /// The wired ports under `interfaces`: each with a device under it,
@@ -548,7 +744,7 @@ fn ports(interfaces: &Path) -> Result<Vec<String>, Unread> {
 
 /// The names in `directory`, in their order; none where it is not there
 /// and `may_lack` says a machine may lack it.
-fn entries(directory: &Path, may_lack: bool) -> Result<Vec<OsString>, Unread> {
+pub(crate) fn entries(directory: &Path, may_lack: bool) -> Result<Vec<OsString>, Unread> {
     let unread = |source| Unread::File {
         path: directory.to_path_buf(),
         source,
@@ -569,7 +765,7 @@ fn entries(directory: &Path, may_lack: bool) -> Result<Vec<OsString>, Unread> {
 }
 
 /// The text of the kernel's file at `path`.
-fn text(path: &Path) -> Result<String, Unread> {
+pub(crate) fn text(path: &Path) -> Result<String, Unread> {
     use std::io::Read as _;
     let unread = |source| Unread::File {
         path: path.to_path_buf(),
@@ -585,7 +781,7 @@ fn text(path: &Path) -> Result<String, Unread> {
 }
 
 /// [`Unread::Malformed`] for `said` at `path`.
-fn malformed(path: &Path, said: &str) -> Unread {
+pub(crate) fn malformed(path: &Path, said: &str) -> Unread {
     Unread::Malformed {
         path: path.to_path_buf(),
         said: said.to_owned(),
@@ -662,6 +858,8 @@ mod tests {
                 format!("{removable}\n"),
             );
         }
+        // vda says its serial, as virtio's driver does; vdb says none.
+        put(at, "sys/block/vda/serial", "vd-serial-1\n");
         // sdb on USB: a disk anybody can take out, though not removable.
         std::fs::create_dir_all(at.join("bus/usb")).expect("made");
         std::os::unix::fs::symlink(at.join("bus/usb"), at.join("sys/block/sdb/subsystem"))
@@ -731,11 +929,13 @@ mod tests {
                 disks: vec![
                     Disk {
                         name: "vda".to_owned(),
-                        bytes: 20 << 30
+                        bytes: 20 << 30,
+                        identity: "vd-serial-1".to_owned(),
                     },
                     Disk {
                         name: "vdb".to_owned(),
-                        bytes: 40 << 30
+                        bytes: 40 << 30,
+                        identity: "vdb".to_owned(),
                     },
                 ],
                 ports: vec![
@@ -887,7 +1087,8 @@ mod tests {
             lines,
             "memory 402653184\ncores 2\ncapabilities \
              x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot\nsecure-boot on\n\
-             disk vda 21474836480\ndisk vdb 42949672960\nport enp0s2\nport enp0s3\n\
+             disk vda 21474836480 vd-serial-1\ndisk vdb 42949672960 vdb\nport enp0s2\n\
+             port enp0s3\n\
              port w\\xc3\\xa4n\n"
         );
         assert_eq!(super::read(&lines), Ok(read));
@@ -942,6 +1143,88 @@ mod tests {
         );
     }
 
+    /// The diskinventory brief's identity (its addendum, 2026-12-23): a
+    /// disk's serial, as each transport's driver says it, and an `NVMe`
+    /// namespace's its controller's with the namespace's NGUID, else its
+    /// EUI-64, else its number -- partitioned by transport and by what a
+    /// namespace says; the oracle the kernel's ABI (`sysfs-block`,
+    /// `drivers/nvme/host/sysfs.c`'s `%pU` and `%8ph`) and SPC-5's page
+    /// 0x80.
+    #[test]
+    fn a_disk_is_named_by_its_serial_and_its_namespace_s_own_identifier() {
+        let root = tempfile::tempdir().expect("a directory");
+        let blocks = root.path().join("sys/block");
+        let disk = |name: &str, files: &[(&str, &[u8])]| {
+            put(&blocks, &format!("{name}/size"), "8\n");
+            put(&blocks, &format!("{name}/removable"), "0\n");
+            std::fs::create_dir_all(blocks.join(name).join("device")).expect("made");
+            for (file, contents) in files {
+                put(&blocks, &format!("{name}/{file}"), contents);
+            }
+        };
+        disk("vda", &[("serial", b"  vd 1  \n")]);
+        disk("sda", &[("device/vpd_pg80", b"\0\x80\0\x06 WD-01")]);
+        disk(
+            "nvme0n1",
+            &[
+                ("device/serial", b"S64P\n"),
+                ("nsid", b"1\n"),
+                ("nguid", b"0025385b-2140-1234-0000-000000000001\n"),
+                ("eui", b"00 25 38 5b 21 40 12 34\n"),
+            ],
+        );
+        disk(
+            "nvme0n2",
+            &[
+                ("device/serial", b"S64P\n"),
+                ("nsid", b"2\n"),
+                ("eui", b"00 25 38 5b 21 40 12 35\n"),
+            ],
+        );
+        disk(
+            "nvme1n1",
+            &[("device/serial", b"QEMU1\n"), ("nsid", b"1\n")],
+        );
+        disk("vdb", &[]);
+        // A serial longer than a record writes says nothing of the disk.
+        disk("vdc", &[("serial", "x".repeat(5000).as_bytes())]);
+        let mut identities: Vec<(String, String)> = super::disks(&blocks)
+            .expect("read")
+            .into_iter()
+            .map(|disk| (disk.name, disk.identity))
+            .collect();
+        identities.sort();
+        assert_eq!(
+            identities,
+            [
+                ("nvme0n1", "S64P/0025385b-2140-1234-0000-000000000001"),
+                ("nvme0n2", "S64P/0025385b21401235"),
+                ("nvme1n1", "QEMU1/1"),
+                ("sda", "WD-01"),
+                ("vda", "vd\\x201"),
+                ("vdb", "vdb"),
+                ("vdc", "vdc"),
+            ]
+            .map(|(name, identity)| (name.to_owned(), identity.to_owned()))
+        );
+        // What the kernel never writes there is refused, naming the file.
+        for (file, contents) in [
+            ("nguid", &b"0025385b\n"[..]),
+            ("eui", b"00 25\n"),
+            ("device/vpd_pg80", b"\0\x83\0\x01x"),
+        ] {
+            let root = tempfile::tempdir().expect("a directory");
+            let blocks = root.path().join("sys/block");
+            put(&blocks, "nvme0n1/size", "8\n");
+            if file != "device/vpd_pg80" {
+                put(&blocks, "nvme0n1/device/serial", "S\n");
+            }
+            put(&blocks, &format!("nvme0n1/{file}"), contents);
+            let error = super::disks(&blocks).expect_err("refused");
+            assert!(error.path().ends_with(file), "{}", error.path().display());
+        }
+    }
+
     #[test]
     fn a_record_out_of_its_one_way_is_refused_at_its_line() {
         let refused = |text: &str| match super::read(text) {
@@ -949,7 +1232,7 @@ mod tests {
             Ok(read) => panic!("{text:?} read as {read:?}"),
         };
         let good =
-            "memory 1\ncores 1\ncapabilities aes\nsecure-boot absent\ndisk sda 2\nport eno1\n";
+            "memory 1\ncores 1\ncapabilities aes\nsecure-boot absent\ndisk sda 2 sda\nport eno1\n";
         assert!(super::read(good).is_ok());
         assert_eq!(refused(""), 1);
         assert_eq!(refused("memory 01\n"), 1);
@@ -982,10 +1265,22 @@ mod tests {
             ))
             .is_ok()
         );
-        assert_eq!(refused(&good.replace("disk sda 2", "disk sda")), 5);
-        assert_eq!(refused(&good.replace("disk sda 2", "disk  2")), 5);
-        assert_eq!(refused(&good.replace("disk sda 2", "disk sda x")), 5);
-        assert_eq!(refused(&format!("{good}disk sdb 2\n")), 7);
+        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda 2")), 5);
+        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda")), 5);
+        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk  2 sda")), 5);
+        assert_eq!(
+            refused(&good.replace("disk sda 2 sda", "disk sda x sda")),
+            5
+        );
+        assert_eq!(
+            refused(&good.replace("disk sda 2 sda", "disk sda 2 s\u{e4}")),
+            5
+        );
+        assert_eq!(
+            refused(&good.replace("disk sda 2 sda", "disk sda 2 \\x41")),
+            5
+        );
+        assert_eq!(refused(&format!("{good}disk sdb 2 sdb\n")), 7);
         assert_eq!(refused(&format!("{good}port\n")), 7);
         assert_eq!(refused(&format!("{good}port eno1")), 7);
         assert_eq!(refused(&format!("{good}port w\u{e4}n\n")), 7);

@@ -2,6 +2,6 @@
 cores 2
 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 secure-boot on
-disk vda 34359738368
+disk vda 34359738368 vd-serial-1
 port enp0s2
 port enp0s3

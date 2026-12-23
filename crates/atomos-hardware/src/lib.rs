@@ -15,7 +15,12 @@
 //!   processor answers ([`cpuid`]);
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
-//! - [`judged`]: the one comparison of the two.
+//! - [`judged`]: the one comparison of the two;
+//! - [`parts`]: what each part of a machine is -- maker, model, serial,
+//!   firmware -- the record of its hardware every machine keeps and what
+//!   changed between two of them (Q-594, M17.3), with the two structures
+//!   of the firmware's it reads, [`smbios`]'s memory devices and
+//!   [`signatures`]' Secure Boot databases.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -24,7 +29,8 @@
 //! held the responsibility (§5d rule 28). It depends on nothing of this
 //! project, and on nothing that reaches a process or the network: what it
 //! reads, it reads under a root it is handed, and the processor's answer to
-//! CPUID.
+//! CPUID; the one cryptography library's SHA-256, which [`parts`] takes a
+//! digest with, it is handed by its caller.
 
 #![forbid(unsafe_code)]
 
@@ -34,6 +40,9 @@ pub mod cpulist;
 pub mod inventory;
 pub mod judged;
 pub mod level;
+pub mod parts;
 pub mod requirements;
+pub mod signatures;
+pub mod smbios;
 pub mod sysfs;
 pub mod transport;
