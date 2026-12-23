@@ -853,7 +853,7 @@ can test.
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
 | `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history |
-| `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power |
+| `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as org.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
@@ -1257,10 +1257,12 @@ inherited from the workspace, each by the crate it is:
   the kernel's announcements of its devices, the poll its loop waits in and
   the error number they fail with, on
   `atomos-varlink`, over which it serves `org.atomos.Power`, on
-  `atomos-peer`, by which it names who connected (decision 0216), and on
-  `atomos-version` (decision 0202). It runs on the target, the one writer
-  of the knobs its profiles set, and nothing from the build side reaches
-  it.
+  `atomos-peer`, by which it names who connected (decision 0216), on
+  `atomos-dbus`, over which it asks systemd's manager on its private
+  socket to power the machine off at an empty battery (roadmap M22.73),
+  and on `atomos-version` (decision 0202). It runs on the target, the one
+  writer of the knobs its profiles set, and nothing from the build side
+  reaches it.
 - `atomos-secret-service` depends on `atomos-cryptography`, which seals
   the store and holds the Secret Service API's transfer, on `atomos-dbus`,
   over which it serves the session bus and its own socket, on

@@ -504,3 +504,12 @@ crates/atomos-reflect/tests/serving.rs	Duration::from_millis(20)	the watchdog in
 crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(100)	the measured time of the slowest file answered for a name, which the measurement holds the matcher to (gitignore::MAXIMUM_FILE_LENGTH)
 crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(200)	the measured time of the slowest file answered for a path 512 directories deep, which the measurement holds the matcher to
 crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(1)	the measured time of the most literal patterns answered for an entry, which the measurement holds the matcher to (gitignore::MAXIMUM_PATTERNS)
+crates/atomos-power/tests/service.rs	Duration::from_millis(30)	the time a wait of the boot clock's timer is asked to last, which the test measures it waited out
+crates/atomos-power/tests/service.rs	Duration::from_millis(100)	an empty battery's hold, which the test shortens from 20 s to see the machine powered off
+crates/atomos-power/tests/service.rs	Duration::from_millis(25)	how long after the power-off was asked it is asked again while the battery stays empty, which the test shortens from 5 s
+crates/atomos-power/tests/service.rs	Duration::from_secs(3)	an empty battery's hold, which the test shortens from 20 s, long enough that the charger it plugs in unannounced is written before it ends
+crates/atomos-power/tests/critical.rs	Duration::from_secs(15)	what is left of a hold, awake, when the machine wakes from a sleep
+crates/atomos-power/tests/critical.rs	Duration::from_millis(10_050)	what is left of a hold, awake, after a pause shorter than a sleep
+crates/atomos-power/tests/service.rs	Duration::from_millis(200)	systemd's watchdog time, which the test shortens from two minutes to hear the service told alive at its half, on mains
+crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for reaching systemd's manager and its answer, which the test shortens from 25 s
+crates/atomos-power/tests/poweroff.rs	Duration::from_secs(2)	how late the played manager takes the connection up and answers, each within the wait and both not

@@ -15,16 +15,17 @@
 //! | empty | Battery is Empty | critical | until withdrawn |
 //! | suspend | Automatic Suspend | critical | until withdrawn |
 //!
-//! Two depart from GNOME's words, each for the truth:
+//! One departs from GNOME's words, for the truth: **the low battery's is
+//! the one notice at 20 %.** The power service places power-saver there
+//! (`lowBattery`, its decision 0202) and shows nothing of its own (roadmap
+//! M12.69); this notice says it -- "Power Saver is on" -- so that the
+//! person reads one notification, not two.
 //!
-//! - **The low battery's is the one notice at 20 %.** The power service
-//!   places power-saver there (`lowBattery`, its decision 0202) and shows
-//!   nothing of its own (roadmap M12.69); this notice says it -- "Power Saver
-//!   is on" -- so that the person reads one notification, not two.
-//! - **The empty battery's promises nothing.** GNOME says "This device is
-//!   about to shutdown", which `UPower`'s action makes true; until the power
-//!   service powers the machine off at 2 % (roadmap M22.73) nothing does,
-//!   and the notice asks for power instead.
+//! **The empty battery's says GNOME's words**, "This device is about to
+//! shutdown", as `UPower`'s action made them true for GNOME: it is shown
+//! exactly while the power service powers the machine off (`poweringOff`,
+//! roadmap M22.73), and replaced by the lower level's notice where the
+//! service calls the power-off off.
 //!
 //! Each slot ([`crate::state::Slot`]) shows one notification at a time:
 //! the next replaces it by its id (`replaces_id`), and a withdrawal closes
@@ -105,7 +106,7 @@ pub fn text(notice: Notice) -> Text {
         },
         Notice::Empty => Text {
             summary: "Battery is Empty",
-            body: "Connect power. The battery is almost empty.".to_owned(),
+            body: "This device is about to shutdown".to_owned(),
             icon: Some("battery-action-symbolic"),
             critical: true,
             timeout: 0,
@@ -227,15 +228,12 @@ mod tests {
             "20% battery remaining. Power Saver is on."
         );
         assert_eq!(text(Notice::Critical).body, "Connect power now");
-        // Nothing powers the machine off yet (roadmap M22.73): no promise
-        // that it is about to be.
+        // Shown while the power service powers the machine off (roadmap
+        // M22.73): GNOME's words for its power-off, true here too.
         let empty = text(Notice::Empty);
         assert_eq!(
             (empty.summary, empty.body.as_str()),
-            (
-                "Battery is Empty",
-                "Connect power. The battery is almost empty."
-            )
+            ("Battery is Empty", "This device is about to shutdown")
         );
         let suspending = text(Notice::Suspending);
         assert_eq!(
