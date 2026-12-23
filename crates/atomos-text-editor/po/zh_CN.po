@@ -79,8 +79,8 @@ msgstr "检测到无效字符"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "发生了编码转换错误因此使用了回退字符。"
 
-msgid "Change _Encoding…"
-msgstr "更改编码(_E)…"
+msgid "Change _Encoding"
+msgstr "更改编码(_E)"
 
 msgid "File Has Changed on Disk"
 msgstr "磁盘上的文件已更改"
@@ -97,8 +97,8 @@ msgstr "文档已恢复"
 msgid "Unsaved document has been restored."
 msgstr "未保存的文档已被恢复。"
 
-msgid "Save _As…"
-msgstr "另存为(_A)…"
+msgid "Save _As"
+msgstr "另存为(_A)"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "草稿更改已恢复"
 msgid "Unsaved changes to the document have been restored."
 msgstr "文档未保存的更改已被恢复。"
 
-msgid "_Discard…"
-msgstr "丢弃(_D)…"
+msgid "_Discard"
+msgstr "丢弃(_D)"
 
-msgid "_Save…"
-msgstr "保存(_S)…"
+msgid "_Save"
+msgstr "保存(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "新建窗口(_N)"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "保存(_S)"
+msgid "_Discard Changes"
+msgstr "丢弃更改(_D)"
 
-msgid "_Discard Changes…"
-msgstr "丢弃更改(_D)…"
+msgid "_Find/Replace"
+msgstr "查找/替换(_F)"
 
-msgid "_Find/Replace…"
-msgstr "查找/替换(_F)…"
-
-msgid "_Print…"
-msgstr "打印(_P)…"
+msgid "_Print"
+msgstr "打印(_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -696,9 +693,6 @@ msgstr "取消(_C)"
 
 msgid "_Clear All"
 msgstr "全部清除(_C)"
-
-msgid "_Discard"
-msgstr "丢弃(_D)"
 
 msgid "_Discard All"
 msgstr "全部丢弃(_D)"

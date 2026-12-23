@@ -64,8 +64,8 @@ msgstr "Kli_pp"
 msgid "_Copy"
 msgstr "_Avrita"
 
-msgid "Rena_me…"
-msgstr "_Nýnevn …"
+msgid "Rena_me"
+msgstr "_Nýnevn"
 
 msgid "Mo_ve to Trash"
 msgstr "Fly_t í ruskílatið"
@@ -73,8 +73,8 @@ msgstr "Fly_t í ruskílatið"
 msgid "_Restore From Trash"
 msgstr "Endurstovna úr _ruskílatinum"
 
-msgid "_Delete Permanently…"
-msgstr "Strika ævin_liga…"
+msgid "_Delete Permanently"
+msgstr "Strika ævin_liga"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Ný_ggj skjátta…"
+msgid "New _Folder"
+msgstr "Ný_ggj skjátta"
 
 msgid "_Paste"
 msgstr "Set _inn"
@@ -97,8 +97,8 @@ msgstr "Set _inn"
 msgid "Select _All"
 msgstr "Vel _Alt"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "Tøm _ruskílatið"
 
 msgid "Files"
 msgstr "Fílur"
@@ -124,7 +124,7 @@ msgstr "Listasýning"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "_Show Current Folder"
@@ -480,9 +480,6 @@ msgstr ""
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "Tøm _ruskílatið"
 
 msgid "Emptying Trash"
 msgstr "Tømir ruskílatið"

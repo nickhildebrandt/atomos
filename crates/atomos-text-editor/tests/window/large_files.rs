@@ -129,7 +129,7 @@ fn c_with_line(characters: usize) -> Vec<u8> {
 
 /// The page's banner of the large-file mode, where it was made.
 fn large_file_banner(page: &Page) -> Option<adw::Banner> {
-    let button = translated(messages::HIGHLIGHT_ANYWAY);
+    let button = translated(messages::HIGHLIGHT_ANYWAY.message());
     of_type::<adw::Banner>(page)
         .into_iter()
         .find(|banner| banner.button_label().as_deref() == Some(button.as_str()))

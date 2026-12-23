@@ -64,8 +64,8 @@ msgstr "Kli_pp ut"
 msgid "_Copy"
 msgstr "K_opiera"
 
-msgid "Rena_me…"
-msgstr "Byt _namn…"
+msgid "Rena_me"
+msgstr "Byt _namn"
 
 msgid "Mo_ve to Trash"
 msgstr "Flytta till papperskor_gen"
@@ -73,8 +73,8 @@ msgstr "Flytta till papperskor_gen"
 msgid "_Restore From Trash"
 msgstr "Återställ från _papperskorgen"
 
-msgid "_Delete Permanently…"
-msgstr "_Ta bort permanent…"
+msgid "_Delete Permanently"
+msgstr "_Ta bort permanent"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Ny _mapp…"
+msgid "New _Folder"
+msgstr "Ny _mapp"
 
 msgid "_Paste"
 msgstr "_Klistra in"
@@ -97,8 +97,8 @@ msgstr "_Klistra in"
 msgid "Select _All"
 msgstr "Markera _allt"
 
-msgid "Empty _Trash…"
-msgstr "Töm _papperskorgen…"
+msgid "Empty _Trash"
+msgstr "Töm _papperskorgen"
 
 msgid "Files"
 msgstr "Filer"
@@ -124,8 +124,8 @@ msgstr "Listvy"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Töm papperskorgen…"
+msgid "_Empty Trash"
+msgstr "_Töm papperskorgen"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -482,9 +482,6 @@ msgstr "Töm papperskorgen?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Alla objekt i papperskorgen kommer att tas bort permanent"
-
-msgid "Empty _Trash"
-msgstr "Töm _papperskorgen"
 
 msgid "Emptying Trash"
 msgstr "Tömmer papperskorgen"

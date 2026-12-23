@@ -79,8 +79,8 @@ msgstr "Cjatâts caratars no valits"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Al è vignût fûr un erôr di conversion de codifiche duncje al è stât doprât un caratar di repeç."
 
-msgid "Change _Encoding…"
-msgstr "Cambie _codifiche…"
+msgid "Change _Encoding"
+msgstr "Cambie _codifiche"
 
 msgid "File Has Changed on Disk"
 msgstr "Il file sul disc al è cambiât"
@@ -97,8 +97,8 @@ msgstr "Document ripristinât"
 msgid "Unsaved document has been restored."
 msgstr "Il document no salvât al è stât ripristinât."
 
-msgid "Save _As…"
-msgstr "S_alve Come…"
+msgid "Save _As"
+msgstr "S_alve Come"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Modifichis dal stampon ripristinadis"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Lis modifichis al document no salvadis a son stadis ripristinadis."
 
-msgid "_Discard…"
-msgstr "_Scarte…"
+msgid "_Discard"
+msgstr "_Scarte"
 
-msgid "_Save…"
-msgstr "_Salve…"
+msgid "_Save"
+msgstr "_Salve"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Gnûf Barcon"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Salve"
+msgid "_Discard Changes"
+msgstr "_Scarte modifichis"
 
-msgid "_Discard Changes…"
-msgstr "_Scarte modifichis…"
+msgid "_Find/Replace"
+msgstr "_Cjate/Sostituìs"
 
-msgid "_Find/Replace…"
-msgstr "_Cjate/Sostituìs…"
-
-msgid "_Print…"
-msgstr "Stam_pe…"
+msgid "_Print"
+msgstr "Stam_pe"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -699,9 +696,6 @@ msgstr "_Anule"
 
 msgid "_Clear All"
 msgstr "_Nete dut"
-
-msgid "_Discard"
-msgstr "_Scarte"
 
 msgid "_Discard All"
 msgstr "Scarte _dut"

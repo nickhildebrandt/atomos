@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Кількість файлів"
 
-msgid "_New Archive…"
-msgstr "_Створити архів…"
+msgid "_New Archive"
+msgstr "_Створити архів"
 
-msgid "_Open…"
-msgstr "_Відкрити…"
+msgid "_Open"
+msgstr "_Відкрити"
 
-msgid "_Save As…"
-msgstr "Зберегти _як…"
+msgid "_Save As"
+msgstr "Зберегти _як"
 
 msgid "_Test Integrity"
 msgstr "Перевірити _цілісність"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Відкрити"
 
-msgid "_Open With…"
-msgstr "Відкрити _через…"
+msgid "_Open With"
+msgstr "Відкрити _через"
 
 msgid "Open _Item Location"
 msgstr "Відкрити _місце пункту"
 
-msgid "_Extract…"
-msgstr "_Розпакувати…"
-
-msgid "_Rename…"
-msgstr "Пере_йменувати…"
+msgid "_Rename"
+msgstr "Перей_менувати"
 
 msgid "Main Menu"
 msgstr "Головне меню"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Розпакувати файли"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Розпакувати…"
+msgid "_Extract"
+msgstr "_Розпакувати"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -584,9 +581,6 @@ msgstr "_Нова назва файла:"
 
 msgid "_New folder name:"
 msgstr "_Нова назва теки:"
-
-msgid "_Rename"
-msgstr "Перей_менувати"
 
 msgid "Save"
 msgstr "Зберегти"

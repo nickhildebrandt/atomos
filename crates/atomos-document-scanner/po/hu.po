@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "Oldalak át_rendezése…"
+msgid "_Reorder Pages"
+msgstr "Oldalak át_rendezése"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -462,8 +462,8 @@ msgstr "Egy oldal szkennelése"
 msgid "Scan Multiple Pages"
 msgstr "Több oldal szkennelése"
 
-msgid "Save As…"
-msgstr "Mentés másként…"
+msgid "Save As"
+msgstr "Mentés másként"
 
 msgid "_Save"
 msgstr "_Mentés"

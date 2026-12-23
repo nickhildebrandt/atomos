@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_files_model::location::Location;
 use atomos_files_model::trash::Trash;
 use atomos_files_model::versions::{self, Error, Kind, Unkept, Version, Versions};
@@ -271,8 +272,9 @@ impl VersionsDialog {
 /// no access key -- each row has its own -- and named for assistive
 /// technology by `named` of `kept_at`, the day and time of the row's
 /// version.
-fn button(label: Message, named: Message, kept_at: &str) -> gtk::Button {
-    let button = gtk::Button::with_label(&translated(label));
+fn button(label: Label, named: Message, kept_at: &str) -> gtk::Button {
+    let button = gtk::Button::new();
+    label::set_button(&button, label, translated);
     button.set_valign(gtk::Align::Center);
     button.add_css_class("flat");
     button.update_property(&[gtk::accessible::Property::Label(&filled(named, &[kept_at]))]);

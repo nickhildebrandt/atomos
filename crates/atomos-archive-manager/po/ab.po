@@ -81,14 +81,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr ""
 
-msgid "_Open…"
+msgid "_Open"
 msgstr "_Аартра"
 
-msgid "_Save As…"
-msgstr "Абас _еиҧш аиқәырхара..."
+msgid "_Save As"
+msgstr "Абас _еиҧш аиқәырхара"
 
 msgid "_Test Integrity"
 msgstr ""
@@ -123,27 +123,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "_Арртразы шәхы иашәырхәа..."
+msgid "_Open With"
+msgstr "_Арртразы шәхы иашәырхәа"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr ""
-
-msgid "_Rename…"
-msgstr ""
+msgid "_Rename"
+msgstr "_Ахьӡԥсахра"
 
 msgid "Main Menu"
 msgstr ""
@@ -170,7 +167,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -567,9 +564,6 @@ msgstr ""
 
 msgid "_New folder name:"
 msgstr ""
-
-msgid "_Rename"
-msgstr "_Ахьӡԥсахра"
 
 msgid "Save"
 msgstr "Аиқәырхара"

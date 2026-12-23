@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "Atu_r Ulang Halaman…"
+msgid "_Reorder Pages"
+msgstr "Atu_r Ulang Halaman"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -463,8 +463,8 @@ msgstr "Pindai Satu Halaman"
 msgid "Scan Multiple Pages"
 msgstr "Pindai Beberapa Halaman"
 
-msgid "Save As…"
-msgstr "Simpan Sebagai…"
+msgid "Save As"
+msgstr "Simpan Sebagai"
 
 msgid "_Save"
 msgstr "_Simpan"

@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Li document sta restituet"
 msgid "Unsaved document has been restored."
 msgstr "Íngardat document esset restituet."
 
-msgid "Save _As…"
-msgstr "Gardar _quam..."
+msgid "Save _As"
+msgstr "Gardar _quam"
 
 msgid "Close"
 msgstr ""
@@ -110,11 +110,11 @@ msgstr "Esquisse"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Íngardat modificationes al document esset restituet."
 
-msgid "_Discard…"
-msgstr "_Rejecter…"
+msgid "_Discard"
+msgstr "_Rejecter"
 
-msgid "_Save…"
-msgstr "_Gardar…"
+msgid "_Save"
+msgstr "_Gardar"
 
 msgid "Loading"
 msgstr ""
@@ -319,16 +319,13 @@ msgstr "_Nov fenestre"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Gardar"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "_Trovar e substituer…"
+msgid "_Find/Replace"
+msgstr "_Trovar e substituer"
 
-msgid "_Print…"
+msgid "_Print"
 msgstr ""
 
 msgid "F_ullscreen"
@@ -701,9 +698,6 @@ msgstr "_Anullar"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "_Rejecter"
 
 msgid "_Discard All"
 msgstr "_Rejecter omni"

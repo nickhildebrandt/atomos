@@ -144,24 +144,24 @@ msgstr "ئەسلەك خەرىتە(_M)"
 msgid "_Open Files"
 msgstr "ھۆججەت ئاچ(_O)"
 
-msgid "_Pause…"
-msgstr "ۋاقىتلىق توختا(_P)…"
+msgid "_Pause"
+msgstr "ۋاقىتلىق توختا(_P)"
 
 msgid "_Resume"
 msgstr "داۋاملىق(_R)"
 
-msgid "_End…"
-msgstr "ئاخىرلاشتۇر(_E)…"
+msgid "_End"
+msgstr "ئاخىرلاشتۇر(_E)"
 
-msgid "_Force Stop…"
-msgstr "مەجبۇرىي توختات(_F)…"
+msgid "_Force Stop"
+msgstr "مەجبۇرىي توختات(_F)"
 
 msgid "Search processes and users"
 msgstr "ئىزدەش جەريانى ۋە ئىشلەتكۈچى"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "جەرياننى ئاخىرلاشتۇر(_E)…"
+msgid "_End Process"
+msgstr "جەرياننى ئاخىرلاشتۇر(_E)"
 
 msgid "More Actions"
 msgstr "تېخىمۇ كۆپ مەشغۇلات"
@@ -280,23 +280,14 @@ msgstr[0] "تاللانغان %d جەرياننى ۋاقىتلىق توختىت�
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "جەريان مەجبۇرىي توختىتىلسا سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
 
-msgid "_Force Stop"
-msgstr "مەجبۇرىي توختات(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "جەريان ئاخىرلاشتۇرۇلسا سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
-
-msgid "_End"
-msgstr "ئاخىرلاشتۇر(_E)"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "جەريان توختىتىش (ۋاقىتلىق توختىتىش) سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
-
-msgid "_Pause"
-msgstr "ۋاقىتلىق توختا(_P)"
 
 msgid "Name"
 msgstr "ئاتى"

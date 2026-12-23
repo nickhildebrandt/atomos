@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Número de ficheiros"
 
-msgid "_New Archive…"
-msgstr "_Novo arquivo…"
+msgid "_New Archive"
+msgstr "_Novo arquivo"
 
-msgid "_Open…"
-msgstr "_Abrir…"
+msgid "_Open"
+msgstr "_Abrir"
 
-msgid "_Save As…"
-msgstr "Gr_avar como…"
+msgid "_Save As"
+msgstr "Gr_avar como"
 
 msgid "_Test Integrity"
 msgstr "_Testar a integridade"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Abrir"
 
-msgid "_Open With…"
-msgstr "Abrir c_om…"
+msgid "_Open With"
+msgstr "Abrir c_om"
 
 msgid "Open _Item Location"
 msgstr "_Abrir a localização do item"
 
-msgid "_Extract…"
-msgstr "_Extrair…"
-
-msgid "_Rename…"
-msgstr "_Mudar o nome…"
+msgid "_Rename"
+msgstr "_Mudar o nome"
 
 msgid "Main Menu"
 msgstr "Menu Principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extrair ficheiros"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extrair…"
+msgid "_Extract"
+msgstr "_Extrair"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -581,9 +578,6 @@ msgstr "_Nome do novo ficheiro:"
 
 msgid "_New folder name:"
 msgstr "_Nome da nova pasta:"
-
-msgid "_Rename"
-msgstr "_Mudar o nome"
 
 msgid "Save"
 msgstr "Gravar"

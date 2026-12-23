@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Dokument je obnovljen"
 msgid "Unsaved document has been restored."
 msgstr "Nespremljeni dokument je obnovljen."
 
-msgid "Save _As…"
-msgstr "_Spremi kao…"
+msgid "Save _As"
+msgstr "_Spremi kao"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Promjene skice su obnovljene"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Nespremljene promjene u dokumentu su obnovljene."
 
-msgid "_Discard…"
-msgstr "_Odbaci…"
+msgid "_Discard"
+msgstr "_Odbaci"
 
-msgid "_Save…"
-msgstr "_Spremi…"
+msgid "_Save"
+msgstr "_Spremi"
 
 msgid "Loading"
 msgstr ""
@@ -318,16 +318,13 @@ msgstr "_Novi prozor"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Spremi"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "_Pretraži/Zamijeni…"
+msgid "_Find/Replace"
+msgstr "_Pretraži/Zamijeni"
 
-msgid "_Print…"
+msgid "_Print"
 msgstr ""
 
 msgid "F_ullscreen"
@@ -706,9 +703,6 @@ msgstr "_Odustani"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "_Odbaci"
 
 msgid "_Discard All"
 msgstr "_Odbaci sve"

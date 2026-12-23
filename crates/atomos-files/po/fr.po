@@ -64,8 +64,8 @@ msgstr "_Couper"
 msgid "_Copy"
 msgstr "Co_pier"
 
-msgid "Rena_me…"
-msgstr "Reno_mmer…"
+msgid "Rena_me"
+msgstr "Reno_mmer"
 
 msgid "Mo_ve to Trash"
 msgstr "_Mettre à la corbeille"
@@ -73,8 +73,8 @@ msgstr "_Mettre à la corbeille"
 msgid "_Restore From Trash"
 msgstr "_Restaurer depuis la corbeille"
 
-msgid "_Delete Permanently…"
-msgstr "_Supprimer définitivement…"
+msgid "_Delete Permanently"
+msgstr "_Supprimer définitivement"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Nouveau dossier…"
+msgid "New _Folder"
+msgstr "_Nouveau dossier"
 
 msgid "_Paste"
 msgstr "C_oller"
@@ -97,8 +97,8 @@ msgstr "C_oller"
 msgid "Select _All"
 msgstr "_Tout sélectionner"
 
-msgid "Empty _Trash…"
-msgstr "_Vider la corbeille…"
+msgid "Empty _Trash"
+msgstr "_Vider la corbeille"
 
 msgid "Files"
 msgstr "Fichiers"
@@ -124,8 +124,8 @@ msgstr "Vue en liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Vider la corbeille…"
+msgid "_Empty Trash"
+msgstr "_Vider la corbeille"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -494,9 +494,6 @@ msgstr "Vider la corbeille ?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Tous les éléments de la corbeille seront définitivement supprimés"
-
-msgid "Empty _Trash"
-msgstr "_Vider la corbeille"
 
 msgid "Emptying Trash"
 msgstr "Vidage de la corbeille"

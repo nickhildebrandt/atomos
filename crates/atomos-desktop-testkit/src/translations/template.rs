@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use atomos_desktop_kit::label::Label;
 use atomos_gettext::{Catalogue, Entry, Message};
 
 use super::xml::{self, Element};
@@ -29,6 +30,10 @@ pub struct Template {
     domain: String,
     /// Each message once, at its first occurrence.
     entries: Vec<Entry>,
+    /// The context and identifier of every message that is a command's
+    /// label (R23.6): an interface definition's menu entry, command label or
+    /// dialog response, the kit's labels and those given as [`Label`]s.
+    commands: Vec<(Option<String>, String)>,
 }
 
 impl Template {
@@ -38,6 +43,7 @@ impl Template {
         Self {
             domain: domain.to_owned(),
             entries: Vec::new(),
+            commands: Vec::new(),
         }
     }
 
@@ -96,7 +102,8 @@ impl Template {
     }
 
     /// Adds the kit's messages, [`atomos_desktop_kit::translation::MESSAGES`],
-    /// with their notes.
+    /// with their notes, its [`atomos_desktop_kit::translation::LABELS`]
+    /// marked as commands' labels.
     ///
     /// # Errors
     ///
@@ -107,13 +114,64 @@ impl Template {
             atomos_desktop_kit::translation::MESSAGES,
             |message| atomos_desktop_kit::translation::note(&message),
         )
+        .and_then(|template| {
+            template.labels("the kit's labels", atomos_desktop_kit::translation::LABELS)
+        })
+    }
+
+    /// Marks `labels` as commands' labels, whose translations end in no
+    /// ellipsis ([`super::Catalogues::ellipsized_commands`]), each added
+    /// where the template does not hold it yet; `origin` names them where
+    /// one is refused.
+    ///
+    /// # Errors
+    ///
+    /// As [`Template::messages`].
+    pub fn labels(
+        &mut self,
+        origin: &str,
+        labels: impl IntoIterator<Item = Label>,
+    ) -> Result<&mut Self, Error> {
+        for label in labels {
+            let message = label.message();
+            self.add(
+                origin,
+                message.context,
+                message.identifier,
+                message.plural,
+                Vec::new(),
+            )?;
+            self.command(message.context, message.identifier);
+        }
+        Ok(self)
+    }
+
+    /// The context and identifier of every message marked as a command's
+    /// label.
+    pub(crate) fn commands(&self) -> &[(Option<String>, String)] {
+        &self.commands
+    }
+
+    /// Whether the message of `context` and `identifier` is a command's
+    /// label.
+    fn is_command(&self, context: Option<&str>, identifier: &str) -> bool {
+        is_command(&self.commands, context, identifier)
+    }
+
+    /// Marks the message of `context` and `identifier` as a command's label.
+    fn command(&mut self, context: Option<&str>, identifier: &str) {
+        if !self.is_command(context, identifier) {
+            self.commands
+                .push((context.map(str::to_owned), identifier.to_owned()));
+        }
     }
 
     /// Adds the messages of the interface definitions `directory/*.ui`, in
     /// the order of their names: each element marked `translatable="yes"`,
     /// in document order, its text exactly as GtkBuilder hands it to
     /// gettext, with its `context` and, besides the comment before it, its
-    /// `comments`.
+    /// `comments`; a menu's entry, a command's label and a dialog's response
+    /// marked as commands' labels ([`crate::label::declared`]).
     ///
     /// # Errors
     ///
@@ -141,8 +199,12 @@ impl Template {
                     notes.extend(note_lines(comments));
                 }
                 let context = element.attribute("context").map(str::to_owned);
+                let command = crate::label::command(&element).is_some();
                 let text = whole(&path, element)?;
                 self.add(&origin, context.as_deref(), &text, None, notes)?;
+                if command {
+                    self.command(context.as_deref(), &text);
+                }
             }
         }
         Ok(self)
@@ -287,6 +349,17 @@ impl Template {
         });
         Ok(())
     }
+}
+
+/// Whether `commands` holds the message of `context` and `identifier`.
+pub(crate) fn is_command(
+    commands: &[(Option<String>, String)],
+    context: Option<&str>,
+    identifier: &str,
+) -> bool {
+    commands
+        .iter()
+        .any(|(known, name)| known.as_deref() == context && name == identifier)
 }
 
 /// The text of an element that is a message, which holds no element.

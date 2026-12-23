@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A message's trailing ellipsis dropped, in its identifier and in every
-//! translation, so that a translation survives a port that drops it.
+//! A text's trailing ellipsis: found, and dropped from a message's
+//! identifier and from every translation, so that a translation survives a
+//! port that drops it.
 //!
 //! An upstream button that opens a dialog says so with an ellipsis
-//! (`Add A_larm…`). The atomos Desktop's buttons carry none (the owner's
-//! rule of 2026-12-22, the rulebook R23.6), so the port's message is a new
+//! (`Add A_larm…`). The atomos Desktop's commands -- a button, a menu's
+//! entry, a dialog's response, a shortcut's name -- carry none (the owner's
+//! rules of 2026-12-22, the rulebook R23.6), so the port's message is a new
 //! one, and a catalogue merged by context and identifier alone would leave
 //! it untranslated in every language. Reusing upstream's words wherever
 //! they fit (R9.5) means taking upstream's translation of the message with
@@ -18,19 +20,30 @@
 //! typography does (`……`). A catalogue whose mnemonics are written apart,
 //! after the label -- the Japanese and Chinese convention, `(_L)` -- puts
 //! the ellipsis before that mnemonic (the label, `…`, then `(_L)`), and
-//! there it is dropped too, the mnemonic kept where it is. Every form is
-//! dropped, repeatedly and with the white space before it, until the text
-//! ends in none, before such a mnemonic or after the text; so the result is
-//! the same however often it is dropped again. Text that ends in no ellipsis
-//! comes back as it is, white space included. A mnemonic's underscore is
-//! never touched.
+//! there it is found and dropped too, the mnemonic kept where it is.
+//!
+//! One definition finds a text's trailing ellipsis and where it lies;
+//! [`ends_in_ellipsis`] says whether a text ends in one, a `const fn`, so
+//! that the desktop kit's label refuses an ellipsis when the program is
+//! compiled. [`without_ellipsis`] drops what it finds,
+//! with the white space before it, until the text ends in none; so the
+//! result is the same however often it is dropped again. Text that ends in
+//! no ellipsis comes back as it is, white space included. A mnemonic's
+//! underscore is never touched.
 
 use std::borrow::Cow;
 
 use crate::{Catalogue, Entry};
 
-/// The forms of an ellipsis a translation ends in.
+/// The forms of an ellipsis a text ends in.
 const FORMS: [&str; 4] = ["\u{2026}", "\u{22ef}", "...", "\u{ff0e}\u{ff0e}\u{ff0e}"];
+
+/// Whether `text` ends in an ellipsis: at its end, or before a mnemonic
+/// written apart at its end, in any of the forms translators write it.
+#[must_use]
+pub const fn ends_in_ellipsis(text: &str) -> bool {
+    trailing(text.as_bytes()).is_some()
+}
 
 /// `text` without its trailing ellipsis: every form dropped, each with the
 /// white space before it, from the end of the text or from before a
@@ -38,42 +51,122 @@ const FORMS: [&str; 4] = ["\u{2026}", "\u{22ef}", "...", "\u{ff0e}\u{ff0e}\u{ff0
 #[must_use]
 pub fn without_ellipsis(text: &str) -> Cow<'_, str> {
     let mut rest = Cow::Borrowed(text);
-    while let Some(shorter) = shortened(&rest) {
-        rest = Cow::Owned(shorter);
+    while let Some((start, end)) = trailing(rest.as_bytes()) {
+        rest = Cow::Owned(format!("{}{}", &rest[..start], &rest[end..]));
     }
     rest
 }
 
-/// `text` with one ellipsis dropped, at its end or before its mnemonic
-/// written apart; `None` where it has none there.
-fn shortened(text: &str) -> Option<String> {
-    if let Some(shorter) = dropped(text) {
-        return Some(shorter.to_owned());
+/// Where the ellipsis `text` ends in lies, as the byte offsets of the
+/// white space before it and of its end: at the end of the text, or before
+/// a mnemonic written apart at its end, the white space between them
+/// kept. `None` where it ends in none.
+const fn trailing(text: &[u8]) -> Option<(usize, usize)> {
+    if let Some(start) = ellipsis_before(text, text.len()) {
+        return Some((start, text.len()));
     }
-    let (label, mnemonic) = mnemonic_apart(text)?;
-    let words = label.trim_end();
-    let shorter = dropped(words)?;
-    Some(format!("{shorter}{}{mnemonic}", &label[words.len()..]))
+    let Some(open) = mnemonic_apart(text) else {
+        return None;
+    };
+    let end = trimmed(text, open);
+    match ellipsis_before(text, end) {
+        Some(start) => Some((start, end)),
+        None => None,
+    }
 }
 
-/// `text` without the ellipsis it ends in and the white space before it.
-fn dropped(text: &str) -> Option<&str> {
-    FORMS
-        .iter()
-        .find_map(|form| text.strip_suffix(form))
-        .map(str::trim_end)
+/// Where the white space begins before the ellipsis `text[..end]` ends
+/// in; `None` where it ends in none.
+const fn ellipsis_before(text: &[u8], end: usize) -> Option<usize> {
+    let mut form = 0;
+    while form < FORMS.len() {
+        let written = FORMS[form].as_bytes();
+        if ends_with(text, end, written) {
+            return Some(trimmed(text, end - written.len()));
+        }
+        form += 1;
+    }
+    None
 }
 
-/// `text` split before the mnemonic it ends in, written apart in
+/// Whether `text[..end]` ends with `suffix`.
+const fn ends_with(text: &[u8], end: usize, suffix: &[u8]) -> bool {
+    if suffix.len() > end {
+        return false;
+    }
+    let start = end - suffix.len();
+    let mut index = 0;
+    while index < suffix.len() {
+        if text[start + index] != suffix[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// `end` moved back over the white space `text[..end]` ends in.
+const fn trimmed(text: &[u8], end: usize) -> usize {
+    let mut end = end;
+    while let Some((start, scalar)) = before(text, end) {
+        if !matches!(char::from_u32(scalar), Some(character) if character.is_whitespace()) {
+            break;
+        }
+        end = start;
+    }
+    end
+}
+
+/// Where the mnemonic `text` ends in begins, written apart in
 /// parentheses, plain or full-width: `(_L)`, `（_L）`.
-fn mnemonic_apart(text: &str) -> Option<(&str, &str)> {
-    let mut last = text.char_indices().rev();
-    let (_, close) = last.next()?;
-    let (_, _key) = last.next()?;
-    let (_, underscore) = last.next()?;
-    let (open_at, open) = last.next()?;
-    let parenthesised = matches!((open, close), ('(', ')') | ('\u{ff08}', '\u{ff09}'));
-    (parenthesised && underscore == '_').then(|| text.split_at(open_at))
+const fn mnemonic_apart(text: &[u8]) -> Option<usize> {
+    let Some((close_at, close)) = before(text, text.len()) else {
+        return None;
+    };
+    let Some((key_at, _key)) = before(text, close_at) else {
+        return None;
+    };
+    let Some((underscore_at, underscore)) = before(text, key_at) else {
+        return None;
+    };
+    let Some((open_at, open)) = before(text, underscore_at) else {
+        return None;
+    };
+    let plain = open == '(' as u32 && close == ')' as u32;
+    let full_width = open == '\u{ff08}' as u32 && close == '\u{ff09}' as u32;
+    if (plain || full_width) && underscore == '_' as u32 {
+        Some(open_at)
+    } else {
+        None
+    }
+}
+
+/// The Unicode scalar value of the character `text[..end]` ends in, with
+/// the offset it begins at; `None` where `end` is 0. `text` is UTF-8 and
+/// `end` on a character's boundary, as every caller's offset is: the
+/// character is its lead byte and the continuation bytes after it, six
+/// bits each, the lead byte giving the bits its length leaves it.
+const fn before(text: &[u8], end: usize) -> Option<(usize, u32)> {
+    if end == 0 {
+        return None;
+    }
+    let mut start = end - 1;
+    while start > 0 && text[start] & 0xc0 == 0x80 {
+        start -= 1;
+    }
+    let length = end - start;
+    if length == 1 {
+        return Some((start, text[start] as u32));
+    }
+    // A lead byte of a character of `length` bytes is `length` ones, a
+    // zero, then the character's bits.
+    let mut scalar = (text[start] & (0xff >> (length + 1))) as u32;
+    let mut index = start + 1;
+    while index < end {
+        scalar = (scalar << 6) | (text[index] & 0x3f) as u32;
+        index += 1;
+    }
+    Some((start, scalar))
 }
 
 impl Catalogue {
@@ -112,7 +205,7 @@ impl Catalogue {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{FORMS, mnemonic_apart, without_ellipsis};
+    use super::{FORMS, ends_in_ellipsis, mnemonic_apart, without_ellipsis};
     use crate::{Catalogue, Entry};
 
     /// The white space a translation puts before its ellipsis: none, a
@@ -124,6 +217,7 @@ mod tests {
         for form in FORMS {
             for space in SPACES {
                 let text = format!("Add A_larm{space}{form}");
+                assert!(ends_in_ellipsis(&text), "{text:?}");
                 assert_eq!(without_ellipsis(&text), "Add A_larm", "{text:?}");
             }
         }
@@ -162,6 +256,7 @@ mod tests {
             ("Add…(_A)…", "Add(_A)"),
         ];
         for (translation, expected) in rows {
+            assert!(ends_in_ellipsis(translation), "{translation:?}");
             assert_eq!(without_ellipsis(translation), expected, "{translation:?}");
         }
     }
@@ -181,8 +276,35 @@ mod tests {
             "\u{8ffd}\u{52a0}…[_L)",
             "\u{8ffd}\u{52a0}…(_L]",
         ] {
+            assert!(!ends_in_ellipsis(text), "{text:?}");
             assert_eq!(without_ellipsis(text), text, "{text:?}");
         }
+    }
+
+    #[test]
+    fn characters_of_every_length_are_read_before_an_ellipsis_and_a_mnemonic() {
+        // One, two, three and four bytes before the ellipsis, the key of a
+        // mnemonic written apart of four, and a space of three.
+        for (text, expected) in [
+            ("a\u{2026}", "a"),
+            ("\u{fc}\u{2026}", "\u{fc}"),
+            ("\u{8ffd}\u{2026}", "\u{8ffd}"),
+            ("\u{1f642}\u{2026}", "\u{1f642}"),
+            ("\u{1f642}\u{2026}(_\u{1f642})", "\u{1f642}(_\u{1f642})"),
+            ("\u{1f642}\u{2009}\u{2026}", "\u{1f642}"),
+        ] {
+            assert!(ends_in_ellipsis(text), "{text:?}");
+            assert_eq!(without_ellipsis(text), expected, "{text:?}");
+        }
+        assert!(!ends_in_ellipsis("\u{1f642}"));
+    }
+
+    #[test]
+    fn an_ellipsis_is_found_when_the_program_is_compiled() {
+        const LABEL: bool = ends_in_ellipsis("_Open");
+        const DIALOG: bool = ends_in_ellipsis("_Open\u{2026}");
+        const APART: bool = ends_in_ellipsis("\u{958b}\u{304f}\u{2026}\u{ff08}_O\u{ff09}");
+        assert_eq!((LABEL, DIALOG, APART), (false, true, true));
     }
 
     /// A message, with its context, identifier and translations.
@@ -287,9 +409,16 @@ mod tests {
         #[test]
         fn what_is_left_ends_in_no_ellipsis(text in "(.|…|⋯|\\.|．| |\\(_.\\)){0,24}") {
             let left = without_ellipsis(&text);
-            let label = mnemonic_apart(&left).map_or(&*left, |(label, _)| label.trim_end());
+            let label = mnemonic_apart(left.as_bytes())
+                .map_or(&*left, |open| left[..open].trim_end());
             prop_assert!(FORMS.iter().all(|form| !left.ends_with(form) && !label.ends_with(form)), "{:?}", left);
+            prop_assert!(!ends_in_ellipsis(&left), "{:?}", left);
             prop_assert!(left.len() <= text.len());
+        }
+
+        #[test]
+        fn a_text_ends_in_an_ellipsis_exactly_where_one_is_dropped(text in "(.|…|⋯|\\.|．| |\\(_.\\)){0,24}") {
+            prop_assert_eq!(ends_in_ellipsis(&text), without_ellipsis(&text) != text, "{:?}", text);
         }
 
         #[test]
