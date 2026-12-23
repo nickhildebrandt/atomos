@@ -48,7 +48,7 @@ fn in_its_child(name: &str) -> bool {
     let output = atomos_testkit::run::command(std::env::current_exe().expect("the test binary"))
         .args(["--exact", name, "--nocapture"])
         .env(CHILD, "1")
-        .env("XDG_RUNTIME_DIR", runtime.path())
+        .env("RUNTIME_DIRECTORY", runtime.path())
         .output()
         .expect("the test run again");
     assert!(
@@ -88,9 +88,10 @@ fn a_display_server() -> Serving {
     .expect("a headless screen");
     let mut session = Session::new(screen, us(), Some(seat(&system))).expect("a session");
     assert!(session.is_display_server());
-    let socket = ListeningSocketSource::bind_free().expect("the socket bound");
-    let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").expect("a runtime directory"))
-        .join(socket.name());
+    let runtime =
+        PathBuf::from(std::env::var_os("RUNTIME_DIRECTORY").expect("a runtime directory"));
+    let socket = ListeningSocketSource::bind_free(&runtime).expect("the socket bound");
+    let path = runtime.join(socket.name());
     let signals = session::signals().expect("the signals");
     let (event_loop, listening) =
         session::event_loop(&mut session, socket, signals).expect("its loop");

@@ -54,6 +54,21 @@ app's Help opens, and **the browser** it opens in, offline.
   (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
   served on (decision 0219). The session's unit is a step of its own, which
   reads the account database: it is written once the account is made.
+  **How the compositor is told where the session is:** by systemd's own
+  interfaces and its command line, never by the session's variables. The
+  unit starts `/usr/lib/atomos/atomos-compositor --bus
+  unix:path=/run/atomos-desktop/bus` itself, no wrapper in front of it: the
+  bus's address is an argument the module writes, from the one path the
+  socket is bound at. Its runtime directory is the unit's own,
+  `/run/atomos-desktop` (`RuntimeDirectory=`, mode 0700, the person's),
+  which systemd names to it in `$RUNTIME_DIRECTORY`; it binds its Wayland
+  socket there. PAM sets the session's `XDG_RUNTIME_DIR` and
+  `DBUS_SESSION_BUS_ADDRESS` last of all, after the unit's `Environment=`,
+  to the person's runtime directory the baseline hides, and systemd takes
+  both out again once PAM's environment is merged (`UnsetEnvironment=`,
+  applied after PAM: measured on systemd 257, the sessionpaths block's
+  report). The shell's components are handed the same two places as
+  `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`.
 - **The session's end** (roadmap M0.200): the person logs out as logind
   ends every session -- logind's `TerminateSession` for her own session,
   which logind grants its own account. The machine's shutdown ends it
@@ -71,8 +86,8 @@ app's Help opens, and **the browser** it opens in, offline.
   still serves them. It waits for its clients to leave, at most five
   seconds (`atomos_compositor::ending::ENDING`), says how long they took,
   gives the screen and its devices back, and exits with status 0. A
-  compositor started headless in a terminal of her session inherits her
-  session's bus but is not its display server: it leaves her graphical
+  compositor started headless in a terminal of her session and told her
+  session's bus (`--bus`) is not its display server: it leaves her graphical
   session as it is, as a nested Mutter does. The session's unit then
   starts the session again: the automatic login's stand-in for the
   greeter (below), whose path unit starts the apps anew once the new
