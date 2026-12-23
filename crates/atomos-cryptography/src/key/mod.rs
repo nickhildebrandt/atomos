@@ -209,6 +209,27 @@ impl PrivateKey {
         Ok(pem)
     }
 
+    /// A P-384 key in SEC 1's form (`ECPrivateKey`, its curve named), PEM
+    /// under `-----BEGIN EC PRIVATE KEY-----`, in a box that wipes it: what
+    /// a reader that takes an EC key in no other form reads -- Kubernetes'
+    /// of its service accounts' key, say.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] for a key of another kind, and where OpenSSL would not
+    /// write it.
+    pub fn sec1_pem(&self) -> Result<SecretString, Refused> {
+        if self.kind() != Some(Kind::EcdsaP384) {
+            return Err(Refused::policy(
+                "only a P-384 key is written in SEC 1's form",
+            ));
+        }
+        let mut written = self.key.private_key_to_pem_traditional()?;
+        let pem = SecretString::from(String::from_utf8_lossy(&written).into_owned());
+        written.zeroize();
+        Ok(pem)
+    }
+
     /// What the key is, where the policy names its kind; `None` for one it
     /// does not (a P-256 key, RSA with another exponent or size, DSA).
     #[must_use]
@@ -531,6 +552,27 @@ pub(crate) mod tests {
                     "PublicKey {{ kind: Some({kind:?}), bits: {} }}",
                     public.bits()
                 )
+            );
+        }
+    }
+
+    #[test]
+    fn a_p384_key_alone_is_written_in_sec_1_s_form_and_read_back() {
+        let key = PrivateKey::generate(Kind::EcdsaP384).expect("made");
+        let pem = key.sec1_pem().expect("written");
+        assert!(
+            pem.expose_secret()
+                .starts_with("-----BEGIN EC PRIVATE KEY-----\n")
+        );
+        let read = PrivateKey::read_pem(pem.expose_secret().as_bytes()).expect("read");
+        assert_eq!(read.kind(), Some(Kind::EcdsaP384));
+        assert!(key.public().expect("public").is_public_half_of(&read));
+        for kind in [Kind::Ed25519, Kind::Rsa(RsaBits::B2048)] {
+            let other = PrivateKey::generate(kind).expect("made");
+            let refused = other.sec1_pem().map(|_| ()).expect_err("refused");
+            assert_eq!(
+                refused.to_string(),
+                "only a P-384 key is written in SEC 1's form"
             );
         }
     }

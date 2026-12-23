@@ -272,7 +272,7 @@ table inet atomos {
 \t\ttype filter hook output priority filter; policy accept;
 \t}
 {{ translation }}}
-{{ floor }}";
+{{ floor }}{{ pods }}";
 
 /// What the baseline expects to be given, and therefore what a step carries.
 ///
@@ -299,6 +299,7 @@ const SLOTS: &[&str] = &[
     "reputation",
     "blocked",
     "floor",
+    "pods",
 ];
 
 /// Where the image sizes the connection table and says how long it keeps
@@ -587,6 +588,7 @@ impl Module for Firewall {
         .with("objects", objects(config))
         .with("reputation", reputation(config))
         .with("floor", floor(config))
+        .with("pods", pods(config))
         .with("blocked", blocked(config))
         .with("handshakes", handshakes(config))
         .with(
@@ -997,6 +999,27 @@ fn reverse_paths(config: &Config) -> String {
             format!("iifname != {named} "),
             Some(format!("iifname {named} ")),
         )
+    };
+    // A member of a cluster: a pod's frame bridged to another pod on this
+    // machine is shown with the pod's own interface (`br_netfilter`), which
+    // no route leads back through (docs/modules/firewall.md, bridged
+    // frames). There the source is held to this member's own pods'
+    // addresses instead -- never the whole pods' range, which would let a
+    // pod send as another member's pod (the security review of 2026-12-21).
+    // What a pod sends up through the bridge is held by the strict check
+    // below: another member's subnet routes by the pods' tunnel.
+    let strict = if config.cluster.is_some() {
+        let _ = writeln!(
+            out,
+            "\n\t\t# A pod's own interface, which a frame bridged from it to another pod\n\
+             \t\t# arrives by: no route leads back through it, so its source is held\n\
+             \t\t# to this member's own pods' addresses rather than to the routes --\n\
+             \t\t# not another member's pods', nor any other (decision 0148).\n\
+             \t\tiifname \"{PODS_INTERFACES}\" ip saddr != @{PODS_OWN} counter drop"
+        );
+        format!("{strict}iifname != \"{PODS_INTERFACES}\" ")
+    } else {
+        strict
     };
     let _ = writeln!(
         out,
@@ -1433,6 +1456,17 @@ fn objects(config: &Config) -> String {
             OWN_KEPT.lines()
         );
     }
+    if config.cluster.is_some() {
+        let _ = writeln!(
+            out,
+            "\t# The addresses this member's own pods send from: its subnet of the\n\
+             \t# pods' range, as k3s's flannel says it at every start. k3s's unit\n\
+             \t# writes it to {} and loads it, and every\n\
+             \t# load of the ruleset includes it.\n\
+             \tset {PODS_OWN} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n",
+            atomos_node::pods::FILE
+        );
+    }
     if !filtering::translated(config).is_empty() {
         let _ = writeln!(
             out,
@@ -1480,7 +1514,8 @@ fn openings(config: &Config) -> Vec<Opening> {
             let proxied = filtering::is_proxied(config, &opening);
             let peer = match opening.of() {
                 atomos_config::openings::Of::Backup(address)
-                | atomos_config::openings::Of::Failover(address) => Some(address.clone()),
+                | atomos_config::openings::Of::Failover(address)
+                | atomos_config::openings::Of::Cluster(address) => Some(address.clone()),
                 _ => None,
             };
             let countries = match opening.of() {
@@ -1530,6 +1565,13 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
         Of::Failover(_) => format!("failover.{from}"),
         Of::WireGuard(network) => format!("wireguard.{network}"),
         Of::Link(link) => format!("link.{link}"),
+        // A set for each port and member's address: the ports opened to
+        // each other member of the cluster (decision 0148).
+        Of::Cluster(_) => format!(
+            "cluster.{}{}.{from}",
+            opening.protocol().word(),
+            opening.port()
+        ),
         // A set for each port, as a service's: multicast DNS, SSDP and the
         // answers to the reflector's searches are three rules.
         Of::Reflector => format!(
@@ -1735,8 +1777,9 @@ fn arrival(config: &Config) -> String {
         }))
         .collect();
     let every = "fib daddr . iif type != { local, broadcast, multicast } drop";
+    let pods = pods_to_their_api_server(config);
     if joined.is_empty() {
-        return format!("\t\t{every}\n");
+        return format!("{pods}\t\t{every}\n");
     }
     let mut named: Vec<String> = Vec::new();
     for (wire, tunnel, ..) in &joined {
@@ -1744,7 +1787,7 @@ fn arrival(config: &Config) -> String {
             once(&mut named, name);
         }
     }
-    let mut out = format!("\t\tiifname != {{ {} }} {every}\n", named.join(", "));
+    let mut out = format!("{pods}\t\tiifname != {{ {} }} {every}\n", named.join(", "));
     for (wire, tunnel, address, why) in joined {
         let _ = writeln!(
             out,
@@ -1753,6 +1796,53 @@ fn arrival(config: &Config) -> String {
         );
     }
     out
+}
+
+/// The bridge k3s's pods are on, a member of a cluster's: flannel's.
+const PODS_BRIDGE: &str = "cni0";
+
+/// The interfaces k3s's pods are on, one each, as nftables matches them by
+/// their names' beginning.
+const PODS_INTERFACES: &str = "veth*";
+
+/// The pods' addresses, as the ruleset says them.
+const POD_RANGE: &str = atomos_config::project::POD_RANGE;
+
+/// The set of the addresses this member's own pods send from, which k3s's
+/// unit fills ([`atomos_node::pods`]).
+const PODS_OWN: &str = atomos_node::pods::SET;
+
+/// What every load of a member's ruleset includes after its table: the
+/// set's element as k3s's unit last wrote it -- nothing before k3s's first
+/// start, when no pod exists to send. None for any other machine.
+fn pods(config: &Config) -> String {
+    if config.cluster.is_none() {
+        return String::new();
+    }
+    format!(
+        "\n# The addresses this member's own pods send from, as k3s's unit last\n\
+         # wrote them (decision 0148); none before its first start.\n\
+         include \"{}/*.nft\"\n",
+        atomos_node::pods::DIRECTORY
+    )
+}
+
+/// What a member of a cluster's pods ask of its own API server (decision
+/// 0148): the cluster's service address, translated to this machine's on
+/// the cluster's network as the pod's packet arrives on their bridge --
+/// where the address is no local one of the bridge's, and the check after
+/// it would drop the packet. Nothing for any other machine.
+fn pods_to_their_api_server(config: &Config) -> String {
+    let Some(cluster) = &config.cluster else {
+        return String::new();
+    };
+    format!(
+        "\t\t# The cluster {}'s pods, to this member's API server.\n\
+         \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {} tcp dport {} accept\n",
+        cluster.name,
+        cluster.address,
+        atomos_config::project::API_PORT
+    )
 }
 
 /// The interfaces a network is on this machine: its own, and the tunnel
@@ -1803,7 +1893,13 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     // And one per opening, which is where a rate limit keeps its count. These
     // are written rather than declared by anybody: §12 says every service is
     // rate limited and that nobody has to switch it on.
+    // A set two openings count in -- one port opened to each other member of
+    // a cluster -- is declared once.
+    let mut declared = std::collections::BTreeSet::new();
     for opening in openings {
+        if !declared.insert(opening.flood.set.as_str()) {
+            continue;
+        }
         out.push_str(&sender_sets(config, opening));
     }
     for network in atomos_config::openings::echoed(config) {
@@ -1980,7 +2076,17 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
     // `add` lapses ten minutes after its first packet however busy the
     // sender, and an accepted sender could outlive its count -- uncounted,
     // where the ceiling's set had meanwhile filled.
+    // And counted once: a port opened to several peers in one set is one
+    // ceiling, which a rule for each peer would spend as many times.
+    let mut counted = std::collections::BTreeSet::new();
     for opening in openings {
+        if !counted.insert((
+            opening.flood.set.as_str(),
+            opening.protocol.word(),
+            opening.port,
+        )) {
+            continue;
+        }
         let (new, key) = (
             opening.flood.limit.counting.nft(),
             opening.flood.limit.by.nft(),
@@ -2336,6 +2442,35 @@ fn forwarding(config: &Config) -> String {
                 "\t\tiifname \"{own}\" oifname \"{}\" ip daddr {{ {theirs} }} accept\n\
                  \t\tiifname \"{}\" oifname \"{own}\" ip saddr {{ {theirs} }} accept",
                 link.name, link.name
+            );
+        }
+    }
+
+    // A member of a cluster (decision 0148): its pods reach each other --
+    // on this machine, across its bridge, and on the others, through the
+    // pods' tunnel -- and the API servers of the other members, which a
+    // pod asks by the cluster's own service address. Nothing else: where
+    // else a pod may go is a policy of the cluster's (roadmap M5.13).
+    if let Some(cluster) = &config.cluster {
+        let others: Vec<&str> = cluster
+            .others(&config.name.value)
+            .map(|member| member.address.as_str())
+            .collect();
+        let _ = writeln!(
+            out,
+            "\n\t\t# The cluster {}'s pods, to each other.\n\
+             \t\tip saddr {POD_RANGE} ip daddr {POD_RANGE} accept",
+            cluster.name
+        );
+        if !others.is_empty() {
+            let _ = writeln!(
+                out,
+                "\t\t# And to the other members' API servers.\n\
+                 \t\tiifname \"{PODS_BRIDGE}\" oifname \"{}\" ip saddr {POD_RANGE} ip daddr {{ {} }} \
+                 tcp dport {} accept",
+                cluster.network,
+                others.join(", "),
+                atomos_config::project::API_PORT
             );
         }
     }

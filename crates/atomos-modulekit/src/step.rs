@@ -445,6 +445,7 @@ mod tests {
             name: "dbip-country-lite",
             template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
             most: 1 << 26,
+            sha256: None,
         };
         let planned = Step::new("geo", "place countries", crate::limit::Limit::minutes(1))
             .downloading(Wanted { most: 1, ..wanted })

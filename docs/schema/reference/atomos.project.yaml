@@ -122,6 +122,19 @@ sites:
       - name: server-room
         position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
       - name: office
+    # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
+    # on no machine of the site.
+    cluster:
+      # The machines that run k3s, each a server of its control plane and a
+      # voter of its etcd: one, or three to seven -- four or six are said
+      # to add no fault tolerance -- each a single machine of the site with
+      # a pool and a vault opened at boot, a router as any other. The first
+      # named founds the cluster. Required.
+      machines: [node]
+      # The network the members speak on. Written only where they share
+      # several at fixed addresses, as node does; default: the one network
+      # they share.
+      network: lan
   - name: vaduz
     timezone: Europe/Zurich
     country: LI
@@ -252,6 +265,9 @@ machines:
   - name: desk
     site: berlin
     instances: many
+  - name: node
+    site: berlin
+    instances: one
 
 # WireGuard between two sites' machines, each the provider of its site's
 # networks and on an exposed network. Default: none.
