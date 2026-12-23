@@ -16,6 +16,12 @@ decided by the coordinator); the licence exception it needs waits for Q-407
 > third-party notices; the HTML manual also ships offline in the Debian
 > package. The licence exception no longer waits.
 
+> **Amended 2026-12-23** (Nick, voice, 03:09, D-20261223-0309): the full
+> documentation is on the web only, and `man` fetches it; the HTML manual
+> no longer goes into a package for the machine, so the offline copy the
+> amendment above names is interim until the study corecommands proposes
+> the record.
+
 ## Context
 
 The manual is the user's documentation, beside the brain in `docs/`, which
