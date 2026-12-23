@@ -16,12 +16,11 @@ use crate::escaping::AutoEscape;
 use crate::value::Value;
 
 /// Where a template's text goes as it renders: the output itself, or the
-/// innermost `{% set %}` or `{% filter %}` block capturing it. A formatter
-/// writes a value into it.
+/// innermost `{% set %}` or `{% filter %}` block capturing it.
 ///
 /// Neither takes more than 16 MiB: a write past that is refused, and the
 /// render fails saying why. What is written is paid for in fuel.
-pub struct Output<'a> {
+pub(crate) struct Output<'a> {
     w: &'a mut (dyn fmt::Write + 'a),
     /// How much the output itself holds.
     written: usize,
@@ -30,15 +29,6 @@ pub struct Output<'a> {
     /// Whether a write was refused for the length.
     too_long: bool,
     capture_stack: Vec<String>,
-}
-
-impl fmt::Debug for Output<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Output")
-            .field("written", &self.written)
-            .field("captures", &self.capture_stack.len())
-            .finish_non_exhaustive()
-    }
 }
 
 impl<'a> Output<'a> {
@@ -77,7 +67,7 @@ impl<'a> Output<'a> {
     ///
     /// The writer's own, where it refused the text; and a refusal where the
     /// text would pass 16 MiB.
-    pub fn write_str(&mut self, s: &str) -> Result<(), fmt::Error> {
+    pub(crate) fn write_str(&mut self, s: &str) -> Result<(), fmt::Error> {
         let held = self.capture_stack.last().map_or(self.written, String::len);
         if held.saturating_add(s.len()) > MAX_TEXT {
             self.too_long = true;
@@ -113,16 +103,6 @@ impl<'a> Output<'a> {
                 ErrorKind::WriteFailure,
                 "the output refused what was written",
             )
-        }
-    }
-
-    /// `error`, or the length where a write was refused for it -- which a
-    /// formatter sees only as a write that failed.
-    pub(crate) fn explain(&mut self, error: Error) -> Error {
-        if std::mem::take(&mut self.too_long) {
-            too_long()
-        } else {
-            error
         }
     }
 }

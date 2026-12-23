@@ -455,8 +455,7 @@ fn lapsing(file: &Path) -> Result<bool, Error> {
 fn instance(project: &Path) -> Result<(String, String), Error> {
     let display = project.display().to_string();
     let source = crate::reading::hand_written(project)?;
-    let (_, rendered) = crate::reading::resolved(project, &display, &source)?;
-    let read = atomos_config::project::read(&display, &rendered)?;
+    let (read, _) = crate::reading::project_read(project, &display, &source)?;
     let domain = read.domain.map(|domain| domain.value).context(
         "the internal CA vouches for names under the instance's domain and no others, and the \
          project has none: write `domain:` first",

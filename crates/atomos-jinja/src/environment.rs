@@ -4,9 +4,9 @@
 // License 2.0 (ATTRIBUTION.md); changed for atomos: no loader, no debug mode
 // and no second syntax.
 
-//! The environment: the filters, tests and globals a template can use, the
-//! fuel a render has and the formatter that writes a value, set once and
-//! holding for every template compiled against it.
+//! The environment: the filters, tests and globals a template can use and the
+//! fuel a render has, set once and holding for every template compiled
+//! against it.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -15,21 +15,15 @@ use std::sync::Arc;
 
 use crate::defaults;
 use crate::error::Error;
-use crate::escaping::{AutoEscape, write_escaped};
-use crate::macros::ok;
-use crate::output::Output;
+use crate::escaping::AutoEscape;
 use crate::template::{CompiledTemplate, Template};
-use crate::undefined::assert_defined;
 use crate::value::Value;
-use crate::vm::State;
-
-type FormatterFunc = dyn Fn(&mut Output, &State, &Value) -> Result<(), Error> + Sync + Send;
 
 /// The fuel a render has unless [`Environment::set_fuel`] says otherwise:
 /// the bound atomos renders with -- far past any file it renders, where a
 /// loop over ten thousand hosts is a few hundred thousand, and far short of
 /// a loop over a billion items, or a wait.
-pub const DEFAULT_FUEL: u64 = 50_000_000;
+pub(crate) const DEFAULT_FUEL: u64 = 50_000_000;
 
 /// How templates are compiled and rendered: the filters, tests and globals
 /// they can use, and the settings that hold for every one of them.
@@ -42,8 +36,6 @@ pub struct Environment<'source> {
     filters: Arc<BTreeMap<Cow<'source, str>, Value>>,
     tests: Arc<BTreeMap<Cow<'source, str>, Value>>,
     globals: Arc<BTreeMap<Cow<'source, str>, Value>>,
-    /// How a printed value is written, where not as it displays.
-    formatter: Option<Arc<FormatterFunc>>,
     fuel: u64,
     /// How a template is escaped where no `autoescape` block says
     /// otherwise.
@@ -81,7 +73,6 @@ impl<'source> Environment<'source> {
             filters: defaults::get_builtin_filters(),
             tests: defaults::get_builtin_tests(),
             globals: defaults::get_globals(),
-            formatter: None,
             fuel: DEFAULT_FUEL,
             auto_escape: AutoEscape::None,
         }
@@ -113,17 +104,6 @@ impl<'source> Environment<'source> {
         source: &'source str,
     ) -> Result<Template<'_, 'source>, Error> {
         Ok(Template::new(self, CompiledTemplate::new(name, source)?))
-    }
-
-    /// How a value printed with `{{ }}` is written: by default as it displays,
-    /// and HTML-escaped inside an `{% autoescape true %}` block. A formatter
-    /// set here writes every value itself, and escapes nothing it does not
-    /// escape itself.
-    pub fn set_formatter<F>(&mut self, f: F)
-    where
-        F: Fn(&mut Output, &State, &Value) -> Result<(), Error> + 'static + Sync + Send,
-    {
-        self.formatter = Some(Arc::new(f));
     }
 
     /// How much work a render may do, in fuel: most instructions cost one,
@@ -163,21 +143,6 @@ impl<'source> Environment<'source> {
     /// Looks up a test function.
     pub(crate) fn get_test(&self, name: &str) -> Option<&Value> {
         self.tests.get(name)
-    }
-
-    /// Writes a value `{{ }}` printed: Jinja2's finalization, done as the
-    /// value is written rather than as a value made first.
-    pub(crate) fn format(
-        &self,
-        value: &Value,
-        state: &State,
-        out: &mut Output,
-    ) -> Result<(), Error> {
-        ok!(assert_defined(value));
-        match self.formatter {
-            None => write_escaped(out, state.auto_escape(), value),
-            Some(ref formatter) => formatter(out, state, value),
-        }
     }
 }
 

@@ -1,8 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 36c7cbf6ed4d7d0032dd0ddee82c11ba2fc4a1425c826c9999bf5c51c2003abd # shrinks to value = ""
-cc f14619007437bbb5f5c2c4bd7c77baab5c5a5a4439524ba5c68df575c4d56f22 # shrinks to template = "\n{{ v }}\n", value = "a\n#c\nd: e"

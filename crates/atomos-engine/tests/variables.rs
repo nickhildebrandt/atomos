@@ -9,17 +9,18 @@
 //! step it feeds**, because that is what makes the cache correct without the
 //! cache knowing anything about variables.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use atomos_config::schema::variables::Variable;
+use atomos_config::project;
+use atomos_config::schema::variables::{Datum, Variable};
+use atomos_config::substitution::Scope;
 use atomos_engine::variables::{self, Resolved};
-use atomos_template::Value;
 use atomos_yaml::Spanned;
 
 /// A text value, as a test writes one.
-fn text(value: &str) -> Value {
-    Value::Text(value.to_owned())
+fn text(value: &str) -> Datum {
+    Datum::Text(value.to_owned())
 }
 
 /// A directory of this test's own, so two tests cannot see each other's files,
@@ -42,29 +43,48 @@ fn beside(named: &str) -> Beside {
     )
 }
 
-/// The block, as `block_of` would have read it.
-fn block(source: &str) -> BTreeMap<String, Spanned<Variable>> {
-    atomos_config::schema::variables::block_of("gw.yaml", source).expect("the block parses")
+/// The file's variables, as `declared` reads them.
+fn declared(source: &str) -> Vec<Spanned<Variable>> {
+    atomos_config::schema::variables::declared("gw.yaml", source).expect("the list reads")
 }
 
 fn resolve(source: &str, beside: &Path) -> Resolved {
-    variables::resolve("gw.yaml", &block(source), beside)
+    variables::resolve("gw.yaml", &declared(source), beside)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The machine `gw`'s file `source`, read with `values` for its variables:
+/// `${name}` put in as decision 0282 T2 says.
+fn machine_read_with(
+    source: &str,
+    values: &atomos_config::substitution::Values,
+) -> project::MachineFile {
+    project::machine_with(
+        "gw.atomos.yaml",
+        source,
+        &Scope {
+            own: Some(values),
+            project: None,
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
 fn a_literal_a_file_and_a_command_all_end_up_as_values() {
+    // §14b's three sources; technique: partition (a literal, a file, a
+    // command); oracle: each value and the source the log names for it.
     let directory = beside("three");
     std::fs::write(directory.join("VERSION"), "2.4.1\n").expect("a file to read");
 
     let resolved = resolve(
         "\
 variables:
-  written:
+  - name: written
     value: in the file
-  read:
+  - name: read
     file: VERSION
-  printed:
+  - name: printed
     command: [/bin/echo, one, two]
 ",
         &directory,
@@ -78,8 +98,9 @@ variables:
     // they were written and a space is not a separator (§15.7).
     assert_eq!(resolved.values["printed"], text("one two"));
 
-    // And what each came from, for the build log: a value somebody has to trace
-    // is a value whose source is written down beside it (§13).
+    // And what each came from, for the build log, in the order the file
+    // declares them: a value somebody has to trace is a value whose source is
+    // written down beside it (§13).
     let how: Vec<(&str, &str)> = resolved
         .how
         .iter()
@@ -88,37 +109,39 @@ variables:
     assert_eq!(
         how,
         vec![
-            ("printed", "/bin/echo one two"),
-            ("read", "the file VERSION"),
             ("written", "a literal"),
+            ("read", "the file VERSION"),
+            ("printed", "/bin/echo one two"),
         ]
     );
 }
 
 #[test]
 fn a_command_runs_where_it_was_told_to_and_nowhere_else() {
+    // §15.7 (the configuration's own directory unless the declaration names
+    // another); technique: partition (no working directory, one named);
+    // oracle: what `pwd` printed.
     let directory = beside("working-directory");
     std::fs::create_dir_all(directory.join("source")).expect("a subdirectory");
 
     let resolved = resolve(
         "\
 variables:
-  here:
+  - name: here
     command: [/bin/pwd]
-  there:
+  - name: there
     command: [/bin/pwd]
     working_directory: source
 ",
         &directory,
     );
 
-    let Value::Text(here) = &resolved.values["here"] else {
+    let Datum::Text(here) = &resolved.values["here"] else {
         panic!("a path is text");
     };
-    let Value::Text(there) = &resolved.values["there"] else {
+    let Datum::Text(there) = &resolved.values["there"] else {
         panic!("a path is text");
     };
-    // The configuration's own directory unless the declaration names another.
     assert!(
         here.ends_with(
             directory
@@ -134,6 +157,10 @@ variables:
 
 #[test]
 fn a_command_runs_in_a_fixed_environment_and_inherits_nothing() {
+    // §15.7 (a fixed environment); technique: state (a variable this process
+    // holds, the locale the build fixes); oracle: `printenv`'s exit status
+    // and output.
+    //
     // What a program prints must not depend on the shell the build started in.
     // The proof is the sharpest one available: `printenv` exits non-zero when the
     // variable it is asked for is not there, and `HOME` is in every environment a
@@ -147,10 +174,10 @@ fn a_command_runs_in_a_fixed_environment_and_inherits_nothing() {
 
     let error = variables::resolve(
         "gw.yaml",
-        &block(
+        &declared(
             "\
 variables:
-  inherited:
+  - name: inherited
     command: [/usr/bin/printenv, HOME]
 ",
         ),
@@ -168,7 +195,7 @@ variables:
     let locale = resolve(
         "\
 variables:
-  locale:
+  - name: locale
     command: [/usr/bin/printenv, LC_ALL]
 ",
         &directory,
@@ -178,6 +205,9 @@ variables:
 
 #[test]
 fn a_command_that_would_ask_a_question_reads_end_of_file() {
+    // §15.7 (nothing interactive); technique: error guessing (a program that
+    // reads standard input); oracle: the empty value it printed.
+    //
     // A build that stops on a prompt hangs in somebody's pipeline at three in
     // the morning. Standard input is closed rather than inherited, so a program
     // that reads it gets nothing and finishes.
@@ -185,7 +215,7 @@ fn a_command_that_would_ask_a_question_reads_end_of_file() {
     let resolved = resolve(
         "\
 variables:
-  asked:
+  - name: asked
     command: [/usr/bin/cat]
 ",
         &directory,
@@ -195,13 +225,16 @@ variables:
 
 #[test]
 fn a_command_that_fails_stops_the_build_and_says_what_it_said() {
+    // §14b (a refusal before anything is built) and §6 (where); technique:
+    // error guessing (a command that exits non-zero); oracle: the message's
+    // place, command, standard error and consequence.
     let directory = beside("failing");
     let refused = variables::resolve(
         "gw.yaml",
-        &block(
+        &declared(
             "\
 variables:
-  broken:
+  - name: broken
     command: [/bin/ls, /nowhere/at/all]
 ",
         ),
@@ -224,13 +257,15 @@ variables:
 
 #[test]
 fn a_program_that_is_not_there_is_named_rather_than_guessed_at() {
+    // §15.7 (no PATH lookup); technique: error guessing (a program that does
+    // not exist); oracle: the message naming it and the rule.
     let directory = beside("absent");
     let error = variables::resolve(
         "gw.yaml",
-        &block(
+        &declared(
             "\
 variables:
-  absent:
+  - name: absent
     command: [/usr/bin/atomos-no-such-program, --version]
 ",
         ),
@@ -247,15 +282,19 @@ variables:
 
 #[test]
 fn a_directory_that_is_not_one_is_said_rather_than_the_program() {
+    // §6 (the part that failed); technique: error guessing (a working
+    // directory that is not there); oracle: the place of `working_directory`
+    // and the words for it.
+    //
     // And pointed at where the directory is written, not where the program is:
     // the program is fine.
     let directory = beside("nowhere");
     let error = variables::resolve(
         "gw.yaml",
-        &block(
+        &declared(
             "\
 variables:
-  here:
+  - name: here
     command: [/usr/bin/true]
     working_directory: ./nowhere
 ",
@@ -270,6 +309,9 @@ variables:
 
 #[test]
 fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
+    // A value is a regular file's contents; technique: partition (a named
+    // pipe, a device); oracle: the refusal at `file`.
+    //
     // A named pipe opened for reading waits for a writer that never comes,
     // and a device gives for as long as it likes: neither is a value.
     let directory = beside("not-a-file");
@@ -284,7 +326,7 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
     for (path, column) in [("./pipe", 11), ("/dev/zero", 11)] {
         let error = variables::resolve(
             "gw.yaml",
-            &block(&format!("variables:\n  v:\n    file: {path}\n")),
+            &declared(&format!("variables:\n  - name: v\n    file: {path}\n")),
             &directory,
         )
         .expect_err("not a file");
@@ -296,6 +338,10 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
 
 #[test]
 fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from() {
+    // The 16 MiB bound on a value; technique: boundary (one byte past it, and
+    // without end) over a file and commands; oracle: the refusal at its
+    // source, within a minute.
+    //
     // A file a byte past the bound, and a command that prints without end:
     // neither is held until the memory runs out, and the command is stopped
     // rather than waited for.
@@ -317,7 +363,7 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
     ] {
         let error = variables::resolve(
             "gw.yaml",
-            &block(&format!("variables:\n  v:\n    {source}\n")),
+            &declared(&format!("variables:\n  - name: v\n    {source}\n")),
             &directory,
         )
         .expect_err("more than a value");
@@ -333,7 +379,8 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
 
 #[test]
 fn a_value_of_exactly_the_bound_is_a_value() {
-    // 16 MiB is the most a value holds, and a value may hold the most.
+    // The 16 MiB bound on a value; technique: boundary (exactly the bound)
+    // over a file and a command; oracle: the length of the value held.
     let directory = beside("the-bound");
     std::fs::File::create(directory.join("bound"))
         .and_then(|file| file.set_len(16 << 20))
@@ -342,8 +389,11 @@ fn a_value_of_exactly_the_bound_is_a_value() {
         "file: ./bound",
         "command: [/usr/bin/head, -c, '16777216', /dev/zero]",
     ] {
-        let resolved = resolve(&format!("variables:\n  v:\n    {source}\n"), &directory);
-        let Value::Text(held) = &resolved.values["v"] else {
+        let resolved = resolve(
+            &format!("variables:\n  - name: v\n    {source}\n"),
+            &directory,
+        );
+        let Datum::Text(held) = &resolved.values["v"] else {
             panic!("{source}: {:?}", resolved.how);
         };
         assert_eq!(held.len(), 16 << 20, "{source}");
@@ -352,13 +402,15 @@ fn a_value_of_exactly_the_bound_is_a_value() {
 
 #[test]
 fn a_file_that_cannot_be_read_names_the_file_and_the_variable() {
+    // §6; technique: error guessing (a file that is not there); oracle: the
+    // place of `file`, the variable and the path in the message.
     let directory = beside("unreadable");
     let error = variables::resolve(
         "gw.yaml",
-        &block(
+        &declared(
             "\
 variables:
-  missing:
+  - name: missing
     file: VERSION
 ",
         ),
@@ -372,15 +424,15 @@ variables:
 }
 
 #[test]
-fn output_with_several_lines_is_text_a_template_can_take_apart() {
-    // Q-069: string processing of a command's output is the point, so a value
-    // with line breaks is a value, and `lines`, `split` and `trim` take it apart.
+fn output_with_several_lines_is_one_text_value() {
+    // Q-069 (a value with line breaks is a value); technique: partition
+    // (several lines, one line); oracle: the value, and the log's line for it.
     let directory = beside("several-lines");
     std::fs::write(directory.join("HOSTS"), "alpha\nbeta\ngamma\n").expect("a file");
     let resolved = resolve(
         "\
 variables:
-  hosts:
+  - name: hosts
     file: HOSTS
 ",
         &directory,
@@ -392,25 +444,20 @@ variables:
     );
     // One line is said as it is.
     std::fs::write(directory.join("HOST"), "alpha\n").expect("a file");
-    let one = resolve("variables:\n  host:\n    file: HOST\n", &directory);
+    let one = resolve("variables:\n  - name: host\n    file: HOST\n", &directory);
     assert_eq!(one.how[0].value, "alpha");
-
-    let rendered = variables::rendered(
-        "gw.yaml",
-        "count: {{ hosts | lines | length }}\nlast: {{ (hosts | lines | list)[2] }}\n",
-        &resolved,
-    )
-    .expect("it renders");
-    // The last line is text, and printed as one value: in quotes (Q-101).
-    assert_eq!(rendered, "count: 3\nlast: \"gamma\"\n");
 }
 
 #[test]
 fn a_number_is_detected_only_where_it_would_print_the_same() {
-    // Arithmetic needs numbers, and a command prints text. Text that is written
-    // the way a number prints becomes one -- and nothing else does, so that
-    // `{{ value }}` always prints exactly what the command said: `0123` would
-    // print as 123, so it stays text.
+    // `detected`'s canonical form; technique: partition (whole, negative,
+    // decimal) against error guessing (padded, signed, a version, a trailing
+    // zero); oracle: the kind of each value.
+    //
+    // A command prints text. Text that is written the way a number prints
+    // becomes one -- and nothing else does, so that `${value}` inside text
+    // always puts in exactly what the command said: `0123` would print as
+    // 123, so it stays text.
     let directory = beside("numbers");
     for (file, contents) in [
         ("WHOLE", "16\n"),
@@ -426,78 +473,122 @@ fn a_number_is_detected_only_where_it_would_print_the_same() {
     let resolved = resolve(
         "\
 variables:
-  whole: { file: WHOLE }
-  negative: { file: NEGATIVE }
-  decimal: { file: DECIMAL }
-  padded: { file: PADDED }
-  signed: { file: SIGNED }
-  version: { file: VERSION }
-  trailing: { file: TRAILING }
+  - { name: whole, file: WHOLE }
+  - { name: negative, file: NEGATIVE }
+  - { name: decimal, file: DECIMAL }
+  - { name: padded, file: PADDED }
+  - { name: signed, file: SIGNED }
+  - { name: version, file: VERSION }
+  - { name: trailing, file: TRAILING }
 ",
         &directory,
     );
-    assert_eq!(resolved.values["whole"], Value::Number(16));
-    assert_eq!(resolved.values["negative"], Value::Number(-3));
-    assert_eq!(resolved.values["decimal"], Value::Decimal(1.5));
+    assert_eq!(resolved.values["whole"], Datum::Number(16));
+    assert_eq!(resolved.values["negative"], Datum::Number(-3));
+    assert_eq!(resolved.values["decimal"], Datum::Decimal(1.5));
     for kept_as_text in ["padded", "signed", "version", "trailing"] {
         assert!(
-            matches!(resolved.values[kept_as_text], Value::Text(_)),
+            matches!(resolved.values[kept_as_text], Datum::Text(_)),
             "{kept_as_text} would not print the same as a number"
         );
     }
 }
 
 #[test]
-fn arithmetic_works_on_numbers_and_fails_on_text() {
-    // "Arithmetic on automatically detected numbers, with an error on strings"
-    // (Q-069): a number from a command multiplies; text in arithmetic is a
-    // build that stops, naming the line, rather than a string concatenated by
-    // accident.
-    let directory = beside("arithmetic");
-    let resolved = resolve(
-        "\
+fn a_small_decimal_is_put_into_text_and_logged_as_the_command_printed_it() {
+    // `detected`'s promise and decision 0282 T2: text put around a decimal
+    // holds the digits that were printed. Technique: boundary (a decimal
+    // whose shortest form has an exponent, `1e-5`); oracle: the log's value
+    // and the description, each `0.00001`.
+    let directory = beside("small");
+    std::fs::write(directory.join("SMALL"), "0.00001\n").expect("a file");
+    let source = "\
 variables:
-  cores:
-    command: [/bin/echo, \"8\"]
-  factor:
-    value: 2
-  name:
-    value: gw
-",
-        &directory,
-    );
-    let rendered = variables::rendered("gw.yaml", "workers: {{ cores * factor + 1 }}\n", &resolved)
-        .expect("numbers add up");
-    assert_eq!(rendered, "workers: 17\n");
-
-    let error = variables::rendered("gw.yaml", "workers: {{ name * factor + 1 }}\n", &resolved)
-        .expect_err("text is not a number");
-    let said = error.to_string();
-    assert!(
-        said.starts_with("gw.yaml:1:13: invalid operation"),
-        "{said}"
+  - name: small
+    file: SMALL
+description: \"v${small}\"
+";
+    let resolved = resolve(source, &directory);
+    assert_eq!(resolved.values["small"], Datum::Decimal(0.00001));
+    assert_eq!(resolved.how[0].value, "0.00001");
+    let file = machine_read_with(source, &resolved.values);
+    assert_eq!(
+        file.description.as_ref().map(|d| d.value.as_str()),
+        Some("v0.00001")
     );
 }
 
 #[test]
-fn the_rendered_configuration_is_the_one_that_is_parsed() {
-    let directory = beside("rendered");
+fn the_values_resolved_are_the_ones_the_machine_s_file_is_read_with() {
+    // Decision 0282 T2 (a value inside text, and a list as the whole of a
+    // value); technique: partition (spliced, whole); oracle: the machine's
+    // file as read -- its description, its packages and the names it used.
+    let directory = beside("substituted");
     let source = "\
 variables:
-  who:
+  - name: who
     value: the one in the cupboard
-description: \"{{ who }}\"
+  - name: tools
+    value: [curl, jq]
+description: \"gw, ${who}\"
+packages: ${tools}
 ";
     let resolved = resolve(source, &directory);
-    let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
-    assert!(rendered.contains("description: \"the one in the cupboard\""));
-
-    let config =
-        atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
+    let file = machine_read_with(source, &resolved.values);
     assert_eq!(
-        config.description.as_ref().map(|d| d.value.as_str()),
-        Some("the one in the cupboard")
+        file.description.as_ref().map(|d| d.value.as_str()),
+        Some("gw, the one in the cupboard")
     );
+    let packages: Vec<&str> = file
+        .packages
+        .iter()
+        .map(|package| package.value.as_str())
+        .collect();
+    assert_eq!(packages, ["curl", "jq"]);
+    assert_eq!(
+        file.used,
+        BTreeSet::from(["tools".to_owned(), "who".to_owned()])
+    );
+}
+
+#[test]
+fn what_a_command_or_a_file_gives_is_data_never_substituted_again() {
+    // Decision 0282 T3; technique: error guessing over the three ways a
+    // value comes from outside the file -- a command's output, a file's
+    // text, and a file's text read as YAML -- each holding a `${` of a name
+    // nobody declares, a Jinja expression and a Jinja statement; oracle: the
+    // description is that text, as it was given, and nothing but the
+    // variable itself is used. Substituted again, the `${x}` would be
+    // refused as a variable no file declares.
+    let directory = beside("data");
+    let given = "${x} {{ x }} {% if %}";
+    std::fs::write(directory.join("given.txt"), given).expect("written");
+    std::fs::write(
+        directory.join("given.yaml"),
+        format!("{}\n", serde_json::to_string(given).expect("text")),
+    )
+    .expect("written");
+    for (way, declaration) in [
+        (
+            "command",
+            "command: [/bin/echo, \"$${x} {{ x }} {% if %}\"]",
+        ),
+        ("file", "file: given.txt"),
+        ("file read as YAML", "file: given.yaml\n    parse: yaml"),
+    ] {
+        let source = format!(
+            "variables:\n  - name: given\n    {declaration}\ndescription: \"${{given}}\"\n"
+        );
+        let resolved = resolve(&source, &directory);
+        assert_eq!(resolved.values["given"], text(given), "{way}");
+        let file = machine_read_with(&source, &resolved.values);
+        assert_eq!(
+            file.description.as_ref().map(|d| d.value.as_str()),
+            Some(given),
+            "{way}"
+        );
+        assert_eq!(file.used, BTreeSet::from(["given".to_owned()]), "{way}");
+    }
 }
 
 /// A module whose step carries the description, which is where a variable's
@@ -543,24 +634,40 @@ impl atomos_modulekit::module::Module for Says {
 
 #[test]
 fn a_changed_variable_changes_the_key_of_every_step_it_feeds() {
-    // §14b's own sentence, and the reason resolution is a phase rather than a
-    // convenience: the variables are part of what the configuration *is*, so a
-    // changed value reaches the cache key of everything derived from it without
-    // the cache knowing that variables exist.
+    // §13/§14b; technique: state (one value, another, the same again);
+    // oracle: the key of the step the description feeds.
+    //
+    // The reason resolution is a phase rather than a convenience: the
+    // variables are part of what the configuration *is*, so a changed value
+    // reaches the cache key of everything derived from it without the cache
+    // knowing that variables exist.
     let directory = beside("keys");
     let of = |value: &str| {
         let source = format!(
             "\
+target: installation
+keyboard: us
+locale: C.UTF-8
+journal: {{ keep: 90d }}
+sleep: allowed
 variables:
-  who:
+  - name: who
     value: {value}
-description: \"{{{{ who }}}}\"
+description: \"${{who}}\"
 "
         );
         let resolved = resolve(&source, &directory);
-        let rendered = variables::rendered("gw.yaml", &source, &resolved).expect("it renders");
-        let config =
-            atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("it reads");
+        let alone = project::read(project::FILE, &project::alone_s("gw"))
+            .expect("the project of one machine");
+        let file = machine_read_with(&source, &resolved.values);
+        let config = project::assemble_every(
+            &alone,
+            project::FILE,
+            vec![(&alone.machines[0], "gw.atomos.yaml".to_owned(), file)],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .remove(0)
+        .2;
         let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Says)], |_| {
             atomos_modulekit::registry::Derived::new(1, false)
         })
@@ -583,71 +690,18 @@ description: \"{{{{ who }}}}\"
 }
 
 #[test]
-fn a_loop_writes_the_configuration_a_list_describes() {
-    // The full language (Q-069): a list of tables, walked by a loop, becomes a
-    // block of YAML. What the rest of the tool sees is the text it produced.
-    let directory = beside("loop");
-    let source = "\
-variables:
-  admins:
-    value:
-      - { name: ada, shell: /bin/bash }
-      - { name: grace, shell: /bin/zsh }
-users:
-{%- for admin in admins %}
-  - name: {{ admin.name }}
-    shell: {{ admin.shell }}
-    service: false
-{%- endfor %}
-";
-    let resolved = resolve(source, &directory);
-    let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
-    let config =
-        atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
-    let names: Vec<&str> = config
-        .users
-        .iter()
-        .map(|user| user.name.value.as_str())
-        .collect();
-    assert_eq!(names, ["ada", "grace"]);
-}
-
-#[test]
-fn a_name_nothing_declared_is_a_refusal_naming_the_file_and_the_line() {
-    // The file, line and column, and the name: "undefined value" on its own
-    // would name nothing (§6).
-    let error = variables::rendered(
-        "gw.yaml",
-        "description: \"{{ nobody }}\"\n",
-        &Resolved::default(),
-    )
-    .expect_err("an undefined variable");
-    assert_eq!(
-        error.to_string(),
-        "gw.yaml:1:18: `nobody` is not set, and no name is"
-    );
-}
-
-#[test]
-fn a_configuration_with_no_template_syntax_is_returned_untouched() {
-    // The common case, and it must not depend on a template engine agreeing
-    // with YAML about braces: nothing is rendered when there is nothing to
-    // render.
-    let source = "description: a { b } c\n";
-    let same = variables::rendered("gw.yaml", source, &Resolved::default()).expect("no change");
-    assert_eq!(same, source);
-}
-
-#[test]
 fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
+    // Exactly one source (rule S3), held again at resolution; technique:
+    // error guessing (no source, an empty command, each set after the check);
+    // oracle: the refusal naming the variable at its entry.
+    //
     // The check step makes exactly one source present, so neither of these can
     // reach a build through the command line. They can reach this function
     // through a caller that skipped the check, and a guess there would be a
-    // value nobody wrote — so both are refusals.
-    // Each one a variable the check step saw, changed after it looked.
+    // value nobody wrote -- so both are refusals.
     let directory = beside("unchecked");
-    let mut sourceless = block("variables:\n  nothing:\n    value: 1\n");
-    if let Some(variable) = sourceless.get_mut("nothing") {
+    let mut sourceless = declared("variables:\n  - name: nothing\n    value: 1\n");
+    for variable in &mut sourceless {
         variable.value.value = None;
     }
     let error = variables::resolve("gw.yaml", &sourceless, &directory)
@@ -659,13 +713,13 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     );
     // Where the variable is, since it has no part of its own that failed.
     assert!(
-        error.to_string().starts_with("gw.yaml:3:"),
+        error.to_string().starts_with("gw.yaml:2:"),
         "{}",
         atomos_error::said(&error)
     );
 
-    let mut empty = block("variables:\n  empty:\n    command: [/usr/bin/true]\n");
-    if let Some(variable) = empty.get_mut("empty") {
+    let mut empty = declared("variables:\n  - name: empty\n    command: [/usr/bin/true]\n");
+    for variable in &mut empty {
         variable.value.command = Some(Vec::new());
     }
     let error = variables::resolve("gw.yaml", &empty, &directory)
@@ -679,15 +733,18 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
 
 #[test]
 fn output_that_is_not_text_is_refused_as_such() {
+    // A value is text; technique: error guessing (a byte that is not UTF-8);
+    // oracle: the refusal naming the variable and why.
+    //
     // A value goes into a YAML file and from there into an image. Bytes that are
     // not text would be a value nobody can read in a file everybody reads.
     let directory = beside("not-text");
     let error = variables::resolve(
         "gw.yaml",
-        &block(
+        &declared(
             "\
 variables:
-  bytes:
+  - name: bytes
     command: [/usr/bin/printf, \"\\\\377\"]
 ",
         ),
@@ -700,34 +757,41 @@ variables:
 }
 
 #[test]
-fn every_kind_of_literal_reaches_the_template_and_the_log() {
-    // Q-069: a truth, a decimal, a table and a list of tables are all values a
-    // template can use, and each has a line in the build log that says what it
-    // is rather than dumping it.
+fn every_kind_of_literal_is_a_value_and_a_line_of_the_log() {
+    // Q-069 (any value YAML holds but a null); technique: partition (a
+    // truth, a decimal, a table, a list of tables); oracle: each value, and
+    // the log's line for it in the order declared.
     let directory = beside("literals");
     let resolved = resolve(
         "\
 variables:
-  on:
+  - name: enabled
     value: true
-  ratio:
+  - name: ratio
     value: 0.5
-  owner:
+  - name: owner
     value: { name: ada, uid: 1000 }
-  admins:
+  - name: admins
     value:
       - { name: ada }
       - { name: grace }
 ",
         &directory,
     );
-    let rendered = variables::rendered(
-        "gw.yaml",
-        "{% if on %}a: {{ ratio * 4 }}\nb: \"{{ owner.name }}:{{ owner.uid }}\"\nc: {{ admins | map(attribute='name') | join(',') }}{% endif %}\n",
-        &resolved,
-    )
-    .expect("it renders");
-    assert_eq!(rendered, "a: 2.0\nb: \"ada:1000\"\nc: \"ada,grace\"\n");
+    let named = |name: &str| Datum::Table(BTreeMap::from([("name".to_owned(), text(name))]));
+    assert_eq!(resolved.values["enabled"], Datum::Truth(true));
+    assert_eq!(resolved.values["ratio"], Datum::Decimal(0.5));
+    assert_eq!(
+        resolved.values["owner"],
+        Datum::Table(BTreeMap::from([
+            ("name".to_owned(), text("ada")),
+            ("uid".to_owned(), Datum::Number(1000)),
+        ]))
+    );
+    assert_eq!(
+        resolved.values["admins"],
+        Datum::List(vec![named("ada"), named("grace")])
+    );
 
     let logged: Vec<(&str, &str)> = resolved
         .how
@@ -737,55 +801,69 @@ variables:
     assert_eq!(
         logged,
         [
-            ("admins", "a list of 2"),
-            ("on", "true"),
-            ("owner", "a table of name, uid"),
+            ("enabled", "true"),
             ("ratio", "0.5"),
+            ("owner", "a table of name, uid"),
+            ("admins", "a list of 2"),
         ]
     );
 }
 
 #[test]
-fn structured_output_becomes_a_table_a_template_can_walk() {
-    // Q-073: `parse: yaml` reads what a command printed as YAML -- and JSON,
-    // which is YAML -- so machine-readable output is a value, not a string to
-    // cut up by hand.
+fn structured_output_becomes_a_table_or_a_list() {
+    // Q-073 (`parse: yaml` reads YAML and JSON); technique: partition (a
+    // command's JSON table, a file's YAML list); oracle: each value with its
+    // kinds, and the log's line for it.
+    //
+    // Machine-readable output is a value, not a string to cut up by hand.
     let directory = beside("structured");
     std::fs::write(directory.join("hosts.yaml"), "- alpha\n- beta\n").expect("a file");
     let resolved = resolve(
         "\
 variables:
-  release:
+  - name: release
     command: [/bin/echo, '{\"version\": \"1.2\", \"tags\": [\"stable\", \"lts\"], \"build\": 7}']
     parse: yaml
-  hosts:
+  - name: hosts
     file: hosts.yaml
     parse: yaml
 ",
         &directory,
     );
-    let rendered = variables::rendered(
-        "gw.yaml",
-        "a: {{ release.version }}\nb: {{ release.tags | join(',') }}\nc: {{ release.build + 1 }}\nd: {{ hosts | length }}\n",
-        &resolved,
-    )
-    .expect("it renders");
     // The version is text in what the command printed, and stays text.
-    assert_eq!(rendered, "a: \"1.2\"\nb: \"stable,lts\"\nc: 8\nd: 2\n");
+    assert_eq!(
+        resolved.values["release"],
+        Datum::Table(BTreeMap::from([
+            ("build".to_owned(), Datum::Number(7)),
+            (
+                "tags".to_owned(),
+                Datum::List(vec![text("stable"), text("lts")])
+            ),
+            ("version".to_owned(), text("1.2")),
+        ]))
+    );
+    assert_eq!(
+        resolved.values["hosts"],
+        Datum::List(vec![text("alpha"), text("beta")])
+    );
     let logged: Vec<&str> = resolved.how.iter().map(|f| f.value.as_str()).collect();
-    assert_eq!(logged, ["a list of 2", "a table of build, tags, version"]);
+    assert_eq!(logged, ["a table of build, tags, version", "a list of 2"]);
 }
 
 #[test]
 fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
+    // Q-073 and §6; technique: error guessing (output cut off, no output, a
+    // null inside it); oracle: the refusal at `parse`, naming the command and
+    // what the output was.
+    //
     // A broken answer is an error where it happened, naming what gave it --
-    // not a mystery three templates later.
+    // not a mystery three files later.
     let directory = beside("unparsable");
     for printed in ["{\"broken\":", ""] {
         let source = format!(
-            "variables:\n  info:\n    command: [/usr/bin/printf, '{printed}']\n    parse: yaml\n"
+            "variables:\n  - name: info\n    command: [/usr/bin/printf, '{printed}']\n    parse: yaml\n"
         );
-        let error = variables::resolve("gw.yaml", &block(&source), &directory)
+        let error = variables::resolve("gw.yaml", &declared(&source), &directory)
             .expect_err("not a value YAML can hold");
         let said = error.to_string();
         assert!(said.starts_with("gw.yaml:4:12: "), "at `parse`: {said}");
@@ -805,7 +883,9 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
     // the type it did not fit.
     let error = variables::resolve(
         "gw.yaml",
-        &block("variables:\n  info:\n    command: [/usr/bin/printf, '[1, ~]']\n    parse: yaml\n"),
+        &declared(
+            "variables:\n  - name: info\n    command: [/usr/bin/printf, '[1, ~]']\n    parse: yaml\n",
+        ),
         &directory,
     )
     .expect_err("a null is no value");

@@ -5,6 +5,15 @@ restriction of a tag to a name is superseded by
 [0017](0017-the-whole-template-language.md) · **Superseded in part by:**
 [0017](0017-the-whole-template-language.md)
 
+**Amended 2026-12-23** (Q-270; [decision 0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+section 4, T1 and T4; built by roadmap M3.1): `variables` is a list of
+entries, each its `name` first and then one source, not a map keyed by
+name; and nothing is rendered -- the file is read as YAML first, every
+variable resolved once, and each `${name}` substituted on the file as
+read. Steps 1, 3 and 4 of the phase below and the map in its example are
+the former shape; that a variable is resolved once, before anything is
+checked, and where each part lives still hold.
+
 ## Context
 
 §14b says a build has a resolution phase before it has any steps, and §15.7

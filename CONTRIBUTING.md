@@ -421,8 +421,8 @@ run something would be a second exception, argued on its own.
 There is now exactly one such second module, and it is argued in
 [§15.7](#15-exceptions): the resolution phase
 ([decision 0016](docs/decisions/0016-the-resolution-phase.md)) may run a command
-to fill a variable, **never through a shell**, because a template that could reach one
-would reopen this door from inside the operator's own configuration. A
+to fill a variable, **never through a shell**, because a configuration that could reach one
+would reopen this door from inside the operator's own file. A
 third is the build facility, which runs foreign build systems from verified
 sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
@@ -917,7 +917,7 @@ system call atomos makes beyond the standard library's a leaf of its own
 that PID 1 holds no `unsafe` of its own; and [decision 0126](docs/decisions/0126-atomos-yaml.md),
 which made the YAML every file of atomos is written in a language read by
 a reader of atomos's own -- one grammar for the configuration, the
-settings file, the editor and the template, every refusal in the file's
+settings file, the editor and the substitution of variables, every refusal in the file's
 terms; and [decision 0131](docs/decisions/0131-multiprecision-adopted-from-rug.md),
 which adopted rug as a crate of atomos's own, the one place atomos talks to
 GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and [decision
@@ -1184,9 +1184,9 @@ can test.
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
-| `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
+| `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
-| `atomos-yaml` | atomos's own YAML reader: the subset every configuration, settings file and template is written in, read by one grammar into events with their places for the editor and the template, and through serde into typed values, every refusal at its line and column in the file's terms |
+| `atomos-yaml` | atomos's own YAML reader: the subset every configuration and settings file is written in, read by one grammar into events with their places for the editor and the substitution of variables, and through serde into typed values, every refusal at its line and column in the file's terms |
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
@@ -1814,12 +1814,13 @@ inherited from the workspace, each by the crate it is:
   is a server's registrable domain (decision 0207): a leaf, so that
   neither inherits the other through it.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`,
-  `atomos-yaml`, whose events say where a printed value landed, and
-  `atomos-error` (rule 39 below), and on nothing that can reach a process
-  or a file. That is the split §15.7
+  and on nothing that can reach a process or a file. That is the split §15.7
   grants: **gathering** a value by running a command is the resolution phase's
-  work (§14b), **rendering** with it is this crate's, and a library that could
-  do both would put the one dangerous half everywhere the safe half is wanted.
+  work (§14b), **rendering** a file template with it is this crate's, and a
+  library that could do both would put the one dangerous half everywhere the
+  safe half is wanted. The configuration itself is not rendered: its
+  variables are substituted into the file as read, by `atomos-config`
+  (§14b).
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
 - `atomos-yaml` depends on nothing of this project, and of the libraries on
@@ -7462,15 +7463,19 @@ how it behaves.
 | A user | `users` | A name |
 | A storage pool | `pools` | A name |
 | A secret | The vault | `vault:<entry>` |
-| A variable | `variables` | `{{ name }}`, anywhere in the file |
+| A variable | `variables` | `${name}`, in a value of the project's file and of its machines' files |
 
-**A variable is the clearest case of the rule.** It is declared once, in the
-configuration's own `variables` block — not in the module that happens to want
-one first — and from there it may be used **anywhere**: in another block's
-field, in a file the operator ships as a template, in a value a third module
-reads. The block is the home zone; every `{{ name }}` in the file is a
-reference. A template module that owned the concept would be a module every
-other module had to know about.
+**A variable is the clearest case of the rule.** It is declared once, as an
+entry of the `variables` list of the project's file or of a machine's file
+-- not in the module that happens to want one first -- and from there it may
+be used in any value of another block's field, in a value a third module
+reads; a project's variable in every machine file of the project as well.
+The list is the home zone; every `${name}` in a value is a reference, and a
+name declared in both the project's file and a machine's is refused, naming
+both lines, as a second home would be. A key is never a reference. A file
+template (decision 0275) is Jinja's and is to get the values another way;
+people's own file templates are not built yet. A module that owned the
+concept would be a module every other module had to know about.
 
 **What is written and what is assembled are types apart.** A person writes a
 project file and a machine's file; each is read into a type of its own
@@ -9252,16 +9257,19 @@ unconfigured" is written down in a way a check can read.
 
 A build has a **resolution phase** before it has any steps at all. Every
 variable is resolved there — a literal, a file read, a command run on the build
-machine (§15.7) — and then the configuration is rendered with them. What comes
-out of that phase is a configuration with nothing left to look up, and
-everything after it only *executes*.
+machine (§15.7) — and then the values are substituted into the file as read:
+the file is YAML first, read by atomos's reader, and a `${name}` in a value
+takes its variable's value as a node of the parsed tree, never as text
+spliced into the file before it is read. What comes out of that phase is a
+configuration with nothing left to look up, and everything after it only
+*executes*.
 
 Why it is a phase rather than a convenience: a value that is resolved late is a
 value that can be resolved differently twice in one build. Two modules reading
 the same variable would then write two different files, and nothing in the
 build would say which one the machine got.
 
-- **A changed variable invalidates everything it feeds**, not only the template
+- **A changed variable invalidates everything it feeds**, not only the value
   that mentions it. The variables are part of what the configuration *is*, so
   they are in the cache key of every step derived from it — anything else is
   the §13 defect of serving a file built from the previous value.
@@ -9269,14 +9277,16 @@ build would say which one the machine got.
   find something out. A machine whose configuration depended on what the
   network was doing that morning is a machine nobody can reason about, and the
   cascade of failures it produces starts somewhere nobody is looking.
-- **The rendered configuration is what is checked and what is built.** The
-  check step, the plan, the cache key and the manifest all see the same text,
-  which is the one an operator can be shown.
+- **The file as read, with the values substituted, is what is checked,
+  planned, cached and built.** The check step, the plan, the cache key and
+  the manifest all see the same configuration, and `atomos validate` shows
+  the operator each variable's value and where it came from.
 
 **Enforcement:** the `contract` stage fails on a module that resolves anything
 — no process, no file read outside the declared inputs — and the resolution
-phase is the only place the template library is called with values that came
-from outside (§15.7).
+phase is the only place values that came from outside enter the
+configuration (§15.7). The template library is called only for file
+templates; the configuration is never rendered.
 
 ## §15 Exceptions
 
@@ -9369,11 +9379,13 @@ when apt left:
      (§14b),
      and a machine that re-resolved would be a machine whose configuration
      depends on what the network was doing that morning.
-   - **Nowhere in the library.** The pure rendering function — a template and a
-     context, deterministic, no side effects — is a crate of its own that knows
-     no process and no filesystem. Gathering is the resolution phase's;
-     rendering is the library's, and the split is what makes the interesting
-     half testable.
+   - **Nowhere in the library.** The substitution -- a file as read and the
+     values, deterministic, no side effects -- is pure, in `atomos-config`,
+     which runs no process; the template library, `atomos-template`, which
+     renders file templates alone, knows no process and no filesystem
+     either. Gathering is the work of the engine's resolution phase;
+     putting the values in is the libraries', and the split is what makes
+     the interesting half testable.
 
    The justification is the same shape as the package module's: filling a
    variable from the world the configuration describes is *declared work*, and

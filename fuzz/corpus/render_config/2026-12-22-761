@@ -1,9 +1,0 @@
-name
-variables:
-  admins:
-    value:
-      - name: ada
-        shell: /bin/bash
-      - , felow
-ins %}
-  - name:

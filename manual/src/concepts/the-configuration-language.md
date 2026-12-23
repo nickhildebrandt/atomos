@@ -139,8 +139,9 @@ machine file, the settings file the installer leaves on a disk -- and
 atomos reads all of it with a reader of its own, which accepts a subset of
 YAML 1.2 written down in full. Three things stand on that one reader: the
 check that reads a file into its fields, the configuration editor that
-changes a file in place, and the template that prints a project's
-variables into it. None of them can read a file otherwise than another, so
+changes a file in place, and the substitution that puts a project's
+variables into the file as read, each value one value of its type and
+never text spliced into the file. None of them can read a file otherwise than another, so
 an edit never lands on a value other than the one `atomos validate` read.
 
 {{#diagram the-configuration-language}}

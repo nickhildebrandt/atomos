@@ -408,14 +408,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos render",
-        &[Example {
-            does: "Print the machine's configuration with its variables resolved.",
-            line: "atomos render first-image.atomos.yaml",
-            runs: Runs::InTheProject,
-        }],
-    ),
-    (
         "atomos restore",
         &[Example {
             does: "Order the restore of the machine's pools as the hub's snapshots of that \

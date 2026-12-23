@@ -17,6 +17,8 @@
 //! lists are the ones the configuration has, and every value it takes for
 //! text is that text to the reader (decision 0126).
 
+use std::borrow::Cow;
+
 use atomos_yaml::events::Style;
 
 use super::layout::{Layout, Node, Shape};
@@ -119,7 +121,9 @@ pub(super) fn node(node: &Node) -> Meaning {
 /// What `value` means, written.
 pub(super) fn value(value: &Value) -> Meaning {
     match value {
-        Value::Scalar(Scalar::Text(text)) => Meaning::scalar(Reads::Text(text.clone())),
+        Value::Scalar(Scalar::Text(text)) => {
+            Meaning::scalar(Reads::Text(unsubstituted(text).into_owned()))
+        }
         Value::Scalar(Scalar::Plain(text)) => plain(text),
         Value::Mapping(entries) => Meaning {
             reads: Reads::Mapping,
@@ -135,6 +139,19 @@ pub(super) fn value(value: &Value) -> Meaning {
                 .map(|item| (String::new(), self::value(item)))
                 .collect(),
         },
+    }
+}
+
+/// The YAML text of a value the configuration reads as `text` and as
+/// nothing else: each `${` written `$${`, which substitution reads as the
+/// characters `${` and never as a reference (decision 0282, T2). A `$` that
+/// begins no `${` -- a password hash's `$6$` -- is text as written, and a
+/// `$${` in `text` is written `$$${`, which reads as itself.
+pub(super) fn unsubstituted(text: &str) -> Cow<'_, str> {
+    if text.contains("${") {
+        Cow::Owned(text.replace("${", "$${"))
+    } else {
+        Cow::Borrowed(text)
     }
 }
 
@@ -206,8 +223,30 @@ pub(super) fn at<'m>(meaning: &'m mut Meaning, indices: &[usize]) -> &'m mut Mea
 
 #[cfg(test)]
 mod tests {
-    use super::{Meaning, Reads, UNQUOTED_WORDS, at, plain, reads_as_text, value};
+    use std::borrow::Cow;
+
+    use super::{Meaning, Reads, UNQUOTED_WORDS, at, plain, reads_as_text, unsubstituted, value};
     use crate::edit::Value;
+
+    #[test]
+    fn text_writes_each_dollar_brace_escaped_and_every_other_character_as_it_is() {
+        // Decision 0282 T2: `$${` writes `${`. Technique: partition -- no
+        // `$`, a `$` before no brace, a `${`, a `$${`; oracle: the escape
+        // the decision states, written out per case.
+        assert!(matches!(
+            unsubstituted("$6$salt$hash"),
+            Cow::Borrowed("$6$salt$hash")
+        ));
+        assert!(matches!(
+            unsubstituted("{{ x }} {% if %}"),
+            Cow::Borrowed(_)
+        ));
+        assert_eq!(unsubstituted("${x}"), "$${x}");
+        assert_eq!(unsubstituted("a ${x} ${y"), "a $${x} $${y");
+        assert_eq!(unsubstituted("$${x}"), "$$${x}");
+        let meaning = value(&Value::text("${x}"));
+        assert_eq!(meaning.reads, Reads::Text("$${x}".to_owned()));
+    }
 
     #[test]
     fn text_is_told_from_whatever_a_reader_could_take_for_another_type() {

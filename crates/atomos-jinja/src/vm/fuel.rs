@@ -38,8 +38,6 @@ thread_local! {
 /// counter over while it runs, and gives back what it held before when it
 /// ends -- nothing, unless a render runs inside another's.
 pub(crate) struct FuelTracker {
-    // The initial fuel level.
-    initial: u64,
     // Bytes of text not yet paid for: less than `TEXT_PER_FUEL`.
     text: Cell<u64>,
     // What the thread's counter held when this render began.
@@ -50,7 +48,6 @@ impl FuelTracker {
     /// A render's fuel, none of it spent.
     pub(crate) fn new(fuel: u64) -> FuelTracker {
         FuelTracker {
-            initial: fuel,
             text: Cell::new(0),
             outer: LEFT.replace(fuel),
         }
@@ -65,11 +62,6 @@ impl FuelTracker {
             0 => Ok(()),
             fuel => consume(fuel),
         }
-    }
-
-    /// Returns the consumed fuel.
-    pub(crate) fn consumed(&self) -> u64 {
-        self.initial.saturating_sub(remaining())
     }
 }
 
@@ -110,11 +102,6 @@ pub(crate) fn consume_items(count: usize) -> Result<(), Error> {
 /// work answered is wrong, so the render ends there.
 pub(crate) fn ran_out() -> bool {
     LEFT.get() == 0
-}
-
-/// The fuel the render has left.
-pub(crate) fn remaining() -> u64 {
-    LEFT.get()
 }
 
 /// Spends `amount` of the thread's fuel, and says whether any is left: the

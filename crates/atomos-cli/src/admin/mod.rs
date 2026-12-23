@@ -52,8 +52,7 @@ use crate::vault::{self, Asking};
 pub(crate) fn read(project: &Path) -> Result<atomos_config::project::Project, Error> {
     let display = project.display().to_string();
     let source = crate::reading::hand_written(project)?;
-    let (_, rendered) = crate::reading::resolved(project, &display, &source)?;
-    Ok(atomos_config::project::read(&display, &rendered)?)
+    Ok(crate::reading::project_read(project, &display, &source)?.0)
 }
 
 /// The owners of the project whose file is `project` -- the administrators
@@ -1320,9 +1319,8 @@ fn checked_write(project: &Path, source: &str, changed: &str) -> Result<(), Erro
 /// does not read as a project.
 fn readable(project: &Path, changed: &str) -> Result<(), Error> {
     let display = project.display().to_string();
-    let (_, rendered) = crate::reading::resolved(project, &display, changed)?;
     let would_be = format!("the administrators' list as it would be; {display} was left as it was");
-    atomos_config::project::read(&display, &rendered).context(would_be)?;
+    crate::reading::project_read(project, &display, changed).context(would_be)?;
     Ok(())
 }
 
@@ -1980,7 +1978,10 @@ mod tests {
 
     #[test]
     fn a_value_a_variable_fills_is_never_written_over() {
-        let source = "administrators:\n  - name: nick\n    key: \"{{ nick_key }}\"\n";
+        // A value `${name}` fills is the variable's (decision 0282 T2);
+        // technique: error guessing (a key set over it); oracle: the refusal
+        // naming the expression, and the text as it was.
+        let source = "administrators:\n  - name: nick\n    key: \"${nick-key}\"\n";
         let mut document = super::document(source).expect("read");
         let entry = super::entry_in(&document, "nick").expect("listed");
         let refused = super::set(
@@ -1994,7 +1995,7 @@ mod tests {
         assert!(
             said.starts_with(
                 "the entry of \"nick\": its key, administrators[name=nick].key, is \
-                 filled by `{{ nick_key }}`"
+                 filled by `${nick-key}`"
             ),
             "{said}"
         );

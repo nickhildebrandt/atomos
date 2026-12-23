@@ -45,7 +45,7 @@ takes a file that is no machine's: an image built already.
 **The project may be left out** wherever a command takes one: it is then
 the project in the working directory, and a directory that is no project's
 is said, with what makes one -- `atomos validate`, `atomos build`, `atomos
-test`, `atomos render`, and every `atomos vault` verb, whose entry then
+test`, and every `atomos vault` verb, whose entry then
 comes first: `atomos vault set pppoe-isp`.
 
 ## `atomos init [directory]`
@@ -452,13 +452,17 @@ looks at it. So `validate` answers "would this build run through, here and
 now", which means it needs the files the configuration refers to. There is no
 switch to skip that.
 
-Before all three, the **resolution phase**: the `variables:` block is read, every
-variable is filled once — a literal, a file, a command run on the build machine —
-and the configuration is rendered with the values (§14b). So `validate` runs the
-same commands a build would, and a configuration whose variables cannot be
-resolved fails here rather than halfway through a build. Each one is in the
-summary with its value and where it came from, because a command's output is an
-input and somebody will ask where a version number came from. The gateway of
+Before all three, the **resolution phase**: the file is read as YAML, every
+entry of its `variables` -- and of the project's, which are known in every
+machine file of the project -- is filled once, a literal, a file, a command
+run on the build machine, and the values are substituted into the file as
+read wherever a value is `${name}` or holds one (§14b). Nothing is rendered:
+a value goes into the parsed file as one value, never as text. So `validate`
+runs the same commands a build would, and a configuration whose variables
+cannot be resolved fails here rather than halfway through a build. The
+Variables section lists the project's and the machine's variables, each with
+its value and where it came from, because a command's output is an input and
+somebody will ask where a version number came from. The gateway of
 [docs/listings/variables](listings/variables/gw.atomos.yaml) takes its release
 from a value and its revision from Git: the commit of this repository, shown as
 `[..]`, which is another at every commit.
@@ -484,8 +488,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw                              because its name in the project, line 16            │
-│ timezone     UTC                             because its site's `timezone`, line 8 of the        │
+│ host name    gw                              because its name in the project, line 21            │
+│ timezone     UTC                             because its site's `timezone`, line 9 of the        │
 │                                              project file                                        │
 │ resolver     none: it asks nothing beyond    because it is on no network of its own making       │
 │              itself                                                                              │
@@ -505,11 +509,11 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
 │              days                            boot; the journal is security evidence, and the     │
 │                                              project's `retention.security_evidence` says 90     │
-│                                              days, line 13 of its file                           │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 11  │
+│                                              days, line 14 of its file                           │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 12  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
-│ built        uki                             because `target: installation`, line 12: an         │
+│ built        uki                             because `target: installation`, line 10: an         │
 │                                              installation boots its UKI, which the installer     │
 │                                              lays onto the machine's disks                       │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤

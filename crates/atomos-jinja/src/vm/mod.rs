@@ -115,26 +115,16 @@ impl<'env> Vm<'env> {
             Context::new_with_frame(self.env, ok!(Frame::new_checked(root))),
             instructions,
         );
-        self.eval_state(&mut state, out).map(|x| (x, state))
+        Self::eval_impl(&mut state, out, Stack::default(), 0).map(|x| (x, state))
     }
 
-    /// This is the actual evaluation loop that works with a specific context.
-    #[inline]
-    fn eval_state(
-        &self,
-        state: &mut State<'_, 'env>,
-        out: &mut Output,
-    ) -> Result<Option<Value>, Error> {
-        self.eval_impl(state, out, Stack::default(), 0)
-    }
-
+    /// The evaluation loop: the instructions run in `state`, from `pc`.
     #[inline]
     #[expect(
         clippy::too_many_lines,
         reason = "the interpreter's dispatch: one arm per instruction in one loop, each reaching the loop's stack and counter without a call"
     )]
     fn eval_impl(
-        &self,
         state: &mut State<'_, 'env>,
         out: &mut Output,
         mut stack: Stack,
@@ -251,11 +241,7 @@ impl<'env> Vm<'env> {
                 }
                 Instruction::Emit => {
                     let value = stack.pop();
-                    ctx_ok!(
-                        self.env
-                            .format(&value, state, out)
-                            .map_err(|error| out.explain(error))
-                    );
+                    ctx_ok!(state.print(&value, out));
                     ctx_ok!(state.spend_text(out.take_unpaid()));
                 }
                 Instruction::StoreLocal(name) => {

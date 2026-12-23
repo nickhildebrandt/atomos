@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! atomos's own layer over the template engine (§7: every parser boundary;
-//! M0.17): a template an operator writes, rendered as a file's template and
-//! as a configuration's YAML, against a value of every kind -- text that
-//! would break a YAML line among them. A name nobody set is an error, a value
-//! printed into YAML stays one value; each rendering ends in text or in an
-//! error. `render_template` fuzzes the engine beneath; this, what atomos adds.
+//! M0.17): a file's template, rendered against a value of every kind -- text
+//! with a line break, a colon and quotes among them. A name nobody set is an
+//! error, said with the place and the names there are; each rendering ends in
+//! text or in an error. `render_template` fuzzes the engine beneath; this,
+//! what atomos adds.
 
-use atomos_template::{Context, Value, render, render_yaml};
+use atomos_template::{Context, Value, render};
 
 /// A value of every kind the layer takes.
 fn context() -> Context {
@@ -33,11 +33,10 @@ fn context() -> Context {
         .with("m", Value::Table(table))
 }
 
-/// One run: the bytes as a template, rendered both ways.
+/// One run: the bytes as a template, rendered.
 fn exercise(data: &[u8], context: &Context) {
     if let Ok(source) = std::str::from_utf8(data) {
         let _ = render("input", source, context);
-        let _ = render_yaml("input", source, context);
     }
 }
 

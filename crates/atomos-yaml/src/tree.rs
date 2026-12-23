@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A text's nodes, built from its events: what the deserializer reads a
-//! type from. Each node keeps where it begins; comments are left out.
+//! type from. Each node keeps where it begins and ends; comments are left
+//! out.
 
 use std::borrow::Cow;
 
@@ -14,8 +15,36 @@ use crate::location::Span;
 pub(crate) struct Node<'a> {
     /// Where it begins, in bytes.
     pub(crate) at: usize,
+    /// Where it ends, in bytes: where its last value ends. For a node put
+    /// into a [`crate::document::Document`] in place of a scalar, where it begins.
+    pub(crate) end: usize,
+    /// Whether it is data put into a [`crate::document::Document`] in place of a
+    /// scalar rather than text as written: a scalar of it is what its kind
+    /// is, never read as YAML, and a refusal says what it holds rather than
+    /// how it was written.
+    pub(crate) data: bool,
     /// What it is.
     pub(crate) shape: Shape<'a>,
+}
+
+impl<'a> Node<'a> {
+    /// A node of `shape` as the text writes it, from `at` to `end`.
+    pub(crate) const fn written(at: usize, end: usize, shape: Shape<'a>) -> Self {
+        Self {
+            at,
+            end,
+            data: false,
+            shape,
+        }
+    }
+
+    /// Its text and how it is written, where it is a scalar.
+    pub(crate) fn scalar(&self) -> Option<(&Cow<'a, str>, Style)> {
+        match &self.shape {
+            Shape::Scalar(text, style) => Some((text, *style)),
+            Shape::Sequence(_) | Shape::Mapping(_) => None,
+        }
+    }
 }
 
 /// What a node is.
@@ -30,6 +59,7 @@ pub(crate) enum Shape<'a> {
 }
 
 /// A collection whose end has not been read yet.
+#[derive(Debug)]
 enum Open<'a> {
     Sequence(usize, Vec<Node<'a>>),
     Mapping(usize, Vec<(Node<'a>, Node<'a>)>, Option<Node<'a>>),
@@ -60,10 +90,11 @@ impl<'a> Builder<'a> {
 impl<'a> Sink<'a> for Builder<'a> {
     fn event(&mut self, event: Event<'a>, span: Span) {
         match event {
-            Event::Scalar { text, style } => self.place(Node {
-                at: span.start,
-                shape: Shape::Scalar(text, style),
-            }),
+            Event::Scalar { text, style } => self.place(Node::written(
+                span.start,
+                span.end,
+                Shape::Scalar(text, style),
+            )),
             Event::SequenceStart(_) => self.open.push(Open::Sequence(span.start, Vec::new())),
             Event::MappingStart(_) => self.open.push(Open::Mapping(span.start, Vec::new(), None)),
             // The parser ends what it starts, so an end closes the
@@ -71,14 +102,12 @@ impl<'a> Sink<'a> for Builder<'a> {
             Event::SequenceEnd | Event::MappingEnd => {
                 if let Some(open) = self.open.pop() {
                     let node = match open {
-                        Open::Sequence(at, items) => Node {
-                            at,
-                            shape: Shape::Sequence(items),
-                        },
-                        Open::Mapping(at, entries, _) => Node {
-                            at,
-                            shape: Shape::Mapping(entries),
-                        },
+                        Open::Sequence(at, items) => {
+                            Node::written(at, span.end, Shape::Sequence(items))
+                        }
+                        Open::Mapping(at, entries, _) => {
+                            Node::written(at, span.end, Shape::Mapping(entries))
+                        }
                     };
                     self.place(node);
                 }
@@ -93,10 +122,9 @@ impl<'a> Sink<'a> for Builder<'a> {
 pub(crate) fn read(text: &str) -> Result<Node<'_>, Error> {
     let mut builder = Builder::default();
     crate::events::parser::read(text, &mut builder)?;
-    Ok(builder.root.unwrap_or(Node {
-        at: 0,
-        shape: Shape::Scalar(Cow::Borrowed(""), Style::Plain),
-    }))
+    Ok(builder
+        .root
+        .unwrap_or_else(|| Node::written(0, 0, Shape::Scalar(Cow::Borrowed(""), Style::Plain))))
 }
 
 #[cfg(test)]
@@ -108,10 +136,11 @@ mod tests {
     use crate::location::Span;
 
     fn plain(at: usize, text: &str) -> Node<'_> {
-        Node {
+        Node::written(
             at,
-            shape: Shape::Scalar(Cow::Borrowed(text), Style::Plain),
-        }
+            at + text.len(),
+            Shape::Scalar(Cow::Borrowed(text), Style::Plain),
+        )
     }
 
     #[test]
@@ -119,31 +148,31 @@ mod tests {
         let root = read("a: [x, 'y']\nb:\n  - z\n").expect("reads");
         assert_eq!(
             root,
-            Node {
-                at: 0,
-                shape: Shape::Mapping(vec![
+            Node::written(
+                0,
+                20,
+                Shape::Mapping(vec![
                     (
                         plain(0, "a"),
-                        Node {
-                            at: 3,
-                            shape: Shape::Sequence(vec![
+                        Node::written(
+                            3,
+                            11,
+                            Shape::Sequence(vec![
                                 plain(4, "x"),
-                                Node {
-                                    at: 7,
-                                    shape: Shape::Scalar(Cow::Borrowed("y"), Style::SingleQuoted),
-                                },
-                            ]),
-                        }
+                                Node::written(
+                                    7,
+                                    10,
+                                    Shape::Scalar(Cow::Borrowed("y"), Style::SingleQuoted)
+                                ),
+                            ])
+                        )
                     ),
                     (
                         plain(12, "b"),
-                        Node {
-                            at: 17,
-                            shape: Shape::Sequence(vec![plain(19, "z")]),
-                        }
+                        Node::written(17, 20, Shape::Sequence(vec![plain(19, "z")]))
                     ),
-                ]),
-            }
+                ])
+            )
         );
     }
 

@@ -47,6 +47,7 @@ pub mod requirements;
 pub mod risk;
 pub mod schema;
 pub mod state;
+pub mod substitution;
 pub mod threats;
 pub mod unbuilt;
 pub mod warnings;

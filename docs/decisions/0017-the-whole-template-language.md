@@ -11,6 +11,18 @@ MiniJinja's behaviour holds for it · **Supersedes in part:**
 **Superseded in part by:** [0018](0018-what-a-template-error-says.md) ·
 **Amended by:** [0021](0021-a-value-is-one-value.md)
 
+**Reversed for the YAML 2026-12-23** (Q-270, 2026-12-05/06; made precise
+by [decision 0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+section 4; built by roadmap M3.1): a project's and a machine's file is no
+template any more. It is read as YAML first, and a `${name}` is
+substituted on the parsed tree, never on text; there is no Jinja in the
+YAML and no rendering of the configuration. What remains of this decision
+-- the whole language, values of any shape, arithmetic on detected numbers
+-- holds for file templates (the firewall's and NetworkManager's templates
+of atomos's modules today, people's own by
+[decision 0275](0275-resources-every-change-a-typed-declaration.md) later).
+The body below is the record of what was decided for the configuration.
+
 ## Context
 
 Decision 0016 made the configuration renderable with variables and then fenced
