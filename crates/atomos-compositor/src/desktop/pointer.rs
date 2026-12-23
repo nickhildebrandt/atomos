@@ -23,7 +23,9 @@
 //! (`meta-window-drag.c`). A window is resized from the edges its client
 //! asks for (`xdg_toplevel.resize`), the opposite edges standing still.
 //! While the overview shows, a press that reaches no shell surface is the
-//! overview's.
+//! overview's. While a drag goes on (`transfer`), the pointer is the drag's:
+//! it goes to the surface under the pointer, the buttons reach no client,
+//! and the last let go drops it; the session locked or away cancels it.
 
 use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::Priority;
@@ -153,13 +155,16 @@ pub(super) struct Pointer {
     x: f64,
     y: f64,
     /// The buttons held, in the order they were pressed.
-    buttons: Vec<u32>,
+    pub(super) buttons: Vec<u32>,
     /// The buttons whose press reached no client, nor will their release.
-    swallowed: Vec<u32>,
+    pub(super) swallowed: Vec<u32>,
     /// The surface a button was first pressed on, while one is held.
-    implicit: Option<WlSurface>,
+    pub(super) implicit: Option<WlSurface>,
     /// The surface with the focus, and where on it the pointer is.
-    focus: Option<(WlSurface, f64, f64)>,
+    pub(super) focus: Option<(WlSurface, f64, f64)>,
+    /// How far a drag's icon was moved from the pointer's point by its
+    /// client, since the drag began.
+    pub(super) drag_icon_offset: Point<Logical>,
     moving: Option<Moving>,
     resizing: Option<Resizing>,
     shown: Shown,
@@ -183,6 +188,7 @@ impl Pointer {
             swallowed: Vec::new(),
             implicit: None,
             focus: None,
+            drag_icon_offset: Point::new(0, 0),
             moving: None,
             resizing: None,
             shown: Shown::Theme,
@@ -275,7 +281,7 @@ impl Pointer {
 }
 
 /// A coordinate's whole pixel, towards minus infinity.
-fn whole(coordinate: f64) -> i32 {
+pub(super) fn whole(coordinate: f64) -> i32 {
     // Held to the outputs by the callers, so well within `i32`.
     #[expect(
         clippy::cast_possible_truncation,
@@ -314,7 +320,7 @@ impl Desktop {
             return;
         }
         (self.pointer.x, self.pointer.y) = (x, y);
-        if self.pointer.shown != Shown::Hidden {
+        if self.pointer.shown != Shown::Hidden || self.seat.is_dragging() {
             self.damaged = true;
         }
         // A grab ends with its window: one held names a window shown.
@@ -616,6 +622,10 @@ impl Desktop {
         if self.pointer.moving.is_some() || self.pointer.resizing.is_some() {
             return;
         }
+        if self.seat.is_dragging() {
+            self.drag_follows(time);
+            return;
+        }
         let target = self.target();
         // In the overview, the window under it is highlighted where nothing
         // of the shell's is -- once a pointer was used: one never moved
@@ -658,6 +668,21 @@ impl Desktop {
     /// not (`logo`).
     pub fn press(&mut self, time: u32, button: u32, pressed: bool, logo: bool) {
         self.use_pointer();
+        if !pressed && self.pointer.buttons.iter().all(|held| *held == button) {
+            // The last button let go drops the drag going on, if one does,
+            // where it is: the pointer's focus then the surface under it.
+            if let Some(ended) = self.seat.drop_drag() {
+                self.pointer.buttons.clear();
+                self.drag_let_go(ended);
+                self.damaged = true;
+                self.released_all(time);
+                return;
+            }
+        }
+        if self.seat.is_dragging() {
+            self.held_while_dragging(button, pressed);
+            return;
+        }
         if pressed {
             self.pointer.buttons.push(button);
             if self.pointer.buttons.len() == 1 && self.first_press(button, logo) {
@@ -697,6 +722,16 @@ impl Desktop {
         }
     }
 
+    /// The button `button` pressed, or let go while another is held, as a
+    /// drag goes on: no client hears of it.
+    fn held_while_dragging(&mut self, button: u32, pressed: bool) {
+        if pressed {
+            self.pointer.buttons.push(button);
+        } else {
+            self.pointer.buttons.retain(|held| *held != button);
+        }
+    }
+
     /// A frame of scrolling at `time`, told to the surface under the
     /// pointer.
     pub fn scroll(&self, time: u32, axes: &AxisFrame) {
@@ -718,7 +753,7 @@ impl Desktop {
     /// Whether the client of `toplevel` may move or resize it for its press
     /// of `serial`: the last button's press its client was told of, a
     /// button still held, and no move or resize going on.
-    fn grants(&self, toplevel: &WlSurface, serial: Serial) -> bool {
+    pub(super) fn grants(&self, toplevel: &WlSurface, serial: Serial) -> bool {
         self.pressed.as_ref().is_some_and(|press| {
             press.button
                 && press.serial == serial
@@ -824,9 +859,13 @@ impl Desktop {
         }
     }
 
-    /// The buttons held, the implicit grab and a move end, though no
-    /// release came: the devices were taken from the session.
+    /// The buttons held, the implicit grab, a move and a drag end, though
+    /// no release came: the devices were taken from the session.
     pub(super) fn let_go_of_buttons(&mut self) {
+        if self.seat.is_dragging() {
+            self.seat.cancel_drag();
+            self.damaged = true;
+        }
         self.pointer.buttons.clear();
         self.pointer.swallowed.clear();
         self.pointer.implicit = None;
@@ -904,7 +943,7 @@ impl Desktop {
     /// The topmost surface shown whose input region holds `x`, `y`, and
     /// where on it the point is; a popup takes it only inside the geometry
     /// it was configured with.
-    fn pick(&self, x: f64, y: f64) -> Option<(WlSurface, f64, f64)> {
+    pub(super) fn pick(&self, x: f64, y: f64) -> Option<(WlSurface, f64, f64)> {
         self.placed()
             .into_iter()
             .rev()

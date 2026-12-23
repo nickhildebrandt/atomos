@@ -173,12 +173,17 @@ impl SeatState {
     /// Moves the keyboard's focus to `surface`, or to none: the client that
     /// had it told it left, the client that has it told it entered, with
     /// the keys held and the modifiers. Nothing is said where the focus
-    /// does not move.
+    /// does not move. A client the focus moves to is offered the clipboard
+    /// and the primary selection first, as `wl_data_device.selection` says
+    /// ([`crate::selection`]).
     pub fn set_keyboard_focus(&self, surface: Option<&WlSurface>) {
         let mut inner = locked(&self.inner);
         if inner.keyboard.surface.as_ref() == surface {
             return;
         }
+        inner
+            .selections
+            .focus(crate::selection::offered_client(surface));
         if let Some(old) = inner.keyboard.surface.take()
             && old.is_alive()
             && let Some(client) = old.client()

@@ -14,7 +14,11 @@
 //! [`shm`] buffers in shared memory, [`linux_dmabuf`] buffers a client
 //! draws on its GPU, [`output`] the screens, [`xdg`]
 //! windows and popups, [`seat`] the keyboard and the pointer,
-//! [`data_device`] the bookkeeping of copy and paste, [`text_input`] a
+//! [`data_device`] copy and paste through the clipboard and drag and drop,
+//! [`primary_selection`] the selection a middle click pastes, both served
+//! by the one implementation of a selection in [`selection`] -- offered to
+//! the client with the keyboard's focus alone, never held by the
+//! compositor --, [`text_input`] a
 //! client's text field and [`input_method`] the input method that writes
 //! into it, with the [`virtual_keyboard`] it types keys it did not take
 //! with, [`shell`] atomos's private protocol with its own shell's
@@ -65,9 +69,11 @@ pub mod linux_dmabuf;
 mod locking;
 pub mod output;
 pub mod presentation;
+pub mod primary_selection;
 pub mod quota;
 pub mod seat;
 pub mod security_context;
+pub mod selection;
 pub mod serial;
 pub mod session_lock;
 pub mod shell;

@@ -77,13 +77,16 @@ pub const TITLE_BYTES: usize = 1024;
 /// entry, and is not kept.
 pub const APP_ID_BYTES: usize = 255;
 
-/// Mime types one `wl_data_source` may offer; past it, the client is ended
-/// with `wl_display.no_memory`. GTK offers a handful for a text.
+/// Mime types one source of a selection or a drag may offer -- a
+/// `wl_data_source`, a `zwp_primary_selection_source_v1` -- past it, the
+/// client is ended with `wl_display.no_memory`. GTK offers a handful for a
+/// text.
 pub const MIME_TYPES: usize = 64;
 
 /// Bytes of a mime type: a type and its subtype of 127 characters each and
 /// the slash between them (RFC 6838, section 4.2); a longer one names no
-/// type, and is not kept.
+/// type, and the client offering it is ended with
+/// `wl_display.invalid_method`, a malformed request.
 pub const MIME_TYPE_BYTES: usize = 255;
 
 /// Seats, keyboards and pointers one client may bind or make, together:
@@ -98,6 +101,12 @@ pub const KEYMAP_BYTES: usize = 1024 * 1024;
 /// Text inputs one client may make: each is told of every move of the
 /// focus. GTK makes one a seat.
 pub const TEXT_INPUTS: usize = 16;
+
+/// Data devices one client may make of a seat, of the clipboard's and of
+/// the primary selection's each: each is told of every selection its
+/// client is offered, and the clipboard's of every drag over its surfaces.
+/// GTK makes one of each a seat.
+pub const DATA_DEVICES: usize = 16;
 
 /// Bytes of the text around a field's cursor that are kept: the protocol's
 /// own bound (`zwp_text_input_v3.set_surrounding_text`). Longer text is not

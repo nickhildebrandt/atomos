@@ -26,6 +26,16 @@ use atomos_wayland_protocols::presentation_time::client::wp_presentation::{self,
 use atomos_wayland_protocols::presentation_time::client::wp_presentation_feedback::{
     self, WpPresentationFeedback,
 };
+use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
+use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_device_v1::{
+    self, ZwpPrimarySelectionDeviceV1,
+};
+use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_offer_v1::{
+    self, ZwpPrimarySelectionOfferV1,
+};
+use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1::{
+    self, ZwpPrimarySelectionSourceV1,
+};
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{self, ZwpTextInputV3};
 use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
@@ -49,9 +59,10 @@ use wayland_client::backend::ObjectId;
 use wayland_client::protocol::wl_buffer::{self, WlBuffer};
 use wayland_client::protocol::wl_callback::{self, WlCallback};
 use wayland_client::protocol::wl_compositor::WlCompositor;
-use wayland_client::protocol::wl_data_device::WlDataDevice;
+use wayland_client::protocol::wl_data_device::{self, WlDataDevice};
 use wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager;
-use wayland_client::protocol::wl_data_source::WlDataSource;
+use wayland_client::protocol::wl_data_offer::{self, WlDataOffer};
+use wayland_client::protocol::wl_data_source::{self, WlDataSource};
 use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
 use wayland_client::protocol::wl_output::{self, WlOutput};
 use wayland_client::protocol::wl_pointer::{self, WlPointer};
@@ -133,6 +144,18 @@ pub(crate) enum Event {
     Params(ObjectId, zwp_linux_buffer_params_v1::Event),
     /// Any of `zwp_linux_dmabuf_feedback_v1`'s.
     DmabufFeedback(ObjectId, zwp_linux_dmabuf_feedback_v1::Event),
+    /// Any of `wl_data_device`'s.
+    DataDevice(ObjectId, wl_data_device::Event),
+    /// Any of `wl_data_offer`'s.
+    DataOffer(ObjectId, wl_data_offer::Event),
+    /// Any of `wl_data_source`'s: `send` with the descriptor to write to.
+    DataSource(ObjectId, wl_data_source::Event),
+    /// Any of `zwp_primary_selection_device_v1`'s.
+    PrimaryDevice(ObjectId, zwp_primary_selection_device_v1::Event),
+    /// Any of `zwp_primary_selection_offer_v1`'s.
+    PrimaryOffer(ObjectId, zwp_primary_selection_offer_v1::Event),
+    /// Any of `zwp_primary_selection_source_v1`'s.
+    PrimarySource(ObjectId, zwp_primary_selection_source_v1::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -327,8 +350,93 @@ impl Dispatch<WlPointer, ()> for Heard {
     }
 }
 wayland_client::delegate_noop!(Heard: WlDataDeviceManager);
-wayland_client::delegate_noop!(Heard: ignore WlDataSource);
-wayland_client::delegate_noop!(Heard: ignore WlDataDevice);
+wayland_client::delegate_noop!(Heard: ZwpPrimarySelectionDeviceManagerV1);
+
+impl Dispatch<WlDataDevice, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        device: &WlDataDevice,
+        event: wl_data_device::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::DataDevice(device.id(), event));
+    }
+
+    wayland_client::event_created_child!(Heard, WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, ()),
+    ]);
+}
+
+impl Dispatch<WlDataOffer, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        offer: &WlDataOffer,
+        event: wl_data_offer::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::DataOffer(offer.id(), event));
+    }
+}
+
+impl Dispatch<WlDataSource, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        source: &WlDataSource,
+        event: wl_data_source::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::DataSource(source.id(), event));
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionDeviceV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        device: &ZwpPrimarySelectionDeviceV1,
+        event: zwp_primary_selection_device_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::PrimaryDevice(device.id(), event));
+    }
+
+    wayland_client::event_created_child!(Heard, ZwpPrimarySelectionDeviceV1, [
+        zwp_primary_selection_device_v1::EVENT_DATA_OFFER_OPCODE => (ZwpPrimarySelectionOfferV1, ()),
+    ]);
+}
+
+impl Dispatch<ZwpPrimarySelectionOfferV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        offer: &ZwpPrimarySelectionOfferV1,
+        event: zwp_primary_selection_offer_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::PrimaryOffer(offer.id(), event));
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        source: &ZwpPrimarySelectionSourceV1,
+        event: zwp_primary_selection_source_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::PrimarySource(source.id(), event));
+    }
+}
 
 wayland_client::delegate_noop!(Heard: ZwpTextInputManagerV3);
 wayland_client::delegate_noop!(Heard: ZwpInputMethodManagerV2);

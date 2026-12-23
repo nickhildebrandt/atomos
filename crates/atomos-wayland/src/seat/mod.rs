@@ -31,6 +31,13 @@
 //!   every event is sent to.
 //! - **No touch.** The seat never had the capability, so `get_touch` is the
 //!   protocol's `missing_capability` error.
+//! - **The selections and a drag are the seat's**
+//!   ([`crate::selection`], [`crate::data_device`]): the clipboard and the
+//!   primary selection are offered by the same move of the keyboard's
+//!   focus that tells the keyboards, before they are told, so that no
+//!   compositor can move the focus and forget them; a drag goes to the
+//!   surface under the pointer the compositor names
+//!   ([`SeatState::drag_to`]).
 
 mod keyboard;
 mod pointer;
@@ -49,6 +56,7 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 use crate::compositor::exhausted;
 use crate::locking::locked;
 use crate::quota;
+use crate::selection::Selections;
 use crate::serial::{Serial, SerialCounter};
 
 pub use keyboard::{KeyboardData, KeymapFile, Modifiers, Repeat};
@@ -99,6 +107,8 @@ pub(crate) struct Inner {
     repeat: Repeat,
     keyboard: KeyboardFocus,
     pointer: PointerFocus,
+    /// The clipboard, the primary selection and a drag.
+    pub(crate) selections: Selections,
 }
 
 /// The one seat: the state clients are told of.
@@ -118,11 +128,12 @@ impl Drop for SeatState {
         inner.seats.clear();
         inner.keyboards.clear();
         inner.pointers.clear();
+        inner.selections.clear();
     }
 }
 
 /// What a `wl_seat` instance carries: the seat it is of.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SeatData {
     inner: Arc<Mutex<Inner>>,
     serials: Arc<SerialCounter>,
@@ -152,6 +163,7 @@ impl SeatState {
             repeat,
             keyboard: KeyboardFocus::default(),
             pointer: PointerFocus::default(),
+            selections: Selections::default(),
         }));
         let _global = display.create_global::<D, WlSeat, SeatData>(
             SEAT_VERSION,
@@ -208,6 +220,30 @@ impl SeatState {
 
     fn next_serial(&self) -> Serial {
         self.serials.next_serial()
+    }
+
+    /// The seat's shared state: what its selections and a drag are held in.
+    pub(crate) const fn inner(&self) -> &Arc<Mutex<Inner>> {
+        &self.inner
+    }
+
+    /// The compositor's counter of serials.
+    pub(crate) fn serials(&self) -> &SerialCounter {
+        &self.serials
+    }
+}
+
+impl SeatData {
+    /// The seat's shared state, which a data device or a primary selection
+    /// device of the seat reaches its selections through.
+    pub(crate) const fn inner(&self) -> &Arc<Mutex<Inner>> {
+        &self.inner
+    }
+
+    /// The compositor's counter of serials: the newest serial a request
+    /// may name.
+    pub(crate) fn serials(&self) -> &SerialCounter {
+        &self.serials
     }
 }
 

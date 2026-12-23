@@ -585,7 +585,7 @@ fn full_screen_and_the_bar_gone(
 
 /// The globals every client is shown, whatever role it was inserted in:
 /// the compositor's public ones.
-const PUBLIC_GLOBALS: [&str; 12] = [
+const PUBLIC_GLOBALS: [&str; 13] = [
     "wl_compositor",
     "wl_data_device_manager",
     "wl_output",
@@ -597,6 +597,7 @@ const PUBLIC_GLOBALS: [&str; 12] = [
     "wp_viewporter",
     "xdg_activation_v1",
     "xdg_wm_base",
+    "zwp_primary_selection_device_manager_v1",
     "zwp_text_input_manager_v3",
 ];
 
