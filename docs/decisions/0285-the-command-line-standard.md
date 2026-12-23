@@ -11,7 +11,15 @@ clause: `--yes=<machine>` (CLI-056);
 `atomos_cli::command_line`, and the library holds the whole run ·
 **Paragraphs:** §5d "A crate" rule 4,
 §6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
-decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft)
+decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft) ·
+**Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed: `status` in, `doctor` out of the top-level list)
+
+> **Amended 2026-12-23** by [decision 0302](0302-what-a-machine-says-of-itself.md)
+> (proposed; the owner, voice, 2026-12-23 03:43, D-20261223-0343): the record
+> the details below wait for is written. CLI-002's top-level list gains
+> `status` and loses `doctor`; the table in docs/cli/standard.md is held to
+> the grammar, so it changes with the code -- `status` with roadmap M17.46,
+> `doctor`'s removal with M17.53.
 
 > **Amended 2026-12-24** (the owner's decision of 2026-12-23 06:59,
 > D-20261223-0659-4: one way to read options in all of atomos, GNU's;
