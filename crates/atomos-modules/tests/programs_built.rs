@@ -156,6 +156,9 @@ fn main() -> ExitCode {
         "ok: the image programs are built in trixie, in a namespace, linking nothing else, the \
          same twice"
     );
+    // libtest's summary, which the stages count a run's tests by: a run
+    // that says none counts as one that ran nothing.
+    println!("test result: ok. 1 passed; 0 failed;");
     ExitCode::SUCCESS
 }
 
