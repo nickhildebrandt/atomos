@@ -32,7 +32,8 @@ pub enum Network {
     Link,
     /// The network over IPv4 alone: the machine's network namespace, local
     /// sockets and IPv4's -- what a service of the networks atomos serves
-    /// reaches, which are IPv4 alone (Q-570). No IPv6, and no packet socket.
+    /// reaches, which are IPv4 alone (Q-570), and what a resolver is, which
+    /// asks and answers over IPv4. No IPv6, and no packet socket.
     Ipv4,
 }
 
