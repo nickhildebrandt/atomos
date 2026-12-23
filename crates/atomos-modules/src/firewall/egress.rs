@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use atomos_config::egress::{self, Signal};
 use atomos_config::filtering;
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
+use atomos_port::Protocol;
 
 use super::{IDLE, interfaces, pairs};
 

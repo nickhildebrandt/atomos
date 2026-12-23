@@ -11,8 +11,8 @@ use std::fmt::Write as _;
 use atomos_config::filtering;
 use atomos_config::openings::{self, Counting, ECHO, Limit, Source};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
 use atomos_ip_address::Family;
+use atomos_port::Protocol;
 
 use super::{
     ANSWERED_KEPT, Answered, Expiry, ONLY_SYN, Opening, SIXTY_FOUR, administrators, echo_set,

@@ -13,6 +13,7 @@ use atomos_config::schema::Config;
 use atomos_cryptography::certificate::Issuer;
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_pki::profile::{self, DAY, Profile};
+use atomos_test_world::claim::Argv;
 
 use crate::common::projects::on;
 use crate::common::refusals::expect_invalid_on;
@@ -338,7 +339,7 @@ fn each_authority_is_claimed_trusted_by_the_people_and_apart_from_atomos_and_las
     assert_eq!(
         trusted.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "/usr/bin/openssl",
                 "verify",
                 "-no-CApath",
@@ -346,16 +347,14 @@ fn each_authority_is_claimed_trusted_by_the_people_and_apart_from_atomos_and_las
                 "-CAfile",
                 "/etc/ssl/certs/ca-certificates.crt",
                 &cross
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
         }
     );
     let apart = of(&format!("trust:authority_not_atomos_s/{stem}"));
     assert_eq!(
         apart.check,
         Check::CommandRefused {
-            argv: [
+            argv: Argv::from([
                 "/usr/bin/openssl",
                 "verify",
                 "-no-CApath",
@@ -363,9 +362,7 @@ fn each_authority_is_claimed_trusted_by_the_people_and_apart_from_atomos_and_las
                 "-CAfile",
                 "/etc/atomos/roots.pem",
                 &cross
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "unable to get local issuer certificate".to_owned(),
         }
     );

@@ -14,6 +14,8 @@
 
 use atomos_cryptography::tls::trust::ATOMOS;
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::project::Trust;
 use crate::project::authorities::Authority;
@@ -63,13 +65,15 @@ fn rooted(config: &Config) -> Vec<Expectation> {
             // bundle holds it, or the directory OpenSSL looks in by default
             // links it by its hash.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "/usr/bin/openssl".to_owned(),
-                    "verify".to_owned(),
-                    "-CAfile".to_owned(),
-                    Trust::BUNDLE.to_owned(),
-                    Trust::FILE.to_owned(),
-                ],
+                    vec![
+                        "verify".to_owned(),
+                        "-CAfile".to_owned(),
+                        Trust::BUNDLE.to_owned(),
+                        Trust::FILE.to_owned(),
+                    ],
+                ),
             },
             breaker: set_aside(),
         },
@@ -84,15 +88,17 @@ fn rooted(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin(),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "/usr/bin/openssl".to_owned(),
-                    "x509".to_owned(),
-                    "-noout".to_owned(),
-                    "-checkend".to_owned(),
-                    (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
-                    "-in".to_owned(),
-                    Trust::FILE.to_owned(),
-                ],
+                    vec![
+                        "x509".to_owned(),
+                        "-noout".to_owned(),
+                        "-checkend".to_owned(),
+                        (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
+                        "-in".to_owned(),
+                        Trust::FILE.to_owned(),
+                    ],
+                ),
             },
             breaker: Breaker::Commands {
                 breaks: format!(
@@ -169,15 +175,15 @@ fn authorised(authority: &Authority) -> Vec<Expectation> {
     let [_, cross] = authority.laid_in();
     let origin = || Origin::in_the_project("authorities", Some(authority.entered));
     let verify = |bundle: &str| {
-        vec![
-            "/usr/bin/openssl".to_owned(),
-            "verify".to_owned(),
-            "-no-CApath".to_owned(),
-            "-no-CAstore".to_owned(),
-            "-CAfile".to_owned(),
-            bundle.to_owned(),
-            cross.clone(),
-        ]
+        Argv::from([
+            "/usr/bin/openssl",
+            "verify",
+            "-no-CApath",
+            "-no-CAstore",
+            "-CAfile",
+            bundle,
+            cross.as_str(),
+        ])
     };
     let bound = |over: &str, under: &str| Breaker::Commands {
         breaks: format!("mount --bind {over} {under}"),
@@ -210,15 +216,17 @@ fn authorised(authority: &Authority) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin(),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "/usr/bin/openssl".to_owned(),
-                    "x509".to_owned(),
-                    "-noout".to_owned(),
-                    "-checkend".to_owned(),
-                    (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
-                    "-in".to_owned(),
-                    cross.clone(),
-                ],
+                    vec![
+                        "x509".to_owned(),
+                        "-noout".to_owned(),
+                        "-checkend".to_owned(),
+                        (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
+                        "-in".to_owned(),
+                        cross.clone(),
+                    ],
+                ),
             },
             breaker: Breaker::Commands {
                 breaks: format!(

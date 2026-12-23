@@ -51,7 +51,7 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::{Locked, opened};
-use atomos_test_world::answer::{Answer, PREFIX};
+use atomos_test_answer::{Answer, PREFIX};
 
 use crate::evidence::{RECORDS, Transcribed, Unkept, at, transcribed, transcript_beside};
 
@@ -84,7 +84,7 @@ pub fn ledger(run: &Path) -> PathBuf {
 pub const RUN: u64 = 64 << 20;
 
 /// The first transcript that does not read, and how ([`Kept::torn`]).
-type TornAt = Option<(PathBuf, atomos_test_world::transcript::Torn)>;
+type TornAt = Option<(PathBuf, atomos_test_answer::transcript::Torn)>;
 
 /// The first transcript that does not end whole, and why
 /// ([`Kept::unended`]).
@@ -311,8 +311,8 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
 
-    use atomos_test_world::answer::{Answer, Said, Speaker, Verdict};
-    use atomos_test_world::transcript::record;
+    use atomos_test_answer::transcript::record;
+    use atomos_test_answer::{Answer, Said, Speaker, Verdict};
 
     use super::{
         CLAIMS, given_back, kept, ledger, left_out, numbered, run_within, transcript_beside,
@@ -485,10 +485,10 @@ mod tests {
             came.torn,
             Some((
                 directory.path().join("0.transcript"),
-                atomos_test_world::transcript::Torn::Lost {
+                atomos_test_answer::transcript::Torn::Lost {
                     after: 1,
                     number: 3,
-                    at: atomos_test_world::transcript::record(1, &held("a", "b")).len(),
+                    at: atomos_test_answer::transcript::record(1, &held("a", "b")).len(),
                 }
             ))
         );
@@ -518,7 +518,7 @@ mod tests {
         // Technique: decision table -- a daemon whose start stops before its
         // summary, without a word, with the test's word that it ended the
         // machine there, and with a word the daemon said more after; and
-        // one ended whole. Oracle: atomos_test_world::lost's rule: red
+        // one ended whole. Oracle: atomos_test_answer::lost's rule: red
         // without the summary unless a word says the very lines and round.
         let first = held("hostname", "gw");
         let (directory, paths) = consoles(&[&format!("{first}\n")]);
@@ -529,12 +529,12 @@ mod tests {
         assert_eq!(transcript, directory.path().join("0.transcript"));
         assert!(why.contains("no summary"), "{why}");
 
-        atomos_test_world::lost::ended_by_the_test(&transcript).expect("the word written");
+        crate::qemu::said_ended(&transcript).expect("the word written");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
         assert_eq!(came.unended, None, "accepted with the word");
 
         // The word taken away: refused again.
-        let word = atomos_test_world::lost::ended_beside(&transcript);
+        let word = atomos_test_answer::lost::ended_beside(&transcript);
         std::fs::remove_file(&word).expect("removed");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
         assert!(
@@ -544,9 +544,9 @@ mod tests {
 
         // The daemon said a line after the word: it went on, and stopped by
         // itself.
-        atomos_test_world::lost::ended_by_the_test(&transcript).expect("the word written");
+        crate::qemu::said_ended(&transcript).expect("the word written");
         let mut more = std::fs::read(&transcript).expect("read");
-        more.extend_from_slice(atomos_test_world::transcript::record(2, &first).as_bytes());
+        more.extend_from_slice(atomos_test_answer::transcript::record(2, &first).as_bytes());
         std::fs::write(&transcript, more).expect("written");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
         assert!(came.unended.is_some(), "a word of fewer lines");

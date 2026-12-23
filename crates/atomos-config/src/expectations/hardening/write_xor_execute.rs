@@ -12,6 +12,7 @@
 //! closes, is said open by name in every row, never passed.
 
 use atomos_program_manifest::{Directories, Network, ProgramManifest, WRITE_XOR_EXECUTE};
+use atomos_test_world::claim::Argv;
 
 use super::super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, a_filter_s_error, dropped_in,
@@ -144,8 +145,8 @@ fn unexecutable(lines: &[String]) -> Vec<&str> {
 
 /// The command that runs `atomos-testd write-xor-execute` with `asked` in
 /// the transient unit `unit` of `lines`, under a user of the moment.
-fn run(unit: &str, lines: &[String], asked: &[&str]) -> Vec<String> {
-    [
+fn run(unit: &str, lines: &[String], asked: &[&str]) -> Argv {
+    let mut argv = Argv::from([
         "systemd-run",
         "--quiet",
         "--wait",
@@ -153,17 +154,16 @@ fn run(unit: &str, lines: &[String], asked: &[&str]) -> Vec<String> {
         "--collect",
         &format!("--unit={unit}.service"),
         "--property=DynamicUser=yes",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .chain(lines.iter().map(|line| as_a_property(line)))
-    .chain(
-        [super::super::reading::TESTD, "write-xor-execute"]
-            .into_iter()
-            .chain(asked.iter().copied())
-            .map(str::to_owned),
-    )
-    .collect()
+    ]);
+    argv.extend(
+        lines.iter().map(|line| as_a_property(line)).chain(
+            [super::super::reading::TESTD, "write-xor-execute"]
+                .into_iter()
+                .chain(asked.iter().copied())
+                .map(str::to_owned),
+        ),
+    );
+    argv
 }
 
 /// That each way past `MemoryDenyWriteExecute=` the walls close is refused
@@ -410,8 +410,7 @@ impl Manager {
     /// The check that runs `atomos-testd write-xor-execute` with `asked` in
     /// the transient unit `unit` of `lines`, in the person's manager.
     fn run(&self, unit: &str, lines: &[String], asked: &[&str]) -> Check {
-        let argv: Vec<String> = [
-            "systemd-run".to_owned(),
+        let arguments: Vec<String> = [
             "--user".to_owned(),
             self.machine(),
             "--quiet".to_owned(),
@@ -429,7 +428,9 @@ impl Manager {
                 .map(str::to_owned),
         )
         .collect();
-        Check::CommandSucceeds { argv }
+        Check::CommandSucceeds {
+            argv: Argv::new("systemd-run".to_owned(), arguments),
+        }
     }
 
     /// A drop-in over `unit` of the person's manager with `lines`, laid at

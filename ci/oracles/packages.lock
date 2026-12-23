@@ -101,6 +101,8 @@ package fonts-cantarell 0.303.1-4 all 21f8160696cd2b51ac104e735fd63d0e2245cd84cf
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package git 1:2.47.3-0+deb13u1 amd64 3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722 8861572 debian/pool/main/g/git/git_2.47.3-0+deb13u1_amd64.deb oracles
+package git-man 1:2.47.3-0+deb13u1 all b58306b60e1dff920e1e18bc7e1e499f2ef75184190ab3d98657b165969bf7c9 2204692 debian/pool/main/g/git/git-man_2.47.3-0+deb13u1_all.deb oracles
 package gnome-settings-daemon-common 48.1-1 all 7c6fa9f6f1bd3fa9d12c516255812645e17339604ae87efdd3fdbd4130ea4391 639464 debian/pool/main/g/gnome-settings-daemon/gnome-settings-daemon-common_48.1-1_all.deb oracles
 package gnupg 2.4.7-21+deb13u1 all e68f0fd24a7a62f1112ae3e442564e134f21040492f11d1aefa7b18de93ebf6e 417112 debian/pool/main/g/gnupg2/gnupg_2.4.7-21+deb13u1_all.deb oracles
 package gnupg-l10n 2.4.7-21+deb13u1 all 65c0b5b06123f81f08cfa9b0be313cbc9cf6255c550d70eabd8b175ce8928a35 748620 debian/pool/main/g/gnupg2/gnupg-l10n_2.4.7-21+deb13u1_all.deb oracles
@@ -210,6 +212,7 @@ package libegl-mesa0 25.0.7-2+deb13u1 amd64 0ddebd7e91b048aac812611d6bd008343386
 package libegl1 1.7.0-1+b2 amd64 62e7bc8ccd47a60e55aad17f83d8d474310d782eb8589bbce2ab714c31712406 34588 debian/pool/main/libg/libglvnd/libegl1_1.7.0-1+b2_amd64.deb oracles
 package libelf1t64 0.192-4 amd64 94497b7e17b6f574a0605b380d454e20d3f01a9c63b70c2a2263f679d30053e1 189408 debian/pool/main/e/elfutils/libelf1t64_0.192-4_amd64.deb oracles
 package libepoxy0 1.5.10-2 amd64 4c4c8024f2175086de65bca9fdc3fbb967f2863ebf249d489c66d0c8103dd3a3 192728 debian/pool/main/libe/libepoxy/libepoxy0_1.5.10-2_amd64.deb oracles
+package liberror-perl 0.17030-1 all 06110a972bdc52f6c6d6615dddbe97f836c61d0e36c685ef4107c2eaa81f871f 26872 debian/pool/main/libe/liberror-perl/liberror-perl_0.17030-1_all.deb oracles
 package libevdev2 1.13.4+dfsg-1 amd64 02e85fb9461b85b23f775d5fcf5a31c55d37bec40b63fd98ca5d3a2763714ae7 32372 debian/pool/main/libe/libevdev/libevdev2_1.13.4+dfsg-1_amd64.deb oracles
 package libevent-2.1-7t64 2.1.13-stable-1~deb13u1 amd64 9a2a9a6c4ceaafe280f8f39ffa217bb50719c5e79feb75f412755c4036a76ca0 182984 debian/pool/main/libe/libevent/libevent-2.1-7t64_2.1.13-stable-1~deb13u1_amd64.deb oracles
 package libexpat1 2.9.0-1~deb13u1 amd64 feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832 125744 debian/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb oracles

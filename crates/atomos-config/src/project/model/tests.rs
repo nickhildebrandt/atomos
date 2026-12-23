@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use atomos_graph::{Builder, Relation, Strength};
+use atomos_port::Protocol;
 use proptest::prelude::*;
 
 use super::{
@@ -13,7 +14,6 @@ use super::{
 };
 use crate::project::{FILE, Project, read};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::Role;
 
 /// A project's shape, as the generator draws it: a router of one site --

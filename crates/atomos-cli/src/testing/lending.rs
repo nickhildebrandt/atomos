@@ -1545,7 +1545,7 @@ pub(super) mod tests {
         let (files, transcript) = heard(at, "files", "", StandIn::ended());
         std::fs::write(
             &transcript,
-            atomos_test_world::transcript::record(1, "TESTD booted") + "2 13 TESTD summ",
+            atomos_test_answer::transcript::record(1, "TESTD booted") + "2 13 TESTD summ",
         )
         .expect("a record cut");
         let (late, _) = heard(at, "late", "", StandIn::running());
@@ -1579,10 +1579,10 @@ pub(super) mod tests {
         let transcript = transcript_of(at, "keeper");
         // An earlier start's record, then this start's, each numbered from
         // the first, as the daemon numbers each start's.
-        let earlier = atomos_test_world::transcript::record(1, "TESTD booted 1");
+        let earlier = atomos_test_answer::transcript::record(1, "TESTD booted 1");
         std::fs::write(
             &transcript,
-            earlier.clone() + &atomos_test_world::transcript::record(1, "TESTD booted 2"),
+            earlier.clone() + &atomos_test_answer::transcript::record(1, "TESTD booted 2"),
         )
         .expect("written");
         let from = u64::try_from(earlier.len()).expect("a length");

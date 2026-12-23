@@ -11,7 +11,7 @@
 //!
 //! It is the same daemon in a test image of its own, given three files
 //! through QEMU's firmware configuration device: the claims of the machine
-//! under test, its networks ([`crate::claim`]'s format, and the one
+//! under test, its networks ([`atomos_test_world::claim`]'s format, and the one
 //! `docs/boot/testd.md` gives the networks), and the wires — which card is on
 //! which network. Where it finds them it is a prober; where it does not, it
 //! answers for its own machine and nothing else.
@@ -59,6 +59,9 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use atomos_port::Port;
+use atomos_test_world::claim::{Body, Check, Claim, Holding, PageFrom};
+
 use self::crossing::answering;
 use self::forged::source_port;
 use self::layout::{at_the_gateways, network_of, networks, plan, provided, wires};
@@ -68,7 +71,6 @@ use self::tunnels::devices;
 use self::world::world;
 use crate::answer::{Answer, Running, output_within, start, talk_to};
 use crate::asked::Service;
-use crate::claim::Claim;
 use crate::settling;
 use crate::taken::Timed;
 
@@ -95,11 +97,28 @@ const RUN: &str = "/run/atomos-probe";
 /// The port a listener answers on in every namespace, for the question of
 /// whether traffic crosses at all: the echo port, which nothing on either
 /// machine serves.
-const CROSSING: &str = "tcp/7";
+const CROSSING: Port = Port::tcp(7);
 
-/// What [`Prober::crossing`] sends for an echo rather than a connection: the
-/// one way through the machine that is no port.
-const ECHO: &str = "icmp";
+/// What the prober asks at an address, or sends across the machine: a
+/// port, or an echo -- the one way through the machine that is no port
+/// (Q-255).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    /// A connection, or a datagram, at a port.
+    Port(Port),
+    /// An echo request.
+    Echo,
+}
+
+impl std::fmt::Display for Asked {
+    /// As a claim writes it, `tcp/22` -- and an echo as `icmp`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Port(port) => formatter.write_str(&port.written()),
+            Self::Echo => formatter.write_str("icmp"),
+        }
+    }
+}
 
 /// How long the machine under test is given to take an address, or to hand
 /// one out: it boots after the prober and may still be settling.
@@ -510,7 +529,7 @@ struct Prober {
     /// The port a route narrowed to ports is crossed on, by its two
     /// networks: one it lets through, as a route open to every port is
     /// crossed on the echo port.
-    narrowed: BTreeMap<(String, String), String>,
+    narrowed: BTreeMap<(String, String), Port>,
     /// Each network the machine was not there on when the prober stood
     /// there and waited for it ([`arrival`]), or handed the prober no
     /// address on ([`Prober::leased_by`]), and why: every claim asked of it
@@ -870,6 +889,25 @@ impl Prober {
         self.sides.iter().find(|side| side.network.name == network)
     }
 
+    /// Where a name is asked from on `network`, and of which resolver: the
+    /// machine at its address on `on` -- or, where `beyond` names a resolver
+    /// past the machine, that one, whose questions the machine's firewall
+    /// turns to its own resolver (roadmap M5.61).
+    fn resolver_asked(
+        &self,
+        (network, on): (&str, &str),
+        beyond: Option<&str>,
+    ) -> Result<(&Side, Ipv4Addr), String> {
+        let beyond = beyond
+            .map(|at| {
+                at.parse::<Ipv4Addr>()
+                    .map_err(|_| format!("{at:?} is no resolver's address"))
+            })
+            .transpose()?;
+        let (from, machine) = self.approach(network, on)?;
+        Ok((from, beyond.unwrap_or(machine)))
+    }
+
     /// Where the prober stands on `network`, and the machine's address on
     /// `on` that it asks there -- or why it cannot ask from there.
     fn approach(&self, network: &str, on: &str) -> Result<(&Side, Ipv4Addr), String> {
@@ -896,13 +934,15 @@ impl Prober {
 
     /// The answer to one claim asked again, of a machine that may have
     /// settled, been broken or been mended since it was last asked: what the
-    /// prober learnt of DHCP on the network the claim is asked from -- its
-    /// first field, as every claim that asks DHCP has it -- is forgotten
-    /// first ([`Prober::unsettled_on`]), and the claim asked as
-    /// [`Prober::answered`] asks it. What other networks answered stands:
-    /// each claim asked again of them forgets theirs in turn.
+    /// prober learnt of DHCP on the network the claim is asked from
+    /// ([`asked_on`]) is forgotten first ([`Prober::unsettled_on`]), and the
+    /// claim asked as [`Prober::answered`] asks it. What other networks
+    /// answered stands: each claim asked again of them forgets theirs in
+    /// turn.
     fn answered_again(&self, claim: &Claim, afresh: bool) -> Option<(Answer, Timed)> {
-        self.unsettled_on(claim.fields.first().map_or("", String::as_str));
+        if let Some(network) = asked_on(&claim.check) {
+            self.unsettled_on(network);
+        }
         self.answered_timed(claim, afresh)
     }
 
@@ -913,29 +953,28 @@ impl Prober {
         Some((answer?, timed))
     }
 
-    /// The network `claim` is asked from: its first field, as every claim of
-    /// the prober's but `kept` names it -- where the prober stands on a
-    /// network of that name.
+    /// The network `claim` is asked from ([`asked_on`]), where the prober
+    /// stands on a network of that name.
     fn asked_from<'c>(&self, claim: &'c Claim) -> Option<&'c str> {
-        claim
-            .fields
-            .first()
-            .map(String::as_str)
-            .filter(|network| claim.kind != "kept" && self.side(network).is_some())
+        asked_on(&claim.check).filter(|network| self.side(network).is_some())
     }
 
     /// A `tls` claim's horizon asked one second past the last instant its
     /// certificate lasts ([`tls::When::Beyond`]), where it must fail -- or,
     /// for a claim with no horizon, why it is not asked so.
     fn asked_beyond(&self, claim: &Claim) -> Answer {
-        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-        match (claim.kind.as_str(), &fields[..]) {
-            ("tls", [network, on, name, port, seconds]) => self.certified(
-                (*network, *on),
-                (*name, *port),
-                Some((*seconds, tls::When::Beyond)),
-                true,
-            ),
+        match &claim.check {
+            Check::Certified(asked) if asked.answered => match asked.valid_for {
+                Some(seconds) => self.certified(
+                    (&asked.network, &asked.on),
+                    (&asked.name, asked.port),
+                    Some((seconds, tls::When::Beyond)),
+                    true,
+                ),
+                None => Answer::Unasked(
+                    "not asked: no horizon of a certificate to ask beyond".to_owned(),
+                ),
+            },
             _ => Answer::Unasked("not asked: no horizon of a certificate to ask beyond".to_owned()),
         }
     }
@@ -943,30 +982,47 @@ impl Prober {
     /// The answer to one claim, if it is one of the prober's -- asked
     /// `afresh` where it would otherwise be answered from what the prober
     /// learnt standing on the wires: whether the machine hands it an
-    /// address, which a machine broken since may no longer do.
+    /// address, which a machine broken since may no longer do. One arm a
+    /// kind: what the machine answers about itself is none of the
+    /// prober's, and said so by its kind.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per kind of claim, exhaustive, so that a kind added and neither asked \
+                  here nor said to be the machine's is a compile error"
+    )]
     fn answered(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
-        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
         let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-        Some(match (claim.kind.as_str(), &fields[..]) {
-            (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
-                self.approached((network, on), port, kind == "port-open", afresh)
+        Some(match &claim.check {
+            Check::PortReachableFrom { network, on, port } => {
+                self.approached((network, on), Asked::Port(*port), true, afresh)
+            }
+            Check::PortNotReachableFrom { network, on, port } => {
+                self.approached((network, on), Asked::Port(*port), false, afresh)
             }
             // An echo to the machine's own address on the network it is sent
             // from (Q-255).
-            (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
-                self.approached((network, network), ECHO, kind == "echo-answered", afresh)
+            Check::EchoAnswered { network, answered } => {
+                self.approached((network, network), Asked::Echo, *answered, afresh)
             }
             // A route: on a port it lets through, or the echo port.
-            ("routes", [from, to]) => {
+            Check::RoutesFrom { from, to } => {
                 let crossed = self
                     .narrowed
-                    .get(&((*from).to_owned(), (*to).to_owned()))
-                    .map_or(CROSSING, String::as_str);
-                self.crossing(from, to, crossed, true)
+                    .get(&(from.clone(), to.clone()))
+                    .copied()
+                    .unwrap_or(CROSSING);
+                self.crossing(from, to, Asked::Port(crossed), true)
             }
             // Nothing crosses at all -- tried on the echo port, which no
             // route open to some ports carries -- or not on this port.
-            ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false),
+            Check::DoesNotRouteFrom { from, to, port } => {
+                self.crossing(from, to, Asked::Port(port.unwrap_or(CROSSING)), false)
+            }
+            Check::ForwardsPort { from, to, port } => {
+                self.crossing(from, to, Asked::Port(*port), true)
+            }
+            // An echo, which crosses by a rule of its own.
+            Check::Echoed { from, to, answered } => self.crossing(from, to, Asked::Echo, *answered),
             // The SSH server, audited or asked how it identifies itself, each
             // by this daemon again, a pause after it for the connection it
             // took (`ssh_asked`).
@@ -974,190 +1030,181 @@ impl Prober {
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
             )]
-            (kind @ ("ssh-audited" | "ssh-identified"), [network, on]) => {
-                self.ssh_asked(kind, (network, on), (&output_within, &std::thread::sleep))
-            }
-            (kind @ ("joined" | "joined-out"), [network, name]) => {
-                self.as_device(network, name, kind == "joined-out")
-            }
-            ("logs-in", [network, account]) => {
+            Check::SshAudited { network, on } => self.ssh_asked(
+                "ssh-audited",
+                (network, on),
+                (&output_within, &std::thread::sleep),
+            ),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
+            )]
+            Check::SshIdentified { network, on } => self.ssh_asked(
+                "ssh-identified",
+                (network, on),
+                (&output_within, &std::thread::sleep),
+            ),
+            Check::JoinedAs { network, peer, out } => self.as_device(network, peer, *out),
+            Check::LogsIn { network, account } => {
                 self.as_the_operator(network, account, &output_within)
             }
-            ("greets", [network, account, greeting]) => {
-                self.as_a_person((network, account), greeting, &crate::answer::talk_to)
-            }
-            ("kept", [domain]) => match &self.provided {
+            Check::Greets {
+                network,
+                account,
+                greeting,
+            } => self.as_a_person((network, account), greeting, &crate::answer::talk_to),
+            Check::Kept { domain } => match &self.provided {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
             },
-            ("tls-audited", [network, name, on, port, how @ ("nts" | "dot"), excepted]) => {
-                self.as_an_auditor((network, on), name, port, (how, excepted))
-            }
+            Check::TlsAudited(server) => self.as_an_auditor(
+                (&server.network, &server.on),
+                &server.name,
+                server.port,
+                (server.speaks, server.excepted),
+            ),
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
-            (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
-                match self.approach(network, network) {
-                    Ok((side, own)) => {
-                        answering(&side.namespace, own, address, kind == "answers-for")
-                    }
-                    Err(why) => unasked(why),
-                }
-            }
+            Check::AnswersFor {
+                network,
+                address,
+                answered,
+            } => match self.approach(network, network) {
+                Ok((side, own)) => answering(&side.namespace, own, address, *answered),
+                Err(why) => unasked(why),
+            },
             // A handshake from a forged source, and a flood of them, and an
             // honest one below the SYN proxy's threshold: each SYN of the
             // prober's own from a port of its own, a new one each time it is
             // asked.
-            ("synproxied", [network, port, scale, crowd]) => {
-                self.synproxied(network, port, (scale, crowd), &run)
-            }
-            ("window-scaled", [network, port, scale]) => {
-                self.window_scaled(network, port, scale, (&run, source_port(SystemTime::now())))
-            }
-            ("unspoofed", [network, posed, port]) => self.unspoofed(
-                (network, posed),
+            Check::Synproxied {
+                network,
                 port,
+                scale,
+                crowd,
+            } => self.synproxied(network, *port, (*scale, *crowd), &run),
+            Check::WindowScaled {
+                network,
+                port,
+                scale,
+            } => self.window_scaled(
+                network,
+                *port,
+                *scale,
                 (&run, source_port(SystemTime::now())),
             ),
-            ("bogon-refused", [network, port]) => {
-                self.bogon_refused(network, port, (&run, source_port(SystemTime::now())))
+            Check::Unspoofed {
+                network,
+                forged,
+                port,
+            } => self.unspoofed(
+                (network, forged),
+                *port,
+                (&run, source_port(SystemTime::now())),
+            ),
+            Check::BogonRefused { network, port } => {
+                self.bogon_refused(network, *port, (&run, source_port(SystemTime::now())))
             }
-            ("answered-afar", [network, port]) => {
-                self.answered_afar(network, port, (&run, source_port(SystemTime::now())))
+            Check::AnsweredAfar { network, port } => {
+                self.answered_afar(network, *port, (&run, source_port(SystemTime::now())))
             }
             // What anybody may send in the prober's own name, past a
             // sender's ceiling, while its honest client connects -- or the
             // device it stands as makes its handshake anew.
-            ("proven", [network, port]) => {
+            Check::Proven { network, port } => {
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "test subject: the lead of a device's handshake into what is \
                               sent in its name, handed in so that its tests run without one"
                 )]
                 let pause = &std::thread::sleep;
-                self.proven(network, port, (&run, (&tunnels::handshaken, &pause)))
+                self.proven(network, *port, (&run, (&tunnels::handshaken, &pause)))
             }
             // A client kept apart reaching the machine, as Windows and macOS
             // take a neighbour's answer (Q-492).
-            ("reached-apart", [network, port]) => self.reached_apart(network, port, &run),
-            ("proxy-untold", [network]) => self.untold(network),
-            ("no-route" | "forwards-port", [from, to, written]) => {
-                self.crossing(from, to, written, claim.kind == "forwards-port")
+            Check::ReachedApart { network, port } => self.reached_apart(network, *port, &run),
+            Check::ProxyUntold { network } => self.untold(network),
+            Check::Resolves(asked) => {
+                match self.resolver_asked((&asked.network, &asked.on), asked.at.as_deref()) {
+                    Ok((from, resolver)) => resolved(
+                        (&from.namespace, &asked.network),
+                        resolver,
+                        &asked.name,
+                        (asked.address.as_deref(), asked.dnssec),
+                        asked.answered,
+                    ),
+                    Err(why) => unasked(why),
+                }
             }
-            _ => return self.tested(&claim.kind, &fields, afresh),
-        })
-    }
-
-    /// Whether `network` withstood the flood `manner` names, or not asked
-    /// where it names none.
-    fn flooded(&self, network: &str, manner: &str) -> Answer {
-        match atomos_testd::values::Flood::read(manner) {
+            Check::Page(asked) => return self.page_asked(asked),
+            Check::Certified(asked) => self.certified(
+                (&asked.network, &asked.on),
+                (&asked.name, asked.port),
+                asked.valid_for.map(|seconds| (seconds, tls::When::Now)),
+                asked.answered,
+            ),
+            Check::NtsServed {
+                network,
+                name,
+                port,
+            } => self.served_over_nts((network, name, *port), &|| self.roots(), &run),
+            Check::Clocked {
+                network,
+                on,
+                answered,
+            } => self.timed(network, on, *answered),
+            Check::Leased {
+                network,
+                within,
+                answered,
+            } => self.handed(network, within, *answered),
+            Check::Apart { network } => self.apart(network),
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the \
                           flood let run its first second, which the machine does not say to the \
                           prober"
             )]
-            Some(flood) => self.flood_withstood(
-                (network, flood),
+            Check::DhcpFloodWithstood { network, flood } => self.flood_withstood(
+                (network, *flood),
                 (&run, &std::thread::sleep),
                 atomos_syscall_process::random::Source,
             ),
-            None => Answer::Unasked(format!("not asked: {manner:?} is no manner of flood")),
-        }
-    }
-
-    /// Where a name is asked from on `network`, and of which resolver: the
-    /// machine at its address on `on` -- or, where `beyond` names a resolver
-    /// past the machine, that one, whose questions the machine's firewall
-    /// turns to its own resolver (roadmap M5.61).
-    fn resolver_asked(
-        &self,
-        (network, on): (&str, &str),
-        beyond: &[&str],
-    ) -> Result<(&Side, Ipv4Addr), String> {
-        let beyond = match beyond {
-            [] => None,
-            [at] => Some(
-                at.parse::<Ipv4Addr>()
-                    .map_err(|_| format!("{at:?} is no resolver's address"))?,
-            ),
-            more => {
-                return Err(format!(
-                    "{} resolvers are named beyond the machine",
-                    more.len()
-                ));
+            Check::DhcpAlone { from, served } => self.heard_alone((from, served), &run),
+            check @ (Check::NameRefused { .. } | Check::NamesReloaded { .. }) => {
+                return self.name_asked(check, dhcp::SYSTEM);
             }
-        };
-        let (from, machine) = self.approach(network, on)?;
-        Ok((from, beyond.unwrap_or(machine)))
-    }
-
-    /// The answer to one of the kinds only the operator's tests ask
-    /// (Q-186), if it is one: an echo, a name, a page, a certificate, the
-    /// time and an address -- each, but the echo, turned round by its
-    /// kind's other name. What a machine broken since may no longer do
-    /// asked `afresh`, as [`Prober::answered`] asks it.
-    fn tested(&self, kind: &str, fields: &[&str], afresh: bool) -> Option<Answer> {
-        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-        let (asked, should) = match kind.strip_suffix("-not") {
-            Some(asked) => (asked, false),
-            None => (kind, true),
-        };
-        Some(match (asked, fields) {
-            // An echo, which crosses by a rule of its own.
-            (kind @ ("echoed" | "not-echoed"), [from, to]) => {
-                self.crossing(from, to, ECHO, kind == "echoed")
-            }
-            ("resolves", [network, on, name, address, how @ ("dnssec" | "plain"), ..]) => {
-                match self.resolver_asked((network, on), fields.get(5..).unwrap_or_default()) {
-                    Ok((from, resolver)) => resolved(
-                        (&from.namespace, network),
-                        resolver,
-                        name,
-                        (
-                            Some(*address).filter(|address| *address != "-"),
-                            *how == "dnssec",
-                        ),
-                        should,
-                    ),
-                    Err(why) => unasked(why),
-                }
-            }
-            (kind @ ("http" | "http-node"), _) => return self.page_asked(kind, fields, should),
-            ("tls", [network, on, name, port, horizon @ ..]) if horizon.len() <= 1 => self
-                .certified(
-                    (network, on),
-                    (name, port),
-                    horizon.first().map(|seconds| (*seconds, tls::When::Now)),
-                    should,
-                ),
-            ("nts-time", [network, name, port]) if should => {
-                self.served_over_nts((network, name, port), &|| self.roots(), &run)
-            }
-            (kind @ ("clocked" | "not-clocked"), [network, on]) => {
-                self.timed(network, on, kind == "clocked")
-            }
-            (kind @ ("leased" | "not-leased"), [network, within]) => {
-                self.handed(network, within, kind == "leased")
-            }
-            ("apart", [network]) => self.apart(network),
-            ("dhcp-flood-withstood", [network, manner]) => self.flooded(network, manner),
-            ("dhcp-alone", [from, served]) => self.heard_alone((from, served), &run),
-            (kind @ ("name-refused" | "name-held" | "names-reloaded"), _) => {
-                return self.name_asked(kind, fields, dhcp::SYSTEM);
-            }
-            ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should, afresh),
-            ("encrypted", [network, on, port]) => self.spoken((network, on), port, should),
-            ("latency", [network, on, port, within]) => {
-                self.waited((network, on), port, within, should)
-            }
+            Check::Exposed {
+                network,
+                on,
+                ports,
+                answered,
+            } => self.scanned((network, on), ports, *answered, afresh),
+            Check::Encrypted {
+                network,
+                on,
+                port,
+                answered,
+            } => self.spoken((network, on), *port, *answered),
+            Check::Latency {
+                network,
+                on,
+                port,
+                within,
+                answered,
+            } => self.waited((network, on), *port, *within, *answered),
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill after an SSH audit, of which the server's limiter says nothing"
             )]
-            ("audited", [network, on, target]) => self.audited_by(
+            Check::Audited {
+                network,
+                on,
+                target,
+                answered,
+            } => self.audited_by(
                 (network, on),
-                (target, should),
+                (target, *answered),
                 (&output_within, &std::thread::sleep),
             ),
             // What the machine's reflector passes between two networks, its
@@ -1166,9 +1213,15 @@ impl Prober {
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
             )]
-            ("reflected", [protocol, announcer, listener, seen, unseen]) => self.reflected(
-                (protocol, announcer, listener),
-                (seen, unseen),
+            Check::Reflected {
+                protocol,
+                announcer,
+                listener,
+                seen,
+                unseen,
+            } => self.reflected(
+                (*protocol, announcer, listener),
+                (seen.as_ref(), unseen.as_ref()),
                 (&run, &std::thread::sleep),
                 &reflect::asking(SystemTime::now()),
             ),
@@ -1176,57 +1229,129 @@ impl Prober {
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
             )]
-            ("reflected-under-flood", [announcer, listener, port]) => self.reflected_under_flood(
+            Check::ReflectedUnderFlood {
+                announcer,
+                listener,
+                announced,
+            } => self.reflected_under_flood(
                 (announcer, listener),
-                port,
+                announced,
                 (&run, &std::thread::sleep),
                 &reflect::asking(SystemTime::now()),
             ),
-            _ => return None,
+            Check::FileEquals { .. }
+            | Check::MemoryAvailable { .. }
+            | Check::SpaceAvailable { .. }
+            | Check::ArcLimits { .. }
+            | Check::MemoryShare { .. }
+            | Check::UnitCapabilities { .. }
+            | Check::FullyNamed { .. }
+            | Check::SshdReads { .. }
+            | Check::TimeSourceAnswers { .. }
+            | Check::KeaServesNot { .. }
+            | Check::LinkHeld { .. }
+            | Check::Routed { .. }
+            | Check::SentRefused { .. }
+            | Check::FileContains { .. }
+            | Check::PathIs { .. }
+            | Check::SymlinkTargetEndsWith { .. }
+            | Check::CommandOutputContains { .. }
+            | Check::CommandOutputExcludes { .. }
+            | Check::CommandSucceeds { .. }
+            | Check::Attack { .. }
+            | Check::CommandRefused { .. }
+            | Check::FileMode { .. }
+            | Check::FileAcl { .. }
+            | Check::FileModeFromSource { .. }
+            | Check::FileOwner { .. }
+            | Check::FileGroup { .. }
+            | Check::PasswordLocked { .. }
+            | Check::TreeMatchesSource { .. }
+            | Check::FileMatchesSource { .. }
+            | Check::ClockAnswers { .. }
+            | Check::IngressVerdicts
+            | Check::IngressAttached { .. }
+            | Check::IngressJudged { .. }
+            | Check::IngressUncarried { .. }
+            | Check::IngressServed { .. }
+            | Check::DhcpRestarted { .. }
+            | Check::IngressLatePort { .. }
+            | Check::IngressVlanRemade { .. }
+            | Check::IngressPrivilegeUnheld
+            | Check::HardwareSeen { .. }
+            | Check::MemoryPeak { .. }
+            | Check::Logged(_)
+            | Check::ArtefactExists { .. }
+            | Check::TimeZoneIs { .. }
+            | Check::ConsoleKeymapIs { .. }
+            | Check::MachineIdKept
+            | Check::UdfMountedReadOnly { .. }
+            | Check::WiresEncrypted(_)
+            | Check::NoPrivateKeyMaterial { .. }
+            | Check::Unbuilt { .. }
+            | Check::NoLogFiles { .. }
+            | Check::DefaultApplication { .. }
+            | Check::ManualPage { .. }
+            | Check::MountOption { .. }
+            | Check::NothingRefused
+            | Check::KernelSetting { .. }
+            | Check::AnswersAnew { .. }
+            | Check::RunWatched { .. }
+            | Check::Provoking { .. }
+            | Check::MountsHeld { .. }
+            | Check::NothingRaised { .. }
+            | Check::LeaseAside(_)
+            | Check::ResolvedHere(_)
+            | Check::PodsTasks { .. }
+            | Check::OnceStarted { .. }
+            | Check::DevicesTranslated
+            | Check::ProfileEnforced { .. }
+            | Check::WriteXorExecuteHeld(_)
+            | Check::MemoryOverwriteRequested
+            | Check::PoolServiceRuns { .. }
+            | Check::Steps(_)
+            | Check::Act(_)
+            | Check::NeighbourTold { .. }
+            | Check::WireguardListens { .. }
+            | Check::WireguardKeyed { .. }
+            | Check::WireguardPeer { .. }
+            | Check::IsolationLeakSaid { .. }
+            | Check::SocketsAttributed { .. }
+            | Check::ListenersDeclared { .. }
+            | Check::UnitActive { .. }
+            | Check::UnitInactive { .. }
+            | Check::UnitSteady { .. }
+            | Check::UnitListens { .. }
+            | Check::WritesDeclared { .. }
+            | Check::Translated { .. }
+            | Check::FontScripts { .. } => return None,
         })
     }
 
-    /// A page's claim (`http`, `http-node`), from its `fields`: asked with
-    /// its method and its content, and held to its status and its text or
-    /// its node -- or `None` where the fields are none of its lines.
-    fn page_asked(&self, kind: &str, fields: &[&str], should: bool) -> Option<Answer> {
+    /// A page's claim (`http`, `http-node`): asked with its method and its
+    /// content, and held to its status and its text or its node -- or
+    /// `None` where its request carries content the claims were handed
+    /// without.
+    fn page_asked(&self, asked: &PageFrom) -> Option<Answer> {
         let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-        let [
-            network,
-            on,
-            url,
-            status,
-            seconds,
-            method,
-            media_type,
-            from,
-            content,
-            held @ ..,
-        ] = fields
-        else {
-            return None;
-        };
-        let held = match (kind, held) {
-            ("http", []) => pages::Held::Status,
-            ("http", [text]) => pages::Held::Text(text),
-            ("http-node", [path, value @ ..]) if value.len() <= 1 => {
-                match atomos_jsonpath::Query::read(path) {
-                    Ok(query) => pages::Held::Node {
-                        query,
-                        value: value.first().copied(),
-                    },
-                    Err(refusal) => {
-                        return Some(unasked(format!(
-                            "{path:?} is no JSONPath query: {}",
-                            atomos_error::said(&refusal)
-                        )));
-                    }
+        let held = match &asked.holds {
+            Holding::Status => pages::Held::Status,
+            Holding::Text(text) => pages::Held::Text(text),
+            Holding::Node { path, value } => match atomos_jsonpath::Query::read(path) {
+                Ok(query) => pages::Held::Node {
+                    query,
+                    value: value.as_deref(),
+                },
+                Err(refusal) => {
+                    return Some(unasked(format!(
+                        "{path:?} is no JSONPath query: {}",
+                        atomos_error::said(&refusal)
+                    )));
                 }
-            }
-            _ => return None,
+            },
         };
         let file = pages::body_file();
-        let body = match carried((media_type, from, content), &file) {
+        let body = match carried(asked.body.as_ref(), &file) {
             // A request whose content the claims were handed without --
             // tested from an image rather than from its configuration --
             // is not asked: it is said among what nobody asked.
@@ -1235,16 +1360,161 @@ impl Prober {
             Ok(Carried::Body(media_type, file)) => Some((media_type, file)),
             Err(why) => return Some(unasked(why)),
         };
-        let requested = pages::Requested { method, body };
+        let requested = pages::Requested {
+            method: &asked.method,
+            body,
+        };
         Some(self.browsed(
-            (network, on),
-            url,
+            (&asked.network, &asked.on),
+            &asked.url,
             &requested,
-            (status, seconds, &held),
-            should,
+            (asked.status, asked.seconds, &held),
+            asked.answered,
             &output_within,
         ))
     }
+}
+
+/// The network a claim the prober asks is asked from -- its first field, as
+/// every claim of the prober's writes it -- where it is asked from one:
+/// whose DHCP the prober forgets before it asks it again, and which its
+/// answer's line names. A `kept` claim names a domain, and a `reflected`
+/// one its protocol, first: neither is asked from a network so named.
+#[expect(
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    reason = "one arm per kind, exhaustive, so that a kind added and not placed here is a \
+              compile error; the kinds asked from no network stand apart by why"
+)]
+fn asked_on(check: &Check) -> Option<&str> {
+    Some(match check {
+        Check::PortReachableFrom { network, .. }
+        | Check::PortNotReachableFrom { network, .. }
+        | Check::EchoAnswered { network, .. }
+        | Check::SshAudited { network, .. }
+        | Check::SshIdentified { network, .. }
+        | Check::JoinedAs { network, .. }
+        | Check::LogsIn { network, .. }
+        | Check::Greets { network, .. }
+        | Check::AnswersFor { network, .. }
+        | Check::Synproxied { network, .. }
+        | Check::WindowScaled { network, .. }
+        | Check::Unspoofed { network, .. }
+        | Check::BogonRefused { network, .. }
+        | Check::AnsweredAfar { network, .. }
+        | Check::Proven { network, .. }
+        | Check::ReachedApart { network, .. }
+        | Check::NtsServed { network, .. }
+        | Check::Clocked { network, .. }
+        | Check::Leased { network, .. }
+        | Check::Apart { network }
+        | Check::ProxyUntold { network }
+        | Check::DhcpFloodWithstood { network, .. }
+        | Check::NameRefused { network, .. }
+        | Check::NamesReloaded { network, .. }
+        | Check::Exposed { network, .. }
+        | Check::Encrypted { network, .. }
+        | Check::Latency { network, .. }
+        | Check::Audited { network, .. } => network,
+        Check::RoutesFrom { from, .. }
+        | Check::DoesNotRouteFrom { from, .. }
+        | Check::ForwardsPort { from, .. }
+        | Check::Echoed { from, .. }
+        | Check::DhcpAlone { from, .. } => from,
+        Check::ReflectedUnderFlood { announcer, .. } => announcer,
+        Check::TlsAudited(server) => &server.network,
+        Check::Resolves(asked) => &asked.network,
+        Check::Page(asked) => &asked.network,
+        Check::Certified(asked) => &asked.network,
+        // The prober's own, first naming a domain or a protocol.
+        Check::Kept { .. } | Check::Reflected { .. } => return None,
+        // Another claim inside, which the machine asks, not the prober.
+        Check::Unbuilt { .. } | Check::Provoking { .. } | Check::OnceStarted { .. } => return None,
+        // Asked of the machine itself.
+        Check::FileEquals { .. }
+        | Check::MemoryAvailable { .. }
+        | Check::SpaceAvailable { .. }
+        | Check::ArcLimits { .. }
+        | Check::MemoryShare { .. }
+        | Check::UnitCapabilities { .. }
+        | Check::FullyNamed { .. }
+        | Check::SshdReads { .. }
+        | Check::TimeSourceAnswers { .. }
+        | Check::KeaServesNot { .. }
+        | Check::LinkHeld { .. }
+        | Check::Routed { .. }
+        | Check::SentRefused { .. }
+        | Check::FileContains { .. }
+        | Check::PathIs { .. }
+        | Check::SymlinkTargetEndsWith { .. }
+        | Check::CommandOutputContains { .. }
+        | Check::CommandOutputExcludes { .. }
+        | Check::CommandSucceeds { .. }
+        | Check::Attack { .. }
+        | Check::CommandRefused { .. }
+        | Check::FileMode { .. }
+        | Check::FileAcl { .. }
+        | Check::FileModeFromSource { .. }
+        | Check::FileOwner { .. }
+        | Check::FileGroup { .. }
+        | Check::PasswordLocked { .. }
+        | Check::TreeMatchesSource { .. }
+        | Check::FileMatchesSource { .. }
+        | Check::ClockAnswers { .. }
+        | Check::IngressVerdicts
+        | Check::IngressAttached { .. }
+        | Check::IngressJudged { .. }
+        | Check::IngressUncarried { .. }
+        | Check::IngressServed { .. }
+        | Check::DhcpRestarted { .. }
+        | Check::IngressLatePort { .. }
+        | Check::IngressVlanRemade { .. }
+        | Check::IngressPrivilegeUnheld
+        | Check::HardwareSeen { .. }
+        | Check::MemoryPeak { .. }
+        | Check::Logged(_)
+        | Check::ArtefactExists { .. }
+        | Check::TimeZoneIs { .. }
+        | Check::ConsoleKeymapIs { .. }
+        | Check::MachineIdKept
+        | Check::UdfMountedReadOnly { .. }
+        | Check::WiresEncrypted(_)
+        | Check::NoPrivateKeyMaterial { .. }
+        | Check::NoLogFiles { .. }
+        | Check::DefaultApplication { .. }
+        | Check::ManualPage { .. }
+        | Check::MountOption { .. }
+        | Check::NothingRefused
+        | Check::KernelSetting { .. }
+        | Check::AnswersAnew { .. }
+        | Check::RunWatched { .. }
+        | Check::MountsHeld { .. }
+        | Check::NothingRaised { .. }
+        | Check::LeaseAside(_)
+        | Check::ResolvedHere(_)
+        | Check::PodsTasks { .. }
+        | Check::DevicesTranslated
+        | Check::ProfileEnforced { .. }
+        | Check::WriteXorExecuteHeld(_)
+        | Check::MemoryOverwriteRequested
+        | Check::PoolServiceRuns { .. }
+        | Check::Steps(_)
+        | Check::Act(_)
+        | Check::NeighbourTold { .. }
+        | Check::WireguardListens { .. }
+        | Check::WireguardKeyed { .. }
+        | Check::WireguardPeer { .. }
+        | Check::IsolationLeakSaid { .. }
+        | Check::SocketsAttributed { .. }
+        | Check::ListenersDeclared { .. }
+        | Check::UnitActive { .. }
+        | Check::UnitInactive { .. }
+        | Check::UnitSteady { .. }
+        | Check::UnitListens { .. }
+        | Check::WritesDeclared { .. }
+        | Check::Translated { .. }
+        | Check::FontScripts { .. } => return None,
+    })
 }
 
 /// What a page's request carries, as its claim's line says it.
@@ -1260,40 +1530,22 @@ enum Carried<'a> {
     Uncarried,
 }
 
-/// The content a page's request carries, from its claim's fields -- its
-/// media type, the file it is read from and its bytes in base64, each `-`
-/// where it carries none -- written to `file` for curl to read; and why it
-/// cannot be asked where the fields contradict each other or the bytes are
-/// no base64.
-fn carried<'a>(
-    (media_type, from, content): (&'a str, &str, &str),
-    file: &'a Path,
-) -> Result<Carried<'a>, String> {
-    match (media_type, from, content) {
-        ("-", "-", "-") => Ok(Carried::Nothing),
-        ("-", _, _) | (_, "-", _) => {
-            Err("a request's content with no media type or no file it is read from".to_owned())
-        }
-        (_, _, "-") => Ok(Carried::Uncarried),
-        (media_type, _, content) => {
-            let bytes = atomos_cryptography::base64::decode(content)
-                .map_err(|_| "the request's content is no base64".to_owned())?;
-            std::fs::write(file, bytes).map_err(|error| {
-                format!("writing {}: {}", file.display(), atomos_error::said(&error))
-            })?;
-            Ok(Carried::Body(media_type, file))
-        }
-    }
-}
-
-/// A port as a claim writes it -- `tcp/443`, `udp/5060` -- as its protocol
-/// and its number.
-fn port(written: &str) -> Option<(&str, u16)> {
-    let (protocol, number) = written.split_once('/')?;
-    if !matches!(protocol, "tcp" | "udp") {
-        return None;
-    }
-    Some((protocol, number.parse().ok()?))
+/// The content a page's request carries, as its claim says it -- `body`,
+/// with its bytes in base64 where `atomos test` filled them in -- written
+/// to `file` for curl to read; and why it cannot be asked where the bytes
+/// are no base64.
+fn carried<'a>(body: Option<&'a Body>, file: &'a Path) -> Result<Carried<'a>, String> {
+    let Some(body) = body else {
+        return Ok(Carried::Nothing);
+    };
+    let Some(content) = &body.content else {
+        return Ok(Carried::Uncarried);
+    };
+    let bytes = atomos_cryptography::base64::decode(content)
+        .map_err(|_| "the request's content is no base64".to_owned())?;
+    std::fs::write(file, bytes)
+        .map_err(|error| format!("writing {}: {}", file.display(), atomos_error::said(&error)))?;
+    Ok(Carried::Body(body.media_type, file))
 }
 
 /// Who asks a claim beside the others, if anybody does: a client on a
@@ -1328,14 +1580,15 @@ enum Asker<'a> {
 }
 
 fn asker(claim: &Claim) -> Option<Asker<'_>> {
-    match (claim.kind.as_str(), claim.fields.as_slice()) {
-        ("exposed", [_, _, _]) => Some(Asker::Scanner),
-        ("port-open" | "port-closed", [network, port, on])
-            if !(port == "udp/67" && network == on) =>
+    match &claim.check {
+        Check::Exposed { answered: true, .. } => Some(Asker::Scanner),
+        Check::PortReachableFrom { network, on, port }
+        | Check::PortNotReachableFrom { network, on, port }
+            if !(*port == Port::udp(67) && network == on) =>
         {
             Some(Asker::Client(network))
         }
-        ("echo-answered" | "echo-unanswered", [network]) => Some(Asker::Client(network)),
+        Check::EchoAnswered { network, .. } => Some(Asker::Client(network)),
         _ => None,
     }
 }
@@ -1442,8 +1695,8 @@ fn asked_in_lanes(
 /// `ASKING`), and nothing of another claim's.
 fn named(claim: &Claim) -> bool {
     matches!(
-        (claim.kind.as_str(), claim.fields.as_slice()),
-        ("name-refused" | "names-reloaded", [_, _, _]) | ("name-held", [_, _, _, _])
+        claim.check,
+        Check::NameRefused { .. } | Check::NamesReloaded { .. }
     )
 }
 
@@ -1556,7 +1809,7 @@ fn probed_lines(
         Vec::new()
     };
     lines.push(answer.line_after(
-        atomos_test_world::answer::Speaker::Prober,
+        atomos_test_answer::Speaker::Prober,
         claim,
         (from, took.took, at),
         &took.hosted,
@@ -1635,9 +1888,9 @@ fn lost_said(network: &str, came: Result<(), String>) -> String {
 /// ports were left out is crossed on a port it lets through all the same,
 /// never on the echo port it drops.
 fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim>) {
-    let (every, _) = crate::claim::read(contents);
+    let (every, _) = atomos_test_world::claim::read(contents);
     let mut asked = every.clone();
-    crate::claim::leave_out(&mut asked, left_out);
+    atomos_test_world::claim::leave_out(&mut asked, left_out);
     (every, asked)
 }
 
@@ -1760,7 +2013,7 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
 /// one second past the last instant it lasts, as the breaking run asks it
 /// (`beyond <id>`), where only a `tls` claim with a horizon is asked.
 fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> String {
-    let answered = crate::claim::by_id(claims, id).and_then(|claim| {
+    let answered = atomos_test_world::claim::by_id(claims, id).and_then(|claim| {
         let answer = match when {
             tls::When::Now => prober.answered_again(claim, true),
             tls::When::Beyond => Some(prober.watch.timed(|| prober.asked_beyond(claim))),
@@ -1769,17 +2022,17 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
     });
     match answered {
         Some((claim, (answer, took))) => answer.line(
-            atomos_test_world::answer::Speaker::Prober,
+            atomos_test_answer::Speaker::Prober,
             claim,
             (prober.asked_from(claim), took.took, crate::answer::now()),
             &took.hosted,
         ),
-        None => atomos_test_world::answer::Answer {
+        None => atomos_test_answer::Answer {
             reason: "not asked: no claim of the prober's".to_owned(),
             at: Some(crate::answer::now()),
-            ..atomos_test_world::answer::Answer::new(
-                atomos_test_world::answer::Speaker::Prober,
-                atomos_test_world::answer::Verdict::Failed,
+            ..atomos_test_answer::Answer::new(
+                atomos_test_answer::Speaker::Prober,
+                atomos_test_answer::Verdict::Failed,
                 id,
                 "-",
             )

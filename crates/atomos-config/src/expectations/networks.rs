@@ -17,6 +17,7 @@
 
 use atomos_journal::message::keyring::{dial_let_line, network_secret_given_line};
 use atomos_network_plan::{pppoe_port, pppoe_vlan};
+use atomos_test_world::claim::{Argv, LeaseAside};
 
 use super::{
     Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, Outcome, Why, answers,
@@ -54,12 +55,14 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
             outcome: Outcome::Otherwise,
         };
         let shown = |property: &str| {
-            vec![
+            Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                format!("--property={property}"),
-                NETWORK_MANAGER_UNIT.to_owned(),
-            ]
+                vec![
+                    "show".to_owned(),
+                    format!("--property={property}"),
+                    NETWORK_MANAGER_UNIT.to_owned(),
+                ],
+            )
         };
         out.extend([
             // Active only once it said `READY=1` (`Type=notify`): every link
@@ -111,12 +114,7 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
                 level: Level::Three,
                 origin,
                 check: Check::CommandOutputContains {
-                    argv: vec![
-                        "systemctl".to_owned(),
-                        "show".to_owned(),
-                        "--property=LoadState".to_owned(),
-                        BACKEND_UNIT.to_owned(),
-                    ],
+                    argv: Argv::from(["systemctl", "show", "--property=LoadState", BACKEND_UNIT]),
                     needle: "LoadState=not-found".to_owned(),
                 },
             },
@@ -172,14 +170,14 @@ fn pods_explained(config: &Config) -> Option<Expectation> {
         level: Level::Three,
         origin: Origin::in_the_project("cluster", Some(cluster.entered)),
         check: Check::CommandOutputContains {
-            argv: vec![
-                "varlinkctl".to_owned(),
-                "--json=short".to_owned(),
-                "call".to_owned(),
-                MODEL_SOCKET.to_owned(),
-                "de.ts13.atomos.NetworkManager.ExplainPacket".to_owned(),
-                FROM_NO_POD.to_owned(),
-            ],
+            argv: Argv::from([
+                "varlinkctl",
+                "--json=short",
+                "call",
+                MODEL_SOCKET,
+                "de.ts13.atomos.NetworkManager.ExplainPacket",
+                FROM_NO_POD,
+            ]),
             needle: "{\"fates\":[{\"acceptedBy\":[],\"assuming\":[],\"decidedBy\":{\"chain\":"
                 .to_owned(),
         },
@@ -202,11 +200,7 @@ fn model_socket(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
-                "stat".to_owned(),
-                "--format=%a %G".to_owned(),
-                MODEL_SOCKET.to_owned(),
-            ],
+            argv: Argv::from(["stat", "--format=%a %G", MODEL_SOCKET]),
             needle: "660 atomos-network\n".to_owned(),
         },
     }
@@ -295,14 +289,16 @@ fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::placed("networks.name", &first.name),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    "said=$(setpriv --reuid=65534 --regid=65534 --clear-groups \
+                    vec![
+                        "-c".to_owned(),
+                        "said=$(setpriv --reuid=65534 --regid=65534 --clear-groups \
                      nmcli -t general permissions) && test -n \"$said\" && \
                      ! printf '%s\\n' \"$said\" | grep -qv ':no$'"
-                        .to_owned(),
-                ],
+                            .to_owned(),
+                    ],
+                ),
             },
         });
         // NetworkManager's script runner is not in the image (the owner,
@@ -408,20 +404,22 @@ fn paired(config: &Config) -> Vec<Expectation> {
          channel, the partner and the certificate",
     );
     let journal = |unit: String, grep: &str| {
-        vec![
+        Argv::new(
             "journalctl".to_owned(),
-            "--boot".to_owned(),
-            "--output=cat".to_owned(),
-            format!("--unit={unit}"),
-            format!("--grep={grep}"),
-        ]
+            vec![
+                "--boot".to_owned(),
+                "--output=cat".to_owned(),
+                format!("--unit={unit}"),
+                format!("--grep={grep}"),
+            ],
+        )
     };
     config
         .failovers()
         .map(|shared| &shared.network)
         .flat_map(|network| {
             let mut last = journal(kea_unit(network), "HA_STATE_TRANSITION");
-            last.push("--lines=1".to_owned());
+            last.extend(["--lines=1".to_owned()]);
             [
                 // In hot standby now -- the last state Kea reached, not the
                 // first: both have each other's lease database, the partner
@@ -488,14 +486,12 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
         level: Level::Three,
         origin: Origin::placed(field.path(), reference),
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "journalctl",
                 &format!("--unit={KEYRING_UNIT}"),
                 "--output=cat",
                 "--no-pager",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             // The keyring's stream names the message, then the network and
             // the setting (decision 0256): `external` is not `external2`,
             // which the comma after the name says, and the colon after the
@@ -586,11 +582,12 @@ fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expecta
         level: Level::Three,
         origin: Origin::placed("networks.pppoe.password", &pppoe.password),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{keyring_said} && said=$({read}) && printf '%s\\n' \"$said\" | awk \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "{keyring_said} && said=$({read}) && printf '%s\\n' \"$said\" | awk \
                      -v update={update} -v named={named} -v autoconnect={autoconnect} \
                      -v succeeded={succeeded} -v starting={starting} -v auto={auto} -v up={up} '\
                      index($0, \"CHAP authentication failed\") || \
@@ -613,11 +610,13 @@ fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expecta
                      let\"; exit 1 }} \
                      if (!came) {{ print \"{name} never came up once it was dialled\"; \
                      exit 1 }} }}'",
-                    starting = super::quoted(&format!("device ({name}): Activation: starting")),
-                    auto = super::quoted(&format!("policy: auto-activating connection '{name}'")),
-                    up = super::quoted(&format!("device ({name}): Activation: successful")),
-                ),
-            ],
+                        starting = super::quoted(&format!("device ({name}): Activation: starting")),
+                        auto =
+                            super::quoted(&format!("policy: auto-activating connection '{name}'")),
+                        up = super::quoted(&format!("device ({name}): Activation: successful")),
+                    ),
+                ],
+            ),
         },
     })
 }
@@ -816,13 +815,15 @@ fn on_its_port(config: &Config, network: &Network) -> Vec<Expectation> {
         // (Q-119). Not sysfs's link to the device: a virtio card's device is
         // the virtio bus under the slot, and udev walks up to the slot.
         Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "udevadm".to_owned(),
-                "info".to_owned(),
-                "--query=property".to_owned(),
-                "--property=ID_PATH".to_owned(),
-                format!("/sys/class/net/{name}"),
-            ],
+                vec![
+                    "info".to_owned(),
+                    "--query=property".to_owned(),
+                    "--property=ID_PATH".to_owned(),
+                    format!("/sys/class/net/{name}"),
+                ],
+            ),
             needle: format!("ID_PATH={}\n", port.value),
         }
     } else {
@@ -1269,11 +1270,13 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         .and_then(|declared| declared.sockets.first())
         .map_or(named, |port| Origin::placed("bonds.sockets", port));
     let script = |body: String| Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "sh".to_owned(),
-            "-c".to_owned(),
-            format!("f=/proc/net/bonding/{device}; {body}"),
-        ],
+            vec![
+                "-c".to_owned(),
+                format!("f=/proc/net/bonding/{device}; {body}"),
+            ],
+        ),
     };
     let mut claims = vec![Expectation {
         breaker: Breaker::OfItsKind,
@@ -1398,17 +1401,19 @@ fn congestion(network: &Network) -> Option<Expectation> {
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "ip".to_owned(),
-                "-4".to_owned(),
-                "route".to_owned(),
-                "show".to_owned(),
-                "table".to_owned(),
-                "all".to_owned(),
-                "default".to_owned(),
-                "dev".to_owned(),
-                network.name.value.clone(),
-            ],
+                vec![
+                    "-4".to_owned(),
+                    "route".to_owned(),
+                    "show".to_owned(),
+                    "table".to_owned(),
+                    "all".to_owned(),
+                    "default".to_owned(),
+                    "dev".to_owned(),
+                    network.name.value.clone(),
+                ],
+            ),
             needle: format!(" congctl {control}"),
         },
     })
@@ -1699,13 +1704,15 @@ fn wifi(network: &Network) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::placed("networks.wifi.ssid", &wifi.ssid),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    SAE_AGREED.to_owned(),
-                    "sh".to_owned(),
-                    network.name.value.clone(),
-                ],
+                    vec![
+                        "-c".to_owned(),
+                        SAE_AGREED.to_owned(),
+                        "sh".to_owned(),
+                        network.name.value.clone(),
+                    ],
+                ),
             },
         },
         // The negative that matters: the passphrase is a reference in the
@@ -1729,11 +1736,13 @@ fn wifi(network: &Network) -> Vec<Expectation> {
             // `--show-secrets`, so asking it for the field could not have
             // failed, whatever the profile held.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    "! grep -rqs '^psk=' /etc/NetworkManager/system-connections".to_owned(),
-                ],
+                    vec![
+                        "-c".to_owned(),
+                        "! grep -rqs '^psk=' /etc/NetworkManager/system-connections".to_owned(),
+                    ],
+                ),
             },
         },
     ]
@@ -1964,7 +1973,7 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandRefused {
-            argv: [
+            argv: Argv::from([
                 "busctl",
                 "--system",
                 "--timeout=5",
@@ -1973,9 +1982,7 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
                 "/",
                 "org.freedesktop.DBus.Peer",
                 "Ping",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: format!(
                 "Call failed: The name {DISPATCHER_BUS_NAME} was not provided by any .service \
                  files"
@@ -1984,8 +1991,8 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
     }
 }
 
-fn nmcli(args: &[&str]) -> Vec<String> {
-    let mut command = vec!["nmcli".to_owned()];
+fn nmcli(args: &[&str]) -> Argv {
+    let mut command = Argv::from(["nmcli"]);
     command.extend(args.iter().map(|a| (*a).to_owned()));
     command
 }
@@ -2004,39 +2011,6 @@ pub const KEA_SUBNETS: &str = "/etc/kea/subnets";
 /// which Microsoft's own DNS server blocks for the same reason -- and the
 /// loopback's, which every name under `localhost` is (RFC 6761).
 pub const NEVER_GIVEN: &[&str] = &["wpad", "isatap", "localhost"];
-
-/// A lease on `network`, a network that is no way out, answers for no
-/// more than it may (Q-330; finding acts-r5-1): the address it gave the
-/// machine lies in the private ranges or in `range`, the subnet the
-/// configuration says the network is numbered from, and that range is
-/// no wider than the lease's own subnet; `away`, an address only a
-/// default route leads to, and the router it leads to are answered by
-/// the machine's first way out, `way_out` -- each asked of the kernel's
-/// rules and tables as a packet would be -- or, on a machine with no
-/// way out, `away` by no route at all.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LeaseAside {
-    /// The network the lease is on, by its link's name.
-    pub network: String,
-    /// The machine's first way out, by its link's name; none where it
-    /// has none.
-    pub way_out: Option<String>,
-    /// An address only a default route leads to.
-    pub away: std::net::IpAddr,
-    /// The network's written range, where it says one.
-    pub range: Option<atomos_ip_address::Prefix>,
-    /// The machine's other networks learnt by DHCP that are no way out,
-    /// by their links' names: the only links but its own that may
-    /// answer its own subnet -- by a wider private route of theirs,
-    /// asked first on today's NetworkManager path (decision 0137's note
-    /// of 2026-12-31, G3, accepted until 12-netswitch).
-    pub beside: Vec<String>,
-    /// The networks the machine serves, by their links' names: a packet
-    /// arriving on each, from a host of it, to the address only a
-    /// default route leads to is forwarded by the way out -- or, with
-    /// none, by no route.
-    pub served: Vec<String>,
-}
 
 /// The hardware addresses the prober asks for names from, a claim's own
 /// each ([`ASKING`]).
@@ -2077,10 +2051,6 @@ pub const HELD: &str = "atomos-prober";
 /// The label the prober asks for, and keeps, while the machine reloads its
 /// resolver ([`Check::NamesReloaded`]).
 pub const RELOADED: &str = "atomos-reloaded";
-
-/// The kind [`Check::NamesReloaded`] is written as, which `atomos test`
-/// finds the claims it tells the machine `reloaded` of by.
-pub const NAMES_RELOADED: &str = "names-reloaded";
 
 /// A label the instance's domain commonly publishes a service under, which
 /// the prober asks for to be named under its network's subdomain instead.

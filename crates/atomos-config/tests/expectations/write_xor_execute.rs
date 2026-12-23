@@ -7,7 +7,7 @@
 //! (`hardening.rs`), apart by its seam.
 
 use atomos_config::expectations::{Breaker, Check, Level, Origin};
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
 
 use super::common::claims::claims;
 

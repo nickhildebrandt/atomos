@@ -17,8 +17,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_port::Protocol;
+
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::{Role, Served};
 
 /// A fact one machine's derived configuration gives and another's names.
@@ -214,7 +215,7 @@ fn gives(config: &Config) -> BTreeSet<Fact> {
                 .split_once('/')
                 .map_or(end.address.as_str(), |(address, _)| address)
                 .to_owned(),
-            port: end.port,
+            port: end.port.get(),
         });
     }
     given
@@ -266,7 +267,7 @@ fn names(config: &Config) -> BTreeSet<Fact> {
             link: end.name.clone(),
             machine: end.peer.name.clone(),
             address: end.peer.address.clone(),
-            port: end.port,
+            port: end.port.get(),
         });
     }
     if let Some(backup) = &config.backup {

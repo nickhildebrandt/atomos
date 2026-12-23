@@ -16,7 +16,7 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
     let tunnel = &machines[0].wireguard;
     assert_eq!(tunnel.len(), 1);
     assert_eq!(tunnel[0].network.value, "vpn");
-    assert_eq!(tunnel[0].port_or_default(), 51821);
+    assert_eq!(tunnel[0].port_or_default().get(), 51821);
     assert_eq!(tunnel[0].peers.value[0].name.value, "sensor-hall");
     assert!(machines[1].wireguard.is_empty());
     // Its server key is the provider's secret, which its vault holds.

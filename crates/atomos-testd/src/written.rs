@@ -32,9 +32,6 @@ use atomos_syscall::time::{ClockId, clock_gettime};
 
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "writes-declared";
-
 /// Where the daemon records what the layer held as it started in this
 /// boot: on `/run`, which the layer does not hold, and gone with the boot.
 pub(crate) const RECORD: &str = "/run/atomos-start-written";
@@ -61,16 +58,15 @@ fn unrecorded() -> Option<&'static str> {
     RECORDED.get()?.as_ref().err().map(String::as_str)
 }
 
-/// `writes-declared` asked with `fields`, the paths declared beside `/var`.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    (kind == KIND).then(|| {
-        answered(
-            Path::new(RECORD),
-            Path::new(TEST_PARTS),
-            fields,
-            unrecorded(),
-        )
-    })
+/// `writes-declared` asked of the paths `declared` beside `/var`.
+pub(crate) fn about(declared: &[String]) -> Answer {
+    let declared: Vec<&str> = declared.iter().map(String::as_str).collect();
+    answered(
+        Path::new(RECORD),
+        Path::new(TEST_PARTS),
+        &declared,
+        unrecorded(),
+    )
 }
 
 /// The answer of the start's record at `record`, the test's parts said at
@@ -92,7 +88,7 @@ fn answered(record: &Path, parts: &Path, declared: &[&str], unrecorded: Option<&
 
 /// The layer whose `upper` directory is `layer`, read and written to
 /// `record` -- a path a line, escaped as the test world's fields are
-/// ([`atomos_test_world::escape`]: a backslash, a tab, a line feed and a
+/// ([`atomos_test_answer::escape`]: a backslash, a tab, a line feed and a
 /// carriage return), so that each is one line and no two paths are
 /// written alike, and after a tab, where `when` knows it, how far into the
 /// start it came into the layer ([`into_the_start`]).
@@ -100,7 +96,7 @@ fn record(record: &Path, layer: &Path, when: &dyn Fn(&str) -> Option<u64>) -> Re
     use std::fmt::Write as _;
     let mut written = String::new();
     for path in held(layer)? {
-        let line = atomos_test_world::escape(&path);
+        let line = atomos_test_answer::escape(&path);
         let _ = match when(&path) {
             Some(seconds) => writeln!(written, "{line}\t{seconds}"),
             None => writeln!(written, "{line}"),
@@ -204,7 +200,7 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
             _ => (line, None),
         })
         .filter(|(escaped, _)| {
-            let path = atomos_test_world::unescape(escaped);
+            let path = atomos_test_answer::unescape(escaped);
             !at_or_below(&path, WRITTEN)
                 && !declared.iter().any(|place| at_or_below(&path, place))
                 && !parts.lines().any(|part| path == part)
@@ -238,7 +234,7 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Answer, KIND, RECORD, about, answered, held, into_the_start, judged, record, unrecorded,
+        Answer, RECORD, about, answered, held, into_the_start, judged, record, unrecorded,
     };
 
     /// Requirement: STD-STRUCT-27 -- what a start wrote is every entry of
@@ -343,7 +339,7 @@ mod tests {
     /// backslash in a name each escaped as the test world's fields are.
     /// Technique: equivalence partitioning of the name -- a tab, a line
     /// break, a backslash before `t`, and a plain name beside them. Oracle:
-    /// `atomos_test_world::escape`, and the record read back unescaped.
+    /// `atomos_test_answer::escape`, and the record read back unescaped.
     #[test]
     fn the_record_writes_every_name_on_one_line_and_no_two_alike() {
         let place = tempfile::tempdir().expect("a place");
@@ -359,7 +355,7 @@ mod tests {
             written,
             "/etc/hostid\\n1\n/etc/machine-id\\tx\n/etc/machine-id\\\\tx\n/etc/plain\n"
         );
-        let read: Vec<String> = written.lines().map(atomos_test_world::unescape).collect();
+        let read: Vec<String> = written.lines().map(atomos_test_answer::unescape).collect();
         assert_eq!(
             read,
             [
@@ -457,27 +453,24 @@ mod tests {
         );
     }
 
-    /// Requirement: the daemon answers its kind and no other, of the
-    /// machine's layer, and of a layer the test lays: judged against what
-    /// the claim declares and the test's parts, recorded once. Technique:
-    /// equivalence partitioning of the kind, and of the layer -- one beside
-    /// its declared paths, one holding a test's part, one not there.
-    /// Oracle: docs/boot/testd.md.
+    /// Requirement: the daemon answers of the machine's layer, and of a
+    /// layer the test lays: judged against what the claim declares and the
+    /// test's parts, recorded once. Technique: equivalence partitioning of
+    /// the layer -- one beside its declared paths, one holding a test's
+    /// part, one not there. Oracle: docs/boot/testd.md.
     #[test]
-    fn it_answers_its_own_kind_alone_of_the_layer_given() {
-        assert!(about("no-log-files", &[]).is_none());
-        assert_eq!(KIND, "writes-declared");
+    fn it_answers_of_the_layer_given() {
         // The machine's: the record and the parts at their places, and
         // why this daemon did not record the start, whatever this host
         // holds there.
         assert_eq!(
-            about(KIND, &["/etc/hostname"]),
-            Some(answered(
+            about(&["/etc/hostname".to_owned()]),
+            answered(
                 Path::new(RECORD),
                 Path::new(atomos_image_names::TEST_PARTS),
                 &["/etc/hostname"],
                 unrecorded()
-            ))
+            )
         );
         let place = tempfile::tempdir().expect("a place");
         let upper = place.path().join("upper");

@@ -45,7 +45,7 @@ fn unwrapped(said: &str) -> String {
 }
 
 /// `summed`, an [`unwrapped`] summary, without what the machine's host took
-/// that a failed answer says first (`atomos_test_world::answer::Taken`'s
+/// that a failed answer says first (`atomos_test_answer::Taken`'s
 /// `said_of`, its figures the run's own): what a disturbance found reads
 /// on from its `failed,` as it did before the host's share was said.
 fn untaken(summed: &str) -> String {

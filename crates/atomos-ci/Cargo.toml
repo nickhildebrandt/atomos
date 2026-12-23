@@ -165,10 +165,13 @@ atomos-task-grammar = { workspace = true }
 # quoted value on a line -- the one form of another's text (§6b) -- and
 # read back: a pure leaf the driver links already, through atomos-output.
 atomos-terminal-text = { workspace = true }
-# A test daemon's transcript, read by its one definition: the bench's
-# readings. A leaf on nothing of this workspace, so that the driver still
-# builds while the product does not, and links no C library for it.
-atomos-test-world = { workspace = true }
+# The answer line every test daemon says of a claim, read by its one
+# definition: the claims a run's machine tests kept in their records,
+# counted and held to their transcripts (`cargo xtask claims`, roadmap
+# M0.268), and a candidate's coming up read from its transcript by the
+# bench. A leaf that links nothing of the product, so that the driver
+# still builds while the product does not (decisions 0059 and 0200).
+atomos-test-answer = { workspace = true }
 # The one place type every reader of a text format names (C-REFUSALS-1):
 # a line of callgrind's file of the count refused at its place
 # (`bench::instructions::read`). A leaf the driver links already, through

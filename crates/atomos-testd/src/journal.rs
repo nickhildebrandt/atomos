@@ -60,6 +60,7 @@ use atomos_arguments::{Invocation, Unreadable};
 use atomos_journal::Priority;
 use atomos_journal::identity::{self, Read};
 use atomos_monotonic::{Deadline, Monotonic};
+use atomos_test_world::claim::LoggedBy;
 use atomos_testd::values::Within;
 
 use crate::answer::{Answer, Ran, Unran, ran_once};
@@ -512,32 +513,14 @@ pub(crate) struct Logged {
 }
 
 impl Logged {
-    /// What a `journal` claim's fields ask: the unit, the severity's name or
-    /// `-`, the identifier or `-`, and the text where it says one
-    /// (docs/boot/testd.md).
-    fn of(fields: &[&str]) -> Result<Self, String> {
-        let [unit, severity, message_id, contains @ ..] = fields else {
-            return Err(format!(
-                "a journal claim with {} field(s): a unit, a severity, an identifier and a \
-                 text are asked",
-                fields.len()
-            ));
-        };
-        if contains.len() > 1 {
-            return Err("a journal claim with more than one text".to_owned());
+    /// What a `journal` or `journal-not` claim asks of a line.
+    fn of(asked: &LoggedBy) -> Self {
+        Self {
+            unit: asked.unit.clone(),
+            severity: asked.severity,
+            message_id: asked.message_id.clone(),
+            contains: asked.contains.clone(),
         }
-        let severity = match *severity {
-            "-" => None,
-            name => {
-                Some(Priority::of_word(name).ok_or_else(|| format!("{name:?} is no severity"))?)
-            }
-        };
-        Ok(Self {
-            unit: (*unit).to_owned(),
-            severity,
-            message_id: (*message_id != "-").then(|| (*message_id).to_owned()),
-            contains: contains.first().map(|text| (*text).to_owned()),
-        })
     }
 
     /// Whether `entry`, a line of `journalctl --output=json`, is one: its
@@ -680,29 +663,15 @@ impl<'a> Since<'a> {
 }
 
 /// The answer to a claim of a unit's journal, `journal` or `journal-not`
-/// ([`Logged`]), of its lines since the machine started, or none for a
-/// claim of another kind; a step's after an act reads since its mark
-/// ([`about_by`] with [`Since::Marked`]).
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    about_by(Asking::machine(), kind, fields, Since::Boot)
+/// ([`Logged`]), of its lines since the machine started; a step's after an
+/// act reads since its mark ([`about_by`] with [`Since::Marked`]).
+pub(crate) fn about(asked: &LoggedBy) -> Answer {
+    about_by(Asking::machine(), asked, Since::Boot)
 }
 
 /// [`about`], the journal read as `asking` says, its lines since `since`.
-pub(crate) fn about_by(
-    asking: Asking<'_>,
-    kind: &str,
-    fields: &[&str],
-    since: Since<'_>,
-) -> Option<Answer> {
-    let logged = match kind {
-        "journal" => true,
-        "journal-not" => false,
-        _ => return None,
-    };
-    Some(match Logged::of(fields) {
-        Ok(asked) => answered(asking, &asked, (logged, since)),
-        Err(why) => Answer::Failed(why),
-    })
+pub(crate) fn about_by(asking: Asking<'_>, asked: &LoggedBy, since: Since<'_>) -> Answer {
+    answered(asking, &Logged::of(asked), (asked.logged, since))
 }
 
 /// Whether the unit logged such a line since `since` -- or, not `logged`,
@@ -1317,9 +1286,37 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
+    use atomos_test_world::claim::{Check, LoggedBy};
 
     use super::{Line, Logged, READS, answered, read_whole};
     use crate::answer::Answer;
+
+    /// What a claim of `kind` with these `fields` asks, read as the line
+    /// format of docs/boot/testd.md says -- or why the reader refused it.
+    fn claimed(kind: &str, fields: &[&str]) -> Result<LoggedBy, String> {
+        match crate::program::tests::read("j:1", kind, fields)?.check {
+            Check::Logged(asked) => Ok(asked),
+            other => Err(format!("a {kind} claim read as {other:?}")),
+        }
+    }
+
+    /// What a `journal` claim with these `fields` asks of a line.
+    fn line_asked(fields: &[&str]) -> Logged {
+        Logged::of(&claimed("journal", fields).expect("a claim's fields"))
+    }
+
+    /// [`super::about_by`] of a claim of `kind` with `fields`, read as the
+    /// line format says: none where it is no claim of the journal's.
+    fn about_by(
+        asking: super::Asking<'_>,
+        kind: &str,
+        fields: &[&str],
+        since: super::Since<'_>,
+    ) -> Option<Answer> {
+        claimed(kind, fields)
+            .ok()
+            .map(|asked| super::about_by(asking, &asked, since))
+    }
 
     /// What a claim asks of a test: `journalctl` its stand-in, a unit's user
     /// none -- `true` prints no `User=` --, and no accounts' file it reads.
@@ -1719,7 +1716,7 @@ pub(crate) mod tests {
         let (_directory, journalctl) = journal_of(ENTRIES, "", "true");
         answered(
             asking(&journalctl),
-            &Logged::of(fields).expect("a claim's fields"),
+            &line_asked(fields),
             (logged, super::Since::Boot),
         )
     }
@@ -1794,7 +1791,7 @@ pub(crate) mod tests {
             let (_directory, journalctl) = journal_of(entries, "", "true");
             answered(
                 asking(&journalctl),
-                &Logged::of(fields).expect("a claim's fields"),
+                &line_asked(fields),
                 (true, super::Since::Boot),
             )
         };
@@ -1881,7 +1878,7 @@ pub(crate) mod tests {
             for logged in [true, false] {
                 let answer = answered(
                     asking(&journalctl),
-                    &Logged::of(&["u.service", "err", "-"]).expect("fields"),
+                    &line_asked(&["u.service", "err", "-"]),
                     (logged, super::Since::Boot),
                 );
                 // A line that is no JSON is said by its kind, never
@@ -1918,7 +1915,7 @@ pub(crate) mod tests {
     #[test]
     fn a_line_that_lost_its_unit_is_no_proof_that_the_unit_said_none() {
         let (directory, journalctl) = journal_of(ENTRIES, UNATTRIBUTED, "true");
-        let asked = Logged::of(&["readings.service", "-", "-", "sensor is gone"]).expect("fields");
+        let asked = line_asked(&["readings.service", "-", "-", "sensor is gone"]);
         for logged in [false, true] {
             assert_eq!(
                 answered(asking(&journalctl), &asked, (logged, super::Since::Boot)),
@@ -1952,7 +1949,7 @@ pub(crate) mod tests {
             ]
         );
         // `other.service`'s line at crit is its unit's: none of no unit is.
-        let crit = Logged::of(&["readings.service", "crit", "-"]).expect("fields");
+        let crit = line_asked(&["readings.service", "crit", "-"]);
         assert_eq!(
             answered(asking(&journalctl), &crit, (false, super::Since::Boot)),
             Answer::Ok(crate::answer::value(
@@ -1960,7 +1957,7 @@ pub(crate) mod tests {
             ))
         );
         // A line of the unit's own is the answer, whatever else came.
-        let gone = Logged::of(&["readings.service", "err", "-"]).expect("fields");
+        let gone = line_asked(&["readings.service", "err", "-"]);
         assert_eq!(
             answered(asking(&journalctl), &gone, (true, super::Since::Boot)),
             Answer::Ok(crate::answer::content("readings: \u{fffd} failed"))
@@ -2001,7 +1998,7 @@ pub(crate) mod tests {
         let answer = |unit: &str, text: &str, logged: bool| {
             answered(
                 asking(&journalctl),
-                &Logged::of(&[unit, "err", "-", text]).expect("fields"),
+                &line_asked(&[unit, "err", "-", text]),
                 (logged, super::Since::Boot),
             )
         };
@@ -2070,7 +2067,7 @@ pub(crate) mod tests {
         )
         .expect("the accounts written");
         let passwd = passwd.to_str().expect("a path of text");
-        let severe = Logged::of(&["readings.service", "err", "-"]).expect("fields");
+        let severe = line_asked(&["readings.service", "err", "-"]);
         let user = |name: &str| {
             let (stand_in, systemctl) = counting(
                 "systemctl",
@@ -2260,7 +2257,7 @@ pub(crate) mod tests {
     fn a_claim_is_judged_only_once_journald_wrote_its_queue_and_every_line_was_read() {
         let (_directory, journalctl) =
             journal_of(ENTRIES, "", "echo 'Failed to connect' >&2; exit 1");
-        let asked = Logged::of(&["readings.service", "crit", "-"]).expect("fields");
+        let asked = line_asked(&["readings.service", "crit", "-"]);
         for logged in [false, true] {
             assert_eq!(
                 answered(asking(&journalctl), &asked, (logged, super::Since::Boot)),
@@ -2288,20 +2285,14 @@ pub(crate) mod tests {
     #[test]
     fn a_journal_claim_s_fields_are_read_as_the_format_says() {
         assert_eq!(
-            Logged::of(&["u.service", "-", "-", "x"]).map(|asked| asked.to_string()),
-            Ok("holding \"x\"".to_owned())
+            line_asked(&["u.service", "-", "-", "x"]).to_string(),
+            "holding \"x\""
         );
-        assert!(Logged::of(&["u.service", "-"]).is_err());
-        assert!(Logged::of(&["u.service", "-", "-", "x", "y"]).is_err());
-        assert_eq!(
-            Logged::of(&["u.service", "error", "-"]),
-            Err("\"error\" is no severity".to_owned())
-        );
-        assert_eq!(super::about("file-equals", &[]), None);
-        assert!(matches!(
-            super::about("journal", &["u.service"]),
-            Some(Answer::Failed(_))
-        ));
+        assert!(claimed("journal", &["u.service"]).is_err());
+        assert!(claimed("journal", &["u.service", "-"]).is_err());
+        assert!(claimed("journal", &["u.service", "-", "-", "x", "y"]).is_err());
+        assert!(claimed("journal", &["u.service", "error", "-"]).is_err());
+        assert!(claimed("file-equals", &["/etc/hostname", "gw"]).is_err());
     }
 
     /// Equivalence partition of a claim's kind, the oracle the line format
@@ -2313,17 +2304,17 @@ pub(crate) mod tests {
         let (_directory, journalctl) = journal_of(ENTRIES, "", "true");
         let fields = ["readings.service", "err", "-"];
         assert_eq!(
-            super::about_by(asking(&journalctl), "journal", &fields, super::Since::Boot),
+            about_by(asking(&journalctl), "journal", &fields, super::Since::Boot),
             Some(Answer::Ok(crate::answer::content(
                 "readings: \u{fffd} failed"
             )))
         );
         assert!(matches!(
-            super::about_by(asking(&journalctl), "journal-not", &fields, super::Since::Boot),
+            about_by(asking(&journalctl), "journal-not", &fields, super::Since::Boot),
             Some(Answer::Failed(why)) if why.starts_with("readings.service logged a line at err")
         ));
         assert_eq!(
-            super::about_by(asking(&journalctl), "http", &fields, super::Since::Boot),
+            about_by(asking(&journalctl), "http", &fields, super::Since::Boot),
             None
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -2332,7 +2323,7 @@ pub(crate) mod tests {
         for kind in ["journal", "journal-not"] {
             assert!(
                 matches!(
-                    super::about_by(asking(missing), kind, &fields, super::Since::Boot),
+                    about_by(asking(missing), kind, &fields, super::Since::Boot),
                     Some(Answer::Failed(_))
                 ),
                 "{kind}"
@@ -2368,7 +2359,7 @@ pub(crate) mod tests {
         );
         let marked = super::Since::Marked("s=7");
         let asked = |text: &str, since| {
-            super::about_by(
+            about_by(
                 asking(&journalctl),
                 "journal",
                 &["readings.service", "-", "-", text],
@@ -2401,7 +2392,7 @@ pub(crate) mod tests {
             "case \"$*\" in --sync) echo 'no journald' >&2; exit 1;; *) exit 3;; esac",
         );
         assert!(matches!(
-            super::about_by(
+            about_by(
                 asking(&journalctl),
                 "journal",
                 &["readings.service", "-", "-", "calibrated"],
@@ -2432,7 +2423,7 @@ pub(crate) mod tests {
         let rpz = "rpz: applied [feodo] 192.0.2.7/32";
         let fields = ["unbound.service", "-", "-", rpz];
         let asked = |journalctl: &str| {
-            super::about_by(
+            about_by(
                 asking(journalctl),
                 "journal",
                 &fields,
@@ -2606,8 +2597,7 @@ pub(crate) mod tests {
             // A claim that held is said as held: what it keeps as its
             // evidence (the line's digest, what was read) is no question
             // here.
-            let answer = match super::about_by(asking(journalctl), kind, &words, super::Since::Boot)
-            {
+            let answer = match about_by(asking(journalctl), kind, &words, super::Since::Boot) {
                 Some(Answer::Ok(_)) => "Some(Ok)".to_owned(),
                 other => format!("{other:?}"),
             };

@@ -10,14 +10,11 @@ use atomos_time_record::{State, Status};
 
 use crate::answer::{Answer, value};
 
-/// The answer to `time-source-answers <name>`, or `None` where the claim is
-/// of another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("time-source-answers", [name]) = (kind, fields) else {
-        return None;
-    };
+/// The answer to `time-source-answers`: the source `name` answering, as
+/// the time service's record says.
+pub(crate) fn about(name: &str) -> Answer {
     let record = std::fs::read_to_string(atomos_time_record::FILE);
-    Some(answered(name, record.map_err(|error| said(&error))))
+    answered(name, record.map_err(|error| said(&error)))
 }
 
 /// Whether the record, as `record` holds it, lists `name` answering: the
@@ -119,14 +116,8 @@ mod tests {
             why.starts_with("the time service's record is none: "),
             "{why}"
         );
-        assert!(about("file-equals", &["a", "b"]).is_none());
         // Asked of the machine the test runs on, which runs no time service
         // of atomos's that lists this name.
-        assert_eq!(
-            about("time-source-answers", &["atomos-nowhere.invalid"])
-                .expect("judged")
-                .word(),
-            "failed"
-        );
+        assert_eq!(about("atomos-nowhere.invalid").word(), "failed");
     }
 }

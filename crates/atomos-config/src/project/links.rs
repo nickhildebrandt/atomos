@@ -19,6 +19,7 @@
 //! which it may send from, and where it is reached, where it is.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU16;
 use std::ops::{Range, RangeInclusive};
 
 use atomos_yaml::Spanned;
@@ -111,6 +112,12 @@ impl Link {
     fn named_at(&self) -> Location {
         at(&self.networks)
     }
+
+    /// [`Link::port`] as a port that is one: a written 0, refused before
+    /// the halves are derived, is `WireGuard`'s own.
+    fn answered_on(&self) -> NonZeroU16 {
+        NonZeroU16::new(self.port()).unwrap_or(crate::schema::wireguard::DEFAULT_PORT)
+    }
 }
 
 impl Described for Link {
@@ -192,7 +199,7 @@ pub struct LinkEnd {
     /// networks the link names, in its own file's order, as a `/32`.
     pub address: String,
     /// The UDP port it answers on.
-    pub port: u16,
+    pub port: NonZeroU16,
     /// Where the link's `port` is written in the project file: nowhere,
     /// where it is the one its name leads to.
     pub port_at: Option<Location>,
@@ -377,7 +384,9 @@ impl Project {
                         .value
                         .port
                         .as_ref()
-                        .map_or(crate::schema::wireguard::DEFAULT_PORT, |port| port.value),
+                        .map_or(crate::schema::wireguard::DEFAULT_PORT.get(), |port| {
+                            port.value
+                        }),
                 )
             })
             .collect();
@@ -592,7 +601,7 @@ pub(super) fn of(project: &Project, entry: &Entry, networks: &[Network]) -> Vec<
                 entered: at(&link.name),
                 entry: LinkEnd::entry_of(&link.name.value, &entry.name.value),
                 address: String::new(),
-                port: link.port(),
+                port: link.answered_on(),
                 port_at: link.port.as_ref().map(at),
                 // What the link names of this end crosses, and nothing else,
                 // whether or not the other end is assembled beside it.
@@ -658,7 +667,7 @@ pub(super) fn linked(
             [&machines[first], &machines[second]],
             runs,
         )?;
-        let port = link.port();
+        let port = link.answered_on();
         let halves = [
             half(
                 link,
@@ -834,7 +843,7 @@ fn half(
     (own, far): (&Assembled<'_>, &Assembled<'_>),
     (sends, carries): (&[Run], &[Run]),
     named: Location,
-    port: u16,
+    port: NonZeroU16,
 ) -> LinkEnd {
     let (entry, _, _) = own;
     let (far_entry, _, far) = far;
@@ -923,7 +932,7 @@ mod tests {
         // an access's where it writes none, the SSDP reflector's.
         for (said, port) in [
             ("the pods' tunnel", crate::project::POD_TUNNEL_PORT),
-            ("an access's", crate::schema::wireguard::DEFAULT_PORT),
+            ("an access's", crate::schema::wireguard::DEFAULT_PORT.get()),
             ("the reflector's", crate::openings::REFLECTOR_SEARCH_PORT),
         ] {
             assert!(!LINK_PORTS.contains(&port), "{said}, {port}");

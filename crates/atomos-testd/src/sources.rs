@@ -29,7 +29,8 @@ use std::path::Path;
 
 use atomos_error::said;
 use atomos_syscall::fs::{Mode, OFlags};
-use atomos_test_world::answer::Said;
+use atomos_test_answer::Said;
+use atomos_test_world::claim::Check;
 use atomos_test_world::sources::{Content, Laid, SHA256};
 
 use crate::answer::{Answer, value};
@@ -44,6 +45,48 @@ pub(crate) const UNHANDED: &str = "what the file was copied from is in the proje
 /// kind.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     held_to(kind, fields, Path::new(atomos_test_world::SOURCES))
+}
+
+/// [`about`] of a typed claim: a copied file's, a copied file's mode's or
+/// a copied tree's, held to the record `atomos test` handed; any other is
+/// none of this module's.
+pub(crate) fn of(check: &Check) -> Answer {
+    let (kind, fields) = words(check);
+    about(kind, &fields).unwrap_or_else(|| {
+        Answer::Failed(format!(
+            "the claim {kind:?} is no copy's, which only a copy's is held to"
+        ))
+    })
+}
+
+/// A copy's typed claim as [`held_to`] reads it: its kind and its fields
+/// -- none for a claim of any other kind.
+pub(crate) fn words(check: &Check) -> (&'static str, Vec<&str>) {
+    match check {
+        Check::FileMatchesSource { path, source } => {
+            ("file-matches-source", vec![path.as_str(), source.as_str()])
+        }
+        Check::FileModeFromSource { path, source } => {
+            ("mode-from-source", vec![path.as_str(), source.as_str()])
+        }
+        Check::TreeMatchesSource {
+            path,
+            source,
+            dot_files,
+        } => (
+            "tree-matches-source",
+            vec![
+                path.as_str(),
+                source.as_str(),
+                if *dot_files {
+                    "dotfiles"
+                } else {
+                    "no-dotfiles"
+                },
+            ],
+        ),
+        _ => ("", Vec::new()),
+    }
 }
 
 /// [`about`], held to the record at `record`.
@@ -297,7 +340,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
-    use atomos_test_world::answer::Said;
+    use atomos_test_answer::Said;
+    use atomos_test_world::claim::Check;
     use atomos_test_world::sources::{Content, Laid, written};
 
     use super::{Answer, UNHANDED, held_to};

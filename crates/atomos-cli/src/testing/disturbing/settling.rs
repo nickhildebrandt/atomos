@@ -145,7 +145,7 @@ mod tests {
         let held = Held::derived(
             "TESTD ok dns:asks/lan [networks.role:4]\n",
             "TESTD probed ok ssh:closed/lan [ssh:2]\n",
-            "",
+            &[],
         );
         let lost = "TESTD failed dns:asks/lan [networks.role:4]\tno answer\n\
                         TESTD summary 0 answered, 1 failed\n";
@@ -413,7 +413,7 @@ mod tests {
     /// machine settled. Oracle: the daemon said nothing.
     #[test]
     fn a_machine_that_does_not_answer_a_round_after_an_act_is_an_error() {
-        let held = Held::derived("TESTD ok dns:asks/lan [networks.role:4]\n", "", "");
+        let held = Held::derived("TESTD ok dns:asks/lan [networks.role:4]\n", "", &[]);
         let mut silent = Scripted::saying(&[]);
         let timing = (super::FirstRound::Again, super::SETTLING);
         let refused =

@@ -492,6 +492,8 @@ pub(crate) const RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::workspace::crate_directories;
+
     use super::{RULE, table};
 
     /// The rule's findings over the breaker `case`, said.
@@ -656,5 +658,40 @@ mod tests {
         );
         assert!(rows["e"].links.is_empty());
         assert!(table("| Crate | Holds |\n").is_none());
+    }
+
+    /// Verifies: REQ-CI-736. Technique: a test of the repository itself.
+    /// Oracle: specification (decision 0200, amended 2026-12-29: the driver
+    /// builds while `atomos-syscall` does not, and reads a run's answers
+    /// through `atomos-test-answer`, a leaf, rather than the claims'
+    /// crate, which links it through the journal).
+    /// The driver's closure, followed from its entry along the edges this
+    /// workspace's manifests make, as the rule follows it, reaches the
+    /// answer line and neither `atomos-syscall` nor `atomos-test-world`.
+    #[test]
+    fn the_driver_s_closure_reaches_the_answer_line_and_not_atomos_syscall() {
+        let mut tree = crate::Tree::new();
+        tree.insert(
+            crate::manifests::ROOT,
+            std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"))
+                .expect("the workspace's manifest"),
+        );
+        let crates = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates"));
+        for directory in crate_directories(crates).expect("the crates listed") {
+            let within = directory.strip_prefix(crates).expect("under the crates");
+            tree.insert(
+                format!("crates/{}/Cargo.toml", within.to_string_lossy()),
+                std::fs::read(directory.join("Cargo.toml")).expect("a manifest"),
+            );
+        }
+        let workspace = crate::workspace::read(&tree);
+        assert!(workspace.complete, "every manifest read");
+        let entry = workspace.member(super::ENTRY).expect("the driver's entry");
+        let reached = super::reached(&workspace, entry);
+        assert!(reached.contains_key("atomos-ci"), "{reached:?}");
+        assert!(reached.contains_key("atomos-test-answer"), "{reached:?}");
+        for product in ["atomos-syscall", "atomos-test-world", "atomos-journal"] {
+            assert_eq!(reached.get(product), None, "{product}");
+        }
     }
 }

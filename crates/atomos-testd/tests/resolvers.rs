@@ -19,8 +19,9 @@
 
 use std::path::Path;
 
-use atomos_config::expectations::{Breaker, Check};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::Breaker;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 
 /// The daemon, as cargo built it for this test.
 const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");

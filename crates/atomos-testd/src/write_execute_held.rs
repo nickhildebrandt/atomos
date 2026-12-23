@@ -25,7 +25,14 @@ const DIRECTIVE: &str = "MemoryDenyWriteExecute";
 /// `write-xor-execute-held` asked of the units in `fields`: none where no
 /// unit is named.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    (kind == KIND && !fields.is_empty()).then(|| judged(fields, &crate::early::on_the_machine))
+    (kind == KIND && !fields.is_empty()).then(|| held(fields))
+}
+
+/// Whether every unit of `units` that holds `MemoryDenyWriteExecute=yes`
+/// holds `WRITE_XOR_EXECUTE` on this machine, one at least: the answer of
+/// [`Check::WriteXorExecuteHeld`](atomos_test_world::claim::Check).
+pub(crate) fn of_units(units: &[&str]) -> Answer {
+    judged(units, &crate::early::on_the_machine)
 }
 
 /// Whether every unit of `units` that holds the directive holds each

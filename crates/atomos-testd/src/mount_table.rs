@@ -18,14 +18,9 @@ use atomos_mounts::{Mount, Reach};
 use atomos_syscall::fs::{FileType, Mode, OFlags};
 use atomos_syscall::mount::MountFlags;
 use atomos_syscall_process::Errno;
+use atomos_test_world::claim::MountHeld;
 
 use crate::answer::{Answer, PATIENCE, value};
-
-/// The kind of the claim of the machine's table.
-pub(crate) const HELD: &str = "mounts-held";
-
-/// The kind of the claim of what a place raises.
-pub(crate) const RAISED: &str = "nothing-raised";
 
 /// Where the table's claim is broken: the persons' homes, a mount of its
 /// own on every machine, which atomos-init binds before anything runs.
@@ -54,24 +49,25 @@ const FLAGS: [(&str, MountFlags); 5] = [
     ("nosymfollow", MountFlags::NOSYMFOLLOW),
 ];
 
-/// `mounts-held` with its rows, `nothing-raised` with its place: none for
-/// another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (HELD, rows) => Some(
-            rows_of(rows)
-                .and_then(|rows| {
-                    let table = atomos_mounts::table().map_err(|error| said(&error))?;
-                    Ok(judged(&table, &rows))
-                })
-                .unwrap_or_else(Answer::Failed),
-        ),
-        (RAISED, [place]) => Some(tried_against(Path::new(place), Path::new(DEVICE))),
-        _ => None,
+/// `mounts-held`, the machine's table held to `rows`: failed where there
+/// are none, or the kernel's table could not be read.
+pub(crate) fn held(rows: &[MountHeld]) -> Answer {
+    if rows.is_empty() {
+        return Answer::Failed("a table of no rows holds no mount".to_owned());
+    }
+    let rows: Vec<Row<'_>> = rows.iter().map(Row::of).collect();
+    match atomos_mounts::table() {
+        Ok(table) => judged(&table, &rows),
+        Err(error) => Answer::Failed(said(&error)),
     }
 }
 
-/// One row of the machine's table, as the claim writes it.
+/// `nothing-raised` of `place`: tried against the device node everyone has.
+pub(crate) fn nothing_raised(place: &str) -> Answer {
+    tried_against(Path::new(place), Path::new(DEVICE))
+}
+
+/// One row of the machine's table, as the claim carries it.
 #[derive(Debug, PartialEq, Eq)]
 struct Row<'a> {
     place: &'a Path,
@@ -80,27 +76,17 @@ struct Row<'a> {
     options: Vec<&'a str>,
 }
 
-/// The rows the fields write, four fields each: why not, where they are
-/// none, a row is cut short, or a reach is no word of one.
-fn rows_of<'a>(fields: &[&'a str]) -> Result<Vec<Row<'a>>, String> {
-    let (rows, rest) = fields.as_chunks::<4>();
-    if !rest.is_empty() || rows.is_empty() {
-        return Err(format!(
-            "the table's rows are four fields each, and {} fields are no rows",
-            fields.len()
-        ));
+impl<'a> Row<'a> {
+    /// The row `held` says, `-` read already into an open type or no
+    /// options.
+    fn of(held: &'a MountHeld) -> Self {
+        Self {
+            place: Path::new(&held.place),
+            reach: held.reach,
+            kind: held.kind.as_deref(),
+            options: held.options.iter().map(String::as_str).collect(),
+        }
     }
-    rows.iter()
-        .map(|&[place, reach, kind, options]| {
-            Ok(Row {
-                place: Path::new(place),
-                reach: Reach::read(reach)
-                    .ok_or_else(|| format!("{reach:?} is no reach of a row"))?,
-                kind: (kind != "-").then_some(kind),
-                options: options.split(',').filter(|option| *option != "-").collect(),
-            })
-        })
-        .collect()
 }
 
 /// Every mount of `table` held to the first of `rows` that holds for it:
@@ -445,10 +431,11 @@ mod tests {
     use atomos_syscall::fs::FileType;
     use atomos_syscall::mount::MountFlags;
     use atomos_syscall_process::Errno;
+    use atomos_test_world::claim::{Check, MountHeld};
 
     use super::{
-        HELD, IDS, Node, RAISED, Remounted, Row, Tried, about, cleaned, flags_of, judged, raised,
-        rows_of, tried, tried_against, unconfined, unconfined_in,
+        IDS, Node, Remounted, Row, Tried, cleaned, flags_of, judged, nothing_raised, raised, tried,
+        tried_against, unconfined, unconfined_in,
     };
     use crate::answer::Answer;
 
@@ -479,30 +466,30 @@ mod tests {
         atomos_mounts::read(written).expect("a table")
     }
 
-    fn rows() -> Vec<Row<'static>> {
-        rows_of(FIELDS).expect("rows")
+    /// The rows [`FIELDS`] write, as the daemon reads them.
+    fn claimed_rows() -> Vec<MountHeld> {
+        match crate::program::tests::claimed("storage:mounts", "mounts-held", FIELDS).check {
+            Check::MountsHeld { rows } => rows,
+            other => panic!("{other:?} holds no rows"),
+        }
+    }
+
+    fn rows(held: &[MountHeld]) -> Vec<Row<'_>> {
+        held.iter().map(Row::of).collect()
     }
 
     /// Verifies: REQ-STORAGE-350. Technique: partition, syntax. Oracle: specification.
     /// The rows are read four fields each, `-` leaving a type or the
-    /// options open, as atomos-config's writer writes them; each
-    /// malformed shape refused.
+    /// options open, as atomos-config's writer writes them.
     #[test]
     fn the_table_s_rows_are_read_four_fields_each() {
-        let rows = rows();
+        let held = claimed_rows();
+        let rows = rows(&held);
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].kind, Some("devtmpfs"));
         assert_eq!(rows[1].options, Vec::<&str>::new());
         assert_eq!(rows[2].kind, None);
         assert_eq!(rows[2].options, ["nosuid", "nodev"]);
-        for (fields, expected) in [
-            (&[][..], "0 fields are no rows"),
-            (&["/", "at", "-"][..], "3 fields are no rows"),
-            (&["/", "below", "-", "-"][..], "\"below\" is no reach"),
-        ] {
-            let why = rows_of(fields).expect_err("no rows");
-            assert!(why.contains(expected), "{why}");
-        }
     }
 
     /// Verifies: REQ-STORAGE-350. Technique: partition, fault-injection. Oracle: specification.
@@ -512,19 +499,21 @@ mod tests {
     /// holds for, each fault named.
     #[test]
     fn every_mount_is_held_to_the_first_row_that_holds_for_it() {
-        let Answer::Ok(held) = judged(&table(TABLE), &rows()) else {
+        let claimed = claimed_rows();
+        let rows = rows(&claimed);
+        let Answer::Ok(held) = judged(&table(TABLE), &rows) else {
             panic!("held");
         };
         assert!(format!("{held:?}").contains("/home/ada"), "{held:?}");
         let unconfined = table(b"22 1 0:5 / / rw,relatime - overlay overlay rw\n");
-        let Answer::Failed(why) = judged(&unconfined, &rows()) else {
+        let Answer::Failed(why) = judged(&unconfined, &rows) else {
             panic!("a root that honours set-ID files holds nothing");
         };
         assert_eq!(
             why,
             "/ (overlay, rw,relatime) is not nosuid,nodev, as the row of / says"
         );
-        let Answer::Failed(why) = judged(&table(TABLE), &rows()[..1]) else {
+        let Answer::Failed(why) = judged(&table(TABLE), &rows[..1]) else {
             panic!("a mount no row holds for");
         };
         assert!(
@@ -540,13 +529,19 @@ mod tests {
     /// there said -- and another kind left to its own reader.
     #[test]
     fn the_kinds_are_answered_and_others_left() {
-        assert!(matches!(about(HELD, &[]), Some(Answer::Failed(_))));
+        assert!(matches!(super::held(&[]), Answer::Failed(_)));
         // This process's table holds to no row: none holds for it.
-        let Some(Answer::Failed(why)) = about(HELD, &["/nowhere", "at", "-", "-"]) else {
+        let nowhere = MountHeld {
+            place: "/nowhere".to_owned(),
+            reach: atomos_mounts::Reach::At,
+            kind: None,
+            options: Vec::new(),
+        };
+        let Answer::Failed(why) = super::held(&[nowhere]) else {
             panic!("a table no row holds for");
         };
         assert!(why.contains("no row of the table holds for it"), "{why}");
-        let Some(Answer::Failed(why)) = about(RAISED, &["/atomos-testd-no-such-place"]) else {
+        let Answer::Failed(why) = nothing_raised("/atomos-testd-no-such-place") else {
             panic!("no place");
         };
         assert!(why.contains("could not be made"), "{why}");
@@ -558,7 +553,6 @@ mod tests {
             why.starts_with("/dev/no-such-device's numbers could not be read"),
             "{why}"
         );
-        assert!(about("mount-option", &[]).is_none());
     }
 
     /// Verifies: REQ-STORAGE-350. Technique: scenario. Oracle: observation.

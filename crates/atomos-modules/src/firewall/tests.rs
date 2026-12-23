@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use atomos_config::openings::{BACKUP, CLOCK_KEYS, Limit, RECEIVER, SSH};
-use atomos_config::schema::firewall::Protocol;
+use atomos_port::Protocol;
 
 use super::senders::{IN_FLIGHT, Proven, in_flight, proven_ports, refused_for, wider};
 use super::{
