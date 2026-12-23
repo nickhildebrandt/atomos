@@ -168,7 +168,7 @@ pub struct Variable {
 /// One step of the plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Step {
-    /// The module that did it.
+    /// The module that did it, by its name.
     pub module: &'static str,
     /// What it did, in the module's words.
     pub summary: String,

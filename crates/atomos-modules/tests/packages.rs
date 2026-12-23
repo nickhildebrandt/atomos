@@ -182,7 +182,7 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
             .expect("a plan")
             .steps
             .iter()
-            .find(|planned| planned.module == "packages")
+            .find(|planned| planned.module == atomos_modules::packages::ID)
             .expect("the step")
             .key
     };
@@ -543,7 +543,7 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
-        plan::steps_of(&plan, "packages"),
+        plan::steps_of(&plan, atomos_modules::packages::ID),
         Vec::<&atomos_engine::plan::Planned>::new()
     );
 }
@@ -568,7 +568,7 @@ fn a_step_installs_what_it_declared_and_its_input_alone_installs_nothing() {
     };
     let step = || {
         Step::new(
-            "packages",
+            atomos_modules::packages::ID,
             "install things",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -607,7 +607,7 @@ fn the_base_module_refuses_a_step_that_is_not_its_root() {
 
     let Err(error) = atomos_modules::apt::Apt.run(
         &Step::new(
-            "apt",
+            atomos_modules::apt::ID,
             "install something",
             atomos_modulekit::limit::Limit::minutes(1),
         ),

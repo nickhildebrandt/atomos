@@ -147,6 +147,7 @@ mod tests {
     use atomos_engine::build::Prebuilt;
     use atomos_engine::facility::Asked;
     use atomos_modulekit::facility::Made;
+    use atomos_modulekit::module::ModuleId;
 
     use super::said;
 
@@ -163,7 +164,7 @@ mod tests {
                 asked("OpenZFS 2.4.5 for 6.12.57+deb13-amd64", Made::Built),
                 asked("the XDP ingress program", Made::Kept),
             ],
-            kept: vec![("zfs".to_owned(), "Build OpenZFS".to_owned())],
+            kept: vec![(ModuleId::new("zfs"), "Build OpenZFS".to_owned())],
         };
         let rows = said("gw.atomos.yaml", &prebuilt);
         assert_eq!(

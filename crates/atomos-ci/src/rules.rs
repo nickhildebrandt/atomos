@@ -474,7 +474,7 @@ mod tests {
         ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
         (
             "crates/atomos-modules/src/kiosk.rs",
-            "pub const ID: &str = \"kiosk\";\n",
+            "pub const ID: ModuleId = ModuleId::new(\"kiosk\");\n",
         ),
         (
             "docs/modules/README.md",

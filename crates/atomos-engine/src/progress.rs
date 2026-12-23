@@ -15,6 +15,7 @@
 //! through `tracing`.
 
 use atomos_modulekit::limit::Limit;
+use atomos_modulekit::module::ModuleId;
 
 use crate::plan::Plan;
 use crate::watchdog::Bound;
@@ -110,7 +111,7 @@ pub enum Kind {
     Fetch,
     /// A step of the plan, by the module that does it: its packages
     /// resolved, installed and configured, or its recipe built.
-    Step(&'static str),
+    Step(ModuleId),
     /// The tree made ready to ship: the kernel taken out, the vault put in,
     /// the tree audited, its packages recorded, the package tooling taken
     /// out.
@@ -140,7 +141,7 @@ impl Kind {
 
     /// The module that does the stage, for a step of the plan.
     #[must_use]
-    pub fn module(self) -> Option<&'static str> {
+    pub fn module(self) -> Option<ModuleId> {
         match self {
             Self::Step(module) => Some(module),
             _ => None,

@@ -506,6 +506,9 @@ fn ready(
     let (recorded, taking) = taken_before(place, inputs)?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
+    // What the project's machines need of each other (Q-464), before
+    // anything is built: a need no machine meets is never built past.
+    crate::module::needs_met(std::slice::from_ref(place))??;
     // The programs an image whose vault opens at boot carries, read before
     // anybody is asked for a passphrase.
     let programs = Carried::programs(&read.config, asked)?;
@@ -1113,7 +1116,7 @@ fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
                 name.as_str(),
                 Timed {
                     phase: kind.phase(),
-                    module: kind.module(),
+                    module: kind.module().map(atomos_modulekit::module::ModuleId::word),
                 },
             )
         })

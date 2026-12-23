@@ -393,6 +393,18 @@ recommends, never requires ([the rule](schema/rules.md)). Each finding's
 severity is that level against the scale of the machine's project, its
 people and machines ([the catalogue](warnings/README.md#severity)).
 
+Where the machine's modules need others on it that its file does not ask
+for, the summary ends with **Pulled in** ([Q-464](QUESTIONS.md#settled)):
+each such module, with the chain of needs that brought it -- `networks needs
+networkmanager on its machine`. Nothing comes onto a machine without being
+said there, and what a module needs is what [`atomos module
+show`](#atomos-module-verb) says of it. A project whose module needs another
+in its project that no machine of it has is refused before any machine is
+said valid -- judged over every machine of the project, also where one is
+validated alone -- naming the machine best suited to carry it: nothing is
+placed across machines, and a build refuses it the same way before it
+builds.
+
 A build where any step ran rather than came from the cache says **why**, in a
 box of its own after the summary (Q-312): each run of steps with one reason
 is a row, its first step, how many more, and the reason. What the run knows
@@ -611,6 +623,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ reach    the internet reaches nothing                                                            │
 │ traffic  it serves private, 1 route through it                                                   │
 │ data     it keeps the pool system                                                                │
+├─ Pulled in ──────────────────────────────────────────────────────────────────────────────────────┤
+│ networkmanager  networks needs networkmanager on its machine                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
@@ -960,6 +974,61 @@ $ atomos dns why www.office.example.com examples/office/gw01.atomos.yaml
 │          nor a name below it, whatever a feed lists                                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## `atomos module <verb>`
+
+Says which modules atomos builds images from and what each needs of the
+others, as the registry holds them -- the one graph `validate` closes a
+machine's modules over and every build orders its steps by ([Q-464](QUESTIONS.md#settled), roadmap
+M3.60). Reads no project.
+
+A module **needs** another **on its machine** where it cannot work without
+it on every machine it is on: wherever it is, the other comes with it,
+pulled in where the machine's file does not ask for it, and it comes first
+in the order. A module plans its steps from the machine's file alone, so a
+need is declared only where it holds for every configuration: one pulled in
+plans no steps of its own until a module can be configured by another
+(roadmap M3.60). It needs another **in its project** where some machine of the
+project, its own or another, must have it: nothing is placed across
+machines, and `validate` and every build refuse a project where no machine
+has it, naming the machine best suited to carry it. Conflicts are never declared: they
+come from what the modules write.
+
+| Verb | |
+| --- | --- |
+| `list` | Every module, in the order their steps run -- each one level after the last of those it needs on its machine or comes after -- with its needs |
+| `show <name>` | One module: its level, what it needs on its machine and in its project, what it comes after, and which modules need it on theirs. Refused, naming `list`, for a name no module has |
+
+```
+$ atomos module list
+┌─ Modules ────────────────────────────────────────────────────────────────────────────────────────┐
+├─ Level 1 ────────────────────────────────────────────────────────────────────────────────────────┤
+│ account                                                                                          │
+...
+│ zfs             needs kernel on its machine                                                      │
+├─ Level 4 ────────────────────────────────────────────────────────────────────────────────────────┤
+│ desktop  needs memory on its machine                                                             │
+...
+├─ Level 5 ────────────────────────────────────────────────────────────────────────────────────────┤
+│ networks  needs networkmanager on its machine                                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+```
+$ atomos module show networkmanager
+┌─ Module networkmanager ──────────────────────────────────────────────────────────────────────────┐
+│ Level           3                                                                                │
+│ On its machine  nothing                                                                          │
+│ In its project  nothing                                                                          │
+│ Comes after     system-file, systemd-unit, apt                                                   │
+│ Needed by       networks                                                                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Every machine with a network has the `networkmanager` module so, and its
+`validate` says it under **Pulled in**: `networks needs networkmanager on
+its machine`. NetworkManager itself is installed by the step `networks`
+plans for it.
 
 ## `atomos render [config]`
 

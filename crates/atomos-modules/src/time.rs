@@ -66,7 +66,7 @@ use atomos_config::schema::networks::Role;
 use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -74,7 +74,7 @@ use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "time";
+pub const ID: ModuleId = ModuleId::new("time");
 
 /// What keeps the clock, and serves it.
 const PACKAGE: &str = "chrony";
@@ -191,7 +191,7 @@ const CONFIGURATION: &str = "/etc/chrony/chrony.conf";
 pub struct Time;
 
 impl Module for Time {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -203,7 +203,7 @@ impl Module for Time {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).

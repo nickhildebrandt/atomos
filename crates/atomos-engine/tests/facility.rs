@@ -717,7 +717,7 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
         facility::recipe(&cache, ("a recipe", &[7; 32]), &mut || {
             heard.push("build");
             Err(atomos_modulekit::module::Error::sandboxed(
-                "recipe",
+                atomos_modulekit::module::ModuleId::new("recipe"),
                 "building",
                 atomos_modulekit::sandbox::Refusal("the compiler failed".to_owned()),
             ))
@@ -824,8 +824,8 @@ fn said() -> Vec<String> {
 struct Recipe;
 
 impl atomos_modulekit::module::Module for Recipe {
-    fn id(&self) -> &'static str {
-        "recipe"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("recipe")
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -843,7 +843,7 @@ impl atomos_modulekit::module::Module for Recipe {
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             atomos_modulekit::step::Step::new(
-                "recipe",
+                atomos_modulekit::module::ModuleId::new("recipe"),
                 "build from source",
                 atomos_modulekit::limit::Limit::minutes(1),
             )

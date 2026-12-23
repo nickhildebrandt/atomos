@@ -67,6 +67,12 @@ later still.
 
 ## Prerequisites
 
+- **Needed by** [`networks`](networks.md) on its machine (Q-464): wherever a
+  network is, this module is on the machine too, pulled in by that need and
+  never written in a file; `atomos validate` lists it under **Pulled in**
+  ([`atomos module show`](../cli.md#atomos-module-verb) names who needs it).
+  The install itself is still the step `networks` plans, below.
+
 - **Runs after** [`system-file`](system-file.md),
   [`systemd-unit`](systemd-unit.md) and [`apt`](apt.md): the settings go through
   the first, the service is enabled through the second, the package comes from

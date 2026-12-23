@@ -13,12 +13,82 @@
 //! sandbox, and a step that is cached is a step whose module is never asked to
 //! run at all.
 
+use std::fmt;
+
 use atomos_config::schema::Config;
 
 use crate::build::Build;
 use crate::material::Generated;
 use crate::migration::Migrations;
 use crate::step::Step;
+
+/// A module's identity: the one name the configuration, the build log, the
+/// cache key, the registry and every module that names another use for it.
+///
+/// A type rather than a string, so that what names a module -- the
+/// registry, a module's needs, its `after` list, a step, an error -- can
+/// name nothing else (roadmap M3.60, the owner's one dependency model of
+/// 2026-12-22 20:19). Each module declares its own once, as a constant,
+/// `pub const ID: ModuleId = ModuleId::new("zfs");`, and everything else
+/// takes that constant.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ModuleId(&'static str);
+
+impl ModuleId {
+    /// The module named `name`: kebab-case, because it is written in YAML
+    /// -- lowercase ASCII letters and digits in words joined by single
+    /// hyphens, starting with a letter.
+    ///
+    /// # Panics
+    ///
+    /// Where `name` is not kebab-case. Declared as a constant, as every
+    /// module declares its own, that is an error of compiling, never of a
+    /// build.
+    #[must_use]
+    pub const fn new(name: &'static str) -> Self {
+        assert!(kebab_case(name.as_bytes()), "a module's name is kebab-case");
+        Self(name)
+    }
+
+    /// The name, as the configuration and the build log write it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        self.0
+    }
+}
+
+/// Whether `name` is kebab-case: words of lowercase ASCII letters and
+/// digits, joined by single hyphens, the first starting with a letter.
+const fn kebab_case(name: &[u8]) -> bool {
+    if name.is_empty() || !name[0].is_ascii_lowercase() || name[name.len() - 1] == b'-' {
+        return false;
+    }
+    let mut at = 0;
+    while at < name.len() {
+        let byte = name[at];
+        let word = byte.is_ascii_lowercase() || byte.is_ascii_digit();
+        let joint = byte == b'-' && name[at - 1] != b'-';
+        if !word && !joint {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+impl fmt::Display for ModuleId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
+impl fmt::Debug for ModuleId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // As the name it is, which is what a reader of a failed test or a
+        // log looks for.
+        fmt::Debug::fmt(self.0, formatter)
+    }
+}
 
 /// What went wrong inside a module.
 #[derive(Debug, thiserror::Error)]
@@ -31,7 +101,7 @@ pub enum Error {
     #[error("{module}: {problem}")]
     Unsupported {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it cannot do, and what to do instead.
         problem: String,
     },
@@ -43,7 +113,7 @@ pub enum Error {
     #[error("{module}: {doing}")]
     Source {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it was doing, in words.
         doing: String,
         /// What the tree said.
@@ -55,7 +125,7 @@ pub enum Error {
     #[error("{module}: {doing}")]
     Sandboxed {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it was doing, in words.
         doing: String,
         /// What the sandbox said.
@@ -68,7 +138,7 @@ pub enum Error {
     #[error("{module}: the download {name}")]
     Download {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// The download, by its name.
         name: String,
         /// What the build said.
@@ -83,7 +153,7 @@ pub enum Error {
     #[error("{module}: the image's {file} cannot be added to; correct or remove the line")]
     Accounts {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// The file, `/etc/passwd` or `/etc/group`.
         file: &'static str,
         /// Its line that is no entry, and why.
@@ -99,7 +169,7 @@ pub enum Error {
     #[error("{module}: {doing}")]
     Tree {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it was doing, in words.
         doing: String,
         /// What the tree said. Boxed because a refusal carries the path, the
@@ -113,7 +183,7 @@ pub enum Error {
 impl Error {
     /// A source that could not be read, with what the module wanted it for.
     pub fn source(
-        module: &'static str,
+        module: ModuleId,
         doing: impl Into<String>,
         source: crate::sources::Error,
     ) -> Self {
@@ -126,7 +196,7 @@ impl Error {
 
     /// A refusal from the sandbox, with what the module wanted it for.
     pub fn sandboxed(
-        module: &'static str,
+        module: ModuleId,
         doing: impl Into<String>,
         source: crate::sandbox::Refusal,
     ) -> Self {
@@ -140,7 +210,7 @@ impl Error {
     /// A download that could not be had, by its name: what
     /// [`crate::build::Build::downloaded`] refused.
     pub fn download(
-        module: &'static str,
+        module: ModuleId,
         name: impl Into<String>,
         source: crate::sandbox::Refusal,
     ) -> Self {
@@ -152,11 +222,7 @@ impl Error {
     }
 
     /// A refusal from the tree, with what the module was doing at the time.
-    pub fn tree(
-        module: &'static str,
-        doing: impl Into<String>,
-        source: crate::rootfs::Error,
-    ) -> Self {
+    pub fn tree(module: ModuleId, doing: impl Into<String>, source: crate::rootfs::Error) -> Self {
         Self::Tree {
             module,
             doing: doing.into(),
@@ -167,10 +233,8 @@ impl Error {
 
 /// One piece of the standard library.
 pub trait Module: Sync {
-    /// The name the configuration and the build log use.
-    ///
-    /// Kebab-case, because it is written in YAML.
-    fn id(&self) -> &'static str;
+    /// The module's identity: its own constant, `ID`.
+    fn id(&self) -> ModuleId;
 
     /// What invalidates this module's cached results (§13).
     ///
@@ -266,9 +330,48 @@ pub trait Module: Sync {
     /// says why in a comment beside it, because an order nothing explains is
     /// an order nobody can change.
     ///
+    /// A module this one needs on its machine is not named here as well: a
+    /// need there orders as an `after` does ([`Module::same_machine`]). One
+    /// it needs in its project may be: a need in the project orders
+    /// nothing, and this orders it where both are on one machine.
+    ///
     /// [`Step::reads`]: crate::step::Step::reads
     /// [`Step::writes`]: crate::step::Step::writes
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
+        &[]
+    }
+
+    /// The modules this one needs on its own machine (Q-464): wherever it is
+    /// on a machine, each of them is there too, pulled in where the
+    /// configuration does not ask for it, and the first of them a build
+    /// writes is finished before this one's steps start.
+    ///
+    /// The one way a module depends on another (the owner, 2026-12-22
+    /// 20:19: one dependency model; 20:21: what one needs comes with it).
+    /// Only what this module cannot work without on every machine it is on:
+    /// a need that holds for some configurations and not for others is no
+    /// need, because the closure it is pulled in by would then put on a
+    /// machine what its build leaves out. Conflicts are never declared:
+    /// they come from the claims of what the modules write (decision 0275).
+    ///
+    /// The registry closes the machine's modules over these
+    /// ([`crate::registry::Registry::instances`]), refuses needs that go
+    /// round, and refuses removing a module another one needs
+    /// ([`crate::instances::Instances::without`], Q-488).
+    fn same_machine(&self) -> &'static [ModuleId] {
+        &[]
+    }
+
+    /// The modules this one needs on some machine of its project, its own
+    /// or another (Q-464): a dashboard and the metrics store it reads.
+    ///
+    /// Nothing is placed across machines: where no machine of the project
+    /// has one of them, `validate` and every build refuse the project,
+    /// naming the machine best suited to carry it
+    /// ([`crate::registry::Registry::in_project`]). A module named here is
+    /// not one this module needs on its machine too: that need is in its
+    /// project wherever the module is.
+    fn in_project(&self) -> &'static [ModuleId] {
         &[]
     }
 
@@ -324,15 +427,81 @@ pub trait Module: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::Error;
+    use proptest::prelude::*;
+
+    use super::{Error, ModuleId, kebab_case};
     use crate::sandbox::Refusal;
 
     #[test]
     fn a_download_not_had_names_its_module_and_its_name_and_says_why_beneath() {
-        let error = Error::download("geo", "dbip-country-lite", Refusal("gone".to_owned()));
+        let error = Error::download(
+            ModuleId::new("geo"),
+            "dbip-country-lite",
+            Refusal("gone".to_owned()),
+        );
         assert_eq!(
             atomos_error::said(&error),
             "geo: the download dbip-country-lite: gone"
         );
+    }
+
+    /// Requirement: a module's name is kebab-case, as YAML writes it
+    /// (the trait's `id`). Technique: partition and
+    /// boundary -- the empty name, one letter, a digit or a hyphen first, a
+    /// hyphen last or doubled, a capital, an underscore. Oracle: the
+    /// grammar `[a-z][a-z0-9]*(-[a-z0-9]+)*`.
+    #[test]
+    fn a_name_is_kebab_case_and_nothing_else() {
+        for name in ["a", "zfs", "system-file", "systemd-unit", "ipv6", "a-1-b"] {
+            assert!(kebab_case(name.as_bytes()), "{name}");
+            assert_eq!(ModuleId::new(name).word(), name);
+        }
+        for name in [
+            "",
+            "-a",
+            "a-",
+            "a--b",
+            "1a",
+            "Zfs",
+            "system_file",
+            "a b",
+            "zf\u{e9}",
+        ] {
+            assert!(!kebab_case(name.as_bytes()), "{name:?}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "a module's name is kebab-case")]
+    fn a_name_that_is_not_kebab_case_is_no_module_s() {
+        let _ = ModuleId::new("Not_Kebab");
+    }
+
+    /// Requirement: an identity says its name, and only its name, wherever
+    /// it is shown. Technique: example, one identity through both formats.
+    /// Oracle: the name it was made from.
+    #[test]
+    fn an_identity_shows_its_name() {
+        let id = ModuleId::new("storage");
+        assert_eq!(id.to_string(), "storage");
+        assert_eq!(format!("{id:?}"), "\"storage\"");
+    }
+
+    proptest! {
+        /// Requirement: kebab-case as the grammar says it. Technique:
+        /// property over generated words. Oracle: the regular grammar,
+        /// built independently from words and hyphens.
+        #[test]
+        fn words_joined_by_single_hyphens_are_kebab_case(
+            words in prop::collection::vec("[a-z][a-z0-9]{0,5}", 1..4),
+            digits in "[0-9a-z]{1,4}",
+        ) {
+            let name = words.join("-");
+            prop_assert!(kebab_case(name.as_bytes()));
+            let tail = format!("{name}-{digits}");
+            prop_assert!(kebab_case(tail.as_bytes()));
+            let doubled = format!("{name}--{digits}");
+            prop_assert!(!kebab_case(doubled.as_bytes()));
+        }
     }
 }

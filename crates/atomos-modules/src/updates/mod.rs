@@ -63,7 +63,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -74,7 +74,7 @@ use crate::systemfile::{self, SystemFile};
 mod units;
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "updates";
+pub const ID: ModuleId = ModuleId::new("updates");
 
 /// `systemd-bless-boot` and the check that holds it back.
 const PACKAGES: &[&str] = &["systemd-boot"];
@@ -100,7 +100,7 @@ pub const RELEASE: Name = Name::new("atomos-release");
 pub struct Updates;
 
 impl Module for Updates {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -112,7 +112,7 @@ impl Module for Updates {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered first.
         &[apt::ID, systemfile::ID, systemd::ID]
     }

@@ -198,7 +198,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-modules/src/ssh.rs",
-        "//! The module.\n\npub const ID: &str = \"ssh\";\n",
+        "//! The module.\n\npub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
     ),
     (
         "docs/modules/README.md",

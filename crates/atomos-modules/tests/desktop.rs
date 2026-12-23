@@ -536,7 +536,7 @@ fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
         )
         .expect("a directory");
     let step = atomos_modulekit::step::Step::new(
-        "desktop",
+        atomos_modules::desktop::ID,
         "a desktop for ada",
         atomos_modulekit::limit::Limit::minutes(1),
     )
