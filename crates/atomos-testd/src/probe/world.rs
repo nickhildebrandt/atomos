@@ -94,9 +94,10 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                         )
                     })?);
             }
-            // Its port and the address set aside for the test's own device
-            // are the test's, which hands the prober the device's line.
-            (Kind::Tunnel, [name, written, _, _]) => {
+            // Its port, the address set aside for the test's own device and
+            // the profile it is let in by are the test's, which hands the
+            // prober the device's line.
+            (Kind::Tunnel, [name, written, _, _, _]) => {
                 let Some(Some((address, prefix))) =
                     written.split_once('/').map(|(address, prefix)| {
                         Some((
@@ -1006,7 +1007,7 @@ mod tests {
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
                  page\tstatus.example.net\t443\t/health\t200\tall well\n\
                  mount\tlabel\tatomos-work\t-\t/srv/work\npool\tdata\t2\t536870912\n\
-                 tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
+                 tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t-\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
                  gateway\tuplink\t198.51.100.1\nfeed\turlhaus\tabuse-ch\t-\n\
@@ -1112,7 +1113,7 @@ mod tests {
                 Kind::Clock => &["ptbtime1.ptb.de"],
                 Kind::Offset => &["7862400000000000"],
                 Kind::Page => &["status.example.net", "443", "/health", "200", "all well"],
-                Kind::Tunnel => &["vpn", "10.99.0.1/24", "51820", "-"],
+                Kind::Tunnel => &["vpn", "10.99.0.1/24", "51820", "-", "-"],
                 Kind::Gateway => &["uplink", "198.51.100.1"],
                 Kind::Vault => &["passphrase"],
                 Kind::Provider => &["uplink", "office@isp.example", "isp"],
