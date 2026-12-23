@@ -100,7 +100,12 @@ pub const PASSED: [&str; 19] = [
 /// The two variables naming the sockets' numbers, as [`SHELL_SOCKET`],
 /// [`WAYLAND_SOCKET`], [`SHELL_SOCKET_NUMBER`] and
 /// [`WAYLAND_SOCKET_NUMBER`] say.
-const SOCKET_VARIABLES: [&CStr; 2] = [c"ATOMOS_SHELL_SOCKET=3", c"WAYLAND_SOCKET=4"];
+///
+/// As many as the connections the compositor keeps for each role
+/// (`atomos_wayland::quota::SOCKETS_PER_ROLE`), by its type: the reserve
+/// the roles connect into whatever the apps hold is derived from it.
+const SOCKET_VARIABLES: [&CStr; atomos_wayland::quota::SOCKETS_PER_ROLE] =
+    [c"ATOMOS_SHELL_SOCKET=3", c"WAYLAND_SOCKET=4"];
 
 /// A component just started, as the supervisor hands it on: its role, the
 /// near ends of its two sockets -- the private protocol's first, then

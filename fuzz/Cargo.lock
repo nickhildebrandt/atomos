@@ -1727,6 +1727,7 @@ dependencies = [
  "atomos-wayland-protocols",
  "hex",
  "thiserror",
+ "wayland-backend",
  "wayland-server",
 ]
 
