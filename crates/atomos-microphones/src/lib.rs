@@ -27,4 +27,4 @@ mod found;
 mod provider;
 
 pub use found::{Captured, Found};
-pub use provider::{Error, Microphones, RETRY};
+pub use provider::{Error, Microphones};
