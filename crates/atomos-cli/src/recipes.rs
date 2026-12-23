@@ -73,7 +73,7 @@ pub(crate) fn built(
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
         let store = atomos_engine::store::Cache::at(&root).context("opening the cache")?;
         let store = if fresh { store.fresh() } else { store };
-        Ok::<_, anyhow::Error>((store, crate::build::sandbox_for(&root, fresh)?))
+        Ok::<_, anyhow::Error>((store, crate::build::sandbox_for(&root)?))
     })?;
     let prepared = route.step("Derive build plan", || {
         let wanted = atomos_engine::material::Material::wanted(config);
