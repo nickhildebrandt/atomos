@@ -114,12 +114,12 @@ Window AtomosCalculatorWindow [named]
                                                   Button GtkButton "." [named]
                                                     Label GtkLabel "." [named]
                                                   Button GtkMenuButton [named]
-                                                    ToggleButton GtkToggleButton
+                                                    ToggleButton GtkToggleButton [named]
                                                       Generic GtkBox
                                                         Label GtkLabel "x" [named]
                                                         Generic GtkBuiltinIcon
                                                   Button GtkMenuButton [named]
-                                                    ToggleButton GtkToggleButton
+                                                    ToggleButton GtkToggleButton [named]
                                                       Generic GtkBox
                                                         Label GtkLabel "f(x)" [named]
                                                         Generic GtkBuiltinIcon

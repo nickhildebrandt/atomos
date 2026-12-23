@@ -44,8 +44,6 @@ pub const CHECK_SCANNER: Message =
 pub const SCAN_SINGLE: Message = Message::new("Scan a Single Page");
 /// Its tooltip for several pages.
 pub const SCAN_MULTIPLE: Message = Message::new("Scan Multiple Pages");
-/// The accessible name of the Scan button's arrow, its tooltip's text.
-pub const SCAN_OPTIONS: Message = Message::new("Scan Options");
 
 /// The save dialog's title.
 pub const SAVE_AS: Message = Message::new("Save As…");
@@ -188,7 +186,6 @@ pub fn all() -> Vec<Message> {
         CHECK_SCANNER,
         SCAN_SINGLE,
         SCAN_MULTIPLE,
-        SCAN_OPTIONS,
         SAVE_AS,
         SAVE,
         SCANNED_DOCUMENT,

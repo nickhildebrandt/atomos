@@ -87,23 +87,7 @@ impl Window {
         self.typed();
         self.viewed(View::of(&settings));
         self.split();
-        self.named();
         actions::follow(self);
-    }
-
-    /// A menu button names itself, not the toggle inside it that takes the
-    /// focus and that a screen reader reads: the toggle is labelled by its
-    /// menu button.
-    fn named(&self) {
-        let imp = self.imp();
-        for button in [&*imp.menu_button, &*imp.content_menu_button] {
-            let parts = std::iter::successors(button.first_child(), WidgetExt::next_sibling);
-            for toggle in parts.filter(ObjectExt::is::<gtk::ToggleButton>) {
-                toggle.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
-                    button.upcast_ref()
-                ])]);
-            }
-        }
     }
 
     /// Binds the window's parts to the browser's properties.
