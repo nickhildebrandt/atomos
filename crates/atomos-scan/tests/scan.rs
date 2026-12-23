@@ -440,7 +440,7 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     let directory = tempfile::tempdir().expect("a directory");
     let crate_of = |purl: &str| {
         format!(
-            "{{\"bomFormat\": \"CycloneDX\", \"components\": [{{\"type\": \"application\", \
+            "{{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"components\": [{{\"type\": \"application\", \
              \"name\": \"tool\", \"components\": [{{\"type\": \"library\", \
              \"name\": \"a-crate\", \"purl\": \"pkg:cargo/a-crate@1\"}}, {purl}]}}]}}"
         )
@@ -451,12 +451,12 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
         &[
             (
                 "crates.cdx.json",
-                crate_of("{\"name\": \"b\", \"purl\": \"pkg:cargo/b@2\"}"),
+                crate_of("{\"type\": \"library\", \"name\": \"b\", \"purl\": \"pkg:cargo/b@2\"}"),
             ),
             (
                 "elsewhere.cdx.json",
                 crate_of(
-                    "{\"name\": \"c\", \
+                    "{\"type\": \"library\", \"name\": \"c\", \
                      \"purl\": \"pkg:cargo/c@3?repository_url=https://registry.example.invalid\"}",
                 ),
             ),

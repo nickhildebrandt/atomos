@@ -272,6 +272,9 @@ atomos-scan = { path = "../crates/atomos-scan" }
 # The person's secret store, read (`read_secret_store`), and the Secret
 # Service driven by its callers (`drive_secret_service`, decision 0242).
 atomos-secret-service = { path = "../crates/atomos-secret-service" }
+# CycloneDX's documents and OSV's records, each read by its one reader
+# (`read_cyclonedx_document`, `read_osv_record`, decision 0281).
+atomos-security-documents = { path = "../crates/atomos-security-documents" }
 # The secret a target hands what it reads, as the programs hold one
 # (`dial_pppoe`, `read_dns_answer`).
 atomos-secret = { path = "../crates/atomos-secret" }
@@ -928,8 +931,12 @@ name = "state_revision"
 path = "targets/state_revision.rs"
 
 [[bin]]
-name = "read_bill_of_materials"
-path = "targets/read_bill_of_materials.rs"
+name = "read_cyclonedx_document"
+path = "targets/read_cyclonedx_document.rs"
+
+[[bin]]
+name = "read_osv_record"
+path = "targets/read_osv_record.rs"
 
 [[bin]]
 name = "read_crate_list"
