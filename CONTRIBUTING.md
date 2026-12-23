@@ -7641,6 +7641,17 @@ when apt left:
     into a field and types into it, so only a client the compositor
     connected itself may be one (SE-16, SE-17), which only the compositor
     starting it can give.
+    **Changed 2026-12-22 ~20:30** ([Q-641](docs/QUESTIONS.md) as changed;
+    the owner, voice): the shell's parts are to be "user units started by
+    the session's service manager", not started by the compositor; by the
+    coordinator's reading (archreview-r17, [Q-551](docs/QUESTIONS.md) as
+    changed) the input method's front end with them. **Answered
+    2026-12-23 07:20** (the owner, voice): atomos has no launcher of its
+    own beside systemd, and a person's session -- apps, sound and helpers
+    -- always lives in the person's user slice, the forgery the person's
+    user units were measured open to solved inside it. Until that is
+    built, this paragraph stays the state as built, and admits no further
+    program.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

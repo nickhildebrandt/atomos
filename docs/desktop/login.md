@@ -299,9 +299,15 @@ greeter's unit is ordered after it.
   console. A unit property says this rather than code of the daemon's,
   which the decision's wording ("the login daemon starts one getty") meant.
   That console's `login` asks the daemon too, through `verify` (decision
-  0270 §3): where the daemon itself does not run, it lets nobody in.
-  Whether recovery keeps another way in is the owner's call, open; until
-  then an administrator reaches such a machine over SSH by key (Q-178).
+  0270 §3): where the daemon itself does not run, it lets no password in.
+  Then only an administrator gets in, by their personal key -- over SSH
+  (Q-178), or at the console by a FIDO2 token or by the key's signature
+  over the console's challenge, made on the administrator's own computer
+  and carried on a stick (the coordinator, 2026-12-23), both to be built by
+  M6.32 -- and there is no second, weaker way (the owner, 2026-12-22
+  ~20:47, Q-645). Until M6.32 is built, a machine whose administrators'
+  shell is off (Q-473) has no way in at the console while the daemon is
+  down: a gap stated, not accepted.
 - **The kiosk** logs in automatically, with no password: its session unit
   starts at boot, its own unit, and never through the daemon or the
   greeter (the owner, 2026-12-22; M22.15's wording, "logged into by the
