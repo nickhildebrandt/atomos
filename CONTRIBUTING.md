@@ -3194,7 +3194,10 @@ again to write it (`atomos_syscall_process::file::openat2`,
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`, which one
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1` -- but for a
+    golden the manual shows, which is its listing's file under
+    `manual/listings/`, the only place the manual includes from (a new
+    project's `AGENTS.md`, in the tutorial's project) --, which one
     function reads: `atomos_testkit::golden::Mode::asked()`, the mode every
     test that compares with a golden or writes it takes, and no other code
     reads the variable. A machine a test starts is handed nothing of the
