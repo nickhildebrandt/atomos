@@ -76,7 +76,7 @@ fn the_plain_package_builds() -> ExitCode {
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
     );
-    let image = match assembled {
+    let mut image = match assembled {
         Ok(assembled) => assembled.rootfs,
         Err(error) => {
             println!(
@@ -88,6 +88,12 @@ fn the_plain_package_builds() -> ExitCode {
         }
     };
 
+    // What the build lays after the steps, before its audit: the time
+    // service's program, which every image's units start (decision 0207).
+    // The steps alone are assembled here, so a stand-in takes its place.
+    image
+        .write(atomos_config::schema::time::PROGRAM, b"\x7fELF", 0o755)
+        .expect("the time service's program laid");
     let (mut passed, mut failed) = (1, 0);
     println!("ok: postgresql-17 as a plain package builds");
     for (claim, holds) in what_the_image_carries(&image) {

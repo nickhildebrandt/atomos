@@ -5,13 +5,24 @@
 //! A network of machines that disagree about the time is a network where every
 //! certificate is arguable and every log is unorderable, and it produces a
 //! dozen symptoms with no obvious cause. So every machine keeps time, and a
-//! machine that tells a network "the clock is here" has one.
+//! machine that tells a network "the clock is here" has one: chrony, which
+//! serves it, where the machine runs a network; the time service of
+//! atomos's own, `atomos-time`, everywhere else (decision 0207) -- never
+//! both.
 
 mod common;
 
+use std::collections::BTreeMap;
+
+use atomos_config::schema::time::{ACCOUNT, PROGRAM, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::download::Downloads;
+use atomos_modulekit::facility::Facility;
+use atomos_modulekit::packages::Packages;
+use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
+use atomos_time::configuration::{Configuration, Hypervisor, Server};
 
 use common::files::text;
 use common::sandboxes::Recording;
@@ -48,13 +59,15 @@ dns:
 );
 
 /// A machine on a network it only uses, behind which the internet is: its
-/// project keeps time from the servers atomos recommends.
+/// project keeps time from the servers atomos recommends, and it serves no
+/// time -- the time service keeps its clock.
 const LAPTOP: common::Case<'static> = (
     "networks:\n  - name: office\n    internet: outbound\n",
     "networks:\n  - network: office\n",
 );
 
-/// Where the time module writes what it decides: the whole of chrony's file.
+/// Where the time module writes what it decides for chrony: the whole of
+/// chrony's file.
 const CONFIGURATION: &str = "/etc/chrony/chrony.conf";
 
 // --- every machine -----------------------------------------------------
@@ -63,20 +76,29 @@ const CONFIGURATION: &str = "/etc/chrony/chrony.conf";
 fn every_machine_keeps_time_without_being_asked() {
     // There is no field for this, and the master prompt says there will not be
     // one: time is configured without the user having to do anything for it.
-    let sandbox = Recording::default();
-    common::build_case(LAPTOP, &sandbox);
-
-    let asked = sandbox.installed();
-    assert!(asked.contains(&"chrony".to_owned()), "{asked:?}");
-    // And the authorities NTS checks a server's certificate against, which
-    // chrony does not depend on.
-    assert!(asked.contains(&"ca-certificates".to_owned()), "{asked:?}");
+    // A machine that serves time keeps chrony, any other the time service,
+    // and none both: two clients disciplining one clock fight over it.
+    for (source, keeper, not) in [
+        (GATEWAY, &["chrony"][..], "publicsuffix"),
+        (LAPTOP, &["publicsuffix"][..], "chrony"),
+    ] {
+        let sandbox = Recording::default();
+        common::build_case(source, &sandbox);
+        let asked = sandbox.installed();
+        for package in keeper {
+            assert!(asked.contains(&(*package).to_owned()), "{asked:?}");
+        }
+        assert!(!asked.contains(&not.to_owned()), "{asked:?}");
+        // And the authorities NTS checks a server's certificate against,
+        // which neither depends on.
+        assert!(asked.contains(&"ca-certificates".to_owned()), "{asked:?}");
+    }
 }
 
 #[test]
 fn what_keeps_the_clock_is_started() {
     let sandbox = Recording::default();
-    let image = common::build_case(LAPTOP, &sandbox);
+    let image = common::build_case(GATEWAY, &sandbox);
 
     assert_eq!(
         image
@@ -88,12 +110,12 @@ fn what_keeps_the_clock_is_started() {
 }
 
 #[test]
-fn the_clock_comes_from_ptb_and_netnod_over_nts_and_from_nothing_unproven() {
-    // Q-150: two servers each of two national time institutes, each proving
+fn the_clock_comes_from_three_keepers_of_legal_time_over_nts_and_from_nothing_unproven() {
+    // Q-150, decision 0207: two servers each of three operators of legal time, each proving
     // who it is -- and neither Debian's pool nor the servers DHCP names,
     // which chrony would ask over plain NTP.
     let written = text(
-        &common::build_case(LAPTOP, &Recording::default()),
+        &common::build_case(GATEWAY, &Recording::default()),
         CONFIGURATION,
     );
     let servers: Vec<&str> = written
@@ -107,6 +129,8 @@ fn the_clock_comes_from_ptb_and_netnod_over_nts_and_from_nothing_unproven() {
             "server ptbtime4.ptb.de iburst nts",
             "server sth1.nts.netnod.se iburst nts",
             "server sth2.nts.netnod.se iburst nts",
+            "server ntppool3.time.nl iburst nts",
+            "server ntppool4.time.nl iburst nts",
         ]
     );
     assert!(written.contains("\nauthselectmode require\n"), "{written}");
@@ -132,9 +156,9 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
             (
                 &format!(
                     "{}time:\n  servers: [clock.example.net, 10.0.0.123]\n",
-                    LAPTOP.0
+                    GATEWAY.0
                 ),
-                LAPTOP.1,
+                GATEWAY.1,
             ),
             &Recording::default(),
         ),
@@ -183,10 +207,58 @@ fn a_machine_serves_time_exactly_where_it_serves_addresses() {
 }
 
 #[test]
+fn a_step_that_names_no_names_to_serve_nts_under_serves_plain_ntp_alone() {
+    // Equivalence class of the serving step with no names (`nts` empty),
+    // which the planner writes where no CA vouches for this machine
+    // (Q-278): chrony serves its networks plain NTP, is handed no
+    // certificate and asks the keyring for none -- where GATEWAY's step,
+    // with its names, has all three.
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let sandbox = Recording::default();
+    let mut image = common::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    let step = atomos_modules::systemd::Failed::Said.carry(
+        Step::new(
+            "time",
+            "keep and serve the clock",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("keeper", "chrony")
+        .with("served", "192.168.10.0/24")
+        .with("servers", "ptbtime1.ptb.de")
+        .with("routers", "")
+        .with("nts", ""),
+    );
+    atomos_modules::time::Time
+        .run(&step, &mut build)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let written = text(&image, CONFIGURATION);
+    assert!(written.contains("allow 192.168.10.0/24"), "{written}");
+    assert!(!written.contains("ntsserver"), "{written}");
+    let served = common::build_case(GATEWAY, &Recording::default());
+    assert!(text(&served, CONFIGURATION).contains("\nntsserverkey "));
+    for path in [
+        "/etc/atomos/credentials.d/chrony",
+        "/etc/chrony/atomos-gnutls.conf",
+    ] {
+        assert!(image.entry(path).is_none(), "{path}");
+        assert!(served.entry(path).is_some(), "{path}");
+    }
+}
+
+#[test]
 fn no_account_but_root_drives_the_clock() {
     // The UDP command port on the loopback is every account's; the Unix
     // socket root's and _chrony's (cut to atomos, the module's page).
-    for source in [GATEWAY, LAPTOP] {
+    for source in [GATEWAY, SERVING_GUEST] {
         let written = text(
             &common::build_case(source, &Recording::default()),
             CONFIGURATION,
@@ -220,22 +292,12 @@ fn a_network_this_machine_only_uses_is_not_served_even_at_a_fixed_address() {
 }
 
 #[test]
-fn a_machine_that_serves_nothing_answers_nobody() {
-    let sandbox = Recording::default();
-    let written = text(&common::build_case(LAPTOP, &sandbox), CONFIGURATION);
-
-    assert!(!written.contains("allow"), "{written}");
-    assert!(!written.contains("ratelimit"), "nobody to limit: {written}");
-    assert!(
-        written.contains("answers nobody"),
-        "and says so, rather than being an empty file somebody has to interpret: {written}"
-    );
-}
-
-#[test]
 fn the_step_says_which_of_the_two_it_is() {
     for (source, expected) in [
-        (LAPTOP, "Configure time synchronisation over NTS (chrony)"),
+        (
+            LAPTOP,
+            "Configure time synchronisation over NTS (atomos-time)",
+        ),
         (
             GATEWAY,
             "Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24, \
@@ -258,14 +320,20 @@ fn the_step_says_which_of_the_two_it_is() {
 fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
     // Q-243: by its name on the network, which its certificate is for, and
     // preferred; the servers every machine has behind it.
+    // The neighbour serves no time: the time service asks the router, by
+    // its name there, nearby -- from every sixteen seconds on.
     let asked = |config: atomos_config::schema::Config| {
         let built = common::built_assembled(config);
-        String::from_utf8(built.image.read(CONFIGURATION).expect("the file").to_vec())
-            .expect("text")
+        Configuration::read(&text(&built.image, TIME_SERVICE_FILE)).expect("its file")
     };
     // The router of this project has no way out, and so no clock of its own
     // to serve: nobody asks it first.
-    assert!(!asked(common::the_router_s_neighbour()).contains(" prefer"));
+    assert!(
+        !asked(common::the_router_s_neighbour())
+            .servers
+            .iter()
+            .any(|server| server.nearby)
+    );
     // One that keeps a clock, as the project tells its neighbours of it.
     let mut told = common::the_router_s_neighbour();
     told.networks[0]
@@ -274,24 +342,52 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
         .expect("told who runs lan")
         .clock = Some("gw.lan.office.example.com".to_owned());
     let named = asked(told);
-    let first = named
+    assert_eq!(
+        named.servers,
+        [Server {
+            name: "gw.lan.office.example.com".to_owned(),
+            nearby: true
+        }],
+        "and no server of the internet, which nothing of the project reaches: its \
+         project writes none"
+    );
+    // chrony, on a machine that serves time and is told of another's.
+    let mut serving = common::assembled_case(GATEWAY);
+    if let Some(named_by) = serving.networks[0].named_by.as_mut() {
+        named_by.clock = Some("gw.lan.office.example.com".to_owned());
+    } else {
+        serving.networks[0].named_by = Some(atomos_config::project::NamedBy {
+            resolver: "10.0.0.1".to_owned(),
+            entered: atomos_config::error::Location { line: 1, column: 1 },
+            also: Vec::new(),
+            domain: None,
+            clock: Some("gw.lan.office.example.com".to_owned()),
+        });
+    }
+    let chrony = text(&common::built_assembled(serving).image, CONFIGURATION);
+    let first = chrony
         .lines()
         .find(|line| line.starts_with("server "))
         .expect("a server");
     assert_eq!(
         first, "server gw.lan.office.example.com iburst nts prefer minpoll 4",
-        "{named}"
+        "{chrony}"
     );
-    // And no server of the internet, which nothing of the project reaches:
-    // its project writes none.
-    assert!(!named.contains("ptbtime1.ptb.de"), "{named}");
-    assert!(named.contains("# No server of the internet"), "{named}");
 }
 
 // --- a virtual machine -------------------------------------------------
 
-/// A virtual machine and nothing else to it.
+/// A virtual machine and nothing else to it: the time service keeps its
+/// clock.
 const GUEST: common::Case<'static> = ("", "target: vm\n");
+
+/// [`GATEWAY`], as a virtual machine: chrony keeps and serves its clock.
+const SERVING_GUEST: common::Case<'static> = (
+    GATEWAY.0,
+    "target: vm\nvault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+     provider\n  - network: guest\n    role: provider\n    address: 10.20.30.1\n  - network: \
+     external\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+);
 
 /// The unit that hands chrony the hypervisor's clock, where systemd reads it.
 const HANDING: &str = "/etc/systemd/system/atomos-ptp-kvm.service";
@@ -302,9 +398,9 @@ const LOADED: &str = "/etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.c
 #[test]
 fn a_virtual_machine_reads_its_hypervisor_s_clock_first_where_that_is_kvm() {
     // Round 16, M5.7: PTP-KVM is chrony's reference clock on a virtual
-    // machine, included first -- from where the unit links it, which a
-    // machine whose hypervisor is not KVM never has.
-    let image = common::build_case(GUEST, &Recording::default());
+    // machine that serves time, included first -- from where the unit links
+    // it, which a machine whose hypervisor is not KVM never has.
+    let image = common::build_case(SERVING_GUEST, &Recording::default());
     let written = text(&image, CONFIGURATION);
     let included = written
         .lines()
@@ -396,13 +492,28 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_first_where_that_is_kvm() {
 
 #[test]
 fn a_real_machine_reads_no_hypervisor_s_clock() {
-    let image = common::build_case(LAPTOP, &Recording::default());
+    let image = common::build_case(GATEWAY, &Recording::default());
     let written = text(&image, CONFIGURATION);
     assert!(!written.contains("include"), "{written}");
     assert!(!written.contains("refclock"), "{written}");
     for path in [HANDING, "/etc/chrony/atomos-ptp-kvm.conf", LOADED] {
         assert!(image.entry(path).is_none(), "{path}");
     }
+    // Nor does the time service on one.
+    let laptop = common::build_case(LAPTOP, &Recording::default());
+    assert_eq!(
+        Configuration::read(&text(&laptop, TIME_SERVICE_FILE))
+            .expect("its file")
+            .hypervisor,
+        None
+    );
+    assert!(laptop.entry(LOADED).is_none());
+    let synchronising = text(&laptop, &unit(SYNCHRONISER_UNIT));
+    assert!(!synchronising.contains("ptp"), "{synchronising}");
+    assert!(
+        synchronising.contains("\nPrivateDevices=yes\n"),
+        "{synchronising}"
+    );
     let hardening = text(
         &image,
         "/etc/systemd/system/chrony.service.d/90-atomos-hardening.conf",
@@ -427,6 +538,437 @@ fn a_virtual_machine_s_step_is_not_a_real_machine_s() {
     assert_eq!(input(LAPTOP), None);
 }
 
+// --- the time service, on a machine that serves no time ------------------
+
+/// Where the time service's file is, as its program reads it.
+const TIME_SERVICE_FILE: &str = atomos_time::configuration::FILE;
+
+/// Where the image carries `unit`.
+fn unit(unit: &str) -> String {
+    format!("/etc/systemd/system/{unit}")
+}
+
+#[test]
+fn a_machine_that_serves_no_time_carries_no_chrony_and_answers_nobody() {
+    // Two clients disciplining one clock fight over it (decision 0207):
+    // chrony's file, units and drop-ins are not there, and the time
+    // service listens on no port -- its one socket a file under /run.
+    let image = common::build_case(LAPTOP, &Recording::default());
+    for path in [
+        CONFIGURATION,
+        "/etc/systemd/system/multi-user.target.wants/chrony.service",
+        "/etc/systemd/system/chrony.service.d/90-atomos-hardening.conf",
+    ] {
+        assert!(image.entry(path).is_none(), "{path}");
+    }
+    let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
+    assert!(!synchronising.contains("Listen"), "{synchronising}");
+    let socket = text(&image, "/etc/systemd/system/atomos-time-steer.socket");
+    assert!(
+        socket.contains("\nListenSequentialPacket=/run/atomos-time/steer\n"),
+        "{socket}"
+    );
+    assert_eq!(socket.matches("Listen").count(), 1, "{socket}");
+}
+
+#[test]
+fn the_time_service_asks_the_routers_first_then_the_project_s_servers_each_once() {
+    // Q-243: the clock of the machine that runs a network this one is on,
+    // nearby; then the project's servers -- one the router's name besides
+    // counted once, as the file refuses a server named twice.
+    let mut told = common::the_router_s_neighbour();
+    told.networks[0]
+        .named_by
+        .as_mut()
+        .expect("told who runs lan")
+        .clock = Some("gw.lan.office.example.com".to_owned());
+    told.time = atomos_config::recommended::on(
+        "time:\n  servers: [GW.lan.office.example.com, clock.example.net, 10.0.0.123]\n",
+        "",
+    )
+    .expect("a project's servers")
+    .time;
+    let read = Configuration::read(&text(
+        &common::built_assembled(told).image,
+        TIME_SERVICE_FILE,
+    ))
+    .expect("the program reads its file");
+    assert_eq!(
+        read.servers,
+        [
+            Server {
+                name: "gw.lan.office.example.com".to_owned(),
+                nearby: true
+            },
+            Server {
+                name: "clock.example.net".to_owned(),
+                nearby: false
+            },
+            Server {
+                name: "10.0.0.123".to_owned(),
+                nearby: false
+            },
+        ]
+    );
+}
+
+#[test]
+fn the_time_service_s_file_is_written_with_the_writer_its_program_reads() {
+    // One format, both sides (CONTRIBUTING §7): the module writes the file
+    // through the program's own writer, everyone's to read, root's.
+    let image = common::build_case(LAPTOP, &Recording::default());
+    let written = text(&image, TIME_SERVICE_FILE);
+    let read = Configuration::read(&written).expect("the program reads its file");
+    assert_eq!(written, read.written());
+    assert!(written.starts_with("# Written by atomos"), "{written}");
+    assert_eq!(
+        written.matches("# Written by atomos").count(),
+        1,
+        "{written}"
+    );
+    let entry = image.entry(TIME_SERVICE_FILE).expect("the file");
+    assert_eq!(entry.mode, 0o644);
+    assert_eq!(entry.owner, atomos_modulekit::rootfs::Owner::ROOT);
+    // The recommended servers, none of them nearby.
+    let names: Vec<&str> = read
+        .servers
+        .iter()
+        .map(|server| server.name.as_str())
+        .collect();
+    assert_eq!(names, atomos_config::choices::TIME_SERVERS);
+    assert!(read.servers.iter().all(|server| !server.nearby));
+}
+
+/// [`Recording`], standing for a build that knows the archive's state:
+/// the moment it stamps.
+struct Dated(Recording);
+
+impl Sandbox for Dated {
+    fn run(
+        &self,
+        image: &mut Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        self.0.run(image, commands, environment)
+    }
+
+    fn facility(&self) -> Option<&dyn Facility> {
+        self.0.facility()
+    }
+
+    fn packages(&self) -> Option<&dyn Packages> {
+        self.0.packages()
+    }
+
+    fn downloads(&self) -> Option<&dyn Downloads> {
+        self.0.downloads()
+    }
+
+    fn moment(&self) -> Option<u64> {
+        Some(1_796_774_400)
+    }
+}
+
+#[test]
+fn the_image_s_date_bounds_the_clock_as_the_build_stamps_it() {
+    // Q-244, Q-277: the moment the build stamps its programs with is the
+    // image's date, before which no clock is set; where a build knows no
+    // state of the archive, trixie's release, before which no image of this
+    // atomos was built.
+    let epoch = |sandbox: &dyn Sandbox| {
+        Configuration::read(&text(
+            &common::build_case(LAPTOP, sandbox),
+            TIME_SERVICE_FILE,
+        ))
+        .expect("its file")
+        .epoch
+    };
+    assert_eq!(epoch(&Dated(Recording::default())), 1_796_774_400);
+    assert_eq!(
+        epoch(&Recording::default()),
+        atomos_config::debian::RELEASED.at
+    );
+}
+
+#[test]
+fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
+    // Decision 0207: CAP_SYS_TIME and the clock's calls, no network but
+    // local sockets, a user of the moment, its socket the synchronising
+    // account's alone, and one start a boot -- its socket's next
+    // connection starts no second one.
+    let image = common::build_case(LAPTOP, &Recording::default());
+    let steering = text(&image, &unit(STEERER_UNIT));
+    for line in [
+        &format!("ExecStart={PROGRAM} steer"),
+        "Type=exec",
+        "Requires=atomos-time-steer.socket",
+        "StandardInput=socket",
+        "DynamicUser=yes",
+        "Restart=no",
+        "StartLimitIntervalSec=infinity",
+        "StartLimitBurst=1",
+        "PrivateNetwork=yes",
+        "RestrictAddressFamilies=AF_UNIX",
+        "CapabilityBoundingSet=CAP_SYS_TIME",
+        "AmbientCapabilities=CAP_SYS_TIME",
+        "SystemCallFilter=@clock",
+        "PrivateDevices=yes",
+        "ReadOnlyPaths=/etc/atomos/time.yaml",
+        "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+    ] {
+        assert!(
+            steering.contains(&format!("\n{line}\n")),
+            "{line}: {steering}"
+        );
+    }
+    assert!(!steering.contains("ProtectClock=yes"), "{steering}");
+    assert!(
+        steering.contains("# ProtectClock= left out: setting the clock is what this unit is for"),
+        "{steering}"
+    );
+    assert!(
+        !steering.contains("[Install]"),
+        "its socket starts it: {steering}"
+    );
+    let socket = text(&image, "/etc/systemd/system/atomos-time-steer.socket");
+    for line in [
+        "SocketMode=0600",
+        &format!("SocketUser={ACCOUNT}"),
+        &format!("SocketGroup={ACCOUNT}"),
+        "Accept=no",
+        "WantedBy=sockets.target",
+    ] {
+        assert!(socket.contains(&format!("\n{line}\n")), "{line}: {socket}");
+    }
+    assert!(
+        image
+            .entry("/etc/systemd/system/sockets.target.wants/atomos-time-steer.socket")
+            .is_some()
+    );
+}
+
+#[test]
+fn the_synchronising_process_reaches_the_internet_with_no_capability_at_all() {
+    // Decision 0207: the process that parses what the internet sends holds
+    // nothing; it reads the kernel's discipline of the clock, and changes it
+    // only by asking the steerer. Its own account, which the steerer's
+    // socket belongs to; its status beside that socket, kept when it stops,
+    // so that the socket is never taken away with it.
+    let image = common::build_case(LAPTOP, &Recording::default());
+    let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
+    for line in [
+        &format!("ExecStart={PROGRAM} synchronise"),
+        "Type=exec",
+        &format!("User={ACCOUNT}"),
+        "Restart=on-failure",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+        "CapabilityBoundingSet=",
+        "SystemCallFilter=@clock",
+        "RuntimeDirectory=atomos-time",
+        "RuntimeDirectoryPreserve=yes",
+        "ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat",
+        "Wants=network-online.target",
+        "After=network-online.target nss-lookup.target",
+        "WantedBy=multi-user.target",
+    ] {
+        assert!(
+            synchronising.contains(&format!("\n{line}\n")),
+            "{line}: {synchronising}"
+        );
+    }
+    for absent in ["AmbientCapabilities", "ProtectClock=yes", "PrivateNetwork"] {
+        assert!(!synchronising.contains(absent), "{absent}: {synchronising}");
+    }
+    // Its account, a service account of its own (§12b).
+    let passwd = text(&image, "/etc/passwd");
+    assert!(
+        passwd
+            .lines()
+            .any(|line| line.starts_with(&format!("{ACCOUNT}:x:"))
+                && line.ends_with(":/nonexistent:/usr/sbin/nologin")),
+        "{passwd}"
+    );
+    // A check of the boot's assessment, as the clock's keeper is (Q-383).
+    assert_eq!(
+        image
+            .entry(&format!(
+                "/etc/systemd/system/boot-complete.target.requires/{SYNCHRONISER_UNIT}"
+            ))
+            .expect("required")
+            .content,
+        Content::Symlink(format!("../{SYNCHRONISER_UNIT}"))
+    );
+}
+
+#[test]
+fn time_sync_target_is_reached_once_the_kernel_says_the_clock_is_set() {
+    // systemd.special(7): a provider pulls the target in and orders itself
+    // before it; consumers order after it alone -- not multi-user.target,
+    // which the default dependencies would hold back while it waits, as
+    // systemd-time-wait-sync has none. Bounded, as Debian's chrony-wait is,
+    // and a wait whose time ran out no failure of the unit's, which a boot's
+    // assessment would count; no network and no capability.
+    let image = common::build_case(LAPTOP, &Recording::default());
+    let waiting = text(&image, &unit(WAITER_UNIT));
+    for line in [
+        &format!("ExecStart={PROGRAM} wait 180"),
+        "Type=oneshot",
+        "RemainAfterExit=yes",
+        "TimeoutStartSec=200s",
+        "Wants=time-sync.target",
+        "Before=time-sync.target shutdown.target",
+        // Stopped at the machine's stop, as systemd-time-wait-sync is.
+        "Conflicts=shutdown.target",
+        &format!("After={SYNCHRONISER_UNIT}"),
+        "WantedBy=multi-user.target",
+        "DefaultDependencies=no",
+        // The status the program ends a wait whose time ran out with.
+        &format!("SuccessExitStatus={}", atomos_time::waiting::NOT_YET),
+        "PrivateNetwork=yes",
+        "RestrictAddressFamilies=none",
+        "CapabilityBoundingSet=",
+        "SystemCallFilter=@clock",
+        "DynamicUser=yes",
+        "Restart=no",
+    ] {
+        assert!(
+            waiting.contains(&format!("\n{line}\n")),
+            "{line}: {waiting}"
+        );
+    }
+}
+
+/// A machine on a network the internet is not on, which no machine of its
+/// project runs: no server it reaches and no hypervisor's clock -- nothing
+/// sets its clock (`settable` false), as the installed machine of the QEMU
+/// tier.
+const UNREACHED: common::Case<'static> = (
+    "networks:\n  - name: lab\n    internet: none\n",
+    "networks:\n  - network: lab\n",
+);
+
+#[test]
+fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
+    // Requirement: the wait for the clock where anything can set it
+    // (`atomos_config::schema::time::settable`), and nowhere else: a wait
+    // that can only run out holds `time-sync.target` -- and every
+    // calendar timer and unit ordered after it -- back for three minutes at
+    // every boot, a verdict delayed and never changed, as the updater
+    // already reads it. Its claims follow it. Technique: equivalence
+    // classes -- a machine with a server, one with a hypervisor's clock,
+    // one with neither. Oracle: the image's units and the claims derived.
+    for (case, waits) in [(LAPTOP, true), (GUEST, true), (UNREACHED, false)] {
+        let config = common::assembled_case(case);
+        assert_eq!(
+            atomos_config::schema::time::settable(&config),
+            waits,
+            "{case:?}"
+        );
+        let image = common::build_case(case, &Recording::default());
+        assert_eq!(image.entry(&unit(WAITER_UNIT)).is_some(), waits, "{case:?}");
+        let claims = atomos_config::expectations::derive(&config);
+        let about_the_wait = claims
+            .iter()
+            .filter(|claim| {
+                claim.id == "time:sync_target"
+                    || claim.id == format!("hardening:running/{WAITER_UNIT}")
+                    || claim.id == format!("hardening:confined/{WAITER_UNIT}")
+            })
+            .count();
+        assert_eq!(about_the_wait, if waits { 3 } else { 0 }, "{case:?}");
+        // The time service itself everywhere.
+        assert!(image.entry(&unit(SYNCHRONISER_UNIT)).is_some(), "{case:?}");
+    }
+}
+
+#[test]
+fn a_virtual_machine_s_time_service_reads_its_hypervisor_s_clock_where_that_is_kvm() {
+    // Round 16, M5.7: the driver loaded where the hypervisor is KVM, before
+    // the synchronising process starts; the clock's class read, nothing
+    // else; the file says the hypervisor. No unit links a line for chrony.
+    let image = common::build_case(GUEST, &Recording::default());
+    let read = Configuration::read(&text(&image, TIME_SERVICE_FILE)).expect("its file");
+    assert_eq!(read.hypervisor, Some(Hypervisor::Kvm));
+    let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
+    for line in [
+        "DeviceAllow=char-ptp r",
+        "Wants=network-online.target modprobe@ptp_kvm.service",
+        "After=network-online.target nss-lookup.target modprobe@ptp_kvm.service",
+    ] {
+        assert!(
+            synchronising.contains(&format!("\n{line}\n")),
+            "{line}: {synchronising}"
+        );
+    }
+    assert!(!synchronising.contains("PrivateDevices"), "{synchronising}");
+    let driver = text(&image, LOADED);
+    assert!(
+        driver.ends_with(
+            "ConditionPathExists=\nConditionCapability=CAP_SYS_MODULE\n\
+             ConditionVirtualization=kvm\n"
+        ),
+        "{driver}"
+    );
+    assert!(image.entry(HANDING).is_none());
+    // Debian leaves the clock's device root's alone, 0600: the account's
+    // group is given it to read, by a rule of udev's that names the clock
+    // as Debian's own rule does, and nobody else.
+    let readers = text(&image, "/etc/udev/rules.d/70-atomos-ptp-kvm.rules");
+    assert!(
+        readers.ends_with(
+            "SUBSYSTEM==\"ptp\", ATTR{clock_name}==\"KVM virtual PTP\", GROUP=\"atomos-time\", \
+             MODE=\"0640\"\n"
+        ),
+        "{readers}"
+    );
+    // A real machine has no clock of a hypervisor's to give anyone.
+    let laptop = common::build_case(LAPTOP, &Recording::default());
+    assert!(
+        laptop
+            .entry("/etc/udev/rules.d/70-atomos-ptp-kvm.rules")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_file_the_time_service_would_refuse_is_refused_by_the_build() {
+    // What the program would refuse at its start, the build refuses first:
+    // a name no server has, which the configuration's check lets by.
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let sandbox = Recording::default();
+    let mut image = common::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    let step = Step::new(
+        "time",
+        "keep the clock",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("keeper", "atomos-time")
+    .with("servers", "clock_one.example.net")
+    .with("routers", "")
+    .with("settable", "true");
+    let error = atomos_modules::time::Time
+        .run(&step, &mut build)
+        .expect_err("refused");
+    assert!(
+        error
+            .to_string()
+            .contains("the time service would refuse the file this build writes for it"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
 // --- what is refused ---------------------------------------------------
 
 #[test]
@@ -444,31 +986,46 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         written: &atomos_modulekit::written::Written::default(),
     };
 
-    for step in [
+    let step = || {
         Step::new(
             "time",
             "keep the clock",
             atomos_modulekit::limit::Limit::minutes(1),
+        )
+    };
+    for (step, said) in [
+        (step(), "keeper of the clock is named nowhere"),
+        (
+            step().with("keeper", "ntpd"),
+            "keeper of the clock is \"ntpd\", where the planner names chrony or atomos-time",
         ),
-        Step::new(
-            "time",
-            "keep the clock",
-            atomos_modulekit::limit::Limit::minutes(1),
-        )
-        .with("served", ""),
-        Step::new(
-            "time",
-            "keep the clock",
-            atomos_modulekit::limit::Limit::minutes(1),
-        )
-        .with("servers", "ptbtime1.ptb.de"),
+        (step().with("keeper", "chrony"), "not even none"),
+        (
+            step().with("keeper", "chrony").with("served", ""),
+            "not even none",
+        ),
+        (
+            step()
+                .with("keeper", "chrony")
+                .with("servers", "ptbtime1.ptb.de"),
+            "not even none",
+        ),
+        (step().with("keeper", "atomos-time"), "not even none"),
+        (
+            step().with("keeper", "atomos-time").with("servers", ""),
+            "not even none",
+        ),
+        (
+            step().with("keeper", "atomos-time").with("routers", ""),
+            "not even none",
+        ),
     ] {
         let Err(error) = atomos_modules::time::Time.run(&step, &mut build) else {
-            panic!("a step that does not even say \"no networks\" should be refused");
+            panic!("a step that does not even say \"no servers\" should be refused");
         };
         assert!(
-            error.to_string().contains("not even no"),
-            "{}",
+            error.to_string().contains(said),
+            "{said}: {}",
             atomos_error::said(&error)
         );
     }
@@ -489,24 +1046,35 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         written: &atomos_modulekit::written::Written::default(),
     };
 
-    let Err(error) = atomos_modules::time::Time.run(
-        &Step::new(
+    for step in [
+        Step::new(
             "time",
             "keep the clock",
             atomos_modulekit::limit::Limit::minutes(1),
         )
+        .with("keeper", "chrony")
         .with("served", "")
         .with("servers", "ptbtime1.ptb.de")
         .with("nts", "yes"),
-        &mut build,
-    ) else {
-        panic!("a machine whose clock could not be installed is not a machine");
-    };
-    assert!(
-        atomos_error::said(&error).contains("verified no index of the archive"),
-        "{}",
-        atomos_error::said(&error)
-    );
+        Step::new(
+            "time",
+            "keep the clock",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("keeper", "atomos-time")
+        .with("servers", "ptbtime1.ptb.de")
+        .with("routers", "")
+        .with("settable", "true"),
+    ] {
+        let Err(error) = atomos_modules::time::Time.run(&step, &mut build) else {
+            panic!("a machine whose clock could not be installed is not a machine");
+        };
+        assert!(
+            atomos_error::said(&error).contains("verified no index of the archive"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
 }
 
 // --- what chronyd itself says (§7) ---------------------------------------
@@ -537,10 +1105,14 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
     for (what, source, expected) in [
         ("two served networks", GATEWAY, "allow 10.20.16.0/20"),
         ("two served networks", GATEWAY, "ratelimit"),
-        ("none", LAPTOP, "cmdport 0"),
-        ("none", LAPTOP, "server sth2.nts.netnod.se iburst nts"),
-        ("none", LAPTOP, "authselectmode require"),
-        ("none", LAPTOP, "nocerttimecheck 1"),
+        ("two served networks", GATEWAY, "cmdport 0"),
+        (
+            "two served networks",
+            GATEWAY,
+            "server sth2.nts.netnod.se iburst nts",
+        ),
+        ("two served networks", GATEWAY, "authselectmode require"),
+        ("two served networks", GATEWAY, "nocerttimecheck 1"),
     ] {
         let image = common::build_case(source, &Recording::default());
         let file = directory.join("chrony.conf");
@@ -576,7 +1148,7 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
     // unit links it, in a directory of this test's own -- nothing, and
     // quietly, where the unit linked nothing, as on a hypervisor that is not
     // KVM; the line, where it did.
-    let image = common::build_case(GUEST, &Recording::default());
+    let image = common::build_case(SERVING_GUEST, &Recording::default());
     let file = directory.join("chrony.conf");
     std::fs::write(
         &file,
@@ -643,23 +1215,27 @@ fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
         .expect("a directory of the test's own");
     let directory = temporary.path();
     the_world_in(directory);
-    // A machine whose way out is the network it joins, as a laptop's is.
-    let roaming = (
-        "networks:\n  - name: office\n    internet: exposed\n",
-        LAPTOP.1,
-    );
+    // A machine that serves time, which chrony keeps -- plain NTP alone to
+    // its networks, as it is given no NTS name to serve.
+    let serving = GATEWAY;
     std::fs::write(
         directory.join("chrony.conf"),
         text(
-            &common::build_case(roaming, &Recording::default()),
+            &common::build_case(serving, &Recording::default()),
             CONFIGURATION,
         ),
     )
     .expect("written");
-    let config = common::assembled_case(roaming);
+    let config = common::assembled_case(serving);
+    let asked = [
+        "time:kept",
+        "time:command_closed",
+        "time:authenticated",
+        "time:synchronised",
+    ];
     let claims: Vec<(String, String)> = derive(&config)
         .into_iter()
-        .filter(|claim| claim.id.starts_with("time:"))
+        .filter(|claim| asked.contains(&claim.id.as_str()))
         .filter_map(|claim| match claim.check {
             Check::CommandSucceeds { argv } if argv.len() == 3 && argv[0] == "sh" => {
                 Some((claim.id, argv[2].clone()))
@@ -669,15 +1245,7 @@ fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
         })
         .collect();
     let ids: Vec<&str> = claims.iter().map(|(id, _)| id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "time:kept",
-            "time:command_closed",
-            "time:authenticated",
-            "time:synchronised"
-        ]
-    );
+    assert_eq!(ids, asked);
     for (case, expected) in [
         ("trusted", ["held", "held", "held", "held"]),
         ("untrusted", ["held", "held", "held", "failed"]),
@@ -830,4 +1398,86 @@ fn asked_in_a_namespace(
         log("server")
     );
     said
+}
+
+#[test]
+fn the_places_the_claims_read_are_the_program_s_own() {
+    // The claims (atomos-config, which reads no program) name the time
+    // service's file and its record by constants of their own: held here,
+    // where both are known, to the places the program reads and writes.
+    let machine = atomos_time::program::Context::of_the_machine();
+    assert_eq!(
+        machine.configuration,
+        std::path::Path::new(atomos_config::schema::time::CONFIGURATION)
+    );
+    assert_eq!(
+        machine.status,
+        std::path::Path::new(atomos_config::schema::time::STATUS)
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
+    // Decision 0207, Q-091: the steerer, the synchronising process and the
+    // waiter, units of atomos's own under the baseline from the start, each
+    // held under the ceiling the booted machine is held to
+    // (`hardening:confined/<unit>`) -- on a real machine, and on a virtual
+    // one, whose synchronising process reads the hypervisor's clock.
+    use atomos_config::expectations::{
+        TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE,
+    };
+    for (case, kind) in [(LAPTOP, "a real machine"), (GUEST, "a virtual machine")] {
+        let image = common::build_case(case, &Recording::default());
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-hardened-time-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let units = root.join("etc/systemd/system");
+        std::fs::create_dir_all(&units).expect("made");
+        for unit in [
+            STEERER_UNIT,
+            SYNCHRONISER_UNIT,
+            WAITER_UNIT,
+            "atomos-time-steer.socket",
+        ] {
+            std::fs::write(
+                units.join(unit),
+                text(&image, &format!("/etc/systemd/system/{unit}")),
+            )
+            .expect("the unit");
+        }
+        let program = root.join(&PROGRAM[1..]);
+        std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+        std::fs::write(&program, b"").expect("the program");
+        for (unit, ceiling) in [
+            (STEERER_UNIT, TIME_STEERER_EXPOSURE),
+            (SYNCHRONISER_UNIT, TIME_SYNCHRONISER_EXPOSURE),
+            (WAITER_UNIT, TIME_WAITER_EXPOSURE),
+        ] {
+            let out = atomos_testkit::run::command("systemd-analyze")
+                .arg("security")
+                .arg("--offline=true")
+                .arg(format!("--root={}", root.display()))
+                .arg(format!("--threshold={ceiling}"))
+                .arg(unit)
+                .output()
+                .expect("systemd-analyze runs");
+            let said = String::from_utf8_lossy(&out.stdout);
+            let score = said
+                .lines()
+                .find(|line| line.contains("Overall exposure level"))
+                .unwrap_or_default();
+            assert!(
+                !said.contains("System call deny list defined"),
+                "{unit} runs on a deny list:\n{said}"
+            );
+            assert!(
+                out.status.success(),
+                "{unit} is over its ceiling of {ceiling}: {score}\n{said}"
+            );
+            eprintln!("{unit}, {kind}: {score}");
+        }
+    }
 }
