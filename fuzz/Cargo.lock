@@ -706,6 +706,7 @@ dependencies = [
  "atomos-xml",
  "atomos-yaml",
  "flate2",
+ "hex",
  "jiff",
  "serde",
  "serde_json",
