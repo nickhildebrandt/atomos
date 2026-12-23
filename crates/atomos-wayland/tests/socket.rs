@@ -63,21 +63,14 @@ fn in_its_own_process(test: &str, runtime: bool) -> bool {
     } else {
         command.env_remove("XDG_RUNTIME_DIR");
     }
-    let mut child = command
+    let child = command
         .spawn()
         .expect("the test started in a process of its own");
-    let deadline = Instant::now() + Timeout::Start.duration();
-    while child
-        .try_wait()
-        .expect("the test's process asked")
-        .is_none()
-    {
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            panic!("{test} did not end in its own process");
-        }
-        std::thread::sleep(FIRST_PAUSE);
-    }
+    // Its end waited for on its pidfd; killed where it did not end.
+    assert!(
+        atomos_testkit::run::ended(&child, Timeout::Start).expect("the test's process asked"),
+        "{test} did not end in its own process"
+    );
     let output = child.wait_with_output().expect("the test's output");
     let said = format!(
         "{}{}",

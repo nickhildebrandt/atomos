@@ -2001,7 +2001,12 @@ mod tests {
             state.files[&wanted.sha256].status,
             Status::Pending
         ));
-        std::thread::sleep(Duration::from_millis(1));
+        // Its last write a moment ago, set rather than waited for.
+        let entry = state.files.get_mut(&wanted.sha256).expect("asked");
+        let (_, since) = entry.foreign.as_mut().expect("its holder's last write");
+        *since = since
+            .checked_sub(Duration::from_millis(1))
+            .expect("a moment before");
         // Nothing more since: given up, and the build that asked for it
         // ahead stopped.
         busy(&mut state, 9);
@@ -2432,6 +2437,12 @@ mod tests {
             let deadline = Instant::now() + Timeout::Answer.duration();
             while hosted.accepted() == 0 {
                 assert!(Instant::now() < deadline, "its first range never asked");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the host's first connection is looked for each \
+                              millisecond; the event it should wait on instead: the host's accept, told \
+                              by atomos_testkit::hosted to a waiter"
+                )]
                 std::thread::sleep(Duration::from_millis(1));
             }
             // Kept meanwhile, as far as this transfer knows by another.

@@ -111,7 +111,10 @@ pub(crate) mod tests {
     use std::fs;
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
-    use std::time::Duration;
+
+    use atomos_syscall::fs::inotify::WatchFlags;
+    use atomos_testkit::timeout::Timeout;
+    use atomos_testkit::watched::until;
 
     use super::{Answer, ask, one_line};
 
@@ -132,23 +135,33 @@ pub(crate) mod tests {
         }
     }
 
-    /// Plays a password agent: waits for the question, reads where to answer
-    /// and what is asked, and sends each of `answers` in turn.
+    /// Plays a password agent: waits for the question -- told by inotify(7)
+    /// when it is put in place, as systemd's agents are, within
+    /// [`Timeout::Answer`] -- reads where to answer and what is asked, and
+    /// sends each of `answers` in turn.
     pub(crate) fn agent(
         questions: PathBuf,
         answers: Vec<Vec<u8>>,
     ) -> std::thread::JoinHandle<String> {
         std::thread::spawn(move || {
-            let question = loop {
-                let found = fs::read_dir(&questions)
-                    .expect("the questions' directory")
-                    .filter_map(Result::ok)
-                    .find(|entry| entry.file_name().to_string_lossy().starts_with("ask."));
-                if let Some(found) = found {
-                    break fs::read_to_string(found.path()).expect("the question");
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            };
+            // Looked in again each time a name is put in place or a file
+            // written there, never after a pause.
+            let mut question = None;
+            let asked = until(
+                &questions,
+                WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
+                Timeout::Answer.duration(),
+                || {
+                    question = fs::read_dir(&questions)
+                        .expect("the questions' directory")
+                        .filter_map(Result::ok)
+                        .find(|entry| entry.file_name().to_string_lossy().starts_with("ask."))
+                        .map(|found| fs::read_to_string(found.path()).expect("the question"));
+                    question.is_some()
+                },
+            );
+            assert!(asked, "no question within {:?}", Timeout::Answer.duration());
+            let question = question.expect("found");
             let socket = question
                 .lines()
                 .find_map(|line| line.strip_prefix("Socket="))

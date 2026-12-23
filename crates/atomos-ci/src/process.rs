@@ -733,6 +733,12 @@ impl Started {
                 return Ok(Waited::Stopped);
             }
             self.hold_to(within)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the program's end, a noted signal and the deadline; the event \
+                          would be the program's pidfd and a signal descriptor, waited on together \
+                          until the deadline"
+            )]
             std::thread::sleep(pause);
             pause = (pause * 2).min(LOOK);
         }
@@ -778,6 +784,11 @@ impl Started {
                 self.kill();
                 return self.waited();
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the program's end within the grace; the event would be its \
+                          pidfd, waited on until the grace is over"
+            )]
             std::thread::sleep(LOOK);
         }
     }
@@ -983,21 +994,30 @@ mod tests {
         );
     }
 
+    /// A pipe whose write end is a file a program's output can be written
+    /// to: what it says is read from the other end, as it says it, and the
+    /// read ends once every writer has ended.
+    fn piped() -> (std::io::BufReader<std::io::PipeReader>, std::fs::File) {
+        let (reading, writing) = std::io::pipe().expect("a pipe");
+        (
+            std::io::BufReader::new(reading),
+            std::fs::File::from(std::os::fd::OwnedFd::from(writing)),
+        )
+    }
+
     #[test]
     fn a_program_deaf_to_the_end_is_ended_after_the_grace() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        use std::io::BufRead as _;
+        let (mut said, log) = piped();
         let mut started = Program::new("/bin/sh")
             .args(["-c", "trap '' TERM; echo ready; sleep 600"])
             .start(&log, None)
             .expect("started");
-        while grown(&directory.path().join("log"), 0)
-            .expect("read")
-            .0
-            .is_empty()
-        {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        drop(log);
+        // Deaf from the line it says once its trap is set.
+        let mut line = String::new();
+        said.read_line(&mut line).expect("read");
+        assert_eq!(line, "ready\n");
         assert!(!started.ended().expect("looked"));
         assert!(!started.asked());
         let exit = started.stop().expect("stopped");
@@ -1022,6 +1042,10 @@ mod tests {
         let bound = Instant::now() + Timeout::Start.duration();
         while !String::from_utf8_lossy(&grown(&path, 0).expect("read").0).contains("ready") {
             assert!(Instant::now() < bound, "it never said it was ready");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the program's `ready` in its log, the log read every 10 ms; the event it should wait on instead: the log's growth, inotify's IN_MODIFY on it, each growth read once"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
         (started, directory)
@@ -1034,6 +1058,10 @@ mod tests {
         while !started.ended().expect("looked") {
             assert!(Instant::now() < bound, "it never ended");
             started.hold_to(Duration::ZERO).expect("held");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the program's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -1073,6 +1101,10 @@ mod tests {
         let bound = Instant::now() + Timeout::Answer.duration();
         while !started.ended().expect("looked") {
             assert!(Instant::now() < bound, "it never ended");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the program's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
         started.hold_to(Duration::ZERO).expect("held");
@@ -1127,6 +1159,10 @@ mod tests {
         let bound = Instant::now() + Timeout::Answer.duration();
         while !started.ended().expect("looked") {
             assert!(Instant::now() < bound, "the leader never ended");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the leader's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(left_in(group), "the deaf child outlived its leader");
@@ -1137,6 +1173,10 @@ mod tests {
         let bound = Instant::now() + Timeout::Answer.duration();
         while left_in(group) {
             assert!(Instant::now() < bound, "the deaf child lived on");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the end of every process of the group, the group signalled with 0 every 10 ms; the event it should wait on instead: a pidfd for each member, opened while the group is held, each readable within the bound"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -1202,10 +1242,10 @@ mod tests {
         alone.group = None;
         alone.end();
         alone.kill();
-        // Without an ID, its end is the standard library's own wait's.
-        while !alone.ended().expect("looked") {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        // Without an ID, its end is the standard library's own wait's: once
+        // that has waited for it, it says it ended.
+        alone.child.wait().expect("ended");
+        assert!(alone.ended().expect("looked"));
         assert_eq!(
             alone.waited().expect("waited"),
             Exit::Code(0),
@@ -1225,36 +1265,52 @@ mod tests {
 
     #[test]
     fn an_ended_leader_is_left_unreaped_until_its_group_is_signalled() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let log_path = directory.path().join("log");
-        let log = std::fs::File::create(&log_path).expect("made");
-        // The leader ends at once, and leaves a sleep behind in its group.
+        use std::io::{BufRead as _, Read as _};
+        let (mut said, log) = piped();
+        // The leader ends at once, and leaves a sleep behind in its group,
+        // which holds the pipe's write end for as long as it lives.
         let mut started = Program::new("/bin/sh")
             .args(["-c", "sleep 600 & echo $!"])
             .start(&log, None)
             .expect("started");
+        drop(log);
         let leader = started.child.id();
-        while !started.ended().expect("looked") {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        // Its end waited for as the driver learns it, without reaping it.
+        let pid = super::Pid::from_child(leader).expect("an ID");
+        super::waitid(
+            super::WaitId::Pid(pid),
+            super::WaitIdOptions::EXITED | super::WaitIdOptions::NOWAIT,
+        )
+        .expect("waited");
+        assert!(started.ended().expect("looked"));
         // Ended and not reaped: a zombie, its ID -- its group's -- no
         // other process's while the group is signalled.
         assert_eq!(state(leader), 'Z');
         assert!(started.ended().expect("looked again"), "it stays ended");
-        let (said, _) = grown(&log_path, 0).expect("read");
-        let left: u32 = String::from_utf8_lossy(&said)
-            .trim()
-            .parse()
-            .expect("the sleep's ID");
+        let mut line = String::new();
+        said.read_line(&mut line).expect("read");
+        assert!(
+            line.trim().parse::<u32>().is_ok(),
+            "the sleep's ID: {line:?}"
+        );
         started.kill();
         assert!(!started.asked(), "it had ended of its own");
         assert_eq!(started.waited().expect("reaped"), Exit::Code(0));
         assert_eq!(state(leader), '-', "reaped");
-        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-        while !matches!(state(left), '-' | 'Z') {
-            assert!(std::time::Instant::now() < deadline, "the sleep lived on");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        // The sleep ended with its group: the last writer of the pipe gone,
+        // its reader comes to the end.
+        let (ending, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = ending.send(said.read_to_end(&mut Vec::new()));
+        });
+        assert_eq!(
+            ended
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the sleep lived on")
+                .expect("read"),
+            0,
+            "nothing more said"
+        );
     }
 
     #[test]
@@ -1336,6 +1392,10 @@ mod tests {
         let raised = Arc::clone(&stop);
         let started = std::time::Instant::now();
         let raising = std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the stop raised 200 ms after the start, the program assumed running by then; the event would be the program's word that it runs, a named pipe it writes to before it sleeps"
+            )]
             std::thread::sleep(Duration::from_millis(200));
             raised.store(true, Ordering::SeqCst);
         });

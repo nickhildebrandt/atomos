@@ -633,12 +633,21 @@ and why:
   A finding names the form the rule computed. Each Rust file a rule reads
   is parsed once for all of them, so a file none can read is one finding.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
-  the rules' reading of Rust and of the lists of `ci/`, the command lines,
-  the machine's files, a fold's sides and locks, a bless's list and the
-  bench's timelines each have a fuzz target; so do the dependency rules
-  over any manifest, lock or record, and what the deps stage reads --
+  the rules' reading of Rust and of the lists of `ci/` (`ci/pauses.tsv`
+  and `ci/polls.tsv` among them), the command lines, the machine's files,
+  a fold's sides and locks, a bless's list and the bench's timelines each
+  have a fuzz target; so do the dependency rules over any manifest, lock
+  or record, and what the deps stage reads --
   licence expressions, `cargo metadata`'s answer, a snapshot's stamp,
   Rust's channel manifest, the Debian package's assets.
+- **A wait is written on its event, never for a while** (C-TEST-44 and
+  C-CODE-44, CONTRIBUTING §5d rule 44). clippy refuses
+  `std::thread::sleep` in every crate; a pause the code keeps says why in
+  its `expect`. A test's pause kept as a debt has its row in
+  `ci/pauses.tsv` (C-TEST-44); a program's own poll kept as a debt has
+  its row in `ci/polls.tsv` with its owner, whose roadmap row and last
+  day it carries (C-CODE-44). Each conformance rule holds its list to the
+  marked pauses both ways.
 - **A tool never changes what it judges.** Every run of Cargo in a stage
   is locked -- `cargo metadata --locked`, `cargo deny --frozen` -- so that
   a lock that no longer fits its manifests is a finding, not rewritten

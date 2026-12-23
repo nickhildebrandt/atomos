@@ -123,6 +123,10 @@ impl Served {
                 // every server of atomos's waits it out; one that went wrong
                 // after is the client's to retry, and what the build made of
                 // that is what it says.
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "a refused accept's backoff, as every server of atomos's waits one out (atomos_journal::accepting): while no descriptor or memory is free the listener stays readable, and nothing says when one is"
+                )]
                 atomos_journal::accepting::serve(
                     listener
                         .incoming()

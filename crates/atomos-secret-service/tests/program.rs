@@ -677,6 +677,36 @@ fn raw(connection: &PeerConnection) -> UnixStream {
     stream
 }
 
+/// `ping` written down `stream`, a peer's socket that reads no more: the
+/// provider's answer fails and it lets the peer go -- its end closed hangs
+/// the socket up -- and what the peer writes then is refused.
+fn let_go_once_deaf(mut stream: UnixStream, ping: &[u8]) {
+    stream
+        .shutdown(std::net::Shutdown::Read)
+        .expect("hears no more");
+    stream.write_all(ping).expect("written");
+    // Nothing asked for: a hang-up is said unasked, and a socket that
+    // reads no more is readable at once.
+    let mut polled = [atomos_syscall::event::PollFd::new(
+        &stream,
+        atomos_syscall::event::PollFlags::empty(),
+    )];
+    let ready = atomos_syscall::event::poll(
+        &mut polled,
+        Some(&atomos_syscall::time::Timespec::from(PATIENCE)),
+    )
+    .expect("polled");
+    assert_eq!(ready, 1, "the peer is let go");
+    assert!(
+        polled[0]
+            .revents()
+            .contains(atomos_syscall::event::PollFlags::HUP),
+        "{:?}",
+        polled[0].revents()
+    );
+    assert!(stream.write_all(ping).is_err(), "refused once let go");
+}
+
 #[test]
 fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more_is_let_go() {
     let bus = watched_bus();
@@ -706,6 +736,10 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     let mut stream = raw(&parted);
     let first = ping(1);
     stream.write_all(&first[..10]).expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): a message's first part let be read alone, 200 ms before the rest is written; the event would be the provider's read of the part, which it says to nobody"
+    )]
     std::thread::sleep(std::time::Duration::from_millis(200));
     stream.write_all(&first[10..]).expect("written");
     stream.set_nonblocking(true).expect("as it was");
@@ -720,18 +754,9 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     answered(&mut parted);
     answered(&mut parted);
 
-    // A peer that hears no more: its answer fails, and it is let go --
-    // what it writes then is refused.
+    // A peer that hears no more: its answer fails, and it is let go.
     let deaf = provider.direct();
-    let mut stream = raw(&deaf);
-    stream
-        .shutdown(std::net::Shutdown::Read)
-        .expect("hears no more");
-    let deadline = std::time::Instant::now() + PATIENCE;
-    while stream.write_all(&ping(4)).is_ok() {
-        assert!(std::time::Instant::now() < deadline, "the peer is let go");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let_go_once_deaf(raw(&deaf), &ping(4));
 
     // A store that cannot be kept: the change is undone and answered
     // Failed, and said as an error -- before the answer is sent.

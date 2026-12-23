@@ -1348,6 +1348,13 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
                 Err(error) => panic!("the program's pipe: {}", atomos_error::said(&error)),
             }
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the sandboxed program's held pipe, opened, looked \
+                      for among the run's processes every 10 ms; the event it should wait on \
+                      instead: the program's word that it holds, carried out of the sandbox on a \
+                      pipe the test reads"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     panic!("the run ended without its program having been held");

@@ -41,6 +41,13 @@ fn pings_between_two_dispatches_call_the_callback_once_from_any_thread() {
     // wait: the wait ends as it comes, long before its timeout.
     let sent = ping.clone();
     let pinging = std::thread::spawn(move || {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the loop's thread waiting in its dispatch before \
+                      the ping, assumed after 50 ms; the event it should wait on instead: the \
+                      thread blocked in epoll_wait, as /proc/<tid>/syscall says, looked for before \
+                      the ping is sent"
+        )]
         std::thread::sleep(Duration::from_millis(50));
         sent.ping();
     });

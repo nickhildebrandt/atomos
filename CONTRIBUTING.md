@@ -2884,6 +2884,32 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     tests under varied threads, zones, umasks and networks, beside each
     other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
+    **A pause is refused by construction** (C-TEST-44, roadmap M0.170):
+    clippy's `disallowed-methods` (`clippy.toml`) refuses
+    `std::thread::sleep`, `sleep_until` and `park_timeout` in every crate,
+    so a wait is written on its event -- a channel's `recv_timeout`, a
+    process's end on its pidfd (`atomos_testkit::processes::ended_within`),
+    a program's word on a named pipe (`atomos_testkit::told`), a state of
+    the file system as inotify says its directory changed
+    (`atomos_testkit::watched`), a server's readiness, a GLib main context
+    blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`). A pause that is no wait says
+    why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
+    statement: a product's backoff or pacing, a window or a slow start that
+    is the case's subject, the test kit's own timed wait where the kernel
+    says nothing (a socket starting to listen). A pause that waits for a
+    while where an event exists, and is not converted yet, is a debt with
+    a row of its function -- named by its inline modules, its type
+    (`<Type as Trait>` in a trait's implementation) and, inside another
+    function, that one's name -- saying what it waits for and the event
+    to wait on instead. A test's pause (in `tests/`, under `#[cfg(test)]`
+    or `#[test]`, or in a test kit) begins its reason
+    `debt (ci/pauses.tsv): ` and is listed there (C-TEST-44, roadmap
+    M0.171); a program's own poll of a state the kernel or a peer says
+    when it changes begins it `debt (ci/polls.tsv): ` and is listed there
+    with its owner (C-CODE-44): the work that converts it is the owner's
+    roadmap row, and its last day that row's, so that no poll fails the
+    gates on a day its owner does not keep. atomos-conformance holds each
+    list and its marks to each other, both ways.
 45. **A performance budget in a gate is counted in what the code
     controls, never on the wall clock alone.** A gate shares its machine
     with other gates, and the wall clock counts every wait in their run
@@ -5137,7 +5163,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) --, every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10), and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |

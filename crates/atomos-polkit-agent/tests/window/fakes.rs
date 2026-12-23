@@ -540,6 +540,9 @@ fn converse(stream: &UnixStream, script: Script, heard: &Mutex<Vec<Heard>>) {
     let record = |change: &dyn Fn(&mut Heard)| {
         let mut heard = heard.lock().unwrap_or_else(PoisonError::into_inner);
         change(&mut heard[index]);
+        // What a test waits for on the main context: told it, as a
+        // helper's word reaches the agent there.
+        glib::MainContext::default().wakeup();
     };
     let mut writer = stream;
     let mut say = |text: &str| {

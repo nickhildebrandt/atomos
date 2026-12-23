@@ -1075,11 +1075,12 @@ mod tests {
     /// The process `pid` ended within [`Timeout::Answer`]: a process the
     /// group's `SIGKILL` reached is reaped by whoever its parent is by then.
     fn assert_ended(pid: &str) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !has_ended(pid) {
-            assert!(Instant::now() < deadline, "process {pid} still runs");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        let pid: u32 = pid.parse().expect("a process's ID");
+        assert_eq!(
+            crate::processes::ended_within(pid, Timeout::Answer.duration()),
+            Ok(true),
+            "process {pid} still runs"
+        );
     }
 
     #[test]
@@ -1119,6 +1120,7 @@ mod tests {
             let deadline = Instant::now() + Timeout::Answer.duration();
             while std::fs::read_to_string(&named).ok().as_deref() != Some("sleep\n") {
                 assert!(Instant::now() < deadline, "setpriv never became sleep");
+                #[expect(clippy::disallowed_methods, reason = "debt (ci/pauses.tsv): a poll of the child's name until setpriv has executed sleep; the event is the program's own word on a pipe once it runs")]
                 std::thread::sleep(Duration::from_millis(1));
             }
             child

@@ -114,6 +114,12 @@ fn watched(
         if from.elapsed() >= pace.held {
             return Ok(());
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "Kea looked at again within the window it is watched: that it opens no \
+                      packet socket for the whole window is the claim, and the kernel announces \
+                      no socket's opening"
+        )]
         std::thread::sleep(pace.look);
     }
 }

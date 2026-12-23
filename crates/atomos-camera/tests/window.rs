@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_camera::application;
@@ -26,9 +26,10 @@ use atomos_camera::window::Window;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::path::JPEG_DECODERS;
 use atomos_desktop_testkit::harness::Harness;
+use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::{accessibility, picture};
-use atomos_testkit::timeout::Timeout;
 
+pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
 pub(crate) use common::portal::{self, Answers};
 pub(crate) use common::provider::{self, Plugged, Sends};
 
@@ -212,32 +213,9 @@ pub(crate) fn streaming(window: &Window) {
     );
 }
 
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
-}
-
 /// Runs the main context for `seconds` seconds, as a recording runs.
 pub(crate) fn running(seconds: u64) {
-    let end = Instant::now() + Duration::from_secs(seconds);
-    let context = glib::MainContext::default();
-    while Instant::now() < end {
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    ran_for(Duration::from_secs(seconds));
 }
 
 /// Every widget under `root`, depth first.
