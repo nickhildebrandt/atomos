@@ -44,6 +44,9 @@ atomos-error = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error numbers that walk answers with.
 atomos-syscall-process = { workspace = true }
+# The claims a module declares, as the claims file carries them: their
+# kinds and levels, which the module kit's own code never names.
+atomos-test-world = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

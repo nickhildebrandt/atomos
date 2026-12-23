@@ -17,10 +17,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_config::expectations::traffic::Clear;
-use atomos_config::expectations::{Check, Expectation, derive};
+use atomos_config::expectations::{Expectation, derive};
 use atomos_config::openings::internet_reachable;
 use atomos_config::protection::{Built, Layer, TOPOLOGIES, Topology, holding};
-use atomos_config::schema::firewall::Port;
+use atomos_port::Port;
+use atomos_test_world::claim::Check;
 
 /// What one cell of the matrix is.
 #[derive(Debug, PartialEq)]
@@ -148,10 +149,7 @@ fn the_scan_from_outside_is_made_from_the_list_of_what_the_internet_reaches() {
                 .filter(|opening| {
                     opening.network() == network && opening.answers_a_scanner(&config)
                 })
-                .map(|opening| Port {
-                    protocol: opening.protocol(),
-                    number: opening.port(),
-                })
+                .filter_map(|opening| Port::new(opening.protocol(), opening.port()))
                 .collect();
             listed.sort();
             listed.dedup();

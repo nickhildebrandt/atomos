@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "What a test image is handed and says back, one definition for both sides of the workspace: the world file `atomos test` hands the prober and the escaped, tab-separated line it shares with the claims; the claims file's kinds of claim, each with its fields; and the test daemons' answer line with its values"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -21,6 +21,16 @@ kind = "own"
 # cost that grows with every page before it (`handed`); its bzip2 not
 # asked for.
 atomos-archive-decoder = { workspace = true }
+# A zone of the project's names a claim of the machine's wires declares,
+# held to the form DNS writes a name in by the one reader of names
+# (decision 0271).
+atomos-dns = { workspace = true }
+# The severity a claim of a unit's lines asks for, by the name the journal
+# keeps it at: the journal's one definition of it.
+atomos-journal = { workspace = true }
+# A port with its protocol, which a claim of a port carries: the one type
+# the configuration and the firewall hold it in (§5d rule 28).
+atomos-port = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -166,7 +166,7 @@ fn nothing_in_the_clear_crossed(capture: &[u8], config: &atomos_config::schema::
     );
     let answered = traffic::answered(
         &[(UPLINK_CARD, capture.to_vec())],
-        &wire::write(&derive(config)),
+        &atomos_test_world::claim::read(&wire::write(&derive(config))).0,
     )
     .unwrap_or_else(|why| panic!("the way out's capture: {why}"));
     // Every verdict kept with the run's output, counted by its kind; a card

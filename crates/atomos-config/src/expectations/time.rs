@@ -26,6 +26,8 @@
 //! and the clock a client there is served over NTS is authenticated and
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, TlsFrom,
     dropped_in_sections,
@@ -297,7 +299,7 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
 /// A script `sh -c` runs.
 fn sh(script: String) -> Check {
     Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
     }
 }
 
@@ -497,20 +499,22 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    // The router by its name, `$0`, compared whole, in a
-                    // state of a source that answered.
-                    format!(
-                        "{}printf '%s\\n' \"$said\" | awk -v name=\"$0\" '$1 == \"source\" && \
+                    vec![
+                        "-c".to_owned(),
+                        // The router by its name, `$0`, compared whole, in a
+                        // state of a source that answered.
+                        format!(
+                            "{}printf '%s\\n' \"$said\" | awk -v name=\"$0\" '$1 == \"source\" && \
                          $2 == name && ($4 == \"agreeing\" || $4 == \"outvoted\" || $4 == \
                          \"unsynchronised\") {{ found = 1 }} END {{ exit !found }}' || \
                          {{ printf '%s\\n' \"$said\"; exit 1; }}",
-                        status()
-                    ),
-                    clock.to_owned(),
-                ],
+                            status()
+                        ),
+                        clock.to_owned(),
+                    ],
+                ),
             },
         });
     }

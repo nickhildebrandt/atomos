@@ -37,11 +37,11 @@ mod asking;
 mod proposals;
 pub mod record;
 
+use atomos_port::Port;
 use serde::Serialize;
 
 use crate::expectations::{Expectation, OPERATORS_TEST, Origin};
 use crate::schema::Config;
-use crate::schema::firewall::Port;
 use crate::warnings::{self, Warning};
 
 pub use proposals::{Proposal, Unproposed};

@@ -24,9 +24,8 @@
 //! The file is the run's evidence, not a configuration: no version member
 //! (decision 0082), every member required, no other member taken.
 
+use atomos_port::Port;
 use serde::{Deserialize, Serialize, Serializer};
-
-use crate::schema::firewall::{Port, parse_port};
 
 /// A port that took a connection while a test was asked.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -190,7 +189,7 @@ pub fn read(input: &[u8]) -> Result<Record, Error> {
         if !named(&written.network) {
             return Err(unfit("network", &written.network, "a network's name"));
         }
-        let Some(port) = parse_port(&written.port) else {
+        let Some(port) = Port::read(&written.port) else {
             return Err(unfit("port", &written.port, "a port, tcp/<n> or udp/<n>"));
         };
         connections.push(Connection {

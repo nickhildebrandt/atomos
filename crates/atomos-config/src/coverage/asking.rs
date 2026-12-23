@@ -15,9 +15,10 @@
 //! - A path, and a dataset by its mount, is asked by a check one of whose
 //!   words names it or a path below it: a file's path, a command's argument.
 
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::{Check, NameFrom, PageFrom};
+
 use super::Item;
-use crate::expectations::{Check, NameFrom, PageFrom};
-use crate::schema::firewall::{Port, Protocol};
 
 /// Whether `check` asks `item`.
 pub(super) fn asks(check: &Check, item: &Item) -> bool {
@@ -125,7 +126,7 @@ pub(super) fn page_port(url: &str) -> Option<u16> {
 /// Every word a check says, as the claims file writes it: its kind and its
 /// fields -- a path, a program's arguments, a script.
 fn words(check: &Check) -> Vec<String> {
-    crate::expectations::wire::fields(check)
+    atomos_test_world::claim::fields(check)
 }
 
 /// Whether `text` names `name` -- standing alone, not part of a longer name
@@ -159,10 +160,11 @@ pub(super) fn at_or_below(path: &str, at: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use atomos_port::Port;
+    use atomos_test_world::claim::{Check, Speaks, TlsFrom};
+
     use super::{asks, at_or_below, audited_port, names, page_port};
     use crate::coverage::Item;
-    use crate::expectations::{Check, Speaks, TlsFrom};
-    use crate::schema::firewall::Port;
 
     #[test]
     fn a_name_is_named_alone_and_a_path_also_below_it() {

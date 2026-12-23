@@ -3,7 +3,8 @@
 //! How an attack of the exhaustion catalogue waits for its attacker to meet
 //! its bound: while the attacker advances, not for a time.
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::derive;
+use atomos_test_world::claim::Check;
 
 use super::built;
 
@@ -586,7 +587,7 @@ fn an_attack_s_claim_outlasts_its_units_and_the_daemon_outlasts_the_claim() {
         );
         let within = number(between(script, " $((outer+", "))").trim_start_matches(" $((outer+"));
         let units = most + within;
-        let [timeout, killed, seconds, ..] = argv.as_slice() else {
+        let [timeout, killed, seconds, ..] = &argv[..] else {
             panic!("{id}: {argv:?}");
         };
         assert_eq!(timeout, "timeout", "{id}");

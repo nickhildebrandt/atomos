@@ -59,6 +59,8 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
+use atomos_test_world::claim::Argv;
+
 use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why};
 use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
@@ -226,10 +228,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Two,
         origin: origin(),
         check: Check::CommandSucceeds {
-            argv: ["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            argv: Argv::from(["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]),
         },
     });
     out
@@ -251,16 +250,13 @@ fn power_answers(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "varlinkctl",
                 "call",
                 POWER_SOCKET,
                 "de.ts13.atomos.Power.GetState",
                 "{}",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            ]),
             needle: "\"profile\"".to_owned(),
         },
     }
@@ -282,9 +278,7 @@ fn session_runs(origin: Origin) -> Expectation {
         // `ActiveState=active` rather than `is-active` and "active": the
         // word is inside "inactive".
         check: Check::CommandOutputContains {
-            argv: ["systemctl", "show", "--property=ActiveState", unit.as_str()]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["systemctl", "show", "--property=ActiveState", unit.as_str()]),
             needle: "ActiveState=active".to_owned(),
         },
     }
@@ -311,16 +305,14 @@ fn app_runs(person: &str, app: &atomos_programs::Program, origin: Origin) -> Opt
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "systemctl",
                 "--user",
                 manager.as_str(),
                 "show",
                 "--property=ActiveState",
                 unit.as_str(),
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "ActiveState=active".to_owned(),
         },
     })
@@ -344,12 +336,10 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=LoadState".to_owned(),
-                unit,
-            ],
+                vec!["show".to_owned(), "--property=LoadState".to_owned(), unit],
+            ),
             needle: "LoadState=not-found".to_owned(),
         },
     }

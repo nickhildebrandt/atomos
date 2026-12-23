@@ -258,7 +258,7 @@ fn proposed(coverage: &Coverage) -> String {
 mod tests {
     use atomos_config::coverage::record::{Connection, Record};
     use atomos_config::coverage::{Coverage, Covered, Item, Proposal, Repeated, Unproposed};
-    use atomos_config::schema::firewall::Port;
+    use atomos_port::Port;
 
     use super::{proposed, said, summary, uncounted, unmatched};
     use crate::reading::Place;

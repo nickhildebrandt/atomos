@@ -263,7 +263,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
     // The rule this file exists for: a claim nothing makes true is a sentence
     // in a document. A claim of a file holds a line of what was written; a
     // claim of a command, what a shell or a login reads of it.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     // With a quote in it, so that the claim has to spell it the way the
     // module writes it.

@@ -2274,8 +2274,12 @@ raw file it names.
 What is asked travels in the image — its UKI carries the claims, its networks
 and what it expects of the world in sections of their own ([the
 UKI](output/uki.md#reading-a-section-back)), and a disk's UKI is read off its
-ESP ([read back](output/disks.md#read-back)). A disk's format is what the file
-is, never what its name ends in. Every image is held to the record beside it,
+ESP ([read back](output/disks.md#read-back)). The claims are read once, before
+anything boots, with the one definition of them the build wrote them with
+([the test daemon](boot/testd.md#one-definition-and-this-specification)): an
+image with a line there that is no claim -- one an older atomos wrote, or one
+damaged on the way -- is refused, naming the line and the field, and is built
+again. A disk's format is what the file is, never what its name ends in. Every image is held to the record beside it,
 `<image>.manifest.json` -- the one its build writes, or the one `atomos
 install` lays beside a disk that is a file -- for the libraries the test's
 daemon is linked against: refused where there is none, or where it says the

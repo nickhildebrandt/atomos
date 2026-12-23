@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
+use atomos_test_world::unescape;
+
 use super::{PATIENCE, Prober, RUN, run};
 use crate::answer::{Answer, output_within};
-use crate::claim::unescape;
 
 impl Prober {
     /// Whether `account` logs in from `network`, with the key the build made

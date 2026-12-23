@@ -44,6 +44,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::random::Seeded;
+use atomos_test_world::claim::{Check, Claim, Holding, PageFrom};
 
 /// What a degraded link does to each frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -331,7 +332,7 @@ const OWN: Duration = Duration::from_millis(5);
 /// retransmission timeout, a second.
 const RETRANSMITTED: Duration = Duration::from_secs(1);
 
-/// The operator's tests of `claims` -- the claims file -- that cannot hold
+/// The operator's tests of `claims` -- the image's -- that cannot hold
 /// across a link degraded by `impairment` by their nature, each by its id
 /// with why. Only the operator's: each is asked once, never again (Q-186),
 /// where the prober asks atomos's own claims until they hold. Each pairing,
@@ -347,20 +348,26 @@ const RETRANSMITTED: Duration = Duration::from_secs(1);
 ///   frame again.
 /// - `clocked` under a loss: the time request is one datagram, never sent
 ///   again, so one lost frame of two fails it.
-pub(crate) fn beyond_the_link(claims: &str, impairment: Impairment) -> BTreeMap<String, String> {
+pub(crate) fn beyond_the_link(
+    claims: &[Claim],
+    impairment: Impairment,
+) -> BTreeMap<String, String> {
     let there_and_back = (impairment.longest() + OWN) * 2;
     let milliseconds = |duration: Duration| duration.as_millis();
     claims
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let id = atomos_test_world::unescape(fields.first()?);
-            if !id.starts_with("tests:") {
-                return None;
-            }
-            let why = match (fields.get(3..)?, impairment) {
-                (["latency", _, _, _, within], Impairment::Delay { .. }) => {
-                    let within = Duration::from_millis(within.parse().ok()?);
+        .iter()
+        .filter(|claim| claim.operators())
+        .filter_map(|claim| {
+            let why = match (&claim.check, impairment) {
+                (
+                    Check::Latency {
+                        within,
+                        answered: true,
+                        ..
+                    },
+                    Impairment::Delay { .. },
+                ) => {
+                    let within = Duration::from_millis(*within);
                     (within < there_and_back).then(|| {
                         format!(
                             "a connection made within {} ms, where the link alone may take {} \
@@ -370,8 +377,17 @@ pub(crate) fn beyond_the_link(claims: &str, impairment: Impairment) -> BTreeMap<
                         )
                     })?
                 }
-                (["http", _, _, url, _, seconds, ..], _) => {
-                    let given = Duration::from_secs(seconds.parse().ok()?);
+                (
+                    Check::Page(PageFrom {
+                        url,
+                        seconds,
+                        holds: Holding::Status | Holding::Text(_),
+                        answered: true,
+                        ..
+                    }),
+                    _,
+                ) => {
+                    let given = Duration::from_secs(u64::from(*seconds));
                     let needs = match impairment {
                         Impairment::Delay { .. } => {
                             there_and_back * if url.starts_with("https:") { 3 } else { 2 }
@@ -386,13 +402,13 @@ pub(crate) fn beyond_the_link(claims: &str, impairment: Impairment) -> BTreeMap<
                         )
                     })?
                 }
-                (["clocked", ..], Impairment::Loss { .. }) => {
+                (Check::Clocked { answered: true, .. }, Impairment::Loss { .. }) => {
                     "one time request, never sent again: a lost request or answer fails it"
                         .to_owned()
                 }
                 _ => return None,
             };
-            Some((id, format!("{why} ({})", impairment.source())))
+            Some((claim.id.clone(), format!("{why} ({})", impairment.source())))
         })
         .collect()
 }
@@ -700,15 +716,16 @@ mod tests {
         // oracle: Y.1541 class 0's longest delay crossed twice, the
         // switch's own 5 ms a crossing, and RFC 6298's first retransmission
         // of a second.
-        let claims = "tests:fast\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/22\t259\n\
-                      tests:enough\tL4\ttests.latency:9\tlatency\tlan\tlan\ttcp/22\t260\n\
-                      tests:slow\tL4\ttests.latency:12\tlatency-not\tlan\tlan\ttcp/22\t5\n\
-                      tests:odd\tL4\ttests.latency:15\tlatency\tlan\tlan\ttcp/22\tsoon\n\
-                      tests:page\tL4\ttests.http:20\thttp\tlan\tlan\thttps://gw/\t200\t1\n\
-                      tests:slow-page\tL4\ttests.http:24\thttp\tlan\tlan\thttp://gw/\t200\t2\n\
-                      tests:clock\tL4\ttests.ntp:28\tclocked\tlan\tlan\n\
-                      time:clocked/lan\tL4\ttime:-\tclocked\tlan\tlan\n\
-                      ssh:closed/lan\tL4\tnetworks.role:4\tport-closed\tlan\ttcp/22\tlan\n";
+        let claims = &crate::testing::tests::claims_of(
+            "tests:fast\t4\ttests.latency:3\tlatency\tlan\tlan\ttcp/22\t259\n\
+             tests:enough\t4\ttests.latency:9\tlatency\tlan\tlan\ttcp/22\t260\n\
+             tests:slow\t4\ttests.latency:12\tlatency-not\tlan\tlan\ttcp/22\t5\n\
+             tests:page\t4\ttests.http:20\thttp\tlan\tlan\thttps://gw/\t200\t1\tGET\t-\t-\t-\n\
+             tests:slow-page\t4\ttests.http:24\thttp\tlan\tlan\thttp://gw/\t200\t2\tGET\t-\t-\t-\n\
+             tests:clock\t4\ttests.ntp:28\tclocked\tlan\tlan\n\
+             time:clocked/lan\t4\ttime:-\tclocked\tlan\tlan\n\
+             ssh:closed/lan\t4\tnetworks.role:4\tport-closed\tlan\ttcp/22\tlan\n",
+        );
         let ids = |impairment: Impairment| -> Vec<(String, String)> {
             beyond_the_link(claims, impairment).into_iter().collect()
         };

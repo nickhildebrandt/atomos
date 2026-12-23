@@ -778,9 +778,8 @@ enum Leaving {
 /// The claims of `image` `selecting` names, as `leaving` says, written as the
 /// system credential `atomos.left-out` into `file`: the number of claims
 /// the daemon is left to ask. The claims are read from the UKI's `.claims`
-/// section by their first field -- the claims file's id, which holds no
-/// tab -- by hand, until `atomos_test_world::claim` reads them for every
-/// reader (02-claimtyped).
+/// section as the daemon reads them (`atomos_test_world::claim::read`),
+/// every line a claim.
 fn leaving_out(
     image: &[u8],
     selecting: &[&str],
@@ -789,11 +788,14 @@ fn leaving_out(
 ) -> usize {
     let claims = atomos_image::uki::carried(image, atomos_image::uki::Section::Claims)
         .expect("the image's claims");
-    let ids: Vec<&str> = std::str::from_utf8(claims)
-        .expect("claims in UTF-8")
-        .lines()
-        .filter_map(|line| line.split('\t').next())
-        .collect();
+    let (read, unreadable) =
+        atomos_test_world::claim::read(std::str::from_utf8(claims).expect("claims in UTF-8"));
+    assert_eq!(
+        unreadable,
+        Vec::new(),
+        "every line of the image's claims a claim"
+    );
+    let ids: Vec<&str> = read.iter().map(|claim| claim.id.as_str()).collect();
     let named = |id: &str| {
         selecting
             .iter()

@@ -10,6 +10,8 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_test_world::claim::Speaks;
+
 use super::{PATIENCE, Prober, itself};
 use crate::answer::{Answer, Ran, output_within};
 
@@ -79,28 +81,25 @@ impl Prober {
     }
 
     /// The TLS server for `name` on `port` at the machine's address on `on`,
-    /// audited from `network` by the instance's root, met as `how` says.
+    /// audited from `network` by the instance's root, met as what it
+    /// `speaks` asks.
     /// Without the root it is audited all the same, but for its chain.
     pub(super) fn as_an_auditor(
         &self,
         (network, on): (&str, &str),
         name: &str,
-        port: &str,
-        how: &str,
+        port: u16,
+        speaks: Speaks,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
-        let Ok(port) = port.parse::<u16>() else {
-            return unasked(format!("{port:?} is no port"));
-        };
         match self.approach(network, on) {
             Ok((from, address)) => tls_audited(
                 &from.namespace,
                 (address, port),
                 name,
                 self.instance_root().ok(),
-                how,
+                speaks.written(),
             ),
-            Err(why) => unasked(why),
+            Err(why) => Answer::Failed(format!("not asked: {why}")),
         }
     }
 }

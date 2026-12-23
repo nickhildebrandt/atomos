@@ -177,6 +177,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-image-names | yes | no -- four constants, held by its unit test and by the tests of each side that writes or reads them: the test fitting's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |
 | atomos-test-image | yes | yes | yes | no -- it parses nothing of its own: the UKI it is handed is read by atomos-image's reader (`read_image`), and the world's lines by atomos-test-world's (`read_world`) |
+| atomos-port | yes | no -- one type and its reader, held by its unit tests and by the tests of every reader of a configuration's ports and a claim's | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
 | atomos-terminal-text | yes | yes | yes | yes |

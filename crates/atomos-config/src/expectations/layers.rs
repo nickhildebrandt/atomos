@@ -19,6 +19,7 @@
 //! lay its drop-in over.
 
 use atomos_feeds::sets::TABLE;
+use atomos_test_world::claim::Argv;
 
 use super::delivery::the_command_line_saying;
 use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
@@ -417,15 +418,17 @@ pub(super) const ENDING: u32 = 60;
 
 /// The argument vector a claim's script runs as, under a timeout of
 /// `seconds` of its own, killed [`KILLED_AFTER`] seconds after that.
-pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
-    vec![
+pub(super) fn bash(seconds: u32, script: &str) -> Argv {
+    Argv::new(
         "timeout".to_owned(),
-        format!("--kill-after={KILLED_AFTER}"),
-        seconds.to_string(),
-        "bash".to_owned(),
-        "-c".to_owned(),
-        format!("{}{script}", prelude()),
-    ]
+        vec![
+            format!("--kill-after={KILLED_AFTER}"),
+            seconds.to_string(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            format!("{}{script}", prelude()),
+        ],
+    )
 }
 
 /// The base's floor and the workload's bounds as the machine works them

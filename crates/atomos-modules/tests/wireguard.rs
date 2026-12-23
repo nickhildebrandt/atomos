@@ -239,7 +239,8 @@ fn end(own: &str, theirs: &str, peer: &str) -> String {
 /// a line each -- mended by `again` where NetworkManager would bring the
 /// tunnel up again, as nothing here runs it.
 fn held_broken_mended(claim: &atomos_config::expectations::Expectation, again: &str) -> String {
-    use atomos_config::expectations::{Breaker, Check};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Check;
 
     let quoted = |argv: &[String]| {
         argv.iter()

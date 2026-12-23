@@ -307,7 +307,7 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
     // the numbers atomos-init lays: the same to the byte -- not merely the
     // same constants.
     let claims = atomos_config::expectations::derive(&common::alone(""));
-    let Some(atomos_config::expectations::Check::CommandSucceeds { argv }) = claims
+    let Some(atomos_test_world::claim::Check::CommandSucceeds { argv }) = claims
         .iter()
         .find(|claim| claim.id == "layers:workload_bounded")
         .map(|claim| &claim.check)

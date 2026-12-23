@@ -75,7 +75,17 @@ carriage return `\r` (`atomos_test_world::escape`). Nothing else is escaped and
 nothing is quoted, so a parser needs no state beyond "the last character was a
 backslash", and no reader that ends a line at a carriage return too takes a field
 apart. A line ends at a newline and only there: a carriage return a file holds
-unescaped is part of the field it is in.
+unescaped is part of the field it is in. A field a kind may leave out is
+`-` where more of the kind's fields follow it -- the address a name resolves
+to, the entry a page opens in -- and absent where it is the kind's last: the
+text a page holds, the days a certificate is to be valid for. A list -- an argument vector,
+the paths excused -- is the last fields, as many as it has; the ports
+`exposed` names are one field, joined by commas, `-` where there are none.
+
+Each kind, its fields and what each field has to be are defined once, in
+[`atomos-test-world`](../../crates/atomos-test-world/src/claim/mod.rs): the
+build writes the claims with that definition and the daemon and `atomos test`
+read them with it.
 
 | Kind | Fields |
 | --- | --- |
@@ -111,6 +121,7 @@ unescaped is part of the field it is in.
 | `path-is` | path, `file`, `directory` or `anything` |
 | `default-application` | media type, desktop entry ID or `-`; the claim is that a file of the type -- a page handed to `GtkUriLauncher` -- opens in that entry, or with `-` in any application installed there (a project's own `mimeapps.list` chose it, Q-528), as GIO resolves it for the system (MIME applications associations 1.0.1): the `mimeapps.list` of `$XDG_CONFIG_DIRS` (`/etc/xdg`) before those of `$XDG_DATA_DIRS/applications` (`/usr/local/share`, `/usr/share`), the first list's default whose entry is installed and can run, else the first entry an `Added Associations` group names, then the entries that declare the type, each where no list of the same or a higher precedence removes it. An entry is installed where a data directory's `applications` holds it, and can run where it is an application not hidden, its `TryExec` is there and the program its `Exec` starts with is an executable file. The answer names the entry, its file, its program and the list whose default it is |
 | `manual-page` | path; the claim is that a page of the atomos Manual's HTML is there whole: the page, every file of the machine's it loads or links to -- each `href` and `src` with no scheme, its query and fragment left off, resolved against the page -- and the search index its `path_to_searchindex_js` names. The answer counts what it loads and names the search index |
+| `font-scripts` | directory; the claim is that the fonts beneath it, read as the PDF engine reads them for a font a document does not embed (`atomos-pdf-font`'s `SystemFonts`, decision 0254 section 5), give a face for every script the engine draws -- asked of the script alone, upright, regular and sans -- and each Han script a face of its own region, a family whose name ends in the region's mark (`JP`, `KR`, `SC`, `TC` or `HK`). The answer names the family each script is drawn by |
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
@@ -335,9 +346,13 @@ one the machine was meant to wait for. Ninety, set for Caddy's certificates,
 went with Caddy. A boot whose live claims all hold is answered as soon as they
 do; only one with a claim that keeps failing waits the whole time.
 
-An unknown kind is **not** ignored: it is reported as a claim this daemon does
-not understand, which is what a version mismatch between the two halves looks
-like and is worth seeing.
+A line the daemon cannot read is **not** passed over: a kind there is none of,
+a field fewer or more than its kind has, a field that is not what the kind has
+there -- a level that is not 1 to 4, a port that is not `tcp/<port>` or
+`udp/<port>`, a number that is none -- is said as `TESTD failed <line 7>` with
+the field it stopped at and what was wanted there. That is what a version
+mismatch between the two halves looks like, and it is worth seeing; every
+other line of the file is answered all the same.
 
 ### The networks beside it
 
@@ -695,14 +710,27 @@ a moment is the firewall module's to say, not the daemon's. The kinds nobody ask
 a running machine are not broken at all: `file-matches-source`,
 `mode-from-source`, `tree-matches-source`, `artefact`.
 
-### Two implementations, one specification
+### One definition, and this specification
 
-The build writes this format and `atomos-testd` reads it, and **neither depends
-on the other**: §5 says the programs that run on the target depend on nothing
-from the build side, so they cannot share a type. Both are therefore tested
-against the literal lines in this document rather than against each other — a
-round trip between two halves of one program proves only that it agrees with
-itself.
+The build writes this format and `atomos-testd` reads it with **one
+definition** of it: the kinds of claim as one type, each with its fields, and
+the words of what is said of a claim, in
+[`atomos-test-world`](../../crates/atomos-test-world/src/claim/mod.rs) (archreview
+R20-13). §5 says the programs that run on the target depend on nothing from the
+build side, and the daemon still does not: `atomos-test-world` is no part of
+it -- it depends on `thiserror`, `atomos-port`, the leaf a port with its
+protocol is, and the crates that hold the journal's severities, DNS's
+names and the handed file's decoder, alone, and both sides may reach it (§5d rule 28) -- so the
+reader stays as small and as auditable as it was. A claim's type holds no
+line the reader refuses: a command is a program and its arguments, a window
+scale 0 to 14, a port never 0, and a claim not built yet a claim of another
+kind, never one said not built twice. What it gains
+is that the daemon answers every kind by name, one arm each, and a kind the
+build can write that the daemon does not answer is a compile error, not a line
+found at a machine's boot. The definition is still tested against the literal
+lines in this document, not only against itself: a round trip of one
+definition proves that it agrees with itself, these lines that it agrees with
+the specification.
 
 ## What it says
 
@@ -794,7 +822,8 @@ secret, and its answer says that no line matched the needle without
 printing what the file holds.
 
 A line of the claims file it cannot read is a failure of its own,
-`TESTD failed <line 7>` and why; a claims file it cannot open is
+`TESTD failed <line 7>` and why, its line and field; a claims file it cannot
+open is
 `TESTD nothing <path> could not be read`, and nothing else is said.
 
 Before the round, and so before any claim of its own reloads systemd, the

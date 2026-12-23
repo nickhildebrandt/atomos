@@ -9,16 +9,18 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use atomos_port::Port;
+use atomos_test_world::claim::{Check, Claim};
+
 use super::clock::Keeping;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, timekept, zone};
 use super::{
-    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
+    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, run,
 };
 use crate::answer::start;
 use crate::asked::Service;
-use crate::claim::Claim;
 
 impl Prober {
     /// Stand on every wire: a namespace for each, the card in it, an address
@@ -342,14 +344,10 @@ impl Prober {
             let Some(own) = self.own.get(&side.network.name).copied() else {
                 continue;
             };
-            let mut ports = vec![CROSSING.to_owned()];
-            for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-                if let [_, to, written, ..] = &claim.fields[..]
-                    && *to == side.network.name
-                    && port(written).is_some()
-                    && !ports.contains(written)
-                {
-                    ports.push(written.clone());
+            let mut ports = vec![CROSSING];
+            for (_, to, port) in forwarded(claims) {
+                if to == side.network.name && !ports.contains(&port) {
+                    ports.push(port);
                 }
             }
             let mut listener = vec![
@@ -361,7 +359,7 @@ impl Prober {
                 "listen".to_owned(),
                 own.to_string(),
             ];
-            listener.extend(ports);
+            listener.extend(ports.iter().map(|port| port.written()));
             let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
             self.running.push(start(&listener)?);
         }
@@ -399,22 +397,27 @@ fn arriving(sides: &[Side]) -> (Vec<usize>, Vec<usize>) {
 
 /// The first port each crossing the claims name is let through on, by its two
 /// networks: the port a route narrowed to ports is crossed on.
-fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
+fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), Port> {
     let mut out = BTreeMap::new();
-    for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-        if let [from, to, written] = &claim.fields[..]
-            && port(written).is_some()
-        {
-            out.entry((from.clone(), to.clone()))
-                .or_insert_with(|| written.clone());
-        }
+    for (from, to, port) in forwarded(claims) {
+        out.entry((from.to_owned(), to.to_owned())).or_insert(port);
     }
     out
 }
 
+/// Each port a route forwards, as the claims say it: the two networks, and
+/// the port.
+fn forwarded(claims: &[Claim]) -> impl Iterator<Item = (&str, &str, Port)> {
+    claims.iter().filter_map(|claim| match &claim.check {
+        Check::ForwardsPort { from, to, port } => Some((from.as_str(), to.as_str(), *port)),
+        _ => None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::claim::Claim;
+    use atomos_port::Port;
+    use atomos_test_world::claim::Claim;
 
     #[test]
     fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {
@@ -551,13 +554,7 @@ mod tests {
     }
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {
-        Claim {
-            id: format!("firewall:{kind}"),
-            origin: "firewall:-".to_owned(),
-            live: true,
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        }
+        crate::tests::claimed(&format!("firewall:{kind}"), kind, fields)
     }
 
     #[test]
@@ -565,16 +562,20 @@ mod tests {
         let narrowed = super::narrowed(&[
             claim("forwards-port", &["lan", "wan", "tcp/443"]),
             claim("forwards-port", &["lan", "wan", "tcp/22"]),
-            claim("forwards-port", &["lan", "dmz", "udp/53", "10.0.0.9"]),
-            claim("forwards-port", &["lan", "dmz", "echo"]),
-            claim("forwards-port", &["lan"]),
-            claim("routes", &["lan", "dmz", "tcp/80"]),
+            claim("routes", &["lan", "dmz"]),
+            claim("forwards-port", &["dmz", "lan", "udp/53"]),
         ]);
+        // Technique: equivalence partitioning -- two crossings of one pair,
+        // a route, a crossing of another pair; oracle: the first port each
+        // pair's claims name, in the claims' order. A crossing with no port
+        // or more fields is no claim at all: its line is not read.
         assert_eq!(
             narrowed.into_iter().collect::<Vec<_>>(),
-            [(("lan".to_owned(), "wan".to_owned()), "tcp/443".to_owned()),],
-            "the first port each crossing names; nothing for one with no port, nor for a \
-             route, nor for a crossing of more fields than its two networks and a port"
+            [
+                (("dmz".to_owned(), "lan".to_owned()), Port::udp(53)),
+                (("lan".to_owned(), "wan".to_owned()), Port::tcp(443)),
+            ],
+            "the first port each crossing names; nothing for a route"
         );
     }
 }

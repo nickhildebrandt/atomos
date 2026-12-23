@@ -6,6 +6,8 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_port::{Port, Protocol};
+
 use super::{PATIENCE, Prober, itself};
 use crate::answer::{Answer, output_within};
 
@@ -53,7 +55,7 @@ impl Prober {
     /// it printed or why it failed.
     pub(super) fn served_over_nts(
         &self,
-        (network, name, port): (&str, &str, &str),
+        (network, name, port): (&str, &str, u16),
         roots: &dyn Fn() -> Result<String, String>,
         run: &dyn Fn(&[&str]) -> Result<String, String>,
     ) -> Answer {
@@ -66,7 +68,7 @@ impl Prober {
             Ok(both) => both,
             Err(why) => return unasked(why),
         };
-        let at = address.to_string();
+        let (at, port) = (address.to_string(), port.to_string());
         let argv = [
             "ip",
             "netns",
@@ -76,7 +78,7 @@ impl Prober {
             "ask-nts",
             &at,
             name,
-            port,
+            &port,
             &roots,
         ];
         let asked = format!("the clock of {name} at {address} from {network}");
@@ -100,8 +102,8 @@ impl Prober {
     pub(super) fn waited(
         &self,
         (network, on): (&str, &str),
-        port: &str,
-        within: &str,
+        port: Port,
+        within: u64,
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
@@ -109,9 +111,10 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return unasked(why),
         };
-        let (Some(number), Ok(within)) = (port.strip_prefix("tcp/"), within.parse::<u64>()) else {
-            return unasked(format!("{port} within {within}ms is no TCP port and time"));
-        };
+        if port.protocol != Protocol::Tcp {
+            return unasked(format!("{} is no TCP port", port.written()));
+        }
+        let number = port.number.to_string();
         let program = match itself() {
             Ok(program) => program,
             Err(why) => return Answer::Failed(why),
@@ -125,7 +128,7 @@ impl Prober {
             &program,
             "time-connections",
             &at,
-            number,
+            &number,
         ];
         let ran = match output_within(&argv, PATIENCE) {
             Ok(ran) if ran.worked => ran,
@@ -136,7 +139,7 @@ impl Prober {
             return Answer::Failed(format!("no time was said: {:?}", ran.said.trim()));
         };
         judged(
-            &format!("{port} at {address} from {network}"),
+            &format!("{} at {address} from {network}", port.written()),
             micros,
             (within, should),
         )
@@ -316,7 +319,7 @@ mod tests {
             }
         };
         let asked = |run: &dyn Fn(&[&str]) -> Result<String, String>| {
-            prober.served_over_nts(("lan", "gw.home.arpa", "4460"), &roots, run)
+            prober.served_over_nts(("lan", "gw.home.arpa", 4460), &roots, run)
         };
         // Within its bound: measured, and said with what it was held to.
         assert!(matches!(
@@ -362,14 +365,14 @@ mod tests {
         // No roots to trust, and no wire on the network: not asked.
         assert_eq!(
             prober.served_over_nts(
-                ("lan", "gw.home.arpa", "4460"),
+                ("lan", "gw.home.arpa", 4460),
                 &|| Err("no root".to_owned()),
                 &printing("")
             ),
             Answer::Failed("not asked: no root".to_owned())
         );
         assert_eq!(
-            prober.served_over_nts(("wan", "gw.home.arpa", "4460"), &roots, &printing("")),
+            prober.served_over_nts(("wan", "gw.home.arpa", 4460), &roots, &printing("")),
             Answer::Failed("not asked: no wire is on wan".to_owned())
         );
         assert_eq!(ran.borrow().len(), 3);
@@ -392,5 +395,31 @@ mod tests {
             "{why}"
         );
         drop(listener);
+    }
+
+    #[test]
+    fn time_connections_refuses_what_is_no_address_and_port() {
+        // Partition of the arguments: too few, too many, and two that are
+        // no address and port; oracle: the program's failure, before any
+        // connection is made.
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        for refused in [
+            words(&[]),
+            words(&["127.0.0.1"]),
+            words(&["127.0.0.1", "22", "33"]),
+            words(&["nowhere", "22"]),
+            words(&["127.0.0.1", "ssh"]),
+        ] {
+            assert_eq!(
+                super::time_connections(&refused),
+                std::process::ExitCode::FAILURE,
+                "{refused:?}"
+            );
+        }
     }
 }

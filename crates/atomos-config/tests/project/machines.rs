@@ -700,7 +700,7 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_nam
             .unwrap_or_else(|| panic!("{on_lan}: the project's domain is claimed"));
         assert_eq!(
             claimed.check,
-            atomos_config::expectations::Check::FileContains {
+            atomos_test_world::claim::Check::FileContains {
                 path: "/etc/unbound/unbound.conf".to_owned(),
                 needle: "name: \"lab.example.com.\"\n    forward-first: no\n    forward-addr: \
                          192.168.10.1\n"

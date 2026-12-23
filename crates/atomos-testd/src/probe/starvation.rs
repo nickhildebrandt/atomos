@@ -33,6 +33,7 @@ use std::time::{Duration, Instant};
 use atomos_dhcp::message::Kind;
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
+use atomos_test_world::claim::Flood;
 
 use super::dhcp::{self, Runner};
 use super::forged::handed_until;
@@ -68,61 +69,27 @@ pub(crate) const STARVATION: Starvation = Starvation {
     awaited: Duration::from_secs(10),
 };
 
-/// How a flood's frames are sent, each asking for a made-up hardware
-/// address: as the claim's last field writes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Flood {
-    /// From the made-up address itself: `made-up`.
-    MadeUp,
-    /// From the address of the client that holds a lease, [`CLIENT`]'s:
-    /// `spoofed-source`.
-    SpoofedSource,
-    /// With a priority tag within the tag the card adds: `double-tagged`.
-    DoubleTagged,
+/// A client's message `frame`, as `flood` sends it.
+fn sent(flood: Flood, frame: &[u8]) -> Vec<u8> {
+    match flood {
+        Flood::MadeUp => frame.to_vec(),
+        Flood::SpoofedSource => sent_from(frame, CLIENT_HARDWARE),
+        Flood::DoubleTagged => tagged(frame, 0),
+    }
 }
 
-impl Flood {
-    /// The manner `word` writes, where it writes one.
-    pub(crate) fn read(word: &str) -> Option<Self> {
-        match word {
-            "made-up" => Some(Self::MadeUp),
-            "spoofed-source" => Some(Self::SpoofedSource),
-            "double-tagged" => Some(Self::DoubleTagged),
-            _ => None,
-        }
-    }
-
-    /// How it is written.
-    fn word(self) -> &'static str {
-        match self {
-            Self::MadeUp => "made-up",
-            Self::SpoofedSource => "spoofed-source",
-            Self::DoubleTagged => "double-tagged",
-        }
-    }
-
-    /// A client's message `frame`, as the flood sends it.
-    fn sent(self, frame: &[u8]) -> Vec<u8> {
-        match self {
-            Self::MadeUp => frame.to_vec(),
-            Self::SpoofedSource => sent_from(frame, CLIENT_HARDWARE),
-            Self::DoubleTagged => tagged(frame, 0),
-        }
-    }
-
-    /// The budget that bounds what it takes: the newcomers' per port --
-    /// every made-up address a newcomer of its own -- or, where the source
-    /// is borrowed, the one newcomer's that source is.
-    fn bounded_by(self) -> Budget {
-        let scope = if self == Self::SpoofedSource {
-            Scope::Source
-        } else {
-            Scope::Port
-        };
-        Budget {
-            class: Class::Newcomer,
-            scope,
-        }
+/// The budget that bounds what `flood` takes: the newcomers' per port --
+/// every made-up address a newcomer of its own -- or, where the source is
+/// borrowed, the one newcomer's that source is.
+fn bounded_by(flood: Flood) -> Budget {
+    let scope = if flood == Flood::SpoofedSource {
+        Scope::Source
+    } else {
+        Scope::Port
+    };
+    Budget {
+        class: Class::Newcomer,
+        scope,
     }
 }
 
@@ -143,7 +110,7 @@ fn flooder(salt: [u8; 2], index: u32) -> [u8; 6] {
 /// the budget by (decision 0132): on the virtual clock, many of the
 /// prober's seconds where it idled and fewer where it worked.
 fn let_through(flood: Flood, lived: Duration) -> u64 {
-    let rate = budgets::rate(flood.bounded_by()).unwrap_or(budgets::Rate::per_second(0, 0));
+    let rate = budgets::rate(bounded_by(flood)).unwrap_or(budgets::Rate::per_second(0, 0));
     let refilled = u128::from(rate.frames) * lived.as_millis() / (u128::from(rate.seconds) * 1000);
     rate.burst + u64::try_from(refilled).unwrap_or(u64::MAX)
 }
@@ -243,7 +210,7 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
     };
     let lived = flooded.lived;
     let most = bound(flood, lived);
-    let budget = flood.bounded_by();
+    let budget = bounded_by(flood);
     let sent = flooded.sent;
     match (seen.again, seen.new) {
         (Err(why), _) => Answer::Failed(format!(
@@ -258,7 +225,7 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
         _ if flooded.leases > most => Answer::Failed(format!(
             "{sent} discoveries for made-up addresses, {}, took {} leases, where the {} \
              budget lets {most} be taken in {} ms of the world's clock",
-            flood.word(),
+            flood.written(),
             flooded.leases,
             budget,
             lived.as_millis()
@@ -266,7 +233,7 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
         _ if flooded.offers > offered(flood, lived) => Answer::Failed(format!(
             "{sent} discoveries for made-up addresses, {}, were answered with {} offers, \
              where the {} budget lets {} be answered in {} ms of the world's clock",
-            flood.word(),
+            flood.written(),
             flooded.offers,
             budget,
             offered(flood, lived),
@@ -413,7 +380,7 @@ impl Prober {
                     namespace,
                     &program,
                     "flood-discoveries",
-                    flood.word(),
+                    flood.written(),
                 ]);
             });
             // The card's own discovery, which the flood learns the card
@@ -586,7 +553,7 @@ fn flooded(
         scope.spawn(|| {
             let (mut offers, mut leases) = (0_u64, 0_u64);
             let mut send = |frame: &[u8]| {
-                let _ = atomos_syscall::net::sendto(socket, &flood.sent(frame), &card);
+                let _ = atomos_syscall::net::sendto(socket, &sent(flood, frame), &card);
             };
             heard_back = handed_until(socket, until, |frame| {
                 if let Some(answer) = answered(frame) {
@@ -597,7 +564,7 @@ fn flooded(
             .map(|_| (offers, leases));
         });
         let started = Instant::now();
-        let mut sent = 0_u64;
+        let mut went = 0_u64;
         let mut index = 0_u32;
         while started.elapsed() < starvation.lasting && index < 0x0100_0000 {
             let due = Duration::from_micros(
@@ -609,13 +576,13 @@ fn flooded(
                           asked, the time itself what is measured"
             )]
             std::thread::sleep(due.saturating_sub(started.elapsed()));
-            let frame = flood.sent(&discovery(flooder(salt, index), MARK | index));
+            let frame = sent(flood, &discovery(flooder(salt, index), MARK | index));
             for _ in 0..2 {
-                sent += u64::from(atomos_syscall::net::sendto(socket, &frame, &card).is_ok());
+                went += u64::from(atomos_syscall::net::sendto(socket, &frame, &card).is_ok());
             }
             index += 1;
         }
-        sent
+        went
     });
     let (offers, leases) = heard_back?;
     let to = now().map_err(std::io::Error::other)?;
@@ -638,14 +605,15 @@ mod tests {
     use atomos_dhcp::message::{self, Kind, Message};
     use atomos_dhcp::option;
     use atomos_syscall::net::AddressFamily;
+    use atomos_test_world::claim::Flood;
     use atomos_testd::segment::SYN_LENGTH;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
-        CLIENT, CLIENT_HARDWARE, Flood, INTO_THE_FLOOD, KNOWN_WITHIN, MARK, STARVATION, Seen,
-        Starvation, Starved, bound, card_of_a_client, flood_discoveries, flooded, flooded_by,
-        flooder, heard, new_client, offered, packet_socket, starved, withstood,
+        CLIENT, CLIENT_HARDWARE, INTO_THE_FLOOD, KNOWN_WITHIN, MARK, STARVATION, Seen, Starvation,
+        Starved, bound, card_of_a_client, flood_discoveries, flooded, flooded_by, flooder, heard,
+        new_client, offered, packet_socket, sent, starved, withstood,
     };
     use crate::answer::Answer;
     use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
@@ -1175,7 +1143,7 @@ mod tests {
     #[test]
     fn a_flood_s_manner_is_read_as_written_and_shapes_each_frame() {
         let frame = discovery(flooder([1, 2], 3), MARK | 3);
-        for (word, flood, sent) in [
+        for (word, flood, shaped) in [
             ("made-up", Flood::MadeUp, frame.clone()),
             (
                 "spoofed-source",
@@ -1185,8 +1153,8 @@ mod tests {
             ("double-tagged", Flood::DoubleTagged, tagged(&frame, 0)),
         ] {
             assert_eq!(Flood::read(word), Some(flood));
-            assert_eq!(flood.word(), word);
-            assert_eq!(flood.sent(&frame), sent, "{word}");
+            assert_eq!(flood.written(), word);
+            assert_eq!(sent(flood, &frame), shaped, "{word}");
         }
         assert_eq!(Flood::read("made up"), None);
         // The borrowed source is the client's that holds a lease.

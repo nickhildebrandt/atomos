@@ -3,8 +3,9 @@
 //! Where the XDP ingress program is attached and what it does there,
 //! derived from the networks (decision 0086), and what it claims.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Flood, Level};
+use atomos_config::expectations::{Breaker, Expectation};
 use atomos_ingress_definition::attachment::Protection;
+use atomos_test_world::claim::{Argv, Check, Flood, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -352,7 +353,7 @@ fn each_network_s_wait_for_its_cards_is_measured_under_its_ceiling_and_runs_once
         )
         .check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "systemd-analyze",
                 "security",
                 &format!(
@@ -360,9 +361,7 @@ fn each_network_s_wait_for_its_cards_is_measured_under_its_ceiling_and_runs_once
                     atomos_config::expectations::INGRESS_CARDS_EXPOSURE
                 ),
                 "atomos-ingress-cards@lan.service",
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     // A oneshot that waits once and ends, as the program's others: of the

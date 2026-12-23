@@ -343,20 +343,12 @@ impl Answer {
         let value = crate::unescape(value);
         match key {
             Key::From => self.from = Some(value),
-            Key::Took => self.took = Some(decimal(&value)?),
+            Key::Took => self.took = Some(crate::decimal(&value)?),
             Key::Expected => self.expected = Some(value),
             Key::Found => self.found = Some(value),
         }
         Some(())
     }
-}
-
-/// A whole number written in decimal digits alone, as `took` is.
-fn decimal(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
 }
 
 #[cfg(test)]

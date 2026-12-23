@@ -12,8 +12,9 @@
 
 use std::time::Duration;
 
+use atomos_test_world::claim::Claim;
+
 use crate::answer::{self, Answer};
-use crate::claim::Claim;
 
 /// How long the machine is given to be back as it was before an attack:
 /// k3s killed answers ready again within about two minutes of its start
@@ -381,11 +382,12 @@ mod tests {
     use std::cell::RefCell;
     use std::time::Duration;
 
+    use atomos_test_world::claim::Claim;
+
     use super::{
         BACK_WITHIN, Round, SAID_WITHIN, on_the_machine, outlived_in, running_in_the_workload,
     };
     use crate::answer::Answer;
-    use crate::claim::Claim;
 
     /// How the stand-in answers a program that begins so -- once a claim
     /// was made, where it begins `after:` -- ended well or not, with what it
@@ -482,13 +484,13 @@ mod tests {
         let answered = ids
             .iter()
             .map(|(id, kind)| {
-                let claim = Claim {
-                    id: (*id).to_owned(),
-                    origin: "x:-".to_owned(),
-                    live: true,
-                    kind: (*kind).to_owned(),
-                    fields: vec!["true".to_owned()],
+                // An attack takes the workload; any other kind runs `true`.
+                let fields: &[&str] = if *kind == "attack" {
+                    &["workload", "true"]
+                } else {
+                    &["true"]
                 };
+                let claim = crate::tests::claimed(id, kind, fields);
                 round.asking(|claim: &Claim| {
                     made.borrow_mut().push(claim.id.clone());
                     if readable {
@@ -537,7 +539,7 @@ mod tests {
                 NAMED,
             ],
             &[
-                ("system:hostname", "file-exists"),
+                ("system:hostname", "command-succeeds"),
                 ("exhaustion:fork_bomb", "attack"),
                 ("layers:lower_layers_serve", "attack"),
             ],
@@ -780,7 +782,7 @@ mod tests {
                 ("exhaustion:fork_bomb_outlives", "attack"),
                 ("exhaustion:thread_bomb", "attack"),
                 ("exhaustion:memory_bomb", "attack"),
-                ("system:hostname", "file-exists"),
+                ("system:hostname", "command-succeeds"),
             ],
         );
         assert_eq!(

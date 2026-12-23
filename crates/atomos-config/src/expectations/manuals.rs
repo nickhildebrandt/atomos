@@ -11,6 +11,8 @@
 //! firewall is on every machine this project builds (§12), so its manual page is
 //! the one that is always there to find.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Section, not_shipped};
 
 /// What every image promises about its own documentation.
@@ -30,7 +32,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                 // finds it, groff sets it, and `cat` stands in for the pager. A
                 // groff file left out of the image wrongly fails it, which a
                 // `man -w` that only finds the page never would.
-                argv: vec!["man".to_owned(), "--pager=cat".to_owned(), "nft".to_owned()],
+                argv: Argv::from(["man", "--pager=cat", "nft"]),
                 // A heading on a line of its own, as groff sets it: the page's
                 // source says `.SH "SYNOPSIS"`, and `man` says `No manual entry
                 // for nft` when it finds nothing -- a needle that appears in a

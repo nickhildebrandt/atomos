@@ -2443,7 +2443,8 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, unbound-control, nft and bwrap, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
-    use atomos_config::expectations::{Breaker, Check, derive};
+    use atomos_config::expectations::{Breaker, derive};
+    use atomos_test_world::claim::Check;
 
     let built = common::built_assembled(common::neighbouring_router());
     let temporary = scratch("atomos-named-");
@@ -2517,7 +2518,8 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
 fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     use std::fmt::Write as _;
 
-    use atomos_config::expectations::{Breaker, Check, derive};
+    use atomos_config::expectations::{Breaker, derive};
+    use atomos_test_world::claim::Check;
 
     let built = common::built_assembled(common::neighbouring_router());
     let temporary = scratch("atomos-answered-");
@@ -2819,7 +2821,7 @@ fn a_machine_s_own_resolver_is_told_the_project_s_zones_and_whom_to_ask_them_of(
             "{name}"
         );
         for claim in &claims {
-            let atomos_config::expectations::Check::FileContains { path, needle } = &claim.check
+            let atomos_test_world::claim::Check::FileContains { path, needle } = &claim.check
             else {
                 panic!("{name}: {:?}", claim.check);
             };

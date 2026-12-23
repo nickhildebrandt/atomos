@@ -10,11 +10,12 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::{Check, Level};
 
 use common::claims::claim;
 use common::projects::on;
@@ -629,7 +630,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     let confined = claim(&claims, "services:confined/releases");
     assert_eq!(confined.level, Level::Three);
     assert!(matches!(&confined.check, Check::CommandSucceeds { argv }
-        if argv == &["systemd-analyze", "security", "--threshold=20", "releases.service"]));
+        if argv[..] == ["systemd-analyze", "security", "--threshold=20", "releases.service"]));
     assert!(matches!(&confined.breaker, Breaker::Commands { breaks, .. }
         if breaks.contains("ProtectSystem=no")));
 }

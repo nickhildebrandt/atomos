@@ -1281,7 +1281,7 @@ fn a_way_out_s_place_is_claimed_by_its_route_and_the_path_and_fails_once_its_rou
             .into_iter()
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("{id} is claimed"));
-        let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+        let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
             panic!("{id}: {:?}", claim.check);
         };
         argv[2].clone()

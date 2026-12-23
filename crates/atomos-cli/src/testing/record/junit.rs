@@ -229,7 +229,7 @@ mod tests {
             "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n\
              TESTD broken none time:servers/0 [atomos.project.yaml: time.servers:3:5]\tnothing\n",
         );
-        entries.extend(subject.broken(&breaking, &std::collections::BTreeMap::new(), ""));
+        entries.extend(subject.broken(&breaking, &std::collections::BTreeMap::new(), &[]));
         let first = entries.clone();
         entries.extend(subject.after(
             "reset",

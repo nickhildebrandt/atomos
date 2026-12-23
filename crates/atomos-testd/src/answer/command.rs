@@ -4,15 +4,15 @@
 //! answer -- which an attack's command is answered by too, once what it
 //! takes may be taken ([`super::attack`]).
 
-use super::{Answer, Ran, complaint, output_of};
+use atomos_test_world::claim::Argv;
+
+use super::{Answer, Ran, complaint, output_of, words};
 
 /// Whether `argv` ends well: the claim of a command that succeeds, and of
 /// an attack.
-pub(super) fn succeeded(argv: &[&str]) -> Answer {
-    if argv.is_empty() {
-        return Answer::Failed("no command to run".to_owned());
-    }
-    match output_of(argv) {
+pub(super) fn succeeded(argv: &Argv) -> Answer {
+    let argv = words(argv);
+    match output_of(&argv) {
         Ok(Ran { worked: true, .. }) => Answer::Ok,
         // The command whole: it is the evidence, and its end -- a
         // script's last test -- is often what failed.

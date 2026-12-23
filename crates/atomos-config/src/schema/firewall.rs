@@ -55,9 +55,8 @@
 //! TCP and UDP. Everything else is forbidden in principle, including ICMP from
 //! outside — there is no field for it.
 
-use std::num::NonZeroU16;
-
 use atomos_composition::{Port as SocketPort, SocketKey, Transport};
+use atomos_port::{Port, Protocol};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -266,100 +265,27 @@ impl<'a> Rated<'a> {
     }
 }
 
-/// A port specification: a protocol and a port number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Port {
-    /// `tcp` or `udp`. Nothing else exists here.
-    pub protocol: Protocol,
-    /// The port number.
-    pub number: u16,
-}
-
-/// The two protocols a route may carry -- and the only two this machine
-/// answers on: §12's "everything else is forbidden in principle" is kept by
-/// there being no way to write anything else.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Protocol {
-    /// TCP.
-    Tcp,
-    /// UDP.
-    Udp,
-}
-
-impl Protocol {
-    /// Its word, as the configuration and nftables write it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Tcp => "tcp",
-            Self::Udp => "udp",
-        }
-    }
-}
-
-impl Port {
-    /// A TCP port.
-    #[must_use]
-    pub const fn tcp(number: u16) -> Self {
-        Self {
-            protocol: Protocol::Tcp,
-            number,
-        }
-    }
-
-    /// A UDP port.
-    #[must_use]
-    pub const fn udp(number: u16) -> Self {
-        Self {
-            protocol: Protocol::Udp,
-            number,
-        }
-    }
-
-    /// As the configuration writes one: `tcp/443`.
-    #[must_use]
-    pub fn written(self) -> String {
-        format!("{}/{}", self.protocol.word(), self.number)
-    }
-
-    /// Whether a program answering on `self` and one answering on `other`
-    /// cannot both bind, each on every address the machine has, both
-    /// families, as a port declared alone is bound (the services, the
-    /// accesses and atomos's own openings say a port and nothing more): by
-    /// the kernel's own rule, [`SocketKey::overlaps`] (roadmap M3.163).
-    /// Port 0, which asks the kernel for any port, names no socket and
-    /// overlaps none.
-    #[must_use]
-    pub fn overlaps(self, other: Self) -> bool {
-        match (self.socket(), other.socket()) {
-            (Some(socket), Some(another)) => socket.overlaps(&another),
-            _ => false,
-        }
-    }
-
-    /// The socket a program answering on the port on every address the
-    /// machine has binds, where the port names one.
-    fn socket(self) -> Option<SocketKey> {
-        let transport = match self.protocol {
-            Protocol::Tcp => Transport::Tcp,
-            Protocol::Udp => Transport::Udp,
-        };
-        NonZeroU16::new(self.number)
-            .map(|number| SocketKey::opened(SocketPort { transport, number }))
-    }
-}
-
-/// `tcp/443`.
+/// Whether a program answering on `one` and one answering on `other`
+/// cannot both bind, each on every address the machine has, both families,
+/// as a port declared alone is bound (the services, the accesses and
+/// atomos's own openings say a port and nothing more): by the kernel's own
+/// rule, [`SocketKey::overlaps`] (roadmap M3.163).
 #[must_use]
-pub fn parse_port(value: &str) -> Option<Port> {
-    let (protocol, number) = value.split_once('/')?;
-    let protocol = match protocol {
-        "tcp" => Protocol::Tcp,
-        "udp" => Protocol::Udp,
-        _ => return None,
+pub fn overlaps(one: Port, other: Port) -> bool {
+    socket(one).overlaps(&socket(other))
+}
+
+/// The socket a program answering on `port` on every address the machine
+/// has binds.
+fn socket(port: Port) -> SocketKey {
+    let transport = match port.protocol {
+        Protocol::Tcp => Transport::Tcp,
+        Protocol::Udp => Transport::Udp,
     };
-    let number: u16 = super::networks::decimal(number)?;
-    (number != 0).then_some(Port { protocol, number })
+    SocketKey::opened(SocketPort {
+        transport,
+        number: port.number,
+    })
 }
 
 /// The named limit a route entry's rate is one way, shared by every rule the
@@ -514,7 +440,7 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
 }
 
 fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), Error> {
-    if parse_port(&port.value).is_some() {
+    if Port::read(&port.value).is_some() {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -597,27 +523,28 @@ fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), Er
 
 #[cfg(test)]
 mod tests {
-    use super::{Port, Protocol};
+    use super::{Port, Protocol, overlaps};
 
     /// Verifies: REQ-RESOURCE-22, the port rules' premise (`a_port_is_one_thing_s`,
     /// `one_access_a_port`; roadmap M3.163, "with unchanged verdicts"): a
     /// port declared alone is bound on every address of both families, so
     /// two of them are refused together exactly where their protocols and
     /// numbers are one. Technique: exhaustive over a boundary set of ports
-    /// of both protocols, port 0 among them. Oracle: specification (the
-    /// premise; and bind(2): port 0 asks the kernel for any free port, so
-    /// that it takes none another holds).
+    /// of both protocols. Oracle: specification (the premise; a port is
+    /// never 0, which asks the kernel for any free port and names none).
     #[test]
     fn two_ports_declared_alone_overlap_exactly_where_they_are_one_port() {
         let ports: Vec<Port> = [Protocol::Tcp, Protocol::Udp]
             .into_iter()
-            .flat_map(|protocol| [0, 1, 53, 51820, 65535].map(|number| Port { protocol, number }))
+            .flat_map(|protocol| {
+                [1, 53, 51820, 65535].map(|number| Port::new(protocol, number).expect("not 0"))
+            })
             .collect();
         for one in &ports {
             for another in &ports {
                 assert_eq!(
-                    one.overlaps(*another),
-                    one == another && one.number != 0,
+                    overlaps(*one, *another),
+                    one == another,
                     "{} and {}",
                     one.written(),
                     another.written()

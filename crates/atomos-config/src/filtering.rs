@@ -40,9 +40,10 @@
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 
+use atomos_port::Protocol;
+
 use crate::openings::{Of, Opening};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 
 /// The IPv4 ranges no sender on the internet has: every block of the IANA
 /// IPv4 Special-Purpose Address Registry (RFC 6890, as updated by RFC 8190)

@@ -11,6 +11,7 @@
 //! gives the units their keys.
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
+use atomos_test_world::claim::Argv;
 
 use super::{Breaker, Check, DropIn, Expectation, Level, Origin, Section, quoted, reading};
 use crate::schema::Config;
@@ -66,7 +67,7 @@ fn held(holding: &Holding) -> Origin {
 /// A script, as `sh -c` runs it.
 fn script(text: String) -> Check {
     Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), text],
+        argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), text]),
     }
 }
 
@@ -312,13 +313,15 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
         check = check_unit(pool),
     );
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "timeout".to_owned(),
-            (HUB_CATCHES_UP + 3 * reading::LATE + 120).to_string(),
-            "sh".to_owned(),
-            "-c".to_owned(),
-            text,
-        ],
+            vec![
+                (HUB_CATCHES_UP + 3 * reading::LATE + 120).to_string(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                text,
+            ],
+        ),
     }
 }
 

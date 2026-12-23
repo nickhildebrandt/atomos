@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::{CertFrom, Check, Claim};
 
 use super::booting::{refusals, starting_the_prober};
 use super::record::Listening;
@@ -386,15 +387,22 @@ fn asked_once_more(prober: &mut qemu::Running, word: &str, id: &str) -> Result<S
 }
 
 /// The claims of `claims` whose certificate is held to a horizon: a `tls`
-/// line with its fifth field (docs/boot/testd.md), which the breaking run
+/// claim with its fifth field (docs/boot/testd.md), which the breaking run
 /// asks beyond its horizon first.
-fn horizons(claims: &str) -> BTreeSet<String> {
+fn horizons(claims: &[Claim]) -> BTreeSet<String> {
     claims
-        .lines()
-        .filter_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-            [id, _, _, "tls", _, _, _, _, horizon] if !horizon.is_empty() => Some(id.to_owned()),
-            _ => None,
+        .iter()
+        .filter(|claim| {
+            matches!(
+                claim.check,
+                Check::Certified(CertFrom {
+                    valid_for: Some(_),
+                    answered: true,
+                    ..
+                })
+            )
         })
+        .map(|claim| claim.id.clone())
         .collect()
 }
 
@@ -820,16 +828,17 @@ mod tests {
     /// Requirement M3.150 (a horizon shown able to fail, Q-230), by
     /// equivalence partition of a claim's line, the oracle the `tls` line
     /// of docs/boot/testd.md: a certificate held to a horizon, its fifth
-    /// field, is asked beyond it; one without, another kind and a line of
-    /// other fields are not.
+    /// field, is asked beyond it; one without, and another kind, are not.
     #[test]
     fn a_certificate_held_to_a_horizon_is_asked_beyond_it() {
-        let claims = "tests:a-day\t4\ttests.tls:9\ttls\tlan\tlan\tclock.example.org\t4460\t86400\n\
-                      tests:trusted\t4\ttests.tls:12\ttls\tlan\tlan\tclock.example.org\t4460\n\
-                      tests:page\t4\ttests.http:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n\
-                      tests:blank\t4\ttests.tls:18\ttls\tlan\tlan\tclock.example.org\t4460\t\n";
+        let (claims, unreadable) = atomos_test_world::claim::read(
+            "tests:a-day\t4\ttests.tls:9\ttls\tlan\tlan\tclock.example.org\t4460\t86400\n\
+             tests:trusted\t4\ttests.tls:12\ttls\tlan\tlan\tclock.example.org\t4460\n\
+             tests:page\t4\ttests.http:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n",
+        );
+        assert_eq!(unreadable, Vec::new());
         assert_eq!(
-            horizons(claims).into_iter().collect::<Vec<_>>(),
+            horizons(&claims).into_iter().collect::<Vec<_>>(),
             ["tests:a-day"]
         );
     }

@@ -20,6 +20,7 @@ use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::Claim;
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -357,7 +358,7 @@ impl Held {
     /// What held of `image`'s first round -- what its daemon said -- and of
     /// the prober's, `probed`, with the attacks among the image's claims,
     /// `claims`.
-    pub(crate) fn of(image: &str, probed: &str, claims: &str) -> Self {
+    pub(crate) fn of(image: &str, probed: &str, claims: &[Claim]) -> Self {
         let mut every = report::held(image, Speaker::Machine);
         every.extend(report::held(probed, Speaker::Prober));
         Self {
@@ -433,9 +434,9 @@ pub(crate) struct Machines<'a> {
     /// The links of every wired segment the image is on, which a delay or a loss
     /// degrades.
     pub(crate) links: &'a Conditions,
-    /// The image's claims, as the claims file says them: what a degraded
-    /// link lets hold is read from their kinds.
-    pub(crate) claims: &'a str,
+    /// The image's claims: what a degraded link lets hold is read from
+    /// their kinds.
+    pub(crate) claims: &'a [Claim],
 }
 
 /// Do each of `chosen` to the machine, one after the other, each followed by
@@ -719,7 +720,7 @@ fn degraded(
     impairment: Impairment,
     machines: (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
-    (links, claims): (&Conditions, &str),
+    (links, claims): (&Conditions, &[Claim]),
     held: &Held,
 ) -> Result<Degraded, Error> {
     let (image, mut prober) = machines;
@@ -1341,7 +1342,7 @@ mod tests {
              TESTD ok layers:floor [layers:-]\n\
              TESTD failed exhaustion:log_flood [exhaustion:-]\tno\n",
             "",
-            claims,
+            &crate::testing::tests::claims_of(claims),
         );
         let said = format!(
             "TESTD elsewhere exhaustion:fork_bomb [exhaustion:-]\t{THE_ATTACK_ROUND}\n\
@@ -1375,7 +1376,7 @@ mod tests {
                       a:two\t4\ta.two:2\tfile-equals\t/b\t2\n";
         let image = "TESTD ok a:one [a.one:1]\nTESTD ok a:two [a.two:2]\n";
         let answered = crate::testing::report::answers(
-            claims,
+            &crate::testing::tests::claims_of(claims),
             (image, ""),
             (
                 &std::collections::BTreeMap::new(),
@@ -1914,7 +1915,7 @@ mod tests {
             "TESTD probed ok ssh:closed/lan [ssh:-]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n",
-            "",
+            &[],
         );
         assert_eq!(
             held.every.keys().collect::<Vec<_>>(),
@@ -1936,7 +1937,7 @@ mod tests {
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n\
              TESTD probed ok tests:page [tests.http:7]\n",
-            "",
+            &[],
         )
     }
 
@@ -1954,7 +1955,9 @@ mod tests {
         use super::super::impairment::{Conditions, Line};
 
         let held = held_by_both();
-        let claims = "tests:quick\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n";
+        let claims = crate::testing::tests::claims_of(
+            "tests:quick\t4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n",
+        );
         let mut image = Scripted::saying(&[
             // Meanwhile its own claim fails; again it holds.
             "TESTD failed dns:asks/lan [networks.role:4]\tno answer\nTESTD summary 0\n",
@@ -1983,7 +1986,7 @@ mod tests {
             Impairment::DELAY,
             (&mut image, Some(&mut prober)),
             &[],
-            (&links, claims),
+            (&links, &claims),
             &held,
         )
         .expect("asked meanwhile and again")
@@ -2053,7 +2056,7 @@ mod tests {
             Impairment::LOSS,
             (&mut silent, Some(&mut quiet)),
             &[],
-            (&links, ""),
+            (&links, &[]),
             &held,
         )
         .expect_err("no round");
@@ -2064,7 +2067,7 @@ mod tests {
             Impairment::LOSS,
             (&mut silent, None),
             &[],
-            (&links, ""),
+            (&links, &[]),
             &held,
         )
         .expect_err("no round");

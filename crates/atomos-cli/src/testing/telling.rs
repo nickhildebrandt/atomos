@@ -172,13 +172,14 @@ pub(super) fn answered_by_the_machines(
 ) -> usize {
     carried
         .claims
-        .lines()
-        .map(|line| line.split('\t').collect::<Vec<_>>())
-        .filter(|fields| {
-            fields
-                .first()
-                .is_some_and(|id| !left.contains_key(*id) && *id != WIRES)
-                && fields.get(3) != Some(&"artefact")
+        .iter()
+        .filter(|claim| {
+            !left.contains_key(&claim.id)
+                && claim.id != WIRES
+                && !matches!(
+                    claim.check,
+                    atomos_test_world::claim::Check::ArtefactExists { .. }
+                )
         })
         .count()
 }
@@ -440,7 +441,7 @@ mod tests {
         let claims = format!(
             "base:a/one\t1\tbase\tfile-contains\t/etc/a\ta\n\
              base:a/two\t2\tbase\tfile-contains\t/etc/b\tb\n\
-             {}\t3\tbase\tcaptured\n\
+             {}\t3\tbase\twires-encrypted\t-;over-tls;-;-;-\n\
              base:a/three\t4\tbase\tartefact\tbill.json\n",
             super::WIRES
         );

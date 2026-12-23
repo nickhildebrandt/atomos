@@ -1620,7 +1620,8 @@ can test.
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-world` | What a test image is handed and says back, one definition for both sides of the workspace: the world file `atomos test` hands the prober and the escaped, tab-separated line it shares with the claims; the claims file's kinds of claim, each with its fields; and the test daemons' answer line with its values |
+| `atomos-port` | A port with its protocol, `tcp/443`, one type for both sides of the workspace: the configuration names one, the firewall writes its rules from it, and a claim asks of it; never port 0 |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
@@ -2698,9 +2699,10 @@ inherited from the workspace, each by the crate it is:
   line takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
-- `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
-  of this project, and `atomos-journal` on `atomos-error` and on
-  `atomos-syscall` alone, whose socket call sends systemd's notification
+- `atomos-error`, `atomos-mounts` and `atomos-port` depend on nothing of
+  this project, `atomos-test-world` on `atomos-port`, `atomos-dns`,
+  `atomos-journal` and the archive decoder alone, and `atomos-journal` on
+  `atomos-error` and on `atomos-syscall` alone, whose socket call sends systemd's notification
   with the descriptors a service keeps in its store and whose taking of
   inherited descriptors reads them back by name. Both sides
   need them and no crate both may reach holds what they hold (§5d rule 28):
@@ -2713,7 +2715,10 @@ inherited from the workspace, each by the crate it is:
   accept a connection, waited out, as it decides it, which the harness's
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
-  sandbox, the test daemon and the hardware harness's rollback read.
+  sandbox, the test daemon and the hardware harness's rollback read;
+  `atomos-port` is the one port with its protocol, which the configuration
+  names, the firewall writes its rules from and a claim asks of -- so that
+  no crate of the product reaches the claim protocol's crate for it.
 - `atomos-backup-moment` depends on nothing of this project. Both sides
   read a moment of the backup's (§5d rule 28): the configuration names a
   restore order's moments and reads a backup's list by it, and Files, in

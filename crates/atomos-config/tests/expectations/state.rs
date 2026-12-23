@@ -5,7 +5,8 @@
 //! outliving a reboot, and -- without a pool -- each place in memory, as
 //! the build says.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::Check;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
