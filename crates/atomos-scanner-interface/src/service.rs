@@ -40,7 +40,7 @@ use serde_json::{Map, Value};
 use crate::reply;
 
 /// Where the scan service listens (decision 0224, roadmap M22.96).
-pub const SOCKET: &str = "/run/atomos-scand/org.atomos.Scanner";
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-scand", "Scanner");
 
 /// The longest reply taken: a listing of the service's 64 scanners and a
 /// scanner's capabilities are far shorter.

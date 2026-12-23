@@ -49,15 +49,16 @@ use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::store::{Change, Notification, Origin, Reason, Store, Urgency};
 
 /// The shell's interface.
-pub const INTERFACE: &str = "de.ts13.atomos.Notifications1";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Notifications1");
 
 /// The name the shell's UI owns on the bus: its owner alone is answered on
 /// [`INTERFACE`] and hears its signals.
-pub const SHELL: &str = "de.ts13.atomos.Shell";
+pub const SHELL: &str = atomos_namespace::reverse_domain!("Shell");
 
 /// The shell's interface's object.
 pub const PATH: &str = "/de/ts13/atomos/Notifications1";
@@ -75,7 +76,11 @@ pub const GTK: &str = "org.gtk.Notifications";
 pub const GTK_PATH: &str = "/org/gtk/Notifications";
 
 /// The names the daemon owns on the bus.
-pub const NAMES: [&str; 3] = [FREEDESKTOP, GTK, INTERFACE];
+pub const NAMES: [ReverseDomainName; 3] = [
+    ReverseDomainName::standard(Standard::FreeDesktop, FREEDESKTOP),
+    ReverseDomainName::standard(Standard::Gtk, GTK),
+    ReverseDomainName::atomos(INTERFACE),
+];
 
 /// What the daemon can show, as `GetCapabilities` says it.
 pub const CAPABILITIES: [&str; 5] = [

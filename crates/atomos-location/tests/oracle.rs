@@ -82,7 +82,7 @@ fn callers_of(directory: &Path) -> Roots {
 #[test]
 #[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/org.atomos.Location.varlink");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.Location.varlink");
     let (valid, said) = varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
     assert!(valid, "{said}");
 }
@@ -121,23 +121,26 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
     let (answered, info) = varlinkctl(&["info", &address]);
     assert!(answered, "{info}");
     assert!(info.contains("atomos-location"), "{info}");
-    assert!(info.contains("org.atomos.Location"), "{info}");
-    let (answered, introspected) = varlinkctl(&["introspect", &address, "org.atomos.Location"]);
+    assert!(info.contains("de.ts13.atomos.Location"), "{info}");
+    let (answered, introspected) = varlinkctl(&["introspect", &address, "de.ts13.atomos.Location"]);
     assert!(answered, "{introspected}");
     assert!(
-        introspected.contains("interface org.atomos.Location"),
+        introspected.contains("interface de.ts13.atomos.Location"),
         "{introspected}"
     );
     assert!(introspected.contains("method Watch("), "{introspected}");
-    let (answered, methods) = varlinkctl(&["list-methods", &address, "org.atomos.Location"]);
+    let (answered, methods) = varlinkctl(&["list-methods", &address, "de.ts13.atomos.Location"]);
     assert!(answered, "{methods}");
-    assert!(methods.contains("org.atomos.Location.Uses"), "{methods}");
+    assert!(
+        methods.contains("de.ts13.atomos.Location.Uses"),
+        "{methods}"
+    );
     // A session without more is refused, as Varlink's own error says.
     let (answered, refused) = varlinkctl(&[
         "call",
         "--graceful=org.varlink.service.ExpectedMore",
         &address,
-        "org.atomos.Location.Uses",
+        "de.ts13.atomos.Location.Uses",
         "{}",
     ]);
     assert!(answered, "{refused}");

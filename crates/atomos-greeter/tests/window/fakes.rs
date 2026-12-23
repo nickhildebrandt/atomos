@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use crate::{settled, until};
 
 /// The interface's name, before each method's and each error's.
-pub(crate) const INTERFACE: &str = "io.atomos.Login";
+pub(crate) const INTERFACE: &str = "de.ts13.atomos.Login";
 
 /// What the journal was told, in order.
 #[derive(Clone, Default)]

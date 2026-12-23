@@ -365,7 +365,7 @@ fn ping_and_introspect_are_answered_and_the_introspection_names_the_interface() 
         assert!(INTROSPECTION.contains(&line), "{line}");
     }
     assert_eq!(
-        (NAME, PATH, INTERFACE),
+        (NAME.word(), PATH, INTERFACE),
         (
             "de.ts13.atomos.SettingsDaemon",
             "/de/ts13/atomos/SettingsDaemon/Power",

@@ -757,7 +757,7 @@ mod tests {
         // Technique: oracle comparison. Oracle: the daemons' crates, which
         // serve these names -- the shell holds its own copies, depending on
         // no daemon (CONTRIBUTING §5).
-        assert_eq!(SETTINGS_DAEMON, atomos_settingsd::interface::NAME);
+        assert_eq!(SETTINGS_DAEMON, atomos_settingsd::interface::NAME.word());
         assert_eq!(POWER_PATH, atomos_settingsd::interface::PATH);
         assert_eq!(POWER_INTERFACE, atomos_settingsd::interface::INTERFACE);
         assert_eq!(NOTIFICATIONS, atomos_notifications::service::INTERFACE);

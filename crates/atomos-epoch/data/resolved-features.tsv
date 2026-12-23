@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	429f61f07144036b
+inputs	511e6a0bf4203394
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -110,6 +110,7 @@ workspace	atomos-modules 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
+workspace	atomos-namespace 0.1.0	-
 workspace	atomos-netlink 0.1.0	-
 workspace	atomos-network-manager 0.1.0	-
 workspace	atomos-network-plan 0.1.0	-
@@ -578,6 +579,7 @@ workspace-tests	atomos-modules 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
+workspace-tests	atomos-namespace 0.1.0	-
 workspace-tests	atomos-netlink 0.1.0	-
 workspace-tests	atomos-network-manager 0.1.0	-
 workspace-tests	atomos-network-plan 0.1.0	-
@@ -982,6 +984,7 @@ atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
 atomos-cli	atomos-modules 0.1.0	-
 atomos-cli	atomos-mounts 0.1.0	-
+atomos-cli	atomos-namespace 0.1.0	-
 atomos-cli	atomos-netlink 0.1.0	-
 atomos-cli	atomos-network-plan 0.1.0	-
 atomos-cli	atomos-node 0.1.0	-
@@ -1140,6 +1143,7 @@ atomos-manual-build	atomos-mdns 0.1.0	-
 atomos-manual-build	atomos-modulekit 0.1.0	-
 atomos-manual-build	atomos-modules 0.1.0	-
 atomos-manual-build	atomos-mounts 0.1.0	-
+atomos-manual-build	atomos-namespace 0.1.0	-
 atomos-manual-build	atomos-netlink 0.1.0	-
 atomos-manual-build	atomos-network-plan 0.1.0	-
 atomos-manual-build	atomos-node 0.1.0	-
