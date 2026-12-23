@@ -1,0 +1,46 @@
+# Disassembly counts and sizes of each pair (objdump -d --no-show-raw-insn): bytes, instructions on ymm registers, BMI2 shifts (shlx/sarx/shrx, with rorx/bzhi/pdep/pext where named), andn/blsr/blsi/tzcnt/lzcnt, vfmadd, instructions
+## the libraries (atomos-build13)
+zstd-v2/programs/zstd size=1138584 ymm=0 shlx/sarx/shrx=692 andn/blsr=950 vfmadd=0 insns=223782
+zstd-v3/programs/zstd size=1117208 ymm=2896 shlx/sarx/shrx=2161 andn/blsr=1317 vfmadd=2 insns=216932
+xz-v2/src/xz/xz size=296416 ymm=0 shlx/sarx/shrx=0 andn/blsr=16 vfmadd=0 insns=41130
+xz-v3/src/xz/xz size=292320 ymm=221 shlx/sarx/shrx=341 andn/blsr=47 vfmadd=0 insns=40983
+openssl-v2/apps/openssl size=8840136 ymm=21078 shlx/sarx/shrx=1104 andn/blsr=174 vfmadd=0 insns=1135276
+openssl-v3/apps/openssl size=8872904 ymm=32426 shlx/sarx/shrx=3582 andn/blsr=408 vfmadd=0 insns=1139886
+pixman-v2/pixb size=1227104 ymm=0 shlx/sarx/shrx=0 andn/blsr=0 vfmadd=0 insns=235293
+pixman-v3/pixb size=1313120 ymm=28562 shlx/sarx/shrx=377 andn/blsr=11 vfmadd=1709 insns=249147
+jpeg-v2/out/djpeg size=972536 ymm=4133 bmi2=0 vfmadd=0 insns=157150
+jpeg-v3/out/djpeg size=1029880 ymm=10838 bmi2=538 vfmadd=8 insns=166674
+freetype-v2/ftb size=952424 ymm=0 bmi2=0 vfmadd=0 insns=156354
+freetype-v3/ftb size=997480 ymm=4593 bmi2=331 vfmadd=0 insns=164811
+harfbuzz-v2/hbb size=2050944 ymm=31 bmi2=0 vfmadd=0 insns=402231
+harfbuzz-v3/hbb size=2071168 ymm=2927 bmi2=941 vfmadd=460 insns=400133
+png-v2/pngb size=289192 ymm=0 bmi2=0 vfmadd=0 insns=51037
+png-v3/pngb size=309672 ymm=2000 bmi2=235 vfmadd=14 insns=54281
+pcre2-v2/pcre2grep size=412896 ymm=0 bmi2=0 vfmadd=0 insns=46840
+pcre2-v3/pcre2grep size=408800 ymm=82 bmi2=78 vfmadd=0 insns=46721
+x264-v2/x264 size=2505968 ymm=4142 bmi2=35 vfmadd=6 insns=481778
+x264-v3/x264 size=2497776 ymm=4877 bmi2=2817 vfmadd=233 insns=477881
+ffmpeg-v2/ffmpeg size=10437808 ymm=34586 bmi2=10 vfmadd=701 insns=1981474
+ffmpeg-v3/ffmpeg size=10560688 ymm=206481 bmi2=17881 vfmadd=733 insns=1963161
+dav1d-v2/out/tools/dav1d size=2686184 ymm=47888 bmi2=438 vfmadd=0 insns=324091
+dav1d-v3/out/tools/dav1d size=2153360 ymm=50249 bmi2=1641 vfmadd=0 insns=261646
+## atomos's own (atomos-build12, the workspace's release profile, b7dc3037b)
+atomos-compositor-session-v2 size=2770624 ymm=0 bmi2=0 vfmadd=2 insns=506046
+atomos-compositor-session-v3 size=2771648 ymm=9045 bmi2=420 vfmadd=2 insns=507462
+atomos-config-edit-v2 size=1743984 ymm=148 bmi2=0 vfmadd=0 insns=318633
+atomos-config-edit-v3 size=1754976 ymm=6215 bmi2=102 vfmadd=0 insns=319036
+atomos-crc-measurement-v2 size=801416 ymm=0 bmi2=0 vfmadd=0 insns=147145
+atomos-crc-measurement-v3 size=801400 ymm=103 bmi2=0 vfmadd=0 insns=147148
+atomos-graph-measurement-v2 size=954904 ymm=0 bmi2=0 vfmadd=0 insns=182541
+atomos-graph-measurement-v3 size=961256 ymm=737 bmi2=14 vfmadd=0 insns=183633
+atomos-image-viewer-model-measurements-v2 size=986256 ymm=0 bmi2=0 vfmadd=0 insns=180487
+atomos-image-viewer-model-measurements-v3 size=991136 ymm=3343 bmi2=5 vfmadd=0 insns=180597
+atomos-v2 size=17813256 ymm=100 bmi2=0 vfmadd=0 insns=2726748
+atomos-v3 size=17963608 ymm=73193 bmi2=1221 vfmadd=0 insns=2745050
+wsb-v2 size=937376 ymm=0 bmi2=0 vfmadd=0 insns=130463
+wsb-v3 size=941944 ymm=831 bmi2=89 vfmadd=0 insns=131323
+## atomos built with ci/release-flags.sh at 21e9ffc66 (atomos-build8)
+programs v2 built in 158 s
+atomos v2: size 18015792 ymm 100 bmi2 0
+programs v3 built in 187 s
+atomos v3: size 18172432 ymm 74632 bmi2 1663

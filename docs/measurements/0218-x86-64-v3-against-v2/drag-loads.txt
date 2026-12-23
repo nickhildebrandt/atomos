@@ -1,0 +1,7 @@
+# The image editor's drag runs: level, run, exit status, the load average (1 min) at the run's start, atomos-build12
+drag v2 1 exit 0 load 51.64
+drag v3 1 exit 0 load 17.40
+drag v3 2 exit 0 load 24.10
+drag v2 2 exit 0 load 33.37
+drag v2 3 exit 0 load 15.41
+drag v3 3 exit 0 load 53.24
