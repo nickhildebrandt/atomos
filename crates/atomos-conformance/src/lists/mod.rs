@@ -1707,6 +1707,43 @@ mod tests {
         );
     }
 
+    /// Decision table over a row the obsolete list gains: under a grant the
+    /// base's list already cites, or under a question still open on the
+    /// base, it is found; under the owner's own settled grant it passes. No
+    /// standing grant reaches the list.
+    /// Verifies: REQ-CI-618
+    #[test]
+    fn the_obsolete_list_grows_only_by_the_owner_s_own_grant() {
+        let found = |pairs: &[crate::Pair], name: &str| {
+            let pair = pairs
+                .iter()
+                .find(|pair| pair.name == name)
+                .unwrap_or_else(|| panic!("no case '{name}'"));
+            crate::check_history(&[BASE], &pair.history().expect("a day"))
+                .findings
+                .iter()
+                .map(|finding| finding.path.clone())
+                .collect::<Vec<_>>()
+        };
+        for breaker in [
+            "a second row of the obsolete list under the grant its first row cites",
+            "a row of the obsolete list under a grant still open on the base",
+        ] {
+            assert_eq!(
+                found(BASE.breakers, breaker),
+                ["ci/obsolete.tsv"],
+                "{breaker}"
+            );
+        }
+        assert_eq!(
+            found(
+                BASE.passers,
+                "the obsolete list grown by a row of the owner's own grant"
+            ),
+            Vec::<String>::new()
+        );
+    }
+
     /// Boundary: a debt is said from fourteen days before its last day to
     /// that day, and no other row is.
     /// Verifies: C-LISTS-1
