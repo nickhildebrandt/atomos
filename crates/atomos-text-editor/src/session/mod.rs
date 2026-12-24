@@ -1279,14 +1279,12 @@ fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::future::Future;
     use std::path::Path;
     use std::rc::Rc;
     use std::str::FromStr as _;
     use std::sync::{Mutex, PoisonError};
-    use std::time::Instant;
 
-    use atomos_testkit::timeout::Timeout;
+    use atomos_desktop_testkit::wait;
     use atomos_text_editor_model::session::{
         Draft, DraftId, Language, LanguageId, Selection, Size, State, Title, Uri,
     };
@@ -1326,34 +1324,37 @@ mod tests {
         gio::Settings::new_full(&schema, Some(&gio::memory_settings_backend_new()), None)
     }
 
-    /// Runs `test` on the default main context, which no other test of
-    /// these runs on meanwhile.
-    fn on_default_context(test: impl Future<Output = ()>) {
+    /// Runs `test` with the default main context owned by its thread, which
+    /// no other test of these owns meanwhile: the test kit's waits turn it.
+    fn on_default_context(test: impl FnOnce()) {
         let _turn = DEFAULT_CONTEXT
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        glib::MainContext::default().block_on(test);
+        let context = glib::MainContext::default();
+        let _owned = context
+            .acquire()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        test();
     }
 
-    /// Waits on the running context until `done`, within an answer's bound.
-    async fn until(what: &str, done: impl Fn() -> bool) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !done() {
-            assert!(
-                Instant::now() < deadline,
-                "{what} did not happen within an answer's bound"
-            );
-            glib::timeout_future(WRITE_TURN).await;
-        }
+    /// The windows `session` restores, its restoration awaited.
+    #[track_caller]
+    fn restored(session: &Session) -> Vec<model::Window> {
+        let session = session.clone();
+        wait::completed(
+            "the restoration",
+            async move { session.restoration().await },
+        )
     }
 
     /// `session` ended for the test: kept no longer, its pending write
     /// cancelled and the one running ended, so that no timer or task of it
     /// is left on the default context for another test's thread.
-    async fn finished(session: &Session) {
+    #[track_caller]
+    fn finished(session: &Session) {
         session.set_kept(false);
         session.cancel_queued_write();
-        until("the write running", || !session.imp().writing.get()).await;
+        wait::until("the write running", || !session.imp().writing.get());
     }
 
     /// A session of its own under `directory`, kept, restoring its pages
@@ -1532,9 +1533,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         state.history.visit(&uri("file:///seen.txt"), 200);
         write_state(scratch.path(), &state);
-        on_default_context(async {
+        on_default_context(|| {
             let session = kept_session(scratch.path(), true);
-            let restored = session.restoration().await;
+            let restored = restored(&session);
             let firsts: Vec<&str> = restored
                 .iter()
                 .map(|window| window.pages[0].draft.as_str())
@@ -1577,7 +1578,7 @@ mod tests {
             session.clear_history();
             assert!(!session.can_clear_history());
             assert_eq!(notified.get(), 2, "can-clear-history notified again");
-            finished(&session).await;
+            finished(&session);
         });
     }
 
@@ -1592,10 +1593,10 @@ mod tests {
         written(&drafts, "stray", b"stray\n");
         written(scratch.path(), REFUSED_FILE_NAME, b"refused before\n");
         written(scratch.path(), model::FILE_NAME, b"{ broken");
-        on_default_context(async {
+        on_default_context(|| {
             let session = kept_session(scratch.path(), true);
             assert_eq!(
-                session.restoration().await,
+                restored(&session),
                 Vec::<model::Window>::new(),
                 "a window restored"
             );
@@ -1616,7 +1617,7 @@ mod tests {
                 orphan.title(),
                 crate::messages::translated(crate::messages::NEW_DOCUMENT)
             );
-            finished(&session).await;
+            finished(&session);
         });
     }
 
@@ -1632,11 +1633,11 @@ mod tests {
         state.history.visit(&uri("file:///seen.txt"), 200);
         write_state(scratch.path(), &state);
         let before = std::fs::read(scratch.path().join(model::FILE_NAME)).ok();
-        on_default_context(async {
+        on_default_context(|| {
             let session = Session::new(&settings(), scratch.path());
             session.set_restore_pages(true);
             assert_eq!(
-                session.restoration().await,
+                restored(&session),
                 Vec::<model::Window>::new(),
                 "a window restored"
             );
@@ -1660,19 +1661,18 @@ mod tests {
     #[test]
     fn the_last_window_closed_ends_the_session_and_a_new_one_resumes_it() {
         let scratch = scratch();
-        on_default_context(async {
+        on_default_context(|| {
             let session = kept_session(scratch.path(), true);
-            assert_eq!(session.restoration().await, Vec::<model::Window>::new());
+            assert_eq!(restored(&session), Vec::<model::Window>::new());
             session.begin();
             let first = window_of(&gio::ListStore::new::<glib::Object>(), 720, 540);
             session.add_window(&first);
             session.window_closed(&first);
-            until("the session written as ended", || {
+            wait::until("the session written as ended", || {
                 read_state(scratch.path()).is_some_and(|state| {
                     state.shutdown && state.default_window_size == Size::new(720, 540)
                 })
-            })
-            .await;
+            });
             assert_eq!(session.default_window_size(), Size::new(720, 540));
             session.clear_history();
             assert!(
@@ -1683,21 +1683,19 @@ mod tests {
             second.set_maximised(true);
             session.add_window(&second);
             session.clear_history();
-            until("the session written again", || {
+            wait::until("the session written again", || {
                 read_state(scratch.path()).is_some_and(|state| !state.shutdown)
-            })
-            .await;
+            });
             session.window_closed(&second);
-            until("the session written as ended again", || {
+            wait::until("the session written as ended again", || {
                 read_state(scratch.path()).is_some_and(|state| state.shutdown)
-            })
-            .await;
+            });
             assert_eq!(
                 read_state(scratch.path()).and_then(|state| state.default_window_size),
                 Size::new(720, 540),
                 "a maximised window set the size"
             );
-            finished(&session).await;
+            finished(&session);
         });
     }
 
@@ -1707,11 +1705,11 @@ mod tests {
     #[test]
     fn a_window_s_documents_refill_the_popover_and_one_leaving_is_written() {
         let scratch = scratch();
-        on_default_context(async {
+        on_default_context(|| {
             let session = kept_session(scratch.path(), true);
-            assert_eq!(session.restoration().await, Vec::<model::Window>::new());
+            assert_eq!(restored(&session), Vec::<model::Window>::new());
             session.begin();
-            until("the first write", || read_state(scratch.path()).is_some()).await;
+            wait::until("the first write", || read_state(scratch.path()).is_some());
             let documents = gio::ListStore::new::<glib::Object>();
             let window = window_of(&documents, 400, 300);
             session.add_window(&window);
@@ -1728,10 +1726,9 @@ mod tests {
                 session.imp().write_timeout.borrow().is_some(),
                 "a leaving document queued no write"
             );
-            until("the history written", || {
+            wait::until("the history written", || {
                 read_state(scratch.path()).is_some_and(|state| state.history.get(&seen).is_some())
-            })
-            .await;
+            });
             session.remove_window(&window);
             session.remove_window(&window);
             session
@@ -1742,7 +1739,7 @@ mod tests {
                 .visit(&uri("file:///later.txt"), 400);
             documents.append(&glib::Object::new::<glib::Object>());
             assert_eq!(listed(&session).len(), 1, "a window gone is followed");
-            finished(&session).await;
+            finished(&session);
         });
     }
 
@@ -1771,11 +1768,11 @@ mod tests {
             state.history.remember_language(&uri(name), chosen);
         }
         write_state(scratch.path(), &state);
-        on_default_context(async {
+        on_default_context(|| {
             let session = kept_session(scratch.path(), false);
-            assert_eq!(session.restoration().await, Vec::<model::Window>::new());
+            assert_eq!(restored(&session), Vec::<model::Window>::new());
             assert_eq!(session.frequent_languages(), ["rust", "c"]);
-            finished(&session).await;
+            finished(&session);
         });
     }
 

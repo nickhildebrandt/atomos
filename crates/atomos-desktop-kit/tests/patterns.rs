@@ -24,11 +24,12 @@ use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::search::Search;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture, typing};
 use atomos_error::said;
 use atomos_label_colour::Colour;
 
-use app::{drained, eventually, in_window, unwarned};
+use app::{in_window, unwarned};
 use pictures::golden;
 
 /// The program the tests make an app of, whose start puts the kit's
@@ -189,11 +190,7 @@ fn empty_state_acted() {
     // Enter and Space activate it, as every button: GTK shows it pressed
     // a moment and then clicks it.
     assert!(state.button().activate());
-    assert!(
-        eventually(|| added.get() == 2),
-        "activated: {}",
-        added.get()
-    );
+    until_undrained("the button's second activation", || added.get() == 2);
     window.destroy();
     unwarned();
 }
@@ -399,14 +396,14 @@ fn search_entered() {
     assert!(typing::enter(&entry));
     assert_eq!(changes.get(), 0, "Enter does not bring GTK's word forward");
     assert_eq!(*log.borrow(), ["search bergen", "enter"]);
-    assert!(eventually(|| changes.get() == 1));
+    until_undrained("GTK's word of the change", || changes.get() == 1);
     assert_eq!(*log.borrow(), ["search bergen", "enter"]);
 
     // GTK says an emptied search at once, the next text after its delay.
     entry.set_text("");
     assert_eq!(*log.borrow(), ["search bergen", "enter", "search "]);
     entry.set_text("oslo");
-    assert!(eventually(|| log.borrow().len() == 4));
+    until_undrained("the next text's search", || log.borrow().len() == 4);
     assert_eq!(
         *log.borrow(),
         ["search bergen", "enter", "search ", "search oslo"]

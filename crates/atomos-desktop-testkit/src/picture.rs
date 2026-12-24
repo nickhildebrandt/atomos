@@ -14,15 +14,15 @@
 //! one machine; the tolerance admits the last bit of antialiasing a
 //! processor's SIMD unit rounds differently, and nothing a person sees.
 
-use std::cell::Cell;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
+
+use crate::wait;
 
 /// The largest difference of a channel two pictures may have and still be
 /// the same picture.
@@ -201,11 +201,15 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
     let window = window.as_ref();
     window.present();
     // A window presented is realized, and has its frame clock.
-    let clock = window.frame_clock().ok_or(Error::Undrawn(bound))?;
-    let deadline = Instant::now() + bound;
+    window.frame_clock().ok_or(Error::Undrawn(bound))?;
+    let context = glib::MainContext::default();
+    let limit = wait::Bound::on(&context, bound);
     let mut previous = None;
-    while Instant::now() < deadline && painted(window, &clock, deadline) {
-        crate::main_loop::drained(deadline);
+    while !limit.is_out() && painted(window, &context, &limit) {
+        // What the frame left ready -- an idle a layout queued -- is run
+        // before the frame is compared; a window that never stops being
+        // ready is drained until the bound, and fails by it.
+        wait::ran_out(&context, &limit);
         let drawn = gtk::WidgetPaintable::new(Some(window));
         let snapshot = gtk::Snapshot::new();
         drawn.snapshot(
@@ -222,18 +226,14 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
     Err(Error::Undrawn(bound))
 }
 
-/// Draws `window` again and runs the main loop until its clock has
-/// painted the frame, or the deadline has passed; whether it painted.
-pub(crate) fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> bool {
-    let done = Rc::new(Cell::new(false));
-    let handler = clock.connect_after_paint({
-        let done = Rc::clone(&done);
-        move |_| done.set(true)
-    });
-    window.queue_draw();
-    crate::main_loop::ran_until(deadline, || done.get());
-    clock.disconnect(handler);
-    done.get()
+/// Draws `window` again and runs `context` until its clock has painted the
+/// frame, or `limit` is out; whether it painted.
+pub(crate) fn painted(
+    window: &gtk::Window,
+    context: &glib::MainContext,
+    limit: &wait::Bound,
+) -> bool {
+    wait::next_frame(window).heard_on(context, limit) == wait::Waited::Held
 }
 
 /// Returns once `dialog`, presented, has opened: once it holds the focus of
@@ -268,11 +268,11 @@ pub fn dialog_opened_within(dialog: &impl IsA<adw::Dialog>, bound: Duration) -> 
             .and_then(|window| GtkWindowExt::focus(&window))
             .is_some_and(|focus| focus == *dialog || focus.is_ancestor(dialog))
     };
-    crate::main_loop::ran_until(Instant::now() + bound, holds);
-    if holds() {
-        Ok(())
-    } else {
-        Err(Error::Unopened(bound))
+    let context = glib::MainContext::default();
+    let limit = wait::Bound::on(&context, bound);
+    match wait::held(&context, &limit, holds) {
+        wait::Waited::Held => Ok(()),
+        wait::Waited::Late | wait::Waited::Out => Err(Error::Unopened(bound)),
     }
 }
 
@@ -339,18 +339,13 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
     // paintables, which then invalidate their contents: an after-paint
     // alone would not tell whether the frame drew the widget's surface.
     let paintable = gtk::WidgetPaintable::new(Some(widget));
-    let told = Rc::new(Cell::new(false));
-    let handler = paintable.connect_invalidate_contents({
-        let told = Rc::clone(&told);
-        move |_| told.set(true)
-    });
+    let mut told = wait::Awaited::armed(paintable.upcast_ref(), "invalidate-contents");
     widget.queue_draw();
-    crate::main_loop::ran_until(Instant::now() + bound, || told.get());
-    paintable.disconnect(handler);
-    if told.get() {
-        Ok(paintable)
-    } else {
-        Err(Error::Unpainted(bound))
+    let context = glib::MainContext::default();
+    let limit = wait::Bound::on(&context, bound);
+    match told.heard_on(&context, &limit) {
+        wait::Waited::Held => Ok(paintable),
+        wait::Waited::Late | wait::Waited::Out => Err(Error::Unpainted(bound)),
     }
 }
 

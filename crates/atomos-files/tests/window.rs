@@ -21,7 +21,7 @@ use std::time::SystemTime;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
-use atomos_desktop_testkit::main_loop::{settled, until};
+use atomos_desktop_testkit::wait::{drained, until};
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_files::application::Machine;
 use atomos_files::history::History;
@@ -314,7 +314,7 @@ fn dismissed(window: &Window) {
 fn act(window: &Window, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(window, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Whether one of the window's actions is on: a button of the action,
@@ -325,7 +325,7 @@ fn enabled(window: &Window, action: &str) -> bool {
     let header: gtk::Box = part(window, "unsided");
     let probe = gtk::Button::builder().action_name(action).build();
     header.append(&probe);
-    settled();
+    drained();
     let on = probe.is_sensitive();
     header.remove(&probe);
     on
@@ -457,14 +457,14 @@ fn select(window: &Window, chosen: &[&str]) {
         names(window)
     );
     window.select_paths(&paths);
-    settled();
+    drained();
 }
 
 /// Goes to `place` and waits until it is read.
 #[track_caller]
 fn went(window: &Window, place: Location) {
     window.browser().go(place);
-    settled();
+    drained();
     loaded(window);
 }
 

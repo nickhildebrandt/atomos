@@ -19,9 +19,9 @@ use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Prog
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::{LIVENESS, until_undrained, waited};
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
-use atomos_testkit::timeout::Timeout;
 
 use common::fixture;
 use pictures::golden;
@@ -726,12 +726,6 @@ fn compiled_schema() {
     );
 }
 
-/// Runs the main loop until `done` holds, within the time something running
-/// here answers in.
-fn until(done: impl Fn() -> bool) -> bool {
-    atomos_desktop_testkit::main_loop::waited(Timeout::Answer, done).is_ok()
-}
-
 /// A window of the test app whose header holds a primary menu showing
 /// `menu`, under a toast overlay.
 fn menu_window(application: &adw::Application, menu: &gio::Menu) -> adw::ApplicationWindow {
@@ -976,11 +970,13 @@ fn help_missing() {
         &PROGRAM,
         page,
     ));
-    assert!(
-        until(|| toasted(&window, "The manual is not installed")),
-        "{:#?}",
-        labels(window.upcast_ref())
-    );
+    if let Err(missed) = waited(LIVENESS, || toasted(&window, "The manual is not installed")) {
+        panic!(
+            "the manual's absence toasted {}: {:#?}",
+            atomos_error::said(&missed),
+            labels(window.upcast_ref())
+        );
+    }
     window.destroy();
     // Without a window, the journal alone says it.
     glib::MainContext::default().block_on(help::said(
@@ -1011,7 +1007,9 @@ fn help_unopened() {
         &PROGRAM,
         page,
     ));
-    assert!(until(|| toasted(&window, "The manual could not be opened")));
+    until_undrained("the manual's failure toasted", || {
+        toasted(&window, "The manual could not be opened")
+    });
     window.destroy();
 }
 
@@ -1027,7 +1025,9 @@ fn help_installed() {
     // where an image installs it, and says that it is not there.
     window.present();
     application.activate_action("help", None);
-    assert!(until(|| toasted(&window, "The manual is not installed")));
+    until_undrained("the manual's absence toasted", || {
+        toasted(&window, "The manual is not installed")
+    });
     window.destroy();
 }
 
@@ -1039,11 +1039,13 @@ fn toastless() {
     // Text, never markup: an ampersand is shown as it is.
     assert!(toast::show(&window, "Tom & Jerry <here>"));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(
-        until(|| toasted(&window, "Tom & Jerry <here>")),
-        "{:#?}",
-        labels(window.upcast_ref())
-    );
+    if let Err(missed) = waited(LIVENESS, || toasted(&window, "Tom & Jerry <here>")) {
+        panic!(
+            "the toast {}: {:#?}",
+            atomos_error::said(&missed),
+            labels(window.upcast_ref())
+        );
+    }
     window.destroy();
 }
 
@@ -1115,10 +1117,9 @@ fn window_remembered() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(second.default_size(), (520, 410));
     picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(
-        until(|| second.is_maximized()),
-        "a window remembered maximised is maximised"
-    );
+    until_undrained("a window remembered maximised maximised", || {
+        second.is_maximized()
+    });
     second.destroy();
     for key in [
         window_state::WIDTH,

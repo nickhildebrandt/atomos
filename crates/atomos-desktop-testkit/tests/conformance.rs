@@ -20,8 +20,8 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
-    activation, conformance, keys, layout, location, main_loop, manual, menu, motion, operations,
-    picture, sidebar, warnings,
+    activation, conformance, keys, layout, location, manual, menu, motion, operations, picture,
+    sidebar, warnings,
 };
 use atomos_gettext::Message;
 use atomos_testkit::timeout::Timeout;
@@ -119,10 +119,6 @@ fn main() -> ExitCode {
         Test::new(
             "an_app_that_opens_no_files_and_takes_open_is_said",
             open_taken,
-        ),
-        Test::new(
-            "a_main_loop_that_never_idles_is_drained_until_the_deadline",
-            never_idle,
         ),
     ];
     Harness::new(tests)
@@ -1640,21 +1636,6 @@ fn answering() {
     assert!(
         said[2].starts_with("an app that opens no files refused Open other than as unsupported: "),
         "{said:?}"
-    );
-}
-
-/// A main loop that never idles -- a source that runs on, as an
-/// animation's does -- is drained until the deadline, not for ever: one
-/// already passed ends the drain at once.
-fn never_idle() {
-    let running = gtk::glib::idle_add_local(|| gtk::glib::ControlFlow::Continue);
-    let asked = std::time::Instant::now();
-    main_loop::drained(asked);
-    let took = asked.elapsed();
-    running.remove();
-    assert!(
-        took < atomos_testkit::timeout::Timeout::Answer.duration(),
-        "drained for {took:?}"
     );
 }
 

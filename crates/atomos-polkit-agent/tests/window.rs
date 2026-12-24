@@ -40,7 +40,7 @@ use atomos_testkit::bus::Configuration;
 
 use fakes::{Helper, Polkitd, Said, Script, World};
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
+pub(crate) use atomos_desktop_testkit::wait::{completed, drained, until};
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
@@ -67,21 +67,6 @@ pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
         .join("tests/golden")
         .join(topic)
         .join(file)
-}
-
-/// Waits for `future` on the main context, an answer's timeout at most.
-pub(crate) fn waited<T: 'static>(
-    what: &str,
-    future: impl std::future::Future<Output = T> + 'static,
-) -> T {
-    let result = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let kept = result.clone();
-    glib::MainContext::default().spawn_local(async move {
-        let value = future.await;
-        kept.replace(Some(value));
-    });
-    until(what, || result.borrow().is_some());
-    result.take().unwrap_or_else(|| panic!("{what}: no result"))
 }
 
 /// The agent, polkitd and the helper, on a world of the test's own.
@@ -126,7 +111,7 @@ impl Rig {
             .map_or_else(String::new, |name| name.to_string());
         let agent = Agent::new(connection.clone(), session, settings.clone());
         let registering = agent.clone();
-        waited("the agent registers", async move {
+        completed("the agent registers", async move {
             registering.register().await
         })
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -173,7 +158,7 @@ impl Rig {
 impl Drop for Rig {
     fn drop(&mut self) {
         let agent = self.agent.clone();
-        let _ = waited(
+        let _ = completed(
             "the agent unregisters",
             async move { agent.unregister().await },
         );

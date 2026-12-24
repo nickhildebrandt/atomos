@@ -3720,22 +3720,22 @@ again to write it (`atomos_syscall_process::file::openat2`,
     them (the shell's own arithmetic, `end-$((N))`), never by where a prompt
     falls: a prompt comes before or after a line's echo as the shell is
     quick or slow (measurement 0170). A window test waits by
-    `atomos_desktop_testkit::main_loop` -- `until`, `until_within`,
-    `until_unsettled`, and `until_telling`, whose failure says how the
+    `atomos_desktop_testkit::wait` -- `until`, `until_within`,
+    `until_undrained`, and `until_telling`, whose failure says how the
     window stood -- the main loop blocked until the dispatch that tells of
     the event, never by a copy of its own that sleeps between looks on the
     clock: fourteen apps' copies ended there while the app was kept from a
     processor (2026-12-23). These waits run on, once the event has come,
     until nothing is pending; a window whose loop never idles while it
     works -- a spinner turning, a clock ticking -- is waited for by
-    `until_unsettled`, which stops at the event: running on there runs the
+    `until_undrained`, which stops at the event: running on there runs the
     work to its end (the Weather's window closed while its forecast is
     fetched, whose fetch ran on to its own deadline). A window that never
     stands still -- a viewfinder drawing each frame of its camera -- is
     waited for by the event the test needs, a dialog opened, a frame
     recorded, never by two equal frames. Time a test lets pass as its
     subject -- a pause the app keeps, a recording run on -- passes by
-    `main_loop::ran_for`, a window on the main loop's own timer; a wait off
+    `wait::ran_for`, a window on the main loop's own timer; a wait off
     the main loop waits on its event where the kernel gives one -- a
     process's end on its pidfd, a file moved in -- and is otherwise bounded
     on the process's own time, the clock less what any of its threads
@@ -3756,8 +3756,17 @@ again to write it (`atomos_syscall_process::file::openat2`,
     a program's word on a named pipe (`atomos_testkit::told`), a state of
     the file system as inotify says its directory changed
     (`atomos_testkit::watched`), a server's readiness, a GLib main context
-    blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`). A pause that is no wait says
-    why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
+    blocked in `iteration(true)` (`atomos_desktop_testkit::wait`). A window
+    test waits through that one module and no copy of it: for a state
+    (`until`), a signal (`for_signal`), a property's change
+    (`for_notify`), a frame (`next_frame`), a future (`completed`) or the
+    end of a burst that says no end, a window with nothing new
+    (`until_quiet`), each under one liveness bound; `drained` runs only
+    what is ready at once, a
+    handler's or an idle's effect, never one that comes later; and a fake's
+    thread that changes what a test waits on says so (`announce`), since a
+    wait that finds its state only at its bound fails as late. A pause
+    that is no wait says why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
     statement: a product's backoff or pacing, a window or a slow start that
     is the case's subject, the test kit's own timed wait where the kernel
     says nothing (a socket starting to listen); its file is named in

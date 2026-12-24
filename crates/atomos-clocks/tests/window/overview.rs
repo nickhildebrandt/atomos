@@ -30,8 +30,8 @@ use atomos_label_colour::Colour;
 
 use crate::stopwatch::pictured;
 use crate::{
-    act, clock, dialog, engine, fresh_settings, key_pressed, narrowest, of_type, part, routed,
-    said, settled, test, toasted, undo, until, window_with,
+    act, bus_drained, clock, dialog, engine, fresh_settings, key_pressed, narrowest, of_type, part,
+    routed, said, test, toasted, undo, until_undrained, window_with,
 };
 
 /// The places of the world clocks the tests show.
@@ -122,7 +122,7 @@ fn filled(face: Panel) -> Window {
         timer.colour = colour;
         window.timer().start(&timer);
     }
-    settled();
+    bus_drained();
     window
 }
 
@@ -131,7 +131,7 @@ fn filled(face: Panel) -> Window {
 fn sized(window: &Window, width: i32, height: i32) {
     window.set_default_size(width, height);
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
 }
 
 /// Whether the action bar's Delete deletes: its action is enabled only
@@ -229,19 +229,19 @@ fn one_shape() {
         let header: adw::HeaderBar = part(&window, "header_bar");
         let select: gtk::ToggleButton = part(&window, "select_button");
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert!(
             header
                 .title_widget()
                 .is_some_and(|title| title.is::<adw::WindowTitle>())
         );
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert!(header.title_widget().is_none(), "{panel:?}: narrow");
         // A selection begun narrow keeps its count as the window widens,
         // and ended there leaves the view switcher.
         select.emit_clicked();
-        settled();
+        bus_drained();
         sized(&window, 870, 690);
         assert!(
             header
@@ -249,7 +249,7 @@ fn one_shape() {
                 .is_some_and(|title| title.is::<adw::WindowTitle>())
         );
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert!(
             header
                 .title_widget()
@@ -257,7 +257,7 @@ fn one_shape() {
         );
         // And begun wide, it keeps it as the window narrows.
         select.emit_clicked();
-        settled();
+        bus_drained();
         sized(&window, 360, 294);
         assert!(
             header
@@ -284,7 +284,7 @@ fn selected_and_deleted() {
         let before = listed_rows(&window, panel).len();
         assert!(!bar.is_revealed());
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert!(window.is_selecting(), "{panel:?}");
         assert!(bar.is_revealed());
         assert!(!new_button.is_visible(), "no adding while selecting");
@@ -306,10 +306,10 @@ fn selected_and_deleted() {
         // Activating a row selects it, again unselects it.
         shown[0].emit_activate();
         shown[1].emit_activate();
-        settled();
+        bus_drained();
         assert_eq!(title.title(), "2 Selected");
         shown[1].emit_activate();
-        settled();
+        bus_drained();
         assert_eq!(title.title(), "1 Selected");
         assert!(window.visible_dialog().is_none(), "selecting opens nothing");
         assert_eq!(window.page(), "main", "selecting opens no page");
@@ -321,12 +321,12 @@ fn selected_and_deleted() {
         assert!(!window.is_selecting(), "{panel:?}: deleting ends it");
         assert!(!bar.is_revealed());
         assert!(new_button.is_visible());
-        until("one deleted", || {
+        until_undrained("one deleted", || {
             listed_rows(&window, panel).len() == before - 1
         });
         toasted(&window, " deleted");
         undo(&window);
-        until("the item back", || {
+        until_undrained("the item back", || {
             listed_rows(&window, panel).len() == before
         });
         assert!(
@@ -337,13 +337,13 @@ fn selected_and_deleted() {
         );
         // The toggle again ends a selection, nothing selected.
         select.emit_clicked();
-        settled();
+        bus_drained();
         listed_rows(&window, panel)[0].emit_activate();
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert!(!window.is_selecting());
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert_eq!(title.title(), "0 Selected", "{panel:?}: none kept");
         window.destroy();
     }
@@ -362,22 +362,22 @@ fn deleted_by_rows() {
             .and_downcast::<gtk::Button>()
             .unwrap_or_else(|| panic!("{panel:?}: no delete button"));
         delete.emit_clicked();
-        until("one deleted", || {
+        until_undrained("one deleted", || {
             listed_rows(&window, panel).len() == before - 1
         });
         toasted(&window, "1 ");
         undo(&window);
-        until("the item back", || {
+        until_undrained("the item back", || {
             listed_rows(&window, panel).len() == before
         });
         assert!(delete_first(&window, panel, false).is_none(), "{panel:?}");
         let toast =
             delete_first(&window, panel, true).unwrap_or_else(|| panic!("{panel:?}: no toast"));
-        until("one deleted", || {
+        until_undrained("one deleted", || {
             listed_rows(&window, panel).len() == before - 1
         });
         toast.dismiss();
-        settled();
+        bus_drained();
         assert_eq!(
             listed_rows(&window, panel).len(),
             before - 1,
@@ -412,7 +412,7 @@ fn selected_by_keys() {
         assert!(!window.is_selecting(), "{panel:?}: Escape ends it");
         let select: gtk::ToggleButton = part(&window, "select_button");
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert!(window.is_selecting());
         act(&window, "win.select-all", None);
         assert_eq!(title.title(), format!("{before} Selected"));
@@ -422,16 +422,16 @@ fn selected_by_keys() {
         act(&window, "win.set-page", Some(&panel.word().to_variant()));
         // Back, the items selected before are selected no more.
         select.emit_clicked();
-        settled();
+        bus_drained();
         assert_eq!(title.title(), "0 Selected", "{panel:?}: none kept");
         assert!(!deletes(&window));
         act(&window, "win.select-all", None);
         act(&window, "win.delete-selected", None);
-        until("all deleted", || listed_rows(&window, panel).is_empty());
+        until_undrained("all deleted", || listed_rows(&window, panel).is_empty());
         toasted(&window, " deleted");
         assert!(!window.is_selecting());
         undo(&window);
-        until("the items back", || {
+        until_undrained("the items back", || {
             listed_rows(&window, panel).len() == before
         });
         // Without a selection, Delete deletes nothing, even an item
@@ -441,7 +441,7 @@ fn selected_by_keys() {
             .unwrap_or_else(|| panic!("{panel:?}: no check"))
             .set_active(true);
         window.delete_selected();
-        settled();
+        bus_drained();
         assert_eq!(listed_rows(&window, panel).len(), before);
         window.destroy();
     }
@@ -462,7 +462,7 @@ fn keys_routed() {
             listed_rows(&window, panel)[0].grab_focus(),
             "{panel:?}: a row takes the focus"
         );
-        settled();
+        bus_drained();
         routed(&window, gtk::gdk::Key::Delete, none);
         assert_eq!(listed_rows(&window, panel).len(), before, "{panel:?}");
         assert!(routed(&window, gtk::gdk::Key::a, control), "{panel:?}");
@@ -480,7 +480,7 @@ fn keys_routed() {
             .count();
         assert_eq!(checked, before, "{panel:?}: every item selected");
         assert!(routed(&window, gtk::gdk::Key::Delete, none), "{panel:?}");
-        until("all deleted", || listed_rows(&window, panel).is_empty());
+        until_undrained("all deleted", || listed_rows(&window, panel).is_empty());
         toasted(&window, " deleted");
         window.destroy();
     }
@@ -491,7 +491,7 @@ fn keys_routed() {
     let name: adw::EntryRow = part(&setup, "name_entry");
     name.set_text("Run");
     assert!(name.grab_focus(), "the name takes the focus");
-    settled();
+    bus_drained();
     assert!(
         routed(&window, gtk::gdk::Key::a, control),
         "the entry's Ctrl+A"
@@ -521,17 +521,17 @@ fn nothing_to_select() {
     assert!(!window.is_selecting());
     act(&window, "win.set-page", Some(&"stopwatch".to_variant()));
     assert!(window.stopwatch().add().is_some());
-    settled();
+    bus_drained();
     assert!(select.is_sensitive(), "a stopwatch to select");
     act(&window, "win.select-all", None);
     act(&window, "win.delete-selected", None);
     assert!(!select.is_sensitive(), "the last stopwatch deleted");
     assert!(window.stopwatch().add().is_some());
-    settled();
+    bus_drained();
     // On a stopwatch's page, Ctrl+A is not the list's.
     let rows: Vec<StopwatchRow> = of_type(&window.stopwatch());
     rows[0].emit_activate();
-    settled();
+    bus_drained();
     assert_eq!(window.page(), "stopwatch");
     act(&window, "win.select-all", None);
     assert!(!window.is_selecting());
@@ -582,13 +582,13 @@ fn alarm_coloured() {
     assert!(title.has_css_class("coloured"));
     assert_eq!(title.label(), "Alarm", "an alarm without a name");
     alarm_row.emit_activate();
-    settled();
+    bus_drained();
     let edit: AlarmSetup = dialog(&window);
     let row: adw::ComboRow = part(&edit, "colour_row");
     assert_eq!(colour::chosen(&row), Some(Colour::Pink));
     colour::choose(&row, None);
     act(&edit, "setup.add", None);
-    settled();
+    bus_drained();
     assert_eq!(engine().schedule().alarms()[0].colour, None);
     assert!(!content.has_css_class("colour-pink"));
     assert!(!swatch.is_visible());
@@ -631,10 +631,10 @@ fn undo_within_bounds() {
         .delete(std::slice::from_ref(&berlin))
         .unwrap_or_else(|| panic!("no toast"));
     world.add(PLACES[0]);
-    until("Berlin added again", || world.item(PLACES[0]).is_some());
+    until_undrained("Berlin added again", || world.item(PLACES[0]).is_some());
     // Its Undo, as the toast's button gives it.
     toast.emit_by_name::<()>("button-clicked", &[]);
-    settled();
+    bus_drained();
     let berlins = world
         .clocks()
         .iter()
@@ -652,7 +652,7 @@ fn undo_within_bounds() {
         .unwrap_or_else(|| panic!("no toast"));
     assert!(stopwatches.add().is_some(), "its place taken");
     toast.emit_by_name::<()>("button-clicked", &[]);
-    settled();
+    bus_drained();
     assert_eq!(stopwatches.stopwatches().len(), LIMIT, "none beyond it");
     assert!(!stopwatches.stopwatches().contains(&gone));
     window.destroy();
@@ -687,6 +687,6 @@ fn enter_accepts() {
     let entry = edit.name_entry();
     entry.set_text("Green Tea");
     entry.emit_by_name::<()>("entry-activated", &[]);
-    until("the timer renamed", || tea.name() == "Green Tea");
+    until_undrained("the timer renamed", || tea.name() == "Green Tea");
     window.destroy();
 }

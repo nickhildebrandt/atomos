@@ -16,8 +16,6 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_clocks_alarms::bell::{Bell, Sink};
@@ -36,6 +34,7 @@ use atomos_clocks_model::schedule::{ALARM_LIMIT, WAKE_LEAD};
 use atomos_clocks_model::timer::{self, Timer};
 use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::{ran_for, until, until_within};
 use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
@@ -335,66 +334,6 @@ fn the_alarm(engine: &Engine) -> Alarm {
         .unwrap_or_else(|| panic!("the alarm is held"))
 }
 
-/// The end of a wait on the main context: a source attached to it that,
-/// once `after` passed, marks the time as out and so wakes the context's
-/// poll; destroyed with the wait, so that no later wait is woken by it.
-struct Bound {
-    /// Whether the time is out.
-    out: Arc<AtomicBool>,
-    /// The source that marks it.
-    source: glib::Source,
-}
-
-impl Bound {
-    /// The bound `after` this long, attached to the main context.
-    fn after(after: Duration) -> Self {
-        let out = Arc::new(AtomicBool::new(false));
-        let marked = Arc::clone(&out);
-        let source = glib::timeout_source_new(after, None, glib::Priority::DEFAULT, move || {
-            marked.store(true, Ordering::Relaxed);
-            glib::ControlFlow::Break
-        });
-        source.attach(Some(&glib::MainContext::default()));
-        Self { out, source }
-    }
-
-    /// Whether the time is out.
-    fn passed(&self) -> bool {
-        self.out.load(Ordering::Relaxed)
-    }
-}
-
-impl Drop for Bound {
-    fn drop(&mut self) {
-        // Safe on a source that fired already, as removing it by its id is
-        // not.
-        self.source.destroy();
-    }
-}
-
-/// Runs the main context until `done`, for `bound` at most: between checks
-/// it blocks in the context's poll, woken by the dispatch that changes
-/// what `done` reads, or by the bound's end -- never a pause.
-fn until(what: &str, bound: Timeout, mut done: impl FnMut() -> bool) {
-    let context = glib::MainContext::default();
-    let end = Bound::after(bound.duration());
-    while !done() {
-        assert!(!end.passed(), "{what} within {:?}", bound.duration());
-        context.iteration(true);
-    }
-}
-
-/// Runs the main context for `window`, a span whose end is what the test
-/// waits for: what the sources do within it is done, and the wait ends
-/// with it.
-fn run_for(window: Duration) {
-    let context = glib::MainContext::default();
-    let end = Bound::after(window);
-    while !end.passed() {
-        context.iteration(true);
-    }
-}
-
 /// A directory of the test's own.
 fn directory() -> tempfile::TempDir {
     tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -543,9 +482,7 @@ fn a_timer_ends_once_rings_once_and_lets_the_service_go() {
         ]
     );
     // Played to its end, the bell falls silent and the service is let go.
-    until("the timer's sound to end", Timeout::Answer, || {
-        !engine.is_ringing()
-    });
+    until("the timer's sound to end", || !engine.is_ringing());
     assert_eq!(recorded.taken(), vec![Happened::Held(false)]);
     carried(&engine, Call::ResetTimer(TIMER.to_owned()));
     carried(&engine, Call::RemoveTimer(TIMER.to_owned()));
@@ -785,7 +722,7 @@ fn clocks_that_cannot_be_read_refuse_every_command_and_ring_nothing() {
     assert_eq!(recorded.taken(), Vec::new());
     engine.clocks().refuse(false);
     let began = Instant::now();
-    until("the clocks read again", Timeout::Answer, || {
+    until("the clocks read again", || {
         the_alarm(&engine).state() == alarm::State::Ringing
     });
     assert!(
@@ -1077,7 +1014,7 @@ impl Broker {
     /// The connection the service made, taken.
     fn accepted(&mut self) {
         let mut taken = None;
-        until("the service to connect", Timeout::Answer, || {
+        until("the service to connect", || {
             taken = self.listener.accept(gio::Cancellable::NONE).ok();
             taken.is_some()
         });
@@ -1095,7 +1032,7 @@ impl Broker {
         };
         let mut bytes = [0_u8; 16];
         let mut read = None;
-        until("a message", Timeout::Answer, || {
+        until("a message", || {
             read = connection.receive(&mut bytes, gio::Cancellable::NONE).ok();
             read.is_some()
         });
@@ -1109,7 +1046,7 @@ impl Broker {
         let Some(connection) = &self.connection else {
             panic!("no connection to read");
         };
-        run_for(2 * wake::GAP);
+        ran_for(2 * wake::GAP);
         let mut bytes = [0_u8; 16];
         connection
             .receive(&mut bytes, gio::Cancellable::NONE)
@@ -1183,9 +1120,7 @@ fn a_refused_wake_is_kept_and_one_that_could_not_be_sent_is_asked_again() {
     assert_eq!(broker.message(), wake::message(Some(MINUTE)).to_vec());
     // Too often, the broker answers: kept, and said.
     broker.answer(3);
-    until("the answer", Timeout::Answer, || {
-        !waker.answers().is_empty()
-    });
+    until("the answer", || !waker.answers().is_empty());
     assert_eq!(waker.answers(), vec![3]);
     assert!(waker.is_connected());
     // The broker gone before the service heard of it: the next wake, sent
@@ -1212,7 +1147,7 @@ fn a_broker_not_there_yet_is_reached_by_a_later_try_with_the_wake_wanted_then() 
     waker.ask(None);
     waker.ask(Some(2 * MINUTE));
     // The try at the retry fails too, and the wait doubles.
-    run_for((wake::RETRY + wake::GAP).saturating_sub(began.elapsed()));
+    ran_for((wake::RETRY + wake::GAP).saturating_sub(began.elapsed()));
     assert!(!waker.is_connected(), "still no broker to reach");
     let mut broker = Broker::in_directory(directory);
     broker.accepted();
@@ -1428,7 +1363,7 @@ fn asked(
             })));
         },
     );
-    until(method, Timeout::Answer, || answer.borrow().is_some());
+    until(method, || answer.borrow().is_some());
     answer.take().unwrap_or_else(|| panic!("{method} answered"))
 }
 
@@ -1451,7 +1386,7 @@ fn live_items(connection: &gio::DBusConnection, name: &str, path: &str) -> Vec<I
             kept.replace(Some(result));
         },
     );
-    until(GET_ITEMS, Timeout::Answer, || answer.borrow().is_some());
+    until(GET_ITEMS, || answer.borrow().is_some());
     let answered = answer
         .take()
         .unwrap_or_else(|| panic!("answered"))
@@ -1487,9 +1422,7 @@ fn recoloured(
         assert_eq!(recoloured[0].time, Some(Time::CountsDownTo(end)));
         // Each change is said by ItemsChanged, which the shell follows: it
         // never asks GetItems again.
-        until(ITEMS_CHANGED, Timeout::Answer, || {
-            *said_items.borrow() > before
-        });
+        until(ITEMS_CHANGED, || *said_items.borrow() > before);
     }
 }
 
@@ -1528,7 +1461,7 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     // A timer started: its item counts down to its end on the boot clock.
     carried(&engine, Call::SetTimer(timer_record(90)));
     carried(&engine, Call::StartTimer(TIMER.to_owned()));
-    until(ITEMS_CHANGED, Timeout::Answer, || *said_items.borrow() > 0);
+    until(ITEMS_CHANGED, || *said_items.borrow() > 0);
     let started = live_items(&connection, name, path);
     assert_eq!(started.len(), 1, "{started:?}");
     assert_eq!(started[0].title, "Tea");
@@ -1634,7 +1567,7 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
         Some(&glib::Variant::tuple_from_iter([record])),
     )
     .unwrap_or_else(|why| panic!("{why}"));
-    until("Changed", Timeout::Answer, || !changed.borrow().is_empty());
+    until("Changed", || !changed.borrow().is_empty());
     assert_eq!(
         changed.borrow().first().map(String::as_str),
         Some("(aa{sv}aa{sv})")
@@ -1649,7 +1582,7 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     // The alarm rings: its notification, with its buttons, on the bus.
     let engine = service.engine().unwrap_or_else(|| panic!("started"));
     engine.clocks().pass(MINUTE);
-    until("the alarm's notification", Timeout::Answer, || {
+    until("the alarm's notification", || {
         !notifications.shown().is_empty()
     });
     let (summary, body, actions) = notifications.shown().remove(0);
@@ -1680,9 +1613,7 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     // whose ringing page has Stop and Snooze (the stand-in for M22.12).
     drop(served);
     engine.clocks().pass(DAY);
-    until("the Clocks opened", Timeout::Answer, || {
-        clocks.activated() > 0
-    });
+    until("the Clocks opened", || clocks.activated() > 0);
     assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
     assert_eq!(
         notifications.shown().len(),
@@ -1749,7 +1680,7 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
         ),
         |_, _| (),
     );
-    until("the program on the bus", Timeout::Start, || appeared.get());
+    until_within("the program on the bus", Timeout::Start, || appeared.get());
     gio::bus_unwatch_name(watch);
     asked(&connection, interface::NAME, "Get", None).unwrap_or_else(|why| panic!("{why}"));
     let record = records::dictionary(&timer_record(1));
@@ -1767,7 +1698,7 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
         Some(&(TIMER,).to_variant()),
     )
     .unwrap_or_else(|why| panic!("{why}"));
-    until("the timer's notification", Timeout::Answer, || {
+    until("the timer's notification", || {
         !notifications.shown().is_empty()
     });
     assert_eq!(
