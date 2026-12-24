@@ -99,6 +99,17 @@
 //!   `videorate` before any work is done on them, their download from the
 //!   graphics processor among it ([`downloader`]) --, as a person holds a
 //!   code up for seconds. Each code read is said as [`Happened::Code`].
+//! - **A camera that stops sending frames** once it streamed fails, as one
+//!   whose stream errs does ([`Happened::Failed`]): a viewfinder that
+//!   stands still says nothing to the person, and a video recorded on
+//!   would hold no frame of what they film. It is said once no frame has
+//!   passed the tee for its bound ([`stall_bound`]), from the first frame
+//!   the window shows on ([`Pipeline::detect_stalls`]); the video being
+//!   recorded is finished with the frames it took. The failure is final,
+//!   as every failure of the camera's stream is: a camera that sends again
+//!   later is opened again by the person, as one unplugged and plugged in
+//!   (Chromium, whose bound of frame periods [`STALL_PERIODS`] is, mutes a
+//!   video track instead and unmutes it as frames come back).
 //!
 //! What happens on the streaming threads -- a recording's end, a failure --
 //! reaches the window through the pipeline's bus, which GLib's main
@@ -109,9 +120,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use atomos_camera_model::mode::{Choice, Encoding};
+use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::path::{self as way, Drawing, Shown, Unit};
 use atomos_camera_model::profile::{self, Codec, Picture, Video};
@@ -153,6 +164,20 @@ pub const FINISHING: Duration = Duration::from_secs(5);
 /// dropped; a decoder that decodes none fails, and where it was the
 /// graphics processor's before the first frame, the processor's takes over.
 pub const DECODING_ERRORS: i32 = 30;
+
+/// The least time a camera that streams may send no frame before it is
+/// said to have stopped ([`stall_bound`]): chosen, not measured, 25 frame
+/// periods of a mode of 5 frames a second, the fewest a camera's mode
+/// commonly offers, so that a camera whose frames slow down -- a long
+/// exposure in the dark -- is not taken for one that stopped.
+pub const STALL_FLOOR: Duration = Duration::from_secs(5);
+
+/// The frame periods of its mode a camera that streams may send no frame
+/// in before it is said to have stopped, where they last longer than
+/// [`STALL_FLOOR`]: the bound after which Chromium mutes a video track
+/// (`kNormalFrameTimeoutInFrameIntervals`, `video_track_adapter.cc`), for
+/// a camera of few frames a second.
+pub const STALL_PERIODS: u32 = 25;
 
 /// Why the pipeline could not do what it was asked.
 #[derive(Debug, thiserror::Error)]
@@ -265,24 +290,29 @@ pub enum Happened {
     Undecoded(glib::Error),
 }
 
-/// The camera's last frame, kept for a picture while the camera runs.
+/// The camera's last frame, kept for a picture while the camera runs, and
+/// when it came.
 #[derive(Debug, Default)]
 struct Kept {
     /// Whether the camera stopped: no frame is kept any more.
     stopped: bool,
     /// The frame.
     frame: Option<gstreamer::Buffer>,
+    /// When the last frame passed, on the monotonic clock: the pipeline's
+    /// clock may be the camera's own, which stands still with its frames.
+    arrived: Option<Instant>,
 }
 
 impl Kept {
-    /// Keeps the frame `data` carries, while the camera runs: a frame on
-    /// its way as the camera stops is not kept, so that none of the
-    /// camera's buffers outlives its stream.
-    fn keep(&mut self, data: Option<&gstreamer::PadProbeData>) {
+    /// Keeps the frame `data` carries, while the camera runs, as come at
+    /// `now`: a frame on its way as the camera stops is not kept, so that
+    /// none of the camera's buffers outlives its stream.
+    fn keep(&mut self, data: Option<&gstreamer::PadProbeData>, now: Instant) {
         if let Some(gstreamer::PadProbeData::Buffer(frame)) = data
             && !self.stopped
         {
             self.frame = Some(frame.clone());
+            self.arrived = Some(now);
         }
     }
 }
@@ -394,6 +424,12 @@ pub struct Pipeline {
     /// Whether the camera is stopped: a start not yet begun on
     /// `GStreamer`'s thread is not begun then.
     halted: Arc<AtomicBool>,
+    /// How long the camera may send no frame once it streams
+    /// ([`stall_bound`]).
+    stall: Duration,
+    /// The check whether the camera still sends frames, once it is due:
+    /// none before [`Pipeline::detect_stalls`], or once the camera stopped.
+    stall_check: RefCell<Option<glib::SourceId>>,
     /// Held by each change of the pipeline's state on `GStreamer`'s
     /// thread, so that a stop waits for a start under way and never runs
     /// before it.
@@ -512,7 +548,7 @@ impl Pipeline {
             .add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
                 kept.lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .keep(info.data.as_ref());
+                    .keep(info.data.as_ref(), Instant::now());
                 gstreamer::PadProbeReturn::Ok
             });
         let built = Rc::new(Self {
@@ -531,6 +567,8 @@ impl Pipeline {
             watch: RefCell::new(None),
             retired: Cell::new(false),
             halted: Arc::new(AtomicBool::new(false)),
+            stall: stall_bound(choice.rate),
+            stall_check: RefCell::new(None),
             turn: Arc::new(Mutex::new(())),
         });
         let bus = built.graph.bus().ok_or(Error::Malformed("pipeline"))?;
@@ -629,6 +667,61 @@ impl Pipeline {
         });
     }
 
+    /// From now on, a camera that sends no frame for its bound
+    /// ([`stall_bound`]) is said to have failed ([`Happened::Failed`]):
+    /// the window asks it once, as the first frame is shown, so that a
+    /// camera that takes its time to start is not taken for one that
+    /// stopped.
+    pub fn detect_stalls(self: &Rc<Self>) {
+        self.check_stall_after(self.stall);
+    }
+
+    /// Checks whether the camera still sends frames `after` from now. No
+    /// check is due when it is asked: [`Self::detect_stalls`] is asked
+    /// once, and a check due takes itself away before it asks again.
+    fn check_stall_after(self: &Rc<Self>, after: Duration) {
+        // The check holds the pipeline weakly: a pipeline let go of stops,
+        // which takes its check away ([`Self::stop`]).
+        let due = glib::timeout_add_local_once(
+            after,
+            glib::clone!(
+                #[weak(rename_to = pipeline)]
+                self,
+                #[upgrade_or]
+                (),
+                move || pipeline.stall_check_due()
+            ),
+        );
+        self.stall_check.replace(Some(due));
+    }
+
+    /// The check is due: a frame within the bound checks again a bound
+    /// after it; a camera silent for the bound has failed. A camera given
+    /// up has no check due ([`Self::stop_detecting_stalls`]).
+    fn stall_check_due(self: &Rc<Self>) {
+        // The source that ran is gone with its run.
+        self.stall_check.take();
+        let quiet = self
+            .latest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .arrived
+            .map_or(self.stall, |arrived| arrived.elapsed());
+        if quiet < self.stall {
+            self.check_stall_after(self.stall.saturating_sub(quiet));
+        } else {
+            (self.said)(Happened::Failed(stalled(self.stall)));
+        }
+    }
+
+    /// Takes the stall check away: a camera given up -- its video
+    /// finishing within [`FINISHING`] -- or stopped fails no more.
+    fn stop_detecting_stalls(&self) {
+        if let Some(due) = self.stall_check.take() {
+            due.remove();
+        }
+    }
+
     /// Whether `message` is one of the decoder's elements'.
     fn decodes(&self, message: &gstreamer::Message) -> bool {
         self.decoding
@@ -640,6 +733,7 @@ impl Pipeline {
     /// video is finished -- [`FINISHING`] at most -- where one is.
     pub fn retire(self: &Rc<Self>) {
         self.retired.set(true);
+        self.stop_detecting_stalls();
         if self.is_recording() {
             self.stop_recording();
         } else {
@@ -659,6 +753,7 @@ impl Pipeline {
             kept.stopped = true;
             kept.frame = None;
         }
+        self.stop_detecting_stalls();
         // A picture being written holds the camera's frame too.
         for still in self.stills.take() {
             let _ = still.graph.set_state(gstreamer::State::Null);
@@ -1028,6 +1123,33 @@ impl Pipeline {
             _ => {}
         }
     }
+}
+
+/// How long a camera of `rate` may send no frame once it streams before
+/// it is said to have stopped: [`STALL_PERIODS`] of its frame periods, and
+/// [`STALL_FLOOR`] at least.
+#[must_use]
+pub fn stall_bound(rate: Rate) -> Duration {
+    // A rate of no frames, which [`Rate::new`] makes none of, has no
+    // period: the floor is its bound.
+    Duration::from_secs(u64::from(rate.denominator))
+        .checked_div(rate.numerator)
+        .map_or(STALL_FLOOR, |period| {
+            period.saturating_mul(STALL_PERIODS).max(STALL_FLOOR)
+        })
+}
+
+/// The failure of a camera from which no frame came for `bound`: none
+/// passed the tee, whose branches each begin with a valve or a queue that
+/// drops, so that only the camera, or its decoder, holds frames back.
+fn stalled(bound: Duration) -> glib::Error {
+    glib::Error::new(
+        gstreamer::StreamError::Failed,
+        &format!(
+            "the camera's stream stopped: no frame came for {} s",
+            bound.as_millis().div_ceil(1000)
+        ),
+    )
 }
 
 /// The branch that records a video to `path` with the sound of
@@ -1850,9 +1972,9 @@ mod tests {
     use gstreamer::prelude::*;
 
     use super::{
-        Error, Kept, Span, captured, codes_branch, configured, conversion, decoder, downloader,
-        drawn, held, linked, made, needs_parser, orient, plays, priority, shielded, shown,
-        turns_by, turns_on_card,
+        Error, Kept, STALL_FLOOR, Span, captured, codes_branch, configured, conversion, decoder,
+        downloader, drawn, held, linked, made, needs_parser, orient, plays, priority, shielded,
+        shown, stall_bound, stalled, turns_by, turns_on_card,
     };
 
     #[test]
@@ -1901,7 +2023,7 @@ mod tests {
     }
 
     /// The tee's frames are kept for a picture while the camera runs, the
-    /// last one alone, and none once it stopped.
+    /// last one alone and when it came, and none once it stopped.
     #[test]
     fn the_last_frame_is_kept_until_the_camera_stops() {
         let _ = caps("video/x-raw");
@@ -1909,20 +2031,49 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let last = gstreamer::Buffer::with_size(2)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let start = Instant::now();
+        let later = start + STALL_FLOOR;
         let mut kept = Kept::default();
-        kept.keep(None);
+        kept.keep(None, start);
         assert!(kept.frame.is_none());
-        kept.keep(Some(&gstreamer::PadProbeData::Buffer(first)));
-        kept.keep(Some(&gstreamer::PadProbeData::Buffer(last)));
+        assert_eq!(kept.arrived, None);
+        kept.keep(Some(&gstreamer::PadProbeData::Buffer(first)), start);
+        kept.keep(Some(&gstreamer::PadProbeData::Buffer(last)), later);
         assert_eq!(kept.frame.as_ref().map(|frame| frame.size()), Some(2));
+        assert_eq!(kept.arrived, Some(later));
         let mut stopped = Kept {
             stopped: true,
             frame: None,
+            arrived: Some(start),
         };
         let late = gstreamer::Buffer::with_size(3)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        stopped.keep(Some(&gstreamer::PadProbeData::Buffer(late)));
+        stopped.keep(Some(&gstreamer::PadProbeData::Buffer(late)), later);
         assert!(stopped.frame.is_none());
+        assert_eq!(stopped.arrived, Some(start));
+    }
+
+    /// Boundary values of the stall's bound: the floor holds for every
+    /// camera of at least 5 frames a second, 25 frame periods above it --
+    /// at 5 a second exactly the floor --, and a rate of no frames, which
+    /// no mode has, is held to the floor.
+    #[test]
+    fn a_camera_stalls_after_its_frame_periods_and_never_before_the_floor() {
+        let rate = |numerator, denominator| Rate {
+            numerator,
+            denominator,
+        };
+        assert_eq!(stall_bound(rate(30, 1)), STALL_FLOOR);
+        assert_eq!(stall_bound(rate(60_000, 1001)), STALL_FLOOR);
+        assert_eq!(stall_bound(rate(5, 1)), STALL_FLOOR);
+        assert_eq!(stall_bound(rate(4, 1)), Duration::from_millis(6250));
+        assert_eq!(stall_bound(rate(1, 2)), Duration::from_secs(50));
+        assert_eq!(stall_bound(rate(0, 1)), STALL_FLOOR);
+        assert_eq!(
+            stalled(Duration::from_millis(6250)).message(),
+            "the camera's stream stopped: no frame came for 7 s"
+        );
+        assert!(stalled(STALL_FLOOR).matches(gstreamer::StreamError::Failed));
     }
 
     /// A paintable that is not the viewfinder sink's has no orientation to
