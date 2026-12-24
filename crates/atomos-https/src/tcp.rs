@@ -54,6 +54,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_http::{Response, Unreceived};
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, Transport, time,
@@ -287,7 +288,7 @@ struct Forwarding {
 fn unforwarded(error: Unforwarded) -> ureq::Error {
     let kind = match error {
         Unforwarded::Method { .. } => ErrorKind::Unsupported,
-        Unforwarded::Lineless => ErrorKind::InvalidData,
+        Unforwarded::Lineless | Unforwarded::Statusless { .. } => ErrorKind::InvalidData,
         Unforwarded::Unauthorised { .. } => ErrorKind::PermissionDenied,
     };
     ureq::Error::Io(std::io::Error::new(kind, error))
@@ -313,9 +314,9 @@ fn unproxied(config: &ureq::config::Config) -> Result<(), ureq::Error> {
 }
 
 /// A tunnel to `target` opened through `proxy` over `stream`: its
-/// `CONNECT` sent and its answer read to the end of its head, a byte at a
-/// time -- nothing of what follows is the proxy's to take -- by `ends`,
-/// what is left of `timeout`.
+/// `CONNECT` sent and its answer's head taken by the one reader of heads, a
+/// byte at a time -- nothing of what follows is the proxy's to take -- by
+/// `ends`, what is left of `timeout`.
 fn tunnelled(
     stream: &TcpStream,
     proxy: &crate::Proxy,
@@ -323,33 +324,28 @@ fn tunnelled(
     ends: Option<Instant>,
     timeout: NextTimeout,
 ) -> Result<(), ureq::Error> {
-    /// The most a proxy's answer to `CONNECT` may say before its tunnel.
-    const HEAD: usize = 16 << 10;
     let failed = |error| timed(error, timeout);
     let mut socket = Uninterrupted::unbounded(stream);
     socket.set_deadline(ends);
     socket
         .write_all(proxy.connect(target).expose_secret())
         .map_err(failed)?;
-    let mut head = Vec::new();
-    let mut byte = [0u8];
-    while !crate::proxy::ended(&head) {
-        if head.len() >= HEAD {
-            return Err(refused(Untunnelled::Unending {
+    let answer = match atomos_http::receive::<Response>(&mut socket, &crate::Proxy::ANSWER) {
+        Ok(Some(answer)) => answer,
+        Ok(None) | Err(Unreceived::Ended { .. }) => {
+            return Err(refused(Untunnelled::Closed {
                 proxy: proxy.to_string(),
-                most: HEAD,
             }));
         }
-        match socket.read(&mut byte).map_err(failed)? {
-            0 => {
-                return Err(refused(Untunnelled::Closed {
-                    proxy: proxy.to_string(),
-                }));
-            }
-            _ => head.push(byte[0]),
+        Err(Unreceived::Malformed(error)) => {
+            return Err(refused(Untunnelled::Statusless {
+                proxy: proxy.to_string(),
+                why: error,
+            }));
         }
-    }
-    proxy.opened(&head).map_err(refused)
+        Err(Unreceived::Unread(error)) => return Err(failed(error)),
+    };
+    proxy.opened(&answer).map_err(refused)
 }
 
 /// `error`, met looking up or connecting to `proxy` where one is taken:
@@ -595,6 +591,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_testkit::http::{self, Answer, Asked, Settings};
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::time;
     use ureq::unversioned::transport::{LazyBuffers, NextTimeout, Transport as _};
@@ -903,23 +900,11 @@ mod tests {
         reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
     )]
     fn an_agent_given_no_timeout_asks_over_plain_http_through_it() {
-        let listener = TcpListener::bind(address(0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        let serving = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a connection");
-            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-            let (mut head, mut byte) = (Vec::new(), [0_u8; 1]);
-            while !head.ends_with(b"\r\n\r\n") {
-                stream.read_exact(&mut byte).expect("the request");
-                head.push(byte[0]);
-            }
-            stream
-                .write_all(
-                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nplain",
-                )
-                .expect("answered");
-            head
-        });
+        let server = http::Server::start(
+            |_: &Asked<'_>| Answer::new(200).with_body(b"plain".to_vec()),
+            Settings::closing("the plain server"),
+        );
+        let port = server.address().port();
         let config = ureq::Agent::config_builder()
             .timeout_global(None)
             .timeout_per_call(None)
@@ -940,8 +925,11 @@ mod tests {
             .and_then(|mut answer| answer.body_mut().read_to_string())
             .expect("answered");
         assert_eq!(body, "plain");
-        let head = serving.join().expect("the server");
-        assert!(head.starts_with(b"GET / HTTP/1.1\r\n"), "{head:?}");
+        let head = server.record(|record| {
+            assert_eq!(record.exchanges.len(), 1, "{record:?}");
+            record.exchanges[0].request.clone()
+        });
+        assert_eq!(head.line().written(), b"GET / HTTP/1.1\r\n", "{head:?}");
     }
 
     #[test]

@@ -627,10 +627,12 @@ mod tests {
     use std::io::BufRead as _;
     use std::path::Path;
     use std::process::{Child, Stdio};
-    use std::sync::{OnceLock, mpsc};
+    use std::sync::{Arc, OnceLock, mpsc};
     use std::time::Duration;
 
     use atomos_cryptography::tls::{self, Uninterrupted};
+    use atomos_http::{Head as _, Limits, Request};
+    use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::{
         Buffers, Connector as _, LazyBuffers, NextTimeout, Transport, time,
@@ -1068,32 +1070,23 @@ mod tests {
         );
     }
 
-    /// A device of the local network that certifies itself: `server`
-    /// answering each of `connections` with `ok`, on a port of its own.
-    fn device(server: tls::Server, connections: usize) -> (u16, std::thread::JoinHandle<()>) {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        let thread = std::thread::spawn(move || {
-            for _ in 0..connections {
-                let (socket, _) = listener.accept().expect("a connection");
-                let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-                let Ok(stream) = server.accept(socket) else {
-                    continue;
-                };
-                let mut reader = std::io::BufReader::new(stream);
-                let mut line = String::new();
-                while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
-                    line.clear();
-                }
-                let mut stream = reader.into_inner();
-                let _ = std::io::Write::write_all(
-                    &mut stream,
-                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
-                );
-                stream.close();
-            }
-        });
-        (port, thread)
+    /// A device of the local network that certifies itself: TLS as its
+    /// `tls::Server` speaks it, and every request answered with `ok`.
+    struct Device(Arc<tls::Server>);
+
+    impl Origin for Device {
+        fn greeting(&self) -> Greeting {
+            Greeting::Tls(Arc::clone(&self.0))
+        }
+
+        fn answer(&self, _: &Asked<'_>) -> Answer {
+            Answer::new(200).with_body(b"ok".to_vec())
+        }
+    }
+
+    /// `server` as a device on a port of its own.
+    fn device(server: tls::Server) -> http::Server<Device> {
+        http::Server::start(Device(Arc::new(server)), Settings::closing("the device"))
     }
 
     /// How a test's server ends its one connection after its response.
@@ -1388,7 +1381,8 @@ mod tests {
     fn a_device_agent_asks_a_device_by_the_key_confirmed_for_it() {
         let server = tls::Server::self_certified("scanner").expect("a device");
         let confirmed = server.fingerprint();
-        let (port, thread) = device(server, 2);
+        let device = device(server);
+        let port = device.address().port();
         let agent = super::agent_for_device(config(), Some(confirmed));
         // Twice, each answer closing its connection: the second made by
         // the client the first made.
@@ -1399,7 +1393,10 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!(answer.status().as_u16(), 200);
         }
-        thread.join().expect("the device ended");
+        assert_eq!(
+            device.record(|record| (record.accepted, record.exchanges.len())),
+            (2, 2)
+        );
         // A plain address is refused before anything is sent.
         let plain = agent
             .get(&format!("http://127.0.0.1:{port}/eSCL/ScannerStatus"))
@@ -1483,7 +1480,8 @@ mod tests {
     fn a_device_agent_refuses_an_unconfirmed_or_changed_key_and_says_which() {
         let server = tls::Server::self_certified("scanner").expect("a device");
         let shown = server.fingerprint().to_string();
-        let (port, thread) = device(server, 2);
+        let device = device(server);
+        let port = device.address().port();
         let address = format!("https://127.0.0.1:{port}/eSCL/ScannerStatus");
         let unconfirmed = super::agent_for_device(config(), None)
             .get(&address)
@@ -1511,7 +1509,12 @@ mod tests {
             }
             other => panic!("not changed: {other:?}"),
         }
-        thread.join().expect("the device ended");
+        // Both connections taken, and neither came to a request: the
+        // handshake is where each agent refused.
+        assert_eq!(
+            device.record(|record| (record.accepted, record.exchanges.len())),
+            (2, 0)
+        );
     }
 
     #[test]
@@ -1752,32 +1755,25 @@ mod tests {
         assert!(sent < 16_384, "{sent} bytes dripped");
     }
 
-    /// A server of plain HTTP that answers one request with `ok`.
-    fn answering() -> u16 {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a connection");
-            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-            let _ = head_of(&mut stream);
-            let _ = std::io::Write::write_all(
-                &mut stream,
-                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
-            );
-        });
-        port
+    /// A server of plain HTTP that answers every request with `ok`.
+    fn answering() -> http::Server<impl Origin> {
+        http::Server::start(
+            |_: &Asked<'_>| Answer::new(200).with_body(b"ok".to_vec()),
+            Settings::closing("the target"),
+        )
     }
 
-    /// What `stream` sends up to the empty line that ends a head.
+    /// The test's own request, sent to a proxy to learn whether the agent's
+    /// connection was the one before it: a whole head, as a proxy reads it.
+    const PROBE: &str = "GET /probe HTTP/1.1\r\n\r\n";
+
+    /// The head `stream` sends next, as the one reader of heads reads it
+    /// and writes it again; nothing where none comes whole.
     fn head_of(stream: &mut impl std::io::Read) -> String {
-        let mut head = Vec::new();
-        let mut byte = [0_u8];
-        while !head.ends_with(b"\r\n\r\n")
-            && std::io::Read::read(stream, &mut byte).is_ok_and(|read| read == 1)
-        {
-            head.push(byte[0]);
-        }
-        String::from_utf8_lossy(&head).into_owned()
+        atomos_http::receive::<Request>(stream, &Limits::STANDARD)
+            .ok()
+            .flatten()
+            .map_or_default(|request| String::from_utf8_lossy(&request.written()).into_owned())
     }
 
     /// A proxy of the test's own, for one connection: the head it was sent,
@@ -1868,7 +1864,8 @@ mod tests {
 
     #[test]
     fn a_plain_address_is_asked_of_a_forward_proxy_in_absolute_form_with_its_credentials() {
-        let target = answering();
+        let answering = answering();
+        let target = answering.address().port();
         let (port, proxy) = forwarding(2);
         // `p@ss`, percent-encoded as a URL's credentials are; and the
         // archive's host spared on the port the test's own server is at.
@@ -1898,7 +1895,7 @@ mod tests {
             .expect("a body");
         assert_eq!(body, "ok");
         let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
-        std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+        std::io::Write::write_all(&mut probe, PROBE.as_bytes()).expect("written");
         let (heads, next) = proxy.join().expect("the proxy");
         // Both requests over the one connection, each in absolute form
         // with the credentials, the target's own Host kept; no `CONNECT`.
@@ -1920,7 +1917,7 @@ mod tests {
         }
         // The next connection the proxy took is the test's own: the agent
         // asked the spared host without it.
-        assert_eq!(next, "PROBE\r\n\r\n");
+        assert_eq!(next, PROBE);
     }
 
     /// `proxy` for addresses of both schemes.
@@ -2042,7 +2039,7 @@ mod tests {
             // The agent never came by: the proxy's one connection is the
             // test's own, so that it ends.
             let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
-            std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+            std::io::Write::write_all(&mut probe, PROBE.as_bytes()).expect("written");
         }
         let head = forward.join().expect("the proxy");
         assert_eq!(body.as_deref(), Ok("ok"));
@@ -2061,7 +2058,7 @@ mod tests {
         let said = atomos_error::said(&refused);
         if !said.contains("refused the tunnel") {
             let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
-            std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+            std::io::Write::write_all(&mut probe, PROBE.as_bytes()).expect("written");
         }
         let head = tunnel.join().expect("the proxy");
         assert!(said.contains("refused the tunnel"), "{said}");
@@ -2158,7 +2155,8 @@ mod tests {
 
     #[test]
     fn a_host_no_proxy_names_is_asked_directly_and_never_through_it() {
-        let target = answering();
+        let answering = answering();
+        let target = answering.address().port();
         let (port, proxy) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
         let through = super::Proxy::read(&format!("http://proxy.test:{port}"))
             .expect("a proxy")
@@ -2175,8 +2173,8 @@ mod tests {
         // The first connection the proxy took is the test's own, after the
         // agent's request: the agent never came by.
         let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
-        std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
-        assert_eq!(proxy.join().expect("the proxy"), "PROBE\r\n\r\n");
+        std::io::Write::write_all(&mut probe, PROBE.as_bytes()).expect("written");
+        assert_eq!(proxy.join().expect("the proxy"), PROBE);
     }
 
     /// What asking `url` through the proxy at `port` failed with, said whole.
@@ -2243,16 +2241,33 @@ mod tests {
         );
         proxy.join().expect("the proxy");
 
+        // A line that never ends, and a head past 16 KiB of lines that do:
+        // each refused at its limit, by the one reader of heads.
         let endless: &'static str = Box::leak("x".repeat(17 << 10).into_boxed_str());
-        let (port, proxy) = tunnelling(endless);
-        let said = untunnelled(port, "https://archive.test:443/", config());
-        assert!(
-            said.contains(&format!(
-                "the proxy http://proxy.test:{port} said more than 16384 bytes before its tunnel"
-            )),
-            "{said}"
+        // Lines each within 8 KiB, together past 16 KiB, under a status that
+        // opens no tunnel were it read.
+        let field = format!("X: {}\r\n", "y".repeat(4 << 10));
+        let large: &'static str = Box::leak(
+            format!(
+                "HTTP/1.1 407 Proxy Authentication Required\r\n{}\r\n",
+                field.repeat(5)
+            )
+            .into_boxed_str(),
         );
-        proxy.join().expect("the proxy");
+        for (answer, why) in [
+            (endless, "line 1 is longer than 8192 bytes"),
+            (large, "the head is longer than 16384 bytes"),
+        ] {
+            let (port, proxy) = tunnelling(answer);
+            let said = untunnelled(port, "https://archive.test:443/", config());
+            assert!(
+                said.contains(&format!(
+                    "the proxy http://proxy.test:{port} answered no HTTP head: {why}"
+                )),
+                "{said}"
+            );
+            proxy.join().expect("the proxy");
+        }
     }
 
     #[test]
@@ -2301,7 +2316,7 @@ mod tests {
                     // Either the agent's connection is under way, and this
                     // one waits behind it, or this one ends the server.
                     if let Ok(mut probe) = std::net::TcpStream::connect(("127.0.0.1", port)) {
-                        let _ = std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n");
+                        let _ = std::io::Write::write_all(&mut probe, PROBE.as_bytes());
                     }
                 }
                 server.join().expect("the server")
@@ -2452,9 +2467,10 @@ mod tests {
     }
 
     #[test]
-    fn a_proxy_that_ends_its_lines_with_a_bare_line_feed_is_read_at_once() {
+    fn a_proxy_that_ends_its_lines_with_a_bare_line_feed_is_refused_at_once() {
         // Where a head ended only at CRLF CRLF, the agent waited for the
-        // rest until its time was over.
+        // rest until its time was over; a line feed alone ends no line of a
+        // head (RFC 9112 section 2.2), so the answer is refused as it comes.
         let proxy = heard_once("HTTP/1.1 403 Forbidden\n\n");
         let port = proxy.0;
         let started = std::time::Instant::now();
@@ -2466,7 +2482,8 @@ mod tests {
         let said = atomos_error::said(&failed.expect_err("refused"));
         assert!(
             said.contains(&format!(
-                "the proxy http://proxy.test:{port} refused the tunnel: HTTP/1.1 403 Forbidden"
+                "the proxy http://proxy.test:{port} answered no HTTP head: \
+                 line 1 ends in a line feed alone"
             )),
             "{said}"
         );
@@ -2527,8 +2544,8 @@ mod tests {
         // The proxy was never connected to: its one connection is the
         // test's.
         let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
-        std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
-        assert_eq!(proxy.1.join().expect("the proxy"), "PROBE\r\n\r\n");
+        std::io::Write::write_all(&mut probe, PROBE.as_bytes()).expect("written");
+        assert_eq!(proxy.1.join().expect("the proxy"), PROBE);
     }
     /// A resolver that runs out of time.
     #[derive(Debug)]
@@ -2658,14 +2675,13 @@ mod tests {
             let mut stream = server
                 .accept(Uninterrupted::new(client, Timeout::Answer.duration()))
                 .map_err(|error| atomos_error::said(&error))?;
-            let head = head_of(&mut stream);
+            let head: Request = atomos_http::receive(&mut stream, &Limits::STANDARD)
+                .map_err(|error| atomos_error::said(&error))?
+                .ok_or("no head")?;
             let length = head
-                .lines()
-                .find_map(|line| {
-                    let (name, value) = line.split_once(':')?;
-                    name.eq_ignore_ascii_case("content-length")
-                        .then(|| value.trim().parse::<usize>().ok())?
-                })
+                .fields()
+                .text("content-length")
+                .and_then(|length| length.parse::<usize>().ok())
                 .unwrap_or(0);
             let mut body = vec![0; length];
             std::io::Read::read_exact(&mut stream, &mut body)
@@ -2673,7 +2689,11 @@ mod tests {
             std::io::Write::write_all(&mut stream, OK.as_bytes())
                 .map_err(|error| atomos_error::said(&error))?;
             stream.close();
-            Ok(format!("{head}{}", String::from_utf8_lossy(&body)))
+            Ok(format!(
+                "{}{}",
+                String::from_utf8_lossy(&head.written()),
+                String::from_utf8_lossy(&body)
+            ))
         });
         (port, thread)
     }

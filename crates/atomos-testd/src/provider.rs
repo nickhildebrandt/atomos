@@ -29,6 +29,7 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature, Signed};
+use atomos_http::{Limits, Request, Unreceived};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::dns::unhex;
@@ -113,9 +114,12 @@ pub(crate) const RECORD: &str = "record";
 /// How long a client is waited for between one message and the next.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// The most of a request's head read: a dyndns2 update is a few hundred
-/// bytes.
-const HEAD: usize = 8192;
+/// What of a request's head is read: 8 KiB of it at the most, where a
+/// dyndns2 update is a few hundred bytes.
+const HEAD: Limits = Limits {
+    head: 8192,
+    ..Limits::STANDARD
+};
 
 /// How far apart two clocks may be, in seconds, as RFC 8945 §5.2.3
 /// recommends.
@@ -251,19 +255,15 @@ pub(crate) fn https(
     mut input: impl Read,
     mut output: impl Write,
 ) -> Result<(), std::io::Error> {
-    let mut head = Vec::new();
-    let mut byte = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") && head.len() < HEAD {
-        if input.read(&mut byte)? == 0 {
-            break;
-        }
-        head.push(byte[0]);
-    }
-    let head = String::from_utf8_lossy(&head);
+    // A head that does not read, or ends cut off, asks for nothing.
+    let request = match atomos_http::receive::<Request>(&mut input, &HEAD) {
+        Err(Unreceived::Unread(error)) => return Err(error),
+        read => read.ok().flatten(),
+    };
     let terms = std::fs::read_to_string(directory.join(TERMS))
         .map_err(std::io::Error::other)
         .and_then(|text| Terms::read(&text).map_err(std::io::Error::other))?;
-    let (status, body) = answered(&head, &terms, address, peer, directory)?;
+    let (status, body) = answered(request.as_ref(), &terms, address, peer, directory)?;
     write!(
         output,
         "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
@@ -273,37 +273,27 @@ pub(crate) fn https(
     output.flush()
 }
 
-/// What a request with `head` is answered with: dyndns2's return codes, as
-/// Dyn's Remote Access API documents them, or the address asked from.
+/// What `request` is answered with: dyndns2's return codes, as Dyn's Remote
+/// Access API documents them, or the address asked from.
 fn answered(
-    head: &str,
+    request: Option<&Request>,
     terms: &Terms,
     address: bool,
     peer: Option<Ipv4Addr>,
     directory: &Path,
 ) -> Result<(&'static str, String), std::io::Error> {
-    let mut lines = head.split("\r\n");
-    let target = lines
-        .next()
-        .and_then(|line| line.strip_prefix("GET "))
-        .and_then(|rest| rest.split(' ').next())
-        .unwrap_or_default();
+    let target = request
+        .filter(|request| request.method() == "GET")
+        .map_or_default(Request::target);
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let header = |name: &str| {
-        head.split("\r\n").skip(1).find_map(|line| {
-            let (said, value) = line.split_once(':')?;
-            said.trim()
-                .eq_ignore_ascii_case(name)
-                .then(|| value.trim().to_owned())
-        })
-    };
+    let header = |name: &str| request.and_then(|request| request.fields().text(name));
     if let Update::Dyndns2 {
         path: updated,
         authorization,
     } = &terms.update
         && path == updated
     {
-        if header("Authorization").as_deref() != Some(authorization.as_str()) {
+        if header("Authorization") != Some(authorization.as_str()) {
             return Ok(("401 Unauthorized", "badauth".to_owned()));
         }
         let field = |name: &str| {
@@ -894,6 +884,24 @@ mod tests {
         )
         .expect("answered");
         String::from_utf8(out).expect("text")
+    }
+
+    /// A request that cannot be read: its connection broken.
+    struct Broken;
+
+    impl std::io::Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::ConnectionReset.into())
+        }
+    }
+
+    #[test]
+    fn a_request_the_provider_cannot_read_is_said_and_never_answered() {
+        let temporary = workspace("broken");
+        let mut out = Vec::new();
+        let refused = https(temporary.path(), false, None, Broken, &mut out).expect_err("unread");
+        assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionReset);
+        assert_eq!(out, b"");
     }
 
     #[test]
