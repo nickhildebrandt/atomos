@@ -65,7 +65,8 @@ for v3, globally, with older hardware not supported.
      and the reboot after a panic, which `atomos-init` sets, is never set:
      the firmware's logo stays and the machine hangs (corrected
      2026-12-23, architecture review r37, R37-6). Whether a message is
-     added there is the owner's question, open.
+     added there is the owner's question, open (F1 of the owner's report,
+     2026-12-24).
 4. **A program built for another processor fails the build, not the
    machine.** The build of the image programs passes `.cargo/config.toml`'s
    processor on only where it is the baseline, named for both compilers: a

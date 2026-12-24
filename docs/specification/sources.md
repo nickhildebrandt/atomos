@@ -133,7 +133,7 @@ entered by the block that adds it.
 | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | amended 2026-12-21 | in force in part; superseded in part by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | REQ-DEP-5; owed: DESKTOP, DEP |
 | [0113](../decisions/0113-the-graphics-exception-crate.md) | amended 2026-12-22 | in force | REQ-CI-419, REQ-CI-523, REQ-CI-524, REQ-CI-525; owed: DESKTOP |
 | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | owed: DESKTOP, FORMAT, SEC |
-| [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | - | in force | REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130; owed: RELEASE |
+| [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | amended 2026-12-24 | in force | REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130, REQ-SIGN-160, REQ-SIGN-161, REQ-SIGN-162; owed: RELEASE |
 | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | amended 2026-12-21 | in force | REQ-PERM-100, REQ-PERM-101; owed: DESKTOP |
 | [0118](../decisions/0118-one-consent-for-everything-proprietary.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22; owed: IMAGE, CONFIG, DEP |
 | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | - | in force | owed: FORMAT, DEP |
@@ -1075,7 +1075,7 @@ entered by the block that adds it.
 | M2.11 | 2026-12-20 | in force | owed: RELEASE, CLI |
 | M2.12 | - | in force | REQ-SIGN-95, REQ-SIGN-126, REQ-SIGN-132; owed: RELEASE |
 | M2.13 | - | in force | REQ-SIGN-133; owed: RELEASE |
-| M2.14 | 2026-12-22 | in force | REQ-SIGN-128, REQ-SIGN-129; owed: RELEASE |
+| M2.14 | 2026-12-24 | in force | REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-160, REQ-SIGN-162; owed: RELEASE |
 | M2.15 | - | in force | owed: RELEASE, BUILD |
 | M2.20 | - | in force | REQ-SIGN-137 |
 | M2.21 | - | in force | owed: RELEASE |
