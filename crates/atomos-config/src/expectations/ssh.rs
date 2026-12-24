@@ -147,6 +147,11 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // check on them. OpenSSH's own default reads two in the home, the second
     // `authorized_keys2`, which nothing here writes and a copy could.
     SshDirective::same("AuthorizedKeysFile", SSH_AUTHORISED_KEYS),
+    // And no program asked for more: systemd's user database links a
+    // fragment in after this one that has `sshd` ask it for keys
+    // (`userdbctl ssh-authorized-keys`, of `systemd-userdbd`, which the `nss`
+    // module installs; decision 0317); `sshd` keeps the first value it reads.
+    SshDirective::same("AuthorizedKeysCommand", "none"),
     // Nothing is carried through this connection but the session itself. A
     // forwarded port is a way into a network for something that was only
     // allowed a shell.

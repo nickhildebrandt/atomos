@@ -33,6 +33,14 @@ pub(crate) fn columns_tests() -> Vec<Test> {
             super::silent(chooser);
         }),
         Test::new("the_last_column_shown_stays", || super::silent(last_column)),
+        Test::new(
+            "a_user_the_database_does_not_name_is_shown_by_its_number",
+            || super::silent(unnamed_user),
+        ),
+        Test::new(
+            "a_user_whose_record_systemd_refuses_is_shown_by_its_number",
+            || super::silent(refused_user),
+        ),
         Test::new("a_column_dragged_elsewhere_keeps_its_place", || {
             super::silent(dragged);
         }),
@@ -312,6 +320,26 @@ fn chooser() {
     let rows = window.processes_page().rows();
     assert_eq!(rows[0].text(Column::User), "ada");
     assert_eq!(rows[0].text(Column::Priority), "Normal");
+    window.destroy();
+}
+
+/// Where the user database does not answer, a row's user is the number
+/// its process runs as.
+fn unnamed_user() {
+    let window = super::window(Some(Box::new(super::source::Scripted::unnamed())));
+    super::read(&window);
+    let rows = window.processes_page().rows();
+    assert_eq!(rows[0].text(Column::User), "1000");
+    window.destroy();
+}
+
+/// A user whose record systemd's rules refuse is shown by the number, as
+/// one the database does not name.
+fn refused_user() {
+    let window = super::window(Some(Box::new(Scripted::refused())));
+    super::read(&window);
+    let rows = window.processes_page().rows();
+    assert_eq!(rows[0].text(Column::User), ADA.to_string());
     window.destroy();
 }
 

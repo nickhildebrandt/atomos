@@ -20,9 +20,12 @@
 //! -- a person's range of ids, the shells that refuse a login, the names an
 //! account may have -- is the caller's own rule, never the reader's.
 //!
-//! The crate reads text and nothing else: no file is opened, so a model
-//! without a screen, the build reading an image's tree, a service on the
-//! machine and the test daemon read the same lines by the same code.
+//! The crate reads text and nothing else: no file is opened, so the build
+//! reading an image's tree, the modules writing it, the configuration's
+//! check against base-passwd and the tests of a tree read the same lines by
+//! the same code. It says what a line says; who has an account on a running
+//! machine is asked of systemd's user database, `atomos-user-database`
+//! (decision 0317).
 //!
 //! What a system declares its accounts in, sysusers.d(5), is read here too
 //! ([`sysusers`]), with the four databases its declarations make: the

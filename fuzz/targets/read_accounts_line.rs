@@ -40,12 +40,6 @@ fn exercise(data: &[u8]) {
             Ok(entry),
             "a passwd entry written again reads back to itself"
         );
-        assert!(
-            entry
-                .full_name()
-                .is_none_or(|name| !name.is_empty() && !name.contains(',') && name.trim() == name),
-            "a full name is the first GECOS field, trimmed and not empty"
-        );
     }
     if let Ok(entry) = atomos_accounts::group::read(line) {
         assert_eq!(

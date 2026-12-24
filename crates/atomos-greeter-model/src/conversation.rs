@@ -45,7 +45,11 @@
 //! late is [`Event::Lost`]: the greeter cannot connect again by itself --
 //! the compositor handed it its one connection -- so it says
 //! "Authentication error" for as long as it takes to read, and then ends,
-//! for its unit to start it again ([`Finish::Unavailable`]). A session is
+//! for its unit to start it again ([`Finish::Unavailable`]). A list the
+//! daemon cannot give just now -- systemd's user database not answering it
+//! (decision 0317 point 4) -- is no lost connection: the greeter says that
+//! the accounts cannot be read just now, asks again every [`RELISTING`],
+//! and stays, so that a person signs in once the database answers. A session is
 //! asked for only after a step without a prompt, the daemon's word that the
 //! person is authenticated.
 
@@ -79,6 +83,10 @@ pub const LONGEST_READING: Duration = Duration::from_secs(20);
 /// and the list shown again: within the daemon's own wait for an answer
 /// (120 s), after which it ends the attempt itself.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(100);
+
+/// How long the greeter waits before it asks for the people again, after
+/// the daemon could not list them.
+pub const RELISTING: Duration = Duration::from_secs(5);
 
 /// The longest account a person may type after "Not listed?", in bytes.
 pub const LONGEST_TYPED_ACCOUNT: usize = people::LONGEST_ACCOUNT;
@@ -246,6 +254,14 @@ enum Phase {
     Starting(Person),
     /// The session started.
     Started(Person),
+    /// The people could not be listed just now: asked again then.
+    Unlisted {
+        /// Until when.
+        until: Instant,
+    },
+    /// `ListPeople` asked again after it could not be answered: shown as
+    /// [`Phase::Unlisted`] is, so that nothing flickers while it is.
+    Relisting,
     /// The connection is gone; its message read until then.
     Unavailable {
         /// Until when.
@@ -374,6 +390,7 @@ impl Conversation {
         match &self.phase {
             Phase::Reading { until, .. }
             | Phase::Asking { until, .. }
+            | Phase::Unlisted { until }
             | Phase::Unavailable { until } => Some(*until),
             Phase::Waiting { until, .. } => {
                 // The next whole second of what is left, or its end.
@@ -560,6 +577,11 @@ impl Conversation {
             }
             // A prompt left unanswered: ended, as going back ends it.
             Phase::Asking { until, .. } if now >= *until => return Some(self.cancelled()),
+            Phase::Unlisted { until } if now >= *until => {
+                // Shown as it was: no screen of its own.
+                self.phase = Phase::Relisting;
+                return Some(Request::ListPeople);
+            }
             Phase::Unavailable { until } if now >= *until => self.enter(Phase::Gone),
             _ => {}
         }
@@ -591,12 +613,20 @@ impl Conversation {
         };
         match (asked, reply, starting) {
             (Asked::ListPeople, Reply::People(people), _) => {
+                self.line = None;
                 self.people = people::ordered(people);
                 if self.people.is_empty() {
                     self.enter(Phase::Naming);
                 } else {
                     self.listed();
                 }
+                None
+            }
+            (Asked::ListPeople, Reply::Refused(Refusal::Unavailable), _) => {
+                self.line = Some(warning(text::ACCOUNTS_UNREADABLE));
+                self.enter(Phase::Unlisted {
+                    until: now + RELISTING,
+                });
                 None
             }
             (Asked::Begin | Asked::Answer, Reply::Step(step), _) => self.stepped(step, now),
@@ -816,7 +846,7 @@ impl Conversation {
                     text: Shown::Waiting(seconds_left(*until, now)),
                 });
             }
-            Phase::Unavailable { .. } | Phase::Gone => {
+            Phase::Unlisted { .. } | Phase::Relisting | Phase::Unavailable { .. } | Phase::Gone => {
                 screen.back = false;
             }
         }
@@ -832,7 +862,7 @@ mod tests {
 
     use super::{
         ALLOWED_FAILURES, ANSWER_WITHIN, Conversation, Entry, Event, Finish, LONGEST_READING, Line,
-        Page, Phase, Reaction, SHORTEST_READING, Screen, Shown, hint, reading,
+        Page, Phase, RELISTING, Reaction, SHORTEST_READING, Screen, Shown, hint, reading,
     };
     use crate::people::Person;
     use crate::reply::{Asked, Note, NoteKind, Prompt, PromptStyle, Refusal, Reply, Request, Step};
@@ -955,6 +985,55 @@ mod tests {
         );
         assert!(prompted.back && !prompted.busy);
         assert_eq!(bed.screen.awaited(), None);
+    }
+
+    #[test]
+    fn a_list_the_daemon_cannot_give_just_now_is_said_and_asked_for_again() {
+        // Decision 0317 point 4: systemd's user database not answering the
+        // daemon. The greeter says so, keeps its connection and asks again
+        // -- for a minute and more -- never ending, and lists once it is
+        // answered.
+        let mut bed = Bed {
+            screen: Conversation::new(),
+            now: Instant::now(),
+        };
+        assert_eq!(bed.screen.start(bed.now).request, Some(Request::ListPeople));
+        let unreadable = Some(Line {
+            warning: true,
+            text: Shown::Message(text::ACCOUNTS_UNREADABLE),
+        });
+        for _ in 0..13 {
+            let refused = bed.on(Event::Replied(Reply::Refused(Refusal::Unavailable)));
+            assert_eq!(refused.request, None);
+            let shown = refused.screen.expect("shown");
+            assert_eq!((shown.line, shown.back), (unreadable.clone(), false));
+            assert!(shown.entry.is_none() && !shown.people_open);
+            assert!(!bed.screen.unavailable());
+            assert_eq!(bed.screen.finished(), None);
+            assert_eq!(bed.screen.deadline(bed.now), Some(bed.now + RELISTING));
+            // Nothing before its time.
+            bed.later(RELISTING.saturating_sub(Duration::from_millis(1)));
+            assert_eq!(bed.on(Event::Elapsed).request, None);
+            bed.later(Duration::from_millis(1));
+            let asked = bed.on(Event::Elapsed);
+            // Asked again with nothing shown anew: no flicker.
+            assert_eq!(
+                asked,
+                Reaction {
+                    request: Some(Request::ListPeople),
+                    screen: None
+                }
+            );
+            assert_eq!(bed.screen.awaited(), Some(Asked::ListPeople));
+            assert_eq!(bed.shown().line, unreadable);
+        }
+        let listed = bed
+            .on(Event::Replied(Reply::People(people())))
+            .screen
+            .expect("shown");
+        assert_eq!((listed.page, listed.line), (Page::People, None));
+        assert!(listed.people_open);
+        assert_eq!(bed.screen.finished(), None);
     }
 
     #[test]
@@ -1474,6 +1553,9 @@ mod tests {
         };
         match (asked, pick % 9) {
             (Asked::ListPeople, 0) => Reply::People(Vec::new()),
+            (Asked::ListPeople, 1) | (Asked::Begin | Asked::Answer, 6) => {
+                Reply::Refused(Refusal::Unavailable)
+            }
             (Asked::ListPeople, _) => Reply::People(people()),
             (Asked::Begin | Asked::Answer, 0 | 1) => password(),
             (Asked::Begin | Asked::Answer, 2) => asked_visible(),
@@ -1482,7 +1564,6 @@ mod tests {
             (Asked::Begin | Asked::Answer, 5) => {
                 Reply::Refused(Refusal::LockedOut(u64::from(pick % 4)))
             }
-            (Asked::Begin | Asked::Answer, 6) => Reply::Refused(Refusal::Unavailable),
             (Asked::Begin | Asked::Answer, 7) => Reply::Refused(Refusal::NoSuchPerson),
             (Asked::Cancel | Asked::StartSession, 0) => Reply::Refused(Refusal::SessionFailed),
             (_, 8) => Reply::Refused(Refusal::NotAuthenticating),
@@ -1576,7 +1657,10 @@ mod tests {
                 let answer_allowed = matches!(before, Phase::Asking { .. }) && matches!(event, Event::Answered);
                 let replied = matches!(event, Event::Replied(_));
                 reaction = bed.on(event);
-                if bed.screen.phase != before {
+                // Asked again after a list it could not have: shown as it
+                // was, nothing typed in between -- it has no entry.
+                let relisted = matches!(before, Phase::Unlisted { .. }) && bed.screen.phase == Phase::Relisting;
+                if bed.screen.phase != before && !relisted {
                     prop_assert!(reaction.screen.is_some(), "{before:?} -> {:?} showed nothing", bed.screen.phase);
                 }
                 if let Some(request) = &reaction.request {

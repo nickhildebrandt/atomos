@@ -46,17 +46,6 @@ pub struct Entry<'line> {
     pub shell: &'line str,
 }
 
-impl<'line> Entry<'line> {
-    /// The person's full name: the GECOS field's first comma-separated
-    /// field, trimmed, where it says one -- what `finger`, `chfn` and
-    /// GNOME's account dialogs read as the real name.
-    #[must_use]
-    pub fn full_name(&self) -> Option<&'line str> {
-        let first = self.gecos.split(',').next().unwrap_or_default().trim();
-        (!first.is_empty()).then_some(first)
-    }
-}
-
 impl fmt::Debug for Entry<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
@@ -153,16 +142,6 @@ mod tests {
             ADA.to_string(),
             "ada:x:1000:1000:Ada Lovelace,,,:/home/ada:/bin/bash"
         );
-    }
-
-    #[test]
-    fn the_full_name_is_the_first_gecos_field_trimmed() {
-        assert_eq!(ADA.full_name(), Some("Ada Lovelace"));
-        let named = |gecos| Entry { gecos, ..ADA }.full_name();
-        assert_eq!(named(" Ada "), Some("Ada"));
-        assert_eq!(named(""), None);
-        assert_eq!(named(",room 7,,"), None);
-        assert_eq!(named("  ,Ada"), None);
     }
 
     #[test]

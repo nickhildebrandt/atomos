@@ -7,6 +7,8 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_polkit_agent::agent::WAITING_LIMIT;
 use atomos_polkit_agent::authentication::Authentication;
 use atomos_polkit_agent::dialog::Handlers;
@@ -35,6 +37,10 @@ pub(crate) fn agent_tests() -> Vec<Test> {
         Test::new(
             "the_right_password_authenticates_and_the_helper_alone_tells_polkitd",
             the_right_password_authenticates_and_the_helper_alone_tells_polkitd,
+        ),
+        Test::new(
+            "a_user_whose_record_systemd_refuses_is_left_out_and_said",
+            a_user_whose_record_systemd_refuses_is_left_out_and_said,
         ),
         Test::new(
             "a_wrong_password_says_sorry_and_asks_again",
@@ -184,6 +190,38 @@ fn the_right_password_authenticates_and_the_helper_alone_tells_polkitd() {
         "{:?}",
         rig.said.lines()
     );
+}
+
+fn a_user_whose_record_systemd_refuses_is_left_out_and_said() {
+    use atomos_user_database::multiplexer::{Records, user};
+
+    let rig = Rig::new(RIGHT);
+    let mut ada = user("ada", uid());
+    ada["realName"] = "Ada Lovelace,,,".into();
+    let odd = uid() + 2;
+    rig.world.multiplexer().answer(Records {
+        users: vec![user("root", 0), ada, user("-", odd)],
+        ..Records::default()
+    });
+    let reply = rig.polkitd.begin(
+        &rig.name,
+        "1-odd",
+        Some(IN_SESSION),
+        &[Identity::User(odd), Identity::User(uid())],
+    );
+    // The odd account is left out; the person is asked, alone.
+    let dialog = rig.asked();
+    assert_eq!(dialog.person_label().label(), "Ada Lovelace");
+    assert!(!dialog.identity_list().is_visible());
+    // The account left out is said, with why its record was refused.
+    let left_out = journal::awaited(Sought::Failure(
+        "1 account(s) of the user database left out, their records refused by systemd's rules; \
+         the first",
+    ));
+    assert_eq!(left_out.priority(), Priority::Warning);
+    answer_and_wait(&dialog, "correct horse");
+    assert_eq!(answered("polkitd is answered", &reply), Ok(()));
+    until("the dialog closes", || rig.agent.shown().is_none());
 }
 
 /// Answers by Enter, as a person does.
