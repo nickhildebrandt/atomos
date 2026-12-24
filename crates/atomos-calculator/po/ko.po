@@ -1363,6 +1363,12 @@ msgstr "0의 제곱은 음수 지수에 대해서는 정의되지 않습니다"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "결과가 너무 길어 고정된 형식으로 표시할 수 없습니다. 다른 결과 형식을 사용해 보십시오"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "어떤 수의 0 제곱근은 정의되지 않습니다"
 
@@ -2148,8 +2154,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "오류"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "편집"

@@ -37,15 +37,18 @@ const MINUS: &str = "\u{2212}";
 
 impl Editor {
     /// Inserts text at the cursor, replacing the selection, with upstream's
-    /// rewrites (`insert`).
+    /// rewrites (`insert`); refused where the expression would grow longer
+    /// than an evaluation reads (the editor's bound on input).
     pub fn insert(&mut self, text: &str) {
-        self.command(|editor| editor.insert_command(text));
+        self.inserted(text);
     }
 
     /// Inserts `start` before the selection and `end` after it, the cursor
-    /// left by `gravity`, one step of the history (`insert_between`).
+    /// left by `gravity`, one step of the history (`insert_between`);
+    /// refused where the expression would grow longer than an evaluation
+    /// reads.
     pub fn insert_between(&mut self, start: &str, end: &str, gravity: CursorGravity) {
-        self.command(|editor| editor.insert_between_command(start, end, gravity));
+        self.inserted_between(start, end, gravity);
     }
 
     /// Inserts a bracket (`insert_brackets`): both around a selection;
@@ -149,16 +152,19 @@ impl Editor {
     /// subscript next, the root's degree.
     pub fn insert_nth_root(&mut self) {
         self.command(|editor| {
-            if editor.buffer.has_selection() {
-                editor.insert_between("\u{221a}(", ")", CursorGravity::Before);
+            let made = if editor.buffer.has_selection() {
+                editor.inserted_between("\u{221a}(", ")", CursorGravity::Before)
             } else {
                 let before = editor.buffer.create_mark(editor.buffer.cursor(), true);
-                editor.insert("\u{221a}");
+                let made = editor.inserted("\u{221a}");
                 let cursor = editor.buffer.mark(before);
                 editor.buffer.select(cursor, cursor);
                 editor.buffer.delete_mark(before);
+                made
+            };
+            if made {
+                editor.set_number_mode(NumberMode::Subscript);
             }
-            editor.set_number_mode(NumberMode::Subscript);
         });
     }
 
@@ -166,12 +172,16 @@ impl Editor {
     /// selection in brackets where there is one; the digits are subscript
     /// next, its base.
     pub fn insert_logarithm(&mut self) {
+        if self.buffer.has_selection() && !self.admits(&self.logarithm_around_selection()) {
+            return;
+        }
         self.command(|editor| {
             if editor.buffer.has_selection() {
                 editor.insert_between("(", ")", CursorGravity::Before);
             }
-            editor.insert("log");
-            editor.set_number_mode(NumberMode::Subscript);
+            if editor.inserted("log") {
+                editor.set_number_mode(NumberMode::Subscript);
+            }
         });
     }
 
@@ -215,10 +225,10 @@ impl Editor {
     pub fn insert_subtract(&mut self) {
         self.command(|editor| {
             if editor.number_mode == NumberMode::Superscript && editor.can_super_minus {
-                editor.insert(SUPERSCRIPT_MINUS);
-                editor.can_super_minus = false;
-            } else {
-                editor.insert(MINUS);
+                if editor.inserted(SUPERSCRIPT_MINUS) {
+                    editor.can_super_minus = false;
+                }
+            } else if editor.inserted(MINUS) {
                 editor.set_number_mode(NumberMode::Normal);
             }
         });
@@ -284,6 +294,28 @@ impl Editor {
         self.number_mode = mode;
     }
 
+    /// Inserts as [`Editor::insert`] does, and says whether the insertion
+    /// was made: a refused one changes nothing, so neither may what follows
+    /// it, the number mode a button sets after its insertion.
+    fn inserted(&mut self, text: &str) -> bool {
+        let (start, end) = self.buffer.selection();
+        if !self.admits(&self.replacement(start..end, text.chars().count())) {
+            return false;
+        }
+        self.command(|editor| editor.insert_command(text));
+        true
+    }
+
+    /// Inserts around the selection as [`Editor::insert_between`] does, and
+    /// says whether the insertion was made.
+    fn inserted_between(&mut self, start: &str, end: &str, gravity: CursorGravity) -> bool {
+        if !self.admits(&self.around_selection(start.chars().count() + end.chars().count())) {
+            return false;
+        }
+        self.command(|editor| editor.insert_between_command(start, end, gravity));
+        true
+    }
+
     /// Insert's body.
     fn insert_command(&mut self, text: &str) {
         if !self.buffer.has_selection() {
@@ -347,8 +379,7 @@ impl Editor {
         if !self.buffer.has_selection() {
             if base_number.is_empty() {
                 self.insert("^");
-            } else {
-                self.insert(base_number);
+            } else if self.inserted(base_number) {
                 self.set_number_mode(NumberMode::Superscript);
             }
             return;
@@ -363,9 +394,13 @@ impl Editor {
             }
             return;
         };
+        let written = format!("{base_number}{superscript}");
+        if !self.admits(&self.replacement(start..end, written.chars().count())) {
+            return;
+        }
         let before = self.buffer.create_mark(start, true);
         self.delete_selection();
-        self.insert(&format!("{base_number}{superscript}"));
+        self.insert(&written);
         if base_number.is_empty() {
             let cursor = self.buffer.mark(before);
             self.buffer.select(cursor, cursor);

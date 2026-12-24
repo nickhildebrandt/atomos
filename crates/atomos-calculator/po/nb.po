@@ -1364,6 +1364,12 @@ msgstr "Kvadratet av null er ikke definert for en negativ eksponent"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Resultatet er for langt til å vises i fast format. Prøv andre resultatformater"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "Nullte rot av et tall er ikke definert"
 
@@ -2154,8 +2160,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Feil"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Rediger"

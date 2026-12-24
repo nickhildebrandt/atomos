@@ -680,6 +680,9 @@ msgstr "A cuenta dezaga ha rematau"
 msgid "Alarms and timers could not be changed"
 msgstr ""
 
+msgid "The sound could not be played"
+msgstr ""
+
 msgid "_Pause"
 msgstr ""
 

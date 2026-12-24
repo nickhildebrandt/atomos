@@ -40,6 +40,9 @@ pub struct Converter {
     /// Its context menu.
     #[template_child]
     pub(super) to_context_menu: TemplateChild<gtk::PopoverMenu>,
+    /// The converter's status line, which says its failures.
+    #[template_child]
+    pub(super) status: TemplateChild<gtk::Label>,
     /// The equation whose format and radix the converter writes with.
     pub(super) equation: OnceCell<Equation>,
     /// The categories, in the category list's order.
@@ -80,6 +83,7 @@ impl Default for Converter {
             to_entry: TemplateChild::default(),
             to_combo: TemplateChild::default(),
             to_context_menu: TemplateChild::default(),
+            status: TemplateChild::default(),
             equation: OnceCell::new(),
             categories: RefCell::default(),
             category: RefCell::default(),
@@ -136,6 +140,13 @@ impl ObjectImpl for Converter {
         self.parent_constructed();
         self.from_context_menu.set_parent(&*self.from_entry);
         self.to_context_menu.set_parent(&*self.to_entry);
+        // A failure belongs to the view that caused it: leaving the
+        // Conversion view, which hides the converter, ends it.
+        self.obj().connect_visible_notify(|converter| {
+            if !converter.is_visible() {
+                converter.say(None);
+            }
+        });
     }
 
     fn dispose(&self) {

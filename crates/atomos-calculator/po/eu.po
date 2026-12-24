@@ -1364,6 +1364,12 @@ msgstr "Zeroren berretura ez dago definituta berretzaile negatibo batentzat"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Emaitza luzeegia da formatu finkoan erakusteko. Saiatu beste formaturen batekin"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "Zenbaki baten 'erro zero' ez dago definituta"
 
@@ -2151,8 +2157,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Errorea"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Editatu"

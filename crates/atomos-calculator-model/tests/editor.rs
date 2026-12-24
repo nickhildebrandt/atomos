@@ -5,6 +5,8 @@
 //! derives its expectation from the upstream lines it cites, and the
 //! property tests at the end hold what every edit keeps.
 
+use std::time::{Duration, Instant};
+
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::editor::{CursorGravity, Editor, NumberMode};
 use atomos_calculator_model::equation::{Effect, Settings};
@@ -873,6 +875,403 @@ fn word_sizes_leave_what_they_cannot_mask() {
     editor.set_word_size(0);
     assert_eq!(editor.display(), "300");
     assert_eq!(editor.settings().word_size, 0);
+}
+
+/// The digits of `number` grouped by the separators' specification: the
+/// locale's rule (a group of `size` digits counted from the radix leftwards,
+/// the fraction ungrouped), applied to a digit string with an optional
+/// fraction.
+fn grouped_by_specification(number: &str, size: usize, separator: char) -> String {
+    let (whole, fraction) = number
+        .split_once('.')
+        .map_or((number, None), |(whole, fraction)| (whole, Some(fraction)));
+    let digits: Vec<char> = whole.chars().collect();
+    let mut written = String::new();
+    for (index, digit) in digits.iter().enumerate() {
+        let remaining = digits.len() - index;
+        if index > 0 && remaining.is_multiple_of(size) {
+            written.push(separator);
+        }
+        written.push(*digit);
+    }
+    if let Some(fraction) = fraction {
+        written.push('.');
+        written.push_str(fraction);
+    }
+    written
+}
+
+/// The bound on an expression's characters, the evaluation's.
+const BOUND: usize = Limits::interactive().input_characters;
+
+#[test]
+fn typing_is_bounded_at_what_an_evaluation_reads() {
+    // Requirement: every way in is bounded by the evaluation's
+    // input_characters, with its message (archreview-r31 R31-10). Technique:
+    // boundary values -- the bound, one past it -- on typing, which comes as
+    // a replacement of no characters. Oracle: Limits::interactive() and the
+    // evaluation, which reads the display at the bound and refuses one more.
+    let mut editor = blank_editor();
+    editor.replace_text(0..0, &"1".repeat(BOUND - 1));
+    editor.replace_text(BOUND - 1..BOUND - 1, "+");
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert_eq!(editor.status(), None);
+    let budget = Budget::new(Limits::interactive());
+    assert!(budget.check_input(&editor.equation()).is_ok());
+    editor.replace_text(BOUND..BOUND, "2");
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert!(
+        budget
+            .check_input(&format!("{}2", editor.equation()))
+            .is_err()
+    );
+    // Deleting is never refused, and makes room again.
+    editor.replace_text(BOUND - 1..BOUND, "");
+    assert_eq!(editor.status(), None);
+    editor.replace_text(BOUND - 1..BOUND - 1, "2");
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert!(editor.equation().ends_with('2'));
+}
+
+#[test]
+fn a_drop_over_a_selection_is_weighed_without_what_it_replaces() {
+    // Requirement: every way in is bounded by the evaluation's
+    // input_characters (archreview-r31 R31-10).
+    // Technique: boundary values of a drop, which replaces the selection.
+    // Oracle: the expression after the drop is the text kept and the text
+    // dropped, at most the bound.
+    let mut editor = blank_editor();
+    editor.replace_text(0..0, &"1".repeat(BOUND));
+    editor.replace_text(10..20, &"2".repeat(10));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert_eq!(editor.status(), None);
+    assert_eq!(editor.equation()[10..20], "2".repeat(10));
+    editor.replace_text(10..20, &"3".repeat(11));
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.equation()[10..20], "2".repeat(10));
+    // A refused edit is no step of the history.
+    editor.undo();
+    assert_eq!(editor.equation(), "1".repeat(BOUND));
+}
+
+#[test]
+fn a_paste_is_bounded_with_what_the_display_holds() {
+    // Requirement: every way in is bounded by the evaluation's
+    // input_characters (archreview-r31 R31-10).
+    // Technique: boundary values of a paste into a display that holds text
+    // already. Oracle: the bound is the expression's, not the paste's.
+    let mut editor = blank_editor();
+    editor.paste(&"1".repeat(BOUND));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    let mut editor = typed_into(blank_editor(), "12");
+    editor.paste(&"3".repeat(BOUND - 1));
+    assert_eq!(editor.display(), "12");
+    assert_eq!(status_words(&editor), "Expression is too long");
+    editor.paste(&"3".repeat(BOUND - 2));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+}
+
+#[test]
+fn digit_group_separators_are_no_characters_of_the_bound() {
+    // Requirement: the bound counts as the evaluation counts, in the
+    // equation, where a separator between digits is read past. Technique:
+    // boundary value with grouping shown. Oracle: the equation's length.
+    let mut editor = grouping_editor();
+    editor.replace_text(0..0, &"1".repeat(BOUND));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert!(editor.display().chars().count() > BOUND);
+    assert_eq!(editor.status(), None);
+    let end = editor.display().chars().count();
+    editor.replace_text(end..end, "1");
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.equation().chars().count(), BOUND);
+}
+
+#[test]
+fn the_buttons_the_command_line_and_an_answer_are_bounded_alike() {
+    // Requirement: every way in is bounded by the evaluation's
+    // input_characters (archreview-r31 R31-10).
+    // Technique: boundary values on every other way in: a button's
+    // insertion, an insertion around the selection, a selected integer made
+    // an exponent, a logarithm around the selection, and a text set whole.
+    // Oracle: the bound, and a shown answer read as its name `_ `.
+    let mut editor = blank_editor();
+    editor.set(&"1".repeat(BOUND));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    editor.set(&"1".repeat(BOUND + 1));
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    editor.insert_digit(2);
+    assert_eq!(status_words(&editor), "Expression is too long");
+    editor.select(0, 2);
+    editor.insert_between("(", ")", CursorGravity::End);
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    editor.insert_logarithm();
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    editor.select(0, 2);
+    editor.insert_exponent("10");
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert_eq!(status_words(&editor), "Expression is too long");
+    // A selected integer made an exponent is weighed as what replaces it.
+    editor.set(&"1".repeat(BOUND - 1));
+    editor.select(0, 2);
+    editor.insert_exponent("");
+    assert_eq!(editor.equation().chars().count(), BOUND - 1);
+    assert!(editor.display().starts_with("\u{b9}\u{b9}"));
+    // A shown answer is two characters of the expression, `_ `.
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(1_234_567));
+    let end = editor.display().chars().count();
+    editor.replace_text(end..end, &"+".repeat(BOUND - 2));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert_eq!(editor.status(), None);
+    let end = editor.display().chars().count();
+    editor.replace_text(end..end, "1");
+    assert_eq!(status_words(&editor), "Expression is too long");
+}
+
+#[test]
+fn a_refused_button_leaves_the_number_mode_as_it_was() {
+    // Requirement: a refused edit changes nothing (archreview-r31 R31-10;
+    // the quietfailures review's finding 2).
+    // Technique: boundary value, the display at the bound, for each button
+    // that sets a number mode after its insertion: a root with and without
+    // a selection, a logarithm, an exponent after a base and a minus in both
+    // its forms. Oracle: the mode and the superscript minus's choice before
+    // the press, and a digit typed after it, written as it was before.
+    let mut editor = blank_editor();
+    editor.set(&"1".repeat(BOUND));
+    editor.insert_logarithm();
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.number_mode(), NumberMode::Normal);
+    editor.insert_nth_root();
+    assert_eq!(editor.number_mode(), NumberMode::Normal);
+    editor.select(0, 2);
+    editor.insert_nth_root();
+    assert_eq!(editor.number_mode(), NumberMode::Normal);
+    editor.place_cursor(BOUND);
+    editor.insert_exponent("10");
+    assert_eq!(editor.number_mode(), NumberMode::Normal);
+    editor.set_number_mode(NumberMode::Subscript);
+    editor.insert_subtract();
+    assert_eq!(editor.number_mode(), NumberMode::Subscript);
+    editor.set_number_mode(NumberMode::Normal);
+    editor.backspace();
+    editor.backspace();
+    editor.insert_digit(5);
+    assert!(editor.equation().ends_with("15"));
+    // A refused superscript minus leaves the minus's choice open.
+    editor.insert_digit(2);
+    editor.set_number_mode(NumberMode::Superscript);
+    editor.insert_subtract();
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    editor.backspace();
+    editor.insert_subtract();
+    assert!(editor.equation().ends_with("5\u{207b}"));
+}
+
+#[test]
+fn an_edit_that_makes_the_answer_plain_counts_its_digits() {
+    // Requirement: every way in is bounded by the evaluation's
+    // input_characters (archreview-r31 R31-10).
+    // Technique: partition of the edits by whether they make the answer
+    // plain text. Oracle: an edit inside the answer reads it as its digits
+    // (math-equation.vala:1686-1763), so they count to the bound.
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(1_234_567));
+    let end = editor.display().chars().count();
+    editor.replace_text(end..end, &"+".repeat(BOUND - 7));
+    assert_eq!(editor.status(), None);
+    editor.replace_text(3..3, "8");
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.answer_span(), Some(0..7));
+    editor.replace_text(3..4, "8");
+    assert_eq!(editor.answer_span(), None);
+    assert_eq!(editor.equation().chars().count(), BOUND);
+}
+
+#[test]
+fn a_replacement_that_ends_at_the_answer_s_start_counts_its_digits() {
+    // Requirement: no edit passes the bound (archreview-r31 R31-10).
+    // Technique: boundary values of a replacement whose removed characters
+    // end where the answer starts: the deletion moves the answer to the
+    // insertion's place, which makes it plain text
+    // (math-equation.vala:1686-1763). Oracle: the equation's length after
+    // the edit, read by the evaluation's measure.
+    let shown = |pluses: usize| {
+        let mut editor = blank_editor();
+        editor.set_number(&whole_number(1_234_567));
+        editor.select(0, 7);
+        editor.insert_function("sqrt", true);
+        assert_eq!(editor.equation(), "sqrt(_ )");
+        let end = editor.display().chars().count();
+        editor.replace_text(end..end, &"+".repeat(pluses));
+        editor.select(0, 5);
+        editor
+    };
+    let mut editor = shown(BOUND - 8);
+    let before = editor.display();
+    editor.insert_digit(9);
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.display(), before);
+    let mut editor = shown(BOUND - 9);
+    editor.insert_digit(9);
+    assert_eq!(editor.status(), None);
+    assert_eq!(editor.answer_span(), None);
+    assert_eq!(editor.equation().chars().count(), BOUND);
+    assert!(editor.equation().starts_with("91234567)"));
+}
+
+#[test]
+fn a_logarithm_around_a_selection_inside_the_answer_is_refused_whole() {
+    // Requirement: a refused edit changes nothing (archreview-r31 R31-10).
+    // Technique: boundary values of a logarithm around a selection inside
+    // the answer, whose `log` makes the answer plain text. Oracle: the
+    // display before the edit, and the expression's length when it fits.
+    let shown = |pluses: usize| {
+        let mut editor = blank_editor();
+        editor.set_number(&whole_number(1_234_567));
+        editor.replace_text(7..7, &"+".repeat(pluses));
+        editor.select(3, 5);
+        editor
+    };
+    let mut editor = shown(BOUND - 11);
+    let before = editor.display();
+    editor.insert_logarithm();
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.display(), before);
+    let mut editor = shown(BOUND - 12);
+    editor.insert_logarithm();
+    assert_eq!(editor.status(), None);
+    assert!(editor.display().starts_with("123log(45)67"));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+}
+
+/// The lengths measurement 0244 measures: from a long paste to the bound
+/// of 64 Ki characters and past it.
+const LENGTHS: [usize; 5] = [1_000, 10_000, 30_000, 65_535, 100_000];
+
+/// Runs of each, the fastest and the median said.
+const RUNS: usize = 5;
+
+/// The fastest and the median of runs.
+fn summary(mut runs: Vec<Duration>) -> (Duration, Duration) {
+    runs.sort_unstable();
+    (runs[0], runs[runs.len() / 2])
+}
+
+/// What a paste of a long number, and a digit typed after it, cost on
+/// the thread that edits, where GTK's loop waits for them (measurement
+/// 0244).
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0244 is taken again, alone, in a release build"]
+fn a_long_paste_and_a_digit_typed_after_it() {
+    println!(
+        "length\tpaste fastest ms\tpaste median ms\tdigit fastest ms\tdigit median ms\tdisplay"
+    );
+    for length in LENGTHS {
+        let digits = "1".repeat(length);
+        let mut pastes = Vec::new();
+        let mut typings = Vec::new();
+        let mut shown = 0;
+        for _ in 0..RUNS {
+            let mut editor = grouping_editor();
+            let started = Instant::now();
+            editor.replace_text(0..0, &digits);
+            pastes.push(started.elapsed());
+            let end = editor.display().chars().count();
+            let started = Instant::now();
+            editor.replace_text(end..end, "1");
+            typings.push(started.elapsed());
+            shown = editor.display().chars().count();
+        }
+        let (paste_fastest, paste_median) = summary(pastes);
+        let (digit_fastest, digit_median) = summary(typings);
+        println!(
+            "{length}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{shown}",
+            paste_fastest.as_secs_f64() * 1e3,
+            paste_median.as_secs_f64() * 1e3,
+            digit_fastest.as_secs_f64() * 1e3,
+            digit_median.as_secs_f64() * 1e3,
+        );
+    }
+}
+
+proptest! {
+    // Each case edits a display of tens of thousands of characters.
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Requirement: the display groups the digits of every number as the
+    /// locale's rule writes them, typed or pasted. Technique: property over
+    /// every digit string with an optional fraction and the group sizes a
+    /// locale has. Oracle: [`grouped_by_specification`], the rule written
+    /// out.
+    #[test]
+    fn grouping_in_one_pass_is_the_locale_s_grouping(
+        number in "[1-9][0-9]{0,40}(\\.[0-9]{1,8})?",
+        size in 2usize..=4,
+    ) {
+        let mut serialiser = grouping_editor().serialiser().clone();
+        serialiser.separator_count = size;
+        let mut editor = Editor::new(Settings::default(), serialiser);
+        editor.replace_text(0..0, &number);
+        let expected = grouped_by_specification(&number, size, ',');
+        prop_assert_eq!(editor.display(), expected.clone());
+        let typed = typed_into(Editor::new(Settings::default(), editor.serialiser().clone()), &number);
+        prop_assert_eq!(typed.display(), expected);
+        prop_assert_eq!(editor.equation(), number);
+    }
+
+    /// Requirement: regrouping leaves the cursor after the same digits.
+    /// Technique: property over a number and a paste of digits anywhere in
+    /// it. Oracle: the digits before the cursor are those before the place
+    /// of the paste and the pasted ones, and the display is the
+    /// specification's grouping of the digits.
+    #[test]
+    fn regrouping_keeps_the_cursor_after_the_same_digits(
+        number in "[1-9][0-9]{0,30}",
+        pasted in "[0-9]{1,12}",
+        place in 0usize..32,
+    ) {
+        let mut editor = typed_into(grouping_editor(), &number);
+        let place = place.min(number.len());
+        let offset = editor
+            .display()
+            .char_indices()
+            .filter(|(_, character)| character.is_ascii_digit())
+            .nth(place)
+            .map_or(editor.display().chars().count(), |(index, _)| index);
+        editor.place_cursor(offset);
+        editor.paste(&pasted);
+        let digits = format!("{}{pasted}{}", &number[..place], &number[place..]);
+        prop_assert_eq!(editor.display(), grouped_by_specification(&digits, 3, ','));
+        let before: usize = editor
+            .display()
+            .chars()
+            .take(editor.cursor())
+            .filter(char::is_ascii_digit)
+            .count();
+        prop_assert_eq!(before, place + pasted.len());
+    }
+
+    /// Requirement: no edit from a display within the bound leaves one
+    /// beyond it. Technique: property over edits of every kind near the
+    /// bound. Oracle: the equation's length against the bound.
+    #[test]
+    fn no_edit_passes_the_bound(
+        start in 0usize..48,
+        length in 0usize..8,
+        text in "[0-9+,. ]{0,40}",
+        grouping in any::<bool>(),
+    ) {
+        let mut editor = if grouping { grouping_editor() } else { blank_editor() };
+        editor.replace_text(0..0, &"1".repeat(BOUND - 20));
+        editor.replace_text(start..start + length, &text);
+        prop_assert!(editor.equation().chars().count() <= BOUND);
+        editor.paste(&text);
+        prop_assert!(editor.equation().chars().count() <= BOUND);
+    }
 }
 
 proptest! {

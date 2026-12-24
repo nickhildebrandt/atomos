@@ -1364,6 +1364,12 @@ msgstr "La potenco de nulo ne difinitas por negativa eksponento"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "La rezulto estas tro longa por montri en fiksa formato. Provu aliajn rezultformatojn"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "La nula radiko de nombro estas nedifinita"
 
@@ -2161,8 +2167,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Eraro"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Redakti"
