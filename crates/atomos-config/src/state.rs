@@ -123,8 +123,10 @@ pub enum Loss {
     /// for the journal shipper's cursor, ships the whole journal the pool
     /// keeps again, so that the receiver holds every entry many times over
     /// (the cursor is kept only where that journal is, and so is never in
-    /// memory). In memory, the warning `state-in-memory` holds the build
-    /// until a pool keeps the place or the configuration acknowledges it.
+    /// memory) -- or has a person give again what only they can give, for
+    /// Bluetooth's bonds a pairing each. In memory, the warning
+    /// `state-in-memory` holds the build until a pool keeps the place or the
+    /// configuration acknowledges it.
     Holding,
     /// The machine's own upkeep falls behind -- a run of a timer missed
     /// while the machine was off is not made up: said with the build's
@@ -373,7 +375,7 @@ pub const BONDS: Place = Place {
     keeper: Keeper::Bluetooth,
     path: "/var/lib/bluetooth",
     dataset: "atomos-bluetooth",
-    unit: "bluetooth.service",
+    unit: Some("bluetooth.service"),
     // bluetoothd runs as a user of its own, whose bonds they are.
     user: crate::schema::hardware::BLUETOOTH_ACCOUNT,
     group: crate::schema::hardware::BLUETOOTH_ACCOUNT,
@@ -396,6 +398,7 @@ pub const BONDS: Place = Place {
     // Debian's unit names it in `StateDirectory=`: bluetoothd starts on its
     // bonds or not at all.
     reach: Reach::Required,
+    loss: Loss::Holding,
 };
 
 /// Every place of the model, in the order a machine's are said.
