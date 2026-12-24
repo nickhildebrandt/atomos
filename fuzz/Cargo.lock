@@ -702,6 +702,7 @@ dependencies = [
  "atomos-testd",
  "atomos-testkit",
  "atomos-text-editor-model",
+ "atomos-trusted-list",
  "atomos-toolchain-file",
  "atomos-update",
  "atomos-usb",
@@ -1637,6 +1638,16 @@ name = "atomos-toolchain-file"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo-configuration",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-trusted-list"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-xml",
+ "hex",
  "thiserror",
 ]
 

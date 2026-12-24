@@ -15,7 +15,8 @@
 //! is resolved from the declarations as this module records them, their
 //! values' references resolved: what canonicalisation renders and what a
 //! reader is given are one namespace, however its URI was spelled.
-//! Comments are passed over: canonical XML without comments, the only form
+//! A comment is kept only as the comment of the element it stands before
+//! ([`ElementNode::comment`]): canonical XML without comments, the only form
 //! atomos renders, omits them.
 
 use std::collections::{HashMap, HashSet};
@@ -72,6 +73,8 @@ pub struct ElementNode {
     pub attributes: Vec<AttributeNode>,
     /// What stands inside it, in order.
     pub content: Vec<Content>,
+    /// The comment just before it, as [`crate::Element::comment`] says.
+    pub comment: Option<String>,
 }
 
 /// A namespace declaration: `xmlns="..."` or `xmlns:<prefix>="..."`.
@@ -231,6 +234,9 @@ struct Tree {
     nodes: usize,
     /// The namespace declarations in scope.
     in_scope: usize,
+    /// The comment met since the last element's start or end, and since
+    /// text that is not whitespace.
+    comment: Option<String>,
 }
 
 impl Tree {
@@ -275,6 +281,7 @@ impl Tree {
     /// The element `start`, read at `at`, opened inside the innermost one,
     /// within `bounds`.
     fn opened(&mut self, start: &BytesStart<'_>, at: u64, bounds: &Bounds) -> Result<(), Error> {
+        let comment = self.comment.take();
         let refused = |failed: Failed| match failed {
             Failed::Read(error) => refusal(error, at, bounds),
             Failed::Refused(error) => error,
@@ -336,6 +343,7 @@ impl Tree {
                 declarations: declarations_made,
                 attributes,
                 content: Vec::new(),
+                comment,
             },
             text: 0,
             declarations,
@@ -405,6 +413,7 @@ impl Tree {
 
     /// The innermost element closed, and its declarations out of scope.
     fn closed(&mut self) {
+        self.comment = None;
         // The reader holds every end to its start, so an end always closes
         // an element that is open.
         let closed = self.open.pop();
@@ -423,6 +432,9 @@ impl Tree {
     /// whitespace, passed over.
     fn appended(&mut self, text: &str, at: u64, bounds: &Bounds) -> Result<(), Error> {
         let text = held_at(text, at)?;
+        if !text.chars().all(is_whitespace) {
+            self.comment = None;
+        }
         match self.open.last_mut() {
             Some(innermost) => {
                 if innermost.text + text.len() > bounds.text {
@@ -437,6 +449,17 @@ impl Tree {
             None if !text.chars().all(is_whitespace) => return Err(Error::Outside { at }),
             None => {}
         }
+        Ok(())
+    }
+
+    /// The comment `written`, read at `at`, kept for the element that
+    /// begins next, held to the bound of an element's text.
+    fn commented(&mut self, written: &str, at: u64, bounds: &Bounds) -> Result<(), Error> {
+        let written = held_at(written, at)?;
+        if written.len() > bounds.text {
+            return Err(Error::Long { limit: bounds.text });
+        }
+        self.comment = Some(written.to_owned());
         Ok(())
     }
 
@@ -493,6 +516,7 @@ pub fn read(input: &[u8], bounds: &Bounds) -> Result<Document, Error> {
         elements: 0,
         nodes: 0,
         in_scope: 0,
+        comment: None,
     };
     loop {
         let event = match reader.read_event() {
@@ -546,7 +570,13 @@ pub fn read(input: &[u8], bounds: &Bounds) -> Result<Document, Error> {
             }
             Event::DocType(_) => return Err(Error::Declared),
             Event::Eof => break,
-            Event::Empty(_) | Event::Comment(_) => {}
+            Event::Comment(written) => {
+                let written = written
+                    .xml10_content()
+                    .map_err(|error| syntax(error.into()))?;
+                tree.commented(&written, at, bounds)?;
+            }
+            Event::Empty(_) => {}
         }
     }
     match (tree.open.is_empty(), tree.root) {

@@ -36,7 +36,7 @@ pub fn sha256(bytes: &[u8]) -> [u8; SHA256] {
 ///
 /// [`Refused`](crate::Refused), where OpenSSL could not compute it.
 pub fn of(digest: crate::policy::Digest, bytes: &[u8]) -> Result<Vec<u8>, crate::Refused> {
-    Ok(openssl::hash::hash(digest.message_digest(), bytes)?.to_vec())
+    Ok(atomos_openssl::hash::hash(digest.message_digest(), bytes)?.to_vec())
 }
 
 /// A SHA-256 fed piece by piece, for what is not in memory at once: a file

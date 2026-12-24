@@ -4,7 +4,10 @@
 //! each holding its attributes, its text and its children, every name
 //! resolved by its namespace -- by the namespace's URI, never by the
 //! prefix a writer chose -- into the namespaces the caller tells apart
-//! ([`Spaces`]); and the escaping a document is written with.
+//! ([`Spaces`]); the document as it was written ([`document`]), which that
+//! tree is resolved from, and its Exclusive XML Canonicalization 1.0
+//! ([`canonical`]), what an XML signature is computed over (decision
+//! 0321); and the escaping a document is written with.
 //!
 //! A document comes from anyone: a scanner on the network, a project file
 //! from a message. So the reader is bounded before it is anything else,
@@ -23,32 +26,30 @@
 //! is an encoding other than UTF-8, a character XML 1.0 cannot hold, a
 //! prefix no declaration binds, an attribute given twice under one
 //! expanded name (Namespaces in XML, section 6.3) and text outside the
-//! root element. Processing instructions are passed over. A comment is
-//! kept only as the comment of the element it stands before
-//! ([`Element::comment`]), the one place a format gives a comment a
-//! meaning -- `xgettext`'s translator notes in a source -- and every other
-//! reader passes over it.
+//! root element. Processing instructions are passed over in the resolved
+//! tree; the document as written keeps them. A comment is kept only as the
+//! comment of the element it stands before ([`Element::comment`]), the one
+//! place a format gives a comment a meaning -- `xgettext`'s translator
+//! notes in a source -- and every other reader passes over it.
 
 #![forbid(unsafe_code)]
 
+pub mod canonical;
+pub mod document;
+
 use std::borrow::Cow;
-use std::collections::HashSet;
 use std::fmt::Debug;
 
-use quick_xml::NsReader;
-use quick_xml::XmlVersion;
 use quick_xml::escape::EscapeError;
-use quick_xml::events::{BytesStart, Event};
-use quick_xml::name::{NamespaceError, ResolveResult};
+use quick_xml::events::BytesStart;
+use quick_xml::name::NamespaceError;
+
+use crate::document::{Document, ElementNode, Namespace};
 
 /// The longest a namespace's name, its URI, may be: 256 bytes. The
 /// longest any format atomos reads uses is under a hundred; bounding it
 /// bounds what telling two attributes' namespaces apart costs.
 pub const LONGEST_NAMESPACE: usize = 256;
-
-/// The namespace of a declaration, `xmlns` and `xmlns:<prefix>`, as
-/// Namespaces in XML names it: what tells a declaration given twice.
-const DECLARATIONS: &[u8] = b"http://www.w3.org/2000/xmlns/";
 
 /// The most characters of a name a refusal shows.
 const ABRIDGED: usize = 64;
@@ -60,7 +61,8 @@ pub struct Bounds {
     pub bytes: usize,
     /// The deepest its elements may nest: the root element is at depth 1.
     pub depth: usize,
-    /// The most elements it may hold.
+    /// The most elements it may hold, its processing instructions counted
+    /// among them.
     pub elements: usize,
     /// The most attributes an element may have, its namespace
     /// declarations among them.
@@ -245,7 +247,7 @@ pub enum Error {
 }
 
 /// `name` abridged to its first characters, as a refusal names it.
-fn abridged(name: &[u8]) -> String {
+pub(crate) fn abridged(name: &[u8]) -> String {
     String::from_utf8_lossy(name)
         .chars()
         .take(ABRIDGED)
@@ -253,7 +255,7 @@ fn abridged(name: &[u8]) -> String {
 }
 
 /// The name `name`, read at `at`: UTF-8 of characters XML holds.
-fn named(name: &[u8], at: u64) -> Result<String, Error> {
+pub(crate) fn named(name: &[u8], at: u64) -> Result<String, Error> {
     std::str::from_utf8(name)
         .ok()
         .filter(|name| name.chars().all(holds))
@@ -264,7 +266,7 @@ fn named(name: &[u8], at: u64) -> Result<String, Error> {
 /// The refusal the tokeniser's `error`, met at `at`, is: a bound or a
 /// refusal of this crate's where the tokeniser met one first, else its
 /// own syntax error.
-fn refusal(error: quick_xml::Error, at: u64, bounds: &Bounds) -> Error {
+pub(crate) fn refusal(error: quick_xml::Error, at: u64, bounds: &Bounds) -> Error {
     match error {
         quick_xml::Error::Namespace(NamespaceError::TooManyDeclarations(_)) => {
             Error::Declarations {
@@ -278,151 +280,6 @@ fn refusal(error: quick_xml::Error, at: u64, bounds: &Bounds) -> Error {
     }
 }
 
-/// The URI `resolved` names, none for none; a prefix bound to nothing is
-/// an error.
-fn namespace<'r>(resolved: &ResolveResult<'r>) -> Result<Option<&'r [u8]>, Error> {
-    match resolved {
-        ResolveResult::Bound(namespace) => Ok(Some(namespace.0)),
-        ResolveResult::Unbound => Ok(None),
-        ResolveResult::Unknown(prefix) => Err(Error::Unbound(abridged(prefix))),
-    }
-}
-
-/// An element open while the reader goes through it: the element, and
-/// how many namespace declarations it made.
-struct Open<S> {
-    /// The element, its children so far.
-    element: Element<S>,
-    /// Its namespace declarations.
-    declarations: usize,
-}
-
-/// The tree as the reader builds it: the elements open, innermost last,
-/// the root once closed, and what the bounds count.
-struct Tree<S> {
-    /// The elements open.
-    open: Vec<Open<S>>,
-    /// The root element, once closed.
-    root: Option<Element<S>>,
-    /// The elements met so far.
-    elements: usize,
-    /// The namespace declarations in scope.
-    in_scope: usize,
-    /// The comment met since the last element's start or end, and since
-    /// text that is not whitespace.
-    comment: Option<String>,
-}
-
-impl<S: Spaces> Tree<S> {
-    /// The element `start`, in `space`, read at `at`, opened inside the
-    /// innermost one, within `bounds`.
-    fn opened(
-        &mut self,
-        reader: &NsReader<&[u8]>,
-        start: &BytesStart<'_>,
-        space: S,
-        at: u64,
-        bounds: &Bounds,
-    ) -> Result<(), Error> {
-        let comment = self.comment.take();
-        let refused = |failed: Failed| match failed {
-            Failed::Read(error) => refusal(error, at, bounds),
-            Failed::Refused(error) => error,
-        };
-        if self.root.is_some() {
-            return Err(Error::Roots);
-        }
-        if self.open.len() == bounds.depth {
-            return Err(Error::Deep {
-                limit: bounds.depth,
-            });
-        }
-        self.elements += 1;
-        if self.elements > bounds.elements {
-            return Err(Error::Crowded {
-                limit: bounds.elements,
-            });
-        }
-        let declarations = counted(start, bounds).map_err(refused)?;
-        self.in_scope += declarations;
-        if self.in_scope > bounds.declarations {
-            return Err(Error::Declarations {
-                limit: bounds.declarations,
-            });
-        }
-        let attributes = attributes(reader, start, at).map_err(refused)?;
-        self.open.push(Open {
-            element: Element {
-                space,
-                name: named(start.local_name().as_ref(), at)?,
-                attributes,
-                text: String::new(),
-                children: Vec::new(),
-                comment,
-            },
-            declarations,
-        });
-        Ok(())
-    }
-
-    /// The innermost element closed, and its declarations out of scope.
-    fn closed(&mut self) {
-        self.comment = None;
-        // The reader holds every end to its start, so an end always closes
-        // an element that is open.
-        let closed = self.open.pop();
-        self.in_scope -= closed.as_ref().map_or(0, |closed| closed.declarations);
-        let element = closed.map(|closed| closed.element);
-        match self.open.last_mut() {
-            Some(parent) => parent.element.children.extend(element),
-            None => self.root = element,
-        }
-    }
-
-    /// `text`, read at `at`, added to the innermost element, held to the
-    /// bound of an element's text; outside the root element, only
-    /// whitespace, passed over.
-    fn appended(&mut self, text: &str, at: u64, bounds: &Bounds) -> Result<(), Error> {
-        let text = held_at(text, at)?;
-        if !text.chars().all(is_whitespace) {
-            self.comment = None;
-        }
-        match self.open.last_mut() {
-            Some(innermost) => {
-                let element = &mut innermost.element;
-                if element.text.len() + text.len() > bounds.text {
-                    return Err(Error::Long { limit: bounds.text });
-                }
-                element.text.push_str(text);
-            }
-            None if !text.chars().all(is_whitespace) => return Err(Error::Outside { at }),
-            None => {}
-        }
-        Ok(())
-    }
-
-    /// The comment `written`, read at `at`, kept for the element that
-    /// begins next, held to the bound of an element's text.
-    fn commented(&mut self, written: &str, at: u64, bounds: &Bounds) -> Result<(), Error> {
-        let written = held_at(written, at)?;
-        if written.len() > bounds.text {
-            return Err(Error::Long { limit: bounds.text });
-        }
-        self.comment = Some(written.to_owned());
-        Ok(())
-    }
-
-    /// Nothing, where an element is open to hold what the reader met at
-    /// `at`: character data and references belong inside the root element.
-    fn inside(&self, at: u64) -> Result<(), Error> {
-        if self.open.is_empty() {
-            Err(Error::Outside { at })
-        } else {
-            Ok(())
-        }
-    }
-}
-
 /// The root element of `input`, its whole tree read within `bounds`, its
 /// names resolved into `S`.
 ///
@@ -430,80 +287,41 @@ impl<S: Spaces> Tree<S> {
 ///
 /// [`Error`], naming the bound exceeded or what is malformed.
 pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Error> {
-    if input.len() > bounds.bytes {
-        return Err(Error::Large {
-            limit: bounds.bytes,
-        });
-    }
-    let mut reader = NsReader::from_reader(input);
-    reader.config_mut().expand_empty_elements = true;
-    reader
-        .resolver_mut()
-        .set_max_declarations_per_element(bounds.declarations);
-    let mut tree = Tree {
-        open: Vec::new(),
-        root: None,
-        elements: 0,
-        in_scope: 0,
-        comment: None,
+    document::read(input, bounds).map(|document| resolved(&document))
+}
+
+/// The root element of `document`, its names resolved into `S`.
+#[must_use]
+pub fn resolved<S: Spaces>(document: &Document) -> Element<S> {
+    let space = |namespace: Option<Namespace>| {
+        S::named(namespace.map(|namespace| document.uri(namespace).as_bytes()))
     };
-    loop {
-        let (resolved, event) = match reader.read_resolved_event() {
-            Ok((resolved, event)) => (namespace(&resolved).map(S::named), event),
-            Err(error) => return Err(refusal(error, reader.error_position(), bounds)),
-        };
-        let at = reader.buffer_position();
-        let syntax = |source: quick_xml::Error| Error::Syntax { at, source };
-        match event {
-            Event::Start(start) => tree.opened(&reader, &start, resolved?, at, bounds)?,
-            Event::End(_) => tree.closed(),
-            Event::Text(text) => {
-                let text = text.xml10_content().map_err(|error| syntax(error.into()))?;
-                tree.appended(&text, at, bounds)?;
-            }
-            Event::CData(data) => {
-                let text = data.xml10_content().map_err(|error| syntax(error.into()))?;
-                tree.inside(at)?;
-                tree.appended(&text, at, bounds)?;
-            }
-            Event::GeneralRef(reference) => {
-                let character = match reference.resolve_char_ref().map_err(syntax)? {
-                    Some(character) => character,
-                    None => {
-                        predefined(&reference).ok_or_else(|| Error::Entity(abridged(&reference)))?
-                    }
-                };
-                tree.inside(at)?;
-                tree.appended(character.encode_utf8(&mut [0; 4]), at, bounds)?;
-            }
-            Event::Decl(declaration) => {
-                if let Some(encoding) = declaration.encoding() {
-                    let encoding = encoding.map_err(|error| syntax(error.into()))?;
-                    if !encoding.eq_ignore_ascii_case(b"utf-8") {
-                        return Err(Error::Encoding(abridged(&encoding)));
-                    }
-                }
-            }
-            Event::DocType(_) => return Err(Error::Declared),
-            Event::Eof => break,
-            Event::Comment(written) => {
-                let written = written
-                    .xml10_content()
-                    .map_err(|error| syntax(error.into()))?;
-                tree.commented(&written, at, bounds)?;
-            }
-            Event::Empty(_) | Event::PI(_) => {}
-        }
-    }
-    match (tree.open.is_empty(), tree.root) {
-        (true, Some(root)) => Ok(root),
-        _ => Err(Error::Unended),
+    resolve(&document.root, &space)
+}
+
+/// `node` and everything inside it, its names resolved by `space`.
+fn resolve<S: Spaces>(node: &ElementNode, space: &dyn Fn(Option<Namespace>) -> S) -> Element<S> {
+    Element {
+        space: space(node.namespace),
+        name: node.name.clone(),
+        attributes: node
+            .attributes
+            .iter()
+            .map(|attribute| Attribute {
+                space: space(attribute.namespace),
+                name: attribute.name.clone(),
+                value: attribute.value.clone(),
+            })
+            .collect(),
+        text: node.text(),
+        children: node.elements().map(|child| resolve(child, space)).collect(),
+        comment: node.comment.clone(),
     }
 }
 
 /// Why an element's attributes could not be read: the reader's own
 /// failure, which knows no position, or a refusal of this crate's.
-enum Failed {
+pub(crate) enum Failed {
     /// The reader's.
     Read(quick_xml::Error),
     /// This crate's.
@@ -513,7 +331,7 @@ enum Failed {
 /// How many namespace declarations `start` makes; its attributes held to
 /// their bound and each declared namespace to [`LONGEST_NAMESPACE`],
 /// before any of them is resolved.
-fn counted(start: &BytesStart<'_>, bounds: &Bounds) -> Result<usize, Failed> {
+pub(crate) fn counted(start: &BytesStart<'_>, bounds: &Bounds) -> Result<usize, Failed> {
     let mut attributes = 0;
     let mut declarations = 0;
     for attribute in start.attributes().with_checks(false) {
@@ -536,55 +354,14 @@ fn counted(start: &BytesStart<'_>, bounds: &Bounds) -> Result<usize, Failed> {
     Ok(declarations)
 }
 
-/// The attributes of `start`, read at `at`, each resolved by `reader`;
-/// namespace declarations passed over, and an expanded name given twice
-/// refused.
-fn attributes<S: Spaces>(
-    reader: &NsReader<&[u8]>,
-    start: &BytesStart<'_>,
-    at: u64,
-) -> Result<Vec<Attribute<S>>, Failed> {
-    let mut out = Vec::new();
-    let mut names = HashSet::new();
-    for attribute in start.attributes().with_checks(false) {
-        let attribute = attribute.map_err(|error| Failed::Read(error.into()))?;
-        let key = attribute.key;
-        let (space, local) = if key.as_namespace_binding().is_some() {
-            (Some(DECLARATIONS), key.into_inner())
-        } else {
-            let (resolved, local) = reader.resolver().resolve_attribute(key);
-            (
-                namespace(&resolved).map_err(Failed::Refused)?,
-                local.into_inner(),
-            )
-        };
-        if !names.insert((space, local)) {
-            return Err(Failed::Refused(Error::Repeated(abridged(local))));
-        }
-        if space == Some(DECLARATIONS) {
-            continue;
-        }
-        let value = attribute
-            .normalized_value(XmlVersion::Implicit1_0)
-            .map_err(Failed::Read)?;
-        held_at(&value, at).map_err(Failed::Refused)?;
-        out.push(Attribute {
-            space: S::named(space),
-            name: named(local, at).map_err(Failed::Refused)?,
-            value: value.into_owned(),
-        });
-    }
-    Ok(out)
-}
-
 /// Whether `character` is whitespace as XML says it: a space, a tab, a
 /// line feed or a carriage return.
-fn is_whitespace(character: char) -> bool {
+pub(crate) fn is_whitespace(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\n' | '\r')
 }
 
 /// `text`, where XML [`holds`] every character of it; read at `at`.
-fn held_at(text: &str, at: u64) -> Result<&str, Error> {
+pub(crate) fn held_at(text: &str, at: u64) -> Result<&str, Error> {
     if text.chars().all(holds) {
         Ok(text)
     } else {
@@ -593,7 +370,7 @@ fn held_at(text: &str, at: u64) -> Result<&str, Error> {
 }
 
 /// The character one of XML's five predefined entities stands for.
-fn predefined(name: &[u8]) -> Option<char> {
+pub(crate) fn predefined(name: &[u8]) -> Option<char> {
     match name {
         b"lt" => Some('<'),
         b"gt" => Some('>'),

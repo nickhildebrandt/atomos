@@ -2615,6 +2615,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-trusted-list"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-xml",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-tui"
 version = "0.1.0"
 dependencies = [
