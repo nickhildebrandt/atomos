@@ -5146,6 +5146,22 @@ Two rules govern them, and the second is the one that gets forgotten:
   lets one target serve `afl.rs`, `proptest`, and `cargo-fuzz` should the
   sanitizer flags ever stabilise. It is also why fuzzing a parser is cheap
   enough to do continuously.
+- **A parser's depth is bounded, and a stack that runs out is a finding**
+  (archreview-r30, archreview-r39 R39-7). A reader of input from outside
+  counts every level it recurses -- a bracket, a block or a call nested in
+  another, and each link of a chain it reads by recursion, as an `elif` or
+  a chained `else` -- against one named bound of its own, and refuses past
+  it with its own error. A stack that overflows aborts the process, which no
+  caller catches: atomos-jinja's `elif` chain of 10,000 links ended a 2 MiB
+  thread so, where Jinja2, whose one recursion limit holds for the whole
+  interpreter, refuses the template. A chain is better read as a list,
+  which needs no bound at all. The bound's test reaches it and goes one
+  past it on a thread of a small fixed stack, and the parser's fuzz target
+  runs every input on such a stack, chosen by measurement under
+  instrumentation: twice what the deepest input the bounds allow needs, so
+  that a level the bound misses overflows within kilobytes of input, not
+  past AFL's largest input of 1 MB (`render_template`: 1 MiB, the deepest
+  template needs at most 448 KiB in any build, measurement 0247).
 - **A protocol a server keeps state for is driven, not only read.** Where
   the parsing is a library's (`wayland-backend` frames every Wayland message)
   and what is atomos's is the state machine the parsed requests drive, the

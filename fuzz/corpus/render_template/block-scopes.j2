@@ -1,0 +1,1 @@
+P{% set port = 80 %}{% filter upper %}{% set port = 8080 %}x{% endfilter %}{{ port }}{% set c %}{% set port = 1 %}{{ port }}{% endset %}{{ c }}{% autoescape true %}{% set y = 1 %}{% endautoescape %}{{ y is defined }}{% set ns = namespace(x=1) %}{% filter lower %}{% set ns.x = 2 %}{% endfilter %}{{ ns.x }}

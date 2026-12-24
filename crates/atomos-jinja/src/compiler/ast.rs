@@ -9,12 +9,18 @@
 //! each node boxed with the span it was read from, so that an error points at
 //! the text it came from.
 //!
-//! What can be known before a render is worked out here too: an expression of
-//! constants alone -- a literal list, `1 + 2`, `'a' ~ 'b'` -- is folded to its
-//! value, bounded as the same expression would be at render time.
+//! What can be known before a render is worked out here too, by the
+//! [`Folder`] the parser hands each node to as it builds it: an expression of
+//! constants alone -- a literal list, `1 + 2`, `'a' ~ 'b'` -- becomes its
+//! value. A node is folded once, when it is built, from children folded
+//! before it; and only into a value of little text, the template's folding
+//! making little text in all. What would make more is left to the render,
+//! which bounds it and pays for it in fuel (decision 0030, "the work is
+//! bounded, always").
 
 use std::ops::Deref;
 
+use crate::bounds::MAX_ITEMS;
 use crate::compiler::tokens::Span;
 use crate::value::{Value, ValueMap, ops, python_order};
 
@@ -104,40 +110,135 @@ impl Expr<'_> {
             Expr::Map(s) => s.span(),
         }
     }
+}
 
-    /// The expression's value, where it is made of constants alone and can be
-    /// worked out before a render; none where a name, a call or a filter is in
-    /// it, or where working it out would fail, which the render then says.
-    pub(crate) fn as_const(&self) -> Option<Value> {
-        match self {
-            Expr::Const(c) => Some(c.value.clone()),
-            Expr::List(l) => l.as_const(),
-            Expr::Map(m) => m.as_const(),
-            Expr::UnaryOp(c) => match c.op {
-                UnaryOpKind::Not => c.expr.as_const().map(|value| Value::from(!value.is_true())),
-                UnaryOpKind::Neg => c.expr.as_const().and_then(|v| ops::neg(&v).ok()),
-                UnaryOpKind::Pos => c.expr.as_const().and_then(|v| ops::pos(&v).ok()),
-            },
-            Expr::BinOp(c) => {
-                let (Some(left), Some(right)) = (c.left.as_const(), c.right.as_const()) else {
-                    return None;
-                };
-                eval_binop(c.op, &left, &right)
-            }
-            Expr::Compare(c) => {
-                let mut left = c.expr.as_const()?;
-                for op in &c.ops {
-                    let right = op.expr.as_const()?;
-                    if !eval_compare(op.op, &left, &right)?.is_true() {
-                        return Some(Value::from(false));
-                    }
-                    left = right;
-                }
-                Some(Value::from(true))
-            }
-            _ => None,
+/// The most text one value folded before a render holds: past it, the
+/// operator is left to the render. Upstream's 3.1.0 holds folding to the
+/// same kilobyte.
+pub(crate) const FOLDED_TEXT_MAX: usize = 1 << 10;
+
+/// The most text the folding of one template makes in all, every value it
+/// makes counted, the ones a larger fold then takes in among them: past it,
+/// what is left is left to the render. A template's own text is at most 16
+/// MiB; its folding is held to a sixteenth of that, whatever it writes.
+pub(crate) const FOLDED_TEXT_TOTAL: usize = 1 << 20;
+
+/// Constant folding, which the parser hands every node it builds of
+/// operators, lists and tables: a node whose operands are constants becomes
+/// the constant it works out to, where that is cheap -- no list or table an
+/// operator makes, no text past [`FOLDED_TEXT_MAX`], and no more than
+/// [`FOLDED_TEXT_TOTAL`] of text made by one template's folding.
+///
+/// Its children were folded when they were built, before it, so each value
+/// is worked out once; and the length of text is worked out before the text
+/// is made, so a fold refused costs nothing.
+pub(crate) struct Folder {
+    /// What text the template's folding may still make.
+    text_left: usize,
+}
+
+impl Folder {
+    /// The folding of a template, none of its text made yet.
+    pub(crate) fn new() -> Folder {
+        Folder {
+            text_left: FOLDED_TEXT_TOTAL,
         }
     }
+
+    /// `expr` as the constant it works out to, where it is made of constants
+    /// alone and folding it is cheap; otherwise `expr` as it is, which the
+    /// render works out -- or refuses, where it fails.
+    pub(crate) fn fold<'a>(&mut self, expr: Expr<'a>) -> Expr<'a> {
+        let value = match &expr {
+            Expr::List(list) => list.as_const(),
+            Expr::Map(map) => map.as_const(),
+            Expr::UnaryOp(unary) => constant(&unary.expr).and_then(|value| match unary.op {
+                UnaryOpKind::Not => Some(Value::from(!value.is_true())),
+                UnaryOpKind::Neg => ops::neg(value).ok(),
+                UnaryOpKind::Pos => ops::pos(value).ok(),
+            }),
+            Expr::BinOp(binop) => match (constant(&binop.left), constant(&binop.right)) {
+                (Some(left), Some(right)) => self.fold_binop(binop.op, left, right),
+                _ => None,
+            },
+            Expr::Compare(compare) => fold_compare(compare),
+            _ => None,
+        };
+        match value {
+            Some(value) => Expr::Const(Spanned::new(Const { value }, expr.span())),
+            None => expr,
+        }
+    }
+
+    fn fold_binop(&mut self, op: BinOpKind, left: &Value, right: &Value) -> Option<Value> {
+        if matches!(op, BinOpKind::Add | BinOpKind::Mul | BinOpKind::Concat) {
+            // A list or a table an operator makes -- joined, repeated, or
+            // written out as text -- is the render's to bound and pay for.
+            if left.as_object().is_some() || right.as_object().is_some() {
+                return None;
+            }
+            if let Some(length) = text_made(op, left, right) {
+                if length > FOLDED_TEXT_MAX.min(self.text_left) {
+                    return None;
+                }
+                self.text_left -= length;
+            }
+        }
+        eval_binop(op, left, right)
+    }
+
+    /// What text the folding has made so far.
+    #[cfg(test)]
+    pub(crate) fn text_made(&self) -> usize {
+        FOLDED_TEXT_TOTAL - self.text_left
+    }
+}
+
+/// The value of an expression that is a constant.
+fn constant<'e>(expr: &'e Expr<'_>) -> Option<&'e Value> {
+    match expr {
+        Expr::Const(constant) => Some(&constant.value),
+        _ => None,
+    }
+}
+
+/// How long the text is that `op` makes of `left` and `right`, neither a
+/// list nor a table, worked out before it is made: none where it makes no
+/// text, or fails, which working it out then says.
+fn text_made(op: BinOpKind, left: &Value, right: &Value) -> Option<usize> {
+    match op {
+        BinOpKind::Add => Some(left.as_str()?.len().saturating_add(right.as_str()?.len())),
+        BinOpKind::Concat => Some(
+            crate::bounds::text_of(left)
+                .ok()?
+                .len()
+                .saturating_add(crate::bounds::text_of(right).ok()?.len()),
+        ),
+        BinOpKind::Mul => {
+            let (text, count) = match (left.as_str(), right.as_str()) {
+                (Some(text), None) => (text, right),
+                (None, Some(text)) => (text, left),
+                _ => return None,
+            };
+            Some(
+                text.len()
+                    .saturating_mul(ops::repeat_count(count, "strings").ok()?),
+            )
+        }
+        _ => None,
+    }
+}
+
+fn fold_compare(compare: &Compare<'_>) -> Option<Value> {
+    let mut left = constant(&compare.expr)?;
+    for op in &compare.ops {
+        let right = constant(&op.expr)?;
+        if !eval_compare(op.op, left, right)?.is_true() {
+            return Some(Value::from(false));
+        }
+        left = right;
+    }
+    Some(Value::from(true))
 }
 
 fn eval_binop(op: BinOpKind, left: &Value, right: &Value) -> Option<Value> {
@@ -152,12 +253,12 @@ fn eval_binop(op: BinOpKind, left: &Value, right: &Value) -> Option<Value> {
         BinOpKind::Concat => {
             let left = crate::bounds::text_of(left).ok()?;
             let right = crate::bounds::text_of(right).ok()?;
-            // Past the bound it is left to the render, which refuses it.
-            (left.len() + right.len() <= crate::bounds::MAX_TEXT)
-                .then(|| Value::from([left, right].concat()))
+            Some(Value::from([left, right].concat()))
         }
-        BinOpKind::Eq => Some(Value::from(left == right)),
-        BinOpKind::Ne => Some(Value::from(left != right)),
+        BinOpKind::Eq => crate::value::equal(left, right).ok().map(Value::from),
+        BinOpKind::Ne => crate::value::equal(left, right)
+            .ok()
+            .map(|equal| Value::from(!equal)),
         BinOpKind::Lt => python_order("<", left, right).ok().map(Value::from),
         BinOpKind::Lte => python_order("<=", left, right).ok().map(Value::from),
         BinOpKind::Gt => python_order(">", left, right).ok().map(Value::from),
@@ -179,8 +280,10 @@ fn eval_binop(op: BinOpKind, left: &Value, right: &Value) -> Option<Value> {
 
 fn eval_compare(op: CompareOpKind, left: &Value, right: &Value) -> Option<Value> {
     match op {
-        CompareOpKind::Eq => Some(Value::from(left == right)),
-        CompareOpKind::Ne => Some(Value::from(left != right)),
+        CompareOpKind::Eq => crate::value::equal(left, right).ok().map(Value::from),
+        CompareOpKind::Ne => crate::value::equal(left, right)
+            .ok()
+            .map(|equal| Value::from(!equal)),
         CompareOpKind::Lt => python_order("<", left, right).ok().map(Value::from),
         CompareOpKind::Lte => python_order("<=", left, right).ok().map(Value::from),
         CompareOpKind::Gt => python_order(">", left, right).ok().map(Value::from),
@@ -212,11 +315,15 @@ pub(crate) struct ForLoop<'a> {
     pub(crate) else_body: Vec<Stmt<'a>>,
 }
 
-/// An if/else condition.
+/// An `if` statement: the `if` and each `elif` after it, as a test and the
+/// body it guards, in the order written, and what an `else` holds.
+///
+/// The branches are a list, not an `if` nested in the `else` of the one
+/// before: a chain of `elif` is as deep as one `if`, however long it is, for
+/// everything that walks or drops it.
 pub(crate) struct IfCond<'a> {
-    pub(crate) expr: Expr<'a>,
-    pub(crate) true_body: Vec<Stmt<'a>>,
-    pub(crate) false_body: Vec<Stmt<'a>>,
+    pub(crate) branches: Vec<(Expr<'a>, Vec<Stmt<'a>>)>,
+    pub(crate) else_body: Vec<Stmt<'a>>,
 }
 
 /// A with block.
@@ -404,19 +511,21 @@ pub(crate) struct List<'a> {
 }
 
 impl List<'_> {
-    /// The list as one value, where every item is a constant.
+    /// The list as one value, where every item is a constant and the items
+    /// are within the bound on a list's, which the render refuses a list
+    /// past.
     pub(crate) fn as_const(&self) -> Option<Value> {
-        if !self.items.iter().all(|x| matches!(x, Expr::Const(_))) {
+        if self.items.len() > MAX_ITEMS {
             return None;
         }
-
-        let items = self.items.iter();
-        let sequence = items.filter_map(|expr| match expr {
-            Expr::Const(v) => Some(v.value.clone()),
-            _ => None,
-        });
-
-        Some(Value::from(sequence.collect::<Vec<_>>()))
+        let mut items = Vec::with_capacity(self.items.len());
+        for item in &self.items {
+            let Expr::Const(item) = item else {
+                return None;
+            };
+            items.push(item.value.clone());
+        }
+        Some(Value::from(items))
     }
 }
 
@@ -427,21 +536,24 @@ pub(crate) struct Map<'a> {
 }
 
 impl Map<'_> {
-    /// The table as one value, where every key and every value is a constant.
+    /// The table as one value, where every key and every value is a constant
+    /// and every key is one a table takes, within the bound on a table's
+    /// pairs; a key it refuses, or a table past the bound, is left to the
+    /// render, which refuses it (`{{ {{}: 2} }}`, as Jinja2 does).
     pub(crate) fn as_const(&self) -> Option<Value> {
-        if !self.keys.iter().all(|x| matches!(x, Expr::Const(_)))
-            || !self.values.iter().all(|x| matches!(x, Expr::Const(_)))
-        {
+        if self.keys.len() > MAX_ITEMS {
             return None;
         }
-
         let mut rv = ValueMap::new();
         for (key, value) in self.keys.iter().zip(self.values.iter()) {
-            if let (Expr::Const(maybe_key), Expr::Const(value)) = (key, value) {
-                rv.insert(maybe_key.value.clone(), value.value.clone());
+            let (Expr::Const(key), Expr::Const(value)) = (key, value) else {
+                return None;
+            };
+            if crate::value::assert_key(&key.value).is_err() {
+                return None;
             }
+            rv.insert(key.value.clone(), value.value.clone());
         }
-
         Some(Value::from_object(rv))
     }
 }

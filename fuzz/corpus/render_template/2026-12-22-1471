@@ -1,1 +1,1 @@
-{% set ns = namespace() %}{% for i in range(10) if i  %}e(-0) if i is odd 8}{% set ns.v = ns.v%}{% endfor %}{{ ns|batch(1)|bat.v }}
+P{% set ns = namespace() %}{% for i in range(10) if i  %}e(-0) if i is odd 8}{% set ns.v = ns.v%}{% endfor %}{{ ns|batch(1)|bat.v }}

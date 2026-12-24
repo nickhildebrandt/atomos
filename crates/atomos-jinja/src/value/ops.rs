@@ -11,6 +11,7 @@
 
 use crate::bounds::{MAX_ITEMS, MAX_TEXT, collect_bounded, too_long, too_many};
 use crate::error::{Error, ErrorKind};
+use crate::escaping::markup_joined;
 use crate::macros::{ok, some};
 use crate::numeric;
 use crate::value::merge_object::MergeSeq;
@@ -101,8 +102,7 @@ pub(crate) fn coerce<'x>(a: &'x Value, b: &'x Value, lossy: bool) -> Option<Coer
 
 /// A slice's first index and how many it takes, going forward, as Python
 /// resolves them: a negative index counts from the end, and both are held to
-/// the sequence. The length is asked for only where an index needs it, so
-/// that a sequence of unknown length can be sliced from its start.
+/// the sequence. The length is asked for only where an index needs it.
 fn forward(start: Option<i64>, end: Option<i64>, len: impl FnOnce() -> usize) -> (usize, usize) {
     let start = start.unwrap_or(0);
     if let (Ok(from), Some(Ok(to))) = (usize::try_from(start), end.map(usize::try_from)) {
@@ -183,71 +183,58 @@ pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Resu
     }
 
     let kind = value.kind();
-    let error = Err(Error::new(
-        ErrorKind::InvalidOperation,
-        format!("value of type {kind} cannot be sliced"),
-    ));
-
     match value.0 {
+        // Safe text sliced is safe, as markupsafe slices `Markup`.
         ValueRepr::String(..) | ValueRepr::SmallStr(_) if let Some(s) = value.as_str() => {
             // Read through however little it keeps.
             fuel::read(s.len());
-            if let Ok(step) = usize::try_from(step) {
+            let sliced = if let Ok(step) = usize::try_from(step) {
                 let (start, len) = forward(start, end, || s.chars().count());
-                Ok(Value::from(
-                    s.chars()
+                s.chars().skip(start).take(len).step_by(step).collect()
+            } else {
+                let chars: Vec<char> = s.chars().collect();
+                backward(start, end, step.unsigned_abs(), chars.len())
+                    .map(|i| chars[i])
+                    .collect()
+            };
+            Ok(value.preserve_safety(sliced))
+        }
+        // A slice is a list, as Python's of a list is: compared, ordered and
+        // printed as one.
+        ValueRepr::Object(obj) if matches!(obj.repr(), ObjectRepr::Seq | ObjectRepr::Iterable) => {
+            // What gives no items is sliced as giving none.
+            let iter = obj.try_iter().into_iter().flatten();
+            // Forward over a sequence that says its length, through only
+            // what the slice takes.
+            if let Ok(step) = usize::try_from(step)
+                && let Some(len) = obj.enumerator_len()
+            {
+                let (start, len) = forward(start, end, || len);
+                return collect_bounded(iter.skip(start).take(len).step_by(step)).map(Value::from);
+            }
+            // Otherwise gathered first, bounded as a list is, and sliced as
+            // long as it is: backward, or forward over a sequence that does
+            // not say its length -- one way for both.
+            let items = ok!(collect_bounded(iter));
+            Ok(Value::from(match usize::try_from(step) {
+                Ok(step) => {
+                    let (start, len) = forward(start, end, || items.len());
+                    items
+                        .into_iter()
                         .skip(start)
                         .take(len)
                         .step_by(step)
-                        .collect::<String>(),
-                ))
-            } else {
-                let chars: Vec<char> = s.chars().collect();
-                Ok(Value::from(
-                    backward(start, end, step.unsigned_abs(), chars.len())
-                        .map(move |i| chars[i])
-                        .collect::<String>(),
-                ))
-            }
+                        .collect::<Vec<_>>()
+                }
+                Err(_) => backward(start, end, step.unsigned_abs(), items.len())
+                    .map(|i| items[i].clone())
+                    .collect(),
+            }))
         }
-        ValueRepr::Object(obj) if matches!(obj.repr(), ObjectRepr::Seq | ObjectRepr::Iterable) => {
-            if let Ok(step) = usize::try_from(step) {
-                let len = obj.enumerator_len().unwrap_or_default();
-                let (start, len) = forward(start, end, || len);
-                let obj = obj.clone();
-                Ok(Value::make_iterable(
-                    move || -> Box<dyn Iterator<Item = Value> + Send + Sync> {
-                        if let Some(iter) = obj.try_iter() {
-                            Box::new(iter.skip(start).take(len).step_by(step))
-                        } else {
-                            Box::new(None.into_iter())
-                        }
-                    },
-                ))
-            } else {
-                let obj = obj.clone();
-                Ok(Value::make_iterable(
-                    move || -> Box<dyn Iterator<Item = Value> + Send + Sync> {
-                        if let Some(iter) = obj.try_iter() {
-                            // Gathered first, as a list is bounded.
-                            let vec = match collect_bounded(iter) {
-                                Ok(vec) => vec,
-                                Err(error) => {
-                                    return Box::new(Some(Value::from(error)).into_iter());
-                                }
-                            };
-                            Box::new(
-                                backward(start, end, step.unsigned_abs(), vec.len())
-                                    .map(move |i| vec[i].clone()),
-                            )
-                        } else {
-                            Box::new(None.into_iter())
-                        }
-                    },
-                ))
-            }
-        }
-        _ => error,
+        _ => Err(Error::new(
+            ErrorKind::InvalidOperation,
+            format!("value of type {kind} cannot be sliced"),
+        )),
     }
 }
 
@@ -387,8 +374,9 @@ fn materialise_seq_concat(lhs: &Value, rhs: &Value, len: usize) -> Result<Value,
     Ok(Value::from(rv))
 }
 
-/// `lhs + rhs`: numbers added, exact to 128 bits; text joined, bounded; two
-/// lists joined without copying either.
+/// `lhs + rhs`: numbers added, exact to 128 bits; text joined, bounded --
+/// as markupsafe joins it where either is safe: the other escaped, the whole
+/// safe; two lists joined without copying either.
 pub(crate) fn add(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     if matches!(lhs.kind(), ValueKind::Seq | ValueKind::Iterable)
         && matches!(rhs.kind(), ValueKind::Seq | ValueKind::Iterable)
@@ -423,6 +411,9 @@ pub(crate) fn add(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
             .ok_or_else(|| too_large("+"))
             .map(int_as_value),
         Some(CoerceResult::F64(a, b)) => Ok((a + b).into()),
+        Some(CoerceResult::Str(a, b)) if lhs.is_safe() || rhs.is_safe() => {
+            markup_joined([(a, lhs.is_safe()), (b, rhs.is_safe())])
+        }
         Some(CoerceResult::Str(a, b)) if a.len() + b.len() > MAX_TEXT => Err(too_long()),
         Some(CoerceResult::Str(a, b)) => Ok(Value::from([a, b].concat())),
         _ => Err(impossible_op("+", lhs, rhs)),
@@ -455,18 +446,18 @@ pub(crate) fn rem(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
 }
 
 /// `lhs * rhs`: numbers multiplied, exact to 128 bits; text or a list
-/// repeated, bounded before it is made.
+/// repeated, bounded before it is made -- safe text repeated safe.
 pub(crate) fn mul(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
-    if let Some((s, n)) = lhs
+    if let Some((text, s, n)) = lhs
         .as_str()
-        .map(|s| (s, rhs))
-        .or_else(|| rhs.as_str().map(|s| (s, lhs)))
+        .map(|s| (lhs, s, rhs))
+        .or_else(|| rhs.as_str().map(|s| (rhs, s, lhs)))
     {
         let n = ok!(repeat_count(n, "strings"));
         if !matches!(s.len().checked_mul(n), Some(len) if len <= MAX_TEXT) {
             return Err(too_long());
         }
-        return Ok(Value::from(s.repeat(n)));
+        return Ok(text.preserve_safety(s.repeat(n)));
     } else if let Some((seq, n)) = lhs
         .as_object()
         .map(|s| (s, rhs))
@@ -488,7 +479,7 @@ pub(crate) fn mul(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
 
 /// How often text or a list is repeated, as Python counts it: an integer,
 /// a truth among them, and none at all for one below one.
-fn repeat_count(n: &Value, what: &str) -> Result<usize, Error> {
+pub(crate) fn repeat_count(n: &Value, what: &str) -> Result<usize, Error> {
     let count = match n.0 {
         ValueRepr::Bool(_)
         | ValueRepr::U64(_)
@@ -512,50 +503,33 @@ fn repeat_count(n: &Value, what: &str) -> Result<usize, Error> {
     }
 }
 
+/// A sequence repeated `n` times, as Python's `[1, 2] * 2`: a list,
+/// compared, ordered and printed as one, of at most [`MAX_ITEMS`].
 fn repeat_iterable(n: &Value, seq: &DynObject) -> Result<Value, Error> {
     let n = ok!(repeat_count(n, "sequences and iterables"));
-
-    let len = ok!(seq.enumerator_len().ok_or_else(|| {
-        Error::new(
+    if seq.enumerator_len().is_none() {
+        return Err(Error::new(
             ErrorKind::InvalidOperation,
             "cannot repeat unsized iterables",
-        )
-    }));
-
-    // The length is checked, as a repeated string's is: unchecked it was a
-    // panic where overflow is checked and a wrong length where it is not.
-    let total = ok!(len
+        ));
+    }
+    let items = ok!(collect_bounded(seq.try_iter().into_iter().flatten()));
+    // Counted before a list is made: unchecked it was a panic where
+    // overflow is checked and a wrong length where it is not. An empty
+    // sequence repeated is empty, whatever `n`.
+    let total = ok!(items
+        .len()
         .checked_mul(n)
         .filter(|&total| total <= MAX_ITEMS)
         .ok_or_else(too_many));
-    // An empty sequence repeated is empty, answered at once rather than as
-    // `n` turns of nothing -- one instruction that neither fuel nor a bound
-    // on the output sees.
-    let n = if total == 0 { 0 } else { n };
-
-    // This is not optimal.  We only query the enumerator for the length once
-    // but we support repeated iteration.  We could both lie about our length
-    // here and we could actually deal with an object that changes how much
-    // data it returns.  This is not really permissible so we won't try to
-    // improve on this here.
-    let seq = seq.clone();
-    Ok(Value::make_iterable(move || {
-        let seq = seq.clone();
-        LenIterWrap(
-            total,
-            (0..n).flat_map(move |_| {
-                seq.try_iter().unwrap_or_else(|| {
-                    Box::new(std::iter::repeat_n(
-                        Value::from(Error::new(
-                            ErrorKind::InvalidOperation,
-                            "iterable did not iterate against expectations",
-                        )),
-                        len,
-                    ))
-                })
-            }),
-        )
-    }))
+    Ok(Value::from(
+        items
+            .iter()
+            .cycle()
+            .take(total)
+            .cloned()
+            .collect::<Vec<_>>(),
+    ))
 }
 
 /// `lhs / rhs`, always a float, as Python 3 divides; by nought is refused.
@@ -670,8 +644,17 @@ pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error>
                 ok!(super::assert_hashable(value));
                 obj.get_value(value).is_some()
             }
+            // Item by item until one equals, as Python looks: an undefined
+            // item before it is refused, one after it never met.
             ObjectRepr::Seq | ObjectRepr::Iterable => {
-                obj.try_iter().into_iter().flatten().any(|v| &v == value)
+                let mut found = false;
+                for item in obj.try_iter().into_iter().flatten() {
+                    if ok!(super::equal(&item, value)) {
+                        found = true;
+                        break;
+                    }
+                }
+                found
             }
         }
     } else {

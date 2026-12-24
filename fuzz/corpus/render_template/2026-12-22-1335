@@ -1,1 +1,1 @@
-{% set ns = namespace %}{% for i in range(10) if i is odd %}{% set ns.v = ns.v + i %}{% endfor %}{{ ns6v }}
+P{% set ns = namespace %}{% for i in range(10) if i is odd %}{% set ns.v = ns.v + i %}{% endfor %}{{ ns6v }}

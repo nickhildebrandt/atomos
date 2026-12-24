@@ -8,9 +8,11 @@
 //! `{% autoescape %}` block -- markupsafe's five entities, as Jinja2 writes
 //! them -- and text marked safe as it is, always.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 
+use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::Error;
+use crate::macros::ok;
 use crate::output::Output;
 use crate::value::{StringType, Value, ValueRepr};
 
@@ -69,6 +71,19 @@ pub(crate) enum AutoEscape {
 /// and `'` as markupsafe's entities.
 pub(crate) struct HtmlEscape<'a>(pub &'a str);
 
+/// The entity a byte is escaped as, where it is one of markupsafe's five, as
+/// Jinja2 escapes them.
+fn entity(byte: u8) -> Option<&'static str> {
+    match byte {
+        b'<' => Some("&lt;"),
+        b'>' => Some("&gt;"),
+        b'&' => Some("&amp;"),
+        b'"' => Some("&#34;"),
+        b'\'' => Some("&#39;"),
+        _ => None,
+    }
+}
+
 impl fmt::Display for HtmlEscape<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Each character escaped is ASCII, so the text between two of them
@@ -76,14 +91,8 @@ impl fmt::Display for HtmlEscape<'_> {
         let text = self.0;
         let mut start = 0;
         for (i, byte) in text.bytes().enumerate() {
-            // MarkupSafe's five, as Jinja2 escapes them.
-            let escaped = match byte {
-                b'<' => "&lt;",
-                b'>' => "&gt;",
-                b'&' => "&amp;",
-                b'"' => "&#34;",
-                b'\'' => "&#39;",
-                _ => continue,
+            let Some(escaped) = entity(byte) else {
+                continue;
             };
             f.write_str(&text[start..i])?;
             f.write_str(escaped)?;
@@ -91,6 +100,35 @@ impl fmt::Display for HtmlEscape<'_> {
         }
         f.write_str(&text[start..])
     }
+}
+
+/// How long `text` is once escaped, worked out without escaping it.
+fn escaped_len(text: &str) -> usize {
+    text.bytes()
+        .map(|byte| entity(byte).map_or(1, str::len))
+        .fold(0, usize::saturating_add)
+}
+
+/// Text joined as markupsafe's `Markup` joins it, each part its text and
+/// whether that is safe: every part that is not is escaped, and the whole is
+/// safe. Bounded before it is made.
+pub(crate) fn markup_joined(parts: [(&str, bool); 2]) -> Result<Value, Error> {
+    let length = parts
+        .iter()
+        .map(|&(text, safe)| if safe { text.len() } else { escaped_len(text) })
+        .fold(0, usize::saturating_add);
+    if length > MAX_TEXT {
+        return Err(too_long());
+    }
+    let mut joined = String::with_capacity(length);
+    for (text, safe) in parts {
+        if safe {
+            joined.push_str(text);
+        } else {
+            ok!(write!(joined, "{}", HtmlEscape(text)).map_err(Error::from));
+        }
+    }
+    Ok(Value::from_safe_string(joined))
 }
 
 #[cfg(test)]
