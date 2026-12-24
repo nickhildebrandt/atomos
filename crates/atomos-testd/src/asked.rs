@@ -61,10 +61,21 @@ pub(crate) enum Command {
     /// `address` leaves by, and whether the world answers there -- asked
     /// while one way out fails and is back (Q-272, multi-WAN).
     Way(std::net::Ipv4Addr),
+    /// What the machine holds, read out.
+    ReadOut(ReadOut),
+}
+
+/// What the machine holds that a line asks it to read out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadOut {
     /// `tracked`: how many connections the kernel's table holds, and how
     /// many it may -- asked before and after the prober floods the machine
     /// (measurement 0097).
     Tracked,
+    /// `memory`: what each part of the machine held at most -- each unit's
+    /// peak, the ARC's counters, the kernel's account -- read once a test
+    /// asked everything of it (decision 0099).
+    Memory,
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -97,7 +108,8 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
-            "tracked" => Some(Command::Tracked),
+            "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
+            "memory" => Some(Command::ReadOut(ReadOut::Memory)),
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
@@ -192,7 +204,7 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Service, command};
+    use super::{Command, ReadOut, Service, command};
 
     /// The lines the specification shows, read from it.
     fn documented() -> Vec<&'static str> {
@@ -229,7 +241,8 @@ mod tests {
                 Some(Command::Aired(true)),
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
-                Some(Command::Tracked),
+                Some(Command::ReadOut(ReadOut::Tracked)),
+                Some(Command::ReadOut(ReadOut::Memory)),
             ]
         );
     }
