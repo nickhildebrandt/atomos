@@ -18,15 +18,15 @@ use std::num::NonZeroU16;
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 
-use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::{
     self, AddressFamily, SocketAddrLink, SocketAddrPppoe, SocketType, Waiting, eth,
 };
 use atomos_syscall::ppp::{self, NetworkProtocol, NetworkProtocolMode};
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+
+use super::heard_within;
 
 /// The number of the session the steps connect.
 const SESSION: u16 = 0x1234;
@@ -68,21 +68,8 @@ fn nothing<T>(_: &T) -> String {
     String::new()
 }
 
-/// What `socket` hears within half a minute, or the error.
-fn heard(socket: impl AsFd) -> Result<Vec<u8>, Errno> {
-    let mut ready = [PollFd::new(&socket, PollFlags::IN)];
-    let within = Timespec {
-        tv_sec: 30,
-        tv_nsec: 0,
-    };
-    if atomos_syscall::event::poll(&mut ready, Some(&within))? == 0 {
-        return Err(Errno::TIMEDOUT);
-    }
-    let mut buffer = vec![0_u8; 2048];
-    let length = atomos_syscall::io::read(&socket, &mut buffer)?;
-    buffer.truncate(length);
-    Ok(buffer)
-}
+/// How long a step waits for what the session's other end sends.
+const HEARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// `attach-ppp <card>`: the steps, each said; a failure where the arguments
 /// are wrong or a step that every later one needs failed.
@@ -246,7 +233,9 @@ fn frames(index: u32) -> Option<OwnedFd> {
 /// a session frame.
 fn sent(channel: &ppp::Channel, wire: &OwnedFd) {
     if told("write", written(channel, &ECHO_REQUEST), usize::to_string).is_some() {
-        told("sent", heard(wire), |frame| hex::encode(frame));
+        told("sent", heard_within(wire, HEARD_WITHIN), |frame| {
+            hex::encode(frame)
+        });
     }
 }
 
@@ -258,7 +247,9 @@ fn received(channel: &ppp::Channel, wire: &OwnedFd) {
         net::send(wire, &session_frame(&ECHO_REQUEST)),
         usize::to_string,
     );
-    told("received", heard(channel), |packet| hex::encode(packet));
+    told("received", heard_within(channel, HEARD_WITHIN), |packet| {
+        hex::encode(packet)
+    });
 }
 
 /// The calls that need `CAP_NET_ADMIN`, without it: the process's
