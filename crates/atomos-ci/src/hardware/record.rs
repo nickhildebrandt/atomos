@@ -94,6 +94,10 @@ pub enum Unit {
     Count,
     /// Bytes.
     Bytes,
+    /// Millijoules.
+    Millijoules,
+    /// Thousandths of a decibel.
+    Millidecibels,
 }
 
 impl Unit {
@@ -109,6 +113,8 @@ impl Unit {
             Self::PerMille => "per-mille",
             Self::Count => "count",
             Self::Bytes => "bytes",
+            Self::Millijoules => "millijoules",
+            Self::Millidecibels => "millidecibels",
         }
     }
 }
@@ -375,6 +381,8 @@ mod tests {
             Unit::PerMille,
             Unit::Count,
             Unit::Bytes,
+            Unit::Millijoules,
+            Unit::Millidecibels,
         ] {
             assert_eq!(
                 serde_json::to_string(&unit).expect("a word"),

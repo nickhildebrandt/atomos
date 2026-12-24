@@ -29,7 +29,7 @@ use super::record::{Row, Verdict};
 use super::remote::{CONNECT, Remote};
 use super::{
     COPY, DIRECTORY, Error, Fault, MOST_CYCLES, MOST_SAMPLES, MOST_WITHIN, Numbers, Options,
-    asked_of, kept, machine, step,
+    PROGRAM, asked_of, kept, machine, step,
 };
 
 /// The topics the harness captures, by the words it takes them by.
@@ -275,6 +275,7 @@ fn captured(capture: &Capture) -> Result<Row, Fault> {
     let mut row = asked_of(
         &capture.remote,
         &capture.program,
+        PROGRAM,
         &["capture", capture.topic],
         &label,
         &capture.numbers,
