@@ -21,6 +21,8 @@ use atomos_peer::Roots;
 use atomos_polkit_agent::authentication::Journal;
 use atomos_polkit_agent::interface;
 use atomos_polkit_agent::session::Places;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use gio::prelude::*;
 
 /// The agent's session's ID.
@@ -56,6 +58,8 @@ pub(crate) fn uid() -> u32 {
 /// A machine's places, in a directory of the test's own.
 pub(crate) struct World {
     directory: tempfile::TempDir,
+    /// The user database: root, the person, and another.
+    multiplexer: Multiplexer,
 }
 
 impl World {
@@ -69,8 +73,21 @@ impl World {
                 atomos_error::said(&error)
             )
         });
-        let world = Self { directory };
         let uid = uid();
+        let mut ada = user("ada", uid);
+        ada["realName"] = "Ada Lovelace,,,".into();
+        let multiplexer = Multiplexer::serving(
+            &directory.path().join("userdb/io.systemd.Multiplexer"),
+            Records {
+                users: vec![user("root", 0), ada, user("bob", uid + 1)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let world = Self {
+            directory,
+            multiplexer,
+        };
         let pid = std::process::id();
         world.write(
             &format!("sessions/{SESSION}"),
@@ -106,15 +123,6 @@ impl World {
             world.write(&format!("proc/{pid}/cgroup"), &format!("0::{group}\n"));
         }
         world.write(&format!("proc/{UNPLACED}/cgroup"), "1:name=systemd:/\n");
-        world.write(
-            "passwd",
-            &format!(
-                "root:x:0:0:root:/root:/bin/bash\n\
-                 ada:x:{uid}:{uid}:Ada Lovelace,,,:/home/ada:/bin/bash\n\
-                 bob:x:{0}:{0}::/home/bob:/bin/bash\n",
-                uid + 1
-            ),
-        );
         world
     }
 
@@ -152,9 +160,15 @@ impl World {
         }
     }
 
-    /// The account database.
-    pub(crate) fn accounts(&self) -> PathBuf {
-        self.directory.path().join("passwd")
+    /// The user database.
+    pub(crate) fn accounts(&self) -> Database {
+        Database::at(self.multiplexer.socket().to_path_buf(), WITHIN)
+    }
+
+    /// The user database's multiplexer, which a test may have answer
+    /// otherwise.
+    pub(crate) fn multiplexer(&self) -> &Multiplexer {
+        &self.multiplexer
     }
 
     /// Where the helper listens.
@@ -163,16 +177,28 @@ impl World {
     }
 }
 
-/// The journal a test hands the agent, read back: one [`Recording`].
+/// The journal a test hands the agent, read back: one [`Recording`],
+/// each entry said on to the process's journal besides, where the harness
+/// keeps it for `atomos_desktop_testkit::journal::awaited`.
 #[derive(Clone, Default)]
 pub(crate) struct Said {
     recording: Rc<RefCell<Recording>>,
 }
 
+/// What [`Said`] hands the agent: its recording, and the process's journal.
+struct Passed(Rc<RefCell<Recording>>);
+
+impl atomos_journal::Journal for Passed {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        atomos_journal::Journal::record(&mut *self.0.borrow_mut(), entry);
+        atomos_journal::record(entry);
+    }
+}
+
 impl Said {
-    /// The journal that keeps what it is told.
+    /// The journal that keeps what it is told and says it on.
     pub(crate) fn journal(&self) -> Journal {
-        self.recording.clone()
+        Rc::new(RefCell::new(Passed(Rc::clone(&self.recording))))
     }
 
     /// The text of every entry told so far, in order.
