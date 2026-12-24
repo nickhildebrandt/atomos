@@ -17,6 +17,11 @@
 //! Everything the kernel says of the memory around each step is printed
 //! under [`READ`] lines, as the desktop's test prints it
 //! ([`super::desktop_memory`]), so that a run is read back, not only judged.
+//!
+//! The page says when each of its colours is on the screen: it fetches the
+//! colour's name from the server it came from once the browser tells it the
+//! frame that first shows it was presented. The test waits for that request,
+//! told by the server as it answers it, and then looks at the screen once.
 
 #![expect(
     clippy::print_stdout,
@@ -40,18 +45,42 @@ use crate::common::fixtures::ROOT_OVER_SSH;
 /// The page, with `HOLD_MIB` for what `h` holds.
 const PAGE: &str = include_str!("../fixtures/kiosk/kiosk-memory.html");
 
-/// The page's colour once its script runs.
-const READY: [u8; 3] = [0x20, 0x30, 0x80];
+/// A state of the page: the colour it fills the screen with, and the name
+/// of the file it fetches once that colour is on the screen.
+#[derive(Clone, Copy)]
+struct Shown {
+    colour: [u8; 3],
+    name: &'static str,
+}
 
-/// Its colour once it holds what `h` asked for.
-const HOLDING: [u8; 3] = [0xc0, 0x60, 0x20];
+/// The page once its script runs.
+const READY: Shown = Shown {
+    colour: [0x20, 0x30, 0x80],
+    name: "ready",
+};
 
-/// Its colour once `r` was pressed: it answers.
-const ANSWERED: [u8; 3] = [0x20, 0xa0, 0x40];
+/// The page once it holds what `h` asked for.
+const HOLDING: Shown = Shown {
+    colour: [0xc0, 0x60, 0x20],
+    name: "holding",
+};
 
-/// Its colour where the browser refused a piece of what it was to hold:
-/// a page that holds nothing more, which no bound of the machine's made.
-const REFUSED: [u8; 3] = [0xff, 0x00, 0xff];
+/// The page once `r` was pressed: it answers.
+const ANSWERED: Shown = Shown {
+    colour: [0x20, 0xa0, 0x40],
+    name: "answered",
+};
+
+/// The page where the browser refused a piece of what it was to hold: a
+/// page that holds nothing more, which no bound of the machine's made.
+const REFUSED: Shown = Shown {
+    colour: [0xff, 0x00, 0xff],
+    name: "refused",
+};
+
+/// The name the page fetches once it shows that it grows, which the test
+/// waits for in the kernel's kill instead.
+const GROWING: &str = "growing";
 
 /// What `h` holds, in mebibytes: five sixteenths of the test machine's
 /// 4 GiB, more than a quarter of what the kernel says it has, and with the
@@ -103,8 +132,26 @@ fn a_heavy_page_s_configuration(page: &str) -> String {
 pub(crate) struct PageKiosk {
     /// The kiosk.
     pub(crate) kiosk: OneProgram,
-    /// The page's server, serving while the kiosk runs.
-    _served: Served,
+    /// The page's server, serving while the kiosk runs: the page's word of
+    /// each colour on the screen comes to it.
+    served: Served,
+}
+
+/// Where a wait for the page's word begins: the server's fetches so far,
+/// and the moment, taken before what the page is to answer.
+struct Since {
+    fetches: usize,
+    at: Instant,
+}
+
+impl Since {
+    /// Now, on `served`.
+    fn now(served: &Served) -> Self {
+        Self {
+            fetches: served.fetches(),
+            at: Instant::now(),
+        }
+    }
 }
 
 /// The kiosk showing the page, in `at`: built, started from its disk with a
@@ -117,52 +164,78 @@ pub(crate) fn a_kiosk_of_a_heavy_page(at: &Path) -> PageKiosk {
         PAGE.replace("HOLD_MIB", &HOLD_MIB.to_string()),
     )
     .expect("the page");
+    // An empty file for each state the page says it shows.
+    for name in [READY, HOLDING, ANSWERED, REFUSED]
+        .map(|shown| shown.name)
+        .into_iter()
+        .chain([GROWING])
+    {
+        std::fs::write(directory.join(name), b"").expect("a state's file");
+    }
     let served = Served::start(&directory);
+    let since = Since::now(&served);
     let kiosk = a_kiosk_of(
         at,
         &a_heavy_page_s_configuration(&served.url("kiosk-memory.html")),
     );
     reachable(&kiosk);
+    let page = PageKiosk { kiosk, served };
     painted(
-        &kiosk,
+        &page,
+        &since,
         READY,
         "the page, its script run",
         Timeout::Boot.duration(),
     );
     assert!(
-        served.fetched("kiosk-memory.html") >= 1,
+        page.served.fetched("kiosk-memory.html") >= 1,
         "the page was fetched"
     );
-    PageKiosk {
-        kiosk,
-        _served: served,
-    }
+    page
 }
 
-/// Waits until most of the screen is `colour`, within `patience`, and
-/// answers how long it took; fails naming what it showed instead, and at
-/// once where the page says the browser refused it memory.
-fn painted(kiosk: &OneProgram, colour: [u8; 3], what: &str, patience: Duration) -> Duration {
-    let asked = Instant::now();
-    loop {
-        let picture = kiosk.machine.screen();
-        if let Ok(picture) = &picture
-            && picture.share_of(colour, 2) > 0.9
-        {
-            return asked.elapsed();
-        }
-        refused_nothing(kiosk);
-        if asked.elapsed() > patience {
+/// Waits for the page's word, since `since`, that it shows `shown` on the
+/// screen -- the frame that first showed it presented -- within `patience`;
+/// then looks at the screen once, and answers how long it took from
+/// `since`. Fails where the page said nothing within the patience, where
+/// the screen is not mostly its colour, and at once where the page says
+/// the browser refused it memory.
+fn painted(
+    page: &PageKiosk,
+    since: &Since,
+    shown: Shown,
+    what: &str,
+    patience: Duration,
+) -> Duration {
+    let said = page
+        .served
+        .next_of(since.fetches, &[shown.name, REFUSED.name], patience);
+    let took = since.at.elapsed();
+    let kiosk = &page.kiosk;
+    assert_ne!(
+        said.as_deref(),
+        Some(REFUSED.name),
+        "the browser refused the page a piece of memory before any bound of the machine's"
+    );
+    let picture = kiosk.machine.screen();
+    match (&said, &picture) {
+        (Some(_), Ok(picture)) if picture.share_of(shown.colour, 2) > 0.9 => took,
+        _ => {
             let showing = picture.map_or_else(
                 |error| atomos_error::said(&error),
                 |picture| format!("mostly {:?}", picture.commonest()),
             );
+            let word = if said.is_some() {
+                "the page said it is shown"
+            } else {
+                "the page said nothing of it"
+            };
             panic!(
-                "{what} is not on the screen after {patience:?}: it shows {showing}\n{}",
+                "{what} is not on the screen after {took:?}: {word}, and the screen shows \
+                 {showing}\n{}",
                 tail(&plain(&kiosk.machine.said()))
             );
         }
-        std::thread::sleep(Duration::from_millis(250));
     }
 }
 
@@ -251,9 +324,11 @@ pub(crate) fn the_page_holds_more_than_a_quarter_and_answers(page: &PageKiosk) {
     let total = memory_total(kiosk);
     let before = readout(kiosk.port, &kiosk.root, "the page ready");
     let said_before = lines_said(&kiosk.machine);
+    let since = Since::now(&page.served);
     pressed(kiosk, &["h"]);
     let took = painted(
-        kiosk,
+        page,
+        &since,
         HOLDING,
         "the page holding what it was asked to",
         Timeout::Scenario.duration(),
@@ -262,9 +337,11 @@ pub(crate) fn the_page_holds_more_than_a_quarter_and_answers(page: &PageKiosk) {
     // It answers: the key's colour on the screen, waited for as anything a
     // test waits for; how long it took is said for the record, the wall
     // clock being a measurement and never a gate (§5d).
+    let since = Since::now(&page.served);
     pressed(kiosk, &["r"]);
     let answered = painted(
-        kiosk,
+        page,
+        &since,
         ANSWERED,
         "the page's answer",
         Timeout::Start.duration(),
@@ -314,6 +391,9 @@ pub(crate) fn a_page_that_grows_without_end_meets_the_seat_session_s_bound(page:
     let processes = main_processes(kiosk, &kept);
     let before = readout(kiosk.port, &kiosk.root, "before the page grows");
     let said_before = lines_said(&kiosk.machine);
+    // Taken before the key: the page's word that it shows itself again,
+    // its browser started anew, comes after the kill.
+    let since = Since::now(&page.served);
     pressed(kiosk, &["g"]);
     // Until the kernel killed, which it does once the page holds what the
     // seat session may: it holds without end -- unless the browser refused
@@ -327,7 +407,7 @@ pub(crate) fn a_page_that_grows_without_end_meets_the_seat_session_s_bound(page:
     let said = kiosk
         .machine
         .waiting_for(Timeout::Scenario.duration(), |said| killed(said));
-    refused_nothing(kiosk);
+    refused_nothing(page);
     assert!(
         killed(&said),
         "nothing was killed of a page that holds without end:\n{}",
@@ -337,7 +417,8 @@ pub(crate) fn a_page_that_grows_without_end_meets_the_seat_session_s_bound(page:
     // was killed is read only then, a kill while the memory is given back
     // among it.
     painted(
-        kiosk,
+        page,
+        &since,
         READY,
         "the page again, its browser started anew",
         Timeout::Boot.duration(),
@@ -374,14 +455,13 @@ pub(crate) fn a_page_that_grows_without_end_meets_the_seat_session_s_bound(page:
     println!("the browser runs again as {program:?}");
 }
 
-/// Fails at once where the page says the browser refused a piece of what it
+/// Fails where the page has said the browser refused a piece of what it
 /// was to hold: a page that holds nothing more, whose kill no bound of the
 /// machine's would make.
-fn refused_nothing(kiosk: &OneProgram) {
-    if let Ok(picture) = kiosk.machine.screen() {
-        assert!(
-            picture.share_of(REFUSED, 2) <= 0.9,
-            "the browser refused the page a piece of memory before any bound of the machine's"
-        );
-    }
+fn refused_nothing(page: &PageKiosk) {
+    assert_eq!(
+        page.served.fetched(REFUSED.name),
+        0,
+        "the browser refused the page a piece of memory before any bound of the machine's"
+    );
 }
