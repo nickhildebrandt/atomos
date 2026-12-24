@@ -30,7 +30,11 @@
 //! plugged while away was not the session's to probe --, the devices are
 //! taken again, the focus is given again where it belongs, and the whole
 //! screen is drawn anew. A logind that left the bus ends the session: it can follow its
-//! seat no more.
+//! seat no more. Where logind accepted a switch of the virtual terminal and
+//! has not said within [`SWITCH_WAIT_US`] that the session left, it is
+//! asked whether it still has the session in front, and the session follows
+//! its answer: logind keeps one session of a seat active, so no two
+//! sessions draw believing they are shown.
 //!
 //! A kiosk's session ([`Session::set_kiosk`]) serves one client at a time,
 //! the program it shows, which its own unit starts and starts again: a
@@ -246,6 +250,18 @@ pub struct Seat {
     devices: Box<dyn Devices>,
 }
 
+/// A switch of the virtual terminal logind accepted, of which it has not
+/// said yet that the session left the front: until when the session waits
+/// for its word, and the logind it then asks ([`SWITCH_WAIT_US`]).
+#[derive(Debug)]
+struct Switching {
+    until_us: i64,
+    logind: Rc<RefCell<Logind>>,
+    /// How many asks of logind it left unanswered since the switch: the
+    /// fault is said at the first, and logind's answer after them.
+    unanswered: u32,
+}
+
 impl Seat {
     /// The seat of the session `logind` controls, its input devices read
     /// through libinput.
@@ -377,10 +393,8 @@ pub struct Session<S> {
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
     kiosk_client: Option<Connected>,
-    /// Until when the session waits for logind to say it left the front,
-    /// after logind accepted a switch it asked: then, still in front, it
-    /// draws its screen again ([`SWITCH_WAIT_US`]).
-    switching_until_us: Option<i64>,
+    /// A switch logind accepted and has not said made yet, waited for.
+    switching: Option<Switching>,
     /// The greeter, while it runs: a greeter's session's one client.
     greeter: Option<Greeter>,
     /// The greeter's pidfd, from its start until the loop takes it
@@ -436,7 +450,7 @@ impl<S: Screen> Session<S> {
             capturing: BTreeMap::new(),
             blanking: None,
             kiosk_client: None,
-            switching_until_us: None,
+            switching: None,
             greeter: None,
             greeter_unwatched: None,
             greeter_ended: None,
@@ -1263,7 +1277,7 @@ impl<S: Screen> Session<S> {
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = false;
         self.follow_showing(now_us);
-        self.switching_until_us = None;
+        self.switching = None;
         // Another holder draws now: what is on the screen is not ours.
         for head in &mut self.heads {
             head.drawn_alone = false;
@@ -1287,7 +1301,7 @@ impl<S: Screen> Session<S> {
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = true;
         self.follow_showing(now_us);
-        self.switching_until_us = None;
+        self.switching = None;
         if self
             .blanking
             .as_mut()
@@ -1385,7 +1399,8 @@ impl<S: Screen> Session<S> {
     /// ([`Screen::set_active`]), before logind -- which answers before it
     /// pauses the session -- gives DRM's master to the next session
     /// (decision 0293, rule 3). Where logind said yes but has not said the
-    /// session left within [`SWITCH_WAIT_US`], the screen is drawn again.
+    /// session left within [`SWITCH_WAIT_US`], logind is asked, and the
+    /// session follows its answer ([`Session::advance`]).
     fn request(&mut self, request: Request, now_us: i64) {
         match request {
             Request::SwitchToTerminal(terminal) => {
@@ -1411,7 +1426,11 @@ impl<S: Screen> Session<S> {
                 match switched {
                     Ok(()) => {
                         self.screen.set_active(false);
-                        self.switching_until_us = Some(now_us + SWITCH_WAIT_US);
+                        self.switching = Some(Switching {
+                            until_us: now_us + SWITCH_WAIT_US,
+                            logind,
+                            unanswered: 0,
+                        });
                     }
                     Err(error) => self.said.push((
                         Priority::Warning,
@@ -1425,13 +1444,80 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// The screen the session let go of for a switch logind accepted but
-    /// never made, drawn again whole.
-    fn show_again(&mut self, now_us: i64) {
-        self.screen.set_active(true);
-        self.screen.invalidate();
-        self.desktop.redraw();
-        self.want_frames(now_us);
+    /// A switch logind accepted, of which it has not said within
+    /// [`SWITCH_WAIT_US`] that the session left the front: `logind` is
+    /// asked whether it still has the session in front, and its answer is
+    /// followed and said. Away, the session leaves the front -- its leaving
+    /// was still on its way --; still in front, the screen let go of for the
+    /// switch is drawn again whole. A logind that does not answer within
+    /// [`logind::ANSWER`] is hung, not gone: nothing is drawn on a guess,
+    /// the screen stays let go, and logind is asked again after another
+    /// wait; the fault is said once, and logind's answer when it comes.
+    ///
+    /// # Errors
+    ///
+    /// When logind answers no question any more, or the session cannot
+    /// follow what it said.
+    fn switch_overdue(&mut self, switching: Switching, now_us: i64) -> Result<(), Error> {
+        let waited_ms = SWITCH_WAIT_US / 1000;
+        let Switching {
+            logind, unanswered, ..
+        } = switching;
+        let asked = logind.borrow_mut().ask_active();
+        let changed = match asked {
+            Ok(changed) => changed,
+            Err(error) if error.unanswered() => {
+                if unanswered == 0 {
+                    self.said.push((
+                        Priority::Warning,
+                        format!(
+                            "logind accepted a switch of the virtual terminal, had not said \
+                             within {waited_ms} ms that the session left the front, and did not \
+                             answer within {} ms whether it is in front: the screen stays let \
+                             go, and logind is asked again every {waited_ms} ms until it answers",
+                            logind::ANSWER.as_millis()
+                        ),
+                    ));
+                }
+                self.switching = Some(Switching {
+                    until_us: self.now_us()? + SWITCH_WAIT_US,
+                    logind,
+                    unanswered: unanswered.saturating_add(1),
+                });
+                return Ok(());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if unanswered > 0 {
+            self.said.push((
+                Priority::Notice,
+                format!("logind answered again, after {unanswered} ask(s) it left unanswered"),
+            ));
+        }
+        let said = if logind.borrow().is_active() {
+            format!(
+                "logind accepted a switch of the virtual terminal, and {waited_ms} ms later it \
+                 says the session is still in front: the screen is drawn again"
+            )
+        } else {
+            format!(
+                "logind accepted a switch of the virtual terminal and had not said within \
+                 {waited_ms} ms that the session left the front; asked, it says the session is \
+                 away"
+            )
+        };
+        self.said.push((Priority::Warning, said));
+        // What logind's answer changed is followed as its word is; where it
+        // changed nothing, the session is in front, and only the screen let
+        // go for the switch is to be drawn again.
+        self.read_logind(now_us)?;
+        if !changed && self.in_front {
+            self.screen.set_active(true);
+            self.screen.invalidate();
+            self.desktop.redraw();
+            self.want_frames(now_us);
+        }
+        Ok(())
     }
 
     /// Tells the shell's components what changed, each its next piece
@@ -1489,7 +1575,7 @@ impl<S: Screen> Session<S> {
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
             )
-            .chain(self.switching_until_us)
+            .chain(self.switching.as_ref().map(|switching| switching.until_us))
             .min()
     }
 
@@ -1561,23 +1647,28 @@ impl<S: Screen> Session<S> {
     /// clients whose ping reached its bound marked, a component of the
     /// shell among them ended -- so that no client is marked whose answer
     /// only waited to be read --; then commits the frames held for their
-    /// blanks whose points have come, draws again a screen let go for a
-    /// switch logind accepted but did not make ([`SWITCH_WAIT_US`]), the
+    /// blanks whose points have come, follows logind's answer where a
+    /// switch it accepted was not said made in time ([`SWITCH_WAIT_US`]), the
     /// desktop's own -- the switcher's list shown, a departed window come
     /// back --, presents the frames whose time has come, and dispatches the
     /// frames the clocks ask for, head by head.
     ///
     /// # Errors
     ///
-    /// When the screen fails to draw.
+    /// When the screen fails to draw; or where logind, asked whether the
+    /// session is still in front, answers no question any more -- refused,
+    /// gone from the bus, an answer of another shape -- or the session
+    /// cannot follow what it said ([`Session::read_logind`]): the session
+    /// cannot know whether its screen is its own, and ends, as where logind
+    /// left the bus.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.expire_pings(now_us);
         self.step(now_us)
     }
 
     /// Does what is due at `now_us` but the pings' bound: commits the
-    /// frames held for their blanks whose points have come, draws again a
-    /// screen let go for a switch logind accepted but did not make
+    /// frames held for their blanks whose points have come, follows
+    /// logind's answer where a switch it accepted was not said made in time
     /// ([`SWITCH_WAIT_US`]), the desktop's own -- the switcher's list
     /// shown --, then presents the frames whose time has come and
     /// dispatches the frames the clocks ask for, head by head. A page flip is read in the middle of the loop's turn, before the
@@ -1588,17 +1679,11 @@ impl<S: Screen> Session<S> {
         // refresh before its latch, and no other head's drawing in this
         // turn may take that from it.
         self.commit_held_frames(now_us)?;
-        if self.switching_until_us.is_some_and(|until| until <= now_us) {
-            self.switching_until_us = None;
-            self.show_again(now_us);
-            self.said.push((
-                Priority::Warning,
-                format!(
-                    "logind accepted a switch of the virtual terminal, but the session was \
-                     still in front {} ms later: its screen is drawn again",
-                    SWITCH_WAIT_US / 1000
-                ),
-            ));
+        if let Some(switching) = self
+            .switching
+            .take_if(|switching| switching.until_us <= now_us)
+        {
+            self.switch_overdue(switching, now_us)?;
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
@@ -2507,10 +2592,11 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)
 }
 
 /// How long a session that asked logind for a switch waits, its screen
-/// let go, for logind to say it left the front, in microseconds: a switch
-/// takes logind a few milliseconds -- the devices paused, the console
-/// switched -- and a kernel that keeps the consoles where they are
-/// (`VT_LOCKSWITCH`) never makes it.
+/// let go, for logind to say it left the front, in microseconds, before it
+/// asks logind whether it still has the session in front: a switch takes
+/// logind a few milliseconds -- the devices paused, the console switched --
+/// and a kernel that keeps the consoles where they are (`VT_LOCKSWITCH`)
+/// never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
 
 /// The longest a frame takes where the software rasteriser draws a whole

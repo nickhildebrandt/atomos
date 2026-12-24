@@ -24,7 +24,9 @@
 //!   it) -- and given back (`ReleaseDevice`).
 //! - **Being in front** is the session's `Active` property, read once and
 //!   then from every `PropertiesChanged` logind says on the session, as
-//!   Mutter pauses and resumes its whole backend by it.
+//!   Mutter pauses and resumes its whole backend by it; and asked again
+//!   where a wait for logind's word ran out ([`Logind::ask_active`]), so
+//!   that what follows is logind's answer, never a guess.
 //! - **A device paused** is said by logind's `PauseDevice`, and given again
 //!   by `ResumeDevice`. Mutter ignores both; logind then waits in vain for
 //!   the answer a `pause` asks for, which it asks only on a seat without
@@ -171,6 +173,21 @@ pub enum Error {
          {0} of its messages were let go, and what the session's devices are is no longer known"
     )]
     Overrun(u64),
+}
+
+impl Error {
+    /// Whether logind did not answer within [`ANSWER`]: hung for a while,
+    /// not gone, and to be asked again.
+    #[must_use]
+    pub const fn unanswered(&self) -> bool {
+        matches!(
+            self,
+            Self::Refused {
+                source: connection::Error::TimedOut(_),
+                ..
+            }
+        )
+    }
 }
 
 /// A device by the numbers the kernel knows it by.
@@ -484,6 +501,33 @@ impl Logind {
     #[must_use]
     pub const fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// Asks logind whether the session is in front now, rather than taking
+    /// its last signal for it: [`Logind::is_active`] is logind's answer
+    /// from then on. logind answers after every word it said before, so a
+    /// signal still on its way comes with the answer: what it said before
+    /// answering is taken first, then the answer, then what came after it,
+    /// each difference one of [`Logind::changes`], as a signal's is.
+    /// Returns whether they changed the session's being in front.
+    ///
+    /// # Errors
+    ///
+    /// When logind does not answer within [`ANSWER`], answers of another
+    /// shape, or what it said meanwhile was let go.
+    pub fn ask_active(&mut self) -> Result<bool, Error> {
+        let active = is_active(&mut self.connection, &self.session)?;
+        let before = self.changes.len();
+        while let Some(older) = self.connection.kept() {
+            self.take(older)?;
+        }
+        self.became(active);
+        self.gather()?;
+        Ok(self
+            .changes
+            .iter()
+            .skip(before)
+            .any(|change| matches!(change, Change::Active(_))))
     }
 
     /// The session's virtual terminal, where it has one.
