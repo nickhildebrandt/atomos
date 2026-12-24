@@ -234,7 +234,7 @@ fn stage_one_held(base: &str, change: &Change) -> Result<String, Unheld> {
 }
 
 /// The lines that say the rules over `change` against `base`, and the
-/// exceptions of its lists that end soon after `today`.
+/// exceptions of its lists and the makeshifts that end soon after `today`.
 fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
     let mut lines = vec![format!(
         "        {} rule(s) over the change: {} file(s) of the index against {} of {base}",
@@ -252,7 +252,8 @@ fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
     }
     lines.extend(
         atomos_conformance::lists::ending(&change.tree, today)
-            .iter()
+            .into_iter()
+            .chain(atomos_conformance::makeshift::ending(&change.tree, today))
             .map(|ending| format!("  NOTE  {ending}")),
     );
     lines
