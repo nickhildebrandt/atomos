@@ -3,12 +3,14 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::{Addressed, Breaker, Check, LinkLayer};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME, argv, check_of, decides};
 
+/// Verifies: REQ-FIREWALL-15. Technique: partition.
+/// Oracle: specification (each network's openings, and nothing else, answer a scan).
 #[test]
 fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
     // Round 14's security scan by default: every TCP port asked on each of
@@ -58,6 +60,8 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
     );
 }
 
+/// Verifies: REQ-FIREWALL-17. Technique: decision-table.
+/// Oracle: specification (NetworkManager requires `nftables.service` and starts after it).
 #[test]
 fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     // A machine with no network has no NetworkManager to wait.
@@ -159,86 +163,32 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
         "    range: 192.168.10.0/24\n",
         "    range: 192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n",
     );
-    // Joined over Ethernet: one over PPPoE is claimed nothing of a server
-    // ([`a_network_joined_over_pppoe_is_claimed_to_serve_nothing_by_nobody`]).
+    // A network that dials PPPoE -- COHERENT's external -- is a
+    // point-to-point link no Kea can serve: nothing claimed of it.
+    assert!(
+        !claims_on(&pooled, COHERENT)
+            .iter()
+            .any(|expectation| expectation.id.starts_with("networks:serves_nothing/"))
+    );
+    // Joined by DHCP instead: claimed.
     let joined = COHERENT.replace(
         "    pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\n",
         "",
     );
-    assert_ne!(joined, COHERENT, "joined over Ethernet");
+    assert_ne!(joined, COHERENT, "the session taken out");
     let expectations = claims_on(&pooled, &joined);
-    let Check::CommandSucceeds { argv } =
-        check_of(&expectations, "networks:serves_nothing/external")
-    else {
-        panic!("a yes or no")
-    };
-    // Asked of the server's sockets as `ss` shows them, where the network's
-    // interface is there: one of Kea's on it fails it, and one of Kea's on
-    // another -- or on one whose name only begins like it -- holds it. No
-    // socket of Kea's at all, or no interface, is no evidence: Kea skipped
-    // or the device missing, which the breaker could not make serve there
-    // (stage 3 at 0ee0371e), fails it rather than holding it unasked.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ss-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let stand_in = temporary.path();
-    let socket = |at: &str, program: &str| {
-        format!("p_raw 0      0      *:{at} * users:((\"{program}\",pid=14,fd=12))")
-    };
-    for (there, sockets, holds) in [
-        (true, vec![socket("private", "kea-dhcp4")], true),
-        (true, vec![socket("external2", "kea-dhcp4")], true),
-        (
-            true,
-            vec![
-                socket("private", "kea-dhcp4"),
-                socket("external", "tcpdump"),
-            ],
-            true,
-        ),
-        (true, vec![socket("external", "tcpdump")], false),
-        (true, Vec::new(), false),
-        (false, vec![socket("private", "kea-dhcp4")], false),
-        (
-            true,
-            vec![
-                socket("private", "kea-dhcp4"),
-                socket("external", "kea-dhcp4"),
-            ],
-            false,
-        ),
-    ] {
-        // `ip` says whether the device is there by its exit, as iproute2's
-        // does for `link show dev` of one that is not.
-        atomos_testkit::executable::write(
-            stand_in.join("ip"),
-            format!(
-                "#!/bin/sh\n[ \"$*\" = '-o link show dev external' ] && exit {}\nexit 2\n",
-                u8::from(!there)
-            ),
-            0o755,
-        );
-        let program = stand_in.join("ss");
-        atomos_testkit::executable::write(
-            &program,
-            format!(
-                "#!/bin/sh\nprintf '%s\\n' {}\n",
-                sockets
-                    .iter()
-                    .map(|line| format!("'{line}'"))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            0o755,
-        );
-        let ran = atomos_testkit::run::command(&argv[0])
-            .args(&argv[1..])
-            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
-            .status()
-            .expect("sh runs");
-        assert_eq!(ran.success(), holds, "{there} {sockets:?}");
-    }
+    // Asked of the kernel's account of Kea's packet sockets by the daemon,
+    // where the network's interface is there: its tests say that one of
+    // Kea's on it fails it, one on another holds it, and no socket of
+    // Kea's at all, or no interface, is no evidence -- Kea skipped or the
+    // device missing, which the breaker could not make serve there (stage
+    // 3 at 0ee0371e).
+    assert_eq!(
+        check_of(&expectations, "networks:serves_nothing/external"),
+        Check::KeaServesNot {
+            interface: "external".to_owned(),
+        }
+    );
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "networks:serves_nothing/external")
@@ -357,17 +307,21 @@ fn a_fixed_address_is_claimed_whole_with_its_method() {
 fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
     // Q-275: the default route through the provider's router, as the
     // address's `gateway` names it.
-    let Check::CommandOutputContains { needle, .. } = check_of(
-        &claims_on(
-            "networks:\n  - name: wan\n    internet: exposed\n",
-            "networks:\n  - network: wan\n    address: 198.51.100.20/24\n    gateway: \
-             198.51.100.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    assert_eq!(
+        check_of(
+            &claims_on(
+                "networks:\n  - name: wan\n    internet: exposed\n",
+                "networks:\n  - network: wan\n    address: 198.51.100.20/24\n    gateway: \
+                 198.51.100.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            ),
+            "networks:way_out/wan",
         ),
-        "networks:way_out/wan",
-    ) else {
-        panic!("expected a command check");
-    };
-    assert_eq!(needle, " via 198.51.100.1 dev wan ");
+        Check::RouteTaken {
+            destination: "192.0.2.1".to_owned(),
+            interface: "wan".to_owned(),
+            gateway: Some("198.51.100.1".to_owned()),
+        }
+    );
 }
 
 #[test]
@@ -441,9 +395,10 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     );
     assert_eq!(
         claim("networks:linkdown_ignored/fibre").check,
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/conf/fibre/ignore_routes_with_linkdown".to_owned(),
-            content: "1".to_owned(),
+        Check::KernelSetting {
+            name: "net/ipv4/conf/fibre/ignore_routes_with_linkdown".to_owned(),
+            value: "1".to_owned(),
+            held: true,
         }
     );
     // Nothing is claimed of what crosses between them: the internet joins
@@ -473,12 +428,12 @@ fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
     // answered on that network, or by the machine itself -- never by the
     // default route the claim is about.
     let asked = |blocks: &str, source: &str| {
-        let Check::CommandOutputContains { argv, .. } =
+        let Check::RouteTaken { destination, .. } =
             check_of(&claims_on(blocks, source), "networks:way_out/wan")
         else {
-            panic!("expected a command check");
+            panic!("expected the route the kernel takes");
         };
-        argv.last().expect("an address").clone()
+        destination
     };
     let wan = "networks:\n  - name: wan\n    internet: exposed\n";
     assert_eq!(asked(wan, "networks:\n  - network: wan\n"), "192.0.2.1");
@@ -528,26 +483,20 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
               unlock: passphrase
         "},
     );
-    let up = |network: &str, address: &str| {
+    // Its carrier up and its address held: the declared one with its
+    // prefix, or for DHCP one of global scope, which only a lease gives.
+    let up = |network: &str, address: Addressed| {
         assert_eq!(
             check_of(&expectations, &format!("networks:up/{network}")),
-            Check::CommandSucceeds {
-                argv: argv(&[
-                    "sh",
-                    "-c",
-                    &format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}"),
-                ]),
+            Check::LinkHeld {
+                interface: network.to_owned(),
+                layer: LinkLayer::Carrier,
+                address,
             }
         );
     };
-    up(
-        "private",
-        "ip -4 -o address show dev 'private' | grep -qF ' inet 192.168.10.1/24 '",
-    );
-    up(
-        "wan",
-        "ip -4 -o address show dev 'wan' scope global | grep -q ' inet '",
-    );
+    up("private", Addressed::Exactly("192.168.10.1/24".to_owned()));
+    up("wan", Addressed::Global);
     assert!(
         !expectations
             .iter()
@@ -937,6 +886,8 @@ fn a_session_s_claims_hold_the_methods_its_set_admits_and_their_breakers_flip_pa
     }
 }
 
+/// Verifies: REQ-FIREWALL-68. Technique: partition.
+/// Oracle: specification (no `isolation` written keeps the clients apart; `none` does not).
 #[test]
 fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() {
     // Q-492, both partitions of `isolation` on a provided network: kept
@@ -952,7 +903,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&apart, "networks:isolation/lan"),
         Check::CommandOutputExcludes {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: argv(&["nft", "-t", "list", "ruleset"]),
             needle: rule.clone(),
         }
     );
@@ -984,7 +935,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&together, "networks:isolation/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: argv(&["nft", "-t", "list", "ruleset"]),
             needle: rule,
         }
     );
@@ -1014,7 +965,7 @@ fn a_wired_network_kept_apart_counts_its_clients_and_is_never_answered_for_by_pr
     assert_eq!(
         check_of(&claims, "networks:peers_counted/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: argv(&["nft", "-t", "list", "ruleset"]),
             needle: "update @network.lan.peer_attempts { ip saddr counter".to_owned(),
         }
     );
@@ -1066,6 +1017,9 @@ fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-32. Technique: boundary, partition.
+/// Oracle: specification (`udp/67` closed without a pool; the breaker's offer the address after
+/// the machine's, the network's first past the broadcast).
 #[test]
 fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
     // The claim that nothing answers DHCP on a network without a pool is

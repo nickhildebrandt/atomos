@@ -21,7 +21,10 @@
 //! handed it -- where the build made its pair, which is the one file of a
 //! device's there is to have (Q-159).
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
+use super::{
+    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, quoted, reassigned,
+    unreachable,
+};
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, mask, parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
@@ -264,15 +267,10 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         origin: joined.clone(),
         // Up, and holding the machine's address on the network alone --
         // the network's prefix is the wire's.
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "ip -o link show dev '{device}' | grep -q LOWER_UP && \
-                     ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
-                ),
-            ],
+        check: Check::LinkHeld {
+            interface: device.to_owned(),
+            layer: LinkLayer::Carrier,
+            address: Addressed::Exactly(format!("{address}/32")),
         },
     });
     out.push(Expectation {

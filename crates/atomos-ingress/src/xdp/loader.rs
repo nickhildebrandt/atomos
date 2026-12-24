@@ -246,6 +246,25 @@ impl Loaded {
     }
 }
 
+/// The program the kernel has loaded under the id `id`, by its name and its
+/// tag -- what `ip -details link show` says after `prog/xdp`: none where
+/// the kernel lists none of that id.
+///
+/// # Errors
+///
+/// [`Error::Program`] where the kernel refused to describe a program and
+/// none of that id was described.
+pub fn running(id: u32) -> Result<Option<(String, u64)>, Error> {
+    let found = super::links::first_described(aya::programs::loaded_programs(), |program| {
+        program.id() == id
+    })
+    .map_err(Error::Program)?;
+    Ok(found.map(|program| {
+        let name = program.name_as_str().unwrap_or_default().to_owned();
+        (name, program.tag())
+    }))
+}
+
 /// The object's hash map `name`, of keys `K` and values `V`.
 fn hash<'a, K: aya::Pod, V: aya::Pod>(
     ebpf: &'a mut Ebpf,

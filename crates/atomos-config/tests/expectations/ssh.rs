@@ -8,7 +8,7 @@ use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
 use super::common::projects::on;
-use super::{COHERENT, HOME, check_of, decides};
+use super::{COHERENT, HOME, check_of};
 
 /// The project blocks of a router that provides `private`, on VLAN 30, and
 /// reaches the internet by `wan`.
@@ -507,25 +507,25 @@ fn sshd_answers_with_one_ed25519_host_key_held_by_its_agent() {
     // Q-128: Ed25519 alone, named to sshd with the agent that holds it, on
     // every machine -- kept in the vault or sealed to the TPM. Decided on what `sshd -T`
     // prints, every `hostkey` line of it and its `hostkeyagent`.
-    let key = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
-    let agent = "hostkeyagent /run/atomos-ssh-host-key-agent/socket";
+    // The daemon reads it and judges each keyword's values whole: a
+    // second host key, or none, fails there (atomos-testd's own tests).
     for machine in [letting_ada_in(""), letting_ada_in(KEEPING)] {
         let expectations = derive(&machine);
-        let ed25519 = check_of(&expectations, "ssh:host_key_ed25519");
-        assert!(decides(
-            &ed25519,
-            "sshd",
-            &format!("port 22\nhostkey {key}\n{agent}")
-        ));
-        // Read from a file sshd holds, or no agent to ask.
-        for wrong in [
-            format!("hostkey /etc/ssh/ssh_host_ed25519_key\n{agent}"),
-            format!("hostkey {key}"),
-            format!("hostkey {key}\nhostkey /etc/ssh/ssh_host_rsa_key\n{agent}"),
-            "port 22".to_owned(),
-        ] {
-            assert!(!decides(&ed25519, "sshd", &wrong), "{wrong}");
-        }
+        assert_eq!(
+            check_of(&expectations, "ssh:host_key_ed25519"),
+            Check::SshdReads {
+                read: vec![
+                    (
+                        "hostkey".to_owned(),
+                        "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key".to_owned()
+                    ),
+                    (
+                        "hostkeyagent".to_owned(),
+                        "/run/atomos-ssh-host-key-agent/socket".to_owned()
+                    ),
+                ],
+            }
+        );
     }
 }
 
