@@ -67,6 +67,11 @@ packages.
 Each category **installs** what the hardware needs, and a graphics category is
 **the video path without a display server**: firmware, Mesa, Vulkan, both video
 acceleration interfaces, and nothing that pulls in the X server.
+**Amended 2026-12-24** (block firmwarefamilies, roadmap M3.255; Q-301,
+amended 2026-12-20: Wayland only, no X11 in 1.0): one video acceleration
+interface, VA-API -- VDPAU makes its devices from an X display alone -- and
+OpenGL through EGL, without GLX: a category names nothing whose only use is
+the X protocol.
 
 Three things this decides:
 
