@@ -148,11 +148,8 @@ fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
         std::path::Path::new("/"),
         vec![(
             "usr/lib/atomos/atomos-trial-generator",
-            std::fs::read(super::built(
-                "atomos-trial-generator",
-                "atomos-trial-generator",
-            ))
-            .expect("the generator is readable"),
+            std::fs::read(atomos_testkit::measured::program("atomos-trial-generator"))
+                .expect("the generator is readable"),
         )],
     );
     let mut tree = Tree::new();

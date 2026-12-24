@@ -18,9 +18,8 @@ use atomos_testkit::timeout::Timeout;
 use crate::drivers::measured;
 use crate::{
     BEFORE, LAPTOP, LOADER_VARIABLES, PROBE, PROJECT, Parts, STALE, THEIR_ESP, THEIRS, VERSION,
-    WHOLE, add_with_its_libraries, add_with_their_libraries, another_system_s_disk, built,
-    disk_guest, finished_builds, firmware, guid, reported, uki_of, utf_16, vm_disk,
-    with_finished_builds,
+    WHOLE, add_with_its_libraries, add_with_their_libraries, another_system_s_disk, disk_guest,
+    finished_builds, firmware, guid, reported, uki_of, utf_16, vm_disk, with_finished_builds,
 };
 
 /// The project the medium is written of: the laptop's, and a second
@@ -98,7 +97,8 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
     add_with_its_libraries(
         &mut fs,
         "usr/bin/atomos",
-        std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+        std::fs::read(atomos_testkit::measured::programs().join("atomos"))
+            .expect("atomos is readable"),
     );
     let builds = finished_builds(
         parts,
@@ -480,7 +480,8 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
         vec![
             (
                 "usr/bin/atomos",
-                std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+                std::fs::read(atomos_testkit::measured::programs().join("atomos"))
+                    .expect("atomos is readable"),
             ),
             ("usr/sbin/fsck.fat", parts.fsck_fat.clone()),
         ],

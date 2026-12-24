@@ -909,6 +909,7 @@ pub(crate) mod tests {
         desktop: true,
         needs: &[],
         carried: true,
+        tested_on_machines: false,
         profile: "release",
     };
 

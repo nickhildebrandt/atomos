@@ -30,20 +30,14 @@ const FLAGSHIP: &str = "../../examples/office";
 /// One of the programs that run on the target, built the way it ships: a
 /// release build, linked dynamically against Debian's libraries (decision
 /// 0039) -- in a measured run, built so for measuring
-/// ([`atomos_testkit::measured::programs`]).
+/// ([`atomos_testkit::measured::program`], which names one the effect stage
+/// builds for no test).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one: a
 /// `cargo build` nested in a `cargo test` waits on the outer run's lock on the
 /// target directory.
 pub(crate) fn shipped(program: &str) -> PathBuf {
-    let path = atomos_testkit::measured::programs().join(program);
-    assert!(
-        path.is_file(),
-        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build -p {program} --release",
-        path.display()
-    );
-    path
+    atomos_testkit::measured::program(program)
 }
 
 /// `--program <name>=<path>` for every program a release puts beside
