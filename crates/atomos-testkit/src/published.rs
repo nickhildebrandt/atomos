@@ -16,21 +16,28 @@
 //! without them, and its media type, refused 406 where the request does not
 //! accept it -- and is answered as that type ([`Published::collection`]).
 //! Every request is heard, with how it was answered. One request per
-//! connection; it stops when it is dropped.
+//! connection and one connection at a time, as a feed's publisher behind a
+//! queue answers them, served by the harness's one server ([`crate::http`])
+//! over TLS; it stops when it is dropped.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead as _, BufReader, Read, Write as _};
-use std::net::{TcpListener, TcpStream};
+use std::io::{Read, Write as _};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::JoinHandle;
 use std::time::SystemTime;
 
-use atomos_cryptography::tls::{Server, Uninterrupted};
+use atomos_cryptography::tls::Server;
 use atomos_secret::SecretString;
 
-use crate::timeout::Timeout;
+use crate::http::{self, Answer, Asked, Cut, Greeting, Origin, Record, Settings};
+
+/// One request per connection, as a feed's fetch makes it, and one
+/// connection at a time, so that a client holding one holds every fetch
+/// after it; a body is none of a fetch's, and read only to be passed over.
+const SETTINGS: Settings = Settings {
+    at_once: 1,
+    ..Settings::closing("the publisher")
+};
 
 /// A document as a path publishes it.
 #[derive(Debug, Clone, Default)]
@@ -109,12 +116,32 @@ enum Paging {
 /// Documents published on the loopback, until this is dropped.
 #[derive(Debug)]
 pub struct Published {
-    port: u16,
     pem: String,
-    documents: Arc<Mutex<BTreeMap<String, Document>>>,
-    heard: Arc<Mutex<Vec<Heard>>>,
-    stop: Arc<AtomicBool>,
-    serving: Option<JoinHandle<()>>,
+    server: http::Server<Publisher>,
+}
+
+/// What a publisher answers from: its TLS, and the documents of each path.
+#[derive(Debug)]
+struct Publisher {
+    tls: Arc<Server>,
+    documents: Mutex<BTreeMap<String, Document>>,
+}
+
+impl Origin for Publisher {
+    fn greeting(&self) -> Greeting {
+        Greeting::Tls(Arc::clone(&self.tls))
+    }
+
+    fn answer(&self, asked: &Asked<'_>) -> Answer {
+        let request = request(asked.request());
+        let published = self
+            .documents
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&request.path)
+            .cloned();
+        answered(&request, published.as_ref())
+    }
 }
 
 impl Published {
@@ -125,41 +152,15 @@ impl Published {
     /// If no port, key or certificate can be had.
     #[must_use]
     pub fn start() -> Self {
-        let server = Server::self_certified("localhost").expect("a server of the policy's");
-        let pem = server.certificate().to_owned();
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let port = listener.local_addr().expect("its address").port();
-        let documents = Arc::new(Mutex::new(BTreeMap::new()));
-        let heard = Arc::new(Mutex::new(Vec::new()));
-        let stop = Arc::new(AtomicBool::new(false));
-        let serving = std::thread::spawn({
-            let (documents, heard, stop) = (
-                Arc::clone(&documents),
-                Arc::clone(&heard),
-                Arc::clone(&stop),
-            );
-            move || {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
-                )]
-                serving(
-                    listener
-                        .incoming()
-                        .take_while(|_| !stop.load(Ordering::SeqCst)),
-                    &server,
-                    (&documents, &heard),
-                    std::thread::sleep,
-                );
-            }
-        });
+        let tls = Server::self_certified("localhost").expect("a server of the policy's");
+        let pem = tls.certificate().to_owned();
+        let publisher = Publisher {
+            tls: Arc::new(tls),
+            documents: Mutex::default(),
+        };
         Self {
-            port,
             pem,
-            documents,
-            heard,
-            stop,
-            serving: Some(serving),
+            server: http::Server::start(publisher, SETTINGS),
         }
     }
 
@@ -414,7 +415,9 @@ impl Published {
 
     /// Publish `document` at `path`, in place of what was there.
     pub fn publish(&self, path: &str, document: Document) {
-        self.documents
+        self.server
+            .origin()
+            .documents
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(path.to_owned(), document);
@@ -423,7 +426,9 @@ impl Published {
     /// What `path` publishes, where it publishes anything.
     #[must_use]
     pub fn document(&self, path: &str) -> Option<Document> {
-        self.documents
+        self.server
+            .origin()
+            .documents
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(path)
@@ -433,7 +438,7 @@ impl Published {
     /// The address of `path`: `https://localhost:<port><path>`.
     #[must_use]
     pub fn url(&self, path: &str) -> String {
-        format!("https://localhost:{}{path}", self.port)
+        format!("https://localhost:{}{path}", self.server.address().port())
     }
 
     /// The certificate a client is to trust, alone, as PEM.
@@ -442,13 +447,11 @@ impl Published {
         &self.pem
     }
 
-    /// Every request heard so far, in the order it was.
+    /// Every request heard so far, in the order it was, after each
+    /// connection that could not be accepted.
     #[must_use]
     pub fn heard(&self) -> Vec<Heard> {
-        self.heard
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.server.record(heard)
     }
 }
 
@@ -572,127 +575,66 @@ fn gzipped(bytes: &[u8]) -> Vec<u8> {
     encoder.finish().expect("compressed")
 }
 
-impl Drop for Published {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(("127.0.0.1", self.port));
-        // Taken once, here: a publisher is dropped once.
-        let _ = self.serving.take().map(JoinHandle::join);
-    }
-}
-
-/// The documents and what was heard, as a publisher's thread shares them.
-type Shared<'a> = (&'a Mutex<BTreeMap<String, Document>>, &'a Mutex<Vec<Heard>>);
-
-/// Each of `connections` answered over TLS by `server` from `documents`,
-/// and heard, for as long as they come. One that could not be accepted is
-/// waited out by `pause`, as every server of atomos's waits it out, and
-/// heard with status 0, its path what the journal would say of it.
-fn serving(
-    connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
-    server: &Server,
-    (documents, heard): Shared<'_>,
-    pause: impl FnMut(std::time::Duration),
-) {
-    let note = |heard_one: Heard| {
-        heard
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(heard_one);
-    };
-    atomos_journal::accepting::serve(
-        connections,
-        "the publisher",
-        |stream: TcpStream| {
-            let Ok(mut tls) = server.accept(Uninterrupted::new(stream, Timeout::Answer.duration()))
-            else {
-                return;
-            };
-            let Some(request) = request(&mut tls) else {
-                return;
-            };
-            let published = documents
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&request.path)
-                .cloned();
-            let (status, answer) = answered(&request, published.as_ref());
-            note(Heard {
-                path: request.path,
-                conditional: request.validators.is_some(),
-                status,
-                resumed: tls.resumed(),
-            });
-            let _ = tls.write_all(&answer);
-            tls.close();
-        },
-        pause,
-        |_, line| {
-            note(Heard {
-                path: line.to_owned(),
-                conditional: false,
-                status: 0,
-                resumed: false,
-            });
-        },
-    );
+/// What `record` holds heard: each connection that could not be accepted
+/// first, heard with status 0, its path what the journal would say of it;
+/// then every request, in the order it was.
+fn heard(record: &Record) -> Vec<Heard> {
+    let unaccepted = record.unaccepted.iter().map(|line| Heard {
+        path: line.clone(),
+        conditional: false,
+        status: 0,
+        resumed: false,
+    });
+    let asked = record.exchanges.iter().map(|exchange| Heard {
+        path: exchange.request.target().to_owned(),
+        conditional: request(&exchange.request).validators.is_some(),
+        status: exchange.status,
+        resumed: exchange.resumed,
+    });
+    unaccepted.chain(asked).collect()
 }
 
 /// A request's path, what it asks of its document's form, and the
 /// validators it names.
+#[derive(Debug, Clone)]
 struct Request {
     path: String,
     gzip: bool,
     validators: Option<(Option<String>, Option<String>)>,
-    authorization: Option<String>,
+    authorization: Option<SecretString>,
     accept: Option<String>,
 }
 
-/// The request `stream` brings, its head read to its end.
-fn request(stream: &mut impl Read) -> Option<Request> {
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
-    let path = line.split_whitespace().nth(1)?.to_owned();
-    let (mut gzip, mut tag, mut modified) = (false, None, None);
-    let (mut authorization, mut accept) = (None, None);
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
-            break;
-        }
-        let Some((name, value)) = header.split_once(':') else {
-            continue;
-        };
-        let value = value.trim().to_owned();
-        match name.to_ascii_lowercase().as_str() {
-            "accept-encoding" => gzip = value.contains("gzip"),
-            "if-none-match" => tag = Some(value),
-            "if-modified-since" => modified = Some(value),
-            "authorization" => authorization = Some(value),
-            "accept" => accept = Some(value),
-            _ => {}
-        }
+/// What the publisher reads of `head`: its path, whether it takes gzip, the
+/// validators it names, `If-None-Match` and `If-Modified-Since`, and what it
+/// says of its credentials and the media type it accepts.
+fn request(head: &atomos_http::Request) -> Request {
+    let text = |name| head.fields().text(name).map(str::to_owned);
+    let (tag, modified) = (text("If-None-Match"), text("If-Modified-Since"));
+    Request {
+        path: head.target().to_owned(),
+        gzip: head
+            .fields()
+            .text("Accept-Encoding")
+            .is_some_and(|value| value.contains("gzip")),
+        validators: (tag.is_some() || modified.is_some()).then_some((tag, modified)),
+        authorization: head.fields().text("Authorization").map(SecretString::from),
+        accept: text("Accept"),
     }
-    let validators = (tag.is_some() || modified.is_some()).then_some((tag, modified));
-    Some(Request {
-        path,
-        gzip,
-        validators,
-        authorization,
-        accept,
-    })
 }
 
-/// What `request` is answered with, of `published`: its status, and the
-/// answer as it goes on the wire, the connection closed after it.
-fn answered(request: &Request, published: Option<&Document>) -> (u16, Vec<u8>) {
+/// What `request` is answered with, of `published`: 404 where nothing is
+/// published at its path, the status it was published with, `304 Not
+/// Modified` where a validator it names is the document's, 401 or 406 where
+/// it lacks the credentials or the media type the document asks, or the
+/// document -- of its media type and with its headers, gzip-encoded where the request takes it and the document has that
+/// form, and cut short halfway through its body where it is to be.
+fn answered(request: &Request, published: Option<&Document>) -> Answer {
     let Some(document) = published else {
-        return (404, wire(404, &[], b""));
+        return worded(404, &[], Vec::new());
     };
     if let Some(status) = document.status {
-        let headers: Vec<(&str, &str)> = document
+        let fields: Vec<(&str, &str)> = document
             .location
             .iter()
             .map(|location| ("Location", location.as_str()))
@@ -703,80 +645,84 @@ fn answered(request: &Request, published: Option<&Document>) -> (u16, Vec<u8>) {
                     .map(|after| ("Retry-After", after.as_str())),
             )
             .collect();
-        return (status, wire(status, &headers, b""));
+        return worded(status, &fields, Vec::new());
     }
-    if document
-        .authorization
-        .as_ref()
-        .is_some_and(|wanted| request.authorization.as_deref() != Some(wanted.expose_secret()))
-    {
-        return (
+    if document.authorization.as_ref().is_some_and(|wanted| {
+        request
+            .authorization
+            .as_ref()
+            .map(SecretString::expose_secret)
+            != Some(wanted.expose_secret())
+    }) {
+        return worded(
             401,
-            wire(401, &[("WWW-Authenticate", "Basic realm=\"taxii\"")], b""),
+            &[("WWW-Authenticate", "Basic realm=\"taxii\"")],
+            Vec::new(),
         );
     }
     if let Some(media_type) = &document.media_type
         && request.accept.as_ref() != Some(media_type)
     {
-        return (406, wire(406, &[], b""));
+        return worded(406, &[], Vec::new());
     }
-    let mut headers: Vec<(&str, &str)> = document
+    let mut fields: Vec<(&str, &str)> = document
         .headers
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
     if let Some(media_type) = &document.media_type {
-        headers.push(("Content-Type", media_type.as_str()));
+        fields.push(("Content-Type", media_type.as_str()));
     }
     if let Some(tag) = &document.entity_tag {
-        headers.push(("ETag", tag.as_str()));
+        fields.push(("ETag", tag.as_str()));
     }
     if let Some(modified) = &document.modified {
-        headers.push(("Last-Modified", modified.as_str()));
+        fields.push(("Last-Modified", modified.as_str()));
     }
     let unchanged = request.validators.as_ref().is_some_and(|(tag, modified)| {
         (tag.is_some() && *tag == document.entity_tag)
             || (modified.is_some() && *modified == document.modified)
     });
     if unchanged {
-        return (304, wire(304, &headers, b""));
+        return worded(304, &fields, Vec::new());
     }
     let body = match (&document.gzip, request.gzip) {
         (Some(gzip), true) => {
-            headers.push(("Content-Encoding", "gzip"));
+            fields.push(("Content-Encoding", "gzip"));
             gzip
         }
         _ => &document.body,
     };
-    let mut answer = wire(200, &headers, body);
+    let answer = worded(200, &fields, body.clone());
     if document.cut {
-        answer.truncate(answer.len() - body.len() / 2);
+        answer.cut_after(body.len() - body.len() / 2, Cut::Closed)
+    } else {
+        answer
     }
-    (200, answer)
 }
 
-/// An answer as it goes on the wire.
-fn wire(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
-    use std::fmt::Write as _;
-    let mut head = format!("HTTP/1.1 {status} Said\r\nConnection: close\r\n");
-    for (name, value) in headers {
-        let _ = write!(head, "{name}: {value}\r\n");
-    }
-    let _ = write!(head, "Content-Length: {}\r\n\r\n", body.len());
-    let mut out = head.into_bytes();
-    out.extend_from_slice(body);
-    out
+/// An answer of `status`, `fields` and `body`.
+fn worded(status: u16, fields: &[(&str, &str)], body: Vec<u8>) -> Answer {
+    fields
+        .iter()
+        .fold(Answer::new(status), |answer, (name, value)| {
+            answer.with(name, value)
+        })
+        .with_body(body)
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::io::{Read as _, Write as _};
-    use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
 
     use atomos_cryptography::tls::{Client, Server, Uninterrupted};
+    use atomos_http::{Head as _, Limits};
 
-    use super::{Document, Published, Request, answered, request, serving};
+    use super::{Document, Published, Publisher, Request, SETTINGS, answered, heard, request};
+    use crate::http::Serving;
     use crate::timeout::Timeout;
 
     fn asked(gzip: bool, tag: Option<&str>, modified: Option<&str>) -> Request {
@@ -790,6 +736,14 @@ mod tests {
         }
     }
 
+    /// The head `bytes` hold, read as the server reads one.
+    fn head(bytes: &[u8]) -> atomos_http::Request {
+        atomos_http::Request::read(bytes, &Limits::STANDARD)
+            .expect("a head that reads")
+            .expect("whole")
+            .head
+    }
+
     #[test]
     fn a_collection_s_page_asks_its_credentials_and_media_type_and_says_its_type() {
         let page = Document {
@@ -799,16 +753,16 @@ mod tests {
             ..Document::default()
         };
         let mut request = asked(false, None, None);
-        assert_eq!(answered(&request, Some(&page)).0, 401);
-        request.authorization = Some("Basic YTpi".to_owned());
-        assert_eq!(answered(&request, Some(&page)).0, 406);
+        assert_eq!(answered(&request, Some(&page)).status(), 401);
+        request.authorization = Some(atomos_secret::SecretString::from("Basic YTpi"));
+        assert_eq!(answered(&request, Some(&page)).status(), 406);
         request.accept = Some("application/json".to_owned());
-        assert_eq!(answered(&request, Some(&page)).0, 406);
+        assert_eq!(answered(&request, Some(&page)).status(), 406);
         request.accept = Some(super::TAXII.to_owned());
-        let (status, wire) = answered(&request, Some(&page));
-        assert_eq!(status, 200);
+        let answer = answered(&request, Some(&page));
+        assert_eq!(answer.status(), 200);
         assert!(
-            String::from_utf8_lossy(&wire)
+            String::from_utf8_lossy(&answer.written(true))
                 .contains("Content-Type: application/taxii+json;version=2.1\r\n")
         );
     }
@@ -822,16 +776,17 @@ mod tests {
             modified: Some("Sun, 13 Dec 2026 21:04:24 GMT".to_owned()),
             ..Document::default()
         };
-        assert_eq!(answered(&asked(false, None, None), None).0, 404);
-        let (status, wire) = answered(&asked(false, None, None), Some(&document));
-        assert_eq!(status, 200);
+        assert_eq!(answered(&asked(false, None, None), None).status(), 404);
+        let answer = answered(&asked(false, None, None), Some(&document));
+        assert_eq!(answer.status(), 200);
+        let wire = answer.written(true);
         assert!(wire.ends_with(b"\r\n\r\nplain"));
         assert!(String::from_utf8_lossy(&wire).contains("ETag: \"1\"\r\n"));
-        let (_, wire) = answered(&asked(true, None, None), Some(&document));
+        let wire = answered(&asked(true, None, None), Some(&document)).written(true);
         assert!(wire.ends_with(b"packed"));
         assert!(String::from_utf8_lossy(&wire).contains("Content-Encoding: gzip"));
         assert_eq!(
-            answered(&asked(true, Some("\"1\""), None), Some(&document)).0,
+            answered(&asked(true, Some("\"1\""), None), Some(&document)).status(),
             304
         );
         assert_eq!(
@@ -839,19 +794,20 @@ mod tests {
                 &asked(false, None, Some("Sun, 13 Dec 2026 21:04:24 GMT")),
                 Some(&document)
             )
-            .0,
+            .status(),
             304
         );
         assert_eq!(
-            answered(&asked(false, Some("\"2\""), None), Some(&document)).0,
+            answered(&asked(false, Some("\"2\""), None), Some(&document)).status(),
             200
         );
         let cut = Document {
             cut: true,
             ..document.clone()
         };
-        let (status, wire) = answered(&asked(false, None, None), Some(&cut));
-        assert_eq!(status, 200);
+        let answer = answered(&asked(false, None, None), Some(&cut));
+        assert_eq!(answer.status(), 200);
+        let wire = answer.written(true);
         assert!(String::from_utf8_lossy(&wire).contains("Content-Length: 5\r\n"));
         assert!(
             wire.ends_with(b"\r\n\r\npla"),
@@ -860,26 +816,31 @@ mod tests {
         let moved = Document {
             status: Some(302),
             location: Some("/b".to_owned()),
+            retry_after: Some("60".to_owned()),
             ..Document::default()
         };
-        let (status, wire) = answered(&asked(false, None, None), Some(&moved));
-        assert_eq!(status, 302);
-        assert!(String::from_utf8_lossy(&wire).contains("Location: /b\r\n"));
+        let answer = answered(&asked(false, None, None), Some(&moved));
+        assert_eq!(answer.status(), 302);
+        let wire = String::from_utf8_lossy(&answer.written(true)).into_owned();
+        assert!(wire.contains("Location: /b\r\n"), "{wire}");
+        assert!(wire.contains("Retry-After: 60\r\n"), "{wire}");
     }
 
     #[test]
     fn a_connection_that_could_not_be_accepted_is_waited_out_and_heard() {
-        let server = Server::self_certified("localhost").expect("a server");
-        let (documents, heard) = (Mutex::new(BTreeMap::new()), Mutex::new(Vec::new()));
+        let publisher = Publisher {
+            tls: Arc::new(Server::self_certified("localhost").expect("a server")),
+            documents: Mutex::new(BTreeMap::new()),
+        };
+        let serving = Serving::new(publisher, SETTINGS);
         let mut paused = Vec::new();
-        serving(
+        serving.accepting(
             [Err(std::io::Error::other("no descriptors left"))],
-            &server,
-            (&documents, &heard),
+            &AtomicBool::new(false),
             |waited| paused.push(waited),
         );
         assert_eq!(paused.len(), 1);
-        let heard = heard.into_inner().expect("heard");
+        let heard = serving.record(heard);
         assert_eq!(heard.len(), 1);
         assert_eq!(heard[0].status, 0);
         assert!(heard[0].path.contains("the publisher"), "{}", heard[0].path);
@@ -888,15 +849,15 @@ mod tests {
     #[test]
     fn a_connection_that_never_asks_is_closed_and_not_heard() {
         let published = Published::start();
+        let port = published.server.address().port();
         // No TLS at all: the handshake fails.
-        let mut plain =
-            std::net::TcpStream::connect(("127.0.0.1", published.port)).expect("a port");
+        let mut plain = std::net::TcpStream::connect(("127.0.0.1", port)).expect("a port");
         plain.write_all(b"GET / HTTP/1.1\r\n\r\n").expect("written");
         let _ = plain.read_to_end(&mut Vec::new());
         // TLS, and nothing asked: the client's half closed, and its end
         // waited for, the publisher's.
         let client = Client::trusting_only(published.pem().as_bytes()).expect("a client");
-        let stream = std::net::TcpStream::connect(("127.0.0.1", published.port)).expect("a port");
+        let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("a port");
         let mut tls = client
             .connect(
                 "localhost",
@@ -913,16 +874,30 @@ mod tests {
 
     #[test]
     fn a_requests_head_is_read_for_its_path_encoding_and_validators() {
-        let read = request(
-            &mut &b"GET /feed HTTP/1.1\r\nHost: x\r\nno colon\r\nAccept-Encoding: gzip\r\n\
-                    If-None-Match: \"1\"\r\n\r\n"[..],
-        )
-        .expect("a request");
+        let read = request(&head(
+            b"GET /feed HTTP/1.1\r\nHost: x\r\nAccept-Encoding: gzip\r\n\
+              If-None-Match: \"1\"\r\n\r\n",
+        ));
         assert_eq!(read.path, "/feed");
         assert!(read.gzip);
         assert_eq!(read.validators, Some((Some("\"1\"".to_owned()), None)));
-        let plain = request(&mut &b"GET /\r\nIf-Modified-Since: d\r\n"[..]).expect("a request");
+        let plain = request(&head(b"GET / HTTP/1.1\r\nIf-Modified-Since: d\r\n\r\n"));
         assert_eq!(plain.validators, Some((None, Some("d".to_owned()))));
-        assert!(request(&mut &b"GET\r\n"[..]).is_none());
+        assert!(!plain.gzip);
+        let bare = request(&head(b"GET / HTTP/1.1\r\n\r\n"));
+        assert_eq!(bare.validators, None);
+        assert!(bare.authorization.is_none(), "no credentials said");
+        assert_eq!(bare.accept, None);
+        let taxii = request(&head(
+            b"GET / HTTP/1.1\r\nAuthorization: Basic YTpi\r\nAccept: application/taxii+json;version=2.1\r\n\r\n",
+        ));
+        assert_eq!(
+            taxii
+                .authorization
+                .as_ref()
+                .map(atomos_secret::SecretString::expose_secret),
+            Some("Basic YTpi")
+        );
+        assert_eq!(taxii.accept.as_deref(), Some(super::TAXII));
     }
 }

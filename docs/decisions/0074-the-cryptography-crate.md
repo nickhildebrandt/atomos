@@ -15,7 +15,9 @@ aliases moved to the leaf crate `atomos-secret`; `secret::equal` stays),
 [0261](0261-atomos-openssl-the-one-openssl-boundary.md) (the checker's
 handshake, and who may link OpenSSL),
 [0254](0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
-(one standing exception for PDF signatures, written by M22.207)
+(one standing exception for PDF signatures, written by M22.207),
+[0336](0336-one-reader-of-http-heads.md) (the test daemon's library holds
+no HTTP reader)
 
 The standard's section 3.0 cites "decision 0067" for the one-policy rule;
 its section 3 says that number stands for the next free one. This is that
@@ -131,7 +133,10 @@ asks for it to be "a type production code cannot name"; a module of the
 crate every crate depends on is the opposite. It lives in `atomos-testd`'s
 program (`src/handshake.rs`), which has no library a crate could link but
 the HTTP head reader its fuzz target reads (`atomos_testd::head`), so that
-nothing that ships for a connection can reach it.
+nothing that ships for a connection can reach it. *(Amended 2026-12-24,
+[decision 0336](0336-one-reader-of-http-heads.md): the head reader is
+`atomos-http`'s; the library holds the readers its other fuzz targets
+read.)*
 
 *Amended 2026-12-22 by [0261](0261-atomos-openssl-the-one-openssl-boundary.md):*
 only this crate may link OpenSSL now -- through `atomos-openssl`, the
@@ -196,7 +201,10 @@ an OpenSSL type on, and an end that is none.
   `read_server_hello` read it there (until 2026-12-23, when the group came
   to be OpenSSL's to name and the reader went: decision
   [0261](0261-atomos-openssl-the-one-openssl-boundary.md)'s second
-  amendment), and `read_https_head` reads `atomos_testd::head::read`.
+  amendment), and `read_https_head` reads `atomos_testd::head::read`. *Amended 2026-12-24 ([decision
+  0336](0336-one-reader-of-http-heads.md)): the head is read by
+  `atomos-http`, fuzzed as `read_http_head`; the test daemon's library
+  holds no HTTP reader.*
 - The standard's Git SHA-1, which `atomos-revision` read from atomos's own
   repository at build time, was EX-7's (a read of what was written), not
   EX-9's (SHA-256 where a format fixes it). Since decision 0068's

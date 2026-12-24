@@ -36,6 +36,7 @@ members = [
     "crates/atomos-network-pppoe",
     "crates/atomos-provider-simulator",
     "crates/atomos-https",
+    "crates/atomos-http",
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",
@@ -303,6 +304,9 @@ html5ever = "0.39.0"
 # read without regard to case and given more than once -- the S3 protocol's
 # requests are read as (decision 0348, roadmap M23.1).
 http = { version = "1.5.0", default-features = false, features = ["std"] }
+# The reference atomos-http's reader is held to in its tests, never linked
+# by a crate (decision 0336).
+httparse = "1.10.1"
 # Lossless WebP, image-rs's own encoder in safe Rust: the website's pictures
 # at build time, and later the Image Editor's; never in an image.
 image-webp = "0.2.5"
@@ -501,6 +505,7 @@ atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }
 atomos-access = { path = "crates/atomos-access", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
+atomos-http = { path = "crates/atomos-http", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }

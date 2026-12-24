@@ -1312,6 +1312,7 @@ can test.
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
+| `atomos-http` | HTTP/1.1's message heads (RFC 9112) read and written without any input or output: a request's line and fields, a response's status line and fields, every length bounded, a line feed alone and a field folded over lines refused, and a request's body framed (decision 0336) |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -2074,15 +2075,25 @@ inherited from the workspace, each by the crate it is:
   person's coverage is read (decision 0277 §9).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, whose uninterrupted socket its TCP step connects with and whose
-  base64 a proxy's credentials are sent in, on `ureq`, on `ureq-proto`,
-  `ureq`'s own reader of a response's head, by which its transport over a
-  link that never closes -- IPP over USB's interface -- knows where each
-  response ends (decision 0305), on `thiserror`
+  base64 a proxy's credentials are sent in, on `atomos-secret`, whose box
+  holds those credentials, on `atomos-http`, by which it reads a proxy's
+  answer and rewrites a request's line for a forward proxy, on `ureq`, on
+  `ureq-proto`, `ureq`'s own reader of a response's head, by which its
+  transport over a link that never closes -- IPP over USB's interface --
+  knows where each response ends (decision 0305), on `thiserror`
   for a proxy's address that does not read, and on `atomos-syscall`, whose
   socket options watch a device's connection for its network gone
   (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
+- `atomos-http` depends on nothing of this project; of the libraries, on
+  `thiserror` alone. It reads and writes HTTP/1.1's heads and does no input
+  or output -- but for `receive`, which takes a head off any reader a byte
+  at a time -- so that the HTTPS client's proxy, the test daemon's checker,
+  page and provider and the harness's servers read a head alike, strictly,
+  as no two readers of one request may differ (decision 0336). Its tests
+  hold it to `httparse`, the reader hyper and `ureq` read by, which no
+  crate links.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
@@ -2573,10 +2584,12 @@ inherited from the workspace, each by the crate it is:
   client, and, for the stand-in resolvers of a network of a test's own,
   `atomos-dns`, DNS's wire format (decision 0271), for the IPP printer a
   test stands up, `atomos-device-simulator`, the one server of a simulated
-  device (decision 0224), and, for a QEMU test's evidence, `atomos-output`,
-  the one writer of a timeline, and `atomos-secret-patterns`, the secrets
-  scan, the one redaction of evidence -- a leaf on `regex` alone, never the
-  repository's rules, which every crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
+  device (decision 0224), for the heads its servers read and write,
+  `atomos-http` (decision 0336), and, for a QEMU test's evidence,
+  `atomos-output`, the one writer of a timeline, and
+  `atomos-secret-patterns`, the secrets scan, the one redaction of evidence
+  -- a leaf on `regex` alone, never the repository's rules, which every
+  crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
   `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
@@ -3278,7 +3291,7 @@ and a test of it to compare every row with the source (class T).
     only what `lib.rs` defines: access, accounts, archive, attestation, authority-model, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
+    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
