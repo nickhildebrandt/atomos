@@ -5,7 +5,23 @@
 Q-377); not built (M15.24-M15.27) · **Paragraphs:** §3, §13, §14 ("The
 build sandbox"), §15 · **Amended by:** [0300](0300-the-exit-from-debian.md)
 (2026-12-23: the facility is the base's build system; a release builds
-everything atomos brings)
+everything atomos brings; 2026-12-24: one hermetic build environment on
+every host, D-20261224-0027)
+
+> **Amended 2026-12-24** by the owner's word, carried by
+> [decision 0300](0300-the-exit-from-debian.md) (voice, 00:27,
+> D-20261224-0027; and 00:10, D-20261224-0010): **one build environment
+> for atomos itself, the same everywhere.** atomos is developed and built
+> in this facility's hermetic sandbox on every supported host -- Debian,
+> Ubuntu LTS, Fedora, Arch -- and on atomos itself, with only the host's
+> kernel used and no virtualisation, from the very first build on, which
+> starts from the finished Rust and Clang compilers. "Genau, genau so wie
+> du es gesagt hast, genau so machen wir es. Genau so ist die Abgrenzung."
+> ("Exactly, exactly as you said it, that is exactly how we do it. That is
+> exactly the line.")
+> The Debian stable environments for people's own work stay. A release is
+> built once, on the release machine, never a second time on another host
+> to be compared (0115 as amended 2026-12-24).
 
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:37): **a release of atomos builds
@@ -17,12 +33,16 @@ everything atomos brings)
 >   project's official release, pinned by SHA-256 and verified by the
 >   project's signing key where it signs
 >   ([0024](0024-a-verifier-of-our-own.md)'s verifier), with no patch of
->   atomos's; its environment atomos's own toolchain recipes (M24.5),
->   never packages of an archive; its switches as data, each citing the
->   release's own build file; its outputs declared.
-> - The recipes run in atomos's release build on the two builders of
+>   atomos's; its environment Debian stable, made by atomos's own
+>   bootstrapper, which gives tools only and never a product's header or
+>   library, with the finished Clang and Rust and atomos's own GCC and
+>   glibc (amended 2026-12-24, D-20261224-0205, -0014; it was atomos's own
+>   toolchain recipes alone, M24.5); its switches as data, each citing
+>   the release's own build file; its outputs declared.
+> - The recipes run in atomos's release build, once, on the release
+>   machine of
 >   [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
->   (M24.4).
+>   (M24.4; amended 2026-12-24, D-20261224-0010).
 > - Outputs are laid as data from the recipe's declared outputs: owners and
 >   modes from the recipe, accounts by sysusers, no `.deb` and no package
 >   path (M24.3). How they reach a machine is the study artifactformat's.

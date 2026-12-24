@@ -12,8 +12,9 @@ each rule is its owner's.
 
 **State (2026-12-23):** planned. The base is still Debian's until the stages
 of roadmap M24 build it; what exists today is the scan of Debian's packages
-([the scan](scan.md)) and the release's two builders and their compare
-([decision 0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)).
+([the scan](scan.md)) and the release's one build and its signer
+([decision 0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+as amended 2026-12-24: a release is built once, D-20261224-0010).
 Each row below names the roadmap row that builds its step; a step's code
 module is added to its row when it lands.
 
@@ -28,15 +29,15 @@ module is added to its row when it lands.
 | 5 | Triage | One advisory step on the finished image levels each finding (Q-479) and takes acknowledgements of one type | M4.82 |
 | 6 | VEX | One writer writes the line's CycloneDX VEX | M4.6 |
 | 7 | Bump | The patch pipeline raises the recipe from the intake item to the next patch version of the line, the emergency profile where the item was urgent | M24.12 |
-| 8 | Build and compare | Both builders run the recipe graph cold, and the signer's gate compares their sums (0115's `Agreed`) | M24.4, M2.14 |
+| 8 | Build | The release machine runs the recipe graph once; what the tiers tested is what is released, never built again for the release, and the signer's gate checks the build's statement against the commit and its list (0115's `Release`; D-20261224-0010) | M24.4, M2.14 |
 | 9 | Tests | Stage 3 runs every tier, and the test host signs a verdict over exactly those digests | M0.88 |
 | 10 | Bill of materials | The one CycloneDX writer, each recipe a component with its pedigree | M15.69 |
 | 11 | Provenance and notes | One describer writes the release's provenance and notes: the upstream versions taken, each with its intake item and the advisories it fixes | M0.88 |
-| 12 | Signing | The release signer signs only a typed request whose every condition it checks itself, with the release key -- a file (the owner, 06:52) -- in the trusted build environment, without a person once both builders agree and every test is green | M2.12, M2.14 |
+| 12 | Signing | The release signer signs only a typed request whose every condition it checks itself, with the release key -- a file (the owner, 06:52) -- in the trusted build environment, without a person once every test of its one build is green | M2.12, M2.14 |
 | 13 | Transparency log | The signer logs the release's leaf before the signature leaves it | M24.11 |
 | 14 | Publication | The signed version is published with its bill, provenance and notes | M0.88 |
 | 15 | Waves | The version reaches machines through the update waves, the emergency profile where the item was urgent | M9.20 |
-| 16 | Monitoring | An alarm on any logged leaf without its intake item and two builder statements, and on any watch source or feed past its freshness lifetime ([decision 0147](../decisions/0147-a-feed-is-current-by-its-content.md)'s rule) | M24.10, M24.11 |
+| 16 | Monitoring | An alarm on any logged leaf without its intake item and its build's statement, and on any watch source or feed past its freshness lifetime ([decision 0147](../decisions/0147-a-feed-is-current-by-its-content.md)'s rule) | M24.10, M24.11 |
 
 ## When a release is taken
 
@@ -53,5 +54,5 @@ The intake function is the plan's, open to the owner's veto
   lines, up to OpenZFS's `Linux-Maximum` -- after about eight weeks.
 
 No step waits for a person once the item is taken: every version is signed
-autonomously once both builders agree and every test and analysis is green
-(the owner, 2026-12-23 02:29).
+autonomously once every test and analysis of its one build is green
+(the owner, 2026-12-23 02:29; a release built once, 2026-12-24 00:10).

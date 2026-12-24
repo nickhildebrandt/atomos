@@ -22,7 +22,7 @@
 //!
 //! The statement's truth is the tooling's to vouch for: it computes the
 //! revision itself and refuses a differing one already set, and a release
-//! is held by two independent rebuilds that must agree (decision 0115). What
+//! is signed only as the one build stage 3 tested (decision 0115). What
 //! the build holds a statement to is its form -- the shape the release's
 //! pattern, `ci/release-identity.ere`, takes -- so that no value can end a
 //! directive to Cargo early, reach the terminal, or put into the line every

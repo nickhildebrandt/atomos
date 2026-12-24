@@ -1,16 +1,71 @@
-# 0115 -- A release is signed only where an independent rebuild agrees
+# 0115 -- A release is built once and signed as the build stage 3 tested
 
-**Date:** 2026-12-18 · **Status:** amended; accepted 2026-12-18: the release
-build
-on a virtual machine of its own and the test laptop freed for hardware
-tests by the owner's voice (a new Azure VM for the releases, its price
-approved, and the laptop the builder's to use on its own); the independent
-rebuild as a condition of the signature the builder's, within it; not yet
-in the pipeline (M2.14) · **Amends:** [0059](0059-the-test-strategy.md)'s
-"the test laptop makes the releases" · **Paragraphs:** §5, §9, §10 ·
-[the release](../releases.md) · **Amended by:**
-[0300](0300-the-exit-from-debian.md) (2026-12-23: the whole base rebuilt by
-the second builder; signed autonomously once green and equal)
+**Date:** 2026-12-18 · **Status:** superseded in part 2026-12-24 by the
+owner (voice, 00:10, D-20261224-0010): a release is built once, and the
+second, independent build as a condition of the signature is struck;
+amended 2026-12-23 by 0300; accepted 2026-12-18: the release build on a
+virtual machine of its own and the test laptop freed for hardware tests by
+the owner's voice (a new Azure VM for the releases, its price approved,
+and the laptop the builder's to use on its own); the independent rebuild
+as a condition of the signature was the builder's choice within it, never
+the owner's; not yet in the pipeline (M2.14) · **Amends:**
+[0059](0059-the-test-strategy.md)'s "the test laptop makes the releases" ·
+**Paragraphs:** §5, §9, §10 · [the release](../releases.md) · **Amended
+by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: the rule covers
+every atomos version, the base included; signed autonomously once every
+test and analysis is green) · **Superseded in part by:** the owner's word
+of 2026-12-24 00:10 (D-20261224-0010)
+
+> **Superseded in part 2026-12-24** (the owner, voice, 00:10, in a call
+> with QA; D-20261224-0010). His words: "Ja, doppelter Bau streichen, auf
+> alle Faelle. Sowas machen wir nicht mehr. Generell." ("Yes, strike the
+> double build, by all means. We don't do that any more. In general.")
+>
+> - **What falls:** the condition this record's first title named -- a
+>   second build of the release, made anew by another machine in another
+>   trust domain, agreeing byte for byte with the first, before the key
+>   signs -- with the router VM's rebuild, the signer's comparison of two
+>   lists, the second statement, and the reading of 0300 that rebuilt the
+>   whole base a second time. That second build was the builder's own
+>   choice, made within the owner's decision of 2026-12-18 (which moved
+>   the release build to a virtual machine of its own and freed the
+>   laptop), never the owner's: this record's Status said so from the
+>   first day.
+> - **What the signature says now:** the files it covers are the one build
+>   of the commit -- the release VM's package of the programs a named
+>   stage-3 run built and tested, compiling nothing -- and the signer has
+>   checked that build's statement against the commit and its list.
+>   No second build is a condition of it.
+> - **What falls away, said plainly:** a release build machine that was
+>   changed or corrupted would now be signed whenever its own statement is
+>   consistent; the signature attests what one machine built and stage 3
+>   tested, and that machine is the build environment the owner keeps
+>   clean (D-20261224-0010).
+> - **What stays:** builds are bit for bit repeatable. atomos's
+>   repeatability test is the release tier's package check
+>   (`ci/package-check.sh`): a second package of the same commit, made in
+>   a second checkout on the same machine and compared byte for byte (the
+>   coordinator's ruling of 2026-12-24 09:30, with ruling 1 of 02:25 on a
+>   same-machine repeat); beyond it no build runs for a comparison's sake
+>   (06:15). A comparison of the release's bytes with a build CI made of
+>   the same commit for its own tests is **not built**: `cargo xtask
+>   release compare`, its tool, with `diffoscope` for a difference, takes
+>   two directories of a list and a statement each, no CI build writes
+>   them, and it has no job until one does (for the base, the block
+>   03-baseci). It is no condition of the signature. `release build
+>   --environment changed`, a rebuild in surroundings changed on purpose
+>   (Q-328, roadmap M2.8), stays callable and is run by no job. The
+>   signer's seam, its unit, and `CHECKS.txt`, now written from the one
+>   build's statement.
+> - **Built 2026-12-24** (the block onebuildrecord): `cargo xtask release
+>   request <revision> <build> <exchange>` takes one build; the router VM's
+>   rebuild unit and timer, the evidence unit and their two scheduled jobs
+>   are removed, and with them the provenance rules that asked for a
+>   statement from a second host and for one package and one rebuild;
+>   the lane, which reads the repository, holds the statement's version
+>   and lock list to the ones the commit makes;
+>   `release build --environment changed` and `release compare` stay,
+>   run by no job ([the CI](../ci.md#a-release-built-once-and-signed-as-tested)).
 
 > **Superseded in part 2026-12-23** (Nick, voice, 02:29 and 06:52;
 > D-20261223-0229, D-20261223-0652-2): the release key is a file whose
@@ -24,24 +79,25 @@ the second builder; signed autonomously once green and equal)
 
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:29). The rule covers every atomos version,
-> the base included: the second builder rebuilds the whole base line from
-> the same commit and the same pinned sources -- every component atomos
-> builds from its official release, not only the release's programs and
-> package -- and a patch version of the base is signed only on equality,
-> like any release. **Signing is autonomous** (02:29): the release key
-> signs in the trusted build environment without a person once
-> the two builds agree and every test and analysis is green, for every
-> version, a new series or a new major included, with no owner statement.
-> The release key is a file whose security the owner looks after, with no
-> hardware token, no security module and no purchase (the owner, 06:52).
-> The plan (0300, point 8): the signer is a host that builds nothing; it holds
-> that key, signs only through its policy gate (0300, point 8) and
-> logs each signature before it leaves (roadmap M24.11); it also issues
-> each release's ephemeral module certificate and signs the compared
-> modules ([0054](0054-zfs-the-one-filesystem.md) as amended, M24.14).
-> The test laptop as signer is superseded (it leaves on 2026-12-31). The
-> plan: the two builders run on different host distributions; after 2027-02-28 the
-> second builder is a rented machine off the owner's network (M24.12).
+> the base included: every component atomos builds from its official
+> release, not only the release's programs and package. **Signing is
+> autonomous** (02:29): the release key signs in the trusted build
+> environment without a person once every test and analysis is green, for
+> every version, a new series or a new major included, with no owner
+> statement. The release key is a file whose security the owner looks
+> after, with no hardware token, no security module and no purchase (the
+> owner, 06:52). The plan (0300, point 8): the signer is a host that builds
+> nothing; it holds that key, signs only through its policy gate (0300,
+> point 8) and logs each signature before it leaves (roadmap M24.11); it
+> also issues each release's ephemeral module certificate and signs the
+> release's tested modules ([0054](0054-zfs-the-one-filesystem.md) as
+> amended, M24.14). The test laptop as signer is superseded (it leaves on
+> 2026-12-31). *(Rewritten 2026-12-24 where the owner's word of that day
+> struck it: this amendment had a second builder rebuild the whole base
+> line, the signature wait until the two builds agreed, the signer sign
+> the modules both had compared, the two builds run on different host
+> distributions, and a rented second machine take the router VM's place
+> after 2027-02-28.)*
 
 ## Context
 
@@ -68,92 +124,117 @@ the release step compares its package with a second one from a second
 checkout. That equality is checked on one machine. Checked across two
 machines that do not share an operator, it is a check of the builder.
 
+*2026-12-24:* the owner struck the second build (D-20261224-0010). The
+risk named above is met by the one build environment he keeps clean, not
+by a second machine; the equality of two builds stays a test of
+repeatability on one machine.
+
 ## Decision
 
-**A release is signed only where two independent builders made the same
-bytes.**
+**A release is built once and signed as the build stage 3 tested**
+(amended 2026-12-24, D-20261224-0010; its first form demanded the same
+bytes from two independent builds).
 
-1. **Two builders, two trust domains.** `atomos-build4` builds the release
+1. **One build** (amended 2026-12-24). `atomos-build4` builds the release
    (the programs, the package, the bill of materials, the provenance) and
-   runs stage 3's checks. The router VM, a machine on the owner's own
-   hardware outside the Azure subscription, rebuilds the release's
-   programs and package from the same commit and lock list, in a checkout
-   and target directory of its own, compiling everything anew.
-2. **The signer compares, itself.** The test laptop keeps the release key,
-   sealed to its TPM as before, and signs and does nothing else of the
-   release: it fetches `SHA256SUMS` from each builder, compares the two
-   byte for byte, checks the provenance against the commit, and signs only
-   on equality. It sends back the two signatures.
-3. **A mismatch stops the release.** Nothing is signed or published; both
-   builders' trees are kept as evidence, and the first difference, as
-   `diffoscope` reports it, is a finding to be fixed in a block of its own.
-   An artefact that is not reproduced is never signed and never published,
-   not even beside the reproduced ones.
-4. **`CHECKS.txt` names both builders** and the commit each built, so that
-   a user sees what the signature attests. Where the second builder cannot
-   be outside the subscription, `CHECKS.txt` says that the rebuild guards
-   against a corrupted build and not against a compromised subscription.
+   runs stage 3's checks: it packages the programs a green stage-3 run
+   built and tested, compiling nothing. *(Until 2026-12-24 the router VM,
+   a machine on the owner's own hardware outside the Azure subscription,
+   rebuilt the release's programs and package from the same commit; that
+   rebuild is struck.)*
+2. **The signer checks, itself** (amended 2026-12-24). The test laptop
+   keeps the release key, sealed to its TPM as before (a test key since
+   2026-12-23, above), and signs and does nothing else of the release: it
+   fetches the build's `SHA256SUMS` and statement, checks the statement
+   against the commit and the list -- the commit, the reference
+   surroundings, the stage-3 run, exactly the listed artefacts -- and
+   signs only where that holds. It sends back the two signatures of each
+   signed file.
+3. **A build that does not attest its commit stops the release** (amended
+   2026-12-24). Nothing is signed or published, and the refusal says why.
+   *(The first form stopped a release on any difference between two
+   builds; a difference between two builds of one commit is now a finding
+   of the repeatability test, point 6.)*
+4. **`CHECKS.txt` names the build** (amended 2026-12-24): the commit, the
+   version, the build and the stage-3 run that tested it, its statement by
+   its SHA-256, and every artefact, so that a user sees what the signature
+   attests.
 5. **The key never moves.** No private half of the release key is on a
-   build VM, in Azure or anywhere else than the laptop's TPM.
+   build VM, in Azure or anywhere else than the laptop's TPM (as superseded
+   in part on 2026-12-23, above).
+6. **Builds stay repeatable** (added 2026-12-24, D-20261224-0010: builds
+   stay bit for bit repeatable). The repeatability test is the release
+   tier's package check: a second package of the same commit, made in a
+   second checkout on the same machine, the same bytes as the first (the
+   coordinator, 09:30); a difference is a finding to be fixed in a block
+   of its own. No other build runs for a comparison's sake (06:15). The
+   comparison of the release's bytes with a build CI made of the same
+   commit for its own tests is not built: `cargo xtask release compare`
+   is its tool, and no job runs it until a CI build writes the list and
+   statement it takes (03-baseci for the base). None of it is a condition
+   of the signature.
 
 ## Consequences
 
-- The router VM carries the rebuild: measured 2026-12-18 on its 6 cores,
-  the release programs of `d6f42adc` built anew in 8 min 15 s, at most
-  4.8 GB of memory in use, 705 MB of target; its fuzzing and mutation
-  loops run at nice 10 and yield to it.
-- Measured the same day: the package of `d6f42adc` built on the router VM
-  (a checkout in its user's home) and on `atomos-build3`
-  (a checkout under `/srv/work`), two trust domains and two checkout paths,
-  is the same bytes, SHA-256
-  `708dae02cd325ac1cb07a6ecfbe6af38616a74af1e493e8632ffc61da7b6a454`.
-- A release costs one more build of its programs, on a machine that exists
-  already; no new machine and no new key.
-- A compromise of one builder alone yields no signature. Both builders
-  together, or the laptop, still can; the laptop signs nothing it has not
-  compared, and holds nothing else of the release.
+- The release costs one build, the one stage 3 makes for its own tests;
+  no machine builds anything for the release beyond packaging what stage
+  3 tested (amended 2026-12-24).
+- What the signature guards against is a lane's mistake -- a statement of
+  another commit, of untested programs, of other artefacts -- not a
+  release build machine that is itself changed: that machine is the build
+  environment the owner keeps clean (D-20261224-0010).
+- Measured 2026-12-18, when a second machine still rebuilt the release
+  (history): the release programs of `d6f42adc` built anew on the router
+  VM's 6 cores in 8 min 15 s, at most 4.8 GB of memory in use, 705 MB of
+  target; and the package of `d6f42adc` built on the router VM (a
+  checkout in its user's home) and on `atomos-build3` (a checkout under
+  `/srv/work`) was the same bytes, SHA-256
+  `708dae02cd325ac1cb07a6ecfbe6af38616a74af1e493e8632ffc61da7b6a454`:
+  evidence that the builds are repeatable across machines and paths.
 - The test laptop is freed for hardware tests once the release lane runs
   on `atomos-build4` (M2.14); until then it makes the releases as before.
 
 ## Built
 
-*2026-12-22 (roadmap M2.14, M2.8, M2.10):* the comparison, the signer and
-the builders' job are in the repository, as `cargo xtask release`
-([the CI](../ci.md#a-release-signed-only-where-an-independent-rebuild-agrees));
-not yet deployed, and no release signed while the release set is no root
-of the epoch generator. Settled in building it:
+*2026-12-22 (roadmap M2.14, M2.8, M2.10):* the signer, the build and the
+comparison are in the repository, as `cargo xtask release`
+([the CI](../ci.md#a-release-built-once-and-signed-as-tested)); not yet
+deployed, and no release signed while the release set is no root of the
+epoch generator. *2026-12-24:* brought to the one build (above). Settled
+in building it, as amended on 2026-12-24:
 
 - **A nightly is named for its commit's day** (UTC), never for the day it
-  was built: two builders on either side of midnight make the same
-  release.
-- **What the key covers beyond the agreed list** (the coordinator's ruling
-  of 2026-12-22, within the owner's decision of 2026-12-18 that the key
+  was built: a build on either side of midnight makes the same release.
+- **What the key covers beyond the list** (the coordinator's ruling of
+  2026-12-22, within the owner's decision of 2026-12-18 that the key
   signs `SHA256SUMS` and `CHECKS.txt`). The signed `SHA256SUMS` is the
-  list both builders wrote, so it covers only what both made; each
-  builder's statement is written per builder, differs by design, and is
-  checked by the signer -- the commit, the version, the lock list, two
-  builders each a host's name, exactly the agreed artefacts, and one
-  package of the programs a named stage-3 run tested, in the reference
-  surroundings, and one rebuild in the changed surroundings naming no
-  run -- not compared. The signer writes `CHECKS.txt` itself,
-  deterministically, from the two verified statements and the agreed
-  list and nothing else: the commit and version, both builders, the
-  stage-3 run that tested exactly these bytes, each statement by its
-  file's name (`provenance.<host>.json`) and SHA-256, and the agreed
-  artefacts with their sums. It signs `CHECKS.txt` with `SHA256SUMS`,
-  each with both halves; the statements are published beside them
-  unsigned, covered through the sums `CHECKS.txt` names. Where anything
-  in the statements disagrees or is missing, nothing is written and
-  nothing signed; the lane writes `CHECKS.txt` again from the same inputs
-  and takes no answer that differs. The statements are the lanes' own
-  words: the seam guards against a lane's mistake, not against a lane's
-  operator.
-- **diffoscope runs on the release VM** (§3; the coordinator's ruling of
-  2026-12-22). On a refusal, the release VM's own unit fetches the one
-  named artefact of the rebuild and keeps `diffoscope`'s report beside its
-  build, bounded in time, size and memory; the refused build stays out of
-  its rotation until the report is there. Never on the laptop, never where
-  the key is.
+  list the one build wrote; the build's statement is no line of it and is
+  checked by the signer instead -- the commit, the version (a name as
+  files are named), the lock list's SHA-256 (a digest), the builder a
+  host's name, exactly the listed artefacts, the reference
+  surroundings and the stage-3 run that tested what was packaged. The
+  lane, which reads the repository where the seam reads none, holds the
+  version and the lock list's SHA-256 to the ones the commit makes: the
+  workspace's version at the commit, a nightly of the commit's day, and
+  the SHA-256 of the commit's `Cargo.lock`. The
+  signer writes `CHECKS.txt` itself, deterministically, from the verified
+  statement and the list and nothing else: the commit and version, the
+  build, the stage-3 run that tested exactly these bytes, the statement by
+  its file's name (`provenance.<host>.json`) and SHA-256, and the
+  artefacts with their sums. It signs `CHECKS.txt` with `SHA256SUMS`, each
+  with both halves; the statement is published beside them unsigned,
+  covered through the sum `CHECKS.txt` names. Where anything in the
+  statement is wrong or missing, nothing is written and nothing signed;
+  the lane writes `CHECKS.txt` again from the same inputs and takes no
+  answer that differs. The statement is the lane's own words: the seam
+  guards against a lane's mistake, not against a lane's operator.
+- **diffoscope runs where `release compare` is run** (§3, point 6;
+  the coordinator's ruling of 2026-12-22): `release compare --evidence`
+  keeps its report on the first artefact two builds of one commit made
+  differently, bounded in time and size, never on the laptop and never
+  where the key is; a build whose refusal is kept stays out of its
+  builder's rotation until the report is there. No job runs it: not
+  built until a CI build writes what it compares.
 - **What the rebuild varies** (Q-328, roadmap M2.8): the mask its checkout
   is made under, half the cores, the home, the user's name and the paths.
   Zone and locale are not varied: `ci/release-package.sh` fixes them, and
