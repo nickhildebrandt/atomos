@@ -2033,7 +2033,7 @@ configuration are history.
 
 **Amended 2026-12-24** (the owner's orders D-20261224-0120-5 and
 D-20261224-0138-2 of 01:20 and 01:38; their table is the design of
-[decision 0316](../decisions/0316-a-person-s-credentials.md), proposed,
+[decision 0316](../decisions/0316-a-person-s-credentials.md), accepted,
 point 10 and its table "Chromium's table"): every policy of the shipped Chromium is settable
 through the module, typed and checked against that version's schema, and
 Chromium is set only through its managed policy file, never by changed code.

@@ -1,6 +1,6 @@
 # 0316 — A person's credentials: one product, one store, classes that a click cannot cross
 
-**Date:** 2026-12-24 · **Status:** proposed (study personalsecrets, from the owner's D-20261224-0120-3,
+**Date:** 2026-12-24 · **Status:** accepted (2026-12-24, the owner's D-20261224-0557-2; study personalsecrets, from the owner's D-20261224-0120-3,
 -0120-4, -0120-5, D-20261224-0125, D-20261224-0138 and -0138-2 -- the answers relayed 2026-12-24
 ~01:40 --, D-20261223-0742-7, -0742-8 and D-20261222-2227; mended after two rounds of two reviews; the
 study's three questions to the owner not yet answered, built on their recommendations and marked so) ·
@@ -56,8 +56,8 @@ escrowed to the project (M10.16).
    place, "people", not a second vault: it holds nothing of the project's, and the vault nothing of a
    person's.
 2. **Release classes, fixed by the kind:** *used* (only a result leaves: a signature, a code), *owner*
-   (only to its one owner, never to another program), *asked* (to another program once, after the
-   protected dialog), *never* (to nobody). They are types: no function releases a used, owner or never
+   (only to its one owner, never to another program), *asked* (to another program, after the person's
+   grant in the protected dialog), *never* (to nobody). They are types: no function releases a used, owner or never
    item for a dialog's grant. An owner is a unit's main process or an app identity installed under
    `/usr`, never a terminal program and never an id read from the home. Chromium's Safe Storage key is an
    owner item of Chromium's app unit, never given to another program (C5 read so: a literal "never" would
@@ -68,9 +68,12 @@ escrowed to the project (M10.16).
    **No project grant, in any form** (C1; the coordinator's ruling of 2026-12-24 04:10): 0274's
    `secrets` resource is the person's consent alone on every machine; the project's table holds no line
    naming it for any subject, a service of the image included, and a project that writes one is refused
-   at its build, as 0274 refuses a sensor. Each hand-over of an *asked* item asks anew, with no "Allow
-   always" kept in the person's table (recommended, the owner's answer open; until he answers, nothing
-   that builds on it offers "always").
+   at its build, as 0274 refuses a sensor. **An asked item's grant lasts until withdrawn** (the owner's
+   D-20261224-0557-2): another program's read of an *asked* item is granted once, by the person in the
+   protected dialog, and the grant lasts for that item and that app's identity until the person
+   withdraws it, with "only this time" offered beside it; it falls when the app's identity changes.
+   Used, owner and never items are never granted. Every grant is shown, and withdrawn, under Privacy &
+   Security in Settings.
 3. **Synchronised or bound, by reason.** Every item is synchronised unless its kind is bound to the
    device for a stated reason: a key the project's CA issues per device, a WireGuard key, an
    application's per-installation secrets (unless the person marks one item for all devices), an

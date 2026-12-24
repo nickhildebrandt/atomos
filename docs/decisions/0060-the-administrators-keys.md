@@ -18,7 +18,7 @@ engine, roadmap M4.166); the blank sheet's command line amended
 (the administrator list's acts signed in the register's namespaces)
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md),
-> point 7 (proposed; the format is the study personalsecrets' design,
+> point 7 (accepted; the format is the study personalsecrets' design,
 > following the owner's order D-20261224-0138 of 01:38: one central
 > recovery engine for every recovery code, never logic of its own;
 > carried by the block recoverycode, roadmap M4.166): the recovery key's seed is
