@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc da8139f59849879f808f3f8d7094f17266ab54ef1a893597599a815dbf16019a # shrank on 2026-12-23 to drawn = [(1, 1320, 39899, false), (0, 325, 89932, false), (0, 61, 62609, true), (0, 374, 56973, false), (0, 465, 61081, false), (0, 1769, 92483, false), (0, 973, 2192, false), (1, 1301, 17217, true), (0, 216, 51455, true), (0, 803, 12158, true), (1, 1782, 96064, false), (0, 1018, 6323, true), (0, 1035, 20797, true)], cap = Some(11787), a block freed more than weighed (roadmap M15.113); that input is pinned by a_collection_of_thirteen_entries_under_a_cap_short_of_three_blocks_adds_up
