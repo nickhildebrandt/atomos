@@ -36,6 +36,19 @@ name = "gnome-shell"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 
+# The session's stop signals are blocked only in a process of one thread
+# (atomos-event-loop's `Signals`), and libtest runs every test on a thread
+# of its own: these run on the one thread of their own program.
+[[test]]
+harness = false
+name = "ending"
+
+# A greeter's session blocks its stop signals too: its cases run on the
+# one thread of their own program, as the ending's do.
+[[test]]
+harness = false
+name = "greeter"
+
 [dependencies]
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
@@ -142,6 +155,9 @@ atomos-desktop-testkit = { workspace = true }
 # A client's name read back from its quoted form, as a reader of the
 # journal reads it (roadmap M22.616).
 atomos-terminal-text = { workspace = true }
+# The tests the `harness = false` targets list and run, with libtest's
+# options and output, on the one thread they need (decision 0104).
+atomos-test-harness = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'

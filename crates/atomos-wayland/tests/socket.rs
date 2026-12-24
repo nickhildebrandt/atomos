@@ -12,8 +12,8 @@
 mod common;
 
 use std::cell::RefCell;
+use std::convert::Infallible;
 use std::fs::File;
-use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -289,10 +289,10 @@ fn a_client_is_handed_over_as_it_connects() {
         };
         assert_eq!(pid_of(process), std::process::id());
     }
-    // Taken out of the loop, the socket hands nothing more over; still bound,
-    // it takes the connection, to be accepted when it is put back.
-    event_loop.handle().disable(token).expect("taken out");
-    let _third = UnixStream::connect("atomos-0").expect("a client connected");
+    // Taken out of the loop, the socket is dropped with it: no client
+    // reaches it any more, and the loop goes on without it.
+    event_loop.handle().remove(token).expect("taken out");
+    assert!(UnixStream::connect("atomos-0").is_err());
     event_loop
         .dispatch(Some(Duration::ZERO), &mut seen)
         .expect("the loop goes on");
@@ -355,6 +355,34 @@ fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
     assert!(matches!(seen[seen.len() - 2], Accepted::Client { .. }));
 }
 
+/// Verifies: decision 0149's amendment of 2026-12-23, "No API without a
+/// caller" (a source leaves by its `PostAction` or by `remove`, whole).
+/// Technique: state transition, removed while it waits. Oracle:
+/// specification, nothing handed over after.
+#[test]
+fn a_socket_taken_out_of_the_loop_while_it_waits_takes_its_pause_with_it() {
+    if !in_its_own_process("a_socket_taken_out_of_the_loop_while_it_waits_takes_its_pause_with_it")
+    {
+        return;
+    }
+    let (mut event_loop, token) =
+        looping(ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound"));
+    let mut seen = Seen::new();
+    let mut exhausted = Exhausted::new();
+    let _waiting = exhausted.connect("atomos-0");
+    dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) == 1);
+    // Taken out while its pause runs, the socket leaves with its pause: the
+    // pause never ends in the loop, so nothing more is handed over, and no
+    // client reaches the socket once descriptors are free again.
+    event_loop.handle().remove(token).expect("taken out");
+    drop(exhausted);
+    assert!(UnixStream::connect("atomos-0").is_err());
+    event_loop
+        .dispatch(Some(FIRST_PAUSE * 2), &mut seen)
+        .expect("the loop goes on");
+    assert_eq!(seen.len(), 1, "{seen:?}");
+}
+
 #[test]
 fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting_one_refused() {
     // Boundary: one descriptor left for the accepted connection. Linux takes
@@ -407,28 +435,6 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
     assert!(matches!(seen[3], Accepted::Client { .. }), "{seen:?}");
 }
 
-#[test]
-fn a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back() {
-    if !in_its_own_process("a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back") {
-        return;
-    }
-    let (mut event_loop, token) =
-        looping(ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound"));
-    let mut seen = Seen::new();
-    let mut exhausted = Exhausted::new();
-    let _waiting = exhausted.connect("atomos-0");
-    dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) == 1);
-    event_loop.handle().disable(token).expect("taken out");
-    drop(exhausted);
-    event_loop.handle().enable(token).expect("put back");
-    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
-    assert!(
-        matches!(&seen[1], Accepted::Resumed((Priority::Info, line))
-            if line == "atomos-0: accepting again, after 1 failure(s) in a row"),
-        "{seen:?}"
-    );
-}
-
 /// A source the socket is one part of, as a compositor may join it with
 /// another: each event goes to both, and each tells its own from the
 /// other's by the token. The other is a timer that fires every quarter of
@@ -446,8 +452,9 @@ struct Beside {
 impl EventSource for Beside {
     type Event = Accepted;
     type Ret = ();
+    type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(Accepted),
     {

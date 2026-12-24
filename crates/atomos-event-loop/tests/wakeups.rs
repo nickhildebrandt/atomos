@@ -13,12 +13,7 @@ use std::time::{Duration, Instant};
 use atomos_event_loop::{EventLoop, Received, Refused, channel, make_ping};
 use atomos_testkit::timeout::Timeout;
 
-use common::look;
-
-/// How many sources the loop holds, as its handle says.
-fn sources<Data>(event_loop: &EventLoop<Data>) -> String {
-    format!("{:?}", event_loop.handle())
-}
+use common::{look, sources};
 
 #[test]
 fn pings_between_two_dispatches_call_the_callback_once_from_any_thread() {

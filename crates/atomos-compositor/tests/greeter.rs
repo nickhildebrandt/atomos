@@ -9,6 +9,14 @@
 //! by the unit's name in the account's session slice, is
 //! `shell::grant`'s, tested there; a machine runs the units
 //! (`atomos-cli`'s QEMU case of greeter mode).
+//!
+//! A greeter's session blocks its stop signals, which a process of one
+//! thread alone may (atomos-event-loop's `Signals`), and libtest runs every
+//! test on a thread of its own: so this target is `harness = false`, and
+//! its `main` runs each case on the program's one thread
+//! (atomos-test-harness, decision 0104), and a case whose session blocks
+//! them runs again in a process of its own, before any other case's screen
+//! has started a thread.
 
 mod common;
 
@@ -22,8 +30,9 @@ use atomos_compositor::session::{self, Session};
 use atomos_compositor::shell::grant::GREETER_ALONE;
 use atomos_compositor::time::Monotonic;
 use atomos_display_scale::Scale;
-use atomos_event_loop::EventLoop;
+use atomos_event_loop::{EventLoop, Signals};
 use atomos_journal::Priority;
+use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::ListeningSocketSource;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
@@ -58,12 +67,22 @@ const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
 const BLUE: u32 = 0xff00_00ff;
 const BLUE_READ: [u8; 4] = [0, 0, 0xff, 0xff];
 
+/// What says to a case that it runs in its own process.
+const CHILD: &str = "ATOMOS_COMPOSITOR_GREETER_CHILD";
+
+/// Whether this is the case `name` run again in its child process; where
+/// it is not, runs it so, and fails where the child failed.
+fn in_its_greeter_child(name: &str) -> bool {
+    common::child::in_its_child(CHILD, name, None)
+}
+
 /// A headless session, a greeter's where `greeter` says so, listening on
-/// a socket in a directory of the test's own, and its loop; the
-/// socket's path.
+/// a socket in a directory of the test's own, and its loop on `signals`,
+/// blocked before while the process was one thread; the socket's path.
 fn session_listening(
     greeter: bool,
     runtime: &std::path::Path,
+    signals: Signals,
 ) -> (
     Session<Headless>,
     EventLoop<Session<Headless>>,
@@ -83,7 +102,6 @@ fn session_listening(
     if greeter {
         session.set_greeter();
     }
-    let signals = session::signals().expect("the signals");
     let event_loop = session::event_loop(&mut session, signals).expect("its loop");
     let socket = ListeningSocketSource::bind_free(runtime).expect("the socket bound");
     let path = runtime.join(socket.name());
@@ -99,10 +117,18 @@ fn session_listening(
 /// accepted, with a desktop's session as the control. Oracle: the
 /// session's clients, the end of the connection the client reads, and
 /// the line said.
-#[test]
 fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread() {
+    if !in_its_greeter_child(
+        "a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread",
+    ) {
+        return;
+    }
+    // Both sessions' signals blocked first, while the process is one
+    // thread.
+    let greeter_s = session::signals().expect("the signals");
+    let desktop_s = session::signals().expect("the signals");
     let runtime = atomos_testkit::shallow::directory("greeter").expect("a directory");
-    let (mut session, mut event_loop, path) = session_listening(true, runtime.path());
+    let (mut session, mut event_loop, path) = session_listening(true, runtime.path(), greeter_s);
     let mut client = UnixStream::connect(&path).expect("connected");
     std::io::Write::write_all(&mut client, b"unread").expect("written before the accept");
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
@@ -138,7 +164,7 @@ fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread()
     // The control: a desktop's serves the same connection, as a public
     // client.
     let runtime = atomos_testkit::shallow::directory("desktop").expect("a directory");
-    let (mut session, mut event_loop, path) = session_listening(false, runtime.path());
+    let (mut session, mut event_loop, path) = session_listening(false, runtime.path(), desktop_s);
     let _client = UnixStream::connect(&path).expect("connected");
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while session.client_count() == 0 {
@@ -168,7 +194,6 @@ fn a_greeter_s_world() -> (World, LogindStandIn, Bus) {
     (World::greeter(session, clock), fake, bus)
 }
 
-#[test]
 fn a_greeter_is_shown_no_global_a_public_client_is_not() {
     // The greeter's role holds no privilege (`atomos_wayland::access`): the
     // prompt that reads a password is shown nothing a public client is
@@ -179,7 +204,6 @@ fn a_greeter_is_shown_no_global_a_public_client_is_not() {
     assert_eq!(interfaces(&world.told), interfaces(&public.told));
 }
 
-#[test]
 fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_it() {
     // The breaker of the greeter's keys: no switcher, no overview, no
     // window moved, closed or maximised by the compositor's keys -- each
@@ -240,7 +264,6 @@ fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_
 /// Verifies: R22.29. Technique: state-transition. Oracle: specification --
 /// the greeter's old picture, a password half typed in it, is never shown
 /// on a return (`desktop::occlusion`, "Drawn anew").
-#[test]
 fn a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return() {
     // State transitions: shown -- dark, hidden, told it is suspended --
     // lit, told it is not, withheld: its place the background from the
@@ -260,7 +283,6 @@ fn a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_ret
 /// it draws (`desktop::occlusion`, "Drawn anew"). Found by the greeter's
 /// own suspension test, its window mapped a few milliseconds before the
 /// dark: it stayed suspended, its buffer never read, so never seen.
-#[test]
 fn a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_not_suspended() {
     // State transitions: configured -- mapped, unread -- dark at once,
     // before the frame its buffer asks for -- told it is suspended -- lit,
@@ -326,7 +348,6 @@ fn a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_no
 /// a window withheld on its return is withheld whole: its popup with it,
 /// and no picture of it in the overview (`desktop::occlusion`, "Drawn
 /// anew").
-#[test]
 fn a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_overview() {
     // State transitions: shown with a popup -- dark, told it is suspended
     // -- lit, withheld: the popup's place the background too, and the
@@ -385,4 +406,44 @@ fn a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_ove
     world.show(&window.surface, width, height, GREEN);
     assert_eq!(world.pixel(160, 120), GREEN_READ);
     assert_eq!(world.pixel(30, 30), BLUE_READ);
+}
+
+fn main() -> std::process::ExitCode {
+    let cases: [(&'static str, fn()); 6] = [
+        (
+            "a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread",
+            a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread,
+        ),
+        (
+            "a_greeter_is_shown_no_global_a_public_client_is_not",
+            a_greeter_is_shown_no_global_a_public_client_is_not,
+        ),
+        (
+            "a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_it",
+            a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_it,
+        ),
+        (
+            "a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return",
+            a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return,
+        ),
+        (
+            "a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_not_suspended",
+            a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_not_suspended,
+        ),
+        (
+            "a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_overview",
+            a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_overview,
+        ),
+    ];
+    let trials: Vec<Trial> = cases
+        .into_iter()
+        .map(|(name, case)| {
+            Trial::test(name, move || {
+                case();
+                Ok(())
+            })
+        })
+        .collect();
+    // Every case on this, the program's one thread (the module's reason).
+    atomos_test_harness::main(Threads::Main, |_| trials)
 }
