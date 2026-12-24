@@ -18,11 +18,11 @@
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, for which no update is refused |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
-//! | `atomos-update brake metrics` | monitoring, on the machine | the same, in the OpenMetrics text exposition ([`atomos_brake::metrics`]), every class, scope, window and administrator at every reading; 0, 1 where the ledger or what the image carries do not read |
+//! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
 //! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -89,7 +89,12 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
     };
-    run_with(arguments, &context, &mut std::io::stdout().lock())
+    run_with(
+        arguments,
+        &context,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+    )
 }
 
 /// Who starts the program in a mode ([`MODES`]).
@@ -99,7 +104,7 @@ pub enum Starter {
     Unit,
     /// The udev rule the updates module writes.
     Udev,
-    /// A person, a test or monitoring, on the machine.
+    /// A person or a test, on the machine.
     Person,
 }
 
@@ -112,9 +117,9 @@ pub struct Mode {
     words: &'static [&'static str],
     /// Who starts it.
     starter: Starter,
-    /// What it runs, on the machine, in its context, with the words given
-    /// and its standard output.
-    run: fn(&Machine, &Context, &[&str], &mut dyn Write) -> u8,
+    /// What it runs, on the machine, in its context, with the words given,
+    /// its standard input and its standard output.
+    run: fn(&Machine, &Context, &[&str], &mut dyn BufRead, &mut dyn Write) -> u8,
 }
 
 impl Mode {
@@ -156,7 +161,7 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["take", "<slot>"],
         starter: Starter::Unit,
-        run: |machine, context, given, _| {
+        run: |machine, context, given, _, _| {
             connection().map_or_else(unconnected, |stream| {
                 take(machine, context, given[0], stream)
             })
@@ -165,71 +170,72 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["report"],
         starter: Starter::Unit,
-        run: |machine, _, _, output| report(machine, output),
+        run: |machine, _, _, _, output| report(machine, output),
     },
     Mode {
         words: &["receive"],
         starter: Starter::Unit,
-        run: |machine, context, _, _| receive(machine, context),
+        run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
         words: &["floor", "held"],
         starter: Starter::Unit,
-        run: |machine, context, _, _| floor_held(machine, context),
+        run: |machine, context, _, _, _| floor_held(machine, context),
     },
     Mode {
         words: &["floor", "record"],
         starter: Starter::Unit,
-        run: |machine, context, _, _| floor_record(machine, context.today),
+        run: |machine, context, _, _, _| floor_record(machine, context.today),
     },
     Mode {
         words: &["floor", "raise"],
         starter: Starter::Unit,
-        run: |machine, context, _, output| floor_raise(machine, context.today, output),
+        run: |machine, context, _, _, output| floor_raise(machine, context.today, output),
     },
     Mode {
         words: &["hardware"],
         starter: Starter::Unit,
-        run: |machine, _, _, _| hardware(machine),
+        run: |machine, _, _, _, _| hardware(machine),
     },
     Mode {
         words: &["trial"],
         starter: Starter::Unit,
-        run: |machine, _, _, _| trial(machine),
+        run: |machine, _, _, _, _| trial(machine),
     },
     Mode {
         words: &["marked-good"],
         starter: Starter::Unit,
-        run: |machine, _, _, _| marked_good(machine),
+        run: |machine, _, _, _, _| marked_good(machine),
     },
     Mode {
         words: &["brake", "anchor"],
         starter: Starter::Unit,
-        run: |machine, context, _, output| brake(machine, context, Shown::Anchor, output),
+        run: |machine, context, _, _, output| brake(machine, context, Shown::Anchor, output),
+    },
+    Mode {
+        words: &["brake", "metrics"],
+        starter: Starter::Unit,
+        run: |machine, context, _, input, output| provided(machine, context, input, output),
     },
     Mode {
         words: &["slot-of", "<device>"],
         starter: Starter::Udev,
-        run: |machine, _, given, output| slot_of(machine, given[0], output),
+        run: |machine, _, given, _, output| slot_of(machine, given[0], output),
     },
     Mode {
         words: &["brake"],
         starter: Starter::Person,
-        run: |machine, context, _, output| brake(machine, context, Shown::Plainly, output),
-    },
-    Mode {
-        words: &["brake", "metrics"],
-        starter: Starter::Person,
-        run: |machine, context, _, output| brake(machine, context, Shown::AsMetrics, output),
+        run: |machine, context, _, _, output| brake(machine, context, Shown::Plainly, output),
     },
 ];
 
-/// [`run`], given its context and its standard output: the mode of
-/// [`MODES`] its arguments start it in run, and 2 where they start it in
-/// none, said with the modes it has.
+/// [`run`], given its context, its standard input and its standard
+/// output: the mode of [`MODES`] its arguments start it in run, and 2 where
+/// they start it in none, said with the modes it has.
 pub fn run_with(
     arguments: impl IntoIterator<Item = OsString>,
     context: &Context,
+    input: &mut dyn BufRead,
     output: &mut dyn Write,
 ) -> u8 {
     let rest: Vec<OsString> = arguments.into_iter().skip(1).collect();
@@ -241,13 +247,13 @@ pub fn run_with(
             .find_map(|mode| mode.given(words).map(|given| (mode, given)))
     });
     if let Some((mode, given)) = started {
-        return (mode.run)(&machine, context, &given, output);
+        return (mode.run)(&machine, context, &given, input, output);
     }
     say(
         Priority::Error,
         format_args!(
             "asked {rest:?}: atomos-update is started as {} by its units, as {} by udev, and \
-             as {} by a person or monitoring",
+             as {} by a person",
             started_by(Starter::Unit),
             started_by(Starter::Udev),
             started_by(Starter::Person)
@@ -485,15 +491,6 @@ fn marked_good_judged(
     )
 }
 
-/// What is said where the boot's clock, which the velocity brake counts
-/// by, did not read: `error`, the kernel's answer.
-fn unclocked(error: atomos_syscall_process::Errno) -> String {
-    format!(
-        "reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by: {}",
-        atomos_error::said(&error)
-    )
-}
-
 /// What is said where the boot's identifier and the TPM's clock were not
 /// read, `why`.
 struct Unsensed<'a>(&'a str);
@@ -656,61 +653,122 @@ impl std::fmt::Display for Unread<'_> {
 enum Shown {
     /// For a person.
     Plainly,
-    /// For monitoring.
-    AsMetrics,
     /// The count the units raise the ledger's anchor in the TPM to.
     Anchor,
 }
 
-/// `brake`, `brake metrics` and `brake anchor`: what the velocity brake
-/// counts on this machine, onto `output` -- read, never written: a ledger
-/// that does not read is said, and put aside only by the writer.
-fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Write) -> u8 {
+/// Why what the velocity brake counts on this machine was not read.
+#[derive(Debug, thiserror::Error)]
+enum Unbraked {
+    /// The boot's clock, which it counts by.
+    #[error("reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by")]
+    Unclocked(#[source] atomos_syscall_process::Errno),
+    /// The ledger's file on the ESP.
+    #[error("reading the velocity brake's ledger")]
+    Unopened(#[source] crate::esp::Error),
+    /// The ledger, read.
+    #[error("the velocity brake's ledger")]
+    Ledger(#[source] atomos_brake::ledger::Error),
+    /// What the image declares: its limits and administrators.
+    #[error("reading what the image declares of the velocity brake")]
+    Undeclared(#[source] crate::machine::Error),
+}
+
+/// What the velocity brake counts on this machine, read -- never written:
+/// its ledger, what the image declares, and the clocks as `context` reads
+/// them; a reading of the clocks that is not whole said, where `warned`.
+///
+/// # Errors
+///
+/// [`Unbraked`]: what does not read.
+fn braked(
+    machine: &Machine,
+    context: &Context,
+    warned: bool,
+) -> Result<
+    (
+        atomos_brake::ledger::Ledger,
+        crate::manifest::Declared,
+        Sensing,
+    ),
+    Unbraked,
+> {
     let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-    let sensing = (context.clocks)().map(|clocks| machine.reading(clocks));
-    if let (
-        Ok(Sensing {
-            unsensed: Some(why),
-            ..
-        }),
-        false,
-    ) = (&sensing, shown == Shown::Anchor)
-    {
+    let sensing = (context.clocks)()
+        .map(|clocks| machine.reading(clocks))
+        .map_err(Unbraked::Unclocked)?;
+    if let Some(why) = sensing.unsensed.as_ref().filter(|_| warned) {
         say(Priority::Warning, Unsensed(why));
     }
-    let read = sensing
-        .map_err(unclocked)
-        .and_then(|sensing| {
-            esp.read_ledger()
-                .map_err(|error| atomos_error::said(&error))
-                .map(|read| (read, sensing))
-        })
-        .and_then(|(read, sensing)| {
-            read.map(|ledger| (ledger, sensing))
-                .map_err(|error| atomos_error::said(&error))
-        })
-        .and_then(|(ledger, sensing)| {
-            machine
-                .declared()
-                .map(|declared| (ledger, declared, sensing))
-                .map_err(|error| atomos_error::said(&error))
-        });
-    let (ledger, declared, sensing) = match read {
+    let ledger = esp
+        .read_ledger()
+        .map_err(Unbraked::Unopened)?
+        .map_err(Unbraked::Ledger)?;
+    let declared = machine.declared().map_err(Unbraked::Undeclared)?;
+    Ok((ledger, declared, sensing))
+}
+
+/// `brake metrics`: the brake's metric families answered over the
+/// connection systemd accepted at the brake's socket and handed as
+/// `input` and `output` ([`atomos_brake::metrics::INTERFACE`]), by
+/// `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node`
+/// reads and ships (roadmap M7.2): made from the ledger once, at the first
+/// call that needs them -- what does not read said, and answered as an
+/// error. 0, or 1 where the connection carried what is no call.
+fn provided(
+    machine: &Machine,
+    context: &Context,
+    input: &mut dyn BufRead,
+    output: &mut dyn Write,
+) -> u8 {
+    let mut families = || {
+        // Neither warned of an unsensed clock nor said at error where the
+        // ledger does not read: the reader asks every minute, and says once,
+        // at error, that the replies are no reading -- this line, at debug,
+        // says why; `ClockAnchored` says the clock.
+        let (ledger, declared, sensing) = braked(machine, context, false).map_err(|error| {
+            say(Priority::Debug, atomos_error::said(&error));
+            std::io::Error::other(error)
+        })?;
+        let names: Vec<String> = declared
+            .administrators
+            .iter()
+            .map(|administrator| administrator.name.clone())
+            .collect();
+        Ok(atomos_brake::metrics::families(
+            &ledger,
+            &declared.limits,
+            &sensing.now,
+            &names,
+        ))
+    };
+    match atomos_metrics::serving::serve(input, output, "atomos-update", &mut families) {
+        Ok(()) => 0,
+        Err(error) => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "the brake's metrics were not read to the end: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            1
+        }
+    }
+}
+
+/// `brake` and `brake anchor`: what the velocity brake counts on this
+/// machine, onto `output` -- read, never written: a ledger that does not
+/// read is said, and put aside only by the writer.
+fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Write) -> u8 {
+    let (ledger, declared, sensing) = match braked(machine, context, shown != Shown::Anchor) {
         Ok(read) => read,
-        Err(why) => {
-            say(Priority::Error, why);
+        Err(error) => {
+            say(Priority::Error, atomos_error::said(&error));
             return 1;
         }
     };
-    let names: Vec<String> = declared
-        .administrators
-        .iter()
-        .map(|administrator| administrator.name.clone())
-        .collect();
     let text = match shown {
-        Shown::AsMetrics => {
-            atomos_brake::metrics::exposition(&ledger, &declared.limits, &sensing.now, &names)
-        }
         Shown::Plainly => format!(
             "The velocity brake on this machine (decision 0097): {} entries in its ledger, {}.\n{}",
             ledger.length(),
@@ -762,7 +820,10 @@ fn clock_of(context: &Context) -> Clock {
         Err(error) => {
             say(
                 Priority::Warning,
-                format_args!("{}, and the clock is taken as not set", unclocked(error)),
+                format_args!(
+                    "{}, and the clock is taken as not set",
+                    atomos_error::said(&Unbraked::Unclocked(error))
+                ),
             );
             Clock::Unsynchronised
         }
@@ -1242,7 +1303,7 @@ mod tests {
     use atomos_journal::Priority;
 
     use super::{
-        MODES, Mode, Starter, blocked_said, marked_good_judged, passed_said, started_by, unclocked,
+        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, passed_said, started_by,
         unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
@@ -1250,7 +1311,7 @@ mod tests {
     #[test]
     fn a_boot_clock_that_did_not_read_is_said_with_the_kernel_s_answer() {
         assert_eq!(
-            unclocked(atomos_syscall_process::Errno::INVAL),
+            atomos_error::said(&Unbraked::Unclocked(atomos_syscall_process::Errno::INVAL)),
             format!(
                 "reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by: {}",
                 atomos_syscall_process::Errno::INVAL
@@ -1439,7 +1500,7 @@ mod tests {
             .collect();
         assert_eq!(udev, [["slot-of", "<device>"]]);
         assert_eq!(started_by(Starter::Udev), "`slot-of <device>`");
-        assert_eq!(started_by(Starter::Person), "`brake`, `brake metrics`");
+        assert_eq!(started_by(Starter::Person), "`brake`");
     }
 
     /// Requirement: decision 0078 -- where whether the version that runs

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
-//! ship-journal` ships the machine's journal, as its unit runs it
-//! ([`atomos_node::program`]); on a member of a site's cluster,
-//! `atomos-node cluster-authorities` lays the cluster's authorities down
-//! and `atomos-node cluster-join` says how k3s joins
+//! ship-journal` ships the machine's journal ([`atomos_node::program`]) and
+//! `atomos-node ship-metrics` the metrics of atomos's own programs
+//! ([`atomos_node::sampling`]), each as its unit runs it; on a member of a
+//! site's cluster, `atomos-node cluster-authorities` lays the cluster's
+//! authorities down and `atomos-node cluster-join` says how k3s joins
 //! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
 //! its pods send from ([`atomos_node::pods`]).
 
@@ -19,6 +20,11 @@ fn main() -> ExitCode {
     }
     match words.as_slice() {
         [command] if command == "ship-journal" => atomos_node::program::ship_journal(
+            &atomos_node::program::Context::of_the_process(),
+            &mut atomos_journal::Process,
+            None,
+        ),
+        [command] if command == "ship-metrics" => atomos_node::sampling::ship_metrics(
             &atomos_node::program::Context::of_the_process(),
             &mut atomos_journal::Process,
             None,
@@ -52,8 +58,8 @@ fn main() -> ExitCode {
 )]
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: atomos-node ship-journal | cluster-authorities | cluster-join founder|member \
-         <address>... | cluster-pods <range> <seconds>"
+        "usage: atomos-node ship-journal | ship-metrics | cluster-authorities | cluster-join \
+         founder|member <address>... | cluster-pods <range> <seconds>"
     );
     ExitCode::from(2)
 }

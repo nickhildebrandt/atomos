@@ -123,6 +123,9 @@ atomos-kernel-modules = { workspace = true }
 # firewall keeps the scan service's browse open for (decision 0224) -- one
 # place, as the service's own.
 atomos-mdns = { workspace = true }
+# Where a provider of metrics listens: the one function of its interface
+# the shipper connects by too (roadmap M7.2).
+atomos-metrics = { workspace = true }
 atomos-modulekit = { workspace = true }
 # The search feed's socket, built as the feed builds it, from atomos's
 # namespace (decision 0319).

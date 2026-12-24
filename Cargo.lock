@@ -290,6 +290,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-metrics",
+ "atomos-namespace",
  "atomos-testkit",
  "atomos-vault",
  "hex",
@@ -524,6 +526,7 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-login",
+ "atomos-metrics",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-motion",
@@ -1230,12 +1233,15 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-metrics",
+ "atomos-namespace",
  "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-unbound-control",
+ "atomos-varlink",
  "atomos-version",
  "flate2",
  "netlink-packet-core",
@@ -1875,6 +1881,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-metrics"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-varlink",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-microphones"
 version = "0.1.0"
 dependencies = [
@@ -1951,6 +1970,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-mdns",
+ "atomos-metrics",
  "atomos-modulekit",
  "atomos-namespace",
  "atomos-node",
@@ -2106,10 +2126,14 @@ dependencies = [
  "atomos-https",
  "atomos-init",
  "atomos-journal",
+ "atomos-metrics",
+ "atomos-namespace",
+ "atomos-power",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-varlink",
  "atomos-vault",
  "atomos-version",
  "hex",
@@ -3534,14 +3558,17 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-metrics",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-varlink",
  "atomos-vault",
  "atomos-version",
  "hex",
  "proptest",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]

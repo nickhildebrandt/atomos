@@ -935,7 +935,7 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
-    let shipping = layer("telemetry\thttps://telemetry.office.example.com:4318/otlp\n");
+    let shipping = layer("telemetry\thttps://telemetry.office.example.com:4318/otlp\t-\n");
     for said in [
         "etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf",
         "a receiver the shipper refuses",
@@ -948,6 +948,18 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
         assert!(shipping.contains(said), "{said}");
     }
     assert!(!shipping.contains("atomos-testd.service.d"), "no page");
+    // The metrics' shipper is given the same view where the machine ships
+    // its metrics too (roadmap M7.2), and none where it does not.
+    assert!(
+        !shipping.contains("atomos-node-metrics.service.d"),
+        "{shipping}"
+    );
+    let metered = layer("telemetry\thttps://telemetry.office.example.com:4318/otlp\tmetrics\n");
+    assert!(
+        metered
+            .contains("etc/systemd/system/atomos-node-metrics.service.d/95-atomos-test-world.conf"),
+        "{metered}"
+    );
     let unshipped = layer("clock\tptbtime1.ptb.de\n");
     assert!(
         !unshipped.contains("atomos-node-journal.service.d")

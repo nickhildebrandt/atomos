@@ -92,7 +92,7 @@ pub(crate) const EVERY_WORLD: &str = "dyndns\tdyndns2\thttps://dyndns.example.ne
                                       office.example.com\toffice\tdyndns\t-\n\
                                       page\tstatus.example.net\t443\t/health\t200\tall well\n\
                                       feed\tfeodo\t-\t-\n\
-                                      telemetry\thttps://telemetry.office.example.com:4318/otlp\n\
+                                      telemetry\thttps://telemetry.office.example.com:4318/otlp\t-\n\
                                       resolver\t9.9.9.9\tdns.quad9.net\n\
                                       tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t\
                                       [connection]\\nid=vpn\\ntype=wireguard\\n\n\

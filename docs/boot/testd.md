@@ -368,7 +368,8 @@ for a machine a backup hub pulls, `hub`, the hub's name and the machine's own,
 the hub being a machine of the project the test boots beside it (Q-454,
 [the backup hub beside the machine](#the-backup-hub-beside-the-machine));
 for a machine that ships its journal, `telemetry`, the receiver's address as
-the project names it, which a test of its own stands at
+the project names it, which a test of its own stands at, and `metrics` where
+it ships its metrics there too, `-` where not
 ([the world's receiver of the journal](#the-worlds-receiver-of-the-journal));
 for each file an operator's test places, `fixture`, the test's claim, the
 path it is placed at, its mode in four octal digits or `-` where the test
@@ -1438,7 +1439,8 @@ the prober's stands for: the acceptance test of the shipper stands up a
 receiver of its own on the host, certified by the world's authority for the
 address the guest reaches it at, and asking the machine for the certificate
 its project's CA issued it. The shipper is told the world's authority as the
-daemon is for the pages, in a drop-in of the test's own over its unit; a
+daemon is for the pages, in a drop-in of the test's own over its unit -- and
+so is the shipper of its metrics where it ships them (roadmap M7.2); a
 machine that ships nothing is told nothing.
 
 ### The backup hub beside the machine

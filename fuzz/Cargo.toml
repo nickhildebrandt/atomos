@@ -229,11 +229,15 @@ atomos-publicsuffix = { path = "../crates/atomos-publicsuffix" }
 # statement that the program protects it, which Kea's start reads
 # (`read_protection`).
 atomos-ingress = { path = "../crates/atomos-ingress" }
-# OpenTelemetry's logs as the agent writes them and a receiver's answer as it
-# reads it (`read_otlp_request`, `read_otlp_answer`), a journal file's
-# entries as it reads them (`read_journal_entries`), and its settings and
-# cursor (`read_shipper_state`).
+# OpenTelemetry's logs and metrics as the agent writes them and a receiver's
+# answer as it reads it (`read_otlp_request`, `read_otlp_metrics`,
+# `read_otlp_answer`), a journal file's entries as it reads them
+# (`read_journal_entries`), and its settings and cursor
+# (`read_shipper_state`).
 atomos-node = { path = "../crates/atomos-node" }
+# A provider's replies to io.systemd.Metrics as atomos-node reads them
+# (`read_metrics_record`).
+atomos-metrics = { path = "../crates/atomos-metrics" }
 # The PPPoE client a dialled line runs, driven by `dial_pppoe`.
 atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # An NTP packet with NTS's fields (`read_ntp_packet`), an NTS key
@@ -1419,6 +1423,14 @@ path = "targets/read_yaml.rs"
 [[bin]]
 name = "read_otlp_request"
 path = "targets/read_otlp_request.rs"
+
+[[bin]]
+name = "read_otlp_metrics"
+path = "targets/read_otlp_metrics.rs"
+
+[[bin]]
+name = "read_metrics_record"
+path = "targets/read_metrics_record.rs"
 
 [[bin]]
 name = "read_otlp_answer"

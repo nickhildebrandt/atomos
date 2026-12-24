@@ -157,6 +157,10 @@ pub enum Standard {
     /// session's end. atomos never coins a name under it; each name is one
     /// [`Standard::names`] lists.
     Gnome,
+    /// systemd's Varlink interfaces: `io.systemd`, among them
+    /// `io.systemd.Metrics`, which every provider of a program's metrics
+    /// serves (decision 0324).
+    Systemd,
 }
 
 /// The names of GNOME's atomos serves, each because foreign software calls
@@ -165,7 +169,7 @@ const GNOME: [&str; 1] = ["org.gnome.SessionManager"];
 
 impl Standard {
     /// Every standard, in the order of their declarations.
-    pub const EVERY: [Self; 7] = [
+    pub const EVERY: [Self; 8] = [
         Self::Varlink,
         Self::FreeDesktop,
         Self::Gtk,
@@ -173,6 +177,7 @@ impl Standard {
         Self::WpaSupplicant,
         Self::BlueZ,
         Self::Gnome,
+        Self::Systemd,
     ];
 
     /// The namespace the standard's names are within.
@@ -186,6 +191,7 @@ impl Standard {
             Self::WpaSupplicant => "fi.w1",
             Self::BlueZ => "org.bluez",
             Self::Gnome => "org.gnome",
+            Self::Systemd => "io.systemd",
         }
     }
 
@@ -202,7 +208,8 @@ impl Standard {
             | Self::Gtk
             | Self::Dconf
             | Self::WpaSupplicant
-            | Self::BlueZ => None,
+            | Self::BlueZ
+            | Self::Systemd => None,
         }
     }
 }
@@ -493,6 +500,7 @@ mod tests {
             (Standard::WpaSupplicant, "fi.w1", "fi.w1.wpa_supplicant1"),
             (Standard::BlueZ, "org.bluez", "org.bluez.Adapter1"),
             (Standard::Gnome, "org.gnome", "org.gnome.SessionManager"),
+            (Standard::Systemd, "io.systemd", "io.systemd.Metrics"),
         ] {
             assert_eq!(standard.namespace(), namespace);
             assert_eq!(ReverseDomainName::standard(standard, name).word(), name);

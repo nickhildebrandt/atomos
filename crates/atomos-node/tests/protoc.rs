@@ -5,12 +5,17 @@
 //! opentelemetry-proto's own schema, decodes each request field by field
 //! as the shipper's model says it, encodes that text again to exactly the
 //! bytes the shipper wrote, and reads the bytes without a schema to the
-//! same numbers -- over the requests of journald's own files and one made
-//! of every edge the writer has: no field, every severity, the largest
-//! times, text that is not ASCII and bytes that are not UTF-8.
+//! same numbers -- over the requests of logs of journald's own files and
+//! one made of every edge the writer of logs has: no field, every severity,
+//! the largest times, text that is not ASCII and bytes that are not UTF-8;
+//! and over a request of metrics made of every edge its writer has: no
+//! field, a gauge and both sums, the extreme integers, NaN, both infinities
+//! and both zeros, the largest times, text that is not ASCII, no attributes
+//! and many.
 //!
 //! The schema is `collector/logs/v1/logs_service.proto`,
-//! `logs/v1/logs.proto`, `common/v1/common.proto` and
+//! `logs/v1/logs.proto`, `collector/metrics/v1/metrics_service.proto`,
+//! `metrics/v1/metrics.proto`, `common/v1/common.proto` and
 //! `resource/v1/resource.proto` of
 //! <https://github.com/open-telemetry/opentelemetry-proto> at the tag
 //! `v1.12.0` (commit `ecc4a208ffff407fe3d29740ae7cc7f998e4a9d0`), unchanged
@@ -23,6 +28,7 @@ use std::io::Write as _;
 use std::process::Stdio;
 
 use atomos_node::journal::file::File;
+use atomos_node::otlp::metrics::{self, Data, DataPoint, Metric, Number, Resource};
 use atomos_node::otlp::{Record, Request, Scope, Severity, Value};
 use atomos_node::records::{self, Machine};
 use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
@@ -33,11 +39,26 @@ const SCHEMA: &str = concat!(
     "/tests/fixtures/opentelemetry-proto"
 );
 
-/// The file that defines the request, under [`SCHEMA`].
-const SERVICE: &str = "opentelemetry/proto/collector/logs/v1/logs_service.proto";
+/// A signal's export as protoc knows it.
+#[derive(Clone, Copy)]
+struct Service {
+    /// The file that defines its request, under [`SCHEMA`].
+    file: &'static str,
+    /// Its request's message, by its full name.
+    request: &'static str,
+}
 
-/// The request's message, by its full name.
-const REQUEST: &str = "opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest";
+/// The export of logs.
+const LOGS: Service = Service {
+    file: "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+    request: "opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest",
+};
+
+/// The export of metrics.
+const METRICS: Service = Service {
+    file: "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+    request: "opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest",
+};
 
 /// The SHA-256 of `bytes`, in hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
@@ -124,25 +145,26 @@ fn protoc(arguments: &[&str], input: &[u8]) -> Vec<u8> {
     output.stdout
 }
 
-/// The request's bytes decoded by the schema, as protobuf's text format.
-fn decoded(written: &[u8]) -> Vec<u8> {
+/// A request's bytes decoded by the schema of `service`, as protobuf's
+/// text format.
+fn decoded(service: Service, written: &[u8]) -> Vec<u8> {
     protoc(
         &[
             &format!("--proto_path={SCHEMA}"),
-            &format!("--decode={REQUEST}"),
-            SERVICE,
+            &format!("--decode={}", service.request),
+            service.file,
         ],
         written,
     )
 }
 
-/// The text format encoded by the schema.
-fn encoded(text: &[u8]) -> Vec<u8> {
+/// The text format encoded by the schema of `service`.
+fn encoded(service: Service, text: &[u8]) -> Vec<u8> {
     protoc(
         &[
             &format!("--proto_path={SCHEMA}"),
-            &format!("--encode={REQUEST}"),
-            SERVICE,
+            &format!("--encode={}", service.request),
+            service.file,
         ],
         text,
     )
@@ -318,34 +340,147 @@ fn record_named(record: &Record) -> (String, Item) {
     message("log_records", fields)
 }
 
-/// The request as protoc names it, field by field, from the shipper's own
-/// model of it.
-fn named(request: &Request) -> Vec<(String, Item)> {
-    let mut resource_logs = Vec::new();
-    if !request.resource.is_empty() {
-        resource_logs.push(message(
+/// A resource as protoc names it: there where it has attributes, the
+/// shipper leaving it unset otherwise.
+fn resource_named(attributes: &[(String, Value)]) -> Option<(String, Item)> {
+    (!attributes.is_empty()).then(|| {
+        message(
             "resource",
-            request
-                .resource
+            attributes
                 .iter()
                 .map(|attribute| key_value("attributes", attribute))
                 .collect(),
-        ));
+        )
+    })
+}
+
+/// A scope as protoc names it: there where it has a name or a version.
+fn scope_named(scope: &Scope) -> Option<(String, Item)> {
+    let mut fields = Vec::new();
+    if !scope.name.is_empty() {
+        fields.push(scalar("name", &scope.name));
     }
-    let mut scope_logs = Vec::new();
-    let mut scope = Vec::new();
-    if !request.scope.name.is_empty() {
-        scope.push(scalar("name", &request.scope.name));
+    if !scope.version.is_empty() {
+        fields.push(scalar("version", &scope.version));
     }
-    if !request.scope.version.is_empty() {
-        scope.push(scalar("version", &request.scope.version));
-    }
-    if !scope.is_empty() {
-        scope_logs.push(message("scope", scope));
-    }
+    (!fields.is_empty()).then(|| message("scope", fields))
+}
+
+/// The request of logs as protoc names it, field by field, from the
+/// shipper's own model of it.
+fn logs_named(request: &Request) -> Vec<(String, Item)> {
+    let mut resource_logs = Vec::from_iter(resource_named(&request.resource));
+    let mut scope_logs = Vec::from_iter(scope_named(&request.scope));
     scope_logs.extend(request.records.iter().map(record_named));
     resource_logs.push(message("scope_logs", scope_logs));
     vec![message("resource_logs", resource_logs)]
+}
+
+/// A double as the oracle compares it: its bits, in hexadecimal, as
+/// protoc's raw decoding writes eight fixed bytes.
+fn double_named(value: f64) -> String {
+    fixed64_raw(value.to_bits())
+}
+
+/// The fields with every `as_double` protoc wrote as text -- the shortest
+/// decimal that reads back as the same double, `nan`, `inf`, `-inf`, `-0`
+/// -- read back and given by its bits, as [`double_named`] gives the
+/// model's.
+fn doubles_as_bits(fields: Vec<(String, Item)>) -> Vec<(String, Item)> {
+    fields
+        .into_iter()
+        .map(|(name, item)| match item {
+            Item::Message(inner) => (name, Item::Message(doubles_as_bits(inner))),
+            Item::Scalar(text) if name == "as_double" => {
+                let text = String::from_utf8_lossy(&text).into_owned();
+                let value = text
+                    .parse::<f64>()
+                    .unwrap_or_else(|_| panic!("not a double: {text}"));
+                (name, Item::Scalar(double_named(value).into_bytes()))
+            }
+            scalar @ Item::Scalar(_) => (name, scalar),
+        })
+        .collect()
+}
+
+/// A data point as protoc names it: its time, where it is not 0, its
+/// value, a member of a `oneof`, always, and its attributes.
+fn data_point_named(data_point: &DataPoint) -> (String, Item) {
+    let mut fields = Vec::new();
+    if data_point.time_unix_nano != 0 {
+        fields.push(scalar(
+            "time_unix_nano",
+            data_point.time_unix_nano.to_string(),
+        ));
+    }
+    fields.push(match data_point.value {
+        Number::Double(value) => scalar("as_double", double_named(value)),
+        Number::Int(value) => scalar("as_int", value.to_string()),
+    });
+    fields.extend(
+        data_point
+            .attributes
+            .iter()
+            .map(|attribute| key_value("attributes", attribute)),
+    );
+    message("data_points", fields)
+}
+
+/// A metric as protoc names it: its texts, where they are not empty, its
+/// gauge or sum, a member of a `oneof`, always, and its metadata.
+fn metric_named(metric: &Metric) -> (String, Item) {
+    let mut fields = Vec::new();
+    for (name, text) in [
+        ("name", &metric.name),
+        ("description", &metric.description),
+        ("unit", &metric.unit),
+    ] {
+        if !text.is_empty() {
+            fields.push(scalar(name, text));
+        }
+    }
+    fields.push(match &metric.data {
+        Data::Gauge(data_points) => {
+            message("gauge", data_points.iter().map(data_point_named).collect())
+        }
+        Data::Sum {
+            monotonic,
+            data_points,
+        } => {
+            let mut sum: Vec<_> = data_points.iter().map(data_point_named).collect();
+            sum.push(scalar(
+                "aggregation_temporality",
+                "AGGREGATION_TEMPORALITY_CUMULATIVE",
+            ));
+            if *monotonic {
+                sum.push(scalar("is_monotonic", "true"));
+            }
+            message("sum", sum)
+        }
+    });
+    fields.extend(
+        metric
+            .metadata
+            .iter()
+            .map(|attribute| key_value("metadata", attribute)),
+    );
+    message("metrics", fields)
+}
+
+/// The request of metrics as protoc names it, field by field, from the
+/// shipper's own model of it.
+fn metrics_named(request: &metrics::Request) -> Vec<(String, Item)> {
+    request
+        .resources
+        .iter()
+        .map(|resource| {
+            let mut resource_metrics = Vec::from_iter(resource_named(&resource.attributes));
+            let mut scope_metrics = Vec::from_iter(scope_named(&resource.scope));
+            scope_metrics.extend(resource.metrics.iter().map(metric_named));
+            resource_metrics.push(message("scope_metrics", scope_metrics));
+            message("resource_metrics", resource_metrics)
+        })
+        .collect()
 }
 
 /// The fields named `name` of `fields`.
@@ -365,9 +500,42 @@ fn one<'a>(fields: &'a [(String, Item)], name: &str) -> &'a [(String, Item)] {
     }
 }
 
-/// The requests the oracle holds: those of journald's own files, as the
-/// shipper makes them, and one of every edge the writer has.
-fn requests() -> Vec<(&'static str, Request)> {
+/// The messages named `name` of `fields`, as protoc's raw decoding gives
+/// them: an empty one is empty bytes, which nothing tells from an empty
+/// string without a schema.
+fn messages<'a>(fields: &'a [(String, Item)], name: &str) -> Vec<&'a [(String, Item)]> {
+    all(fields, name)
+        .into_iter()
+        .map(|item| match item {
+            Item::Message(inner) => inner.as_slice(),
+            Item::Scalar(bytes) if bytes.is_empty() => &[],
+            Item::Scalar(bytes) => panic!(
+                "field {name} not read as a message: {}",
+                String::from_utf8_lossy(bytes)
+            ),
+        })
+        .collect()
+}
+
+/// The scalars named `name` of `fields`, as text.
+fn scalars(fields: &[(String, Item)], name: &str) -> Vec<String> {
+    all(fields, name)
+        .into_iter()
+        .map(|item| match item {
+            Item::Scalar(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+            Item::Message(_) => panic!("field {name} a message"),
+        })
+        .collect()
+}
+
+/// Eight fixed bytes as protoc's raw decoding writes them.
+fn fixed64_raw(value: u64) -> String {
+    format!("0x{value:016x}")
+}
+
+/// The requests of logs the oracle holds: those of journald's own files, as
+/// the shipper makes them, and one of every edge the writer has.
+fn logs_requests() -> Vec<(&'static str, Request)> {
     let machine = Machine {
         name: "desk".to_owned(),
         id: "0123456789abcdef0123456789abcdef".to_owned(),
@@ -442,38 +610,285 @@ fn requests() -> Vec<(&'static str, Request)> {
     requests
 }
 
+/// Many attributes: an empty key and empty bytes, text that is not ASCII
+/// and needs escaping, bytes that are not UTF-8.
+fn many_attributes() -> Vec<(String, Value)> {
+    vec![
+        (String::new(), Value::Bytes(Vec::new())),
+        (
+            "device\u{e9}".to_owned(),
+            Value::String("sda \u{1f600}\t\"quoted\"\\".to_owned()),
+        ),
+        (
+            "raw".to_owned(),
+            Value::Bytes(vec![0xc3, 0x28, 0x00, 0xff, 0x5c, 0x30]),
+        ),
+    ]
+}
+
+/// A data point of every edge of a value -- 0, the extreme integers, both
+/// zeros, NaN, both infinities, the largest double, the least normal and
+/// subnormal ones, one no binary fraction holds -- with no time, the
+/// largest and others, and no attributes, one and many.
+fn edge_data_points() -> Vec<DataPoint> {
+    let values = [
+        Number::Int(0),
+        Number::Int(i64::MIN),
+        Number::Int(i64::MAX),
+        Number::Int(-1),
+        Number::Double(0.0),
+        Number::Double(-0.0),
+        Number::Double(f64::NAN),
+        Number::Double(f64::INFINITY),
+        Number::Double(f64::NEG_INFINITY),
+        Number::Double(f64::MAX),
+        Number::Double(f64::MIN_POSITIVE),
+        // The least subnormal.
+        Number::Double(f64::from_bits(1)),
+        Number::Double(0.1),
+    ];
+    values
+        .into_iter()
+        .enumerate()
+        .map(|(at, value)| DataPoint {
+            attributes: match at % 3 {
+                0 => Vec::new(),
+                1 => vec![("cpu".to_owned(), Value::String(at.to_string()))],
+                _ => many_attributes(),
+            },
+            time_unix_nano: match at {
+                0 => 0,
+                1 => u64::MAX,
+                _ => (1 << 60) + u64::try_from(at).expect("small"),
+            },
+            value,
+        })
+        .collect()
+}
+
+/// The requests of metrics the oracle holds: one of every edge the writer
+/// has, and the empty one.
+fn metrics_requests() -> Vec<(&'static str, metrics::Request)> {
+    let data_points = edge_data_points();
+    let edges = vec![
+        // No field: no texts, an empty gauge, no metadata.
+        Metric {
+            name: String::new(),
+            description: String::new(),
+            unit: String::new(),
+            data: Data::Gauge(Vec::new()),
+            metadata: Vec::new(),
+        },
+        Metric {
+            name: "load".to_owned(),
+            description: "Last minute's load \u{e9}\u{1f600}".to_owned(),
+            unit: "1".to_owned(),
+            data: Data::Gauge(data_points.clone()),
+            metadata: vec![(
+                "prometheus.type".to_owned(),
+                Value::String("gauge".to_owned()),
+            )],
+        },
+        Metric {
+            name: "received".to_owned(),
+            description: String::new(),
+            unit: "By".to_owned(),
+            data: Data::Sum {
+                monotonic: true,
+                data_points: data_points.clone(),
+            },
+            metadata: many_attributes(),
+        },
+        Metric {
+            name: "balance".to_owned(),
+            description: String::new(),
+            unit: String::new(),
+            data: Data::Sum {
+                monotonic: false,
+                data_points: data_points[..3].to_vec(),
+            },
+            metadata: Vec::new(),
+        },
+        Metric {
+            name: "unsampled".to_owned(),
+            description: String::new(),
+            unit: String::new(),
+            data: Data::Sum {
+                monotonic: true,
+                data_points: Vec::new(),
+            },
+            metadata: Vec::new(),
+        },
+    ];
+    vec![
+        (
+            "edges",
+            metrics::Request {
+                resources: vec![
+                    Resource {
+                        attributes: vec![
+                            ("host.name".to_owned(), Value::String("gw".to_owned())),
+                            (
+                                "host.id".to_owned(),
+                                Value::String("0123456789abcdef0123456789abcdef".to_owned()),
+                            ),
+                        ],
+                        scope: Scope {
+                            name: "atomos-node".to_owned(),
+                            version: "1".to_owned(),
+                        },
+                        metrics: edges,
+                    },
+                    Resource::default(),
+                    Resource {
+                        attributes: Vec::new(),
+                        scope: Scope {
+                            name: String::new(),
+                            version: "\u{e9}".to_owned(),
+                        },
+                        metrics: Vec::new(),
+                    },
+                ],
+            },
+        ),
+        ("empty", metrics::Request::default()),
+    ]
+}
+
+/// One request the oracle holds: its name, its signal's export, the bytes
+/// the shipper wrote and its fields as protoc names them.
+struct Case {
+    name: &'static str,
+    service: Service,
+    written: Vec<u8>,
+    named: Vec<(String, Item)>,
+}
+
+/// Every request the oracle holds, of logs and of metrics.
+fn cases() -> Vec<Case> {
+    let logs = logs_requests().into_iter().map(|(name, request)| Case {
+        name,
+        service: LOGS,
+        written: request.written(),
+        named: logs_named(&request),
+    });
+    let metrics = metrics_requests().into_iter().map(|(name, request)| Case {
+        name,
+        service: METRICS,
+        written: request.written(),
+        named: metrics_named(&request),
+    });
+    logs.chain(metrics).collect()
+}
+
+/// Technique: differential (every edge of both writers). Oracle: reference
+/// -- protoc, decoding by opentelemetry-proto's schema.
 #[test]
 #[ignore = "an oracle: needs protoc, and the mechanism stage runs it"]
 fn protoc_decodes_every_request_field_by_field_as_the_shipper_wrote_it() {
-    for (name, request) in requests() {
-        let written = request.written();
-        let text = decoded(&written);
+    for case in cases() {
+        let text = decoded(case.service, &case.written);
         assert_eq!(
-            parsed(&text),
-            named(&request),
-            "{name}: protoc read\n{}",
+            doubles_as_bits(parsed(&text)),
+            case.named,
+            "{}: protoc read\n{}",
+            case.name,
             String::from_utf8_lossy(&text)
         );
     }
 }
 
+/// Technique: differential (every edge of both writers). Oracle: reference
+/// -- protoc's own encoding of what it decoded.
 #[test]
 #[ignore = "an oracle: needs protoc, and the mechanism stage runs it"]
 fn protoc_encodes_what_it_decoded_to_the_bytes_the_shipper_wrote() {
-    for (name, request) in requests() {
-        let written = request.written();
+    for case in cases() {
         assert_eq!(
-            encoded(&decoded(&written)),
-            written,
-            "{name}: protoc's encoding and the shipper's differ"
+            encoded(case.service, &decoded(case.service, &case.written)),
+            case.written,
+            "{}: protoc's encoding and the shipper's differ",
+            case.name
         );
     }
 }
 
+/// Technique: differential (every edge of the writer of metrics). Oracle:
+/// reference -- protoc's decoding without a schema, which shares no field
+/// number with the writer.
 #[test]
 #[ignore = "an oracle: needs protoc, and the mechanism stage runs it"]
-fn protoc_reads_every_request_without_a_schema_to_the_same_numbers() {
-    for (name, request) in requests() {
+fn protoc_reads_every_request_of_metrics_without_a_schema_to_the_same_numbers() {
+    for (name, request) in metrics_requests() {
+        let raw = parsed(&protoc(&["--decode_raw"], &request.written()));
+        // resource_metrics = 1, scope_metrics = 2, metrics = 2; gauge = 5
+        // and sum = 7, data_points = 1 of each; a sum's temporality = 2 and
+        // monotonic = 3 as numbers; a data point's time = 3, as_double = 4
+        // and as_int = 6 as hexadecimal.
+        let resources = messages(&raw, "1");
+        assert_eq!(resources.len(), request.resources.len(), "{name}");
+        for (resource, fields) in request.resources.iter().zip(resources) {
+            let scope_metrics = messages(fields, "2");
+            let [scope_metrics] = scope_metrics.as_slice() else {
+                panic!("{name}: not one scope's metrics: {scope_metrics:?}");
+            };
+            let metrics = messages(scope_metrics, "2");
+            assert_eq!(metrics.len(), resource.metrics.len(), "{name}");
+            for (metric, fields) in resource.metrics.iter().zip(metrics) {
+                let (number, data_points) = match &metric.data {
+                    Data::Gauge(data_points) => ("5", data_points),
+                    Data::Sum { data_points, .. } => ("7", data_points),
+                };
+                let data = messages(fields, number);
+                let [data] = data.as_slice() else {
+                    panic!("{name}: not one field {number}: {data:?}");
+                };
+                if let Data::Sum { monotonic, .. } = metric.data {
+                    assert_eq!(scalars(data, "2"), ["2"], "{name}: a sum's temporality");
+                    assert_eq!(
+                        scalars(data, "3"),
+                        Vec::from_iter(monotonic.then_some("1")),
+                        "{name}: a sum's monotonic"
+                    );
+                }
+                let found = messages(data, "1");
+                assert_eq!(found.len(), data_points.len(), "{name}");
+                for (data_point, fields) in data_points.iter().zip(found) {
+                    assert_eq!(
+                        scalars(fields, "3"),
+                        Vec::from_iter(
+                            (data_point.time_unix_nano != 0)
+                                .then(|| fixed64_raw(data_point.time_unix_nano))
+                        ),
+                        "{name}: a data point's time"
+                    );
+                    let (number, other) = match data_point.value {
+                        Number::Double(_) => ("4", "6"),
+                        Number::Int(_) => ("6", "4"),
+                    };
+                    let bits = match data_point.value {
+                        Number::Double(value) => value.to_bits(),
+                        Number::Int(value) => value.cast_unsigned(),
+                    };
+                    assert_eq!(
+                        scalars(fields, number),
+                        [fixed64_raw(bits)],
+                        "{name}: a data point's value"
+                    );
+                    assert!(scalars(fields, other).is_empty(), "{name}: one value");
+                }
+            }
+        }
+    }
+}
+
+/// Technique: differential (the requests of journald's files, every edge of
+/// the writer of logs). Oracle: reference -- protoc's decoding without a
+/// schema, which shares no field number with the writer.
+#[test]
+#[ignore = "an oracle: needs protoc, and the mechanism stage runs it"]
+fn protoc_reads_every_request_of_logs_without_a_schema_to_the_same_numbers() {
+    for (name, request) in logs_requests() {
         let raw = parsed(&protoc(&["--decode_raw"], &request.written()));
         // resource_logs = 1, scope_logs = 2, log_records = 2: each record's
         // fixed64 times as hexadecimal, its severity as a number.
@@ -499,18 +914,15 @@ fn protoc_reads_every_request_without_a_schema_to_the_same_numbers() {
         assert_eq!(records.len(), request.records.len(), "{name}");
         for (record, fields) in request.records.iter().zip(records) {
             let expected = |number: &str, value: Option<String>| {
-                let found: Vec<_> = all(fields, number)
-                    .into_iter()
-                    .map(|item| match item {
-                        Item::Scalar(bytes) => String::from_utf8_lossy(bytes).into_owned(),
-                        Item::Message(_) => panic!("{name}: field {number} a message"),
-                    })
-                    .collect();
-                assert_eq!(found, Vec::from_iter(value), "{name}: field {number}");
+                assert_eq!(
+                    scalars(fields, number),
+                    Vec::from_iter(value),
+                    "{name}: field {number}"
+                );
             };
             expected(
                 "1",
-                (record.time_unix_nano != 0).then(|| format!("0x{:016x}", record.time_unix_nano)),
+                (record.time_unix_nano != 0).then(|| fixed64_raw(record.time_unix_nano)),
             );
             expected(
                 "2",
@@ -520,7 +932,7 @@ fn protoc_reads_every_request_without_a_schema_to_the_same_numbers() {
             expected(
                 "11",
                 (record.observed_time_unix_nano != 0)
-                    .then(|| format!("0x{:016x}", record.observed_time_unix_nano)),
+                    .then(|| fixed64_raw(record.observed_time_unix_nano)),
             );
         }
     }

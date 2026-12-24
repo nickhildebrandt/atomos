@@ -381,7 +381,7 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
 }
 
 /// What `atomos-update` says on its standard output on `machine`, started
-/// with `arguments` as a person, monitoring or the brake's unit starts it:
+/// with `arguments` as a person or the brake's unit starts it:
 /// its status, and what it said.
 fn shown(machine: &Machine, arguments: &[&str]) -> (u8, String) {
     let arguments: Vec<OsString> = std::iter::once("atomos-update")
@@ -389,8 +389,93 @@ fn shown(machine: &Machine, arguments: &[&str]) -> (u8, String) {
         .map(OsString::from)
         .collect();
     let mut output = Vec::new();
-    let status = run_with(arguments, &pushed_context(machine), &mut output);
+    let status = run_with(
+        arguments,
+        &pushed_context(machine),
+        &mut &b""[..],
+        &mut output,
+    );
     (status, String::from_utf8(output).expect("text"))
+}
+
+/// A reading's two calls, `Describe` and `List` with `more`, as
+/// `atomos-node` sends them.
+fn reading_calls() -> Vec<u8> {
+    let mut calls = Vec::new();
+    for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
+        let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
+        call.more = true;
+        calls.extend(call.json());
+        calls.push(0);
+    }
+    calls
+}
+
+/// `brake metrics` as its socket's instance runs it on `machine`: a
+/// reading's two calls answered over the connection it is handed -- read
+/// back by the one reader `atomos-node` reads every provider with -- the
+/// clock anchored; a connection that carries what is no call ended with 1.
+fn brake_metrics_published(machine: &Machine) {
+    let calls = reading_calls();
+    let arguments = ["atomos-update", "brake", "metrics"].map(OsString::from);
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(
+            arguments.clone(),
+            &pushed_context(machine),
+            &mut &calls[..],
+            &mut answers
+        ),
+        0
+    );
+    let read = atomos_metrics::record::read(atomos_brake::metrics::INTERFACE, &answers)
+        .expect("a reading");
+    let anchored = read
+        .families
+        .iter()
+        .find(|family| {
+            family.name().as_str() == format!("{}.ClockAnchored", atomos_brake::metrics::INTERFACE)
+        })
+        .expect("the clock's family");
+    let atomos_metrics::Points::Gauge(values) = anchored.points() else {
+        panic!("a gauge: {anchored:?}");
+    };
+    assert_eq!(
+        values.values().copied().collect::<Vec<_>>(),
+        [atomos_metrics::Number::from(true)]
+    );
+    // A connection that carries what is no call: ended, 1.
+    assert_eq!(
+        run_with(
+            arguments,
+            &pushed_context(machine),
+            &mut &b"nothing\0"[..],
+            &mut Vec::new()
+        ),
+        1
+    );
+}
+
+/// `brake metrics` where the ledger at `ledger` does not read: a reading
+/// answered as an error, `io.systemd.System`, which atomos-node says once
+/// -- the ledger left as it is.
+fn brake_metrics_refused(machine: &Machine, ledger: &std::path::Path) {
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(
+            ["atomos-update", "brake", "metrics"].map(OsString::from),
+            &pushed_context(machine),
+            &mut &reading_calls()[..],
+            &mut answers
+        ),
+        0
+    );
+    let answered = String::from_utf8_lossy(&answers);
+    assert!(
+        answered.contains(atomos_metrics::serving::SYSTEM),
+        "{answered}"
+    );
+    assert_eq!(std::fs::read(ledger).expect("left"), b"not a ledger\n");
 }
 
 /// The approval of the publish of `version`, `update`, whose manifest's
@@ -428,11 +513,11 @@ fn approval_of(
 
 /// The rest of the test after it, on `machine`, where the push of the
 /// manifest whose SHA-256 is `statement` is held: `brake` shows it, alerts
-/// first, with how it is released; `brake metrics` exposes the ledger, the
-/// boot and the TPM's clock read; `brake anchor` says there is no anchor to
-/// raise, whether the TPM holds one or not, as the ledger, kept with none
-/// read, never asked for one; and where its output goes away, `brake`
-/// fails.
+/// first, with how it is released; `brake metrics` answers the ledger's
+/// families over `io.systemd.Metrics`, the boot and the TPM's clock read;
+/// `brake anchor` says there is no anchor to raise, whether the TPM holds
+/// one or not, as the ledger, kept with none read, never asked for one;
+/// and where its output goes away, `brake` fails.
 fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     let (status, text) = shown(machine, &["brake"]);
     assert_eq!(status, 0);
@@ -445,13 +530,7 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
         "{text}"
     );
     machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
-    let (status, exposed) = shown(machine, &["brake", "metrics"]);
-    assert_eq!(status, 0);
-    assert!(exposed.ends_with("# EOF\n"), "{exposed}");
-    assert!(
-        exposed.contains("\natomos_brake_clock_anchored 1\n"),
-        "{exposed}"
-    );
+    brake_metrics_published(machine);
     for count in [None, Some(7)] {
         if let Some(count) = count {
             machine.anchor(count);
@@ -463,7 +542,12 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     }
     let arguments = ["atomos-update", "brake"].map(OsString::from);
     assert_eq!(
-        run_with(arguments, &pushed_context(machine), &mut Closed),
+        run_with(
+            arguments,
+            &pushed_context(machine),
+            &mut &b""[..],
+            &mut Closed
+        ),
         1
     );
 }
@@ -538,6 +622,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     std::fs::write(&ledger, "not a ledger\n").expect("spoilt");
     assert_eq!(shown(&machine, &["brake"]).0, 1, "unread, shown");
     assert_eq!(std::fs::read(&ledger).expect("left"), b"not a ledger\n");
+    brake_metrics_refused(&machine, &ledger);
     held(approved(Some(&machine.key)));
     assert_eq!(
         pushed(&machine, "b", approved(Some(&recovery))),
@@ -725,6 +810,7 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     let status = run_with(
         ["atomos-update", "report"].map(OsString::from),
         &context,
+        &mut &b""[..],
         &mut output,
     );
     assert_eq!((status, output.len()), (1, 0));
@@ -733,6 +819,7 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     let status = run_with(
         ["atomos-update", "report"].map(OsString::from),
         &context,
+        &mut &b""[..],
         &mut Closed,
     );
     assert_eq!(status, 1);
@@ -742,6 +829,7 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     let status = run_with(
         ["atomos-update", "report"].map(OsString::from),
         &context,
+        &mut &b""[..],
         &mut output,
     );
     assert_eq!((status, output.len()), (1, 0));
@@ -754,6 +842,7 @@ fn reported(context: &Context) -> (u8, atomos_update::report::Report, String) {
     let status = run_with(
         ["atomos-update", "report"].map(OsString::from),
         context,
+        &mut &b""[..],
         &mut output,
     );
     let said = String::from_utf8_lossy(&output).into_owned();
@@ -927,6 +1016,7 @@ fn the_receiver_carries_the_report_back_whole() {
         run_with(
             ["atomos-update", "report"].map(OsString::from),
             &context,
+            &mut &b""[..],
             &mut stream,
         )
     });
@@ -1078,6 +1168,7 @@ fn the_receiver_is_started_by_its_unit_alone() {
     let status = run_with(
         ["atomos-update", "receive"].map(OsString::from),
         &pushed_context(&machine),
+        &mut &b""[..],
         &mut Vec::new(),
     );
     assert_eq!(status, 1);

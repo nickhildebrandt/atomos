@@ -54,6 +54,11 @@ atomos-graph = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }
+# The floor's directory, whose mark the brake's provider reads its clock
+# by (decision 0324); and the layout of a boot disk the installer writes --
+# its partitions' names and sizes (decisions 0061, 0067) -- that a claim
+# about the disk is held to: one truth, not a fixture's copy of it.
+atomos-image = { workspace = true }
 # The XDP ingress program's protections and how an interface is attached
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
@@ -129,10 +134,6 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
-# The layout of a boot disk the installer writes -- its partitions' names
-# and sizes (decisions 0061, 0067) -- that a claim about the disk is held
-# to: one truth, not a fixture's copy of it.
-atomos-image = { workspace = true }
 # The language a test's project recovery key is written in, as the vault
 # makes one by the recovery engine (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }

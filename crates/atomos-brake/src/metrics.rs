@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The brake's whole evaluation as monitoring reads it: the `OpenMetrics`
-//! text exposition (decision 0097) of every limit, every count, every
+//! The brake's whole evaluation as monitoring reads it: its metric
+//! families (decision 0097), under its interface [`INTERFACE`], answered by
+//! `io.systemd.Metrics` as every provider of atomos's answers
+//! ([`atomos_metrics`], roadmap M7.2) -- every limit, every count, every
 //! alert, every block, and every plan and release, each apart.
 //!
-//! Every class, scope and window is in every exposition, at nought where
+//! Every class, scope and window is in every reading, at nought where
 //! nothing happened, so that a panel built on it never shows an empty
-//! field; so is every administrator the executor trusts, and every other
-//! actor the ledger holds. Whether a class is counted here at all is a
-//! family of its own (`atomos_brake_enforced`): a class no executor built
-//! counts yet reads as nought, never as quiet. The labels are the classes',
-//! the scopes', the windows' and the outcomes' words, and the actors'
-//! names, which are names of the project's.
+//! field. Whether a class is counted here at all is a family of its own
+//! (`Enforced`): a class no executor built counts yet reads as nought,
+//! never as quiet. The fields are the classes', the scopes', the windows'
+//! and the outcomes' words. No field names a person: how many actors stand
+//! at half a limit is what an alarm needs (`Alerting`), and who they are is
+//! the ledger's, the audit log's, and the journal's line that alerts. Every
+//! family is a gauge: each value is the ledger's state as of the reading,
+//! counted from it anew -- an act leaves a window as time passes, and the
+//! ledger begins anew.
 
-use std::collections::BTreeSet;
-use std::fmt::Write as _;
+use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_metrics::name::{LabelName, MetricName};
+use atomos_metrics::{Family, LabelSet, Number, Subject, label_name, metric_name};
 
 use crate::class::Class;
 use crate::clock::Reading;
@@ -22,243 +29,222 @@ use crate::decision::counted;
 use crate::ledger::{Ledger, Outcome, Record};
 use crate::limits::{Limits, Scope, Window};
 
-/// The exposition of `ledger` against `limits` as of `now`, every one of
+/// The interface the brake's families are under, and its socket's name in
+/// `/run/systemd/report/` ([`atomos_metrics::socket`]), where versions are
+/// pushed and so the brake counts.
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Brake");
+
+/// The label naming a class.
+const CLASS: LabelName = label_name!("class");
+/// The label naming a scope.
+const SCOPE: LabelName = label_name!("scope");
+/// The label naming a window.
+const WINDOW: LabelName = label_name!("window");
+/// The label naming an outcome.
+const OUTCOME: LabelName = label_name!("outcome");
+
+/// The families of `ledger` against `limits` as of `now`, every one of
 /// `administrators` among the actors.
 #[must_use]
-pub fn exposition(
+pub fn families(
     ledger: &Ledger,
     limits: &Limits,
     now: &Reading,
     administrators: &[String],
-) -> String {
-    let mut text = String::new();
-    limited(&mut text, limits);
-    weighed(&mut text, ledger, limits, now, administrators);
-    decided(&mut text, ledger);
-    kept(&mut text, ledger, now);
-    text.push_str("# EOF\n");
-    text
+) -> Vec<Family> {
+    let mut families = Vec::new();
+    limited(&mut families, limits);
+    weighed(&mut families, ledger, limits, now, administrators);
+    decided(&mut families, ledger);
+    kept(&mut families, ledger, now);
+    families
+}
+
+/// A gauge family of `name`, saying `description`, of `values`.
+fn gauge(
+    name: MetricName,
+    description: &str,
+    values: impl IntoIterator<Item = (LabelSet, Number)>,
+) -> Family {
+    Family::gauge(
+        name,
+        description,
+        values
+            .into_iter()
+            .map(|(labels, value)| (Subject::from(labels), value))
+            .collect::<BTreeMap<_, _>>(),
+    )
+}
+
+/// A count as a value.
+fn count(count: impl TryInto<u128>) -> Number {
+    Number::whole(count.try_into().unwrap_or(u128::MAX))
+}
+
+/// The label set of a class and a window.
+fn of(class: Class, window: Window) -> LabelSet {
+    LabelSet::new()
+        .with(CLASS, class.word())
+        .with(WINDOW, window.word())
+}
+
+/// Every class with every window.
+fn classes_and_windows() -> impl Iterator<Item = (Class, Window)> {
+    Class::ALL
+        .into_iter()
+        .flat_map(|class| Window::ALL.into_iter().map(move |window| (class, window)))
 }
 
 /// Whether each class is counted, and its limits, per scope and window.
-fn limited(text: &mut String, limits: &Limits) {
-    family(
-        text,
-        "atomos_brake_enforced",
+fn limited(families: &mut Vec<Family>, limits: &Limits) {
+    families.push(gauge(
+        metric_name!("Brake", "Enforced"),
         "Whether an executor that counts the class is built: nought where none counts it yet.",
-    );
-    for class in Class::ALL {
-        sample(
-            text,
-            "atomos_brake_enforced",
-            &[("class", class.word())],
-            u64::from(class.is_enforced()),
-        );
-    }
-    family(
-        text,
-        "atomos_brake_limit",
+        Class::ALL.into_iter().map(|class| {
+            (
+                LabelSet::new().with(CLASS, class.word()),
+                Number::from(class.is_enforced()),
+            )
+        }),
+    ));
+    families.push(gauge(
+        metric_name!("Brake", "Limit"),
         "The most of a class's acts one actor, or the project, makes in the window before the \
          next is blocked.",
-    );
-    for class in Class::ALL {
-        for scope in Scope::ALL {
-            for window in Window::ALL {
-                sample(
-                    text,
-                    "atomos_brake_limit",
-                    &[
-                        ("class", class.word()),
-                        ("scope", scope.word()),
-                        ("window", window.word()),
-                    ],
-                    limits.of(class, scope).over(window),
-                );
-            }
-        }
-    }
+        classes_and_windows().flat_map(|(class, window)| {
+            Scope::ALL.into_iter().map(move |scope| {
+                (
+                    of(class, window).with(SCOPE, scope.word()),
+                    count(limits.of(class, scope).over(window)),
+                )
+            })
+        }),
+    ));
 }
 
 /// What the acts weigh, all actors' and each one's, and how many stand at
 /// half a limit or more.
 fn weighed(
-    text: &mut String,
+    families: &mut Vec<Family>,
     ledger: &Ledger,
     limits: &Limits,
     now: &Reading,
     administrators: &[String],
 ) {
-    family(
-        text,
-        "atomos_brake_counted",
+    families.push(gauge(
+        metric_name!("Brake", "Counted"),
         "What the acts of a class done in the window weigh, all actors together.",
-    );
-    for class in Class::ALL {
-        for window in Window::ALL {
-            sample(
-                text,
-                "atomos_brake_counted",
-                &[("class", class.word()), ("window", window.word())],
-                counted(ledger, class, None, window, now),
-            );
-        }
-    }
+        classes_and_windows().map(|(class, window)| {
+            (
+                of(class, window),
+                count(counted(ledger, class, None, window, now)),
+            )
+        }),
+    ));
     let actors = actors(ledger, administrators);
-    family(
-        text,
-        "atomos_brake_actor_counted",
-        "What one actor's acts of a class done in the window weigh.",
-    );
-    for class in Class::ALL {
-        for actor in &actors {
-            for window in Window::ALL {
-                sample(
-                    text,
-                    "atomos_brake_actor_counted",
-                    &[
-                        ("class", class.word()),
-                        ("window", window.word()),
-                        ("actor", actor),
-                    ],
-                    counted(ledger, class, Some(actor), window, now),
-                );
-            }
-        }
-    }
-    family(
-        text,
-        "atomos_brake_alerting",
+    families.push(gauge(
+        metric_name!("Brake", "Alerting"),
         "How many actors stand at half their limit of a class in the window or more.",
-    );
-    family(
-        text,
-        "atomos_brake_project_alerting",
-        "Whether every actor's acts of a class together stand at half the project's limit in \
-         the window or more.",
-    );
-    for class in Class::ALL {
-        let [actor, project] = Scope::ALL.map(|scope| limits.of(class, scope));
-        for window in Window::ALL {
+        classes_and_windows().map(|(class, window)| {
+            let actor = limits.of(class, Scope::Actor);
             let alerting = actors
                 .iter()
                 .filter(|name| {
                     counted(ledger, class, Some(name), window, now) >= actor.alerting(window)
                 })
                 .count();
-            let labels = [("class", class.word()), ("window", window.word())];
-            sample(
-                text,
-                "atomos_brake_alerting",
-                &labels,
-                u64::try_from(alerting).unwrap_or(u64::MAX),
-            );
-            sample(
-                text,
-                "atomos_brake_project_alerting",
-                &labels,
-                u64::from(counted(ledger, class, None, window, now) >= project.alerting(window)),
-            );
-        }
-    }
+            (of(class, window), count(alerting))
+        }),
+    ));
+    families.push(gauge(
+        metric_name!("Brake", "ProjectAlerting"),
+        "Whether every actor's acts of a class together stand at half the project's limit in \
+         the window or more.",
+        classes_and_windows().map(|(class, window)| {
+            let project = limits.of(class, Scope::Project);
+            (
+                of(class, window),
+                Number::from(counted(ledger, class, None, window, now) >= project.alerting(window)),
+            )
+        }),
+    ));
 }
 
 /// The decisions, by outcome -- plans and releases apart -- and the
 /// statements blocked and not approved since.
-fn decided(text: &mut String, ledger: &Ledger) {
-    family(
-        text,
-        "atomos_brake_decisions",
+fn decided(families: &mut Vec<Family>, ledger: &Ledger) {
+    families.push(gauge(
+        metric_name!("Brake", "Decisions"),
         "How many decisions of a class the ledger holds, by outcome.",
-    );
-    for class in Class::ALL {
-        for outcome in Outcome::WORDS {
-            let decisions = ledger
+        Class::ALL.into_iter().flat_map(|class| {
+            Outcome::WORDS.into_iter().map(move |outcome| {
+                let decisions = ledger
+                    .entries()
+                    .iter()
+                    .filter(|entry| {
+                        matches!(&entry.record, Record::Act(acted)
+                            if acted.class == class && acted.outcome.word() == outcome)
+                    })
+                    .count();
+                (
+                    LabelSet::new()
+                        .with(CLASS, class.word())
+                        .with(OUTCOME, outcome),
+                    count(decisions),
+                )
+            })
+        }),
+    ));
+    families.push(gauge(
+        metric_name!("Brake", "Blocked"),
+        "How many statements' acts of a class are blocked and not approved since.",
+        Class::ALL.into_iter().map(|class| {
+            let statements: BTreeSet<[u8; 32]> = ledger
                 .entries()
                 .iter()
-                .filter(|entry| {
-                    matches!(&entry.record, Record::Act(acted)
-                        if acted.class == class && acted.outcome.word() == outcome)
+                .filter_map(|entry| entry.acted())
+                .filter(|acted| acted.class == class)
+                .map(|acted| acted.statement)
+                .filter(|statement| {
+                    ledger
+                        .decided(statement, class)
+                        .is_some_and(Outcome::blocked)
                 })
-                .count();
-            sample(
-                text,
-                "atomos_brake_decisions",
-                &[("class", class.word()), ("outcome", outcome)],
-                u64::try_from(decisions).unwrap_or(u64::MAX),
-            );
-        }
-    }
-    family(
-        text,
-        "atomos_brake_blocked",
-        "How many statements' acts of a class are blocked and not approved since.",
-    );
-    for class in Class::ALL {
-        let statements: BTreeSet<[u8; 32]> = ledger
-            .entries()
-            .iter()
-            .filter_map(|entry| entry.acted())
-            .filter(|acted| acted.class == class)
-            .map(|acted| acted.statement)
-            .filter(|statement| {
-                ledger
-                    .decided(statement, class)
-                    .is_some_and(Outcome::blocked)
-            })
-            .collect();
-        sample(
-            text,
-            "atomos_brake_blocked",
-            &[("class", class.word())],
-            u64::try_from(statements.len()).unwrap_or(u64::MAX),
-        );
-    }
+                .collect();
+            (
+                LabelSet::new().with(CLASS, class.word()),
+                count(statements.len()),
+            )
+        }),
+    ));
 }
 
 /// The ledger's length, whether it is sound and anchored, and whether the
 /// TPM's clock was read.
-fn kept(text: &mut String, ledger: &Ledger, now: &Reading) {
-    family(
-        text,
-        "atomos_brake_ledger_entries",
+fn kept(families: &mut Vec<Family>, ledger: &Ledger, now: &Reading) {
+    let alone = |value: Number| [(LabelSet::new(), value)];
+    families.push(gauge(
+        metric_name!("Brake", "LedgerEntries"),
         "How many entries the executor's ledger has had.",
-    );
-    sample(text, "atomos_brake_ledger_entries", &[], ledger.length());
-    family(
-        text,
-        "atomos_brake_ledger_sound",
+        alone(count(ledger.length())),
+    ));
+    families.push(gauge(
+        metric_name!("Brake", "LedgerSound"),
         "Whether every count is known: nought while an epoch begun a day ago or less holds \
          every act.",
-    );
-    sample(
-        text,
-        "atomos_brake_ledger_sound",
-        &[],
-        u64::from(ledger.unsound(now).is_none()),
-    );
-    family(
-        text,
-        "atomos_brake_ledger_anchored",
+        alone(Number::from(ledger.unsound(now).is_none())),
+    ));
+    families.push(gauge(
+        metric_name!("Brake", "LedgerAnchored"),
         "Whether the ledger's length was ever anchored in a counter of the TPM.",
-    );
-    sample(
-        text,
-        "atomos_brake_ledger_anchored",
-        &[],
-        u64::from(ledger.anchor().is_some()),
-    );
-    family(
-        text,
-        "atomos_brake_clock_anchored",
+        alone(Number::from(ledger.anchor().is_some())),
+    ));
+    families.push(gauge(
+        metric_name!("Brake", "ClockAnchored"),
         "Whether the TPM's clock was read: without it, an entry of an earlier boot leaves a \
          window only by a wall clock NTS set.",
-    );
-    sample(
-        text,
-        "atomos_brake_clock_anchored",
-        &[],
-        u64::from(now.tpm.is_some()),
-    );
+        alone(Number::from(now.tpm.is_some())),
+    ));
 }
 
 /// The actors to expose: `administrators`, and every actor the ledger
@@ -275,27 +261,13 @@ fn actors(ledger: &Ledger, administrators: &[String]) -> BTreeSet<String> {
         .collect()
 }
 
-/// A family's two lines: its type, a gauge, and what it is.
-fn family(text: &mut String, name: &str, help: &str) {
-    let _ = writeln!(text, "# TYPE {name} gauge\n# HELP {name} {help}");
-}
-
-/// One sample: the family, its labels and its value.
-fn sample(text: &mut String, name: &str, labels: &[(&str, &str)], value: u64) {
-    let labels: Vec<String> = labels
-        .iter()
-        .map(|(label, value)| format!("{label}=\"{value}\""))
-        .collect();
-    if labels.is_empty() {
-        let _ = writeln!(text, "{name} {value}");
-    } else {
-        let _ = writeln!(text, "{name}{{{}}} {value}", labels.join(","));
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::exposition;
+    use std::fmt::Write as _;
+
+    use atomos_metrics::{Family, Points};
+
+    use super::{INTERFACE, families};
     use crate::class::Class;
     use crate::clock::{Boot, Reading};
     use crate::ledger::{Acted, Block, Ledger, Outcome, Record};
@@ -326,21 +298,61 @@ mod tests {
             .expect("appended");
     }
 
+    /// The families as lines of the test's -- the family's own name, its
+    /// fields, its value -- one a metric, to look for.
+    fn in_lines(families: &[Family]) -> String {
+        let mut text = String::new();
+        for family in families {
+            let Points::Gauge(values) = family.points() else {
+                panic!("a gauge: {family:?}");
+            };
+            let name = family
+                .name()
+                .as_str()
+                .strip_prefix(&format!("{INTERFACE}."))
+                .expect("under the brake's interface");
+            for (subject, value) in values {
+                let fields: Vec<String> = subject
+                    .labels
+                    .iter()
+                    .map(|(field, value)| format!("{}=\"{value}\"", field.as_str()))
+                    .collect();
+                let fields = if fields.is_empty() {
+                    String::new()
+                } else {
+                    format!("{{{}}}", fields.join(","))
+                };
+                let value = value.integer().map_or_else(
+                    || format!("{:?}", value.float().unwrap_or_default()),
+                    |integer| integer.to_string(),
+                );
+                let _ = writeln!(text, "{name}{fields} {value}");
+            }
+        }
+        text
+    }
+
     #[test]
-    fn every_class_scope_window_and_administrator_is_exposed_where_nothing_happened() {
-        let text = exposition(
+    fn every_class_scope_and_window_is_exposed_where_nothing_happened() {
+        let exposed = families(
             &Ledger::default(),
             &Limits::default(),
             &at(0, false),
             &["nick".to_owned()],
         );
+        let text = in_lines(&exposed);
+        // The one reader reads it back as written, and no field names a
+        // person.
+        assert_eq!(
+            atomos_metrics::record::read(INTERFACE, &atomos_metrics::record::written(&exposed))
+                .map(|read| read.families)
+                .ok(),
+            Some(exposed)
+        );
+        assert!(!text.contains("nick"), "{text}");
         for class in Class::ALL {
             for window in Window::ALL {
-                for family in [
-                    "atomos_brake_counted",
-                    "atomos_brake_alerting",
-                    "atomos_brake_project_alerting",
-                ] {
+                for family in ["Counted", "Alerting", "ProjectAlerting"] {
                     assert!(
                         text.contains(&format!(
                             "{family}{{class=\"{}\",window=\"{}\"}} ",
@@ -352,51 +364,41 @@ mod tests {
                 }
                 for scope in Scope::ALL {
                     assert!(text.contains(&format!(
-                        "atomos_brake_limit{{class=\"{}\",scope=\"{}\",window=\"{}\"}} ",
+                        "Limit{{class=\"{}\",scope=\"{}\",window=\"{}\"}} ",
                         class.word(),
                         scope.word(),
                         window.word()
                     )));
                 }
-                assert!(text.contains(&format!(
-                    "atomos_brake_actor_counted{{class=\"{}\",window=\"{}\",actor=\"nick\"}} 0\n",
-                    class.word(),
-                    window.word()
-                )));
             }
             for outcome in Outcome::WORDS {
                 assert!(text.contains(&format!(
-                    "atomos_brake_decisions{{class=\"{}\",outcome=\"{outcome}\"}} 0\n",
+                    "Decisions{{class=\"{}\",outcome=\"{outcome}\"}} 0\n",
                     class.word()
                 )));
             }
+            assert!(text.contains(&format!("Blocked{{class=\"{}\"}} 0\n", class.word())));
             assert!(text.contains(&format!(
-                "atomos_brake_blocked{{class=\"{}\"}} 0\n",
-                class.word()
-            )));
-            assert!(text.contains(&format!(
-                "atomos_brake_enforced{{class=\"{}\"}} {}\n",
+                "Enforced{{class=\"{}\"}} {}\n",
                 class.word(),
                 u64::from(class.is_enforced())
             )));
         }
         for line in [
-            "atomos_brake_enforced{class=\"publications\"} 1\n",
-            "atomos_brake_enforced{class=\"deletions\"} 0\n",
-            "atomos_brake_limit{class=\"backup_reductions\",scope=\"actor\",window=\"day\"} 3\n",
-            "atomos_brake_limit{class=\"backup_reductions\",scope=\"project\",window=\"day\"} 6\n",
-            "atomos_brake_ledger_entries 0\n",
-            "atomos_brake_ledger_sound 1\n",
-            "atomos_brake_ledger_anchored 0\n",
-            "atomos_brake_clock_anchored 0\n",
+            "Enforced{class=\"publications\"} 1\n",
+            "Enforced{class=\"deletions\"} 0\n",
+            "Limit{class=\"backup_reductions\",scope=\"actor\",window=\"day\"} 3\n",
+            "Limit{class=\"backup_reductions\",scope=\"project\",window=\"day\"} 6\n",
+            "LedgerEntries 0\n",
+            "LedgerSound 1\n",
+            "LedgerAnchored 0\n",
+            "ClockAnchored 0\n",
         ] {
             assert!(text.contains(line), "{line}");
         }
-        assert!(text.ends_with("# EOF\n"));
-        // Every family says its type and what it is.
-        for name in text.lines().filter_map(|line| line.strip_prefix("# TYPE ")) {
-            let family = name.strip_suffix(" gauge").expect("a gauge");
-            assert!(text.contains(&format!("# HELP {family} ")), "{family}");
+        // Every family says what it is.
+        for family in &families(&Ledger::default(), &Limits::default(), &at(0, false), &[]) {
+            assert_ne!(family.description(), "", "{family:?}");
         }
     }
 
@@ -425,31 +427,29 @@ mod tests {
         ledger
             .append(at(0, true), Record::Anchored { count: 2 })
             .expect("appended");
-        let text = exposition(&ledger, &Limits::default(), &at(10, true), &[]);
+        let text = in_lines(&families(&ledger, &Limits::default(), &at(10, true), &[]));
         for line in [
-            "atomos_brake_counted{class=\"administrator_grants\",window=\"hour\"} 9\n",
-            "atomos_brake_actor_counted{class=\"administrator_grants\",window=\"hour\",actor=\"anna\"} 0\n",
-            "atomos_brake_actor_counted{class=\"administrator_grants\",window=\"day\",actor=\"nick\"} 6\n",
-            "atomos_brake_alerting{class=\"administrator_grants\",window=\"hour\"} 2\n",
-            "atomos_brake_alerting{class=\"administrator_grants\",window=\"day\"} 2\n",
-            "atomos_brake_project_alerting{class=\"administrator_grants\",window=\"hour\"} 1\n",
-            "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"executed\"} 1\n",
-            "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"released\"} 1\n",
-            "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"planned\"} 1\n",
-            "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"blocked\"} 2\n",
-            "atomos_brake_blocked{class=\"administrator_grants\"} 1\n",
-            "atomos_brake_ledger_entries 6\n",
-            "atomos_brake_ledger_anchored 1\n",
-            "atomos_brake_clock_anchored 1\n",
+            "Counted{class=\"administrator_grants\",window=\"hour\"} 9\n",
+            "Alerting{class=\"administrator_grants\",window=\"hour\"} 2\n",
+            "Alerting{class=\"administrator_grants\",window=\"day\"} 2\n",
+            "ProjectAlerting{class=\"administrator_grants\",window=\"hour\"} 1\n",
+            "Decisions{class=\"administrator_grants\",outcome=\"executed\"} 1\n",
+            "Decisions{class=\"administrator_grants\",outcome=\"released\"} 1\n",
+            "Decisions{class=\"administrator_grants\",outcome=\"planned\"} 1\n",
+            "Decisions{class=\"administrator_grants\",outcome=\"blocked\"} 2\n",
+            "Blocked{class=\"administrator_grants\"} 1\n",
+            "LedgerEntries 6\n",
+            "LedgerAnchored 1\n",
+            "ClockAnchored 1\n",
         ] {
             assert!(text.contains(line), "{line}");
         }
-        let unsound = exposition(
+        let unsound = in_lines(&families(
             &Ledger::anew(b"x", at(0, true)),
             &Limits::default(),
             &at(1, true),
             &[],
-        );
-        assert!(unsound.contains("atomos_brake_ledger_sound 0\n"));
+        ));
+        assert!(unsound.contains("LedgerSound 0\n"));
     }
 }

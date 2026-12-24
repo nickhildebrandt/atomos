@@ -215,6 +215,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-metrics",
+ "atomos-namespace",
  "atomos-vault",
  "hex",
  "thiserror",
@@ -398,6 +400,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-graph",
  "atomos-hardware",
+ "atomos-image",
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",
@@ -673,6 +676,8 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-metrics",
+ "atomos-namespace",
  "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
@@ -820,6 +825,7 @@ dependencies = [
  "atomos-matching",
  "atomos-mdns",
  "atomos-metadata",
+ "atomos-metrics",
  "atomos-migrate-simulator",
  "atomos-modulekit",
  "atomos-mounts",
@@ -1212,6 +1218,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-metrics"
+version = "0.1.0"
+dependencies = [
+ "atomos-namespace",
+ "atomos-varlink",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-migrate"
 version = "0.1.0"
 dependencies = [
@@ -1328,9 +1344,13 @@ dependencies = [
  "atomos-https",
  "atomos-init",
  "atomos-journal",
+ "atomos-metrics",
+ "atomos-namespace",
+ "atomos-power",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-varlink",
  "atomos-vault",
  "atomos-version",
  "hex",
@@ -2196,6 +2216,7 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-metrics",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

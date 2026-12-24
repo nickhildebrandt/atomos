@@ -18,7 +18,9 @@ unchanged); the virtual-machine scenario waiting for stage 3 · **Research:**
 atomos-coordination `research/gateway-security.md` §3 (G3) · **Paragraphs:**
 §3, §5, §6a, §12, §12b · **Superseded in part by:**
 [0125](0125-atomos-syscall.md) · **Amended by:**
-[0309](0309-the-ruleset-proved-from-its-text.md)
+[0309](0309-the-ruleset-proved-from-its-text.md);
+[0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md), 2026-12-23
+(the sets' metrics a provider of `io.systemd.Metrics`)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
@@ -309,6 +311,16 @@ firewall's sets in one transaction, and every list fails open.**
   unit runs as an account of its own and not as a user of the moment
   (§12b). Nothing of it exists on a machine that loads no set. The
   monitoring of M7 reads both; the module page lists the panels.
+
+  > **Amended 2026-12-23** ([decision 0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md),
+  > roadmap M7.2): no Prometheus text and no `sets.prom`. `atomos-feeds
+  > load` keeps the same figures as a record in
+  > `/run/atomos-feeds-sets/metrics`, and `atomos-feeds metrics` -- an
+  > instance for each reading, at `/run/systemd/report/de.ts13.atomos.FeedsSets`,
+  > as the feeds' account -- answers them by `io.systemd.Metrics`:
+  > `de.ts13.atomos.FeedsSets.Elements`, `Addresses`, `VersionTimestamp`,
+  > `LoadedTimestamp` and `Source` (a string: believed, floor, open or
+  > unchanged), each by its set.
 - **Claims.** `firewall:blocked/<feed>` asks the set for its canary --
   which holds only once the list was fetched, checked, kept and loaded;
   `firewall:blocked/<feed>/dropped` asks the forward chain for the rule

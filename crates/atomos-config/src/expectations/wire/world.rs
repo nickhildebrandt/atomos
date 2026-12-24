@@ -79,6 +79,9 @@ pub struct World {
     /// receiver's name, certified by the one authority the shipper takes it
     /// by -- one the world's authority certifies it refuses.
     pub telemetry: Option<String>,
+    /// Whether it ships its metrics to that receiver too (roadmap M7.2):
+    /// the metrics' shipper is given the same view of the receiver.
+    pub metered: bool,
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.
     pub fixtures: Vec<Fixture>,
@@ -402,6 +405,23 @@ pub struct Provider {
     pub entry: String,
 }
 
+/// Whether a `telemetry` line's second field, at `line`, says the
+/// machine ships its metrics too: `metrics`, or `-` for not.
+///
+/// # Errors
+///
+/// [`Error::Metered`] for any other word.
+fn metered_read(line: usize, word: &str) -> Result<bool, Error> {
+    match word {
+        super::METERED => Ok(true),
+        "-" => Ok(false),
+        other => Err(Error::Metered {
+            line,
+            word: other.to_owned(),
+        }),
+    }
+}
+
 /// The world file, as [`super::world`] writes it, read back for what a test stands
 /// in for -- among it the names the resolvers prove, which the world's
 /// certificate is for and a test image trusts its authority for; where each
@@ -496,7 +516,10 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     pulled: pulled.clone(),
                 });
             }
-            (Kind::Telemetry, [to]) => read.telemetry = Some(to.clone()),
+            (Kind::Telemetry, [to, metered]) => {
+                read.telemetry = Some(to.clone());
+                read.metered = metered_read(index + 1, metered)?;
+            }
             (Kind::Fixture, [claim, to, mode, owner]) => {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);

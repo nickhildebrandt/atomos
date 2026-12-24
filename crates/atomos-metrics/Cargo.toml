@@ -1,0 +1,37 @@
+[package]
+name = "atomos-metrics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+# An interface of atomos's own a family is named under, built from the one
+# namespace (decision 0319) by `metric_name!`, and systemd's own,
+# `io.systemd.Metrics`, named as its standard's.
+atomos-namespace = { workspace = true }
+# The protocol io.systemd.Metrics is spoken in (decision 0136): its
+# messages, the client that waits by its deadline, the service interface.
+atomos-varlink = { workspace = true }
+# A Varlink message is a JSON object.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A problem's words, as the shipper says them.
+atomos-error = { workspace = true }
+# Its reader held to any input, and every family written read back (§7);
+# the afl target is fuzz/targets/read_metrics_record.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

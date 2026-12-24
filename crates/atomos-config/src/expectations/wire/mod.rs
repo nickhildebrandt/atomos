@@ -211,6 +211,14 @@ pub enum Error {
         /// What it says.
         word: String,
     },
+    /// A `telemetry` line whose second field is neither `metrics` nor `-`.
+    #[error("line {line}: a receiver shipped {word:?}, neither `metrics` nor `-`")]
+    Metered {
+        /// The line.
+        line: usize,
+        /// What it says.
+        word: String,
+    },
     /// A vault that opens in no way a test can hand it.
     #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]
     Vault {
@@ -598,16 +606,26 @@ fn placed_by_tests(out: &mut String, config: &Config) {
 
 /// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
 /// line: where the machine ships it, which a vault opened at boot needs --
-/// nowhere else is the shipper built.
+/// nowhere else is the shipper built -- and whether it ships its metrics
+/// there too (roadmap M7.2), as it does where a provider is installed.
 fn shipped_to(out: &mut String, config: &Config) {
     if let Some(telemetry) = config
         .telemetry
         .as_ref()
         .filter(|_| config.ships_its_journal())
     {
-        world_line(out, Kind::Telemetry, &[&telemetry.value.to.value]);
+        let metered = if crate::schema::telemetry::providers(config).is_empty() {
+            "-"
+        } else {
+            METERED
+        };
+        world_line(out, Kind::Telemetry, &[&telemetry.value.to.value, metered]);
     }
 }
+
+/// The second field of a `telemetry` line where the machine ships its
+/// metrics too.
+pub const METERED: &str = "metrics";
 
 /// A `feed` line's fields, at `line`: the feed its word names, the vault
 /// entry or `-`, and the project's collection's URL or `-`.
@@ -2037,6 +2055,7 @@ mod tests {
                 }],
                 hub: None,
                 telemetry: None,
+                metered: false,
                 fixtures: Vec::new(),
                 screens: Vec::new(),
                 members: Vec::new(),
@@ -2196,7 +2215,7 @@ mod tests {
     fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() {
         // Roadmap M7.5: a test's own receiver stands at the receiver's
         // name -- where the shipper is built at all, which a vault opened
-        // at boot needs.
+        // at boot needs -- and M7.2: with `metrics` where a provider is.
         let shipping = |vault: &str| {
             on(
                 "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
@@ -2209,12 +2228,48 @@ mod tests {
         assert!(
             shipped
                 .lines()
-                .any(|line| line == "telemetry\thttps://telemetry.office.example.com:4318"),
+                .any(|line| line == "telemetry\thttps://telemetry.office.example.com:4318\t-"),
             "{shipped}"
         );
         assert_eq!(
-            super::world_read(&shipped).map(|read| read.telemetry),
-            Ok(Some("https://telemetry.office.example.com:4318".to_owned()))
+            super::world_read(&shipped).map(|read| (read.telemetry, read.metered)),
+            Ok((
+                Some("https://telemetry.office.example.com:4318".to_owned()),
+                false
+            ))
+        );
+        assert_eq!(
+            super::world_read("telemetry\thttps://telemetry.example.com\tmetrics\n")
+                .map(|read| read.metered),
+            Ok(true)
+        );
+        assert!(matches!(
+            super::world_read("telemetry\thttps://telemetry.example.com\tlogs\n"),
+            Err(super::Error::Metered { line: 1, .. })
+        ));
+        // A router whose firewall's sets are filled has their provider
+        // (roadmap M7.2): its line says it ships its metrics too.
+        let metered = super::world(
+            &on(
+                "domain: office.example.com\ntelemetry:\n  to: \
+                 https://telemetry.office.example.com:4318\nnetworks:\n  - name: lan\n    range: \
+                 192.168.10.0/24\n    vlan: 10\n  - name: external\n    internet: exposed\n",
+                "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  - network: lan\n    \
+                 role: provider\n  - network: external\n    role: consumer\n    address: dhcp\n\
+                 firewall:\n  routes:\n    - from: lan\n      to: external\nvault:\n  unlock: \
+                 passphrase\n",
+            )
+            .expect("parses"),
+        );
+        assert!(
+            metered.lines().any(
+                |line| line == "telemetry\thttps://telemetry.office.example.com:4318\tmetrics"
+            ),
+            "{metered}"
+        );
+        assert_eq!(
+            super::world_read(&metered).map(|read| read.metered),
+            Ok(true)
         );
         let unshipped = super::world(&shipping(""));
         assert!(!unshipped.contains("telemetry"), "{unshipped}");

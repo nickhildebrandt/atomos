@@ -2057,7 +2057,8 @@ mod tests {
     /// started by a unit or a rule the step writes, or is a person's: no
     /// mode is left that nothing starts, and no unit starts one the program
     /// does not have. Technique: the closure of the two sets over every file
-    /// the step writes, on a machine pushed to and one taken by stick alone.
+    /// the step writes, on a machine pushed to and one taken by stick alone,
+    /// and the units of the telemetry module's providers that start it.
     /// Oracle: the program's own list of its modes, by which it dispatches
     /// (`atomos_update::program::MODES`), and who it says starts each -- a
     /// udev rule (`*.rules`) or a unit, as the file that starts it is one.
@@ -2079,6 +2080,22 @@ mod tests {
                 );
             }
         }
+        // The telemetry module's instances of a provider of
+        // `io.systemd.Metrics`, each started by the command its row names
+        // (`atomos_config::schema::telemetry::PROVIDERS`): the brake's.
+        started.extend(
+            atomos_config::schema::telemetry::PROVIDERS
+                .iter()
+                .filter_map(|provider| {
+                    let (program, words) = provider.command.split_first()?;
+                    (*program == PROGRAM).then(|| {
+                        (
+                            format!("etc/systemd/system/{}@.service", provider.unit),
+                            words.iter().map(|word| (*word).to_owned()).collect(),
+                        )
+                    })
+                }),
+        );
         let starting = |path: &str| {
             if std::path::Path::new(path)
                 .extension()

@@ -3580,7 +3580,9 @@ gw: 20261216T0000Z published before, d40c1d5382128849d1265030b85093fa8a8205c52a8
 On the machine, `atomos-update brake` shows what the brake counts there --
 the alerts first, each class's limits and counts, every plan and release --
 reading the ledger and never writing it, and `atomos-update brake metrics`
-exposes the same as OpenMetrics for monitoring.
+answers the same by `io.systemd.Metrics` on the connection its socket hands
+it, for `atomos-node` to ship to the project's receiver
+([decision 0324](decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md)).
 
 ## `atomos restore [config]`
 

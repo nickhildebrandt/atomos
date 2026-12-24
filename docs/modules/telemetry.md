@@ -51,6 +51,60 @@ The program is one atomos ships beside `atomos-keyring`, put into the image
 with the vault it needs -- beside the `atomos` binary in a release, or named
 with `atomos build --program atomos-node=<path>` ([the CLI](../cli.md)).
 
+### The machine's metrics
+
+Where the machine runs a program of atomos's that has metrics -- the
+velocity brake's, on a machine that receives pushes; the firewall's
+reputation sets', on one that loads them -- `atomos-node ship-metrics`
+ships them to the same receiver's `/v1/metrics`, as OpenTelemetry's
+metrics, over the same client and certificate
+([decision 0324](../decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md),
+roadmap M7.2):
+
+```text
+  /run/systemd/report/de.ts13.atomos.Brake      --Describe, List-->  atomos-node ship-metrics  -- OTLP/HTTP, mTLS -->  /v1/metrics
+  /run/systemd/report/de.ts13.atomos.FeedsSets      (Varlink,        every minute, twice that      the machine's
+   each an instance per connection             io.systemd.       on the battery; a buffer      certificate shown
+                                               Metrics)          on disk while it is away
+```
+
+- **One way, systemd's.** Each program is a provider of
+  `io.systemd.Metrics`, as systemd's own are: a socket at
+  `/run/systemd/report/<interface>` (`Accept=yes`, the shipper's account's
+  alone, mode 0600) whose service answers the one connection it is handed
+  and ends. Each provider is declared once
+  (`atomos_config::schema::telemetry::PROVIDERS`): the module writes its
+  socket and its service from that declaration, and the settings name its
+  interface on a line `sources`, where the shipper connects -- never a scan
+  of the directory.
+- **One clock.** The shipper reads every provider at once, each in its own
+  thread within 10 s, every minute, twice that on the battery; a provider
+  keeps no timer of its own. A reading of the brake's provider, its
+  instance started in its sandbox, takes about 83 ms on a booted machine
+  (the QEMU test below, 2026-12-23).
+- **Never a silent gap.** A provider that does not answer in its time is
+  said once, at warning, and every reading carries
+  `de.ts13.atomos.Node.SourceAnswered{source=<interface>}` -- 1 or 0 -- so the
+  receiver sees the gap; one whose replies are no reading is said once, at
+  error, and nothing of it is shipped. A reading is bounded: 64 KiB a reply,
+  4 MiB in all, 16384 metrics; every name under its provider's interface
+  and every field's name checked.
+- **The mapping**: a counter a cumulative monotonic sum, a gauge a gauge, a
+  string a gauge of 1 with the attribute `value`; the metric's object and
+  fields its attributes; each provider a resource named by its interface
+  (`service.name`), which carries neither the machine nor its site -- the
+  ingest sets them from the certificate.
+- **The buffer.** A reading the receiver does not take is kept in
+  `atomos-node-metrics.service`'s state directory,
+  `/var/lib/atomos-node-metrics`, beside the journal's fate, up to 64 MiB;
+  the oldest dropped beyond it, which is said once and counted when the
+  receiver is back.
+- **Experimental in systemd 263.** The interface is built against tag
+  `v263` (commit `43cffb16`), its description pinned in
+  `crates/atomos-metrics/data/io.systemd.Metrics.varlink`; until systemd 263
+  is in the images the reader is held against replies shaped from PID1's
+  source, not against a running systemd.
+
 ## Parameters
 
 The block is the project file's
@@ -163,6 +217,14 @@ lets out what the machine starts.
   check off, and no certificate is accepted that the project's CA -- or,
   outside its domain, the receiver's named authority -- did not issue: not
   one of an authority the machine's store holds besides.
+- **Each metrics provider in a sandbox of its own**: an instance for each
+  reading, as the account its declaration names (the brake's as root, as
+  `atomos-update` is; the sets' as the feeds' account), no network -- the
+  connection is handed in --, of `/run` what it reads alone, read-only, a
+  minute at the most; its socket the shipper's account's alone.
+  `systemd-analyze security` scores the brake's 1.1 and the sets' 0.8,
+  each held under 1.5 (`TELEMETRY_PROVIDER_EXPOSURE`), and the metrics
+  shipper's unit 1.6, held under 2.0 (`TELEMETRY_METRICS_EXPOSURE`).
 - **Its memory bounded**: one entry's fields to 64 MiB whatever a forged
   file says, and the unit to `MemoryMax=` above it, so that a journal file
   whoever was root wrote cannot take the machine's memory.
@@ -216,6 +278,20 @@ loopback that asks every client for a certificate: every entry arrives once
 though the receiver went away and answered 503, and a shipper without the
 project's certificate, with another project's or with a server's is refused.
 
+**The metrics** (`crates/atomos-metrics`, `crates/atomos-node`): names and
+labels checked by construction (the reserved names, systemd's grammar, the
+longest); every family written as `Describe` and `List` replies reads back
+as it was (a property), and any replies are refused or read again the same
+(a property); replies shaped from systemd v263's PID1 source read; each
+bound a reply past it; the interface description held to the pinned v263
+fixture; a provider absent, silent, ending half way or too large told
+apart; the record a program keeps fuzzed (`read_metrics_record`); the OTLP
+metrics against `protoc` over opentelemetry-proto v1.12.0, as the logs are;
+and `atomos-node`'s sampler end to end (`tests/sampled.rs`) against the
+receiver that asks for a certificate, goes away and comes back -- every
+sample arrives, in order -- and refuses a shipper without the project's
+certificate.
+
 **Mechanism (L1).** `crates/atomos-modules/tests/telemetry.rs`:
 
 | Assertion | Why it is there |
@@ -237,7 +313,7 @@ project's certificate, with another project's or with a server's is refused.
 | `hardening:confined/atomos-node-journal.service`, `hardening:running/atomos-node-journal.service` | L3 | It runs, under its ceiling |
 
 **Booted** (`crates/atomos-cli/tests/qemu/shipping.rs`,
-`a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away`):
+`a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away`):
 a machine of a project whose receiver is the harness's, on the host, named
 by its name under the project's domain and certified by the project's CA
 for that name -- the test image names it at the host for the shipper's unit
@@ -264,6 +340,20 @@ does not name): refused 17.0 s after QEMU
 started, the world's receiver refused twice within 2.0 s and nothing sent
 to it, booted after 93.5 s, caught up 9.5 s after the receiver came back,
 1386 entries taken, 232.6 s for the test.
+
+Then the machine's metrics (roadmap M7.2): the brake's families
+(`LedgerEntries`, `ClockAnchored`, `Enforced` among them) taken by the same
+receiver at `/v1/metrics`, each reading saying the brake answered; twenty
+readings of the brake's provider by `varlinkctl` as root, each an instance
+in its sandbox, timed beside twenty calls of journald, which runs already;
+then the breaker -- the brake's socket stopped and its name made a link to
+PID1's `/run/systemd/userdb/io.systemd.DynamicUser`, which speaks Varlink
+but no `io.systemd.Metrics` -- said by the shipper at error, every reading
+after it saying the brake did not answer, and none of them carrying the
+brake. Measured on atomos-build13 (2026-12-23): a reading of the provider
+90 ms on average against journald's 6.5 ms, `varlinkctl`'s start in both;
+the breaker found 21.9 s after it was made; booted after 115.8 s, 1408
+entries taken, 265.4 s for the test.
 
 ## Pitfalls
 

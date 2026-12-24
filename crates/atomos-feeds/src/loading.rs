@@ -48,17 +48,20 @@
 //! The run ends well all the same: a unit that failed would hold the boot
 //! back from being counted good.
 
-use std::fmt::Write as _;
+use std::collections::BTreeMap;
+use std::io::{BufRead, Read as _, Write};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_metrics::name::LabelName;
+use atomos_metrics::{Family, LabelSet, Number, Subject, label_name, metric_name};
 
 use crate::countries::{self, Country, Located};
 use crate::feed::{Feed, Format, UNPACKED};
 use crate::kept::{self, Kept};
 use crate::networks::{self, Network};
-use crate::program::{Context, say};
+use crate::program::{Context, INTERFACE, say};
 use crate::sets::{self, Filled};
 use crate::settings::{self, Settings};
 
@@ -148,8 +151,11 @@ pub fn run(
     if let Err((place, error)) = kept::replaced(&context.transaction, transaction.as_bytes())
         .map_err(|error| (&context.transaction, error))
         .and_then(|()| {
-            kept::replaced(&pending, metrics(&loaded, context.now).as_bytes())
-                .map_err(|error| (&pending, error))
+            kept::replaced(
+                &pending,
+                &atomos_metrics::record::written(&metrics(&loaded, context.now)),
+            )
+            .map_err(|error| (&pending, error))
         })
     {
         say(
@@ -633,80 +639,132 @@ fn believed(
     }
 }
 
-/// What each set of `loaded` holds, at `now`, as the Prometheus text format
-/// says it (the exposition format `VictoriaMetrics` and the `OpenTelemetry`
-/// Collector read): its prefixes, the addresses they hold, when its version
-/// was last confirmed or built and when it was loaded -- times, never
-/// ages, so that a file left unchanged says the truth -- and what it was
-/// loaded from. A set left unchanged says that alone: what it holds was
-/// not loaded by this run.
+/// The field naming a set.
+const SET: LabelName = label_name!("set");
+
+/// What each set of `loaded` holds, at `now`, as the families the sets'
+/// provider answers ([`crate::program::INTERFACE`], roadmap M7.2): its
+/// prefixes, the addresses they hold, when its version was last confirmed
+/// or built and when it was loaded -- times in seconds since 1970, never
+/// ages, so that a record left unchanged says the truth -- and what it was
+/// loaded from. A set left unchanged says that alone: what it holds was not
+/// loaded by this run.
 #[must_use]
-pub fn metrics(loaded: &[Loaded], now: u64) -> String {
-    let mut out = String::new();
-    let mut family = |name: &str, help: &str, lines: Vec<String>| {
-        let _ = write!(
-            out,
-            "# HELP atomos_feeds_set_{name} {help}\n# TYPE atomos_feeds_set_{name} gauge\n"
-        );
-        for line in lines {
-            let _ = writeln!(out, "atomos_feeds_set_{name}{line}");
-        }
-    };
-    let each = |value: &dyn Fn(&Loaded) -> Option<String>| -> Vec<String> {
+pub fn metrics(loaded: &[Loaded], now: u64) -> Vec<Family> {
+    let of = |set: &Loaded| Subject::from(LabelSet::new().with(SET, set.filled.set.as_str()));
+    let each = |value: &dyn Fn(&Loaded) -> Option<u64>| -> BTreeMap<Subject, Number> {
         loaded
             .iter()
             .filter(|set| set.source != Source::Unchanged)
-            .filter_map(|set| {
-                value(set).map(|value| format!("{{set=\"{}\"}} {value}", set.filled.set))
-            })
+            .filter_map(|set| value(set).map(|value| (of(set), Number::whole(value.into()))))
             .collect()
     };
-    family(
-        "elements",
-        "The prefixes the set is loaded with.",
-        each(&|set| Some(set.filled.networks.len().to_string())),
-    );
-    family(
-        "addresses",
-        "The addresses the set holds.",
-        each(&|set| Some(networks::reach(&set.filled.networks).to_string())),
-    );
-    family(
-        "version_timestamp_seconds",
-        "When the version the set is loaded from was last confirmed by its publisher, or made by \
-         the build.",
-        each(&|set| set.version.map(|version| version.to_string())),
-    );
-    family(
-        "loaded_timestamp_seconds",
-        "When the set was last loaded.",
-        each(&|_| Some(now.to_string())),
-    );
-    family(
-        "source",
-        "What the set is loaded from: a version believed, the image's floor, nothing, or left \
-         unchanged.",
-        loaded
-            .iter()
-            .flat_map(|set| {
-                Source::ALL.into_iter().map(move |source| {
-                    format!(
-                        "{{set=\"{}\",source=\"{}\"}} {}",
-                        set.filled.set,
-                        source.word(),
-                        u8::from(set.source == source)
-                    )
-                })
-            })
-            .collect(),
-    );
-    out
+    let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+    vec![
+        Family::gauge(
+            metric_name!("FeedsSets", "Elements"),
+            "The prefixes the set is loaded with",
+            each(&|set| Some(count(set.filled.networks.len()))),
+        ),
+        Family::gauge(
+            metric_name!("FeedsSets", "Addresses"),
+            "The addresses the set holds",
+            each(&|set| Some(networks::reach(&set.filled.networks))),
+        ),
+        Family::gauge(
+            metric_name!("FeedsSets", "VersionTimestamp"),
+            "When the version the set is loaded from was last confirmed by its publisher, or \
+             made by the build, in seconds since 1970",
+            each(&|set| set.version),
+        ),
+        Family::gauge(
+            metric_name!("FeedsSets", "LoadedTimestamp"),
+            "When the set was last loaded, in seconds since 1970",
+            each(&|_| Some(now)),
+        ),
+        Family::text(
+            metric_name!("FeedsSets", "Source"),
+            "What the set is loaded from: a version believed, the image's floor, nothing, or \
+             left unchanged",
+            loaded
+                .iter()
+                .map(|set| (of(set), set.source.word().to_owned()))
+                .collect(),
+        ),
+    ]
+}
+
+/// The most bytes of the record read: as the reader of any provider takes
+/// ([`atomos_metrics::collecting::BYTES`]).
+const RECORD: u64 = atomos_metrics::collecting::BYTES as u64;
+
+/// `atomos-feeds metrics`: what the sets hold, as the settling put it
+/// ([`crate::settling`]), answered over the connection systemd accepted at
+/// the sets' socket and handed as `input` and `output`, by
+/// `io.systemd.Metrics` ([`atomos_metrics::serving`]) -- nothing where the
+/// sets were not loaded yet; a record that does not read said to
+/// `journal`, and answered as an error. 0, or 1 where the connection
+/// carried what is no call.
+pub fn provided(
+    context: &Context,
+    (input, output): (&mut dyn BufRead, &mut dyn Write),
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
+    let place = &context.metrics;
+    let mut said = Vec::new();
+    let mut families = || {
+        let read = std::fs::File::open(place).and_then(|file| {
+            let mut bytes = Vec::new();
+            file.take(RECORD + 1).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > RECORD {
+                return Err(std::io::Error::other(format!(
+                    "it is larger than {RECORD} bytes"
+                )));
+            }
+            atomos_metrics::record::read(INTERFACE, &bytes)
+                .map(|read| read.families)
+                .map_err(std::io::Error::other)
+        });
+        match read {
+            Ok(families) => Ok(families),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => {
+                said.push(format!(
+                    "what the sets hold, {}, does not read: {}",
+                    place.display(),
+                    atomos_error::said(&error)
+                ));
+                Err(error)
+            }
+        }
+    };
+    let served = atomos_metrics::serving::serve(input, output, "atomos-feeds", &mut families);
+    // At debug: the reader asks every minute, and says once, at error, that
+    // the replies are no reading; this line, beside it, says why.
+    for line in said {
+        say(journal, Priority::Debug, line);
+    }
+    match served {
+        Ok(()) => 0,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "what the sets hold was not read to the end: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            1
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
     use std::ffi::OsString;
+    use std::fmt::Write as _;
     use std::io::Write as _;
     use std::path::PathBuf;
     use std::rc::Rc;
@@ -726,8 +784,52 @@ mod tests {
         forgets: bool,
     }
 
+    /// A record of the sets' families as lines of the test's -- the
+    /// family's own name, its fields, its value -- one a metric, to look
+    /// for; nothing where it does not read.
+    fn in_lines(record: &[u8]) -> String {
+        let Ok(read) = atomos_metrics::record::read(crate::program::INTERFACE, record) else {
+            return String::new();
+        };
+        let mut text = String::new();
+        for family in &read.families {
+            let name = family
+                .name()
+                .as_str()
+                .strip_prefix(crate::program::INTERFACE)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .expect("under the sets' interface");
+            let fields = |subject: &atomos_metrics::Subject| {
+                subject
+                    .labels
+                    .iter()
+                    .map(|(field, value)| format!("{}=\"{value}\"", field.as_str()))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            match family.points() {
+                atomos_metrics::Points::Gauge(values) => {
+                    for (subject, value) in values {
+                        let value = value.integer().map_or_else(
+                            || format!("{:?}", value.float().unwrap_or_default()),
+                            |integer| integer.to_string(),
+                        );
+                        let _ = writeln!(text, "{name}{{{}}} {value}", fields(subject));
+                    }
+                }
+                atomos_metrics::Points::Text(texts) => {
+                    for (subject, value) in texts {
+                        let _ = writeln!(text, "{name}{{{}}} {value}", fields(subject));
+                    }
+                }
+                atomos_metrics::Points::Counter(_) => panic!("no counter: {family:?}"),
+            }
+        }
+        text
+    }
+
     /// What a run did: its status, what it said, the transaction and the
-    /// metrics pending.
+    /// metrics pending, shown.
     struct Ran {
         status: u8,
         said: String,
@@ -807,7 +909,7 @@ mod tests {
                 requests: self.directory.path().join("requests"),
                 credentials: None,
                 transaction: self.directory.path().join("run/sets.nft"),
-                metrics: self.directory.path().join("run/sets.prom"),
+                metrics: self.directory.path().join("run/metrics"),
                 floor: self.floor(),
                 control: self.directory.path().join("control"),
                 forgetting: Box::new(move |cover| {
@@ -830,6 +932,7 @@ mod tests {
             let status = run(
                 [OsString::from("atomos-feeds"), OsString::from(asked)],
                 &self.context(now),
+                (&mut &b""[..], &mut std::io::sink()),
                 &mut journal,
             );
             let read = |path: &str| {
@@ -839,7 +942,10 @@ mod tests {
                 status,
                 said: String::from_utf8(journal).expect("text"),
                 transaction: read("run/sets.nft"),
-                pending: read("run/sets.prom.pending"),
+                pending: in_lines(
+                    &std::fs::read(self.directory.path().join("run/metrics.pending"))
+                        .unwrap_or_default(),
+                ),
             }
         }
 
@@ -886,15 +992,13 @@ mod tests {
              add element inet atomos countries.at.de { 2.16.0.0/23, 2.16.2.0/24 }\n"
         );
         assert!(
-            ran.pending
-                .contains("atomos_feeds_set_elements{set=\"blocked.drop\"} 3\n"),
+            ran.pending.contains("Elements{set=\"blocked.drop\"} 3\n"),
             "{}",
             ran.pending
         );
         assert!(
-            ran.pending.contains(
-                "atomos_feeds_set_source{set=\"countries.at.de\",source=\"believed\"} 1\n"
-            ),
+            ran.pending
+                .contains("Source{set=\"countries.at.de\"} believed\n"),
             "{}",
             ran.pending
         );
@@ -1004,14 +1108,12 @@ mod tests {
             ran.transaction
         );
         assert!(
-            ran.pending
-                .contains("atomos_feeds_set_source{set=\"countries.de\",source=\"floor\"} 1\n"),
+            ran.pending.contains("Source{set=\"countries.de\"} floor\n"),
             "{}",
             ran.pending
         );
         assert!(
-            ran.pending
-                .contains("atomos_feeds_set_source{set=\"blocked.feodo\",source=\"open\"} 1\n"),
+            ran.pending.contains("Source{set=\"blocked.feodo\"} open\n"),
             "{}",
             ran.pending
         );
@@ -1085,12 +1187,11 @@ mod tests {
         // it holds, which this run did not load.
         let pending = loading.run(200).pending;
         assert!(
-            pending
-                .contains("atomos_feeds_set_source{set=\"countries.de\",source=\"unchanged\"} 1\n"),
+            pending.contains("Source{set=\"countries.de\"} unchanged\n"),
             "{pending}"
         );
         assert!(
-            !pending.contains("atomos_feeds_set_elements{set=\"countries.de\"}"),
+            !pending.contains("Elements{set=\"countries.de\"}"),
             "{pending}"
         );
     }
@@ -1369,8 +1470,7 @@ mod tests {
             ran.transaction
         );
         assert!(
-            ran.pending
-                .contains("atomos_feeds_set_source{set=\"countries.at\",source=\"floor\"} 1\n"),
+            ran.pending.contains("Source{set=\"countries.at\"} floor\n"),
             "{}",
             ran.pending
         );
@@ -1542,40 +1642,32 @@ mod tests {
                 version: None,
             },
         ];
+        let families = metrics(&loaded, 200);
+        let record = atomos_metrics::record::written(&families);
         assert_eq!(
-            metrics(&loaded, 200),
-            "# HELP atomos_feeds_set_elements The prefixes the set is loaded with.\n\
-             # TYPE atomos_feeds_set_elements gauge\n\
-             atomos_feeds_set_elements{set=\"blocked.drop\"} 1\n\
-             atomos_feeds_set_elements{set=\"blocked.feodo\"} 0\n\
-             # HELP atomos_feeds_set_addresses The addresses the set holds.\n\
-             # TYPE atomos_feeds_set_addresses gauge\n\
-             atomos_feeds_set_addresses{set=\"blocked.drop\"} 4096\n\
-             atomos_feeds_set_addresses{set=\"blocked.feodo\"} 0\n\
-             # HELP atomos_feeds_set_version_timestamp_seconds When the version the set is \
-             loaded from was last confirmed by its publisher, or made by the build.\n\
-             # TYPE atomos_feeds_set_version_timestamp_seconds gauge\n\
-             atomos_feeds_set_version_timestamp_seconds{set=\"blocked.drop\"} 100\n\
-             # HELP atomos_feeds_set_loaded_timestamp_seconds When the set was last loaded.\n\
-             # TYPE atomos_feeds_set_loaded_timestamp_seconds gauge\n\
-             atomos_feeds_set_loaded_timestamp_seconds{set=\"blocked.drop\"} 200\n\
-             atomos_feeds_set_loaded_timestamp_seconds{set=\"blocked.feodo\"} 200\n\
-             # HELP atomos_feeds_set_source What the set is loaded from: a version believed, the \
-             image's floor, nothing, or left unchanged.\n\
-             # TYPE atomos_feeds_set_source gauge\n\
-             atomos_feeds_set_source{set=\"blocked.drop\",source=\"believed\"} 1\n\
-             atomos_feeds_set_source{set=\"blocked.drop\",source=\"floor\"} 0\n\
-             atomos_feeds_set_source{set=\"blocked.drop\",source=\"open\"} 0\n\
-             atomos_feeds_set_source{set=\"blocked.drop\",source=\"unchanged\"} 0\n\
-             atomos_feeds_set_source{set=\"blocked.feodo\",source=\"believed\"} 0\n\
-             atomos_feeds_set_source{set=\"blocked.feodo\",source=\"floor\"} 0\n\
-             atomos_feeds_set_source{set=\"blocked.feodo\",source=\"open\"} 1\n\
-             atomos_feeds_set_source{set=\"blocked.feodo\",source=\"unchanged\"} 0\n\
-             atomos_feeds_set_source{set=\"countries.de\",source=\"believed\"} 0\n\
-             atomos_feeds_set_source{set=\"countries.de\",source=\"floor\"} 0\n\
-             atomos_feeds_set_source{set=\"countries.de\",source=\"open\"} 0\n\
-             atomos_feeds_set_source{set=\"countries.de\",source=\"unchanged\"} 1\n"
+            in_lines(&record),
+            "Elements{set=\"blocked.drop\"} 1\n\
+             Elements{set=\"blocked.feodo\"} 0\n\
+             Addresses{set=\"blocked.drop\"} 4096\n\
+             Addresses{set=\"blocked.feodo\"} 0\n\
+             VersionTimestamp{set=\"blocked.drop\"} 100\n\
+             LoadedTimestamp{set=\"blocked.drop\"} 200\n\
+             LoadedTimestamp{set=\"blocked.feodo\"} 200\n\
+             Source{set=\"blocked.drop\"} believed\n\
+             Source{set=\"blocked.feodo\"} open\n\
+             Source{set=\"countries.de\"} unchanged\n"
         );
+        // The one reader atomos-node reads every provider with reads it
+        // back as written, and every family says what it is.
+        assert_eq!(
+            atomos_metrics::record::read(crate::program::INTERFACE, &record)
+                .map(|read| read.families)
+                .ok(),
+            Some(families.clone())
+        );
+        for family in &families {
+            assert_ne!(family.description(), "", "{family:?}");
+        }
     }
 
     #[test]
@@ -1591,11 +1683,13 @@ mod tests {
             ran.said
         );
         std::fs::create_dir(loading.directory.path().join("run")).expect("made");
-        std::fs::create_dir(loading.directory.path().join("run/sets.prom.pending"))
-            .expect("a directory in its place");
+        // A directory under the name itself: the replacement's file is
+        // written unnamed and cannot be moved over it.
+        std::fs::create_dir(loading.directory.path().join("run/metrics.pending"))
+            .expect("in the way");
         let ran = loading.run(0);
         assert_eq!(ran.status, 2);
-        assert!(ran.said.contains("sets.prom.pending: "), "{}", ran.said);
+        assert!(ran.said.contains("metrics.pending: "), "{}", ran.said);
     }
 
     #[test]
@@ -1619,14 +1713,32 @@ mod tests {
             .map(ToString::to_string)
             .collect();
         assert_eq!(said, ["1.10.16.4/32", "1.10.16.6/31", "192.0.2.4/32"]);
-        let published = std::fs::read_to_string(loading.directory.path().join("run/sets.prom"))
-            .expect("published");
+        let published = in_lines(
+            &std::fs::read(loading.directory.path().join("run/metrics")).expect("published"),
+        );
         assert!(published.contains("set=\"countries.de\""), "{published}");
+        // Answered over a connection as the sets' provider, by the one
+        // reader atomos-node reads every provider with.
+        let mut calls = Vec::new();
+        for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
+            let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
+            call.more = true;
+            calls.extend(call.json());
+            calls.push(0);
+        }
+        let (mut answers, mut journal) = (Vec::new(), Vec::new());
+        let context = loading.context(230);
+        assert_eq!(
+            super::provided(&context, (&mut &calls[..], &mut answers), &mut journal),
+            0
+        );
+        assert_eq!(in_lines(&answers), published);
+        assert_eq!(journal, Vec::<u8>::new());
         assert!(
             !loading
                 .directory
                 .path()
-                .join("run/sets.prom.pending")
+                .join("run/metrics.pending")
                 .exists()
         );
         // Nothing pending to publish: an error, the status 2.
@@ -1652,5 +1764,77 @@ mod tests {
             "{}",
             ran.said
         );
+    }
+
+    /// Error guessing on the sets' record as their provider answers it:
+    /// none kept yet, no families; one past a reading's bound, or one that
+    /// is no record, said at debug and answered as `io.systemd.System`; a
+    /// connection that carries what is no call said at error, 1. `metrics`
+    /// is the program's command for it, and needs no settings.
+    #[test]
+    fn a_sets_record_that_does_not_read_is_said_and_answered_as_an_error() {
+        let loading = Loading::new("");
+        let mut calls = Vec::new();
+        for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
+            let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
+            call.more = true;
+            calls.extend(call.json());
+            calls.push(0);
+        }
+        let asked = |input: &[u8]| {
+            let (mut answers, mut journal) = (Vec::new(), Vec::new());
+            let status = super::provided(
+                &loading.context(1),
+                (&mut &input[..], &mut answers),
+                &mut journal,
+            );
+            (
+                status,
+                String::from_utf8(answers).expect("text"),
+                String::from_utf8(journal).expect("text"),
+            )
+        };
+        let (status, answers, journal) = asked(&calls);
+        assert_eq!((status, journal.as_str()), (0, ""));
+        assert!(
+            answers.contains(atomos_metrics::wire::NO_SUCH_METRIC),
+            "{answers}"
+        );
+        let record = loading.directory.path().join("run/metrics");
+        for (kept, why) in [
+            (
+                vec![b' '; usize::try_from(super::RECORD).expect("a size") + 1],
+                format!("it is larger than {} bytes", super::RECORD),
+            ),
+            (
+                b"no record".to_vec(),
+                "it ends before its last reply, or holds more past it".to_owned(),
+            ),
+        ] {
+            std::fs::write(&record, kept).expect("written");
+            let (status, answers, journal) = asked(&calls);
+            assert_eq!(status, 0, "{journal}");
+            assert!(
+                answers.contains(atomos_metrics::serving::SYSTEM),
+                "{answers}"
+            );
+            assert!(
+                journal.starts_with(&format!(
+                    "<7>atomos-feeds: what the sets hold, {}, does not read: {why}",
+                    record.display()
+                )),
+                "{journal}"
+            );
+            assert_eq!(journal.lines().count(), 1, "{journal}");
+        }
+        let (status, _, journal) = asked(b"no call");
+        assert_eq!(status, 1);
+        assert!(
+            journal.starts_with("<3>atomos-feeds: what the sets hold was not read to the end: "),
+            "{journal}"
+        );
+        // The program's command: no settings read, no call, nothing said.
+        let ran = loading.ran("metrics", 2);
+        assert_eq!((ran.status, ran.said.as_str()), (0, ""));
     }
 }

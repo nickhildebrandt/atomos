@@ -175,7 +175,7 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
 /// it, in the order it took them.
 fn requests(received: &Received) -> Vec<Request> {
     received
-        .bodies()
+        .bodies(atomos_node::settings::LOGS)
         .iter()
         .filter(|(status, _)| *status == 200)
         .map(|(_, body)| otlp::request::read(body).expect("a request the shipper wrote"))
