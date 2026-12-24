@@ -262,6 +262,78 @@ fn keys_go_to_the_focused_client_alone_and_the_focus_moves_between_clients() {
     world.assert_served();
 }
 
+/// Verifies: R18.6. Technique: boundary. Oracle: specification.
+///
+/// Roadmap M22.227 (input from before the protected dialog's first
+/// frame thrown away). Boundary at the focus: a key held when the focus is
+/// given afresh is in no entry and its release reaches no one; a key
+/// pressed after it is heard, down and up.
+#[test]
+fn a_focus_given_afresh_hears_no_key_held_before_it_nor_its_release() {
+    let mut world = World::new();
+    let (_keyboard, _pointer, ours) = seated(&mut world, SEAT_VERSION);
+    let mut seated = world.seated_neighbour();
+    let _ = world.neighbour_heard(&mut seated.neighbour);
+    world.server.seat.set_keyboard_focus(Some(&ours));
+    assert!(world.server.seat.key(1, 30, true).is_some());
+    let _ = world.heard();
+    world
+        .server
+        .seat
+        .set_keyboard_focus_afresh(Some(&seated.surface_on_server));
+    let theirs = keyboard_events(world.neighbour_heard(&mut seated.neighbour));
+    assert!(
+        matches!(&theirs[0], wl_keyboard::Event::Enter { keys, .. } if keys.is_empty()),
+        "{theirs:?}"
+    );
+    assert!(!world.server.seat.is_held(30));
+    // The key held before repeats for nobody, goes up for nobody, and is
+    // never pressed again until it was released.
+    assert_eq!(world.server.seat.key(2, 30, true), None);
+    assert_eq!(world.server.seat.key(2, 30, false), None);
+    assert!(world.server.seat.key(3, 31, true).is_some());
+    assert!(world.server.seat.key(4, 31, false).is_some());
+    assert!(world.server.seat.key(5, 30, true).is_some());
+    let theirs = keyboard_events(world.neighbour_heard(&mut seated.neighbour));
+    let keys: Vec<(u32, wl_keyboard::KeyState)> = theirs
+        .iter()
+        .filter_map(|event| match event {
+            wl_keyboard::Event::Key { key, state, .. } => {
+                Some((*key, state.into_result().expect("a state")))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            (31, wl_keyboard::KeyState::Pressed),
+            (31, wl_keyboard::KeyState::Released),
+            (30, wl_keyboard::KeyState::Pressed),
+        ]
+    );
+    let ours_heard = keyboard_events(world.heard());
+    assert!(
+        matches!(&ours_heard[..], [wl_keyboard::Event::Leave { .. }]),
+        "the client that held the key before hears it left, and none of the key: {ours_heard:?}"
+    );
+    // Given afresh where it is already, nothing changes; a key held is
+    // forgotten with the rest when the devices go.
+    world
+        .server
+        .seat
+        .set_keyboard_focus_afresh(Some(&seated.surface_on_server));
+    assert!(keyboard_events(world.neighbour_heard(&mut seated.neighbour)).is_empty());
+    assert!(world.server.seat.is_held(30));
+    world.server.seat.set_keyboard_focus_afresh(Some(&ours));
+    world.server.seat.forget_keys();
+    assert!(world.server.seat.key(6, 30, true).is_some());
+    let _ = seated.keyboard;
+    let _ = seated.pointer;
+    let _ = seated.surface;
+    world.assert_served();
+}
+
 #[test]
 fn a_keyboard_and_a_pointer_made_by_the_focused_client_are_told_they_entered() {
     let mut world = World::new();
