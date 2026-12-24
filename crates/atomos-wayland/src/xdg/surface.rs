@@ -81,6 +81,13 @@ where
         // The surface keeps its role; its xdg-shell state goes with this
         // object, and a new xdg_surface may begin it again.
         with_inner(&data.surface, |inner| inner.xdg = None);
+        // The role state names this object, whose slot holds the role
+        // state: emptied, the two no longer hold each other, and go -- with
+        // the surface, the shell object and the window's state they hold --
+        // once the compositor's handles of the window are gone. Left full,
+        // every window a client ever made stayed in memory after it
+        // (atomos_testkit::retained found it, 2026-12-24).
+        locked(&data.role).take();
     }
 }
 
