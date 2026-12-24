@@ -130,11 +130,15 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // logs in on the first console, has the card by her seat -- in no group
     // that could give it to her. From an idle graph, the card's stream
     // closed, she plays a tone through PipeWire to the card's sink: the
-    // kernel's playback stream runs and advances, and the sink's monitor
-    // carries the tone at its frequency; the idle graph is then suspended
-    // again, and the card's stream closed; she records from the card's
-    // source; each sound service runs under its confinement, as the kernel
-    // holds its process to it and scored live under its ceiling, with
+    // kernel's playback stream, read over the tone's window, ran -- its
+    // frames counted across each time PipeWire set it up again -- and met
+    // no xrun unless the guest's memory stalled for a quantum or something
+    // was killed for memory, and the sink's monitor carries the tone at its
+    // frequency; the idle graph is then suspended again, and the card's
+    // stream closed; she records from the card's source, its stream judged
+    // as the playback's; each sound service runs under its confinement, as
+    // the kernel holds its process to it and scored live under its ceiling,
+    // with
     // nothing refused in its journal, and every claim the machine makes
     // holds, the media stack's among them; her session's apps autoplug none
     // of the decoders R22.18 refuses. Then the fault: PipeWire killed
