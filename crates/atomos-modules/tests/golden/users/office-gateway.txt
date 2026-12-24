@@ -4,7 +4,7 @@ sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleK
 == /etc/group  file, 0644, 0:0
 root:x:0:
 adm:x:4:
-sudo:x:27:nick
+sudo:x:27:
 audio:x:29:
 shadow:x:42:
 video:x:44:
@@ -19,7 +19,7 @@ nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
 adm:*::
-sudo:*::nick
+sudo:*::
 audio:*::
 shadow:*::
 video:*::
