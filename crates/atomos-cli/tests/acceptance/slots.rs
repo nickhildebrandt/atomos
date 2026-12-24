@@ -25,11 +25,11 @@
 //! which `atomos publish` accepts the machine by. The first is on a disk
 //! with its system in slot A, its UKI the one the test's daemon was fitted
 //! into; each later one is published from a copy of the build whose UKI is
-//! the test's (`atomos_engine::deliver::tested_pushed_to`), its record
-//! holding it, by `atomos publish` run here, reaching the machine's receiver
-//! over mutual TLS through a port of the loopback QEMU forwards. A start of
-//! a version is told by what `atomos-init` says of the system it reads,
-//! the root hash of its UKI's signed command line ([`verified`]).
+//! the test's (`atomos_test_image::fitting::Fitting::UpdatesSaid`), its
+//! record holding it, by `atomos publish` run here, reaching the machine's
+//! receiver over mutual TLS through a port of the loopback QEMU forwards. A
+//! start of a version is told by what `atomos-init` says of the system it
+//! reads, the root hash of its UKI's signed command line ([`verified`]).
 
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
@@ -612,25 +612,19 @@ fn version_built_braked(
         );
     }
     built_as(at, &project.display().to_string(), version);
-    let fitting = if fitted.pushed {
-        atomos_engine::deliver::tested_pushed_to
-    } else {
-        atomos_engine::deliver::tested
-    };
-    let parts = atomos_engine::deliver::TestParts {
+    let daemon = std::fs::read(shipped("atomos-testd")).expect("the daemon");
+    let fitting = atomos_test_image::fitting::TestFitting {
         breaking: fitted.breaking,
         // atomos Setup's staged seal, stood in for at the first start.
         setup: fitted.sealed,
-        ..atomos_engine::deliver::TestParts::default()
+        updates_said: fitted.pushed,
+        ..atomos_test_image::fitting::TestFitting::alone(&daemon)
     };
     let image = signed_as_built(
         at,
-        &fitting(
+        &atomos_test_image::tested(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
-            &atomos_engine::deliver::Daemon::alone(
-                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            ),
-            parts,
+            &fitting,
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
@@ -2715,7 +2709,7 @@ pub(crate) fn starting(version: &str) -> String {
 /// one project's keys -- one PCR policy key, which every version's signed
 /// policy is signed with, so that what the first start sealed opens in each
 /// -- and its test image stands in for atomos Setup at the first start
-/// ([`atomos_engine::deliver::SETUP_CREDENTIAL`]).
+/// ([`atomos_test_image::fitting::SETUP_CREDENTIAL`]).
 pub(crate) struct Sealed {
     /// The disk.
     pub(crate) disk: PathBuf,
@@ -2795,7 +2789,10 @@ impl Sealed {
                         ..booted_from(&self.disk)
                     }],
                     cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
-                    credentials: vec![credential(atomos_engine::deliver::SETUP_CREDENTIAL, &own)],
+                    credentials: vec![credential(
+                        atomos_test_image::fitting::SETUP_CREDENTIAL,
+                        &own,
+                    )],
                     ..described(at)
                 },
             )

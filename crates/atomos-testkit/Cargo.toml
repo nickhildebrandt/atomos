@@ -159,6 +159,9 @@ atomos-engine = { workspace = true }
 # The baseline's level: the oldest processor of it, a model QEMU is asked
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }
+# Where the initramfs carries the image's own command line, as the build
+# writes it and atomos-init reads it (decision 0102).
+atomos-image-names = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }

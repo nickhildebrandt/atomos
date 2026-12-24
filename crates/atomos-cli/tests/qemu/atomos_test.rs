@@ -284,7 +284,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     let cmdline =
         atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline).expect("its cmdline");
     assert!(
-        !atomos_engine::deliver::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
+        !atomos_test_image::fitting::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
         "the UKI placed is the one that ships"
     );
     let layer = format!(

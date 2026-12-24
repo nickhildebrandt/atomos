@@ -208,12 +208,11 @@ impl Reference {
         );
         let fitted = signed_as_built(
             at,
-            &atomos_engine::deliver::tested(
+            &atomos_test_image::tested(
                 &std::fs::read(output(at, "efi")).expect("the image"),
-                &atomos_engine::deliver::Daemon::alone(
+                &atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 ),
-                atomos_engine::deliver::TestParts::default(),
             )
             .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
         );

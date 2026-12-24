@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::answer::{self, Answer};
@@ -34,9 +35,6 @@ use crate::systemd;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
 pub(crate) const BREAKERS: &str = "/usr/lib/atomos/breakers";
-
-/// What on the kernel's command line asks for the breaking run.
-const ASKED: &str = "atomos.break";
 
 /// How long a claim is asked again once broken, for a breaker whose effect
 /// takes a moment, and once mended, for a service that takes a moment to come
@@ -56,7 +54,7 @@ const PATIENCE: Patience = Patience {
 /// Whether this boot asks for the breaking run.
 pub(crate) fn asked() -> bool {
     std::fs::read_to_string("/proc/cmdline")
-        .is_ok_and(|line| line.split_whitespace().any(|word| word == ASKED))
+        .is_ok_and(|line| line.split_whitespace().any(|word| word == BREAK))
 }
 
 /// How the build says a claim is broken.

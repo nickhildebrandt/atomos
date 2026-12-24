@@ -71,11 +71,14 @@ const CRATES: &[&str] = &["crates/"];
 /// This file, whose cases write what its rules find.
 const OWN_SOURCE: &str = "crates/atomos-conformance/src/hardening.rs";
 
-/// The sources but the unit module that write units: the test daemon's,
-/// and the claims' breakers.
+/// The sources but the unit module that write units: the claims' breakers;
+/// the delivery's drop-in that tells every atomos unit its record on a
+/// measured image's share (roadmap M0.101); and the test daemon's, in a test
+/// image's own layer, which the test fitting writes (roadmap M3.259).
 const EXCEPTED: &[&str] = &[
     "crates/atomos-config/src/expectations/unit_files.rs",
     "crates/atomos-engine/src/deliver.rs",
+    "crates/atomos-test-image/src/layer.rs",
 ];
 
 /// The sections of a unit file, by their headers' names.
@@ -590,9 +593,9 @@ pub(crate) const BASELINE: Rule = Rule {
     }],
 };
 
-/// A source of the unit module, and the two exceptions, each writing a
+/// A source of the unit module, and the three exceptions, each writing a
 /// section: what [`UNIT_WRITERS`]' cases are laid beside.
-pub(crate) const EXCEPTIONS: [(&str, &str); 3] = [
+pub(crate) const EXCEPTIONS: [(&str, &str); 4] = [
     (
         "crates/atomos-modules/src/systemd/timer.rs",
         "pub const TIMER: &str = \"[Timer]\\nOnCalendar=daily\\n\";\n",
@@ -603,6 +606,10 @@ pub(crate) const EXCEPTIONS: [(&str, &str); 3] = [
     ),
     (
         "crates/atomos-engine/src/deliver.rs",
+        "pub const TOLD: &str = \"[Service]\\nEnvironment=LLVM_PROFILE_FILE=x\\n\";\n",
+    ),
+    (
+        "crates/atomos-test-image/src/layer.rs",
         "pub const UNIT: &str = \"[Unit]\\n\\\n    Description=testd\\n\";\n",
     ),
 ];
@@ -611,7 +618,7 @@ pub(crate) const EXCEPTIONS: [(&str, &str); 3] = [
 pub(crate) const UNIT_WRITERS: Rule = Rule {
     id: UNIT_WRITERS_ID,
     paragraph: "\u{a7}12 one unit writer",
-    holds: "no source but the unit module and its two named exceptions writes a unit's section",
+    holds: "no source but the unit module and its three named exceptions writes a unit's section",
     // A construction (decision 0279): the unit module is the one writer,
     // and this holds every other source to it -- the rule part of a mixed
     // check (measurement 0182). The positive form, a typed Unit that only
@@ -627,6 +634,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[0],
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
+                EXCEPTIONS[3],
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "pub const UNIT: &str = r\"\n[Unit]\nDescription=x\n\";\n",
@@ -640,6 +648,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[0],
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
+                EXCEPTIONS[3],
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "pub const UNIT: &str = \"[Socket]\\nListenStream=80\\n\";\n",
@@ -653,6 +662,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[0],
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
+                EXCEPTIONS[3],
                 (
                     "crates/atomos-alpha/src/unit.rs",
                     "fn f(when: &str) -> String { format!(\"[Install]\\n\\n  [Timer]  \\n{when}\") }\n",
@@ -666,6 +676,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[0],
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
+                EXCEPTIONS[3],
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "pub const UNIT: &str = \"[Service]",
@@ -682,12 +693,13 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                     "crates/atomos-engine/src/deliver.rs",
                     "pub fn deliver() {}\n#[cfg(test)]\nmod tests { const U: &str = \"[Unit]\"; }\n",
                 ),
+                EXCEPTIONS[3],
             ],
             links: &[],
         },
         Case {
             name: "an exception gone",
-            files: &[EXCEPTIONS[0], EXCEPTIONS[2]],
+            files: &[EXCEPTIONS[0], EXCEPTIONS[2], EXCEPTIONS[3]],
             links: &[],
         },
     ],
@@ -697,6 +709,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
             EXCEPTIONS[0],
             EXCEPTIONS[1],
             EXCEPTIONS[2],
+            EXCEPTIONS[3],
             (
                 "crates/atomos-alpha/src/lib.rs",
                 "//! A unit's \"[Service]\\n\" is the unit module's.\n\
