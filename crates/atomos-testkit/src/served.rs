@@ -23,7 +23,7 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -120,7 +120,11 @@ impl Served {
     #[must_use]
     pub fn next_of(&self, since: usize, names: &[&str], patience: Duration) -> Option<String> {
         let deadline = Instant::now() + patience;
-        let mut fetched = self.fetched.names.lock().ok()?;
+        let mut fetched = self
+            .fetched
+            .names
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         // Whether the patience is spent: the fetches are looked at once
         // more, then none has come.
         let mut spent = false;
@@ -136,12 +140,15 @@ impl Served {
                 return None;
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            (fetched, spent) = self
+            // A server thread that panicked holding the names left them
+            // whole: each is pushed in one step.
+            let waited;
+            (fetched, waited) = self
                 .fetched
                 .arrived
                 .wait_timeout(fetched, left)
-                .map(|(fetched, waited)| (fetched, waited.timed_out()))
-                .ok()?;
+                .unwrap_or_else(PoisonError::into_inner);
+            spent = waited.timed_out();
         }
     }
 
