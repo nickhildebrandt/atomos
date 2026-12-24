@@ -137,7 +137,8 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   it reads what `atomos-update-report.socket` says, at most a report's
   size, and carries it back whole. The receiver reaches no device, no
   slot and no key but its own; what it can do is ask.
-- **The report.** `atomos-report 1`, then the project, the machine, the
+- **The report.** `atomos-report` (no number of a form since 2026-12-23,
+  [Q-535](../QUESTIONS.md)), then the project, the machine, the
   version that runs, whether a manifest proves it (decision 0078), the
   root hash `atomos-init` gave dm-verity, whether it is on trial or marked
   good, and the TPM's minimum where it was read. Read first, and after

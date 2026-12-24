@@ -241,6 +241,8 @@ fn the_same_change_is_the_same_bytes() {
         layer::encode(&image, &changed, &changed)
     };
     assert_eq!(encode(), encode());
+    // It begins with the format's name alone, no number of a form (Q-535).
+    assert_eq!(&encode()[..13], b"atomos-layer\n");
 }
 
 // --- what is refused ---------------------------------------------------
@@ -248,7 +250,7 @@ fn the_same_change_is_the_same_bytes() {
 #[test]
 fn a_layer_with_another_magic_is_foreign_even_when_the_rest_is_whole() {
     // Every other part of it reads: only the first word says it is not this
-    // format. What a later format, or another program's file, looks like.
+    // format. What another program's file looks like.
     let mut image = before();
     image
         .write("/etc/hostname", b"gw01\n", 0o644)
@@ -266,6 +268,12 @@ fn a_layer_with_another_magic_is_foreign_even_when_the_rest_is_whole() {
         "another first word is not this format"
     );
     assert_eq!(
+        layer::apply(&mut before(), &bytes)
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
+        Err("not a layer: it does not begin with \"atomos-layer\"".to_owned())
+    );
+    assert_eq!(
         untouched.entries(),
         before().entries(),
         "and nothing was put back"
@@ -279,7 +287,7 @@ fn something_that_is_not_a_layer_is_refused_rather_than_decoded() {
     for bytes in [
         &b""[..],
         b"atomos",
-        b"atomosL2\0\0\0\0\0\0\0\0",
+        b"atomos-layers\0\0\0\0\0\0\0\0",
         b"not a layer at all",
     ] {
         assert!(
@@ -324,7 +332,7 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
 /// A forged layer: a path, a kind, and whatever follows it.
 fn forged(path: &[u8], kind: u8, tail: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    out.extend_from_slice(b"atomosL3");
+    out.extend_from_slice(b"atomos-layer\n");
     out.extend_from_slice(&0u64.to_le_bytes());
     out.extend_from_slice(&(path.len() as u64).to_le_bytes());
     out.extend_from_slice(path);
@@ -380,7 +388,7 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     // Nothing this project writes produces one; a file somebody put in the
     // cache directory by hand would.
     let mut forged = Vec::new();
-    forged.extend_from_slice(b"atomosL3");
+    forged.extend_from_slice(b"atomos-layer\n");
     forged.extend_from_slice(&0u64.to_le_bytes());
     let path = b"../outside";
     forged.extend_from_slice(&(path.len() as u64).to_le_bytes());

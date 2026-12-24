@@ -17,7 +17,6 @@
 //! | Bytes | What |
 //! |---|---|
 //! | 16 | [`MAGIC`] |
-//! | 1 | [`VERSION`] |
 //! | 8 | the size in bytes of the recording it was made from, little-endian |
 //! | 8 | its modification time in microseconds since 1970, little-endian, signed |
 //! | 4 | the number of peaks, little-endian, at most [`LONGEST`] |
@@ -26,18 +25,16 @@
 //! A cache whose size or time is not the recording's is another file's,
 //! and is made anew.
 
-/// What every cache file begins with.
+/// What every cache file begins with: the format's name, and no number of
+/// a form, as none is written before 1.0 (Q-535).
 pub const MAGIC: [u8; 16] = *b"atomos-waveform\n";
-
-/// The version of the format [`read`] reads and [`Cache::bytes`] writes.
-pub const VERSION: u8 = 1;
 
 /// The most peaks a cache holds: 2^20, 29 hours at ten a second, a
 /// mebibyte.
 pub const LONGEST: usize = 1 << 20;
 
 /// The bytes before the peaks.
-const HEADER: usize = MAGIC.len() + 1 + 8 + 8 + 4;
+const HEADER: usize = MAGIC.len() + 8 + 8 + 4;
 
 /// The level of a full peak.
 const FULL: f32 = 255.0;
@@ -72,11 +69,8 @@ pub struct Origin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
 pub enum Error {
     /// They do not begin with [`MAGIC`].
-    #[error("the file is no waveform cache")]
+    #[error("the file is no waveform cache: it does not begin with \"atomos-waveform\"")]
     Magic,
-    /// They are of another version.
-    #[error("the waveform cache is of version {0}, and version {VERSION} is read")]
-    Version(u8),
     /// They end before the header or the peaks it counts.
     #[error("the waveform cache ends early")]
     Truncated,
@@ -131,7 +125,6 @@ impl Cache {
     pub fn bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(HEADER + self.levels.len());
         bytes.extend_from_slice(&MAGIC);
-        bytes.push(VERSION);
         bytes.extend_from_slice(&self.origin.size.to_le_bytes());
         bytes.extend_from_slice(&self.origin.modified.to_le_bytes());
         // At most LONGEST, 2^20, which a u32 holds.
@@ -163,16 +156,12 @@ fn level(peak: f32) -> u8 {
 ///
 /// # Errors
 ///
-/// [`Error`]: the magic or the version is not this format's, the bytes end
+/// [`Error`]: the magic is not this format's, the bytes end
 /// early or go on after the peaks, or they count more than [`LONGEST`].
 pub fn read(input: &[u8]) -> Result<Cache, Error> {
     let (magic, rest) = input.split_first_chunk::<16>().ok_or(Error::Truncated)?;
     if *magic != MAGIC {
         return Err(Error::Magic);
-    }
-    let (version, rest) = rest.split_first().ok_or(Error::Truncated)?;
-    if *version != VERSION {
-        return Err(Error::Version(*version));
     }
     let (size, rest) = rest.split_first_chunk::<8>().ok_or(Error::Truncated)?;
     let (modified, rest) = rest.split_first_chunk::<8>().ok_or(Error::Truncated)?;

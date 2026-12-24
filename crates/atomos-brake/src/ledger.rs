@@ -16,7 +16,7 @@
 //! a consent ([`Block`]).
 //!
 //! ```text
-//! atomos-brake-ledger 1
+//! atomos-brake-ledger
 //! 1 0000…0000 1734300000000 nts 5e9a…2e3f:912000 13673142 act publications nick 1 20261216T0100Z 9f86…0a08 executed
 //! 2 41c3…77d2 1734300000000 nts 5e9a…2e3f:912000 13673142 act administrator_grants nick 2 anna,ben 9f86…0a08 blocked consent
 //! 3 8d0e…5a11 1734300900000 nts 5e9a…2e3f:1812000 14573142 act administrator_grants nick 2 anna,ben 9f86…0a08 released cleo,nick
@@ -68,8 +68,9 @@ use crate::clock::{Reading, elapsed};
 use crate::limits::Window;
 use crate::names;
 
-/// The first line of a ledger: what it is, in which form.
-pub const FIRST_LINE: &str = "atomos-brake-ledger 1";
+/// The first line of a ledger: what it is, by its name alone -- no
+/// number of a form, as none is written before 1.0 (Q-535).
+pub const FIRST_LINE: &str = "atomos-brake-ledger";
 
 /// How many entries a ledger keeps before its oldest, a day old by every
 /// clock, are let go ([`Ledger::compacted`]).
@@ -756,7 +757,9 @@ pub enum Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{Acted, Block, Cause, Entry, Error, KEPT, Ledger, Outcome, RECOVERY, Record};
+    use super::{
+        Acted, Block, Cause, Entry, Error, FIRST_LINE, KEPT, Ledger, Outcome, RECOVERY, Record,
+    };
     use crate::class::Class;
     use crate::clock::{Boot, Reading};
 
@@ -850,7 +853,7 @@ mod tests {
             .append(at(6_000), act(Class::Weakenings, 4, Outcome::Responded))
             .expect("appended");
         let text = ledger.text();
-        assert!(text.starts_with("atomos-brake-ledger 1\n1 0000"), "{text}");
+        assert!(text.starts_with(&format!("{FIRST_LINE}\n1 0000")), "{text}");
         assert!(
             text.contains(&format!(
                 " act administrator_grants nick 3 anna,ben,cleo {} released anna,+recovery\n",
@@ -870,7 +873,7 @@ mod tests {
         assert_eq!(Ledger::default().anchor(), None);
         assert_eq!(Ledger::default().last_reading(), None);
         assert_eq!(
-            Ledger::read(b"atomos-brake-ledger 1\n").expect("empty"),
+            Ledger::read(format!("{FIRST_LINE}\n").as_bytes()).expect("empty"),
             Ledger::default()
         );
         // An act that names no objects writes a dash.
@@ -1166,7 +1169,7 @@ mod tests {
         assert_eq!(Error::Text.to_string(), "the brake's ledger is not text");
         assert_eq!(
             Error::Form.to_string(),
-            "the brake's ledger does not begin with \"atomos-brake-ledger 1\""
+            "the brake's ledger does not begin with \"atomos-brake-ledger\""
         );
     }
 
@@ -1358,6 +1361,23 @@ mod tests {
                 })).expect("appended");
             }
             proptest::prop_assert_eq!(Ledger::read(ledger.text().as_bytes()).expect("reads"), ledger);
+        }
+
+        #[test]
+        fn a_ledger_begins_with_its_name_alone_and_nothing_else_reads_as_one(
+            first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-ledger".to_owned()), "[ -~]{0,30}"],
+        ) {
+            // Q-535: the first line is the format's name, with no number
+            // of a form; the reader takes exactly that line.
+            let text = ledger().text();
+            proptest::prop_assert_eq!(text.lines().next(), Some("atomos-brake-ledger"));
+            let rest = text.split_once('\n').map_or("", |(_, rest)| rest);
+            let other = format!("{first}\n{rest}");
+            if first == FIRST_LINE {
+                proptest::prop_assert_eq!(Ledger::read(other.as_bytes()).expect("reads"), ledger());
+            } else {
+                proptest::prop_assert!(matches!(Ledger::read(other.as_bytes()), Err(Error::Form)));
+            }
         }
 
         #[test]

@@ -8810,6 +8810,14 @@ migration, no versioning, no former spelling read or translated, and no repair
 of state an older image left -- a renamed key is gone, and one the language
 does not have is refused at its line.
 
+**A format of ours names itself, and nothing more** (Q-535): its first line
+or its magic is the format's name alone -- `atomos-brake-ledger`,
+`atomos-cache` -- one constant its writer writes and its reader compares. A
+text format's reader refuses any other first line at line 1 by that name; a
+binary one takes a file with another magic for none of its own. A JSON
+document of ours has no member naming the version of its form, and a
+release's version is never written to decide whether a file is read.
+
 Formats that are somebody else's keep their own versions: qcow2's header,
 Argon2's parameters, OpenPGP's packets, an OCI manifest's media type.
 

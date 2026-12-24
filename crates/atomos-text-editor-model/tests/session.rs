@@ -12,7 +12,7 @@ use atomos_text_editor_model::session::{
     DRAFTS_DIRECTORY, Draft, DraftId, Drafts, Encoding, Error, FILE_NAME, Full, History, Item,
     LARGEST_FILE, LARGEST_WINDOW, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI,
     Language, LanguageId, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page,
-    Position, Recent, Selection, Size, SpellingLanguage, State, Title, Uri, VERSION, Window,
+    Position, Recent, Selection, Size, SpellingLanguage, State, Title, Uri, Window,
     frequent_languages, read,
 };
 use proptest::prelude::*;
@@ -395,8 +395,8 @@ mod sizes {
 
 mod reading_and_writing {
     use super::{
-        DRAFTS_DIRECTORY, Error, FILE_NAME, LARGEST_FILE, State, VERSION, Value, full_session,
-        json, read, read_value, refusal, written, written_value,
+        DRAFTS_DIRECTORY, Error, FILE_NAME, LARGEST_FILE, State, Value, full_session, json, read,
+        read_value, refusal, written, written_value,
     };
 
     #[test]
@@ -429,11 +429,9 @@ mod reading_and_writing {
                 "drafts",
                 "history",
                 "shutdown",
-                "version",
                 "windows"
             ]
         );
-        assert_eq!(value["version"], json!(VERSION));
         assert_eq!(
             value["default_window_size"],
             json!({ "width": 8000, "height": 1 })
@@ -487,7 +485,7 @@ mod reading_and_writing {
 
     #[test]
     fn a_file_of_no_json_is_refused_with_its_place() {
-        for bytes in [&b""[..], b"{", b"[]", b"{\"version\": 1} x", b"\xff"] {
+        for bytes in [&b""[..], b"{", b"[]", b"{\"shutdown\": true} x", b"\xff"] {
             let error = read(bytes)
                 .err()
                 .unwrap_or_else(|| panic!("{bytes:?} is refused"));
@@ -503,26 +501,6 @@ mod reading_and_writing {
             );
             assert!(said.contains("line 1"), "{said}");
         }
-    }
-
-    #[test]
-    fn another_version_is_refused() {
-        let mut value = written_value(&State::default());
-        value["version"] = json!(2);
-        let error = refusal(&value);
-        assert!(
-            matches!(error, Error::Version { found: 2 }),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert_eq!(
-            error.to_string(),
-            "the session is of version 2, not of version 1"
-        );
-        value["version"] = json!("1");
-        assert!(matches!(refusal(&value), Error::Json { .. }));
-        let without: Value = json!({ "windows": [] });
-        assert!(matches!(refusal(&without), Error::Json { .. }));
     }
 
     #[test]

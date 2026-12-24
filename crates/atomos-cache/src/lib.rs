@@ -12,8 +12,8 @@
 //! ## A cache never fails a build
 //!
 //! Every way of not having something is the same answer: **a miss**. A key
-//! that is not there, an entry a crash left half-written, one from a format
-//! this version does not read — all of them mean "do the work", because doing
+//! that is not there, an entry a crash left half-written, a file that does
+//! not begin with the entry's name — all of them mean "do the work", because doing
 //! the work is always correct and serving the wrong bytes never is. A
 //! half-written entry is caught here when it is short; one that is long enough
 //! and wrong is caught by its reader, which checks every entry against a hash
@@ -67,9 +67,10 @@ pub mod lease;
 pub mod roots;
 pub mod usage;
 
-/// What the file starts with, so that a file that is not one of ours — or is
-/// one from a later version — is a miss rather than a payload.
-const MAGIC: &[u8; 8] = b"atomosC1";
+/// What the file starts with, so that a file that is not one of ours is a
+/// miss rather than a payload: the format's name, and no number of a form,
+/// as none is written before 1.0 (Q-535).
+const MAGIC: &[u8; 13] = b"atomos-cache\n";
 
 /// How long the header is: the magic, then the payload's length.
 const HEADER: usize = MAGIC.len() + 8;
@@ -222,7 +223,7 @@ impl Store {
             .map_err(|source| self.unusable(source))
     }
 
-    /// What is stored under a key, if anything this version can read is.
+    /// What is stored under a key, if an entry is.
     ///
     /// # Errors
     ///
@@ -782,7 +783,7 @@ pub(crate) fn abandoned_by(metadata: &std::fs::Metadata, now: std::time::SystemT
 }
 
 /// The length of the payload of a stored file, read from its header, if
-/// this version can read it: a length that claims more than the file holds
+/// it begins as an entry: a length that claims more than the file holds
 /// is a miss, however large it is. The file is left behind the header.
 fn length_of(mut file: &std::fs::File) -> Option<u64> {
     let mut header = [0u8; HEADER];
@@ -819,7 +820,7 @@ fn discarded(file: &std::fs::File, path: &Path) {
     }
 }
 
-/// The payload inside a stored file, if this version can read it.
+/// The payload inside a stored file, if it is an entry.
 ///
 /// Read from behind the header, into one allocation of the right size: an
 /// entry can be a whole folded root filesystem, and reading it whole to move

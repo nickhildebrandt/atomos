@@ -34,9 +34,11 @@ use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What the bytes start with, so that something else is refused rather than
-/// decoded into an image. The second version marks which paths a module
-/// wrote; the third holds the packages atomos built that the step installed.
-const MAGIC: &[u8; 8] = b"atomosL3";
+/// decoded into an image: the format's name, and no number of a form, as
+/// none is written before 1.0 (Q-535). A layer of another form is never read
+/// as this one: the cache keys a layer by an epoch of the code that wrote
+/// it (decision 0159), so a changed writer finds no layer of the old.
+const MAGIC: &[u8; 13] = b"atomos-layer\n";
 
 /// What kind of thing an entry records.
 const GONE: u8 = 0;
@@ -57,8 +59,8 @@ const BY_A_MODULE: u8 = 0x80;
 /// so they are here for the message rather than for the handling.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Not a layer, or one from a version that wrote them differently.
-    #[error("not a layer this version reads")]
+    /// Not a layer: it does not begin with the format's name.
+    #[error("not a layer: it does not begin with \"atomos-layer\"")]
     Foreign,
 
     /// A layer that stops in the middle of something.
@@ -308,7 +310,7 @@ fn encoded(
 ///
 /// [`Error::Midway`] if the image could not take what read back, which leaves
 /// it changed part of the way; any other [`Error`] if the bytes are not a
-/// layer this version reads, which leaves it untouched.
+/// layer, which leaves it untouched.
 ///
 /// Answers which of the paths the step's module wrote itself. The packages
 /// atomos built that the step noted are noted in the image again.

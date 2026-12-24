@@ -36,7 +36,7 @@
 //! subscribers, the calls it carried answered with it. Where a generation
 //! changes the leases, the served leases or the enforcement, the model is
 //! kept for a restart ([`Keeper`], systemd's file-descriptor store); a
-//! restart takes it up, of this version only. The loop waits on the
+//! restart takes it up where it reads. The loop waits on the
 //! kernel's announcements and the socket's connections together, never on
 //! one connection: a subscriber that falls behind is cut off, never waited
 //! for.
@@ -742,8 +742,8 @@ fn next_lineage(
 }
 
 /// The model to start from, and its layers: the one a restart kept, of
-/// `inherited`, where it is this version's -- `keeper` told which it was --,
-/// or an empty one of a new lineage; none where no lineage can be drawn.
+/// `inherited`, where it reads -- `keeper` told which it was --, or an empty
+/// one of a new lineage; none where no lineage can be drawn.
 fn started(
     inherited: Vec<(String, OwnedFd)>,
     keeper: &mut dyn Keeper,
@@ -816,7 +816,7 @@ fn started(
 /// plan at `places` is read and the first pass made, so that none is
 /// missed; the model's socket bound; the model a restart kept, of
 /// `inherited` -- the descriptors systemd handed in, by their names --
-/// taken up where it is this version's, a new lineage begun where none is;
+/// taken up where it reads, a new lineage begun where none is;
 /// and [`run`] on the kernel, udev's coldplug waited for as [`Coldplug`]
 /// says. 1 where the kernel cannot be reached, the plan read, the socket
 /// bound or a lineage drawn.

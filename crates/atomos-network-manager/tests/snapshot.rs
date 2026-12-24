@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The model kept across a restart: written as JSON of this version and
+//! The model kept across a restart: written as JSON of the model alone and
 //! read back whole; every object of the layers a restart takes up held
 //! together, or the kept model refused, naming the object; sealed in a
 //! memfd against any change; stored in systemd's file-descriptor store
 //! under two names in turn, the older removed only after the newer is
 //! stored; and taken up at the next start -- of those handed back, the one
-//! of this version with the higher generation, from the descriptors systemd
-//! handed in by their names.
+//! with the higher generation, from the descriptors systemd handed in by
+//! their names.
 
 mod common;
 
@@ -199,7 +199,7 @@ fn whole_layers() -> Layers {
 }
 
 #[test]
-fn a_kept_model_is_of_this_version_and_read_back_whole() {
+fn a_kept_model_is_the_model_alone_and_read_back_whole() {
     let mut kept_model = whole(3);
     kept_model
         .history
@@ -210,8 +210,15 @@ fn a_kept_model_is_of_this_version_and_read_back_whole() {
             outcome: "taken".to_owned(),
         });
     let kept = Kept::of(&kept_model);
-    assert_eq!(kept.version, atomos_version::STATED);
     assert_eq!(kept.model, kept_model);
+    // The model alone, no version of the program or of the form (Q-535).
+    let document: serde_json::Value = serde_json::from_slice(&kept.json()).expect("JSON");
+    assert_eq!(
+        document
+            .as_object()
+            .map(|members| members.keys().cloned().collect::<Vec<_>>()),
+        Some(vec!["model".to_owned()])
+    );
     let read_back = read(&kept.json()).expect("a kept model");
     assert_eq!(read_back, kept);
     assert_eq!(
@@ -225,7 +232,7 @@ fn what_is_no_kept_model_s_json_is_malformed() {
     for input in [
         &b"not json"[..],
         b"{}",
-        br#"{"version":"0.1.0","model":{"generation":0,"entries":[],"history":[]},"more":1}"#,
+        br#"{"model":{"generation":0,"entries":[],"history":[]},"more":1}"#,
     ] {
         let error = read(input).expect_err("no kept model");
         assert!(
@@ -473,20 +480,10 @@ fn of_the_two_kept_the_higher_generation_is_taken_up() {
 }
 
 #[test]
-fn a_model_of_another_version_is_refused() {
-    let other = Kept {
-        version: "0.0.1".to_owned(),
-        model: whole(7),
-    };
-    let error = taken_up(vec![(NAMES[0].to_owned(), memfd_of(&other))]).expect_err("refused");
-    assert!(matches!(&error, Error::Version(version) if version == "0.0.1"));
-    assert_eq!(
-        error.to_string(),
-        "it was written by 0.0.1, not by this version"
-    );
-    // Beside one of this version, that one is taken up.
+fn a_model_refused_beside_one_that_reads_leaves_that_one_taken_up_and_said() {
+    // Beside one that does not read, the one that does is taken up.
     let inherited = vec![
-        (NAMES[0].to_owned(), memfd_of(&other)),
+        (NAMES[0].to_owned(), sealed(b"{").expect("a memfd")),
         (NAMES[1].to_owned(), memfd_of(&Kept::of(&whole(3)))),
     ];
     let taken = taken_up(inherited).expect("taken up").expect("a model");

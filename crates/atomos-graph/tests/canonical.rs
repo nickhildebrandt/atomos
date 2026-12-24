@@ -8,7 +8,7 @@
 //! one graph.
 
 use atomos_graph::{Builder, Graph, Relation, Strength};
-use proptest::prelude::{Just, Strategy, any, prop, prop_assert_eq, proptest};
+use proptest::prelude::{Just, Strategy, any, prop, prop_assert_eq, prop_oneof, proptest};
 
 /// Every relation, so that a drawn index names one.
 const RELATIONS: [Relation; 13] = [
@@ -129,6 +129,23 @@ proptest! {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         prop_assert_eq!(format!("{read:?}"), format!("{one:?}"));
         prop_assert_eq!(read.canonical(), text);
+    }
+
+    #[test]
+    fn a_graph_begins_with_its_name_alone_and_no_other_first_line_reads(
+        (given, _) in lists(),
+        first in prop_oneof![Just("atomos-graph".to_owned()), "[ -~]{0,20}"],
+    ) {
+        // Q-535: the form's first line names it, with no number of a form,
+        // and the reader takes that line alone.
+        let text = graph(&given).canonical();
+        let (head, rest) = text.split_once('\n').expect("a first line");
+        prop_assert_eq!(head, "atomos-graph");
+        let read = Graph::<String, String>::read(&format!("{first}\n{rest}"));
+        prop_assert_eq!(read.is_ok(), first == "atomos-graph");
+        if let Err(error) = read {
+            prop_assert_eq!(atomos_error::said(&error), "line 1: \"atomos-graph\" was expected");
+        }
     }
 
     #[test]

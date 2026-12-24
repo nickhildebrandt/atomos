@@ -1,6 +1,6 @@
-atomos-composition 1
-graph 820
-atomos-graph 1
+atomos-composition
+graph 818
+atomos-graph
 nodes 14
 0	artefact:system
 0	intent:base

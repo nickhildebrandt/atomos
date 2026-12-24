@@ -1130,7 +1130,7 @@ fn a_connection_that_ends_before_the_report_or_the_verdict_is_no_fault_of_the_ma
     let reporting = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("reached");
         went.recv().expect("the administrator went");
-        std::io::Write::write_all(&mut stream, b"atomos-report 1\n").expect("said");
+        std::io::Write::write_all(&mut stream, b"atomos-report\n").expect("said");
     });
     let (status, made) = received_from(
         &machine,

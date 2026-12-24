@@ -926,7 +926,8 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
 
 #[test]
 fn a_ledger_taken_away_or_emptied_begins_an_epoch_and_is_never_taken_for_none() {
-    for left in [None, Some("atomos-brake-ledger 1\n")] {
+    let empty = Ledger::default().text();
+    for left in [None, Some(empty.as_str())] {
         let machine = Machine::new(None);
         machine.sensed(BOOT, Some(5 * HOUR));
         let path = machine.path(&format!("efi/{}", esp::LEDGER));
@@ -1057,7 +1058,7 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert!(matches!(held.judgements[0].unsound, Some(Cause::Anchor)));
     // Emptied, the same.
-    machine.write(&format!("efi/{}", esp::LEDGER), "atomos-brake-ledger 1\n");
+    machine.write(&format!("efi/{}", esp::LEDGER), Ledger::default().text());
     let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     // The TPM cleared, its counter gone, under a ledger anchored: behind

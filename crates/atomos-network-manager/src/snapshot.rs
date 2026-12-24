@@ -14,9 +14,13 @@
 //! under the name the last did not use, and only then is the older one
 //! removed, so that the store is never without a model between the two
 //! messages, and never holds more than two (`FileDescriptorStoreMax=2`). At
-//! a start, of those handed back, the one of this program's version with
-//! the higher generation is taken up; one of another version is refused (no
-//! compatibility before 1.0), as is one that does not hold together. Where
+//! a start, of those handed back, the one with the higher generation is
+//! taken up; one that does not read or hold together is refused. It names
+//! no version of the program or of its form (Q-535): systemd's store is
+//! the running image's, emptied at every boot, and the service's unit is to
+//! keep it across a restart of the service alone
+//! (`FileDescriptorStorePreserve=restart`, M21.4's units), so a kept model
+//! is always one this program wrote. Where
 //! both were handed back, the next is stored under the name not taken up,
 //! what systemd holds under it removed first.
 //!
@@ -50,12 +54,10 @@ pub const NAMES: [&str; 2] = ["model-a", "model-b"];
 /// The longest memfd taken up, in bytes.
 pub const LONGEST: u64 = 64 * 1024 * 1024;
 
-/// What a restart keeps: the program's version, and the model.
+/// What a restart keeps: the model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Kept {
-    /// The version of the program that wrote it.
-    pub version: String,
     /// The model.
     pub model: Model,
 }
@@ -72,9 +74,6 @@ pub enum Error {
         /// The column, counted from 1.
         column: usize,
     },
-    /// It was written by another version.
-    #[error("it was written by {0}, not by this version")]
-    Version(String),
     /// An object of it does not hold together.
     #[error("its object {0} does not hold together")]
     Object(String),
@@ -90,11 +89,10 @@ pub enum Error {
 }
 
 impl Kept {
-    /// What `model` keeps, of this version.
+    /// What `model` keeps.
     #[must_use]
     pub fn of(model: &Model) -> Self {
         Self {
-            version: atomos_version::STATED.to_owned(),
             model: model.clone(),
         }
     }
@@ -272,13 +270,12 @@ pub struct Taken {
 }
 
 /// The model to take up of `inherited`, the descriptors systemd handed in
-/// by their names: of those named in [`NAMES`] and of this version, the one
-/// of the higher generation; none where none was kept.
+/// by their names: of those named in [`NAMES`], the one of the higher
+/// generation; none where none was kept.
 ///
 /// # Errors
 ///
-/// What [`read`] refuses, and a version not this one's -- where nothing
-/// is taken up.
+/// What [`read`] refuses -- where nothing is taken up.
 pub fn taken_up(inherited: Vec<(String, OwnedFd)>) -> Result<Option<Taken>, Error> {
     let mut best: Option<(Model, &'static str)> = None;
     let mut refused = None;
@@ -293,10 +290,6 @@ pub fn taken_up(inherited: Vec<(String, OwnedFd)>) -> Result<Option<Taken>, Erro
                 continue;
             }
         };
-        if kept.version != atomos_version::STATED {
-            refused = Some(Error::Version(kept.version));
-            continue;
-        }
         if best
             .as_ref()
             .is_none_or(|(best, _)| kept.model.generation > best.generation)

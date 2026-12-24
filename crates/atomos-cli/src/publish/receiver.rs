@@ -253,11 +253,11 @@ mod tests {
     fn the_report_is_read_whole_and_none_is_none() {
         let key = PrivateKey::generate().expect("a key");
         let (port, pin) = machine(&key, |mut tls| {
-            tls.write_all(b"atomos-report 1\n").expect("said");
+            tls.write_all(b"atomos-report\n").expect("said");
             tls.close();
         });
         let report = asking(port, &pin, &key, |receiver| receiver.report());
-        assert_eq!(report.expect("read"), b"atomos-report 1\n");
+        assert_eq!(report.expect("read"), b"atomos-report\n");
         let (port, pin) = machine(&key, tls::Stream::close);
         let none = asking(port, &pin, &key, |receiver| receiver.report());
         assert_eq!(

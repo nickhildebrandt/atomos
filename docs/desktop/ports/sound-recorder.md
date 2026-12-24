@@ -92,7 +92,7 @@ undo. The program holds the GObject view models (`Recorder`, `Recording`,
 - **The waveform cache**: upstream writes the peaks as JSON to
   `$XDG_CACHE_HOME/<id>/<name>_data` (`recording.ts:136-137, 170-171`), keyed by the
   recording's name. The port writes its own binary file, which the model
-  reads and writes (`peaks::read`, fuzzed): a magic, a version, the
+  reads and writes (`peaks::read`, fuzzed): a magic naming the format, the
   recording's size and modification time it was made from, and one byte
   per peak, at most 2^20 peaks (29 hours at 10 a second). A cache made
   from another file than the one now under the name is not used (F11), and

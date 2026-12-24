@@ -105,8 +105,8 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
    follows, at a generation not below the last it saw, is the whole truth
    of its kinds, and it **replaces** its state by it, taking away what the
    snapshot lacks; one of another lineage, or of an earlier generation,
-   follows a start that lost what it saw (no model kept, another version,
-   a model that could not be kept), and only then does it keep what it
+   follows a start that lost what it saw (no model kept, a model that did
+   not read, a model that could not be kept), and only then does it keep what it
    holds that the snapshot lacks -- the firewall's writer keeps an element
    until a tombstone or its own timeout, and the agents ask again for what
    they want held. The kinds are
@@ -218,10 +218,12 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
     hold the barrier for ever, and one told but never kept would be lost
     behind what the writer saw. At a start the descriptors of `LISTEN_FDS` and
     `LISTEN_FDNAMES` (for this process, by `LISTEN_PID`) are taken up; the
-    one of this program's version with the higher generation is read by one
-    reader (`snapshot::read`, at most 64 MiB, fuzzed as
-    `read_model_snapshot`), and one of another version is refused (no
-    compatibility before 1.0, [decision 0082](0082-no-compatibility-before-1-0.md)).
+    one with the higher generation is read by one reader (`snapshot::read`,
+    at most 64 MiB, fuzzed as `read_model_snapshot`), and one that does not
+    read is refused. **Amended 2026-12-23** ([Q-535](../QUESTIONS.md), no
+    version or format number written before 1.0): the kept model names no
+    version of the program; the store outlives a restart of the service
+    alone, never the image whose program wrote it.
     The generations go on from the one kept.
 17. **What was taken up is a barrier of its own.** The kept enforcement may
     be tighter than what the firewall's writer acknowledged -- a T1 kept

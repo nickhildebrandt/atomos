@@ -42,7 +42,7 @@
 //! **The text.** A record is written as
 //!
 //! ```text
-//! atomos-composition 1
+//! atomos-composition
 //! graph <bytes>
 //! <the graph's canonical form, atomos-graph's, exactly that many bytes>
 //! attributes <n>
@@ -68,8 +68,9 @@ use crate::object::Object;
 use crate::path::NormalPath;
 use crate::reason::{Derivation, Kind, Reason};
 
-/// The record's first line: what it is, and the form's version.
-const HEADER: &str = "atomos-composition 1";
+/// The record's first line: what it is, by its name alone -- no number of
+/// a form, as none is written before 1.0 (Q-535).
+const HEADER: &str = "atomos-composition";
 
 /// What a file is, as the readers that draw its edges tell it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -478,6 +479,10 @@ pub struct Composition {
 /// Why a text is no composition record.
 #[derive(Debug, thiserror::Error)]
 pub enum Malformed {
+    /// A first line that is not the record's name.
+    #[error("line 1 of the record: {HEADER:?} was expected")]
+    Name,
+
     /// A line that is not the one the record has there.
     #[error("line {line} of the record: {expected} was expected")]
     Line {
@@ -597,10 +602,7 @@ impl Composition {
     pub fn read(text: &str) -> Result<Self, Malformed> {
         let mut lines = text.split_inclusive('\n');
         if lines.next() != Some(format!("{HEADER}\n").as_str()) {
-            return Err(Malformed::Line {
-                line: 1,
-                expected: "\"atomos-composition 1\"",
-            });
+            return Err(Malformed::Name);
         }
         let length: usize = lines
             .next()
@@ -1172,7 +1174,7 @@ mod tests {
 
     /// The sample's graph in atomos-graph's canonical form, written out by
     /// hand from the two forms' documentation: the oracle.
-    const GRAPH: &str = "atomos-graph 1\n\
+    const GRAPH: &str = "atomos-graph\n\
         nodes 14\n\
         0\tartefact:system\n\
         0\tintent:base\n\
@@ -1225,7 +1227,7 @@ mod tests {
 
     fn record() -> String {
         format!(
-            "atomos-composition 1\ngraph {}\n{GRAPH}{ATTRIBUTES}",
+            "atomos-composition\ngraph {}\n{GRAPH}{ATTRIBUTES}",
             GRAPH.len()
         )
     }
@@ -1271,7 +1273,7 @@ mod tests {
         // Oracle: sha256sum(1) over the record's text, computed apart.
         assert_eq!(
             hex::encode(built(sample()).digest()),
-            "44b338a530f9cd21f91cfce3c0129ebc96a1e9f46c9adb3f3d11a8c703ae8a60"
+            "fe9e5ae60d532df8ee875509a3ee4a388f253dcce399f33948ec60894e6f4eaf"
         );
     }
 
@@ -1582,10 +1584,10 @@ mod tests {
         let record = record();
         let length = GRAPH.len();
         let cases: Vec<(String, String)> = vec![
-            (String::new(), "line 1 of the record: \"atomos-composition 1\" was expected".to_owned()),
+            (String::new(), "line 1 of the record: \"atomos-composition\" was expected".to_owned()),
             (
-                record.replace("atomos-composition 1", "atomos-composition 2"),
-                "line 1 of the record: \"atomos-composition 1\" was expected".to_owned(),
+                record.replace("atomos-composition\n", "atomos-compositions\n"),
+                "line 1 of the record: \"atomos-composition\" was expected".to_owned(),
             ),
             (
                 record.replace(&format!("graph {length}"), &format!("graph 0{length}")),
@@ -1678,7 +1680,7 @@ mod tests {
             assert_eq!(unread(&text), said, "for {text:?}");
         }
         let error = Composition::read("").expect_err("nothing");
-        assert!(matches!(error, Malformed::Line { line: 1, .. }));
+        assert!(matches!(error, Malformed::Name));
     }
 
     /// The same sample with libc's soname met by two packages: what a

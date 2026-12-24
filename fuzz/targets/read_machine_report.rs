@@ -36,7 +36,7 @@ impl Files for Version {
 
     /// An approval of one manifest alone, and nothing of any other.
     fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
-        (statement == &[0xab; 32]).then(|| b"atomos-brake-approval 1\n".to_vec())
+        (statement == &[0xab; 32]).then(|| b"atomos-brake-approval\n".to_vec())
     }
 }
 
