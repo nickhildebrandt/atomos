@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::waited;
+use atomos_desktop_testkit::wait::waited;
 use atomos_shell::connection::{Request, Shell};
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Changes, Desktop};
@@ -31,7 +31,7 @@ use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Display;
 use wayland_server::backend::ClientId;
 
-use crate::{registered, test, until};
+use crate::{drained, registered, test, until_undrained};
 
 pub(crate) fn protocol_tests() -> Vec<Test> {
     vec![
@@ -214,8 +214,7 @@ impl World {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             self.server.shell.tell(|_| PIECE_BYTES);
             let _ = self.display.flush_clients();
-            let context = glib::MainContext::default();
-            while context.iteration(false) {}
+            drained();
         }
     }
 
@@ -562,7 +561,7 @@ fn a_group_out_of_bounds() {
     compositor
         .write_all(&said)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the global bound", || shell.is_bound());
+    until_undrained("the global bound", || shell.is_bound());
     // wl_registry.bind, the new object 4.
     assert_eq!(read_message(&mut compositor), (2, 0));
     let mut group = message(4, 1, &5_u32.to_ne_bytes());
@@ -571,7 +570,7 @@ fn a_group_out_of_bounds() {
     compositor
         .write_all(&group)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the connection's end", || lost.borrow().is_some());
+    until_undrained("the connection's end", || lost.borrow().is_some());
     let said = lost.borrow().clone().unwrap_or_default();
     assert!(
         said.starts_with("the compositor broke the protocol"),
@@ -607,16 +606,13 @@ fn a_message_in_parts() {
     // The part makes the socket readable, and the component reads it as
     // its loop turns, until the socket is drained: it waits for the rest
     // rather than ending.
-    let context = glib::MainContext::default();
-    while context.pending() {
-        context.iteration(false);
-    }
+    drained();
     assert_eq!(*lost.borrow(), None);
     assert!(!shell.is_bound());
     compositor
         .write_all(rest)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the global bound", || shell.is_bound());
+    until_undrained("the global bound", || shell.is_bound());
     assert_eq!(*lost.borrow(), None);
 }
 
@@ -656,7 +652,7 @@ fn a_started_component_speaks() {
         chosen: 0,
     });
     world.pump();
-    until("the switcher's entry", || state.switcher().n_items() == 1);
+    until_undrained("the switcher's entry", || state.switcher().n_items() == 1);
     state.switch_workspace(1);
     world.pump();
     assert_eq!(world.server.asked, ["workspace 1"]);

@@ -28,7 +28,7 @@ use gtk::pango;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, fresh_settings, of_type, opened, page, respond, said, scratch, session, settled,
+    activate, drained, fresh_settings, of_type, opened, page, respond, said, scratch, session,
     text_of, until, window,
 };
 
@@ -112,7 +112,7 @@ fn presented_dialog<T: IsA<adw::Dialog>>(window: &Window) -> T {
 /// Closes `dialog`, which `window` then no longer shows.
 fn closed(window: &Window, dialog: &impl IsA<adw::Dialog>) {
     dialog.close();
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none());
 }
 
@@ -145,13 +145,13 @@ fn page_shown(dialog: &impl IsA<gtk::Widget>, one: &str) -> Option<String> {
 /// Enter in a search.
 fn entered(search: &gtk::SearchEntry) {
     search.emit_by_name::<()>("activate", &[]);
-    settled();
+    drained();
 }
 
 /// Escape in a search.
 fn escaped(search: &gtk::SearchEntry) {
     search.emit_by_name::<()>("stop-search", &[]);
-    settled();
+    drained();
 }
 
 // The question before closing.
@@ -169,7 +169,7 @@ fn asked(window: &Window, documents: &[Document]) -> Asked {
         let reply = save_changes::ask(&parent, &documents).await;
         given.replace(Some(reply));
     });
-    settled();
+    drained();
     answer
 }
 
@@ -278,7 +278,7 @@ fn checks_held_weakly() {
         .unwrap_or_else(|| panic!("the row is in no group"));
     group.remove(first);
     drop(rows);
-    settled();
+    drained();
     assert!(
         freed.upgrade().is_none(),
         "the question holds a check while it waits"
@@ -445,7 +445,7 @@ fn encoding_reread() {
     let shown = marked_charsets(&rows);
     closed(&window, &dialog);
     document.set_charset("UTF-16".to_owned());
-    settled();
+    drained();
     assert_eq!(marked_charsets(&rows), shown, "a closed dialog followed");
     document.set_modified(false);
     window.destroy();
@@ -462,7 +462,7 @@ fn encoding_unasked() {
     let before = document.charset();
     WidgetExt::activate_action(&dialog, "document.encoding", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(
         document.charset(),
         before,
@@ -471,10 +471,10 @@ fn encoding_unasked() {
     assert_eq!(marked_charsets(&rows), vec![before.clone()]);
     closed(&window, &dialog);
     dialog.present(Some(&window));
-    settled();
+    drained();
     closed(&window, &dialog);
     document.set_charset("UTF-16".to_owned());
-    settled();
+    drained();
     assert_eq!(
         marked_charsets(&rows),
         vec![before],
@@ -595,17 +595,17 @@ fn language_chosen_is_offered() {
     let rust = language_row(&rows, Some("rust"));
     other.emit_by_name::<()>("row-activated", &[&rust]);
     other.emit_by_name::<()>("row-activated", &[&gtk::ListBoxRow::new()]);
-    settled();
+    drained();
     assert!(chosen_as(&document, "rust"), "a row of no language chose");
     other.emit_by_name::<()>("row-activated", &[&language_row(&rows, None)]);
-    settled();
+    drained();
     assert!(document.language().is_none());
     assert_eq!(document.language_choice(), Some(Language::Plain));
     document.choose_language(Some(&known_language("c")));
-    settled();
+    drained();
     assert_eq!(marked_languages(&rows), vec![Some("c".to_owned())]);
     other.emit_by_name::<()>("row-activated", &[&rust]);
-    settled();
+    drained();
     assert!(chosen_as(&document, "rust"));
     escaped(&search);
     assert!(window.visible_dialog().is_none(), "Escape left the dialog");
@@ -662,7 +662,7 @@ fn language_hidden() {
     ];
     let listed = LanguageDialog::new(&recent);
     listed.present(Some(&window));
-    settled();
+    drained();
     let (recent, _, others) = lists(&listed);
     assert_eq!(
         recent.iter().map(row_language).collect::<Vec<_>>(),
@@ -738,10 +738,10 @@ fn every_row() {
     });
     assert_eq!(settings.int(keys::INDENT_WIDTH), -1, "showing it wrote it");
     indent.set_value(2.0);
-    settled();
+    drained();
     assert_eq!(settings.int(keys::INDENT_WIDTH), 2);
     indent.set_value(4.0);
-    settled();
+    drained();
     assert_eq!(settings.int(keys::INDENT_WIDTH), -1, "the tab width again");
     let character: adw::ComboRow = titled(&dialog, "_Character");
     settings
@@ -754,7 +754,7 @@ fn every_row() {
     assert_eq!(settings.string(keys::INDENT_STYLE), "space");
     closed(&window, &dialog);
     fresh_settings();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -810,7 +810,7 @@ fn custom_font() {
     });
     for response in [gtk::ResponseType::Cancel, gtk::ResponseType::Other(42)] {
         font_chosen(&row, "Monospace 9", response);
-        settled();
+        drained();
         assert_eq!(
             points(&settings.string(keys::CUSTOM_FONT)),
             15,
@@ -821,7 +821,7 @@ fn custom_font() {
     assert!(settings.boolean(keys::USE_SYSTEM_FONT));
     closed(&window, &dialog);
     fresh_settings();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -867,7 +867,7 @@ fn locked_settings() {
     let dialog = presented_dialog::<Preferences>(&window);
     let indent: adw::SpinRow = titled(&dialog, "Spaces Per _Indent");
     indent.set_value(3.0);
-    settled();
+    drained();
     assert_eq!(settings.int(keys::INDENT_WIDTH), -1);
     let expander: adw::ExpanderRow = titled(&dialog, "Custom _Font");
     let switch = of_type::<gtk::Switch>(&expander)
@@ -879,7 +879,7 @@ fn locked_settings() {
     let font = settings.string(keys::CUSTOM_FONT);
     let row: adw::ActionRow = titled(&expander, &font);
     font_chosen(&row, "Monospace 15", gtk::ResponseType::Ok);
-    settled();
+    drained();
     assert_eq!(settings.string(keys::CUSTOM_FONT), font);
     closed(&window, &dialog);
     window.destroy();
@@ -893,10 +893,10 @@ fn without_settings() {
     let window = window();
     let dialog = glib::Object::new::<Preferences>();
     dialog.present(Some(&window));
-    settled();
+    drained();
     let indent: adw::SpinRow = titled(&dialog, "Spaces Per _Indent");
     indent.set_value(3.0);
-    settled();
+    drained();
     assert_eq!(settings.int(keys::INDENT_WIDTH), -1);
     let expander: adw::ExpanderRow = titled(&dialog, "Custom _Font");
     let switch = of_type::<gtk::Switch>(&expander)
@@ -907,7 +907,7 @@ fn without_settings() {
     let row: adw::ActionRow = titled(&expander, "");
     assert!(row.is_sensitive());
     row.emit_by_name::<()>("activated", &[]);
-    settled();
+    drained();
     assert!(font_dialogs().is_empty(), "a font was asked for nothing");
     assert!(settings.boolean(keys::USE_SYSTEM_FONT));
     closed(&window, &dialog);
@@ -929,7 +929,7 @@ fn sample_scheme() {
         .downcast::<sourceview5::Buffer>()
         .unwrap_or_else(|_| panic!("the sample is no GtkSourceView buffer"));
     let drawn = || {
-        settled();
+        drained();
         buffer
             .style_scheme()
             .map_or_default(|scheme| scheme.id().to_string())

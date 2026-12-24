@@ -8,6 +8,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::io::{ErrorKind, Read as _, Write as _};
+use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::sync::atomic::AtomicUsize;
@@ -15,7 +16,7 @@ use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_desktop_testkit::main_loop::until_unsettled;
+use atomos_desktop_testkit::wait::until_undrained;
 use atomos_greeter::greeter::Greeter;
 use atomos_greeter::program;
 use atomos_greeter::window::{Journal, Window};
@@ -31,7 +32,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
 use serde_json::{Value, json};
 
-use crate::{settled, until};
+use crate::{drained, until};
 
 /// The interface's name, before each method's and each error's.
 pub(crate) const INTERFACE: &str = "de.ts13.atomos.Login";
@@ -66,14 +67,6 @@ pub(crate) struct Peer {
     buffer: Vec<u8>,
 }
 
-/// What a look at the greeter's end found.
-enum Taken {
-    /// A whole frame, its terminating zero left off.
-    Frame(Vec<u8>),
-    /// The greeter closed its end.
-    Closed,
-}
-
 impl Peer {
     /// The daemon's end, and the greeter's.
     pub(crate) fn pair() -> (Self, UnixStream) {
@@ -97,35 +90,40 @@ impl Peer {
     }
 
     /// The next whole frame the greeter wrote, read while the main loop
-    /// runs; `None` where the greeter closed its end first.
+    /// runs; `None` where the greeter closed its end first. The wait is
+    /// woken by the daemon's end turning readable, watched by a source of
+    /// the main context, and dispatches nothing after the frame: what the
+    /// test reads next is the greeter as it was when it wrote it.
     fn frame(&mut self) -> Option<Vec<u8>> {
-        let read = RefCell::new(None);
+        let _readable = Readable::watching(self.stream());
+        let pulled = RefCell::new(Pulled::Pending);
         let peer = RefCell::new(self);
-        until_unsettled("the greeter's call", || {
-            let taken = peer.borrow_mut().taken();
-            let happened = taken.is_some();
-            *read.borrow_mut() = taken;
-            happened
+        until_undrained("the greeter's call", || {
+            if matches!(*pulled.borrow(), Pulled::Pending) {
+                let next = peer.borrow_mut().pulled();
+                *pulled.borrow_mut() = next;
+            }
+            !matches!(*pulled.borrow(), Pulled::Pending)
         });
-        match read.into_inner() {
-            Some(Taken::Frame(frame)) => Some(frame),
-            Some(Taken::Closed) | None => None,
+        match pulled.into_inner() {
+            Pulled::Frame(frame) => Some(frame),
+            Pulled::Ended => None,
+            Pulled::Pending => panic!("the wait ended on neither a frame nor the end"),
         }
     }
 
-    /// What the greeter's end holds, read without waiting: a whole frame,
-    /// its end closed, or `None` where it has written nothing whole yet.
-    fn taken(&mut self) -> Option<Taken> {
+    /// What has come on the daemon's end, read as far as it is there.
+    fn pulled(&mut self) -> Pulled {
         loop {
             if let Some(end) = self.buffer.iter().position(|byte| *byte == 0) {
                 let frame: Vec<u8> = self.buffer.drain(..=end).collect();
-                return Some(Taken::Frame(frame[..end].to_vec()));
+                return Pulled::Frame(frame[..end].to_vec());
             }
             let mut chunk = vec![0_u8; 65536];
             match self.stream().read(&mut chunk) {
-                Ok(0) => return Some(Taken::Closed),
+                Ok(0) => return Pulled::Ended,
                 Ok(read) => self.buffer.extend_from_slice(&chunk[..read]),
-                Err(error) if error.kind() == ErrorKind::WouldBlock => return None,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => return Pulled::Pending,
                 Err(error) => panic!("{}", atomos_error::said(&error)),
             }
         }
@@ -165,7 +163,7 @@ impl Peer {
 
     /// Whether the greeter wrote nothing more once the main loop settled.
     pub(crate) fn quiet(&mut self) -> bool {
-        settled();
+        drained();
         let mut chunk = [0_u8; 4096];
         match self.stream().read(&mut chunk) {
             Ok(read) => {
@@ -205,6 +203,41 @@ impl Peer {
     /// The daemon's end closed: the daemon ended.
     pub(crate) fn close(&mut self) {
         self.stream = None;
+    }
+}
+
+/// What has come on the daemon's end, as far as it is read.
+enum Pulled {
+    /// The next frame is still to come.
+    Pending,
+    /// The next whole frame, without its NUL.
+    Frame(Vec<u8>),
+    /// The greeter closed its end first.
+    Ended,
+}
+
+/// A socket watched on the main context: a source dispatched while it is
+/// readable -- or ended, which poll(2) reports whatever is asked -- which
+/// wakes a wait for what comes on it. Removed when it is dropped, also
+/// where the wait fails.
+struct Readable(Option<glib::SourceId>);
+
+impl Readable {
+    /// `socket` watched.
+    fn watching(socket: &UnixStream) -> Self {
+        Self(Some(glib_unix::unix_fd_add_local(
+            socket.as_raw_fd(),
+            glib::IOCondition::IN,
+            |_, _| glib::ControlFlow::Continue,
+        )))
+    }
+}
+
+impl Drop for Readable {
+    fn drop(&mut self) {
+        if let Some(source) = self.0.take() {
+            source.remove();
+        }
     }
 }
 
@@ -332,7 +365,7 @@ impl Rig {
             .row_at_index(index)
             .unwrap_or_else(|| panic!("a row {index}"));
         row.emit_activate();
-        settled();
+        drained();
     }
 
     /// Alice chosen and asked for her password.
@@ -384,14 +417,14 @@ impl Rig {
             .shown_entry()
             .unwrap_or_else(|| panic!("an entry is shown"));
         shown.emit_by_name::<()>("activate", &[]);
-        settled();
+        drained();
     }
 
     /// Escape pressed: the shortcut's action.
     pub(crate) fn escape(&self) {
         WidgetExt::activate_action(&self.window, "greeter.back", None)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        settled();
+        drained();
     }
 
     /// The message line's text.
@@ -439,7 +472,7 @@ impl Rig {
 impl Drop for Rig {
     fn drop(&mut self) {
         self.window.destroy();
-        settled();
+        drained();
     }
 }
 

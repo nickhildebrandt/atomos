@@ -187,35 +187,23 @@ mod tests {
     use std::thread::ThreadId;
     use std::time::Instant;
 
+    use atomos_desktop_testkit::wait::{completed_on, until_undrained_on};
     use atomos_testkit::timeout::Timeout;
     use glib::prelude::ObjectExt;
     use proptest::prelude::*;
 
     use super::{Panic, Sender, panic_text, run, run_for};
 
-    /// Iterates `context`, the thread's default, until `done` or the
-    /// answer's bound; a source at the bound wakes the wait.
-    fn until(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-        let bound = Timeout::Answer.duration();
-        let waking = glib::timeout_source_new(bound, None, glib::Priority::DEFAULT, || {
-            glib::ControlFlow::Break
-        });
-        waking.attach(Some(context));
-        let begun = Instant::now();
-        while !done() && begun.elapsed() < bound {
-            context.iteration(true);
-        }
-        waking.destroy();
-        assert!(done(), "{what} within {bound:?}");
-    }
-
     /// The output of the future `made` makes, run to its end on a context
     /// of the test's own, which is the thread's default as the future is
     /// made: GIO answers the worker on the context that was so as it began.
-    fn awaited<F: Future>(made: impl FnOnce() -> F) -> F::Output {
+    fn awaited<F: Future + 'static>(made: impl FnOnce() -> F) -> F::Output
+    where
+        F::Output: 'static,
+    {
         let context = glib::MainContext::new();
         context
-            .with_thread_default(|| context.block_on(made()))
+            .with_thread_default(|| completed_on(&context, "the work", made()))
             .expect("the context is this thread's")
     }
 
@@ -426,7 +414,7 @@ mod tests {
                 context.spawn_local(async move {
                     answered.replace(Some(ran.await.is_none()));
                 });
-                until(&context, "the first message came", || {
+                until_undrained_on(&context, "the first message came", || {
                     received.borrow().len() == 1
                 });
                 drop(owner);
@@ -436,7 +424,7 @@ mod tests {
                     "the work cancelled as its owner went"
                 );
                 open.send(()).expect("the work waits");
-                until(&context, "the run ended", || answer.borrow().is_some());
+                until_undrained_on(&context, "the run ended", || answer.borrow().is_some());
                 assert_eq!(*answer.borrow(), Some(true), "no owner to answer");
                 assert_eq!(
                     stopped.recv_timeout(Timeout::Answer.duration()).ok(),
@@ -529,9 +517,9 @@ mod tests {
                         .iter()
                         .any(|(each, _)| *each == number)
                 };
-                until(&context, "the queued message was taken", || gone(1));
+                until_undrained_on(&context, "the queued message was taken", || gone(1));
                 open.send(()).expect("the work waits");
-                until(&context, "the run ended", || answer.borrow().is_some());
+                until_undrained_on(&context, "the run ended", || answer.borrow().is_some());
                 assert_eq!(*answer.borrow(), Some(true), "no owner to answer");
                 assert!(received.borrow().is_empty(), "nothing reached anyone");
                 let dropped = dropped

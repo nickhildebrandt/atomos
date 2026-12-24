@@ -15,7 +15,7 @@ use atomos_desktop_testkit::picture;
 use gtk::gdk::{Key, ModifierType};
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
-use super::{on, press, settled};
+use super::{drained, on, press};
 
 /// The minus sign.
 const MINUS: &str = "\u{2212}";
@@ -47,7 +47,7 @@ fn choose(converter: &Converter, list: &str, unit: &str) {
         .unwrap_or_else(|| panic!("no unit {unit}"));
     super::part::<gtk::DropDown>(converter, list)
         .set_selected(u32::try_from(position).unwrap_or_else(|_| panic!("{position}")));
-    settled();
+    drained();
 }
 
 /// The identifier of the unit a list has chosen.
@@ -72,7 +72,7 @@ fn both(converter: &Converter) -> (String, String) {
 /// Gives a widget the focus.
 fn focus(widget: &impl IsA<gtk::Widget>) {
     assert!(widget.grab_focus(), "the widget took no focus");
-    settled();
+    drained();
 }
 
 /// Writes text into the edited entry through the panel, as its keys do.
@@ -93,7 +93,7 @@ fn key(entry: &gtk::TextView, keyval: Key, modifiers: ModifierType) -> bool {
         .find(|controller| controller.propagation_phase() == gtk::PropagationPhase::Capture)
         .unwrap_or_else(|| panic!("the entry has no key controller of the converter's"));
     let handled = controller.emit_by_name::<bool>("key-pressed", &[&keyval, &0_u32, &modifiers]);
-    settled();
+    drained();
     handled
 }
 
@@ -120,7 +120,7 @@ fn grouped(window: &Window, groups: &[&str]) -> String {
 fn act(converter: &Converter, action: &str) {
     WidgetExt::activate_action(converter, action, None)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
 }
 
 /// The display's clipboard.
@@ -150,7 +150,7 @@ fn converting(category: &str, from: &str, to: &str) -> (Window, Converter) {
     let window = super::window(View::Conversion);
     let converter = on(&window).converter();
     converter.set_category(category);
-    settled();
+    drained();
     choose(&converter, "from_combo", from);
     choose(&converter, "to_combo", to);
     press(&window, "cal.clear", None);
@@ -176,7 +176,7 @@ pub(crate) fn categories_and_units() {
     assert_eq!(converter.category(), "angle");
     assert_eq!(converter.chosen_units(), lists(&["degree"], &["radian"]));
     converter.set_category("length");
-    settled();
+    drained();
     assert_eq!(converter.category(), "length");
     choose(&converter, "from_combo", "meter");
     choose(&converter, "to_combo", "centimeter");
@@ -188,20 +188,20 @@ pub(crate) fn categories_and_units() {
     choose(&converter, "to_combo", "meter");
     assert_eq!(converter.texts(), pair("3000", "3"));
     converter.set_category("angle");
-    settled();
+    drained();
     assert_eq!(both(&converter), pair("degree", "radian"));
     converter.set_category("length");
-    settled();
+    drained();
     assert_eq!(both(&converter), pair("millimeter", "meter"));
     assert_eq!(
         converter.chosen_units(),
         lists(&["degree", "millimeter"], &["meter", "radian"])
     );
     converter.set_category("length");
-    settled();
+    drained();
     assert_eq!(both(&converter), pair("millimeter", "meter"));
     converter.set_category("no-such-category");
-    settled();
+    drained();
     assert_eq!(converter.category(), "angle");
     let categories = super::part::<gtk::DropDown>(&converter, "category_combo");
     let names = categories
@@ -212,7 +212,7 @@ pub(crate) fn categories_and_units() {
         .find(|position| names.string(*position).as_deref() == Some("Temperature"))
         .unwrap_or_else(|| panic!("no Temperature"));
     categories.set_selected(temperature);
-    settled();
+    drained();
     assert_eq!(converter.category(), "temperature");
     assert_eq!(both(&converter), pair("degree-celsius", "degree-celsius"));
     let described = format!("{:?}", converter.imp());
@@ -225,7 +225,7 @@ pub(crate) fn categories_and_units() {
 pub(crate) fn units_written() {
     let (window, converter) = converting("length", "meter", "inch");
     converter.set_category("weight");
-    settled();
+    drained();
     choose(&converter, "from_combo", "kilograms");
     choose(&converter, "to_combo", "pound");
     let conversion = on(&window).worksheet().conversion;
@@ -257,7 +257,7 @@ pub(crate) fn units_restored() {
     };
     window.open_tab(&worksheet);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     let converter = on(&window).converter();
     // The restored tab shows its own view's parts, not the Basic view's.
     assert!(converter.is_mapped(), "the converter is shown");
@@ -493,20 +493,20 @@ pub(crate) fn panel_pages() {
     focus(&from_entry);
     assert_eq!(page(&panel), "calc_dms_button");
     converter.set_category("temperature");
-    settled();
+    drained();
     assert_eq!(page(&panel), "calc_negative_button");
     converter.set_category("numberbase");
-    settled();
+    drained();
     assert_eq!(page(&panel), "calc_negative_button");
     converter.set_category("length");
-    settled();
+    drained();
     assert_eq!(page(&panel), "calc_blank_button");
     window.set_view(View::Basic);
-    settled();
+    drained();
     converter.set_category("angle");
-    settled();
+    drained();
     window.set_view(View::Conversion);
-    settled();
+    drained();
     assert_eq!(page(&panel), "calc_dms_button");
     window.destroy();
 }
@@ -537,7 +537,7 @@ pub(crate) fn panel_digits() {
     choose(&converter, "to_combo", "8");
     assert_eq!(enabled(), 7);
     converter.set_category("length");
-    settled();
+    drained();
     assert!(!hex.is_visible() && decimal.is_visible());
     window.destroy();
 }
@@ -550,7 +550,7 @@ pub(crate) fn focus_moves() {
     on(&window)
         .equation()
         .set_number_format(NumberFormat::Scientific);
-    settled();
+    drained();
     let (from_entry, to_entry) = entries(&converter);
     focus(&from_entry);
     entered(&window, "1234");
@@ -560,7 +560,7 @@ pub(crate) fn focus_moves() {
     focus(&to_entry);
     assert_eq!(converter.texts(), pair(thousands, "1234000"));
     assert!(window.child_focus(gtk::DirectionType::TabForward));
-    settled();
+    drained();
     assert_eq!(converter.texts(), pair(thousands, millions));
     focus(&from_entry);
     entered(&window, "x");
@@ -593,7 +593,7 @@ pub(crate) fn focus_moves() {
 pub(crate) fn grouped_digits() {
     let (window, converter) = converting("numberbase", "10", "16");
     on(&window).equation().set_show_thousands(true);
-    settled();
+    drained();
     let (from_entry, to_entry) = entries(&converter);
     focus(&from_entry);
     entered(&window, "65536");
@@ -619,7 +619,7 @@ pub(crate) fn display_format() {
     let equation = on(&window).equation();
     equation.set_show_thousands(true);
     equation.set_text("1");
-    settled();
+    drained();
     assert_eq!(
         converter.texts(),
         pair("5000", &grouped(&window, &["5", "000", "000"]))
@@ -627,12 +627,12 @@ pub(crate) fn display_format() {
     focus(&super::part::<gtk::DropDown>(&converter, "category_combo"));
     equation.set_show_thousands(false);
     equation.set_text("2");
-    settled();
+    drained();
     assert_eq!(converter.texts(), pair("5000", "5000000"));
     focus(&entries(&converter).1);
     equation.set_number_format(NumberFormat::Scientific);
     equation.set_text("3");
-    settled();
+    drained();
     assert_eq!(converter.texts(), pair("5\u{d7}10\u{b3}", "5000000"));
     window.destroy();
 }
@@ -708,7 +708,7 @@ pub(crate) fn context_menus() {
         for gesture in clicks(entry) {
             assert_eq!(gesture.button(), 3, "a secondary click");
             gesture.emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &4.0_f64]);
-            settled();
+            drained();
             assert!(menu_of(&converter, entry));
             menu_closed(&converter);
         }
@@ -765,7 +765,7 @@ pub(crate) fn paste_needs_an_entry() {
     focus(&super::part::<gtk::DropDown>(&converter, "category_combo"));
     clipboard().set_text("42");
     converter.paste();
-    settled();
+    drained();
     assert_eq!(converter.texts(), pair("0", "0"));
     let (from_entry, _) = entries(&converter);
     focus(&from_entry);
@@ -790,14 +790,14 @@ pub(crate) fn paste_needs_an_entry() {
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     // An entry that holds a value again ends the converter's failure.
     from_entry.buffer().set_text("42");
-    settled();
+    drained();
     assert_eq!(status(&converter), "");
     converter.paste();
     super::until("the clipboard's failure", || !status(&converter).is_empty());
     assert_eq!(status(&converter), "The clipboard holds no text to paste");
     assert_eq!(converter.texts(), pair("42", "4200"));
     from_entry.buffer().set_text("42");
-    settled();
+    drained();
     assert_eq!(status(&converter), "");
     act(&converter, "context-menu.popup");
     act(&converter, "context-menu.paste");
@@ -818,7 +818,7 @@ pub(crate) fn paste_needs_an_entry() {
         converter.texts().0.chars().count() == bound
     });
     buffer.set_text("42");
-    settled();
+    drained();
     assert_eq!(converter.texts(), pair("42", "4200"));
     clipboard().set_text("7");
     WidgetExt::activate_action(&window, "win.paste", None)
@@ -870,10 +870,10 @@ pub(crate) fn failures_stay_in_their_view() {
     focus(&super::part::<gtk::DropDown>(&converter, "category_combo"));
     assert_eq!(status(&converter), "");
     from_entry.buffer().set_text("x");
-    settled();
+    drained();
     assert_eq!(status(&converter), NOT_A_NUMBER);
     window.set_view(View::Basic);
-    settled();
+    drained();
     assert!(!line.is_visible(), "leaving the view ended the failure");
     assert!(on(&window).display().is_mapped());
     assert_eq!(
@@ -882,10 +882,10 @@ pub(crate) fn failures_stay_in_their_view() {
         "the display does not say the converter's failure"
     );
     from_entry.buffer().set_text("y");
-    settled();
+    drained();
     assert!(!line.is_visible(), "a failure while hidden is not said");
     window.set_view(View::Conversion);
-    settled();
+    drained();
     assert_eq!(status(&converter), "");
     window.destroy();
 }
@@ -899,7 +899,7 @@ pub(crate) fn listeners() {
     let count = |what: &str, change: &dyn Fn()| {
         let before = heard.get();
         change();
-        settled();
+        drained();
         assert!(heard.get() > before, "{what} was not heard");
     };
     count("a category", &|| converter.set_category("area"));

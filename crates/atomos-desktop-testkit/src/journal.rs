@@ -19,7 +19,7 @@
 //!
 //! An entry said on another thread -- an app's worker -- wakes the main
 //! loop the test waits on (`g_main_context_wakeup`), so that the wait sees
-//! it as it is said, never only when its bound ends ([`crate::main_loop`]).
+//! it as it is said, never only when its bound ends ([`crate::wait`]).
 //! The harness begins each test with nothing recorded, so that what one
 //! test said is not found by the next.
 
@@ -32,7 +32,7 @@ use atomos_journal::{Journal, Priority, Stream};
 use atomos_testkit::timeout::Timeout;
 use gtk::glib;
 
-use crate::main_loop::{self, Missed};
+use crate::wait::{self, Missed};
 
 /// Every entry said since the running test began, in the order said, and
 /// whether a wait has found it.
@@ -222,7 +222,7 @@ pub fn passed_over() {
 /// The first entry `sought` said since the running test began that no
 /// wait of the test has found yet, waited for on the main loop within an
 /// answer's bound ([`Timeout::Answer`]), and then the loop run until
-/// nothing is pending, as [`main_loop::until`] runs it.
+/// nothing is pending, as [`wait::until`] runs it.
 ///
 /// # Panics
 ///
@@ -231,12 +231,12 @@ pub fn passed_over() {
 #[track_caller]
 #[must_use]
 pub fn awaited(sought: Sought<'_>) -> Recorded {
-    let waited = main_loop::waited(Timeout::Answer, || first(&recorded_now(), sought).is_some());
+    let waited = wait::waited(Timeout::Answer, || first(&recorded_now(), sought).is_some());
     // The record's lock let go before a test fails, so that no later test
     // finds it poisoned.
     let found = found(sought, waited, &mut recorded_now());
     let entry = required(sought, waited, found);
-    main_loop::settled();
+    wait::drained();
     entry
 }
 
@@ -305,7 +305,7 @@ mod tests {
         Held, Keeping, Recorded, Sought, began, count, first, found, missed, passed_over, recorded,
         recorded_now, required,
     };
-    use crate::main_loop::Missed;
+    use crate::wait::Missed;
 
     const UNIT: FieldName = FieldName::new("UNIT");
 

@@ -18,11 +18,12 @@ use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::locale::Words;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::main_loop::ran_for;
+use atomos_desktop_testkit::wait::ran_for;
 use atomos_journal::Priority;
 
 use crate::{
-    SECOND, TENTH, clock as fixed, fresh_settings, registered, said, settled, test, until,
+    SECOND, TENTH, bus_drained, clock as fixed, fresh_settings, registered, said, test,
+    until_undrained,
 };
 
 /// A moment of the clocks' tests: a tenth of a second.
@@ -66,7 +67,7 @@ fn alone() -> adw::Application {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    bus_drained();
     application
 }
 
@@ -87,7 +88,7 @@ fn before_the_command_line() {
     application.activate();
     application.activate_action("stop-alarm", Some(&"nothing".to_variant()));
     application.activate_action("snooze-alarm", Some(&"nothing".to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(application.windows().len(), 0);
 }
 
@@ -116,11 +117,11 @@ fn runs() {
             .unwrap_or_else(|| panic!("no window"));
         held.borrow_mut().face = Some(window.panel().word().to_owned());
         application.activate();
-        settled();
+        bus_drained();
         held.borrow_mut().windows = windows(application).len();
         application.activate_action("stop-alarm", Some(&"nothing".to_variant()));
         application.activate_action("snooze-alarm", Some(&"nothing".to_variant()));
-        settled();
+        bus_drained();
         application.activate_action("quit", None);
     }));
     let handler = application.connect_window_added(move |application, _| {
@@ -151,7 +152,7 @@ fn runs() {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    bus_drained();
 }
 
 /// A clock the kernel refuses opens no window, and says why.
@@ -165,7 +166,7 @@ fn no_clock() {
     assert_eq!(opened.len(), 1);
     assert!(opened[0].is_visible());
     opened[0].destroy();
-    settled();
+    bus_drained();
 }
 
 /// Icons and sounds that do not register leave the window without them,
@@ -243,7 +244,7 @@ fn system_ticks() {
     clock.set_seconds(true);
     clock.set_seconds(true);
     assert!(clock.seconds());
-    until("two ticks of seconds", || ticks.get() >= 2);
+    until_undrained("two ticks of seconds", || ticks.get() >= 2);
     clock.set_seconds(false);
     assert!(!clock.seconds());
     let now = clock.timestamp();
@@ -263,7 +264,7 @@ fn system_ticks() {
             < far
     );
     drop(clock);
-    settled();
+    bus_drained();
 }
 
 /// Without a descriptor to spare, the kernel refuses a timer: the system's
@@ -307,7 +308,7 @@ fn system_deadline() {
     let schedule = clock
         .schedule(soon, Box::new(move || noted.set(true)))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the deadline", || met.get());
+    until_undrained("the deadline", || met.get());
     drop(schedule);
     let never = Rc::new(Cell::new(false));
     let noted = never.clone();
@@ -333,7 +334,7 @@ fn system_zone() {
     clock.set_zone(TimeZone::fixed(atomos_clocks_model_offset()));
     assert_eq!(changes.get(), 1);
     clock.reread_zone();
-    until("the machine's zone read back", || changes.get() == 2);
+    until_undrained("the machine's zone read back", || changes.get() == 2);
     assert_eq!(
         clock.zone(),
         TimeZone::try_system().unwrap_or(TimeZone::UTC),

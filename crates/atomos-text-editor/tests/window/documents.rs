@@ -19,7 +19,7 @@ use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, at, descendants, fresh_settings, opened, page, said, scratch, session, settled,
+    activate, at, descendants, drained, fresh_settings, opened, page, said, scratch, session,
     text_of, until, window, windows,
 };
 
@@ -58,7 +58,7 @@ fn typed() {
     let window = window();
     let page = page(&window);
     page.document().insert_at_cursor("Shopping list\nmilk\n");
-    settled();
+    drained();
     assert_eq!(
         page.title(),
         "Shopping list milk",
@@ -108,7 +108,7 @@ fn opened_twice() {
     let (_, file) = opened(&window, scratch.path(), "once.txt", b"once\n");
     windows().new_draft(&window);
     windows().open(&window, &file, None);
-    settled();
+    drained();
     assert_eq!(window.pages().len(), 2);
     assert!(
         page(&window)
@@ -654,7 +654,7 @@ fn read_only_file_system() {
     let page = Page::new(&document, &session().settings());
     window.add_page(&page, false);
     window.raise(&page);
-    settled();
+    drained();
     let marks: Vec<gtk::Image> = descendants(window.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Image>().ok())
