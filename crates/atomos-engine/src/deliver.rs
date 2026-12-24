@@ -59,7 +59,7 @@ use atomos_image::uki::{self, Payload, Profile, Section};
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{LastComponent, Resolved, Rootfs, Unresolvable};
 
 /// Where the kernel and its configuration live in the image.
 const BOOT: &str = "boot/";
@@ -526,6 +526,18 @@ pub enum Error {
         why: atomos_image::elf::Unmet,
     },
 
+    /// A path a program atomos puts into the image is started or linked by
+    /// goes round the image's symbolic links: a fault of whatever laid
+    /// them, said rather than answered for another file.
+    #[error("the loader or a library {program} needs")]
+    Unresolvable {
+        /// Which program.
+        program: &'static str,
+        /// Why, naming the path and the links.
+        #[source]
+        why: Unresolvable,
+    },
+
     /// The archive could not be built.
     #[error("the initramfs")]
     Initramfs(#[from] initramfs::Error),
@@ -804,14 +816,29 @@ fn measurement_drivers(
 /// # Errors
 ///
 /// [`Error::Unloadable`]: what the loader would not find in the image, or
-/// what only the machine decides.
+/// what only the machine decides; [`Error::Unresolvable`] for a path the
+/// loader looks at that goes round the image's links.
 pub fn needs(
     rootfs: &Rootfs,
     path: &str,
     program: &[u8],
     name: &'static str,
 ) -> Result<Vec<(String, Content)>, Error> {
-    needed(rootfs, path, program).map_err(|why| Error::Unloadable { program: name, why })
+    needed(rootfs, path, program).map_err(|unmet| match unmet {
+        Unmet::Loader(why) => Error::Unloadable { program: name, why },
+        Unmet::Unresolvable(why) => Error::Unresolvable { program: name, why },
+    })
+}
+
+/// Why a program cannot be started out of a tree: what [`needed`] answers,
+/// for its caller to say of the tree it asked about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unmet {
+    /// What the loader would not find in the tree, or what only the
+    /// machine decides, as the loader's search says it.
+    Loader(atomos_image::elf::Unmet),
+    /// A path the loader looks at goes round the tree's links.
+    Unresolvable(Unresolvable),
 }
 
 /// [`needs`], saying of a program that cannot be started only why.
@@ -819,25 +846,57 @@ pub(crate) fn needed(
     rootfs: &Rootfs,
     path: &str,
     program: &[u8],
-) -> Result<Vec<(String, Content)>, atomos_image::elf::Unmet> {
+) -> Result<Vec<(String, Content)>, Unmet> {
     let entries = rootfs.entries();
+    // Every path the loader looks at walked as the kernel walks it, by the
+    // one walk ([`file`]): a walk that goes round the image's links finds
+    // no file, and the first such is what the program cannot start for.
+    let looped: std::cell::RefCell<Option<Unresolvable>> = std::cell::RefCell::new(None);
+    let found = |candidate: &str| match file(rootfs, candidate) {
+        Ok(found) => found,
+        Err(why) => {
+            looped.borrow_mut().get_or_insert(why);
+            None
+        }
+    };
     // Each file the loader opens known by where it really is, the program
     // too where the image holds it: its `$ORIGIN` is the kernel's.
-    let (path, at) = match followed(entries, path) {
-        Some((at, ..)) => (format!("/{at}"), at),
+    let (path, at) = match found(path) {
+        Some((resolved, _)) => (format!("/{}", resolved.key), resolved.key),
         None => (path.to_owned(), String::new()),
     };
+    // Each file the walk found, by the path the loader looked at: what the
+    // closure is made of is taken from here, never walked a second time.
+    let walked: std::cell::RefCell<BTreeMap<String, (Resolved, &[u8])>> =
+        std::cell::RefCell::new(BTreeMap::new());
     let closure = atomos_image::elf::closure(
         &path,
         at,
         program,
         &atomos_image::elf::Loader::trusted(),
-        |candidate| followed(entries, candidate).map(|(at, bytes, _)| (at, bytes)),
-    )?;
+        |candidate| {
+            let (resolved, bytes) = found(candidate)?;
+            let key = resolved.key.clone();
+            walked
+                .borrow_mut()
+                .insert(candidate.to_owned(), (resolved, bytes));
+            Some((key, bytes))
+        },
+    );
+    if let Some(why) = looped.borrow_mut().take() {
+        return Err(Unmet::Unresolvable(why));
+    }
+    let closure = closure.map_err(Unmet::Loader)?;
+    let mut walked = walked.into_inner();
     let mut out: BTreeMap<String, Content> = BTreeMap::new();
-    // The program itself is laid by its caller: what it needs is the rest.
-    let objects = closure.objects.iter().skip(1);
-    for (at, bytes, links) in objects.filter_map(|object| followed(entries, &object.path)) {
+    // The program itself is laid by its caller: what it needs is the rest,
+    // each object at a path the loader found it at.
+    let needed = closure
+        .objects
+        .iter()
+        .skip(1)
+        .filter_map(|object| walked.remove(&object.path));
+    for (Resolved { key: at, links, .. }, bytes) in needed {
         for (link, target) in links {
             out.insert(link, Content::Symlink(target));
         }
@@ -869,112 +928,54 @@ pub fn loadable(
     needs(rootfs, path, program, name).map(|_| ())
 }
 
-/// A file found by its path: where it really is, its bytes, and each link on
-/// the way, by the path it is at and what it says.
-pub(crate) type Found<'a> = (String, &'a [u8], Vec<(String, String)>);
-
-/// The file at `path` in the image, followed through every link on the way.
-pub(crate) fn followed<'a>(
-    entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+/// The file at `path` in the image, every link on the way followed, its
+/// last component too ([`Rootfs::resolve`]), with its bytes -- a hard
+/// link's those of the file it names: `None` where the path names nothing
+/// in the image, or something other than a file.
+///
+/// # Errors
+///
+/// [`Unresolvable`] where the walk goes round the image's links.
+pub(crate) fn file<'a>(
+    rootfs: &'a Rootfs,
     path: &str,
-) -> Option<Found<'a>> {
+) -> Result<Option<(Resolved, &'a [u8])>, Unresolvable> {
     use atomos_modulekit::rootfs::Content as Is;
-    let (here, content, links) = walked(entries, path)?;
-    match content {
-        Is::File(bytes) => Some((here, bytes, links)),
-        Is::HardLink(target) => match &entries.get(target)?.content {
-            Is::File(bytes) => Some((here, bytes, links)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// The directory at `path` in the image, followed through every link on
-/// the way: where it really is.
-pub(crate) fn directory(
-    entries: &BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    path: &str,
-) -> Option<String> {
-    use atomos_modulekit::rootfs::Content as Is;
-    match walked(entries, path)? {
-        (here, Is::Directory, _) => Some(here),
-        _ => None,
-    }
-}
-
-/// What is at a path in the image: where it really is, what it is, and each
-/// link on the way.
-type Walked<'a> = (
-    String,
-    &'a atomos_modulekit::rootfs::Content,
-    Vec<(String, String)>,
-);
-
-/// What the image's root is, which the tree holds no entry for.
-static ROOT: atomos_modulekit::rootfs::Content = atomos_modulekit::rootfs::Content::Directory;
-
-/// What is at `path` in the image, followed through every link on the way
-/// as the kernel follows it: where it really is, what it is, and each link
-/// on the way, by the path it is at and what it says. A path that ends in
-/// `.` or `..`, or names the root, is the directory it ends at.
-fn walked<'a>(
-    entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    path: &str,
-) -> Option<Walked<'a>> {
-    use atomos_modulekit::rootfs::Content as Is;
-    let mut links = Vec::new();
-    let mut left: Vec<String> = path
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .map(str::to_owned)
-        .rev()
-        .collect();
-    let mut at: Vec<String> = Vec::new();
-    // As the kernel bounds it: a chain of links longer than this is a loop.
-    let mut hops = 40;
-    while let Some(part) = left.pop() {
-        match part.as_str() {
-            "." => continue,
-            ".." => {
-                at.pop();
-                continue;
-            }
-            _ => {}
-        }
-        at.push(part);
-        let here = at.join("/");
-        match &entries.get(&here)?.content {
-            Is::Symlink(target) => {
-                if hops == 0 {
-                    return None;
-                }
-                hops -= 1;
-                links.push((here, target.clone()));
-                at.pop();
-                if target.starts_with('/') {
-                    at.clear();
-                }
-                left.extend(
-                    target
-                        .split('/')
-                        .filter(|part| !part.is_empty())
-                        .map(str::to_owned)
-                        .rev(),
-                );
-            }
-            content if left.is_empty() => return Some((here, content, links)),
-            Is::Directory => {}
-            _ => return None,
-        }
-    }
-    let here = at.join("/");
-    let content = if here.is_empty() {
-        &ROOT
-    } else {
-        &entries.get(&here)?.content
+    let resolved = match rootfs.resolve(path, LastComponent::Follow) {
+        Ok(resolved) => resolved,
+        Err(error) if error.names_nothing() => return Ok(None),
+        Err(error) => return Err(error),
     };
-    Some((here, content, links))
+    let holder = format!("/{}", resolved.holder());
+    let bytes = match rootfs.entry(&holder).map(|entry| &entry.content) {
+        Some(Is::File(bytes)) => bytes.as_slice(),
+        _ => return Ok(None),
+    };
+    Ok(Some((resolved, bytes)))
+}
+
+/// The directory at `path` in the image, every link on the way followed,
+/// its last component too ([`Rootfs::resolve`]): where it is, as the image
+/// keys it -- the tree's root the empty key. `None` where the path names
+/// nothing in the image, or something other than a directory.
+///
+/// # Errors
+///
+/// [`Unresolvable`] where the walk goes round the image's links.
+pub(crate) fn directory(rootfs: &Rootfs, path: &str) -> Result<Option<String>, Unresolvable> {
+    let resolved = match rootfs.resolve(path, LastComponent::Follow) {
+        Ok(resolved) => resolved,
+        Err(error) if error.names_nothing() => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let directory = resolved.key.is_empty()
+        || matches!(
+            rootfs
+                .entry(&format!("/{}", resolved.key))
+                .map(|entry| &entry.content),
+            Some(atomos_modulekit::rootfs::Content::Directory)
+        );
+    Ok(directory.then_some(resolved.key))
 }
 
 /// What an image says of itself to whoever tests it: the claims its
@@ -1565,12 +1566,10 @@ fn configuration(bytes: &[u8]) -> BTreeMap<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
-    use atomos_modulekit::rootfs::{Content, Entry};
+    use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{
-        Booted, Rootfs, SCREEN_COMMAND_LINE, cmdline, directory, followed, needed, setup_release,
+        Booted, SCREEN_COMMAND_LINE, Unmet, cmdline, directory, file, needed, setup_release,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -1580,7 +1579,6 @@ mod tests {
     /// `_dl_get_origin`.
     #[test]
     fn a_program_s_origin_is_where_it_really_is() {
-        use atomos_modulekit::rootfs::Rootfs;
         use atomos_testkit::elf::Builder;
 
         let mut program = Builder::new();
@@ -1616,7 +1614,7 @@ mod tests {
         // Laid where the image holds nothing, its origin is where it is laid.
         assert!(matches!(
             laid("/init"),
-            Err(atomos_image::elf::Unmet::Library { library, .. }) if library == "libapp.so"
+            Err(Unmet::Loader(atomos_image::elf::Unmet::Library { library, .. })) if library == "libapp.so"
         ));
     }
 
@@ -1682,69 +1680,54 @@ mod tests {
         assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);
     }
 
-    fn link(target: &str) -> Entry {
-        Entry {
-            content: Content::Symlink(target.to_owned()),
-            ..Entry::file(Vec::new(), 0o777)
-        }
-    }
-
-    /// An image's entries as a layer could leave them, unchecked.
-    fn entries(listed: &[(&str, Entry)]) -> BTreeMap<String, Entry> {
-        listed
-            .iter()
-            .map(|(path, entry)| ((*path).to_owned(), entry.clone()))
-            .collect()
-    }
-
+    /// Verifies: REQ-ENGINE-4, REQ-ENGINE-5. Technique: partition. Oracle:
+    /// specification.
     #[test]
-    fn a_file_is_followed_through_links_dots_and_a_second_name_and_no_further() {
-        let image = entries(&[
-            ("lib64", link("usr/lib64")),
-            ("usr", Entry::directory(0o755)),
-            ("usr/lib64", Entry::directory(0o755)),
-            (
-                "usr/lib64/ld.so",
-                Entry::file(b"the loader".to_vec(), 0o755),
-            ),
-            (
-                "usr/lib64/ld-again.so",
-                Entry {
-                    content: Content::HardLink("usr/lib64/ld.so".to_owned()),
-                    ..Entry::file(Vec::new(), 0o755)
-                },
-            ),
-            (
-                "usr/lib64/to-a-directory",
-                Entry {
-                    content: Content::HardLink("usr".to_owned()),
-                    ..Entry::file(Vec::new(), 0o755)
-                },
-            ),
-            ("loop", link("loop")),
-        ]);
+    fn a_file_is_found_through_links_dots_and_a_second_name_and_a_loop_is_refused() {
+        let mut image = Rootfs::new();
+        image
+            .directory("/usr/lib64", 0o755, Owner::ROOT)
+            .expect("made");
+        image.link("/lib64", "usr/lib64").expect("linked");
+        image
+            .write("/usr/lib64/ld.so", b"the loader", 0o755)
+            .expect("written");
+        let second = |file: &str| Entry {
+            content: Content::HardLink(file.to_owned()),
+            ..Entry::file(Vec::new(), 0o755)
+        };
+        image
+            .put("/usr/lib64/ld-again.so", second("usr/lib64/ld.so"))
+            .expect("put");
+        // As a layer could leave it: another name for what is no file.
+        image
+            .restore("/usr/lib64/to-a-directory", second("usr"))
+            .expect("restored");
+        image.link("/loop", "loop").expect("linked");
         let found = |path: &str| {
-            followed(&image, path).map(|(at, bytes, links)| (at, bytes.to_vec(), links))
+            file(&image, path).map(|found| {
+                found.map(|(resolved, bytes)| (resolved.key, bytes.to_vec(), resolved.links))
+            })
         };
         let loader = (
             "usr/lib64/ld.so".to_owned(),
             b"the loader".to_vec(),
             vec![("lib64".to_owned(), "usr/lib64".to_owned())],
         );
-        assert_eq!(found("/lib64/ld.so"), Some(loader.clone()));
-        assert_eq!(found("/lib64/./../lib64/ld.so"), Some(loader));
+        assert_eq!(found("/lib64/ld.so"), Ok(Some(loader.clone())));
+        assert_eq!(found("/lib64/./../lib64/ld.so"), Ok(Some(loader)));
         // By its second name, at that name, its bytes the first one's.
         assert_eq!(
             found("/usr/lib64/ld-again.so"),
-            Some((
+            Ok(Some((
                 "usr/lib64/ld-again.so".to_owned(),
                 b"the loader".to_vec(),
                 Vec::new()
-            ))
+            )))
         );
         // A second name for what is no file; a name below a file; a
-        // directory, by name or by dots; the root; a link to itself, which
-        // the kernel gives up on.
+        // A second name for what is no file; a name below a file; a
+        // directory, by name or by dots; the root; nothing at all.
         for nothing in [
             "/usr/lib64/to-a-directory",
             "/usr/lib64/ld.so/more",
@@ -1752,9 +1735,9 @@ mod tests {
             "/",
             "/usr/..",
             "/usr/lib64/.",
-            "/loop",
+            "/usr/lib64/none.so",
         ] {
-            assert_eq!(found(nothing), None, "{nothing}");
+            assert_eq!(found(nothing), Ok(None), "{nothing}");
         }
         // A directory, through a link and dots, is where its path ends.
         for (path, at) in [
@@ -1763,9 +1746,27 @@ mod tests {
             ("/lib64", "usr/lib64"),
             ("/", ""),
         ] {
-            assert_eq!(directory(&image, path).as_deref(), Some(at), "{path}");
+            assert_eq!(directory(&image, path), Ok(Some(at.to_owned())), "{path}");
         }
-        assert_eq!(directory(&image, "/usr/lib64/ld.so"), None);
+        for nothing in ["/usr/lib64/ld.so", "/usr/lib64/none", "/none/deeper"] {
+            assert_eq!(directory(&image, nothing), Ok(None), "{nothing}");
+        }
+        // A link to itself, which the kernel gives up on after forty: said,
+        // with the link, never taken for a file that is not there.
+        let Err(Unresolvable::Loop { path, links }) = found("/loop") else {
+            panic!("{:?}", found("/loop"));
+        };
+        assert_eq!(path, "/loop");
+        assert_eq!(links.len(), 41);
+        assert!(
+            links
+                .iter()
+                .all(|(key, target)| key == "loop" && target == "loop")
+        );
+        assert!(matches!(
+            directory(&image, "/loop/x"),
+            Err(Unresolvable::Loop { .. })
+        ));
     }
 
     #[test]
