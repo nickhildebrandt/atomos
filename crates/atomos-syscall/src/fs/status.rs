@@ -250,7 +250,10 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::super::{AtFlags, CWD, FileType, Mode, OFlags, StatxAttributes, StatxFlags};
+    use super::super::{
+        AtFlags, CWD, FileType, Mode, OFlags, StatxAttributes, StatxFlags, Timestamps,
+    };
+    use crate::time::Timespec;
 
     #[test]
     fn the_root_of_a_mount_says_so_and_names_its_mount() {
@@ -389,14 +392,35 @@ mod tests {
 
     #[test]
     fn a_file_s_status_is_the_one_the_standard_library_reads() {
+        // A named pipe, whose access time moves only when a read takes bytes
+        // out of it: the four questions below see one status, whoever reads
+        // new files beside them. A regular file's access time moves with
+        // such a read between them (measurement 0096). Its three times set
+        // apart, a field read from another's place is told.
         let directory = tempfile::tempdir().expect("a directory");
-        let path = directory.path().join("file");
-        std::fs::write(&path, b"twelve bytes").expect("written");
+        let path = directory.path().join("pipe");
+        super::super::mknodat(CWD, &path, FileType::Fifo, Mode::from_raw_mode(0o600), 0)
+            .expect("made");
+        let times = Timestamps {
+            last_access: Timespec {
+                tv_sec: 1_000_000_000,
+                tv_nsec: 5,
+            },
+            last_modification: Timespec {
+                tv_sec: 1_234_567_890,
+                tv_nsec: 123_456_789,
+            },
+        };
+        super::super::utimensat(CWD, &path, &times, AtFlags::SYMLINK_NOFOLLOW).expect("set");
         let metadata = std::fs::metadata(&path).expect("there");
         let by_name = super::stat(&path).expect("asked");
-        let file = super::super::open(&path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
-            .expect("opened");
-        assert_eq!(super::fstat(&file).expect("asked"), by_name);
+        let pipe = super::super::open(
+            &path,
+            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("opened");
+        assert_eq!(super::fstat(&pipe).expect("asked"), by_name);
         assert_eq!(
             super::statat(CWD, &path, AtFlags::SYMLINK_NOFOLLOW).expect("asked"),
             by_name
@@ -408,7 +432,10 @@ mod tests {
         assert_eq!(by_name.st_uid, metadata.uid());
         assert_eq!(by_name.st_gid, metadata.gid());
         assert_eq!(by_name.st_rdev, metadata.rdev());
-        assert_eq!(by_name.st_size, 12);
+        assert_eq!(
+            by_name.st_size,
+            i64::try_from(metadata.size()).expect("small")
+        );
         assert_eq!(
             by_name.st_blksize,
             i64::try_from(metadata.blksize()).expect("small")
@@ -429,10 +456,19 @@ mod tests {
             (by_name.st_ctime, by_name.st_ctime_nsec),
             (metadata.ctime(), metadata.ctime_nsec())
         );
-        assert_eq!(
-            FileType::from_raw_mode(by_name.st_mode),
-            FileType::RegularFile
+        assert_eq!(FileType::from_raw_mode(by_name.st_mode), FileType::Fifo);
+        // A regular file's size and blocks, which no read moves.
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"twelve bytes").expect("written");
+        let (file, metadata) = (
+            super::stat(&path).expect("asked"),
+            std::fs::metadata(&path).expect("there"),
         );
+        assert_eq!(
+            (file.st_size, file.st_blocks),
+            (12, i64::try_from(metadata.blocks()).expect("small"))
+        );
+        assert_eq!(FileType::from_raw_mode(file.st_mode), FileType::RegularFile);
         assert_eq!(
             super::stat(directory.path().join("nothing")),
             Err(Errno::NOENT)
