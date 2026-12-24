@@ -56,7 +56,7 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 use crate::manifests::{self, Declared};
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// C-CRYPTO-1's id.
 const BOUNDARY: &str = "C-CRYPTO-1";
@@ -465,6 +465,9 @@ pub(crate) const OPENSSL: Rule = Rule {
     // A table of one row matched to the tree (decision 0279).
     class: Class::Positive,
     set: Set::Deps,
+    // The packages that link the binding, matched to the tree: a crate's
+    // finding rests on every manifest and the lock (decision 0261).
+    reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ],
     check: bound,
     breakers: &[
@@ -644,6 +647,9 @@ pub(crate) const AUDIT: Rule = Rule {
     // could speak below the policy (decision 0279, class S).
     class: Class::Security,
     set: Set::Deps,
+    // Who enables the feature and names the handshake, matched to the
+    // tree: an absence across every manifest and source.
+    reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ, "fuzz/targets/"],
     check: audited,
     breakers: &[

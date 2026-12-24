@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::manifests::toml_of;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LICENCE-1";
@@ -119,6 +119,7 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every crate excepted from the licence policy is fenced in to atomos-manual-build",
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: &[DENY],
     check,
     breakers: &[

@@ -36,7 +36,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test, place};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's stable id (decision 0279, in flight): CONTRIBUTING writes
 /// it beside §5d rule 22.
@@ -391,6 +391,7 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every Result in a signature of the workspace's code names its error: both its parameters",
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
@@ -539,7 +540,7 @@ mod tests {
 
     /// What the rule finds in `tree`.
     fn check(tree: &Tree) -> Vec<Finding> {
-        crate::check(&[RULE], tree)
+        crate::check(&[RULE], tree, crate::Scope::Whole)
     }
 
     /// The message of the one finding in a library of `source`.

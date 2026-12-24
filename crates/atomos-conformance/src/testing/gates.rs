@@ -51,7 +51,7 @@ use crate::listed::Listed;
 use crate::syntax::{is_punct, place, string_value, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TESTCODE-4";
@@ -110,6 +110,10 @@ pub(crate) const RULE: Rule = Rule {
     // ways, and a feature's gate against the rule's written form.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[LIST, ORACLES],
+    },
     places: &[CRATES, LIST, ORACLES],
     check,
     breakers: &[
@@ -742,7 +746,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ));
         }
     }
-    findings.extend(listed.unused(&excepted, ID, |key| {
+    findings.extend(listed.unused(tree, &excepted, ID, |key| {
         let named: Vec<&str> = key.iter().rev().map(String::as_str).collect();
         let now = if formed.contains(key) {
             "whose reason has one of rule 33's forms now"

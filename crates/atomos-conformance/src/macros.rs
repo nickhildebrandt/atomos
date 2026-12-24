@@ -37,7 +37,7 @@ use proc_macro2::{Ident, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, streams, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MACROS-1";
@@ -71,6 +71,10 @@ pub(crate) const RULE: Rule = Rule {
     // a workspace crate of procedural macros has a new one.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs", "toml"],
+        context: &[LIST],
+    },
     places: PLACES,
     check,
     breakers: &[
@@ -455,7 +459,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         }
     }
-    for (file, Row { line, count }) in &rows {
+    for (file, Row { line, count }) in rows.iter().filter(|(file, _)| tree.judges(file)) {
         let defines = found.get(file).map_or(0, Vec::len);
         if defines == 0 {
             findings.push(on_the_list(

@@ -18,7 +18,7 @@
 //!   `<app>`" -- says so and why, in the words of [`SHIPPED_NONE`] followed
 //!   by the reason; and says it only while it is so.
 
-use crate::{Case, Class, Finding, Rule, Set, Tree, workspace};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, workspace};
 
 /// The id of [`CONFORMANCE_RULE`] (decision 0279).
 const CONFORMANCE: &str = "R15.3";
@@ -295,6 +295,7 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     // call its tests make; two constants matched to each other.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: &["Cargo.toml", "crates/"],
     check: conformance,
     breakers: &[
@@ -360,6 +361,7 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
     // what its port document says of it.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: &["crates/", PORTS],
     check: shipped,
     breakers: &[

@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Rule, Set, Tree, syntax};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-BENCH-1";
@@ -141,6 +141,7 @@ pub(crate) const RULE: Rule = Rule {
     // tree's own.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: BREAKERS,

@@ -42,7 +42,7 @@ use syn::parse::Parser as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`PRINTED`] (decision 0279).
 const PRINTED_ID: &str = "C-SECRET-1";
@@ -99,6 +99,10 @@ pub(crate) const PRINTED: Rule = Rule {
     // derived `Debug`, the property of §5d.48 itself.
     class: Class::Security,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check: printed,
     breakers: &[
