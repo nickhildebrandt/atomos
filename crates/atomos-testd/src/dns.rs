@@ -24,7 +24,7 @@
 //! (RFC 7858), with the certificate the world's authority signed for the run
 //! (Q-150): what a machine asks Quad9 with since its resolvers prove their
 //! names by default. On a stream each message is after its length (RFC
-//! 1035, 4.2.2; [`atomos_testd::framed`]), a client's messages answered in
+//! 1035, 4.2.2; [`atomos_dns::tcp`]), a client's messages answered in
 //! the order they came, whole up to the 65535 octets a length says, on a
 //! thread a connection -- unbounded in number, as a world of one machine
 //! under test needs no more; one that says nothing for [`IDLE`] is closed,
@@ -311,7 +311,7 @@ pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<
         Carried::Datagram => {
             extended.map_or(PLAIN, |(size, _)| usize::from(size.clamp(512, EXTENDED)))
         }
-        Carried::Stream => atomos_testd::framed::LONGEST,
+        Carried::Stream => atomos_dns::tcp::LONGEST,
     };
     let whole = reply.bytes().ok()?;
     if whole.len() <= room {
@@ -527,11 +527,11 @@ fn conversing(
 ///
 /// The stream was cut within a message, or could not be read or written.
 fn conversation(mut stream: impl Read + Write, zone: &Zone) -> Result<(), std::io::Error> {
-    while let Some(query) = atomos_testd::framed::read(&mut stream)? {
+    while let Some(query) = atomos_dns::tcp::read(&mut stream)? {
         let Some(reply) = answer(&query, zone, Carried::Stream) else {
             return Ok(());
         };
-        atomos_testd::framed::write(&mut stream, &reply)?;
+        atomos_dns::tcp::write(&mut stream, &reply)?;
     }
     Ok(())
 }
@@ -895,11 +895,11 @@ mod tests {
         let mut client = connected(port);
         // Both in one write, as a client that pipelines sends them.
         let mut both = Vec::new();
-        atomos_testd::framed::write(&mut both, &first).expect("framed");
-        atomos_testd::framed::write(&mut both, &second).expect("framed");
+        atomos_dns::tcp::write(&mut both, &first).expect("framed");
+        atomos_dns::tcp::write(&mut both, &second).expect("framed");
         client.write_all(&both).expect("asked");
         for asked in [&first, &second] {
-            let reply = atomos_testd::framed::read(&mut client)
+            let reply = atomos_dns::tcp::read(&mut client)
                 .expect("read")
                 .expect("an answer");
             assert_eq!(
@@ -912,11 +912,8 @@ mod tests {
         // What is no query ends the conversation; the server says nothing.
         let mut response = query("a.root-servers.net", 1, false);
         response[2] |= 0x80;
-        atomos_testd::framed::write(&mut client, &response).expect("sent");
-        assert_eq!(
-            atomos_testd::framed::read(&mut client).expect("closed"),
-            None
-        );
+        atomos_dns::tcp::write(&mut client, &response).expect("sent");
+        assert_eq!(atomos_dns::tcp::read(&mut client).expect("closed"), None);
     }
 
     /// The world signed for a run whose resolvers prove `proven`: its zone,
@@ -958,8 +955,8 @@ mod tests {
             .connect("dns.quad9.net", connected(port))
             .expect("the world's resolver, proven");
         let asked = query("a.root-servers.net", 1, true);
-        atomos_testd::framed::write(&mut tls, &asked).expect("asked");
-        let reply = atomos_testd::framed::read(&mut tls)
+        atomos_dns::tcp::write(&mut tls, &asked).expect("asked");
+        let reply = atomos_dns::tcp::read(&mut tls)
             .expect("read")
             .expect("an answer");
         assert_eq!(Some(reply), answer(&asked, &zone, Carried::Stream));
@@ -972,8 +969,8 @@ mod tests {
         assert!(refused.contains("certificate verify failed"), "{refused}");
         // And a client that speaks no TLS is answered nothing.
         let mut plain = connected(port);
-        atomos_testd::framed::write(&mut plain, &asked).expect("asked");
-        let unanswered = atomos_testd::framed::read(&mut plain);
+        atomos_dns::tcp::write(&mut plain, &asked).expect("asked");
+        let unanswered = atomos_dns::tcp::read(&mut plain);
         assert!(
             !matches!(unanswered, Ok(Some(_))),
             "a plain query over TLS's port: {unanswered:?}"
@@ -1028,9 +1025,9 @@ mod tests {
         assert_eq!(Some(reply[..length].to_vec()), expected, "over UDP");
         // A stream on the same port.
         let mut plain = connected(ports.plain);
-        atomos_testd::framed::write(&mut plain, &asked).expect("asked");
+        atomos_dns::tcp::write(&mut plain, &asked).expect("asked");
         assert_eq!(
-            atomos_testd::framed::read(&mut plain).expect("read"),
+            atomos_dns::tcp::read(&mut plain).expect("read"),
             expected,
             "over TCP"
         );
@@ -1039,9 +1036,9 @@ mod tests {
             .expect("a client")
             .connect("dns.quad9.net", connected(ports.tls))
             .expect("proven");
-        atomos_testd::framed::write(&mut tls, &asked).expect("asked");
+        atomos_dns::tcp::write(&mut tls, &asked).expect("asked");
         assert_eq!(
-            atomos_testd::framed::read(&mut tls).expect("read"),
+            atomos_dns::tcp::read(&mut tls).expect("read"),
             expected,
             "over TLS"
         );

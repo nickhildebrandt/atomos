@@ -39,7 +39,6 @@ use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SocketAddrUnix;
 use serde::{Deserialize, Serialize};
 
-use crate::control::is_host_name;
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
 use crate::model::{Enforced, Kind, LINEAGE_DIGITS, Model, Object, is_lineage, lineage_of};
 use crate::transaction::Layers;
@@ -184,7 +183,7 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
                 if served
                     .hostname
                     .as_deref()
-                    .is_some_and(|name| !is_host_name(name))
+                    .is_some_and(|name| atomos_dns::name::host(name).is_err())
                     || crate::model::served_key(network.word(), address) != *key
                 {
                     return Err(refused());

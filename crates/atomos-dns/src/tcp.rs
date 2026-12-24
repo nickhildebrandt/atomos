@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A DNS message on a stream: two octets of its length, in network order,
-//! and the message after them (RFC 1035, 4.2.2). What DNS over TCP carries
-//! (RFC 7766, 8) and DNS over TLS inside its connection (RFC 7858, 3.3):
-//! the world's resolvers and the provider's zone server read their
-//! clients' messages so, and answer so.
+//! and the message after them (RFC 1035 section 4.2.2). What DNS over TCP
+//! carries (RFC 7766 section 8) and DNS over TLS inside its connection (RFC
+//! 7858 section 3.3): the dynamic DNS client's update and its zone's
+//! question, and the test world's resolvers and zone server, each read and
+//! write their messages so, by these two functions alone.
 //!
-//! Here, in the daemon's library, because what it reads comes from a
-//! client on the other end of a wire -- the machine under test, or anybody
-//! on its network -- and its fuzz target reads it from anything
-//! (`read_dns_frames`, CONTRIBUTING §5d rule 4).
+//! The functions read and write the stream they are handed and nothing
+//! else: whose socket it is, its TLS and its deadline are the caller's (the
+//! crate opens none, [`crate`]). What is read may come from anybody on the
+//! other end of a wire, so its fuzz target reads it from anything
+//! (`read_dns_frames`, CONTRIBUTING §7).
 //!
 //! A stream that ends where a message would begin has said everything; one
 //! that ends within a length or a message was cut short, and is an error,
@@ -169,11 +171,18 @@ mod tests {
         }
     }
 
+    /// Boundary values of RFC 1035 section 4.2.2's two octets: 65,535
+    /// written and read back whole, 65,536 refused before a byte is written.
     #[test]
     fn a_message_longer_than_a_length_says_is_refused_and_nothing_written() {
         let mut out = Vec::new();
         write(&mut out, &vec![7_u8; LONGEST]).expect("the longest there is");
         assert_eq!(&out[..2], &[0xff, 0xff]);
+        assert_eq!(
+            read(&mut Cursor::new(out)).expect("read"),
+            Some(vec![7_u8; LONGEST]),
+            "the longest read back whole"
+        );
         let mut out = Vec::new();
         let refused = write(&mut out, &vec![7_u8; LONGEST + 1]).expect_err("too long");
         assert_eq!(refused.kind(), ErrorKind::InvalidInput);

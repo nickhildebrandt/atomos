@@ -217,6 +217,7 @@ dependencies = [
  "atomos-cargo-configuration",
  "atomos-conformance",
  "atomos-debian",
+ "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
@@ -882,6 +883,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-dns",
  "atomos-error",
  "atomos-journal",
  "atomos-peer",
@@ -1003,6 +1005,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-dns",
  "atomos-error",
  "atomos-journal",
  "atomos-network-plan",

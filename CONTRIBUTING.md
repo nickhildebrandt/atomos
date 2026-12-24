@@ -985,10 +985,10 @@ can test.
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
-| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
+| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
-| `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
+| `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer that does no input or output, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
 | `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history |
@@ -1371,7 +1371,9 @@ inherited from the workspace, each by the crate it is:
   each network (decision 0137), and on `hex`, the SSID and the file name
   of a person's profile in hexadecimal (decision 0245); and on
   `atomos-accounts`, by which it reads the uids of the accounts its scopes
-  are granted to (decision 0290). It runs on the target, the one writer of
+  are granted to (decision 0290), and on `atomos-dns`, DNS's one reader of
+  a host name's text, by which it reads a served client's host name
+  (decision 0271). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
@@ -1388,9 +1390,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-dns` depends on nothing of this project. It reads and writes
   DNS's wire format and does nothing else -- no socket, no clock, no
   cryptography: a transaction signature's MAC is computed by its caller
-  over what the crate says is covered (decision 0271) -- so that every
-  crate that speaks DNS reads with one reader and inherits nothing through
-  it.
+  over what the crate says is covered (decision 0271), and the length
+  framing of DNS over TCP and TLS reads and writes a stream its caller
+  opened -- so that every crate that speaks DNS reads with one reader and
+  inherits nothing through it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, and `atomos-dns`, which
   reads and writes option 119's names. It decides and does
@@ -1770,16 +1773,21 @@ inherited from the workspace, each by the crate it is:
   of a lock a fold's merge of one reads each side with and whose writer of
   the resolved features `cargo xtask features` writes with, and on
   `atomos-debian`, the one reader of dpkg's status, which its preflight
-  reads the host's tools from (decision 0273); its `hardware` task starts
+  reads the host's tools from (decision 0273), and on `atomos-dns`, DNS's
+  one reader of a host name's text, by which it reads the name a machine's
+  key is made of (decision 0271); its `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263);
-  `atomos-conformance`, `atomos-cargo` and `atomos-debian` are leaves. None
-  of them links the product, so that the driver compiles in seconds after a
-  change of it and builds while a product crate does not, as the commit-msg
-  hook needs (decisions 0059 and 0200), and nothing depends on them. The
-  program runs in the repository, or copied into a test guest to record a
-  trace there, never on a machine atomos builds.
+  `atomos-conformance`, `atomos-cargo`, `atomos-debian` and `atomos-dns`
+  are leaves. None of them links the product, so that the driver compiles
+  in seconds after a change of it and builds while a product crate does
+  not, as the commit-msg hook needs (decisions 0059 and 0200); nothing
+  depends on the first three, while product crates depend on
+  `atomos-dns`, whose own edit alone can keep the driver from building
+  (decision 0200, amended 2026-12-24). The program runs in the repository,
+  or copied into a test guest to record a trace there, never on a machine
+  atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
   (decision 0071), on `atomos-output`, on `atomos-error`, whose one line
