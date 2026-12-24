@@ -21,8 +21,9 @@ use atomos_netlink::route::{
 use atomos_network_manager::departure::Held;
 use atomos_network_manager::intended::{Facts, IntendedRoute, intended};
 use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL, UNICAST};
+use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::{Conflict, Missing, Reconciler, compare};
-use atomos_network_plan::{Family, Prefix};
+use atomos_network_plan::{Family, Link, LinkKind, Prefix};
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
 use common::{CARDS, Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
@@ -210,7 +211,7 @@ fn a_declared_link_keeps_its_index_across_passes_and_restarts() {
         .retain(|address| address.link.word() != "iot");
     let plan = plan.ordered().expect("an order");
     let pass = reconciler
-        .pass(&mut fake, &intended(&plan, &leased()))
+        .pass(&mut fake, &intended(&plan, &Layer::default(), &leased()))
         .expect("a pass");
     assert!(pass.converged);
     assert_eq!(
@@ -332,6 +333,50 @@ fn a_refused_rule_is_asked_once_a_pass() {
     assert!(!pass.converged);
     assert_eq!(pass.failed.len(), 1);
     assert!(fake.held.link("lan").is_some_and(|lan| lan.up));
+}
+
+#[test]
+fn a_wireless_link_is_a_radio_and_a_wired_one_no_radio() {
+    // Partition of the plan's cards by the kernel's kind: a wireless link
+    // on a radio and on a wired card, a wired link on a radio. The oracle
+    // is the plan's word against the kernel's (decision 0245: a card's
+    // kind is the kernel's).
+    let mut plan = gateway().into_plan();
+    for card in ["wlan0", "wlan1"] {
+        plan.links.push(Link {
+            name: name(card),
+            kind: LinkKind::Wireless,
+            master: None,
+        });
+    }
+    let plan = plan.ordered().expect("an order");
+    let mut fake = Fake::with_cards(&CARDS);
+    fake.add("wlan0", KernelKind::Wireless, None);
+    fake.add("wlan1", KernelKind::Device, None);
+    fake.held
+        .links
+        .iter_mut()
+        .filter(|link| link.name == "lan_b")
+        .for_each(|link| link.kind = KernelKind::Wireless);
+    let pass = Reconciler::new()
+        .pass(&mut fake, &intended(&plan, &Layer::default(), &leased()))
+        .expect("a pass");
+    let mut conflicts: Vec<_> = pass
+        .conflicts
+        .iter()
+        .filter_map(|conflict| match conflict {
+            Conflict::Kind { name, found } => Some((name.as_str(), found.clone())),
+            _ => None,
+        })
+        .collect();
+    conflicts.sort_by_key(|(name, _)| *name);
+    assert_eq!(
+        conflicts,
+        [
+            ("lan_b", KernelKind::Wireless),
+            ("wlan1", KernelKind::Device)
+        ]
+    );
 }
 
 #[test]
@@ -544,7 +589,7 @@ fn a_changed_router_replaces_atomos_s_route_at_once() {
     // A reconciler that has not converged yet replaces its own route under
     // the key of one intended all the same -- in one write, so that the
     // table is never without a default route.
-    let changed = intended(&gateway(), &facts);
+    let changed = intended(&gateway(), &Layer::default(), &facts);
     let mut refusing = fake.clone();
     let pass = Reconciler::new().pass(&mut fake, &changed).expect("a pass");
     assert!(pass.converged);
@@ -709,6 +754,7 @@ fn a_virtual_wire_s_end_is_a_card_only_in_a_container() {
     let mut fake = veth();
     let contained = intended(
         &gateway(),
+        &Layer::default(),
         &Facts {
             contained: true,
             ..leased()
@@ -734,7 +780,7 @@ fn a_restart_that_kept_nothing_keeps_a_lease_s_objects_until_its_engine_tells_it
         awaited: [name("uplink")].into_iter().collect(),
         ..Facts::default()
     };
-    let waiting = intended(&gateway(), &awaited);
+    let waiting = intended(&gateway(), &Layer::default(), &awaited);
     assert_eq!(waiting.held.len(), 1, "{:?}", waiting.held);
     assert_eq!(waiting.held[0].link, name("uplink"));
     let mut restarted = Reconciler::new();
@@ -761,12 +807,18 @@ fn a_restart_that_kept_nothing_keeps_a_lease_s_objects_until_its_engine_tells_it
     assert!(held_address(&fake) && held_default(&fake));
     // The engine tells the lease: it is intended, and nothing is written.
     let told = restarted
-        .pass(&mut fake, &intended(&gateway(), &leased()))
+        .pass(
+            &mut fake,
+            &intended(&gateway(), &Layer::default(), &leased()),
+        )
         .expect("a pass");
     assert_eq!(told.applied, Vec::new());
     // The engine tells there is none: the last lease's objects go.
     let gone = restarted
-        .pass(&mut fake, &intended(&gateway(), &Facts::default()))
+        .pass(
+            &mut fake,
+            &intended(&gateway(), &Layer::default(), &Facts::default()),
+        )
         .expect("a pass");
     let mut words = gone
         .applied
@@ -794,15 +846,24 @@ fn only_an_awaited_network_without_a_lease_holds_its_last_lease() {
         awaited: [name("uplink")].into_iter().collect(),
         ..leased()
     };
-    assert_eq!(intended(&gateway(), &awaited).held, Vec::new());
-    assert_eq!(intended(&gateway(), &Facts::default()).held, Vec::new());
+    assert_eq!(
+        intended(&gateway(), &Layer::default(), &awaited).held,
+        Vec::new()
+    );
+    assert_eq!(
+        intended(&gateway(), &Layer::default(), &Facts::default()).held,
+        Vec::new()
+    );
 }
 
 #[test]
 fn a_lost_lease_takes_its_address_and_route_once_adopted() {
     let (mut fake, mut reconciler) = converged();
     let pass = reconciler
-        .pass(&mut fake, &intended(&gateway(), &Facts::default()))
+        .pass(
+            &mut fake,
+            &intended(&gateway(), &Layer::default(), &Facts::default()),
+        )
         .expect("a pass");
     assert!(pass.converged);
     let mut words = pass
@@ -852,7 +913,7 @@ fn a_member_leaves_its_master_and_a_tunnel_s_writer_brings_it_up() {
         .for_each(|link| link.master = None);
     let plan = plan.ordered().expect("an order");
     let pass = reconciler
-        .pass(&mut fake, &intended(&plan, &leased()))
+        .pass(&mut fake, &intended(&plan, &Layer::default(), &leased()))
         .expect("a pass");
     assert!(pass.converged);
     assert_eq!(
@@ -874,7 +935,7 @@ fn a_member_leaves_its_master_and_a_tunnel_s_writer_brings_it_up() {
         .for_each(|link| link.up = false);
     fake.held.routes.retain(|route| route.link != Some(vpn));
     let pass = reconciler
-        .pass(&mut fake, &intended(&plan, &leased()))
+        .pass(&mut fake, &intended(&plan, &Layer::default(), &leased()))
         .expect("a pass");
     assert!(pass.converged);
     assert_eq!(pass.applied, Vec::new());
@@ -1013,7 +1074,7 @@ fn an_ipv6_address_at_another_length_is_atomos_s_to_replace_and_another_s_to_lea
         .for_each(|address| address.local = prefix("2001:db8:5::1/56"));
     let plan = plan.ordered().expect("an order");
     let pass = reconciler
-        .pass(&mut fake, &intended(&plan, &leased()))
+        .pass(&mut fake, &intended(&plan, &Layer::default(), &leased()))
         .expect("a pass");
     assert!(pass.converged, "{pass:?}");
     assert_eq!(

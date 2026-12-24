@@ -98,6 +98,10 @@ const HANDSHAKE_FAILED: [u32; 2] = [2, 15];
 /// failure (15).
 const SAE_REFUSED: [u32; 2] = [1, 15];
 
+/// How many of the frequencies a profile was last joined on it keeps: a
+/// network's access points within reach are rarely on more channels.
+pub const REMEMBERED_FREQUENCIES: usize = 4;
+
 /// A profile a station joins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
@@ -788,7 +792,7 @@ impl Station {
         let frequency = u32::from(seen.frequency);
         profile.frequencies.retain(|known| *known != frequency);
         profile.frequencies.insert(0, frequency);
-        profile.frequencies.truncate(4);
+        profile.frequencies.truncate(REMEMBERED_FREQUENCIES);
         self.refusals = 0;
         self.refused = false;
         self.said = None;

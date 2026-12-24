@@ -28,6 +28,7 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
+use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -42,6 +43,7 @@ use crate::control::{
     self, DEFINITION, ElementRequest, Fact, LONGEST, REFUSED, RESYNC_REQUIRED, Request, TOO_MANY,
 };
 use crate::model::{Delta, Entry, Key, Kind, Model, Object, configured};
+use crate::profile::layer::Change;
 use crate::scope::{CONNECTIONS, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes};
 
 /// What a caller asks the service to make a transaction of.
@@ -51,6 +53,21 @@ pub enum Asking {
     Facts(Vec<Fact>),
     /// Enforcement it asks for.
     Elements(Vec<ElementRequest>),
+    /// Changes of a person's profiles and what they are joined on (layer
+    /// U), under a checkpoint rolled back unless confirmed within
+    /// `rollback` where it names one (research section 4.10).
+    Profiles {
+        /// The changes, made whole or not at all.
+        changes: Vec<Change>,
+        /// How long the checkpoint they are taken under waits to be
+        /// confirmed; none for changes made at once.
+        rollback: Option<Duration>,
+    },
+    /// The open checkpoint of this number confirmed: what was changed
+    /// under it kept.
+    Confirm(u64),
+    /// The open checkpoint of this number rolled back at once.
+    RollBack(u64),
 }
 
 /// A call answered once its transaction is made.
@@ -60,6 +77,8 @@ pub struct Asked {
     pub caller: u64,
     /// Who asked: an account's name, `root`, or a uid.
     pub who: String,
+    /// The uid on the connection's other end, as the kernel says it.
+    pub uid: u32,
     /// What.
     pub asking: Asking,
     /// Whether no reply is wanted.
@@ -335,6 +354,7 @@ fn handed(
     asked.push(Asked {
         caller: id,
         who: caller.who.clone(),
+        uid: caller.user.uid(),
         asking,
         oneway,
     });
