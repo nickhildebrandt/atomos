@@ -12,8 +12,8 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
     self, Accepting, Address, Answers, Capability, Command, Deadline, DevSeen, Device, Directories,
-    Exception, GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root, Service,
-    Shown, Starts, Stopped, SystemCalls, User,
+    Exception, GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root,
+    Service, Shown, Starts, Stopped, SystemCalls, User,
 };
 
 use common::units::{plain, unit_of};
