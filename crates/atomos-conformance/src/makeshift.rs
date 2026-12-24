@@ -27,17 +27,17 @@
 //! milestones, read in the same tree: a carrier that names no row removes
 //! nothing.
 //!
-//! A rule over a change (`RULE`, one of [`crate::CHANGE_RULES`]): the
-//! driver reads the base's tree and the change's and hands them in with
-//! the run's day: what the change adds against the base ([`grown`]), and
-//! what the change's list says of its days and carriers ([`held`]).
+//! A rule over a change (`RULE`, one of [`crate::CHANGE_RULES`]): each
+//! commit of the change against the tree before it, the owner's grants
+//! read in the change's base ([`grown`]), and what the change's last list
+//! says of its days and carriers on the day of the run ([`held`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::lists::records::{is_question, questions};
 use crate::lists::{NOTICE_DAYS, QUESTIONS};
 use crate::records::ids::ROADMAP;
-use crate::{Change, ChangeRule, Class, Day, Finding, Pair, Tree};
+use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Pair, Tree};
 
 /// The paragraph.
 pub const PARAGRAPH: &str = "\u{a7}3 makeshifts";
@@ -468,12 +468,12 @@ fn cited(text: &str) -> BTreeSet<String> {
 }
 
 /// The owner's grant the change's list `now` cites for moving a day
-/// later, where one holds: a question settled in the base's questions,
-/// that names the list by its path, and that the base's list, `was`, does
-/// not cite -- a grant given for what it comes with, never one the change
-/// writes and settles itself.
-fn granted(base: &Tree, was: Option<&str>, now: &str) -> Option<String> {
-    let settled = read(base, QUESTIONS).map(|text| questions(&text))?;
+/// later, where one holds: a question settled in the questions of the
+/// change's base, `grants`, that names the list by its path, and that the
+/// list before, `was`, does not cite -- a grant given for what it comes
+/// with, never one the change writes and settles itself.
+fn granted(grants: &Tree, was: Option<&str>, now: &str) -> Option<String> {
+    let settled = read(grants, QUESTIONS).map(|text| questions(&text))?;
     let before = was.map_or_else(BTreeSet::new, cited);
     cited(now).into_iter().find(|grant| {
         !before.contains(grant)
@@ -483,11 +483,12 @@ fn granted(base: &Tree, was: Option<&str>, now: &str) -> Option<String> {
     })
 }
 
-/// What the change `tree` adds to the list and to `Outside` against its
-/// `base`: every member, place, kind and case the base does not have, and
-/// every day it moves later than the base's but by the owner's grant.
+/// What the step `tree` adds to the list and to `Outside` against the
+/// tree before it, `base`: every member, place, kind and case that tree
+/// does not have, and every day it moves later than that tree's but by the
+/// owner's grant, read in the change's base, `grants`.
 #[must_use]
-pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
+pub fn grown(base: &Tree, tree: &Tree, grants: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
     let finding = |path: &str, line: usize, message: String| Finding {
         path: path.to_owned(),
@@ -503,7 +504,7 @@ pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
                 let was = read(base, LIST);
                 let text = read(tree, LIST).unwrap_or_default();
                 // A day moved later stands by the owner's grant alone.
-                if granted(base, was.as_deref(), &text).is_none() {
+                if granted(grants, was.as_deref(), &text).is_none() {
                     if let (Some(before), Some(after)) =
                         (was.as_deref().and_then(latest), latest(&text))
                         && after > before
@@ -771,16 +772,28 @@ pub(crate) const RULE: ChangeRule = ChangeRule {
     holds: HOLDS,
     class: Class::Security,
     places: PLACES,
-    check: grown_in,
+    compared: Some(Compared {
+        subject: LIST,
+        places: &[LIST, OUTSIDE],
+        present: |tree| tree.file(LIST).is_some(),
+        reads,
+        introduced: "3422a99af9b16e6ed047578793e0eb9e9babb367",
+        grown: grown_in,
+    }),
+    held: Some(held),
     breakers: BREAKERS,
     passers: PASSERS,
 };
 
-/// [`grown`] and [`held`] over `change`.
-fn grown_in(change: &Change) -> Vec<Finding> {
-    let mut findings = grown(&change.base, &change.tree);
-    findings.extend(held(&change.tree, change.today));
-    findings
+/// Whether the file at `path` of `tree` reads as the rule reads it: the
+/// list by its members, any other as it is.
+fn reads(tree: &Tree, path: &str) -> bool {
+    path != LIST || read(tree, LIST).is_some_and(|text| members(&text).is_ok())
+}
+
+/// [`grown`] over the step of `change`.
+fn grown_in(change: &Change<'_>) -> Vec<Finding> {
+    grown(change.before, change.tree, change.grants)
 }
 
 /// A list of one member, `A`, carried by the roadmap's row M9.2 until
@@ -825,6 +838,13 @@ const GRANT: (&str, &str) = (
 
 /// What the rule must find.
 const BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a base without the list, the change not its introduction",
+        says: "no verdict: the change holds crates/atomos-config/src/makeshift.rs",
+        base: &[],
+        tree: &[TWO, ROWS],
+        today: "2026-12-23",
+    },
     Pair {
         name: "a day moved later by a grant the change itself settles",
         says: "LATEST is 2027-01-29, later than the base's 2027-01-15",
@@ -872,10 +892,10 @@ const PASSERS: &[Pair] = &[
         today: "2026-12-23",
     },
     Pair {
-        name: "a base without the list, which the change introduces",
+        name: "the list taken out whole, as the list leaves the code",
         says: "",
-        base: &[],
-        tree: &[TWO, ROWS],
+        base: &[ONE, ROWS],
+        tree: &[ROWS],
         today: "2026-12-23",
     },
 ];
@@ -937,7 +957,7 @@ pub const LATEST: &str = "2027-01-15";
 
     fn messages(list: &str, outside: &str) -> Vec<String> {
         let (base, tree) = trees(list, outside);
-        grown(&base, &tree)
+        grown(&base, &tree, &base)
             .into_iter()
             .map(|finding| format!("{}:{} {}", finding.path, finding.line, finding.message))
             .collect()
@@ -1069,7 +1089,10 @@ pub const LATEST: &str = "2027-01-15";
 
         let mut tree = Tree::new();
         tree.insert(LIST, BASE);
-        assert_eq!(grown(&Tree::new(), &tree), Vec::<Finding>::new());
+        assert_eq!(
+            grown(&Tree::new(), &tree, &Tree::new()),
+            Vec::<Finding>::new()
+        );
     }
 
     #[test]
@@ -1405,7 +1428,7 @@ pub const LATEST: &str = "2027-01-15";
                 into.insert(QUESTIONS, questions);
             }
         }
-        let mut said = grown(&was, &tree);
+        let mut said = grown(&was, &tree, &was);
         said.extend(held(&tree, day(2027, 1, 16)));
         said.into_iter().map(|finding| finding.message).collect()
     }

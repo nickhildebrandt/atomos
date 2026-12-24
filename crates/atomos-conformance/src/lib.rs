@@ -19,7 +19,8 @@
 //! A check is found by what its finding names: the paragraph of CONTRIBUTING.md
 //! or the stable id it holds ([`Rule::paragraph`]). [`RULES`] is every rule over
 //! one tree, each of one stage's set ([`Set`]); [`CHANGE_RULES`] every rule over a
-//! change, which reads the tree against its base and the day of the run. Each
+//! change, which reads each commit against the tree before it, from the change's
+//! base, and its last tree on the day of the run ([`check_history`]). Each
 //! rule lives in a module, whose documentation says what it holds and why,
 //! and `docs/ci.md` says what each stage's rules hold. Beside them stand three
 //! checks the driver calls itself, being no rule over one tree: [`commits`],
@@ -87,7 +88,10 @@ mod yaml_corpus;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-pub use change::{CHANGE_RULES, Change, ChangeRule, Pair, change_places, check_change};
+pub use change::{
+    CHANGE_RULES, Change, ChangeRule, Compared, History, Judged, Pair, Step, change_places,
+    check_history, compared_places,
+};
 pub use day::Day;
 
 /// The files a commit holds, by their paths from the repository's root,
