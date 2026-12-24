@@ -226,7 +226,10 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), E
     crate::machine::bind(&mut read.config, &settings, every).with_context(|| match &file {
         Some((path, _)) => format!("{display} for the machine in {}", path.display()),
         None => format!("{display} on the sockets it names"),
-    })
+    })?;
+    // Bound, the cards of the machine's bonds are known: each is a place the
+    // ingress program judges a network at.
+    atomos_config::ingress::room(display, &read.config).map_err(Into::into)
 }
 
 /// The machine's vault in `kept_in` and its passphrase in its project's
@@ -2093,6 +2096,75 @@ mod tests {
         ] {
             assert!(said.contains(row), "{row:?} in {said}");
         }
+    }
+
+    #[test]
+    fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_judges() {
+        // Requirement: a bond only the settings file declares, which
+        // validating the configuration cannot see, is counted by its cards
+        // once the build binds it, and the build refused where the XDP
+        // ingress program's table of interfaces has no room (decision 0086;
+        // archreview-r39 R39-10). Technique: boundary (128 and 129 networks
+        // tagged on a bond of two cards: 256 and 258 places); oracle:
+        // specification -- the table's 256 entries.
+        use std::fmt::Write as _;
+
+        let bound = |count: u16| {
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-room-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let (mut declared, mut joined) = (String::new(), String::new());
+            let mut wired = String::from(
+                "hostname: gw\nbonds:\n  - name: trunk\n    sockets: [52:54:00:12:34:56, \
+                 52:54:00:12:34:57]\nnetworks:\n",
+            );
+            for number in 1..=count {
+                writeln!(
+                    declared,
+                    "  - name: n{number}\n    vlan: {number}\n    internet: none"
+                )
+                .expect("a string takes what is written");
+                writeln!(joined, "  - network: n{number}").expect("a string takes what is written");
+                writeln!(
+                    wired,
+                    "  - network: n{number}\n    socket: trunk\n    tagged: {}",
+                    number > 1
+                )
+                .expect("a string takes what is written");
+            }
+            let project = directory.path().join("atomos.project.yaml");
+            let file = directory.path().join("gw.atomos.yaml");
+            let settings = directory.path().join("gw.settings.yaml");
+            std::fs::write(
+                &project,
+                atomos_config::recommended::project_of(&format!("networks:\n{declared}")),
+            )
+            .expect("the project");
+            std::fs::write(&file, format!("target: vm\nnetworks:\n{joined}")).expect("the machine");
+            std::fs::write(&settings, wired).expect("the settings");
+            atomos_config::recommended::write(directory.path()).expect("its choices written");
+            let route = atomos_output::Output::new(false).route("Build gw");
+            let reading = crate::reading::Reading::on(&route);
+            let place = crate::reading::Place::Machine {
+                project,
+                name: "gw".to_owned(),
+                file,
+            };
+            let (display, mut read) =
+                crate::reading::checked(&place, &route, &reading).expect("it reads");
+            super::bound(&display, &mut read, Some(&settings))
+                .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        if let Err(why) = bound(128) {
+            panic!("256 places fit:\n{why}");
+        }
+        let why = bound(129).expect_err("258 places");
+        assert!(why.contains(" at 258 places "), "{why}");
+        assert!(
+            why.contains("\"n129\": its places run past the 256 the table holds"),
+            "{why}"
+        );
     }
 
     #[test]

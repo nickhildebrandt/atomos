@@ -1761,6 +1761,22 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
     let read = elements::read(&transition).unwrap();
     assert_eq!(Security::of(true, &read).word(), "wpa2Wpa3Personal");
     assert!(read.hash_to_element);
+    // An element that is unique, repeated: the RSN extension element
+    // saying otherwise the second time, and the RSN element itself.
+    let mut extension_twice = transition.clone();
+    extension_twice.extend([244, 1, 0x00]);
+    seed("read_bss_ies", "rsn-extension-twice.bin", &extension_twice);
+    assert_eq!(
+        elements::read(&extension_twice),
+        Err(elements::Error::Twice("RSN extension element"))
+    );
+    let mut rsn_twice = transition.clone();
+    rsn_twice.extend_from_slice(&transition[6..32]);
+    seed("read_bss_ies", "rsn-twice.bin", &rsn_twice);
+    assert_eq!(
+        elements::read(&rsn_twice),
+        Err(elements::Error::Twice("RSN element"))
+    );
     let owe = [
         0, 4, b'c', b'a', b'f', b'e', 221, 14, 0x50, 0x6f, 0x9a, 0x1c, 2, 0, 0, 0, 0, 2, 3, b'o',
         b'w', b'e',

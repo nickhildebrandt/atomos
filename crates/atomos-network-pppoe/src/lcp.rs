@@ -121,10 +121,16 @@ impl Options for LinkOptions {
     fn request(&mut self) -> Vec<u8> {
         let mut data = Vec::new();
         if let Some(mru) = self.mru {
-            data.extend(options::write(kind::MRU, &mru.to_be_bytes()));
+            data.extend(options::write(
+                kind::MRU,
+                options::Value::fixed(&mru.to_be_bytes()),
+            ));
         }
         if self.magic != 0 {
-            data.extend(options::write(kind::MAGIC, &self.magic.to_be_bytes()));
+            data.extend(options::write(
+                kind::MAGIC,
+                options::Value::fixed(&self.magic.to_be_bytes()),
+            ));
         }
         data
     }
@@ -135,14 +141,20 @@ impl Options for LinkOptions {
         let mut agreed = Agreed::default();
         for option in requested {
             let whole = || options::write(option.kind, option.value);
-            match (option.kind, option.value) {
+            match (option.kind, option.value.slice()) {
                 (kind::MRU, &[high, low]) => {
                     let mru = u16::from_be_bytes([high, low]);
                     let fitted = fitting(mru, self.limit);
                     if fitted == mru {
                         agreed.mru = Some(mru);
                     } else {
-                        naked.push((whole(), options::write(kind::MRU, &fitted.to_be_bytes())));
+                        naked.push((
+                            whole(),
+                            options::write(
+                                kind::MRU,
+                                options::Value::fixed(&fitted.to_be_bytes()),
+                            ),
+                        ));
                     }
                 }
                 (kind::AUTHENTICATION, value) => match Method::of(value) {
@@ -153,7 +165,10 @@ impl Options for LinkOptions {
                         Answer::Agree => agreed.method = Some(method),
                         Answer::Suggest => naked.push((
                             whole(),
-                            options::write(kind::AUTHENTICATION, &Method::ChapMd5.value()),
+                            options::write(
+                                kind::AUTHENTICATION,
+                                Method::ChapMd5.value().borrowed(),
+                            ),
                         )),
                     },
                     None => rejected.extend(whole()),
@@ -165,7 +180,13 @@ impl Options for LinkOptions {
                             self.loop_seen();
                         }
                         let fresh = drawn::other_than(self.fresh[1], self.magic);
-                        naked.push((whole(), options::write(kind::MAGIC, &fresh.to_be_bytes())));
+                        naked.push((
+                            whole(),
+                            options::write(
+                                kind::MAGIC,
+                                options::Value::fixed(&fresh.to_be_bytes()),
+                            ),
+                        ));
                     } else {
                         self.loops = 0;
                     }
@@ -178,7 +199,7 @@ impl Options for LinkOptions {
             Verdict::Nak(_)
                 if requested.iter().any(|option| {
                     option.kind == kind::AUTHENTICATION
-                        && Method::of(option.value) == Some(Method::Pap)
+                        && Method::of(option.value.slice()) == Some(Method::Pap)
                 }) =>
             {
                 self.policy.pap_naked();
@@ -194,7 +215,7 @@ impl Options for LinkOptions {
 
     fn naked(&mut self, suggested: &[ConfigurationOption<'_>]) {
         for option in suggested {
-            match (option.kind, option.value) {
+            match (option.kind, option.value.slice()) {
                 (kind::MRU, &[high, low]) => {
                     let mru = u16::from_be_bytes([high, low]);
                     // No more than the session carries and no less than a
