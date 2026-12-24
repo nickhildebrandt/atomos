@@ -1,7 +1,7 @@
 # 0082 -- No compatibility before 1.0
 
 **Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
-owner's voice (Q-452), to be asked again at 1.0 · **Amended by:** Q-535 (2026-12-23: no
+owner's voice (Q-452), to be asked again at 1.0; in the owner's register D-20260923-0320 (the owner, 2026-09-23 03:20: the networks and firewall schema may be thrown away whole) · **Amended by:** Q-535 (2026-12-23: no
 version or format number in any format of our own) · **Supersedes:** the automatic
 translation of former spellings in Q-331 and Q-337 (the rulebook's "Former
 spellings"), and the `atomos migrate` of the configuration-language audit's

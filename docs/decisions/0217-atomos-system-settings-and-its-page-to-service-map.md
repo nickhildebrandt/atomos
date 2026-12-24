@@ -5,7 +5,7 @@ roadmap M22.18 and reported; the scope of the Network Manager's
 subscription is open, below; the review's round of 2026-12-21 settled the
 slice with rows M22.75 to M22.78, Sound and Displays next; amended by
 [decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
-for Sound, Users, the clock's synchronisation and the layouts' names) · roadmap
+for Sound, Users, the clock's synchronisation and the layouts' names); in the owner's register D-20261220-2252 (the owner, 2026-12-20 22:52) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md) ·
 **Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
