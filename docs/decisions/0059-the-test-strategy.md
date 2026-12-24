@@ -12,7 +12,8 @@ a block's own QEMU tests before handover and stage 3's acceptance tests; the
 test laptop makes the releases and the nightly builds alone · **amended
 2026-12-18** by voice ([decision
 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)):
-the releases are built on `atomos-build4` and rebuilt on the router VM;
+the releases are built on `atomos-build4` (rebuilt on the router VM
+until 2026-12-24, when the owner struck the second build, D-20261224-0010);
 the test laptop signs them and tests hardware · **amended 2026-12-22**
 by [decision 0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
 (its section 13): what each test must establish and how deep each part is
@@ -189,7 +190,12 @@ Its scope is the whole code and every image; it may take one to two days.
   where the difference is significant; every measurement names the load of
   the machine it ran on;
 - **reproducibility**: the same image built on two machines, the laptop
-  and the development machine, compared byte for byte;
+  and the development machine, compared byte for byte *(struck 2026-12-24
+  by the owner's word D-20261224-0010, a release built once: nothing is
+  built on a second machine to be compared; repeatability is tested by
+  `package`'s second package of the same commit on the same machine,
+  [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+  point 6)*;
 - `distros`: atomos built and run on the supported host systems -- until
   1.0 Debian 13 alone, so in its place `package`: the release's Debian
   package made twice, installed and held to lintian
@@ -239,16 +245,17 @@ the clock, in none of the three stages, not even briefly. It is
 | Development | the development machine | writes the code, runs stage 1 at every commit; never waits -- a block that hangs gives way to the next; leaves a short hand-over note per block in the repository |
 | QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
 | Acceptance (stage 3, and a block's own QEMU tests) | the build VM | boots every virtual machine: a block's named QEMU tests before handover; stage 3's acceptance tests and everything else of it that boots an image, against the newest `develop` again and again, reporting what it finds as the next task |
-| Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, and the router's VM rebuilds each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)); the release key, a file, signs each version by itself once all tests and analyses are green (2026-12-23, D-20261223-0229, D-20261223-0652-2; interim until releasedeploy and releasesigner); the test laptop keeps the test key in its TPM, for tests, until 2026-12-31 (D-20261222-2202), signs no release, and tests hardware |
+| Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, once each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) as amended 2026-12-24, D-20261224-0010: no second build); the release key, a file, signs each version by itself once all tests and analyses are green (2026-12-23, D-20261223-0229, D-20261223-0652-2; interim until releasedeploy and releasesigner); the test laptop keeps the test key in its TPM, for tests, until 2026-12-31 (D-20261222-2202), signs no release, and tests hardware |
 | Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock; mutation also in stage 2 on a block's own diff for critical code, and across all of atomos toward 100 % (2026-12-23, D-20261223-0803); once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
 
 **Amended 2026-12-20** (reconciliation R-41; Q-586), the table's
 *Release* row written to it on 2026-12-22. The owner, 2026-12-18 about 19:10: releases go simply to a new
 Azure VM, its price approved, and the laptop is the coordinator's to use
 on its own (translated from the German) -- this amends Q-516. `atomos-build4`, a Spot VM
-addressed by name alone, builds the releases and the nightly builds; the
-router's VM rebuilds each from the same commit and lock list ([decision
-0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md));
+addressed by name alone, builds the releases and the nightly builds, once
+each ([decision
+0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
+until 2026-12-24 the router's VM rebuilt each, D-20261224-0010);
 the test laptop was to sign with a key sealed in its TPM -- since
 2026-12-22 22:02 the test key, for tests, until 2026-12-31, signing no
 release (D-20261222-2202), and since 2026-12-23 the release key is a file

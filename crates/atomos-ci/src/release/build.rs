@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A builder's half of decision 0115: a release's artefacts listed in its
+//! A build of decision 0115: a release's artefacts listed in its
 //! `SHA256SUMS`, and what was built said in its statement
-//! ([`crate::release::provenance`]) -- `cargo xtask release build`, the
-//! same command on both builders (roadmap M2.10):
+//! ([`crate::release::provenance`]) -- `cargo xtask release build`, one
+//! command for both kinds of build (roadmap M2.10):
 //!
-//! - **the release VM's** ([`Environment::Reference`], decision 0115 §1)
+//! - **the release's** ([`Environment::Reference`], decision 0115 §1)
 //!   packages the programs stage 3 built and tested, in stage 3's own
 //!   checkout and target directory, compiling nothing: the commit's
 //!   `ci/release-package.sh` refuses a package of programs nobody tested.
-//!   What is signed is then what stage 3 tested;
-//! - **the router's VM's** ([`Environment::Changed`]) rebuilds the release
+//!   A release is built once (decision 0115 as amended on 2026-12-24,
+//!   D-20261224-0010), and what is signed is then what stage 3 tested;
+//! - **a rebuild** ([`Environment::Changed`]) compiles the release anew
 //!   from the commit alone, in a checkout and a target directory of its
-//!   own, compiling everything anew (`--compile`).
+//!   own (`--compile`), to show with `release compare` that builds are
+//!   repeatable; no job runs it.
 //!
-//! **The surroundings changed on purpose** (Q-328, roadmap M2.8). The two
-//! builds differ already in their machine, their account, their paths and
-//! their time; [`Environment::Changed`] changes, beside that, what reaches
+//! **The surroundings changed on purpose** (Q-328, roadmap M2.8). Two
+//! builds differ already in their time, and may in their machine;
+//! [`Environment::Changed`] changes, beside that, what reaches
 //! the build and one machine can change without root: the modes of the
 //! checkout's files (cloned under the mask `077`), the number of cores
 //! cargo is given (half), the home and the user's name, and the paths of
@@ -26,14 +28,14 @@
 //! TZ=UTC`, `umask 022`), so that a build is independent of them by that
 //! normalisation, and none set before it would reach the build.
 //! [`Environment::Reference`] is the driver's own: every core, mask `022`.
-//! A release that differs between the two took something in from what
-//! differs, and is not signed. Neither inherits what a caller's
+//! A build that differs between the two took something in from what
+//! differs, and is not repeatable. Neither inherits what a caller's
 //! environment would have the compiler do ([`UNINHERITED`]), and both are
 //! given the commit's time as `SOURCE_DATE_EPOCH`.
 //!
 //! **The version is the commit's**: the workspace's version at the commit,
 //! a nightly of the day the commit was made (UTC) -- never the day of the
-//! build, which two builders on either side of midnight would not share.
+//! build, which two builds on either side of midnight would not share.
 //!
 //! What it leaves, under `<builds>/`:
 //!
@@ -41,10 +43,11 @@
 //!   `provenance.json`, made whole under `<commit>.part/` and moved there in
 //!   one step; a commit built already is not built again;
 //! - `<commit>.work/`: the build's log, and a rebuild's checkout, kept as
-//!   evidence (decision 0115, §3) while the build is kept, a rebuild's
-//!   target directory removed as the next build starts;
-//! - `<commit>.evidence/`: where the release lane keeps a refusal of the
-//!   build and `diffoscope`'s report on it ([`crate::release::evidence`]);
+//!   evidence while the build is kept, a rebuild's target directory removed
+//!   as the next build starts;
+//! - `<commit>.evidence/`: where `release compare --evidence` keeps a
+//!   refusal of the build and `diffoscope`'s report on it
+//!   ([`crate::release::evidence`]);
 //!   a refused build whose report is not made yet is kept out of the
 //!   rotation, and goes with its evidence once the report is there;
 //! - the newest [`KEPT`] builds, the older removed as a build starts, with
@@ -61,7 +64,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::machine::{self, Told};
 use crate::process::{self, Program, Waited};
-use crate::release::provenance::{Made, Statement};
+use crate::release::provenance::{Made, Source, Statement};
 use crate::release::sums::{Digest, Malformed, Sums, valid_name};
 use crate::repository;
 
@@ -69,7 +72,7 @@ use crate::repository;
 /// keeps the newest seven releases.
 pub const KEPT: usize = 7;
 
-/// The longest a release build may take: the router's VM built the release
+/// The longest a release build may take: a rebuild compiled the release
 /// programs anew in 8 min 15 s on 6 cores (decision 0115, 2026-12-18), and
 /// the package and the desktop's programs at most quadruple that; a slower
 /// day ten times as long.
@@ -398,7 +401,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     ));
     let started = now();
     prepared(root, &commit, &checkout, target.is_some())?;
-    let version = version_of(&checkout, &commit)?;
+    let Source { version, lock } = source_of(&checkout, &commit)?;
     let epoch = epoch_of(&checkout, &commit)?;
     let toolchain = toolchain(&checkout, &surroundings)?;
     let out = work.join("out");
@@ -418,7 +421,6 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     // file is, whatever mask it was built under.
     let _ = atomos_syscall_process::process::umask(0o022);
     let sums = summed(&out)?;
-    let lock = lock_of(&checkout)?;
     let part = builds.join(format!("{commit}.part"));
     fs::create_dir_all(&part).map_err(unmade(&part))?;
     for entry in sums.entries() {
@@ -577,13 +579,29 @@ pub fn is_commit(name: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// What `commit` makes a release's version and lock list, read by Git
+/// in `directory` -- a checkout of the commit, or the repository the
+/// signing lane reads: the build states them, and the lane holds the
+/// release to them ([`crate::release::provenance::Release::sourced`]).
+///
+/// # Errors
+///
+/// Where Git cannot show the commit's manifest or lock list, or the
+/// manifest names no version.
+pub fn source_of(directory: &Path, commit: &str) -> Result<Source, Error> {
+    Ok(Source {
+        version: version_of(directory, commit)?,
+        lock: lock_of(directory, commit)?,
+    })
+}
+
 /// The release's version: the workspace's at the commit, a nightly of the
 /// commit's day (UTC).
-fn version_of(checkout: &Path, commit: &str) -> Result<String, Error> {
-    let manifest = fs::read_to_string(checkout.join("Cargo.toml")).map_err(unmade(checkout))?;
-    let base = workspace_version(&manifest).ok_or(Error::Unversioned)?;
+fn version_of(directory: &Path, commit: &str) -> Result<String, Error> {
+    let manifest = repository::asked(directory, &["show", &format!("{commit}:Cargo.toml")], None)?;
+    let base = workspace_version(&String::from_utf8_lossy(&manifest)).ok_or(Error::Unversioned)?;
     let day = repository::asked(
-        checkout,
+        directory,
         &[
             "log",
             "-1",
@@ -743,9 +761,11 @@ fn summed(out: &Path) -> Result<Sums, Error> {
     Sums::read(&sha256sum(out, &names)?).map_err(Error::Unsummed)
 }
 
-/// The lock list's SHA-256.
-fn lock_of(checkout: &Path) -> Result<Digest, Error> {
-    let said = sha256sum(checkout, &["Cargo.lock".to_owned()])?;
+/// The SHA-256 of the commit's lock list, as committed: what `cargo
+/// --locked` builds with.
+fn lock_of(directory: &Path, commit: &str) -> Result<Digest, Error> {
+    let lock = repository::asked(directory, &["show", &format!("{commit}:Cargo.lock")], None)?;
+    let said = answered(&Program::new("sha256sum").input(lock))?;
     let said = String::from_utf8_lossy(&said);
     said.get(..64)
         .and_then(Digest::of_text)
@@ -796,8 +816,110 @@ fn unmade(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 mod tests {
     use std::path::Path;
 
-    use super::{Environment, Homes, KEPT, cleared, host, is_commit, workspace_version};
+    use atomos_testkit::run::Run;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{
+        Environment, Error, Homes, KEPT, answered, cleared, host, is_commit, source_of,
+        workspace_version,
+    };
+    use crate::process::Program;
     use crate::release::evidence::{REFUSAL, REPORT};
+    use crate::release::provenance::Source;
+    use crate::release::sums::Digest;
+
+    /// Git run in `directory` as the tests' committer, every commit of
+    /// 2026-12-22, 10:00 UTC: what it said.
+    fn git(directory: &Path, arguments: &[&str]) -> String {
+        let said = Run::new("git")
+            .args(arguments)
+            .current_dir(directory)
+            .env("GIT_AUTHOR_NAME", "atomos")
+            .env("GIT_AUTHOR_EMAIL", "tests@atomos.invalid")
+            .env("GIT_COMMITTER_NAME", "atomos")
+            .env("GIT_COMMITTER_EMAIL", "tests@atomos.invalid")
+            .env("GIT_AUTHOR_DATE", "2026-12-22T10:00:00Z")
+            .env("GIT_COMMITTER_DATE", "2026-12-22T10:00:00Z")
+            .timeout(Timeout::Answer)
+            .output()
+            .expect("git ran");
+        assert!(said.status.success(), "git {arguments:?}");
+        String::from_utf8_lossy(&said.stdout).trim().to_owned()
+    }
+
+    #[test]
+    fn a_program_that_ends_badly_is_refused_with_the_command_and_what_it_said() {
+        // Partition: a program that ends well gives its output; one that
+        // ends with a failing status is refused, naming the command as it
+        // was asked and its errors, trimmed -- `sha256sum` of a file that
+        // is not there, which says so on its standard error.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::write(directory.path().join("here"), "a\n").expect("written");
+        let summed = |name: &str| {
+            answered(
+                &Program::new("sha256sum")
+                    .arg("--")
+                    .arg(name)
+                    .current_dir(directory.path()),
+            )
+        };
+        assert_eq!(
+            summed("here").expect("summed"),
+            b"87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7  here\n"
+        );
+        let refused = summed("gone").expect_err("refused");
+        assert!(
+            matches!(
+                &refused,
+                Error::Refused { program, said }
+                    if program == "sha256sum -- gone" && said == "sha256sum: gone: No such file or directory"
+            ),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_commit_s_version_and_lock_list_are_read_from_the_commit_not_the_working_tree() {
+        // Oracle: the version is the workspace's at the commit, a nightly
+        // of the commit's day; the lock list's SHA-256 is `sha256sum`'s of
+        // the committed bytes ("a\n"). The working tree is then changed in
+        // both files, uncommitted, and nothing of it may be read: the lane
+        // reads the repository, whose tree need not hold the commit.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "--quiet", "--initial-branch=main"]);
+        let manifest = |version: &str| {
+            format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{version}\"\n")
+        };
+        std::fs::write(root.join("Cargo.toml"), manifest("0.2.0")).expect("written");
+        std::fs::write(root.join("Cargo.lock"), "a\n").expect("written");
+        git(root, &["add", "--all"]);
+        git(root, &["commit", "--quiet", "--message", "the commit"]);
+        let commit = git(root, &["rev-parse", "HEAD"]);
+        std::fs::write(root.join("Cargo.toml"), manifest("9.9.9")).expect("written");
+        std::fs::write(root.join("Cargo.lock"), "b\n").expect("written");
+        assert_eq!(
+            source_of(root, &commit).expect("read"),
+            Source {
+                version: "0.2.0-nightly.20261222".to_owned(),
+                lock: Digest::of_text(
+                    "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+                )
+                .expect("a digest"),
+            }
+        );
+        // A commit with no lock list has no source.
+        git(root, &["rm", "--quiet", "--force", "Cargo.lock"]);
+        git(root, &["commit", "--quiet", "--message", "lockless"]);
+        let lockless = git(root, &["rev-parse", "HEAD"]);
+        let said = atomos_error::said(&source_of(root, &lockless).expect_err("no lock list"));
+        assert!(
+            said.contains(&format!(
+                "{lockless}:Cargo.lock failed: fatal: path 'Cargo.lock'"
+            )),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_build_starts_with_the_unfinished_cleared_and_the_newest_builds_kept() {
