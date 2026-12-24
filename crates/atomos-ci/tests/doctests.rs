@@ -107,6 +107,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             deadline: &|job| {
                 deadline::of_job(job.stage, "feature", &[], &deadline::Work::default())
             },
+            opening: None,
         },
     )
     .expect("run")

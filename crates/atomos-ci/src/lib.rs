@@ -116,6 +116,7 @@ pub mod kept_cases;
 pub mod listing;
 pub mod machine;
 pub mod model;
+pub mod partition;
 pub mod plan;
 pub mod process;
 pub mod reaper;
