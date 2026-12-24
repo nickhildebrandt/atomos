@@ -404,13 +404,15 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
 }
 
 #[test]
-#[test]
 fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     logind.switch_to(3).expect("switched");
-    assert_eq!(stand_in.calls().last().map(String::as_str), Some("SwitchTo 3"));
+    assert_eq!(
+        stand_in.calls().last().map(String::as_str),
+        Some("SwitchTo 3")
+    );
     let refused = logind.switch_to(64).expect_err("no such terminal");
     assert!(atomos_error::said(&refused).contains("Invalid virtual terminal"));
     drop(logind);
@@ -425,7 +427,12 @@ fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
     let mut logind = session(&bus);
     let refused = logind.switch_to(3).expect_err("no terminal");
     assert!(matches!(refused, Error::NoTerminal), "{refused:?}");
-    assert!(!stand_in.calls().iter().any(|call| call.starts_with("SwitchTo")));
+    assert!(
+        !stand_in
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("SwitchTo"))
+    );
 }
 
 #[test]

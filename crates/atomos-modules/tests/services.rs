@@ -173,7 +173,7 @@ fn run_step(step: &Step, image: &mut Rootfs, sandbox: &dyn Sandbox) -> Result<()
 /// `image` with the preset its root's step writes before any package is
 /// installed: the root's own line, and `disable *` for everything else.
 fn preset_written(mut image: Rootfs) -> Rootfs {
-    atomos_modules::systemd::presets::decide(&mut image, "apt", "fstrim.timer")
+    atomos_modules::systemd::presets::decide(&mut image, atomos_modules::apt::ID, "fstrim.timer")
         .expect("the root's line");
     image
 }

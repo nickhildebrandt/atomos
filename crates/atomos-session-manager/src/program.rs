@@ -210,7 +210,7 @@ impl Service {
             != 1
         {
             return Err(Error::Taken {
-                name: interface::NAME,
+                name: interface::NAME.word(),
             });
         }
         say(

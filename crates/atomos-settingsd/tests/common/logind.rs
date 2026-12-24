@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use atomos_dbus::connection::QUEUED_BYTES;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Service, answer, refusal};
 use atomos_testkit::logind::{
     self as stand_in, Departure, Inhibitor, Logind, MANAGER as MANAGER_INTERFACE, PATH,
@@ -20,6 +21,10 @@ use atomos_testkit::logind::{
 };
 
 use super::bus::Bus;
+
+/// The name systemd's manager owns, which its stand-in takes.
+const SYSTEMD: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, atomos_settingsd::logind::SYSTEMD);
 
 /// The person's graphical session, as logind names it.
 pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";
@@ -96,7 +101,7 @@ pub(crate) fn logind(bus: &Bus, said: &Said, losses: &Losses) -> Logind {
 /// systemd played on `bus`: its `Virtualization` as `said` says it.
 pub(crate) fn systemd(bus: &Bus, said: &Said) -> Service {
     let virtualisation = said.virtualisation;
-    Service::start(bus, &["org.freedesktop.systemd1"], move |call| {
+    Service::start(bus, &[SYSTEMD], move |call| {
         vec![virtualisation.map_or_else(
             || refusal(call, DENIED, "refused by the test"),
             |word| answer(call, vec![Value::Variant(Box::new(word.into()))]),

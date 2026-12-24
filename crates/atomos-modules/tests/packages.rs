@@ -984,12 +984,7 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
         fn packages(&self) -> Option<&dyn Packages> {
             Some(self)
         }
-        fn run(
-            &self,
-            image: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, image: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             // dpkg lists the files as the package's, and the scripts enable
             // both timers.
             let listed = UNITS.iter().fold(String::new(), |mut listed, (unit, _)| {
