@@ -106,6 +106,9 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     out.extend(telemetry(config));
     out.extend(passwords(config));
     out.extend(observation(config));
+    out.extend(layout(config));
+    out.extend(acceleration(config));
+    out.extend(dataset_properties(config));
     out
 }
 
@@ -237,4 +240,65 @@ fn observation(config: &Config) -> Option<Unbuilt> {
                       scrapes the endpoint or provisions the dashboards: the plane's stores \
                       and Grafana run it (roadmap M5.168)",
         })
+}
+
+/// A pool the table lays out in several top-level devices -- two mirrors,
+/// RAIDZ vdevs of a width, dRAID -- which the machine creates in one until
+/// the installation's plan reads the disks (M19.17, M19.18): said once, at
+/// the first such pool's `disks`. A pool is created once, and stays as it
+/// was created.
+fn layout(config: &Config) -> Option<Unbuilt> {
+    let first = config.pools.iter().find(|pool| {
+        atomos_hardware::redundancy::spread(pool.disks.value, pool.layout().survives()).is_some()
+    })?;
+    Some(Unbuilt {
+        at: Some(("pools.disks", crate::schema::at(&first.disks))),
+        entry: &warnings::UNBUILT_POOL_LAYOUT,
+        about: "a pool's layout",
+        instead: "the pool is created in one top-level device -- a mirror of every disk, or one \
+                  RAIDZ of all of them -- where the table lays its disks out in several, until \
+                  the installation's plan reads each disk's medium and lays the widths out \
+                  (M19.17, M19.18); a pool keeps the layout it is created with",
+    })
+}
+
+/// A pool's `accelerate` (zfs-tuning §4.2), which nothing lays out until
+/// the installation's plan reads the disks' medium (M19.17, M19.18): said
+/// once, at the first pool that writes one.
+fn acceleration(config: &Config) -> Option<Unbuilt> {
+    let first = config
+        .pools
+        .iter()
+        .find_map(|pool| pool.accelerate.as_ref())?;
+    Some(Unbuilt {
+        at: Some(("pools.accelerate", crate::schema::at(first))),
+        entry: &warnings::UNBUILT_POOL_ACCELERATION,
+        about: "accelerate",
+        instead: "no special vdev, log or read cache is laid out, and no machine without the \
+                  faster disks is refused, until the installation's plan reads each disk's \
+                  medium (M19.17, M19.18): the pool is created on its members alone",
+    })
+}
+
+/// A dataset's `holds` or `zfs` (zfs-tuning §5.2, §10.3), whose properties
+/// nothing sets until the profiles per workload are built (M19.20): said
+/// once, at the first dataset that writes either.
+fn dataset_properties(config: &Config) -> Option<Unbuilt> {
+    let first = config
+        .pools
+        .iter()
+        .flat_map(|pool| &pool.datasets)
+        .find_map(|dataset| match (&dataset.holds, &dataset.zfs) {
+            (Some(holds), _) => Some(("pools.datasets.holds", crate::schema::at(holds))),
+            (None, Some(zfs)) => Some(("pools.datasets.zfs", crate::schema::at(zfs))),
+            (None, None) => None,
+        })?;
+    Some(Unbuilt {
+        at: Some(first),
+        entry: &warnings::UNBUILT_DATASET_PROPERTIES,
+        about: "a dataset's holds and zfs",
+        instead: "the datasets have their pool's root's properties alone until the profiles per \
+                  workload are set where a dataset is made (M19.20); the risk analysis reads \
+                  `holds: database` already",
+    })
 }

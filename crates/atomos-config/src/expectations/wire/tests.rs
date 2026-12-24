@@ -622,7 +622,7 @@ fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
     // test lays on it as the installer does (decision 0141).
     let pools = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      \
                  - name: srv\n        path: /srv\n  - name: logs\n    disks: 1\n    \
-                 mirrored: false\n    datasets:\n      - name: logs\n        \
+                 datasets:\n      - name: logs\n        \
                  path: /var/logs\n";
     let installed = alone(pools).expect("parses");
     let world = super::world(&installed);
@@ -645,7 +645,7 @@ fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
     let vm = alone(&format!(
         "target: vm\n{}",
         pools
-            .replace("disks: 2\n", "disks: 1\n    mirrored: false\n")
+            .replace("disks: 2\n", "disks: 1\n")
             .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n")
     ))
     .expect("parses");

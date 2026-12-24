@@ -110,7 +110,7 @@ mod tests {
             (
                 "files",
                 "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.0.20\npools:\n  - \
-                 name: data\n    disks: 1\n    mirrored: false\n    capacity: 8GiB\n    \
+                 name: data\n    disks: 1\n    capacity: 8GiB\n    \
                  datasets:\n      - name: srv\n        path: /srv\n",
             ),
         ] {

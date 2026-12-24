@@ -74,7 +74,7 @@ fn a_pool_s_size_is_held_to_its_bounds_and_the_refusal_names_them() {
 
     let two = |data: &str, more: &str| {
         format!(
-            "{}  - name: more\n    capacity: {more}\n    disks: 1\n    mirrored: false\n    \
+            "{}  - name: more\n    capacity: {more}\n    disks: 1\n    \
              datasets:\n      - name: kept\n        path: /srv/kept\n",
             VM.replace("capacity: 8GiB", &format!("capacity: {data}"))
         )

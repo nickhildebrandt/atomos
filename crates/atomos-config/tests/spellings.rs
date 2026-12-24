@@ -95,12 +95,25 @@ fn a_dataset_s_mount_is_no_key_and_its_path_is_said() {
 }
 
 #[test]
-fn a_pool_s_enforce_integrity_is_no_key_and_mirrored_is_said() {
+fn a_pool_s_enforce_integrity_is_no_key_and_survives_is_said() {
     no_key(
         "pools:\n  - name: data\n    disks: 2\n    enforce_integrity: true\n",
         "enforce_integrity",
         4,
+        "survives",
+    );
+}
+
+#[test]
+fn a_pool_s_mirrored_is_no_key_and_survives_is_said() {
+    // Decision 0082 and Q-331: `survives` took `mirrored`'s place (Q-509),
+    // and the word is refused at its line as any key the language does not
+    // have, the keys of its block offered -- never read as a number.
+    no_key(
+        "pools:\n  - name: data\n    disks: 2\n    mirrored: false\n",
         "mirrored",
+        4,
+        "survives",
     );
 }
 

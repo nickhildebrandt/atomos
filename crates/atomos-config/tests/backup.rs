@@ -35,7 +35,7 @@ fn file(address: &str, unlock: &str, plain: bool, extra: &str) -> String {
     };
     format!(
         "networks:\n  - network: lan\n    address: {address}\n{vault}pools:\n  \
-         - name: data\n    disks: 1\n    mirrored: false\n{encrypted}    datasets:\n      - name: \
+         - name: data\n    disks: 1\n{encrypted}    datasets:\n      - name: \
          srv\n        path: /srv\n{extra}"
     )
 }

@@ -744,7 +744,7 @@ mod tests {
             ),
             &[&format!(
                 "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\n{beside}pools:\n  \
-                 - name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
+                 - name: data\n    capacity: 8GiB\n    disks: 1\n    \
                  encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
                  pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
                  disk\n"

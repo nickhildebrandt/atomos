@@ -21,7 +21,7 @@ const RECEIVER: &str = "https://telemetry.office.example.com:4318";
 /// A file that keeps its vault for an encrypted pool of its own, opened
 /// at boot by its passphrase -- a vault in use whether it ships or not.
 const POOLED: &str = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
-                      mirrored: false\n    encrypted: true\n    datasets:\n      - name: \
+                      encrypted: true\n    datasets:\n      - name: \
                       srv\n        path: /srv\n";
 
 /// The machine `gw`'s file `source` on a project that names [`RECEIVER`].

@@ -49,7 +49,6 @@ fn one_path_is_one_mount_whatever_mounts_it() {
         pools:
           - name: data
             disks: 1
-            mirrored: false
             datasets:
               - name: srv
                 path: /srv

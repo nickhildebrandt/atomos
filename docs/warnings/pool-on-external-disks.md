@@ -45,7 +45,6 @@ and acknowledge the warning with the reason, naming the pool:
 pools:
   - name: data
     disks: 1
-    mirrored: false
     external: true
     encrypted: true
 acknowledge:

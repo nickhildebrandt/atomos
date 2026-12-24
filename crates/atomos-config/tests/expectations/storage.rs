@@ -11,7 +11,7 @@ use indoc::indoc;
 use super::common::claims::{claim, claims, claims_on};
 use super::{argv, built, check_of, decides, inside};
 
-/// One pool of two disks, mirrored, with one dataset.
+/// One pool of two disks, a mirror by the table, with one dataset.
 const MIRRORED: &str = indoc! {"
     pools:
       - name: data
@@ -22,34 +22,83 @@ const MIRRORED: &str = indoc! {"
 "};
 
 #[test]
-fn integrity_is_claimed_from_whichever_side_was_asked_for() {
-    // On: a mirror among the pool's devices, which is what repairs a block a
-    // checksum finds wrong -- not "more than one disk", which a stripe of two
-    // passes. Off: none -- a pool that quietly ended up mirrored is a
-    // surprise about where the capacity went.
-    let mirror = "data\n  mirror-0\n    sda\n    sdb";
-    let stripe = "data\n  sda\n  sdb";
-    let on = claims(MIRRORED);
-    let integrity = claim(&on, "storage:integrity/data");
+fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
+    // Equivalence classes of the layout (Q-509's table): a mirror of every
+    // member, read by its `numchildren` -- a mirror of two and a spare is
+    // no three-way mirror -- a RAIDZ by its members and parity, and a pool that
+    // survives nothing has nothing of the kind to claim.
+    let integrity = |source: &str| {
+        let claims = claims(source);
+        claims
+            .iter()
+            .find(|claim| claim.id == "storage:integrity/data")
+            .map(|claim| (claim.origin.line, claim.check.clone()))
+    };
+    let asked = |property: &str, vdev: &str, needle: &str| Check::CommandOutputContains {
+        argv: [
+            "zpool",
+            "get",
+            "-H",
+            "-o",
+            "property,value",
+            property,
+            "data",
+            vdev,
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        needle: needle.to_owned(),
+    };
     assert_eq!(
-        integrity.origin.line, None,
-        "it was not written in the file"
+        integrity(MIRRORED),
+        Some((None, asked("numchildren", "mirror-0", "numchildren\t2")))
     );
-    assert!(decides(inside(&integrity.check), "zpool", mirror));
-    assert!(!decides(inside(&integrity.check), "zpool", stripe));
-    // A device whose name has `mirror-` inside it is no mirror.
-    assert!(!decides(
-        inside(&integrity.check),
-        "zpool",
-        "data\n  usb-mirror-0x1"
+    let three = MIRRORED.replace("disks: 2", "disks: 3");
+    assert_eq!(
+        integrity(&three),
+        Some((None, asked("numchildren", "mirror-0", "numchildren\t3")))
+    );
+    let four = MIRRORED.replace("disks: 2", "disks: 4");
+    assert_eq!(
+        integrity(&four),
+        Some((
+            None,
+            asked(
+                "numchildren,parity",
+                "raidz2-0",
+                "numchildren\t4\nparity\t2"
+            )
+        ))
+    );
+    // Written, the claim points at the line that says it.
+    let lowered = MIRRORED.replace("disks: 2\n", "disks: 4\n    survives: 1\n")
+        + "acknowledge:\n  - warning: pool-redundancy-lowered\n    subject: data\n    \
+           because: room before redundancy here\n";
+    assert_eq!(
+        integrity(&lowered),
+        Some((
+            Some(4),
+            asked(
+                "numchildren,parity",
+                "raidz1-0",
+                "numchildren\t4\nparity\t1"
+            )
+        ))
+    );
+    assert_eq!(integrity(&MIRRORED.replace("disks: 2", "disks: 1")), None);
+    // What `zpool get -H` prints of a RAIDZ2 of four holds the claim; of
+    // one created a member short, or of a single parity, it does not.
+    let Some((_, Check::CommandOutputContains { needle, .. })) = integrity(&four) else {
+        panic!("a claim of the pool's output");
+    };
+    assert!("numchildren\t4\nparity\t2\n".contains(&needle));
+    assert!(!"numchildren\t3\nparity\t2\n".contains(&needle));
+    assert!(!"numchildren\t4\nparity\t1\n".contains(&needle));
+    let claims = claims(MIRRORED);
+    assert!(matches!(
+        claim(&claims, "storage:integrity/data").breaker,
+        Breaker::Unbreakable(..)
     ));
-    assert!(matches!(integrity.breaker, Breaker::Unbreakable(..)));
-
-    let off = claims(&MIRRORED.replace("    disks: 2\n", "    disks: 1\n    mirrored: false\n"));
-    let integrity = claim(&off, "storage:integrity/data");
-    assert_eq!(integrity.origin.line, Some(4), "it was written on line 4");
-    assert!(decides(inside(&integrity.check), "zpool", stripe));
-    assert!(!decides(inside(&integrity.check), "zpool", mirror));
 }
 
 #[test]
@@ -202,8 +251,8 @@ fn two_pools(encrypted: bool) -> String {
     };
     format!(
         "{vault}pools:\n  - name: data\n    \
-         disks: 1\n    mirrored: false\n    datasets:\n      - name: srv\n        \
-         path: /srv\n  - name: safe\n    disks: 1\n    mirrored: false\n    \
+         disks: 1\n    datasets:\n      - name: srv\n        \
+         path: /srv\n  - name: safe\n    disks: 1\n    \
          encrypted: {encrypted}\n    datasets:\n      - name: papers\n        path: \
          /var/papers\n"
     )
@@ -230,8 +279,8 @@ fn encryption_is_claimed_in_both_directions() {
     assert!(!decides(&plain, "zfs", "aes-256-gcm"));
     assert_eq!(
         claim(&off, "storage:encrypted/safe").origin.line,
-        Some(13),
-        "written on line 13"
+        Some(11),
+        "written on line 11"
     );
     // The first pool is not encrypted, and the journal on it is asked so.
     let journal = inside(&claim(&on, "storage:encrypted/data").check).clone();
@@ -557,18 +606,15 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
         pools:
           - name: data
             disks: 1
-            mirrored: false
             datasets:
               - name: srv
                 path: /srv
     "};
     let vm = source
         .replace("target: installation", "target: vm")
-        .replace("mirrored: false\n", "mirrored: false\n    capacity: 8GiB\n");
-    let sealed = source.replace(
-        "    mirrored: false\n",
-        "    mirrored: false\n    encrypted: true\n",
-    ) + "vault:\n  unlock: tpm\n";
+        .replace("disks: 1\n", "disks: 1\n    capacity: 8GiB\n");
+    let sealed =
+        source.replace("disks: 1\n", "disks: 1\n    encrypted: true\n") + "vault:\n  unlock: tpm\n";
     for source in [source, vm.as_str(), sealed.as_str()] {
         let claims = claims(source);
         let pooled: Vec<&Expectation> = claims
@@ -619,14 +665,12 @@ const EARLY: &str = indoc! {"
     pools:
       - name: data
         disks: 1
-        mirrored: false
         encrypted: true
         datasets:
           - name: srv
             path: /srv
       - name: safe
         disks: 1
-        mirrored: false
         encrypted: true
         datasets:
           - name: papers

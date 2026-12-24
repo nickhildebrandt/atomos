@@ -1,0 +1,11 @@
+# The storage design's §5.2, two disks: a small server, the standard.
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: a test of the storage design's examples, whose data nobody restores

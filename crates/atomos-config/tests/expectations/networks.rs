@@ -1280,7 +1280,7 @@ fn on_two_networks(cluster: bool) -> atomos_config::schema::Config {
     let (block, pool) = if cluster {
         (
             "    cluster:\n      machines: [node1]\n      network: lab\n",
-            "pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
+            "pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
              encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
              pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
              disk\n",

@@ -792,7 +792,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
 fn keeping() -> String {
     format!(
         "{GRANTED}pools:\n  - name: data\n    disks: 1\n    \
-         mirrored: false\n    datasets:\n      - name: home\n        \
+         datasets:\n      - name: home\n        \
          path: /srv/home\n"
     )
 }

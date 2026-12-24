@@ -1,0 +1,12 @@
+# The storage design's §5.2, four disks: RAIDZ2 on rotational disks, two
+# mirrors on solid-state ones (Q-509).
+pools:
+  - name: tank
+    disks: 4
+    datasets:
+      - name: srv
+        path: /srv
+acknowledge:
+  - warning: data-without-backup
+    digest: b1c16c84bc736b17a1403b36ecc94874916e345189c3b8663eb0cee1071a02af
+    because: a test of the storage design's examples, whose data nobody restores

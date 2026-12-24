@@ -48,7 +48,6 @@ ssh:
 pools:
   - name: data
     disks: 1
-    mirrored: false
     datasets:
       - name: nightly
         path: /srv/nightly

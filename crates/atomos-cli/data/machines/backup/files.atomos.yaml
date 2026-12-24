@@ -15,7 +15,6 @@ pools:
   - name: data
     capacity: 1GiB
     disks: 1
-    mirrored: false
     encrypted: true
     datasets:
       - name: srv

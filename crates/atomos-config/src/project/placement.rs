@@ -123,10 +123,7 @@ impl Facts {
         Self {
             perimeter,
             desktop: file.desktop.is_some(),
-            unmirrored: !file
-                .pools
-                .iter()
-                .any(|pool| pool.mirrored.value && pool.disks.value >= 2),
+            unmirrored: !file.pools.iter().any(|pool| pool.survives() > 0),
             sleep: match &file.sleep {
                 Some(sleep) if sleep.value == Sleep::Allowed => Asleep::Written,
                 None if crate::choices::provided(project, (name, file), plane).is_none() => {
@@ -658,7 +655,7 @@ mod tests {
     /// `holds` line is `holds`, and a second pool `more` where `second`.
     fn pooled(holds: &str, second: bool) -> String {
         let more = if second {
-            "  - name: more\n    disks: 1\n    mirrored: false\n"
+            "  - name: more\n    disks: 1\n"
         } else {
             ""
         };
@@ -748,8 +745,7 @@ mod tests {
         assert_eq!(proposed.fill, Fill::Holds(1, 0, vec![Holds::Builds]));
         // Of two pools, the first that holds nothing.
         let second = "networks:\n  - network: lan\nsleep: never\npools:\n  - name: tank\n    \
-                      disks: 2\n    holds: [backups]\n  - name: more\n    disks: 1\n    \
-                      mirrored: false\n";
+                      disks: 2\n    holds: [backups]\n  - name: more\n    disks: 1\n";
         let [proposed] = <[Missing; 1]>::try_from(
             Managed::of(&[("nas", second)])
                 .unplaced()
@@ -834,7 +830,7 @@ mod tests {
         // A machine of two pools, none holding anything: its state and the
         // project's builds and tests go on the first, in one line.
         let two = "networks:\n  - network: lan\nsleep: never\npools:\n  - name: tank\n    \
-                   disks: 2\n  - name: more\n    disks: 1\n    mirrored: false\n";
+                   disks: 2\n  - name: more\n    disks: 1\n";
         let managed = Managed::of(&[("nas", two)]);
         let files = managed.files();
         let (_, _, mut missing) =
@@ -878,7 +874,7 @@ mod tests {
         // is asked of the first, its line written in place of the list.
         let file = "networks:\n  - network: lan\nsleep: never\npools:\n  - name: tank\n    \
                     disks: 2\n    holds: [builds]\n  - name: more\n    disks: 1\n    \
-                    mirrored: false\n    holds: [tests]\n";
+                    holds: [tests]\n";
         let managed = Managed::of(&[("nas", file)]);
         let (_, _, missing) =
             crate::choices::gathered(&managed.project, crate::project::FILE, &managed.files())

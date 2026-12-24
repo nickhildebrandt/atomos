@@ -58,6 +58,14 @@ pub(crate) fn acknowledging(
     listed(&raised.acknowledgement_item(because))
 }
 
+/// The findings `validate` holds `config` to, by identifier.
+pub(crate) fn raised(config: &atomos_config::schema::Config) -> Vec<&'static str> {
+    atomos_config::warnings::of_the_configuration(config)
+        .iter()
+        .map(atomos_config::warnings::Warning::id)
+        .collect()
+}
+
 /// `item`, an item of a list ([`atomos_config::warnings::Warning::acknowledgement_item`]),
 /// indented as an item of a file's top-level `acknowledge:` list.
 pub(crate) fn listed(item: &str) -> String {
