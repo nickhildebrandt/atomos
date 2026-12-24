@@ -19,9 +19,7 @@ use std::fs::File;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 
-use atomos_compositor::headless::Headless;
 use atomos_compositor::session::Session;
-use atomos_compositor::time::Monotonic;
 use atomos_journal::Priority;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
@@ -32,7 +30,7 @@ use wayland_client::protocol::{wl_buffer, wl_registry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 
 use common::keyboard::us;
-use common::world::{HEIGHT, WIDTH, Window, World, near};
+use common::world::{HEIGHT, WIDTH, Window, World, near, stepped_headless};
 
 /// `DRM_FORMAT_ARGB8888`.
 const AR24: u32 = u32::from_le_bytes(*b"AR24");
@@ -156,15 +154,7 @@ fn paint(pages: &File, pixel: u32) {
 /// The world, whose session served DMA-BUF buffers before its client came,
 /// and the client's global, bound at version 3 on a queue of its own.
 fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
-    let screen = Headless::new(
-        atomos_graphics::Size {
-            width: WIDTH,
-            height: HEIGHT,
-        },
-        60_000,
-        Monotonic,
-    )
-    .expect("a headless screen");
+    let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
     let mut session = Session::new(screen, us(), None).expect("a session");
     let (priority, line) = session.serve_dmabuf();
     assert_eq!(priority, Priority::Info, "{line}");
@@ -174,7 +164,7 @@ fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
                 .ends_with(" formats and modifiers, on no DRM device, so clients draw in software"),
         "{line}"
     );
-    let mut world = World::serving(session);
+    let mut world = World::serving_stepped(session, clock);
     let (name, _, version) = world
         .told
         .globals

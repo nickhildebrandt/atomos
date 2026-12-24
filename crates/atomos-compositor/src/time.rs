@@ -72,6 +72,14 @@ mod tests {
     }
 
     #[test]
+    fn the_monotonic_clock_is_the_kernel_s() {
+        let before = now_us().expect("the clock");
+        let read = Monotonic.now_us().expect("the clock");
+        let after = now_us().expect("the clock");
+        assert!((before..=after).contains(&read));
+    }
+
+    #[test]
     fn callback_times_are_wrapping_milliseconds() {
         assert_eq!(callback_time(1_999), 1);
         assert_eq!(callback_time(0), 0);

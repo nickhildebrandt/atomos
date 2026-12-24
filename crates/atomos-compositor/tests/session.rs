@@ -7,7 +7,7 @@ mod common;
 
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::Screen as _;
-use atomos_compositor::time::{callback_time, now_us};
+use atomos_compositor::time::callback_time;
 
 use common::world::{HEIGHT, WIDTH, World, background, near};
 
@@ -111,7 +111,7 @@ fn a_frame_without_damage_is_paced_by_the_display_and_draws_nothing() {
     // clock a loaded machine answered one frame 50 ms after the last
     // (coverage, 2026-12-24), so the screen's blanks are on a clock the
     // test moves to the session's deadlines.
-    let mut world = World::stepped(60_000);
+    let mut world = World::new(60_000);
     let window = world.window();
     let handle = world.handle();
     let buffer = world.buffer(10, 10, 0xffff_ffff);
@@ -134,7 +134,8 @@ fn a_frame_without_damage_is_paced_by_the_display_and_draws_nothing() {
         .windows(2)
         .map(|pair| pair[1].wrapping_sub(pair[0]))
         .collect();
-    assert!(gaps.iter().all(|gap| (15..=40).contains(gap)), "{gaps:?}");
+    // A refresh of 16,667 us, in the protocol's whole milliseconds.
+    assert!(gaps.iter().all(|gap| (16..=17).contains(gap)), "{gaps:?}");
     assert_eq!(world.session.render_us(), drawn, "nothing was drawn");
 }
 
@@ -156,14 +157,10 @@ fn a_destroyed_window_leaves_the_background() {
     world.until(|_| true, "the destruction read");
     world.until(|told| told.done.len() == 1, "the session's frame");
     // The next frame shows the background again.
-    for _ in 0..20 {
-        world.until(|_| true, "a pump");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the frame after the window's end let be drawn, 20 pumps 5 ms apart; the event would be that frame drawn, which the session says to no client, none being left to show"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    world.until_session(
+        |session| !session.desktop().is_damaged(),
+        "the frame without the window",
+    );
     assert!(world.session.desktop().windows().is_empty());
     assert!(
         near(world.pixel(5, 5), background()),
@@ -216,10 +213,7 @@ fn a_frame_reads_only_the_surfaces_that_committed_a_buffer() {
     );
     assert_eq!(world.told.released, 3);
     // A report of flips from a screen that has none changes nothing.
-    world
-        .session
-        .flipped(now_us().expect("the clock"))
-        .expect("no flips");
+    world.session.flipped(world.now_us()).expect("no flips");
     assert_eq!(world.session.desktop().windows().len(), 2);
 }
 
@@ -841,7 +835,7 @@ fn frame_callbacks_past_the_bound_are_answered_at_once() {
     let window = world.window();
     // 65 commits of 64 callbacks each before a frame: 4,160, of which the
     // 64 past the bound are answered at once, with the time they are.
-    let asked = callback_time(now_us().expect("the clock"));
+    let asked = callback_time(world.now_us());
     for _ in 0..65 {
         for _ in 0..64 {
             let _frame = window.surface.frame(&handle, ());
@@ -849,7 +843,7 @@ fn frame_callbacks_past_the_bound_are_answered_at_once() {
         window.surface.commit();
     }
     world.until(|told| told.done.len() >= 64, "the callbacks past the bound");
-    let answered = callback_time(now_us().expect("the clock"));
+    let answered = callback_time(world.now_us());
     assert!(
         world.told.done[..64]
             .iter()

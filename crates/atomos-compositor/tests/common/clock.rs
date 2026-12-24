@@ -22,7 +22,7 @@ use atomos_syscall_process::Errno;
 /// Where a stepped clock starts, in microseconds: a thousand seconds, so
 /// that no time a test reads is near nought, where a wrong subtraction
 /// would hide.
-const START_US: i64 = 1_000_000_000;
+pub(crate) const START_US: i64 = 1_000_000_000;
 
 /// A clock that stands until it is moved; its copies are the same clock.
 #[derive(Debug, Clone)]

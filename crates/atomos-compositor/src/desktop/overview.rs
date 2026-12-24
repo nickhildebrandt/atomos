@@ -51,7 +51,7 @@ use super::Desktop;
 use super::chrome::CLOSE_DIAMETER;
 use super::expose;
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
-use super::transition::Transition;
+use super::transition::{FrameTime, Transition};
 
 /// How long the overview takes to open or leave, in microseconds: the
 /// desktop's one duration.
@@ -158,9 +158,9 @@ impl Lift {
     }
 
     /// Starts it at the frame being drawn ([`Transition::start`]).
-    const fn start(&mut self, frame_us: i64) {
-        self.size.start(frame_us);
-        self.overlay.start(frame_us);
+    fn start(&mut self, frame: FrameTime) {
+        self.size.start(frame);
+        self.overlay.start(frame);
     }
 
     /// Whether it still moves at `at_us`, or waits to start.
@@ -752,16 +752,16 @@ impl Desktop {
         self.damaged = true;
     }
 
-    /// Starts the lifts asked for since the last frame at the frame of
-    /// `frame_us`, and forgets those settled.
-    pub(super) fn start_lifts(&mut self, frame_us: i64) {
+    /// Starts the lifts asked for since the last frame at `frame`, and
+    /// forgets those settled.
+    pub(super) fn start_lifts(&mut self, frame: FrameTime) {
         let overview = &mut self.management.overview;
         for (_, lift) in &mut overview.lifts {
-            lift.start(frame_us);
+            lift.start(frame);
         }
         overview
             .lifts
-            .retain(|(_, lift)| lift.lifting() || lift.is_moving(frame_us));
+            .retain(|(_, lift)| lift.lifting() || lift.is_moving(frame.at_us));
     }
 
     /// Where the window of `id` is drawn in the overview wholly open:

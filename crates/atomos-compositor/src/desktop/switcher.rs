@@ -29,7 +29,7 @@ use wayland_server::backend::ObjectId;
 
 use super::Desktop;
 use super::shell::ShellSurface;
-use super::transition::Transition;
+use super::transition::{FrameTime, Transition};
 use crate::input::switcher::Switcher;
 
 /// How long after a switch starts its list shows, in microseconds
@@ -308,12 +308,12 @@ impl Desktop {
             .is_some_and(|popup| popup.opacity.is_moving(self.management.frame_us))
     }
 
-    /// Starts the fade at the frame of `frame_us`, and forgets a switch
-    /// faded out: the component is told it is over.
-    pub(super) fn start_switcher_fade(&mut self, frame_us: i64) {
+    /// Starts the fade at `frame`, and forgets a switch faded out: the
+    /// component is told it is over.
+    pub(super) fn start_switcher_fade(&mut self, frame: FrameTime) {
         if let Some(popup) = &mut self.management.switcher {
-            popup.opacity.start(frame_us);
-            if popup.ended && !popup.opacity.is_moving(frame_us) {
+            popup.opacity.start(frame);
+            if popup.ended && !popup.opacity.is_moving(frame.at_us) {
                 self.management.switcher = None;
                 self.tell_switcher();
             }
