@@ -1,18 +1,25 @@
 # 0238 -- An app is launched by D-Bus activation, never as a transient unit a launcher makes
 
-**Date:** 2026-12-21 · **Status:** accepted (the coordinator's decision of
-2026-12-21 on QA's line, whose contract stage refused Files's
+**Date:** 2026-12-21 · **Status:** amended; accepted (the coordinator's
+decision of 2026-12-21 on QA's line, whose contract stage refused Files's
 `StartTransientUnit`) · **Paragraphs:** §3 · rulebook R22.34, R22.35,
 R22.46 · roadmap M22.3, M22.23, M22.134 · **Builds on:**
 [0216](0216-a-peer-s-identity-by-its-pidfd.md) (a peer's unit, not
 transient, its fragment under `/usr`) · **Amended by:**
-[0239](0239-every-app-is-activatable-by-its-own-unit.md)
+[0239](0239-every-app-is-activatable-by-its-own-unit.md),
+[0298](0298-development-environments.md) (2026-12-24: an environment's
+exports are entries like any other)
 
 > **Amended 2026-12-23** (Nick, voice, 02:14, D-20261223-0214, on the
 > coordinator's amendment of 01:25): the dock and the search show and
 > start every valid desktop entry, through the one launcher, not only an
 > app D-Bus activates; where this record offers only activatable apps,
 > that is interim until the block foreignlaunch.
+>
+> **Amended 2026-12-24** ([decision 0298](0298-development-environments.md)):
+> a development environment's exports are desktop entries like any other,
+> shown and started by the one launcher, the environment entry form
+> starting each in its environment (the block envexports, roadmap M22.246).
 
 ## Context
 
