@@ -99,7 +99,8 @@ passphrase shows only as a failed handshake.
    preferred over open, and a network declared, proved to ask a secret,
    or any access point of which in range asks one is never joined open or
    by OWE (amended 2026-12-22): a profile whose passphrase is not to hand
-   -- a person's keyring still locked -- is asked for it, never downgraded
+   -- the person's store still locked *(the word amended 2026-12-24 by
+   decision 0316, proposed)* -- is asked for it, never downgraded
    to an open twin; a beacon forged to ask a secret can only keep an open
    network from being joined, as jamming can. **A network declared in the plan is joined by
    SAE alone, by hash-to-element alone.** The block's fields are a fixed
