@@ -65,7 +65,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
                 (done, &[]),
                 &output,
                 (said, signal, Duration::from_mins(4)),
-                directory,
+                (directory, &[]),
             )
         )
     };
@@ -105,6 +105,49 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         ..Asked::default()
     });
     assert_eq!(status(&strict, &ended, &quiet, 0), code(1));
+    // What a run leaves out by ci/obsolete.tsv changes no status: each
+    // job's own outcome says it (REQ-CI-617).
+    let feature = planned(&Asked {
+        tier: Some(Tier::Feature),
+        ..Asked::default()
+    });
+    let all_passed: Vec<Done> = feature.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    let left = [atomos_conformance::obsolete::Left {
+        test: "tests::old_case".to_owned(),
+        program: "a/lib/a".to_owned(),
+        name: "a/lib/a/tests::old_case".to_owned(),
+        decision: "D-20261224-0210".to_owned(),
+        row: "M0.1".to_owned(),
+        until: atomos_conformance::Day::from_unix_days(20_810),
+    }];
+    assert_eq!(
+        format!(
+            "{:?}",
+            summarised(
+                &feature,
+                (&all_passed, &[]),
+                &output,
+                (&quiet, 0, Duration::from_mins(4)),
+                (directory, &left)
+            )
+        ),
+        code(0)
+    );
+    let mut one_failed = all_passed;
+    one_failed[0] = done(Outcome::Failed("it ended with status 1".to_owned()));
+    assert_eq!(
+        format!(
+            "{:?}",
+            summarised(
+                &feature,
+                (&one_failed, &[]),
+                &output,
+                (&quiet, 0, Duration::from_mins(4)),
+                (directory, &left)
+            )
+        ),
+        code(1)
+    );
 }
 
 /// Verifies: REQ-CI-603, REQ-CI-604. Technique: decision table over a
@@ -125,7 +168,7 @@ fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
                 (done, &[]),
                 &output,
                 (&Said::default(), 0, Duration::from_mins(4)),
-                directory,
+                (directory, &[]),
             )
         )
     };
@@ -180,7 +223,7 @@ fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
         "a b c: failed 2 of 5 runs".to_owned(),
     ]));
     assert_eq!(failures_of(&whole, &ended, directory), Vec::<String>::new());
-    let (summary, skipped, quarantined) = summary_of(&whole, &ended);
+    let (summary, skipped, quarantined) = summary_of(&whole, &ended, &[]);
     assert_eq!(skipped, [format!("{}: no vale", whole.jobs[1].stage)]);
     assert_eq!(
         quarantined,
@@ -202,7 +245,7 @@ fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
         ..Asked::default()
     });
     let passed: Vec<Done> = named.jobs.iter().map(|_| done(Outcome::Passed)).collect();
-    let (summary, skipped, quarantined) = summary_of(&named, &passed);
+    let (summary, skipped, quarantined) = summary_of(&named, &passed, &[]);
     assert!(
         format!("{summary:?}").contains("The stages named"),
         "{summary:?}"
@@ -231,7 +274,7 @@ fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
                 (&passed, unread),
                 &output,
                 (&quiet, signal, Duration::from_mins(4)),
-                directory
+                (directory, &[])
             )
         )
     };

@@ -103,7 +103,9 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # width table's reader of the Unicode Character Database
 # (`read_character_database`, archreview R26-9).
 # (`check_conformance`, decision 0200), and over a list of `ci/` against
-# its base (`check_ci_lists`, CONTRIBUTING §10).
+# its base (`check_ci_lists`, CONTRIBUTING §10); and the list of the tests of
+# what is on its way out as its one reader types it (`read_obsolete_list`,
+# CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
 # An object sealed in segments, opened (`read_sealed_object`).
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
@@ -2353,3 +2355,7 @@ path = "targets/decode_zstd.rs"
 [[bin]]
 name = "decode_bzip2"
 path = "targets/decode_bzip2.rs"
+
+[[bin]]
+name = "read_obsolete_list"
+path = "targets/read_obsolete_list.rs"

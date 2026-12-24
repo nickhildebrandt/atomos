@@ -7420,6 +7420,57 @@ as authors, a checkable format is the only way to keep the history legible.
   artefact has to be readable, importable or convertible. If a design choice is
   defensible only by resemblance to v1, it is not defensible.
 
+**Nothing is worked on that is on its way out** (the owner, 2026-12-24,
+D-20261224-0210: no time on what is on its way out, quality never
+lowered). A red of what a decision has already taken away costs a gate
+and a lane and buys nothing; leaving it out unseen would hide the next
+red with it. So:
+
+1. **Obsolete is a fact on paper**, never a judgement: a recorded decision
+   of the owner takes away what a test guards -- a code path, a package's
+   handling, an old format -- and a roadmap row removes it. Both are named.
+2. **The commit that makes a thing obsolete removes it** with its tests,
+   in one step. What is obsolete already is removed by whoever meets its
+   red, where that is smaller than repairing it.
+3. **Only for the gap until then, `ci/obsolete.tsv`**, a row a test, a
+   test program or a claim: its kind, its exact name (never a pattern),
+   the owner's decision -- a settled question, or a registered decision
+   by its own entry in the base's register, never by a mention -- and,
+   as every debt of a list (§10), its last day, the roadmap row that
+   removes it and the owner's own grant of the row (`granted: Q-<n>`;
+   whether he grants such rows by this rule in advance is his open
+   question Q-657). The last day is at most 14 days after the author's day of the
+   first commit that wrote the row, read from Git; no lane moves it. The
+   contract stage's job `contract/obsolete` refuses a row past its day or
+   beyond its 14 days (a commit's day ahead of the run's counting as
+   today), a name that is no test of the tree, one the base has not, one
+   libtest's `--skip` would match in another test too, or in a program
+   whose tests no `#[test]` names, an `#[ignore]`d test, a decision or a
+   roadmap row the base does not hold or shows built, and a test its
+   class forbids (point 4). The driver judges the same as a run starts
+   and leaves out the tests of every row it admits whose day has not
+   passed: every test program of the script's stages is handed `--skip`
+   and the test's full name, and the run says each test it left out by
+   its number, its name and its row in its summary and in
+   `events.jsonl`. Every stage still exits by its own verdict. The
+   coverage stage runs the left-out tests of each row in a pass of their
+   own, whose verdict it tolerates, joins what that pass reached and names
+   those lines by their row: no gap while the row lives (until the tests
+   are run in Rust, roadmap M0.87). A step that must run a test fails
+   where a row leaves out every test it runs.
+4. **Never on that list**, by the class the one registry records, not by
+   words (decisions 0259 §6 and 0279): a test of a requirement of
+   security or of safety, and of every critical requirement -- where
+   traffic, data loss, updates, rollback, backup and the installer stand;
+   a test of no known class, whose `Verifies:` line names no requirement
+   of `docs/specification/`; a claim, which carries no class of its own
+   yet; and the new path's own tests, which the base has not. A flaky
+   test is a defect, never obsolete: Q-643's quarantine is its place.
+5. **Nobody starts work that only serves the old path** -- a repair, a
+   feature, a test or a study of what a decision removes. A brief that
+   asks for it is answered with the decision's id, and the part that
+   stays is done.
+
 **A commit that takes languages out of an app's `po/LINGUAS` names them**,
 in a trailer of its message's closing trailer block, one per app, and says
 why in its body:

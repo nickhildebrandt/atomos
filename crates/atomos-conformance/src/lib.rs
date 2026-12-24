@@ -85,6 +85,7 @@ mod markers;
 mod module_contract;
 mod motion;
 mod names;
+pub mod obsolete;
 pub mod order;
 pub mod origin;
 pub mod owners;

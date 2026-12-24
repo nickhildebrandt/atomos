@@ -43,6 +43,13 @@ Held against three lists:
   not failed, and where the machines ran, whose lines the host's tests that
   the list is held to do not reach.
 
+The tests `ci/obsolete.tsv` leaves out (CONTRIBUTING 9) are run by the
+stage in a pass of each row's own, whose verdict it tolerates: the file
+ATOMOS_COVERAGE_LEFT_OUT names, a line each `<row>\t<lcov export>`, joins
+what each pass reached to the measurement, and the lines only it reached
+are said by their row -- no gap while the row lives (the coordinator's
+ruling of 2026-12-24).
+
 Before anything is read, the marking is held to FIXED, the shapes that misled
 it once, and the judging to JUDGED, a run of each kind it fails or lets
 pass, on exports made up for it. A test item that ends at no brace, `;` or
@@ -402,6 +409,28 @@ def checked():
         if got != {X: {1: True, 2: True, 3: True}, "crates/a/src/y.rs": {1: True},
                    "crates/foundation/b/src/v.rs": {1: True}}:
             wrong.append(f"FAIL\tthe machines' export is joined wrong: {got}")
+        # A left-out pass reaches line 2, which the host's export misses:
+        # reached, and named by its row; a pass that reaches only what the
+        # host did names nothing.
+        passes = []
+        for row, export in (("test a/lib/a/old", REACHED), ("test a/lib/a/kept", HOST)):
+            passes.append((row, f"{root}left-{len(passes)}.info"))
+            with open(passes[-1][1], "w", encoding="utf-8") as out:
+                out.write(export.format(root=root))
+        with open(f"{root}passes.tsv", "w", encoding="utf-8") as out:
+            out.write("".join(f"{row}\t{export}\n" for row, export in passes))
+        for kind in ("gaps", "exceptions", "machines"):
+            with open(f"{root}none-{kind}.tsv", "w", encoding="utf-8") as out:
+                out.write("")
+        uncovered, which, named = measured(reports[0], root, left_out_passes(f"{root}passes.tsv"))
+        if uncovered.get(X) != 0 or named != {X: {"test a/lib/a/old": {2}}}:
+            wrong.append(f"FAIL\ta left-out pass is joined wrong: {uncovered}, {named}")
+        said = judged(reports[0], root, *[f"{root}none-{kind}.tsv" for kind in ("gaps", "exceptions", "machines")],
+                      "host", "", set(), left_out_passes(f"{root}passes.tsv"))
+        if not any(line.startswith("NOTE\t") and "lines 2 reached only by the tests ci/obsolete.tsv leaves out "
+                   "by its row test a/lib/a/old" in line for line in said) or any(
+                       line.startswith("FAIL\t") for line in said):
+            wrong.append(f"FAIL\ta line only a left-out pass reached is not said by its row: {said}")
         with open(f"{root}below.info", "w", encoding="utf-8") as out:
             out.write(SUMMED_BELOW_ZERO.format(root=root))
         with contextlib.redirect_stdout(io.StringIO()) as printed:
@@ -548,12 +577,46 @@ def lines_of(lcov_path, root, marking):
     return files
 
 
-def measured(lcov_paths, root):
+def left_out_passes(path):
+    """The passes of the tests `ci/obsolete.tsv` leaves out the file at
+    `path` names, a line each `<row>\t<lcov export>`: (row, export) each;
+    none where no path is given."""
+    if not path:
+        return []
+    passes = []
+    for line in open(path, encoding="utf-8"):
+        row, _, export = line.rstrip("\n").partition("\t")
+        if row and export:
+            passes.append((row, export))
+    return passes
+
+
+def excused(files, passes, root):
+    """The lines of `files` ([`joined`]) no test of the measurement reached
+    and a left-out pass of `passes` did, marked reached: by file, each row
+    with the lines only its pass reached."""
+    named = {}
+    for row, export in passes:
+        for name, reached in lines_of(export, root, False).items():
+            for number, was in reached.items():
+                if was and files.get(name, {}).get(number) is False:
+                    named.setdefault(name, {}).setdefault(row, set()).add(number)
+    for name, rows in named.items():
+        for numbers in rows.values():
+            for number in numbers:
+                files[name][number] = True
+    return named
+
+
+def measured(lcov_paths, root, passes=()):
     """Each crate's own source file, by its path under the root: how many of
-    its lines outside a test item no test reached, and which ([`joined`])."""
+    its lines outside a test item no test reached, and which ([`joined`]),
+    with the lines only a left-out pass of `passes` reached by file and row
+    ([`excused`])."""
     files = joined(lcov_paths, root)
+    named = excused(files, passes, root)
     which = {name: sorted(number for number, was in lines.items() if not was) for name, lines in files.items()}
-    return {name: len(numbers) for name, numbers in which.items()}, which
+    return {name: len(numbers) for name, numbers in which.items()}, which, named
 
 
 def ranges(numbers):
@@ -567,7 +630,7 @@ def ranges(numbers):
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
 
 
-def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, write, core):
+def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, write, core, passes=()):
     """What the run of `lcov_paths` is said to be, held against the three
     lists, a line each: what ran, `host` or `machines`, and with `write` the
     gaps written as measured first."""
@@ -578,7 +641,11 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
                 "write them from a run without the machines"]
     said = []
     says = said.append
-    uncovered, which = measured(lcov_paths, root)
+    uncovered, which, named = measured(lcov_paths, root, passes)
+    for name, rows in sorted(named.items()):
+        for row, numbers in sorted(rows.items()):
+            says(f"NOTE\t{name}: lines {ranges(numbers)} reached only by the tests ci/obsolete.tsv leaves out "
+                 f"by its row {row}: no gap while the row lives")
     gaps = listed(gaps_path, says)
     exceptions = listed(exceptions_path, says)
     machines = listed(machines_path, says)
@@ -689,7 +756,8 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
 def main(argv):
     lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, write = argv[1:8]
     said = checked() or judged(lcov_paths, root.rstrip("/") + "/", gaps_path, exceptions_path,
-                               machines_path, ran, write, set(argv[8:]))
+                               machines_path, ran, write, set(argv[8:]),
+                               left_out_passes(os.environ.get("ATOMOS_COVERAGE_LEFT_OUT", "")))
     print("\n".join(said))
 
 

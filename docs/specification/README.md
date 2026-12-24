@@ -103,7 +103,11 @@ leave a machine unbootable or unrecoverable without physical access, accept
 or ship an artefact other than the one signed, or let a gate pass that
 should fail; major where a function a person or an operator relies on fails
 visibly and recoverably, and wherever input from outside the machine's trust
-boundary is read; minor where it is cosmetic or for developers alone. Every
+boundary is read; minor where it is cosmetic or for developers alone. A
+requirement of updates, rollback, backup, the installer or traffic is at
+least critical, whatever its characteristic (0259 §6, amended 2026-12-24);
+every test of a critical requirement runs in every run, and
+`ci/obsolete.tsv` never leaves one out (CONTRIBUTING §9). Every
 crate has its row, major or minor; a critical module is named one by one; in
 a crate with critical code every file and directory directly under `src/`
 has its own row. The longest path that holds a file decides its level. Where

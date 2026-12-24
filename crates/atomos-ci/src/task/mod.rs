@@ -440,6 +440,9 @@ pub enum Error {
     /// The run's jobs could not be started, followed or written down.
     #[error("the run could not go on")]
     Run(#[source] std::io::Error),
+    /// What the run leaves out by `ci/obsolete.tsv` could not be said.
+    #[error("what the run leaves out could not be said")]
+    Obsolete(#[from] crate::obsolete::Error),
     /// The directories of the runs before could not be pruned.
     #[error("the runs' directories under {} could not be pruned", path.display())]
     Unpruned {
@@ -1122,6 +1125,10 @@ fn pipeline(
     }
     let opening = opened(root, plan, &mut environment)?;
     environment.extend(snapshots.environment());
+    // What the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9).
+    let named = std::env::var(crate::repository::BASE).ok();
+    let left = crate::obsolete::for_run(root, plan, named.as_deref())?;
+    environment.extend(crate::obsolete::environment(&left));
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
     let ran = run::execute(
@@ -1141,6 +1148,7 @@ fn pipeline(
     )
     .map_err(Error::Run)?;
     drop(holder);
+    crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
     let took = began.elapsed();
     let commit = short_commit(root);
     // Each stage judged by its runs before this one, then kept.
@@ -1153,7 +1161,7 @@ fn pipeline(
         (&ran.done, &ran.unread),
         output,
         (&said, signal, took),
-        &directory,
+        (&directory, &left),
     ))
 }
 
@@ -1290,9 +1298,9 @@ fn summarised(
     (done, unread): (&[Done], &[String]),
     output: &Output,
     (times, signal, took): (&times::Said, i32, Duration),
-    directory: &Path,
+    (directory, left): (&Path, &[atomos_conformance::obsolete::Left]),
 ) -> ExitCode {
-    let (summary, skipped, quarantined) = summary_of(plan, done);
+    let (summary, skipped, quarantined) = summary_of(plan, done, left);
     output.summary(&summary);
     output.note(&times::own(took, done));
     for note in &times.notes {
@@ -1325,8 +1333,13 @@ fn summarised(
 /// The summary of the run of `plan` that came to `done`: a row each job,
 /// then a section of the checks that did not run and one of the tests in
 /// quarantine that failed sometimes, each beside its stage -- and those two
-/// lists, which the run's exit reads.
-fn summary_of(plan: &Plan, done: &[Done]) -> (Summary, Vec<String>, Vec<String>) {
+/// lists, which the run's exit reads -- and the tests `left` out by the
+/// owner's decision, for days, which change no job's outcome.
+fn summary_of(
+    plan: &Plan,
+    done: &[Done],
+    left: &[atomos_conformance::obsolete::Left],
+) -> (Summary, Vec<String>, Vec<String>) {
     let mut summary = Summary::new(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -1350,6 +1363,8 @@ fn summary_of(plan: &Plan, done: &[Done]) -> (Summary, Vec<String>, Vec<String>)
         format!("{} check(s) did not run", skipped.len()),
         &skipped,
     );
+    // Out by the owner's decision, for days: no job's outcome changed.
+    crate::obsolete::summarise(&mut summary, plan, left);
     let quarantined = said_of(plan, done, |outcome| match outcome {
         Outcome::Quarantined(tests) => Some(tests),
         _ => None,
@@ -1650,6 +1665,8 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             },
             log,
         ),
+        // The list judged against the base the run was given, or Git's.
+        Work::Obsolete => crate::obsolete::run(root, log, base),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

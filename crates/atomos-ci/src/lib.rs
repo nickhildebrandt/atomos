@@ -6,54 +6,55 @@
 //!
 //! A run is planned before it starts ([`plan`]): the tier and the stages
 //! named become jobs, each with what it needs of the machine. The machine
-//! is measured, never assumed ([`machine`]): its cores, as tokens of one GNU
-//! make jobserver every cargo of the run draws from, and its memory, the
-//! limits of its control group included ([`allotment`]). Before any job, every
-//! tool the jobs need is looked at, from the one list of the host's tools
-//! ([`tools`]). The jobs then run side by side, the cheapest first as they
-//! fit, each in a process group of its own ([`process`], the one place a
-//! program is started) and held to a deadline drawn from its stage's own
-//! runs ([`deadline`], the CI's one rule), what each said relayed in the
-//! order of the plan
-//! and written to the run's directory with its events ([`run`]), the
-//! failing cases its property tests kept named among them ([`kept_cases`]); the
-//! process `cargo xtask ci` is reaps what the driver leaves, so that no job
-//! outlives the run however the driver ends ([`reaper`]). Every
-//! job's processor time is the kernel's account of it as it is reaped, and
-//! every stage's time -- the clock's and the processor's -- is kept outside
-//! the build directory, its processor time judged against the machine's own
-//! history and stage 1's held to its bound ([`history`], [`judge`],
-//! [`times`]). A stage runs a test
-//! program's tests by their names, its ignored ones left out ([`listing`]).
-//! A run of acceptance tests lays its control groups through the driver, its
-//! guests weighed above its builds ([`control_groups`]). A whole run starts
-//! by sweeping the build directories of what no build reads any more, and
+//! is measured, never assumed ([`machine`]): its cores, as tokens of one
+//! GNU make jobserver every cargo of the run draws from, and its memory,
+//! the limits of its control group included ([`allotment`]). Before any
+//! job, every tool the jobs need is looked at, from the one list of the
+//! host's tools ([`tools`]). The jobs then run side by side, the cheapest
+//! first as they fit, each in a process group of its own ([`process`], the
+//! one place a program is started) and held to a deadline drawn from its
+//! stage's own runs ([`deadline`], the CI's one rule), what each said
+//! relayed in the order of the plan and written to the run's directory with
+//! its events ([`run`]), the failing cases its property tests kept named
+//! among them ([`kept_cases`]); the process `cargo xtask ci` is reaps what
+//! the driver leaves, so that no job outlives the run however the driver
+//! ends ([`reaper`]). Every job's processor time is the kernel's account of
+//! it as it is reaped, and every stage's time -- the clock's and the
+//! processor's -- is kept outside the build directory, its processor time
+//! judged against the machine's own history and stage 1's held to its bound
+//! ([`history`], [`judge`], [`times`]). A stage runs a test program's tests
+//! by their names, its ignored ones left out ([`listing`]). A run of
+//! acceptance tests lays its control groups through the driver, its guests
+//! weighed above its builds ([`control_groups`]). A whole run starts by
+//! sweeping the build directories of what no build reads any more, and
 //! every run holds them against a sweep from its start to its end
 //! ([`sweep`]).
 //!
 //! Stages not yet ported run as the shell script always ran them, a job
-//! each: `bash ci/legacy.sh <stage>`; the driver's own jobs run beside
-//! them -- the commit messages ([`commits`]), rustfmt, the repository's
-//! rules, a stage's set each, their skips judged by the list
-//! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
-//! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
-//! replayed ([`replay`]), the generated bindings to C libraries held to
-//! their generator ([`binding`]), the `contract` stage's audit of the one crate that
-//! chooses cryptography ([`cryptography`]) and its job of the toolchain's
-//! currency ([`toolchain`]), and in stage 3 the lists of compromised
+//! each: `bash ci/legacy.sh <stage>`; the driver's own jobs run beside them
+//! -- the commit messages ([`commits`]), rustfmt, the repository's rules, a
+//! stage's set each, their skips judged by the list ([`rules`], [`skips`]),
+//! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
+//! the doc tests, the fuzz targets' corpora replayed ([`replay`]), the
+//! generated bindings to C libraries held to their generator ([`binding`]),
+//! the `contract` stage's audit of the one crate that chooses cryptography
+//! ([`cryptography`]), its job of the toolchain's currency ([`toolchain`])
+//! and its judge of the tests of what is on its way out, which every run
+//! leaves out by it ([`obsolete`]), and in stage 3 the lists of compromised
 //! passwords built again from their pinned sources ([`password_lists`]),
 //! each the driver's own program started again for it, `cargo xtask job
 //! <stage>/<name>` ([`task`]), so that every job is a program. Every test
 //! target is run by the stages of its suite, which the stages of the script
-//! ask the driver for and the contract stage holds ([`suites`]). The `deps` stage is the driver's own whole
-//! ([`deps`]), judged against the local snapshots of the advisories and of
-//! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
-//! ([`schedule`]). A stage moves into Rust whole, its
-//! findings shown identical to the script's, and leaves the script in the
-//! same commit (decision 0200's slices). The library is linked by
-//! `atomos-xtask` alone, the workspace's tasks' one program, and links no
-//! crate of the product: a commit may hold code that does not build
-//! (decision 0059), and the commit-msg hook builds the driver to commit it.
+//! ask the driver for and the contract stage holds ([`suites`]). The `deps`
+//! stage is the driver's own whole ([`deps`]), judged against the local
+//! snapshots of the advisories and of the toolchain ([`snapshot`]), which
+//! the CI's scheduled jobs refresh ([`schedule`]). A stage moves into Rust
+//! whole, its findings shown identical to the script's, and leaves the
+//! script in the same commit (decision 0200's slices). The library is
+//! linked by `atomos-xtask` alone, the workspace's tasks' one program, and
+//! links no crate of the product: a commit may hold code that does not
+//! build (decision 0059), and the commit-msg hook builds the driver to
+//! commit it.
 //!
 //! Beside the pipeline, the release's own steps of decision 0115: a
 //! release built once, the release key's signer, which signs only that
@@ -119,6 +120,7 @@ pub mod kept_cases;
 pub mod listing;
 pub mod machine;
 pub mod model;
+pub mod obsolete;
 pub mod partition;
 pub mod password_lists;
 pub mod plan;

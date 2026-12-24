@@ -981,6 +981,37 @@ and why:
   a lock that no longer fits its manifests is a finding, not rewritten
   under the run; `cargo machete` runs without `--with-metadata`, which
   could not be locked.
+- **What is on its way out is left out by name, for days, and said.**
+  `ci/obsolete.tsv` (CONTRIBUTING §9; the owner, D-20261224-0210) names
+  each test or test program a recorded decision has taken away, with the
+  roadmap row that removes it and a last day at most 14 days after the
+  row's first commit. The contract stage's job `contract/obsolete`
+  (`atomos_conformance::obsolete`; a test named by
+  `atomos_conformance::lists::identity::TestIdentity` and a row's debt by
+  `lists::debt::Debt`, the one identity and the one core the lists share,
+  archreview-r48 R48-6) reads
+  the index's tests from the
+  crates' sources as the compiler resolves modules, and the base's
+  tests, specification, decisions and roadmap from Git's objects, and
+  fails a row it refuses: never a test of security, safety or a critical
+  requirement, of no known class, a claim, a test the base has not, an
+  `#[ignore]`d one, or a name `--skip` might match elsewhere -- in another
+  test, or in the source of a program of trials no `#[test]` names.
+  Before any job the driver makes the same judgement and hands every
+  test program of the stages contract, docbuild, affected, mechanism,
+  coverage and flakes `--skip` and each admitted test's full name
+  (`ATOMOS_CI_LEFT_OUT`; the flakes' plan carries them to every round);
+  the run's summary and `events.jsonl` (`"event":"left out"`) say each by
+  its number, its name and its row, for each of those jobs. The coverage
+  stage runs each row's left-out tests in a pass of their own
+  (`ATOMOS_CI_LEFT_OUT_ROWS`), whose verdict it tolerates, joins what the
+  pass reached to the measurement and names those lines by their row: no
+  gap while the row lives (until the tests are run in Rust, roadmap
+  M0.87). No outcome is changed by it but one: a step that must run a
+  test fails where a row leaves out every test it runs. Each row cites
+  the owner's own grant of it; a decision counts only by its own entry in
+  the base's register. The dashboard counts the list's rows from
+  Git (`git show develop:ci/obsolete.tsv`, every line not a comment).
 - **One finding per cause.** A graph Cargo could not read is one finding;
   the checks that need it say nothing further, and the shipped programs'
   bans stop at the first graph cargo-deny could not read.

@@ -122,6 +122,10 @@ pub enum Work {
     /// their record pins, kept in a cache of the person's, by the driver's
     /// own program ([`crate::password_lists`]).
     PasswordLists,
+    /// The tests of what is on its way out, `ci/obsolete.tsv`, each row
+    /// judged against the index, its base and the list's history
+    /// ([`crate::obsolete`]).
+    Obsolete,
 }
 
 impl Work {
@@ -282,6 +286,9 @@ impl Job {
                 "the lists of compromised passwords built again from their pinned sources"
                     .to_owned()
             }
+            Work::Obsolete => "the rows of ci/obsolete.tsv against the index, its base and the \
+                               list's history"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -554,7 +561,8 @@ fn jobs_of(
         // whose verdict the world's releases must not change (the
         // coordinator's ruling of 2026-12-23 22:09 on archreview-r41
         // R41-7). There the pin is a concrete stable release, held by the
-        // deps stage before any job starts a program.
+        // deps stage before any job starts a program. And the rows of
+        // ci/obsolete.tsv, which reads Git and the source alone.
         Stage::Contract => {
             let mut jobs = vec![
                 job(
@@ -568,6 +576,7 @@ fn jobs_of(
                 jobs.push(job("toolchain", Work::Toolchain, OWN));
             }
             jobs.push(job("suites", Work::Suites, OWN));
+            jobs.push(job("obsolete", Work::Obsolete, OWN));
             jobs
         }
         // Beside the script's tests, the lists of compromised passwords
@@ -1007,6 +1016,18 @@ mod tests {
                  suite, the driver's own program: cargo xtask job contract/suites"
             );
             assert!(planned.jobs.iter().any(|job| job.id() == "contract/legacy"));
+            let obsolete = planned
+                .jobs
+                .iter()
+                .find(|job| job.id() == "contract/obsolete")
+                .unwrap_or_else(|| panic!("contract/obsolete planned in {tier:?}"));
+            assert_eq!(obsolete.work, Work::Obsolete);
+            assert_eq!(obsolete.need, OWN);
+            assert_eq!(
+                obsolete.does(),
+                "the rows of ci/obsolete.tsv against the index, its base and the list's history, \
+                 the driver's own program: cargo xtask job contract/obsolete"
+            );
         }
     }
 
@@ -1179,6 +1200,7 @@ mod tests {
                     | Work::Cryptography
                     | Work::Toolchain
                     | Work::Suites
+                    | Work::Obsolete
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }
