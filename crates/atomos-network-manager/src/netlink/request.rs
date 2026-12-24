@@ -697,6 +697,7 @@ mod tests {
                 local,
                 protocol: PROTOCOL,
                 failed: false,
+                global: true,
             };
             assert_eq!(read(wire(message)).addresses, [added]);
             let (message, flags) = written(&Action::DeleteAddress {

@@ -1423,6 +1423,8 @@ fn kernel_of(cards: &[&str]) -> Observed {
                 address: None,
                 permanent_address: None,
                 bond_address: None,
+                framing: atomos_netlink::route::Framing::Ethernet,
+                xdp: None,
             })
             .collect(),
         ..Observed::default()

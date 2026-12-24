@@ -12,7 +12,9 @@ use std::fmt::Write as _;
 
 use atomos_yaml::Spanned;
 
-use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why};
+use super::{
+    Argv, Breaker, Check, Expectation, Level, MachineName, Origin, Outcome, Scripted, Why,
+};
 use crate::schema::Config;
 
 /// The machine's identity, declared or entirely defaulted.
@@ -347,10 +349,6 @@ fn hostname(config: &Config) -> Vec<Expectation> {
     if let Some(class) = config.device_of() {
         return device_s(class, origin);
     }
-    let (live, argv) = Scripted::SystemHostnameLive.claim(
-        "",
-        ["sh", "-c", &format!("test \"$(hostname)\" = '{value}'")],
-    );
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -364,12 +362,17 @@ fn hostname(config: &Config) -> Vec<Expectation> {
         },
         // The whole name, not a part of it: `host` is in `localhost`, which
         // is what a machine whose name was never applied answers.
+        // As the kernel keeps it (uname(2)'s node name), which `hostname`
+        // prints: read by the daemon itself.
         Expectation {
             breaker: renamed(&value),
-            id: live,
+            id: "system:hostname/live".to_owned(),
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds { argv },
+            check: Check::FileEquals {
+                path: KERNEL_HOSTNAME.to_owned(),
+                content: value,
+            },
         },
     ]
 }
@@ -380,7 +383,7 @@ fn hostname(config: &Config) -> Vec<Expectation> {
 /// machine's is, and mended to the name the file says; the file's written
 /// over, its own kept aside to be put back, as only the file knows it.
 fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
-    let named = device_named(class, "");
+    let named = device_named(class);
     let (file, read) = Scripted::SystemHostnameFile.claim(
         "",
         [
@@ -415,10 +418,10 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
     ]
 }
 
-/// A class's device's name, `then` after it, as a shell word that says it:
-/// the class's name and the first eight digits of the machine's ID.
-fn device_named(class: &str, then: &str) -> String {
-    format!("\"{class}-$(cut -c1-8 /etc/machine-id){then}\"")
+/// A class's device's name as a shell word that says it: the class's name
+/// and the first eight digits of the machine's ID.
+fn device_named(class: &str) -> String {
+    format!("\"{class}-$(cut -c1-8 /etc/machine-id)\"")
 }
 
 /// With a domain, the machine has a fully qualified name, and it is one name.
@@ -433,23 +436,19 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
     };
     let short = config.host_name();
     // A class's device's, with the digits it filled in.
-    let (expected, breaker) = match config.device_of() {
-        Some(class) => (
-            device_named(class, &format!(".{}", domain.value)),
-            renamed_back(),
-        ),
-        None => (format!("'{short}.{}'", domain.value), renamed(short)),
+    let (name, breaker) = match config.device_of() {
+        Some(class) => (MachineName::Device(class.to_owned()), renamed_back()),
+        None => (MachineName::Host(short.to_owned()), renamed(short)),
     };
-    let (id, argv) = Scripted::SystemFqdn.claim(
-        "",
-        ["sh", "-c", &format!("test \"$(hostname -f)\" = {expected}")],
-    );
     vec![Expectation {
         breaker,
-        id,
+        id: "system:fqdn".to_owned(),
         level: Level::Three,
         origin: Origin::placed("domain", domain),
-        check: Check::CommandSucceeds { argv },
+        check: Check::FullyNamed {
+            name,
+            domain: domain.value.clone(),
+        },
     }]
 }
 
@@ -761,11 +760,15 @@ pub fn command_line_broken(variables: &[&str], locale: &str) -> Breaker {
 /// `name`. Its claim, the name asked of the machine, meets another answer.
 fn renamed(name: &str) -> Breaker {
     Breaker::Commands {
-        breaks: "hostname broken-by-a-test".to_owned(),
-        mends: format!("hostname {}", super::quoted(name)),
+        breaks: format!("printf broken-by-a-test > {KERNEL_HOSTNAME}"),
+        mends: format!("printf %s {} > {KERNEL_HOSTNAME}", super::quoted(name)),
         outcome: Outcome::Otherwise,
     }
 }
+
+/// The name the running kernel has, as procfs gives it to read and to write
+/// (proc(5): `/proc/sys/kernel/hostname`).
+const KERNEL_HOSTNAME: &str = "/proc/sys/kernel/hostname";
 
 /// Where a class's device's `/etc/hostname` is kept while a test has written
 /// over it: in memory, gone at the next boot.
@@ -775,8 +778,8 @@ const HOSTNAME_ASIDE: &str = "/run/atomos-hostname-aside";
 /// claim meets another answer too.
 fn renamed_back() -> Breaker {
     Breaker::Commands {
-        breaks: "hostname broken-by-a-test".to_owned(),
-        mends: "hostname \"$(cat /etc/hostname)\"".to_owned(),
+        breaks: format!("printf broken-by-a-test > {KERNEL_HOSTNAME}"),
+        mends: format!("cat /etc/hostname > {KERNEL_HOSTNAME}"),
         outcome: Outcome::Otherwise,
     }
 }

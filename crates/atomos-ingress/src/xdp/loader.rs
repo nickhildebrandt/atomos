@@ -384,6 +384,26 @@ impl Loaded {
     }
 }
 
+/// The program the kernel has loaded under the id `id`, by its name and its
+/// tag -- what `ip -details link show` says after `prog/xdp`, of the id
+/// route netlink names on an interface: none where the kernel has no
+/// program of that id, one unloaded between the two asked among them.
+///
+/// # Errors
+///
+/// [`Error::Program`] where the kernel refused to open the program or to
+/// describe it.
+pub fn running(id: u32) -> Result<Option<(String, u64)>, Error> {
+    let program = match Program::by_id(id) {
+        Ok(program) => program,
+        Err(error) if error == Errno::NOENT => return Ok(None),
+        Err(error) => return Err(Error::Program(error)),
+    };
+    let name = program.name().map_err(Error::Program)?;
+    let tag = program.tag().map_err(Error::Program)?;
+    Ok(Some((name, tag)))
+}
+
 /// The last [`SAID`] lines of the verifier's log `log`, up to its NUL,
 /// joined by ` | `.
 fn last_lines(log: &[u8]) -> String {

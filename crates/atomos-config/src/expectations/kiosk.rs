@@ -195,14 +195,16 @@ const CARDS_REFUSED: &str = "set -- /dev/dri/card*; [ -c \"$1\" ] && for card; d
 
 /// The running compositor's credentials, as the kernel holds them for the
 /// kiosk unit's main process `$pid` (`/proc/$pid/status`): its user, its
-/// group and every supplementary group it was started with, set as
-/// `setpriv`'s arguments (`$@`) -- what a drop-in's `SupplementaryGroups=`
-/// adds among them, which the account's own groups in `/etc/group` do not
-/// say.
+/// group and every supplementary group it was started with (`$groups`,
+/// parted by commas) -- what a drop-in's `SupplementaryGroups=` adds among
+/// them, which the account's own groups in `/etc/group` do not say. A
+/// process started with none is asked with its own group as its one
+/// supplementary group, which grants it nothing its group does not: so
+/// `setpriv` is named with its options alone, a command the claims'
+/// reader follows.
 const ITS_CREDENTIALS: &str = "uid=$(awk '/^Uid:/ { print $2 }' /proc/$pid/status) && \
      gid=$(awk '/^Gid:/ { print $2 }' /proc/$pid/status) && \
-     groups=$(awk '/^Groups:/ { $1 = \"\"; print }' /proc/$pid/status | xargs | tr ' ' ',') && \
-     if [ -n \"$groups\" ]; then set -- --groups=\"$groups\"; else set -- --clear-groups; fi";
+     groups=$(awk '/^Groups:/ { $1 = \"\"; print }' /proc/$pid/status | xargs | tr ' ' ',')";
 
 /// That a drawing kiosk's compositor, as it runs -- its user, group and
 /// supplementary groups read from the kernel -- is refused every graphics
@@ -222,7 +224,8 @@ fn cards_refused() -> Expectation {
             format!(
                 "pid=$(systemctl show --property=MainPID --value {unit}) && \
                  [ \"$pid\" -gt 0 ] && {ITS_CREDENTIALS} && nsenter --target \"$pid\" \
-                 --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \"$@\" sh -c {}",
+                 --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \
+                 --groups=\"${{groups:-$gid}}\" sh -c {}",
                 quoted(CARDS_REFUSED)
             ),
         ],

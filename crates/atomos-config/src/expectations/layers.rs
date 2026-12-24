@@ -227,8 +227,8 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   2026-12-26 failed by that wait, and its record held no stack to say
 ///   so);
 /// - `attack` starts `$1` units in the workload running the script `$3`,
-///   with `$PROPERTIES` -- kept once failed, so that one stopped by its time
-///   is seen to have been -- after `ending` was set to end them `$2`
+///   with the property `$PROPERTY` where a claim sets one -- kept once
+///   failed, so that one stopped by its time is seen to have been -- after `ending` was set to end them `$2`
 ///   seconds on, each held at a FIFO of the claim's until every one has
 ///   started, and then releases them together, a line each -- the FIFO's
 ///   path kept until the cleanup, so that a unit whose shell opens it after
@@ -261,9 +261,13 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   for `layers:workload_unpressed` to hold the workload to outside an
 ///   attack;
 /// - `counted` says the value of the key `$2` in the file `$1`, `within`
-///   runs the rest of its words every fifth of a second until they succeed,
-///   for `$1` seconds at most, and `noted` writes what a claim measured to
-///   the journal, where a run that failed is read back.
+///   runs its words from the second on every fifth of a second until they
+///   succeed, for `$1` seconds at most, and `noted` writes what a claim
+///   measured to the journal, where a run that failed is read back.
+///
+/// Each command is written out or a function's argument a call writes out,
+/// so that the reader of a claim's programs reads every program the claim
+/// runs ([`super::programs`]).
 ///
 /// One line: the daemon says a failed claim's command on one, and what it
 /// printed after it.
@@ -310,7 +314,7 @@ fn pressed_words() -> String {
 
 /// [`prelude`]'s words up to its end on exit.
 const PRELUDE_BEGINS: &str = "set -u; \
-    base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTIES=; \
+    base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTY=; \
     killed() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
     \"$group/cgroup.kill\"; done; }; \
@@ -461,8 +465,9 @@ fn attack_words() -> String {
          attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
          systemd-run --quiet {placed} --unit=\"atomos-attack-$i\" \
          --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
-         SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
-         unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
+         SendSIGKILL=no --property=\"${{PROPERTY:-KillSignal=SIGKILL}}\" bash -c 'read -r _ < \
+         \"$0\"; exec bash -c \"$1\"' \"$release\" \"$3\" || fail \"the attack's unit $i did \
+         not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
          done; }}; ",
         placed = in_the_workload()
     )
@@ -595,7 +600,7 @@ pub(super) fn on_every_end(cleanup: &str, ended: &str, signals: &str) -> String 
 }
 
 /// [`prelude`]'s words after `attack`.
-const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); shift; until \"$@\"; do [ \"$SECONDS\" -lt \
+const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); until \"${@:2}\"; do [ \"$SECONDS\" -lt \
     \"$end\" ] || return 1; sleep 0.2; done; }; \
     noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
 

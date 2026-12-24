@@ -24,8 +24,8 @@
 //! D-20261229-2152-19).
 
 use super::{
-    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why, kernel_setting,
-    quoted, setting_written, unreachable,
+    Addressed, Argv, Breaker, Check, Expectation, Level, LinkLayer, Origin, Outcome, Why,
+    kernel_setting, quoted, setting_written, unreachable,
 };
 use crate::error::Location;
 use crate::schema::Config;
@@ -347,29 +347,22 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         .find(|declared| declared.name.value == *network)
         .and_then(crate::schema::networks::Network::own_address)
         .unwrap_or_default();
-    // Up, and holding the machine's address on the network alone -- the
-    // network's prefix is the wire's.
-    let (id, argv) = Scripted::WireguardUp.claim(
-        network,
-        vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "ip -o link show dev '{device}' | grep -q LOWER_UP && \
-                 ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
-            ),
-        ],
-    );
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
             outcome: Outcome::Otherwise,
         },
-        id,
+        id: format!("wireguard:up/{network}"),
         level: Level::Three,
         origin: joined.clone(),
-        check: Check::CommandSucceeds { argv },
+        // Up, and holding the machine's address on the network alone --
+        // the network's prefix is the wire's.
+        check: Check::LinkHeld {
+            interface: device.to_owned(),
+            layer: LinkLayer::Carrier,
+            address: Addressed::Exactly(format!("{address}/32")),
+        },
     });
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
