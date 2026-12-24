@@ -696,15 +696,42 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
             "{path}: {line}"
         );
     }
-    // There, and not to be run.
-    assert_eq!(
-        refused(&[("notes.service", "[Service]\nExecStart=/usr/bin/notes\n")]),
-        Some((
-            "/etc/systemd/system/notes.service".to_owned(),
-            "/usr/bin/notes".to_owned(),
-            "which is not executable"
-        ))
-    );
+    // There, and not to be run: by its path, and by its name where no file
+    // of it may be run (systemd's `EACCES`).
+    for (line, program) in [
+        ("ExecStart=/usr/bin/notes", "/usr/bin/notes"),
+        ("ExecStart=notes", "notes"),
+    ] {
+        assert_eq!(
+            refused(&[("notes.service", &format!("[Service]\n{line}\n"))]),
+            Some((
+                "/etc/systemd/system/notes.service".to_owned(),
+                program.to_owned(),
+                "which is not executable"
+            )),
+            "{line}"
+        );
+    }
+    // What the image decides, as systemd does: a system manager's home is
+    // `/root` whatever `User=` says (systemd.unit(5) "Specifiers"), and a
+    // program is no variable's -- `config_parse_exec` searches for one of
+    // that name, which no unit starts; nor does a relative path, which it
+    // refuses.
+    for (line, program) in [
+        ("ExecStart=%h/bin/tool", "/root/bin/tool"),
+        ("ExecStart=${TOOL}", "${TOOL}"),
+        ("ExecStart=bin/busybox", "bin/busybox"),
+    ] {
+        assert_eq!(
+            refused(&[("site.service", &format!("[Service]\n{line}\n"))]),
+            Some((
+                "/etc/systemd/system/site.service".to_owned(),
+                program.to_owned(),
+                "which the image does not have"
+            )),
+            "{line}"
+        );
+    }
     // Found through every link on the way, and by name in each directory
     // systemd searches.
     for line in [
@@ -714,8 +741,7 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
         "ExecStart=-worker",
         // What only the machine resolves, and the empty value that takes
         // back a line below.
-        "ExecStart=%h/bin/tool",
-        "ExecStart=${TOOL}",
+        "ExecStart=/srv/%H/tool",
         "ExecStart=",
         // A shell's to run, whose first word may be its own.
         "ExecStart=|cd /srv && busybox httpd",

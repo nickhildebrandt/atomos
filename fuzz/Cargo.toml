@@ -1231,6 +1231,10 @@ name = "read_elf"
 path = "targets/read_elf.rs"
 
 [[bin]]
+name = "read_dlopen_note"
+path = "targets/read_dlopen_note.rs"
+
+[[bin]]
 name = "read_json_schema"
 path = "targets/read_json_schema.rs"
 

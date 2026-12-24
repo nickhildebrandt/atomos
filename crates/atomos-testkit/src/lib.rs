@@ -52,7 +52,8 @@
 //! And a network of a test process's own, the loopback alone, with the
 //! world's resolvers stood in for on it: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
-//! [`kernel_module`].
+//! [`kernel_module`]; and a program's or a library's, as far as the loader
+//! reads it: [`elf`].
 //! And each kind of call the backup's programs make of `zfs`, and what
 //! OpenZFS answered to them, which a `zfs` is held to: [`zfs_answers`].
 //! And what a program a test started has [`told`] it through a named pipe,
@@ -73,6 +74,7 @@ pub mod budget;
 pub mod bus;
 pub mod contention;
 pub mod credentials;
+pub mod elf;
 pub mod escl;
 pub mod executable;
 pub mod floats;

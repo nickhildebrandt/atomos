@@ -15,6 +15,32 @@ pub(crate) const WRITTEN: &str = "etc/systemd/system/";
 /// Where packages ship their units, below those written for the machine.
 pub(crate) const SHIPPED: &str = "usr/lib/systemd/system/";
 
+/// The keys of a unit whose value is a command: a service's
+/// (systemd.service(5), "Command lines") and a socket's, whose
+/// `ExecStopPre` no service has (systemd.socket(5)).
+pub(crate) const STARTS: &[&str] = &[
+    "ExecCondition",
+    "ExecStartPre",
+    "ExecStart",
+    "ExecStartPost",
+    "ExecReload",
+    "ExecStop",
+    "ExecStopPre",
+    "ExecStopPost",
+];
+
+/// Where systemd looks for a program a unit names without a path -- its
+/// fixed search path, the one a service's `PATH` is too, `/sbin` and
+/// `/bin` with it as on a system whose `/usr` is not merged.
+pub(crate) const SEARCHED: &[&str] = &[
+    "usr/local/sbin",
+    "usr/local/bin",
+    "usr/sbin",
+    "usr/bin",
+    "sbin",
+    "bin",
+];
+
 /// A service unit as systemd loads it: the file that takes precedence, then
 /// every drop-in over it in the order systemd reads them, the `[Unit]` and
 /// the `[Service]` sections' assignments of each, a line continued with a

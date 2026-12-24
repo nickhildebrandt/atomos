@@ -8,7 +8,8 @@ its questions Q1 (Recommends of packages a person names) and Q2 (the
 granularity, below) decided (a) on 2026-12-22 ~20:56 by the coordinator, to
 whom the owner left them, and the evening items 5.6 (the owner) and 5.10
 (the coordinator) with them ([Q-646](../QUESTIONS.md#settled); the
-amendment of 2026-12-23 below); the vocabulary and the record
+amendment of 2026-12-23 below; and the coordinator's of 2026-12-24 on
+elfedges' review, the dlopen feature's entries, below); the vocabulary and the record
 built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72 ·
 **Paragraphs:** §5, §12, §13, §15.5 · **Amended by:** decision 0275
 (accepted 2026-12-22, its build row roadmap M3.136), point 5 --
@@ -156,7 +157,8 @@ Debian's or atomos's own; an interface is named by its namespace:
 | `interpreter`, `shebang`, `exec` | file | requires | interface `path` |
 | `note-required` | file | requires | interface `soname`, `feature` |
 | `note-recommended`, `note-suggested` | file | wants | interface `soname`, `feature` |
-| every `note-*` | interface `feature` | has-member | interface `soname` (its alternatives, UAPI.12: one meets it) |
+| every `note-*` | interface `feature` | has-member | interface `soname` (the alternatives of a feature that is one note, UAPI.12: one meets it) |
+| every `note-*` | interface `feature` | requires | interface `soname` (each note's one library, of a feature that is several notes: each is needed) |
 | `registry` | file | requires, wants | interface `slot` |
 | | interface `slot` | has-member | package |
 | `kernel-dependency` | file | requires | interface `kmod` |
@@ -165,6 +167,17 @@ Debian's or atomos's own; an interface is named by its namespace:
 | `firmware` (a module's `.modinfo`) | file | observes | interface `firmware` |
 | `undeclared` (evidence required) | file | requires, wants | interface `soname`, `path`, `slot` |
 | `observed` (evidence required) | package | requires | interface `package` |
+
+*(The feature's rows amended 2026-12-24, the coordinator's ruling on
+elfedges' review, roadmap M15.62: a feature requires each of its entries,
+and only the sonames inside one entry are alternatives. systemd writes one
+note for each `dlopen` site, so one feature may be several notes -- its
+`tpm` is `libtss2-esys.so.0`, `libtss2-rc.so.0` and `libtss2-mu.so.0`,
+three notes, each needed --, which the row as first written would have let
+any one of them meet. A feature of several notes one of which names
+alternatives, a feature of notes of different priorities, and a note of
+alternatives that names no feature have no edges the grammar can say: the
+drawing says them (`edges::Undrawn`), never draws a guess.)*
 
 *(Rows `weakdep` and `firmware` added 2026-12-23, roadmap M15.71: a
 module's weak dependencies, which `modules.weakdep` lists and modprobe

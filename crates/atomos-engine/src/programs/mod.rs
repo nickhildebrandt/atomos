@@ -396,24 +396,17 @@ pub enum Error {
     /// The compile made no program of that name.
     #[error("the compile made no {0}")]
     Missing(&'static str),
-    /// A program is not one this machine runs.
-    #[error("{program}, as built: {why}")]
-    Unusable {
-        /// Which.
-        program: &'static str,
-        /// What is wrong with it.
-        why: atomos_image::elf::Error,
-    },
-    /// A program needs a library the environment does not hold.
-    #[error(
-        "{program} needs {library}, which the environment it was built in does not hold: it \
-         would link a library from somewhere else"
-    )]
-    Unlinked {
+    /// A program, as built, cannot be started out of the environment it
+    /// was built in: it is no program this machine runs, or it needs a
+    /// library the environment does not hold -- it would link one from
+    /// somewhere else.
+    #[error("{program}, as built, cannot be started out of the environment it was built in")]
+    Unloadable {
         /// Which program.
         program: &'static str,
-        /// The library, by the name the program gives it.
-        library: String,
+        /// Why, as the loader's search says it.
+        #[source]
+        why: atomos_image::elf::Unmet,
     },
     /// A stage went past its limit.
     #[error(transparent)]
@@ -709,14 +702,8 @@ fn taken(environment: &Rootfs) -> Result<Vec<Program>, Error> {
                 .read(&format!("{OUT}/{name}"))
                 .ok_or(Error::Missing(name))?
                 .to_vec();
-            let links = crate::deliver::needed(environment, &bytes)
-                .map_err(|unmet| match unmet {
-                    crate::deliver::Unmet::Unusable(why) => Error::Unusable { program: name, why },
-                    crate::deliver::Unmet::Library(library) => Error::Unlinked {
-                        program: name,
-                        library,
-                    },
-                })?
+            let links = crate::deliver::needed(environment, &format!("{OUT}/{name}"), &bytes)
+                .map_err(|why| Error::Unloadable { program: name, why })?
                 .into_iter()
                 .map(|(path, _)| format!("/{path}"))
                 .collect();
@@ -1651,7 +1638,7 @@ mod tests {
         environment
             .write(
                 "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
-                b"the loader",
+                &atomos_testkit::elf::Builder::new().bytes(),
                 0o755,
             )
             .expect("the loader");
@@ -1732,9 +1719,16 @@ mod tests {
                 .write(&format!("{OUT}/{program}"), b"not a program", 0o755)
                 .expect("written");
         }
-        let Err(Error::Unusable { program, .. }) = taken(&environment) else {
+        let Err(Error::Unloadable { program, why }) = taken(&environment) else {
             panic!("not a program");
         };
         assert_eq!(program, "atomos-connection-table");
+        assert_eq!(
+            why,
+            atomos_image::elf::Unmet::Unreadable {
+                path: format!("{OUT}/atomos-connection-table"),
+                why: atomos_image::elf::Error::NotElf,
+            }
+        );
     }
 }

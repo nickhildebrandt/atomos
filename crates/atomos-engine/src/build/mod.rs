@@ -1272,7 +1272,7 @@ fn programs_laid(
         let program = handed
             .get(name)
             .ok_or_else(|| Error::Program(name.to_owned(), true))?;
-        deliver::loadable(rootfs, program, name)?;
+        deliver::loadable(rootfs, run.program.path, program, name)?;
         rootfs
             .write(run.program.path, program, run.mode)
             .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;

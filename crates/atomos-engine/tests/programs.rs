@@ -473,11 +473,18 @@ fn linked_from_elsewhere(work: &Path) {
         &kept(Lock::default()),
         Some(&dynamic),
     );
-    let Err(programs::Error::Unlinked { program, library }) = built else {
+    let Err(programs::Error::Unloadable {
+        program,
+        why: atomos_image::elf::Unmet::Interpreter { interpreter, .. },
+    }) = built
+    else {
         panic!("refused otherwise: {}", outcome(&built));
     };
     assert_eq!(program, "atomos-connection-table");
-    assert_eq!(library, "/lib64/ld-linux-x86-64.so.2", "its loader, first");
+    assert_eq!(
+        interpreter, "/lib64/ld-linux-x86-64.so.2",
+        "its loader, first"
+    );
 }
 
 fn without_a_lock_file(work: &Path) {

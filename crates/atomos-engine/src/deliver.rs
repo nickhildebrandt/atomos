@@ -517,18 +517,16 @@ pub enum Error {
         why: atomos_image::elf::Error,
     },
 
-    /// A program atomos puts into the image needs a library the image does
-    /// not have.
-    #[error(
-        "{program} needs {library}, and the image has none: the package it comes in is \
-         installed by the module that puts {program} into the image, and Debian's root has \
-         the C library's -- an image without it is one something took files out of"
-    )]
-    Library {
+    /// A program atomos puts into the image cannot be started out of it:
+    /// the loader would not find what it needs there, or only the machine
+    /// decides what it loads.
+    #[error("{program} cannot be started out of the image")]
+    Unloadable {
         /// Which program.
         program: &'static str,
-        /// The library, or the loader, by the name the program gives it.
-        library: String,
+        /// Why, as the loader's search says it.
+        #[source]
+        why: atomos_image::elf::Unmet,
     },
 
     /// The archive could not be built.
@@ -741,7 +739,7 @@ pub fn ingredients(
         } else {
             Vec::new()
         },
-        init_needs: needs(rootfs, init, "atomos-init")?,
+        init_needs: needs(rootfs, &format!("/{INIT}"), init, "atomos-init")?,
         measurement: measurement_drivers(
             rootfs,
             &tree,
@@ -794,83 +792,55 @@ fn measurement_drivers(
         .collect()
 }
 
-/// Where Debian's loader looks for a library a program names, with no cache
-/// of its own to ask -- which the initramfs has none of -- in the order it
-/// looks: the multiarch directories first (Debian's glibc).
-const LIBRARIES: &[&str] = &[
-    "usr/lib/x86_64-linux-gnu",
-    "lib/x86_64-linux-gnu",
-    "usr/lib",
-    "lib",
-];
-
-/// What `program` needs to be started, out of `rootfs`: its loader and every
-/// library it names, and every library those name, each at the path the image
-/// holds it at -- with the links on the way there, so that the loader's own
-/// path and the directories it searches resolve in the initramfs as they do in
-/// the image.
+/// What `program`, which lies at `path`, needs to be started, out of
+/// `rootfs`: its loader and every library the loader loads for it, each at
+/// the path the image holds it at -- with the links on the way there, so
+/// that the loader's own path and the directories it searches resolve in
+/// the initramfs as they do in the image. The loader's search is the one
+/// reader's ([`atomos_image::elf::closure`]) over glibc's trusted
+/// directories: the initramfs has no cache of the loader's.
 ///
 /// # Errors
 ///
-/// [`Error::Unusable`] for a file that is not a program this machine runs,
-/// and [`Error::Library`] for a library the image does not have.
+/// [`Error::Unloadable`]: what the loader would not find in the image, or
+/// what only the machine decides.
 pub fn needs(
     rootfs: &Rootfs,
+    path: &str,
     program: &[u8],
     name: &'static str,
 ) -> Result<Vec<(String, Content)>, Error> {
-    needed(rootfs, program).map_err(|unmet| match unmet {
-        Unmet::Unusable(why) => Error::Unusable { program: name, why },
-        Unmet::Library(library) => Error::Library {
-            program: name,
-            library,
-        },
-    })
-}
-
-/// Why a program cannot be started out of a tree: what [`needed`] answers,
-/// for its caller to say of the tree it asked about.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Unmet {
-    /// It is not a program this machine runs.
-    Unusable(atomos_image::elf::Error),
-    /// A library it needs, by the name it gives it, is not in the tree.
-    Library(String),
+    needed(rootfs, path, program).map_err(|why| Error::Unloadable { program: name, why })
 }
 
 /// [`needs`], saying of a program that cannot be started only why.
-pub(crate) fn needed(rootfs: &Rootfs, program: &[u8]) -> Result<Vec<(String, Content)>, Unmet> {
+pub(crate) fn needed(
+    rootfs: &Rootfs,
+    path: &str,
+    program: &[u8],
+) -> Result<Vec<(String, Content)>, atomos_image::elf::Unmet> {
     let entries = rootfs.entries();
-    let read = atomos_image::elf::read(program).map_err(Unmet::Unusable)?;
+    // Each file the loader opens known by where it really is, the program
+    // too where the image holds it: its `$ORIGIN` is the kernel's.
+    let (path, at) = match followed(entries, path) {
+        Some((at, ..)) => (format!("/{at}"), at),
+        None => (path.to_owned(), String::new()),
+    };
+    let closure = atomos_image::elf::closure(
+        &path,
+        at,
+        program,
+        &atomos_image::elf::Loader::trusted(),
+        |candidate| followed(entries, candidate).map(|(at, bytes, _)| (at, bytes)),
+    )?;
     let mut out: BTreeMap<String, Content> = BTreeMap::new();
-    // In the order the loader meets them: itself first, then what the program
-    // names, then what those name.
-    let mut wanted: std::collections::VecDeque<String> = read.interpreter.into_iter().collect();
-    wanted.extend(read.needed);
-    let mut seen = std::collections::BTreeSet::new();
-    while let Some(library) = wanted.pop_front() {
-        if !seen.insert(library.clone()) {
-            continue;
-        }
-        let found = if library.starts_with('/') {
-            followed(entries, &library)
-        } else {
-            LIBRARIES
-                .iter()
-                .find_map(|directory| followed(entries, &format!("/{directory}/{library}")))
-        };
-        let Some((path, bytes, links)) = found else {
-            return Err(Unmet::Library(library));
-        };
+    // The program itself is laid by its caller: what it needs is the rest.
+    let objects = closure.objects.iter().skip(1);
+    for (at, bytes, links) in objects.filter_map(|object| followed(entries, &object.path)) {
         for (link, target) in links {
             out.insert(link, Content::Symlink(target));
         }
-        // A library names what it needs as a program does; the loader itself
-        // names nothing.
-        if let Ok(more) = atomos_image::elf::read(bytes) {
-            wanted.extend(more.needed);
-        }
-        out.insert(path, Content::File(bytes.to_vec()));
+        out.insert(at, Content::File(bytes.to_vec()));
     }
     // The loader looks in /lib's directories as well as /usr/lib's; where the
     // image has /lib as a link, so does the archive.
@@ -882,14 +852,20 @@ pub(crate) fn needed(rootfs: &Rootfs, program: &[u8]) -> Result<Vec<(String, Con
     Ok(out.into_iter().collect())
 }
 
-/// Whether the image has what `program` needs to start: the same question
-/// [`needs`] answers, for a program that runs in the image itself.
+/// Whether the image has what `program`, laid at `path`, needs to start:
+/// the same question [`needs`] answers, for a program that runs in the
+/// image itself.
 ///
 /// # Errors
 ///
 /// As [`needs`].
-pub fn loadable(rootfs: &Rootfs, program: &[u8], name: &'static str) -> Result<(), Error> {
-    needs(rootfs, program, name).map(|_| ())
+pub fn loadable(
+    rootfs: &Rootfs,
+    path: &str,
+    program: &[u8],
+    name: &'static str,
+) -> Result<(), Error> {
+    needs(rootfs, path, program, name).map(|_| ())
 }
 
 /// A file found by its path: where it really is, its bytes, and each link on
@@ -2365,9 +2341,56 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release,
+        Aired, Booted, SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release, needed,
         setup_release, stands_in_for_setup,
     };
+
+    /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
+    /// A program reached by a link searches its `$ORIGIN` where it really is,
+    /// as the kernel names it to the loader (`/proc/self/exe`), and a program
+    /// the image does not hold where it is laid. Held to: glibc's
+    /// `_dl_get_origin`.
+    #[test]
+    fn a_program_s_origin_is_where_it_really_is() {
+        use atomos_modulekit::rootfs::Rootfs;
+        use atomos_testkit::elf::Builder;
+
+        let mut program = Builder::new();
+        program
+            .interpreter("/lib64/ld-linux-x86-64.so.2")
+            .named(1, "libapp.so")
+            .named(29, "$ORIGIN/../lib");
+        let program = program.bytes();
+        let mut library = Builder::new();
+        library.named(14, "libapp.so");
+        let mut rootfs = Rootfs::new();
+        for (path, bytes) in [
+            ("/lib64/ld-linux-x86-64.so.2", Builder::new().bytes()),
+            ("/opt/app/bin/app", program.clone()),
+            ("/opt/app/lib/libapp.so", library.bytes()),
+        ] {
+            rootfs.write(path, &bytes, 0o755).expect("written");
+        }
+        rootfs
+            .link("/usr/bin/app", "../../opt/app/bin/app")
+            .expect("linked");
+        let laid = |path: &str| {
+            needed(&rootfs, path, &program)
+                .map(|files| files.into_iter().map(|(path, _)| path).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            laid("/usr/bin/app"),
+            Ok(vec![
+                "lib64/ld-linux-x86-64.so.2".to_owned(),
+                "opt/app/lib/libapp.so".to_owned()
+            ])
+        );
+        // Laid where the image holds nothing, its origin is where it is laid.
+        assert!(matches!(
+            laid("/init"),
+            Err(atomos_image::elf::Unmet::Library { library, .. }) if library == "libapp.so"
+        ));
+    }
 
     #[test]
     fn a_machine_with_a_screen_keeps_the_firmware_s_logo_by_its_command_line() {

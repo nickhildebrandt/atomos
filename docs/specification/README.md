@@ -47,7 +47,7 @@ source that owes them named in the inventory.
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | [build.md](build.md) | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
 | RESOURCE | The resource vocabulary: what a module declares, the objects each declaration claims, and the canonical text a machine's declarations are kept in | `REQ-RESOURCE-<n>` | [resources.md](resources.md) | `atomos-composition` |
 | MIGRATIONS | Migrations: what a module declares of the state it keeps, the step rules of its components, the rules over every declaration of a build, and the update of a foreign image | `REQ-MIGRATIONS-<n>` | [migrations.md](migrations.md) | `crates/atomos-modulekit/src/migration/`, `crates/atomos-modules/src/generations.rs` |
-| IMAGE | Image formats and the disk's layout | `REQ-IMAGE-<n>` | -- | `atomos-image`, `atomos-hardware` |
+| IMAGE | Image formats and the disk's layout, and what the files of an image say of each other: the ELF reader, the loader's search, scripts' and units' programs, the edges drawn from them | `REQ-IMAGE-<n>` | [image.md](image.md) | `atomos-image`, `atomos-hardware`; `crates/atomos-engine/src/edges.rs` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
@@ -829,6 +829,7 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/disabled.rs | major | Q-398 | says what a package's script enabled and the build disabled |
 | crates/atomos-engine/src/disks.rs | critical | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md); [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | lays out each disk in the logical sectors of where it goes; a wrong layout leaves a machine unbootable |
 | crates/atomos-engine/src/download.rs | critical | Q-372; REQ-SIGN-30 | publishers' unsigned downloads held to the digest the lock list pins; a fault takes a file other than the one pinned |
+| crates/atomos-engine/src/edges.rs | critical | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); [0064](../decisions/0064-the-package-free-image.md); REQ-IMAGE-6; REQ-IMAGE-7; REQ-IMAGE-8 | the edges each file of a tree draws, from its ELF headers, notes, `#!` line and units' commands, which the audit and the tooling's removal also read; a missed edge leaves a needed file out or tooling in |
 | crates/atomos-engine/src/facility.rs | critical | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); REQ-SIGN-33; REQ-SIGN-35; REQ-SIGN-36; REQ-SIGN-37 | what a module building from source is given, the verified indexes and the operator's Secure Boot db key among it; a fault hands the key to the wrong step |
 | crates/atomos-engine/src/images.rs | critical | Q-142 | an OCI image a registry serves, taken by its digest; a fault takes an image other than the one named |
 | crates/atomos-engine/src/index.rs | critical | Q-084; REQ-SIGN-27; REQ-SIGN-28 | each package's SHA-256 from Debian's signed Packages index; a wrong checksum accepts a package other than the signed one |
@@ -1053,7 +1054,7 @@ at the rates that measurement assumes.
 | crates/atomos-image/src/boot_order.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-41, x41 | the firmware's BootOrder and the entries it names; a wrong order leaves the machine starting nothing |
 | crates/atomos-image/src/btrfs.rs | major | Q-118; M3.24 | an empty btrfs atomos test stands in for a mounted filesystem |
 | crates/atomos-image/src/disk.rs | critical | [0027](../decisions/0027-every-disk-from-one-layout.md); [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); Q-403; REQ-SIGN-107; REQ-SIGN-109; REQ-BOOT-44, x155 | the one layout of every boot disk, ESP, two slots and the pools; a wrong layout does not boot or overlaps the pools |
-| crates/atomos-image/src/elf.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-23 | the loader and libraries each program in the image needs; one missed leaves init or a service unable to start at boot |
+| crates/atomos-image/src/elf/ | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); REQ-BOOT-23; REQ-IMAGE-1; REQ-IMAGE-2; REQ-IMAGE-3; REQ-IMAGE-4; REQ-IMAGE-5 | the one reader of what a program or library asks of the loader, its notes and its interface, and the loader's search for each library; one missed leaves init or a service unable to start at boot |
 | crates/atomos-image/src/fat.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-88 | the ESP's FAT32 the firmware reads; a wrong filesystem leaves the machine unbootable |
 | crates/atomos-image/src/floor/ | critical | [0078](../decisions/0078-the-tpm-anchored-minimum-version.md); M9.19; Q-383 | the TPM counter holding a machine's minimum version and the commands that raise it; a fault admits a rollback or bricks the updates |
 | crates/atomos-image/src/floor/first.rs | critical | REQ-UPDATE-108 | the record of the count the ledger's anchor was begun at |
@@ -1703,6 +1704,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/bus.rs | minor | CONTRIBUTING §7 | a test's own D-Bus bus |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
+| crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
 | crates/atomos-testkit/src/escl.rs | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |
