@@ -2386,9 +2386,11 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
         .press(&["shift"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Waited for on the console as the line comes.
-    let said = machine.waiting_for(Timeout::Answer.duration(), |said| {
-        counted_saying(said, NOT_RESPONDING) > said_before
-    });
+    let said = machine.waiting_for(
+        "the frozen app said not to respond",
+        Timeout::Answer.duration(),
+        |said| counted_saying(said, NOT_RESPONDING) > said_before,
+    );
     assert!(
         counted_saying(&said, NOT_RESPONDING) > said_before,
         "the frozen app was not said to be not responding\n{}",
@@ -2435,9 +2437,11 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
         "the screen changed other than by a window darkened"
     );
     freeze_apps(port, root, false);
-    let said = machine.waiting_for(Timeout::Answer.duration(), |said| {
-        counted_saying(said, ANSWERS_AGAIN) > answered_before
-    });
+    let said = machine.waiting_for(
+        "the thawed app said to answer again",
+        Timeout::Answer.duration(),
+        |said| counted_saying(said, ANSWERS_AGAIN) > answered_before,
+    );
     assert!(
         counted_saying(&said, ANSWERS_AGAIN) > answered_before,
         "the thawed app was not said to answer again\n{}",

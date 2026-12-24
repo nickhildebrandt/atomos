@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A timed service and a watched one: the timer that starts a service of
+//! atomos's own now and then, when it first runs as the machine starts,
+//! and the path unit that starts one while another's request is there --
+//! each written as systemd reads it, and refused where it cannot be said.
+
+mod common;
+
+use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modules::systemd::{self, First, Service, Timer, Watch};
+
+use common::units::{BUILDER, directives, monthly, timed, unit_of};
+
+/// Verifies: REQ-BOOT-166, M5.189. Technique: scenario. Oracle:
+/// specification (systemd.timer(5)).
+#[test]
+fn a_timer_starts_its_service_on_the_calendar_spread_and_persistent() {
+    let mut rootfs = Rootfs::new();
+    let service = timed();
+    systemd::timer(&mut rootfs, BUILDER, &monthly(&service)).expect("a writable tree");
+    let timer = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/thing.timer")
+            .expect("the timer is written")
+            .to_vec(),
+    )
+    .expect("text");
+    let said = directives(&timer);
+    for (directive, value) in [
+        ("Description", "Do the thing every month"),
+        ("OnCalendar", "monthly"),
+        ("RandomizedDelaySec", "1d"),
+        // A start missed while the machine was off is made up once as it
+        // boots, from systemd's record of the last one, which a machine with
+        // a pool keeps there (`state::TIMERS`, roadmap M24.61).
+        ("Persistent", "yes"),
+        ("Unit", "thing.service"),
+        ("WantedBy", "timers.target"),
+    ] {
+        assert_eq!(
+            said.get(directive).map(String::as_str),
+            Some(value),
+            "{timer}"
+        );
+    }
+    assert_eq!(
+        rootfs
+            .entry("/etc/systemd/system/timers.target.wants/thing.timer")
+            .map(|entry| &entry.content),
+        Some(&Content::Symlink("../thing.timer".to_owned())),
+        "enabled, by a link relative to it"
+    );
+    // And the service written with it, as the service's own unit says it,
+    // wanted by no target: started at its date alone.
+    assert_eq!(
+        rootfs
+            .read("/etc/systemd/system/thing.service")
+            .expect("the service is written"),
+        unit_of(&service).as_bytes(),
+    );
+    assert_eq!(
+        rootfs
+            .entries()
+            .keys()
+            .filter(|path| path.contains(".wants/"))
+            .collect::<Vec<_>>(),
+        ["etc/systemd/system/timers.target.wants/thing.timer"],
+        "the timer alone is enabled"
+    );
+}
+
+/// Verifies: REQ-BOOT-166, M5.189. Technique: partition. Oracle:
+/// specification (systemd.timer(5), systemd.special(7)).
+#[test]
+fn a_timed_service_that_starts_with_the_timers_is_wanted_by_timers_target() {
+    // Decision 0207: a calendar timer is ordered after `time-sync.target`
+    // and before its service (systemd.timer(5)); `timers.target`, which is
+    // reached after them, is what no target of the boot waits for.
+    let mut rootfs = Rootfs::new();
+    let service = timed();
+    systemd::timer(
+        &mut rootfs,
+        BUILDER,
+        &Timer {
+            first: First::WithTheTimers,
+            ..monthly(&service)
+        },
+    )
+    .expect("a writable tree");
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/thing.service")
+            .expect("the service is written")
+            .to_vec(),
+    )
+    .expect("text");
+    assert_eq!(
+        unit,
+        unit_of(&Service {
+            wanted_by: vec!["timers.target".to_owned()],
+            ..timed()
+        }),
+    );
+    assert_eq!(
+        directives(&unit).get("WantedBy").map(String::as_str),
+        Some("timers.target")
+    );
+    for (link, unit) in [
+        ("timers.target.wants/thing.timer", "../thing.timer"),
+        ("timers.target.wants/thing.service", "../thing.service"),
+    ] {
+        assert_eq!(
+            rootfs
+                .entry(&format!("/etc/systemd/system/{link}"))
+                .map(|entry| &entry.content),
+            Some(&Content::Symlink(unit.to_owned())),
+            "{link}"
+        );
+    }
+}
+
+/// Verifies: REQ-BOOT-166, M5.189. Technique: partition. Oracle:
+/// specification (systemd.timer(5): a timer before its service, a calendar
+/// timer after `time-sync.target`).
+#[test]
+fn a_timed_service_a_target_waits_for_is_refused_with_nothing_written() {
+    // A target that wanted it, or that it is ordered before, would wait for
+    // its calendar timer, and so for `time-sync.target`: three minutes held
+    // at every start of a machine whose clock nothing sets (decision 0207).
+    // A unit that is no target, ordered after it, waits for it as it should.
+    for (service, held) in [
+        (
+            Service {
+                wanted_by: vec!["multi-user.target".to_owned()],
+                ..timed()
+            },
+            "multi-user.target",
+        ),
+        (
+            Service {
+                before: vec![
+                    "other.service".to_owned(),
+                    "boot-complete.target".to_owned(),
+                ],
+                ..timed()
+            },
+            "boot-complete.target",
+        ),
+    ] {
+        for first in [First::AtItsDate, First::WithTheTimers] {
+            let mut rootfs = Rootfs::new();
+            let error = systemd::timer(
+                &mut rootfs,
+                BUILDER,
+                &Timer {
+                    first,
+                    ..monthly(&service)
+                },
+            )
+            .expect_err("refused");
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "systemd-unit: the thing service, which its timer starts, is wanted by or \
+                     ordered before {held}: systemd orders the service after its calendar \
+                     timer, and that after time-sync.target, so the target would wait for the \
+                     clock to be set (decision 0207); a timed service starts with the timers \
+                     instead (First::WithTheTimers)"
+                )
+            );
+            assert!(rootfs.entries().is_empty(), "nothing written for {first:?}");
+        }
+    }
+    let mut rootfs = Rootfs::new();
+    systemd::timer(
+        &mut rootfs,
+        BUILDER,
+        &monthly(&Service {
+            before: vec!["other.service".to_owned()],
+            ..timed()
+        }),
+    )
+    .expect("a unit that is no target may wait for it");
+}
+
+#[test]
+fn a_timer_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
+    let service = timed();
+    let unnamed = Service {
+        name: String::new(),
+        ..timed()
+    };
+    for timer in [
+        Timer {
+            calendar: "",
+            ..monthly(&service)
+        },
+        Timer {
+            calendar: "monthly\nOnBootSec=1",
+            ..monthly(&service)
+        },
+        Timer {
+            description: "Do 100% of the thing",
+            ..monthly(&service)
+        },
+        Timer {
+            spread: " ",
+            ..monthly(&service)
+        },
+        monthly(&unnamed),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let Err(error) = systemd::timer(&mut rootfs, BUILDER, &timer) else {
+            panic!("{timer:?} should be refused");
+        };
+        assert!(
+            error.to_string().contains("timer"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(rootfs.entries().is_empty(), "nothing written for {timer:?}");
+    }
+}
+
+#[test]
+fn a_timer_that_cannot_be_written_says_which_one() {
+    // The same tree a unit cannot be written into: `/etc/systemd` a link,
+    // refused rather than followed -- the service, written first, named.
+    let mut blocked = Rootfs::new();
+    blocked
+        .link("/etc/systemd", "../run/systemd")
+        .expect("a link");
+    let error = systemd::timer(&mut blocked, BUILDER, &monthly(&timed()))
+        .expect_err("nothing can be written");
+    assert!(
+        error.to_string().contains("thing.service"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // The service written, and a link where its timer goes: the timer named.
+    let mut blocked = Rootfs::new();
+    blocked
+        .link(
+            "/etc/systemd/system/thing.timer",
+            "../../../run/thing.timer",
+        )
+        .expect("a link");
+    let error = systemd::timer(&mut blocked, BUILDER, &monthly(&timed()))
+        .expect_err("the timer cannot be written");
+    assert!(
+        error.to_string().contains("thing.timer"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(blocked.read("/etc/systemd/system/thing.service").is_some());
+}
+
+/// A path unit that starts a service while another's request is there.
+fn on_settings() -> Watch<'static> {
+    Watch {
+        service: "thing",
+        description: "Do the thing again when its settings change",
+        file: "/run/asker/thing",
+    }
+}
+
+#[test]
+fn a_path_unit_starts_its_service_while_its_request_is_there() {
+    let mut rootfs = Rootfs::new();
+    systemd::watch(&mut rootfs, BUILDER, &on_settings()).expect("a writable tree");
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/thing.path")
+            .expect("the path unit is written")
+            .to_vec(),
+    )
+    .expect("text");
+    let said = directives(&unit);
+    for (directive, value) in [
+        ("Description", "Do the thing again when its settings change"),
+        // Level-triggered: checked again as the service ends, so that a
+        // request made while it ran starts it again; a file written while
+        // it ran would be missed by `PathChanged=`, which watches nothing
+        // then.
+        ("PathExists", "/run/asker/thing"),
+        ("Unit", "thing.service"),
+        ("WantedBy", "paths.target"),
+    ] {
+        assert_eq!(
+            said.get(directive).map(String::as_str),
+            Some(value),
+            "{unit}"
+        );
+    }
+    assert!(!said.contains_key("PathChanged"), "{unit}");
+    assert_eq!(
+        rootfs
+            .entry("/etc/systemd/system/paths.target.wants/thing.path")
+            .map(|entry| &entry.content),
+        Some(&Content::Symlink("../thing.path".to_owned())),
+        "enabled, by a link relative to it"
+    );
+}
+
+#[test]
+fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
+    for watch in [
+        Watch {
+            service: "",
+            ..on_settings()
+        },
+        Watch {
+            description: "Do 100% of the thing",
+            ..on_settings()
+        },
+        Watch {
+            file: "/run/asker/thing\nPathExists=/",
+            ..on_settings()
+        },
+        Watch {
+            file: "run/asker/thing",
+            ..on_settings()
+        },
+        Watch {
+            file: "/run/asker/its thing",
+            ..on_settings()
+        },
+    ] {
+        let mut rootfs = Rootfs::new();
+        let Err(error) = systemd::watch(&mut rootfs, BUILDER, &watch) else {
+            panic!("{watch:?} should be refused");
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("is not one line a unit says as it is"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(rootfs.entries().is_empty(), "nothing written for {watch:?}");
+    }
+}
+
+#[test]
+fn a_path_unit_that_cannot_be_written_says_which_one() {
+    let mut blocked = Rootfs::new();
+    blocked
+        .link("/etc/systemd", "../run/systemd")
+        .expect("a link");
+    let error =
+        systemd::watch(&mut blocked, BUILDER, &on_settings()).expect_err("nothing can be written");
+    assert!(
+        error.to_string().contains("thing.path"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
+    // The timer, and the service it names beside it: `systemd-analyze
+    // verify` reads the calendar and the time span, and asks that the unit
+    // it starts is there and what that runs exists.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-timer-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let mut rootfs = Rootfs::new();
+    systemd::timer(&mut rootfs, BUILDER, &monthly(&timed())).expect("a writable tree");
+    for name in ["thing.service", "thing.timer"] {
+        let unit = rootfs
+            .read(&format!("/etc/systemd/system/{name}"))
+            .expect("written");
+        std::fs::write(directory.join(name), unit).expect("the unit is written");
+    }
+    let argv = atomos_testkit::systemd::verify(&[
+        directory.join("thing.timer"),
+        directory.join("thing.service"),
+    ]);
+    let out = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .expect("systemd-analyze runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success() && said.trim().is_empty(),
+        "systemd-analyze verify:\n{said}"
+    );
+}

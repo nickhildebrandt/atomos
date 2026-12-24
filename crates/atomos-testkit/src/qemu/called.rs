@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // A caller of the workspace in a source file of its own, included by the
-// test module of `qemu/mod.rs`: the file a workspace's name is made of is
-// its caller's (`#[track_caller]`), which a call from the workspace's own
+// harness's tests (`qemu/tests.rs`): the file a workspace's name is made of
+// is its caller's (`#[track_caller]`), which a call from the tests' own
 // file could not tell from the line inside it.
 
 use std::path::Path;
