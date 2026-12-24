@@ -107,6 +107,14 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 
+    runs_on_without_its_secrets(&at);
+
+    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
+
+/// The vaulted machine of `at`'s disk booted with a credential that is not
+/// its passphrase: it runs on without its secrets, and hands none out.
+fn runs_on_without_its_secrets(at: &std::path::Path) {
     // The same disk, and a credential that is not the passphrase.
     let wrong = at.join("wrong");
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
@@ -115,7 +123,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         &wrong,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
+            disks: vec![booted_from(&started_from(at))],
             cards: vec![vaulted_card()],
             credentials: vec![credential("atomos.vault", "not the passphrase")],
             ..described(&wrong)
@@ -159,8 +167,6 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Running on, it holds its memory until it is gone: gone before the
     // test boots two more.
     drop(machine);
-
-    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
 }
 
 #[test]
