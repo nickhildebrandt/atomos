@@ -2,13 +2,15 @@
 
 //! The second slice (roadmap M22.91), each requirement a test: the
 //! countdown before the shutter's command and its cancel; the picture
-//! format; a video without sound and the video format the machine offers;
+//! format; a video without sound, and a video by the encoder the machine
+//! has and plays;
 //! the shutter's sound; the composition guidelines and the viewfinder's
 //! mirror; the gallery of the last capture; QR codes read in the code mode,
 //! a link offered to open and a text only to copy; the screen held on while
 //! the camera shows and the session held while a video records; the menu
 //! of three cameras; and the preferences' resolution, frame rate,
-//! microphone and formats, as the camera and the machine offer them.
+//! microphone and picture format, as the camera and the machine offer
+//! them.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -20,24 +22,54 @@ use atomos_camera::messages::{self, filled, translated};
 use atomos_camera::preferences::{Preferences, rate_text};
 use atomos_camera::settings::{self, keys};
 use atomos_camera::window::Window;
-use atomos_camera::{application, modes, pipeline};
+use atomos_camera::{application, pipeline};
 use atomos_camera_model::capture::{Mode, State};
 use atomos_camera_model::code::Content;
 use atomos_camera_model::countdown::Countdown;
 use atomos_camera_model::mode::{Rate, Wanted};
 use atomos_camera_model::orientation::{Orientation, Rotation};
+use atomos_camera_model::profile::{self, Codec};
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::session::{self, Services};
+use gstreamer::prelude::PluginFeatureExtManual as _;
 
-use super::capture::{Image, discovered};
+use super::capture::{Image, LIBVPX, discovered, draws_on};
 use super::{
     Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, files,
     fresh_settings, opened, opened_with, part, places, provider, running, said, scratch, settled,
     streaming, toasted, turn, until,
 };
+
+/// The tests of the encoder the machine records a video with: the first
+/// of the table it has and plays, none, and the next where one fails
+/// before its first frame.
+pub(crate) fn encoder_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_video_is_recorded_by_the_first_encoder_the_machine_has_and_plays",
+            encoder_by_machine,
+        ),
+        Test::new(
+            "a_machine_without_an_encoder_records_no_video_and_says_so",
+            no_encoder,
+        ),
+        Test::new(
+            "an_encoder_that_fails_before_its_first_frame_gives_way_to_the_next",
+            next_encoder,
+        ),
+        Test::new(
+            "an_encoder_that_fails_before_its_first_frame_with_none_left_is_said",
+            no_next_encoder,
+        ),
+        Test::new(
+            "an_encoder_that_fails_before_its_first_frame_and_a_next_not_built_is_said",
+            unbuilt_next_encoder,
+        ),
+    ]
+}
 
 /// The tests of this module.
 pub(crate) fn features_tests() -> Vec<Test> {
@@ -54,10 +86,6 @@ pub(crate) fn features_tests() -> Vec<Test> {
         Test::new(
             "a_video_records_no_sound_where_the_person_turned_it_off",
             silent_video,
-        ),
-        Test::new(
-            "a_video_is_written_in_the_format_the_machine_offers_of_the_one_chosen",
-            video_format,
         ),
         Test::new(
             "the_shutter_sounds_where_the_setting_is_on_and_not_where_it_is_off",
@@ -93,7 +121,7 @@ pub(crate) fn features_tests() -> Vec<Test> {
             preferred_mode,
         ),
         Test::new(
-            "the_preferences_list_the_microphones_and_the_formats_offered",
+            "the_preferences_list_the_microphones_and_the_picture_formats",
             preferred_devices,
         ),
         Test::new(
@@ -260,21 +288,262 @@ fn silent_video() {
     closed(&window);
 }
 
-/// AV1 chosen: AV1 where the machine has SVT-AV1's encoder, else VP9 --
-/// never no video.
-fn video_format() {
-    let root = scratch("format-");
-    let settings = fresh_settings();
-    set(&settings, keys::VIDEO_FORMAT, "av1-webm");
-    let window = shown_with(root.path(), &[FRONT], &settings);
-    let (container, codecs, _, _) = discovered(&recorded(&window, &root.path().join("Videos")));
-    assert_eq!(container, "video/webm");
-    let picture = if gstreamer::ElementFactory::find("svtav1enc").is_some() {
-        "video/x-av1"
-    } else {
-        "video/x-vp9"
+/// The video decoders of the registry that take `codec`, whatever their
+/// rank.
+fn decoders_of(codec: Codec) -> Vec<gstreamer::ElementFactory> {
+    let caps = gstreamer::Caps::new_empty_simple(codec.caps());
+    gstreamer::ElementFactory::factories_with_type(
+        gstreamer::ElementFactoryType::DECODER | gstreamer::ElementFactoryType::MEDIA_VIDEO,
+        gstreamer::Rank::NONE,
+    )
+    .into_iter()
+    .filter(|factory| factory.can_sink_any_caps(&caps))
+    .collect()
+}
+
+/// The container and codecs a video of the encoder the table chooses on
+/// this machine is discovered as, with sound.
+pub(crate) fn expected() -> (String, Vec<String>, profile::Chosen) {
+    let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
+    let chosen = profile::encoder(present, pipeline::plays)
+        .unwrap_or_else(|| panic!("the machine encodes video"));
+    let container = chosen.encoder.container;
+    let sound = match container.sound(present) {
+        profile::Sound::Aac => "audio/mpeg",
+        profile::Sound::Opus => "audio/x-opus",
     };
-    assert_eq!(codecs, ["audio/x-opus", picture]);
+    let mut codecs = vec![sound.to_owned(), chosen.encoder.codec.caps().to_owned()];
+    codecs.sort();
+    let container = match container {
+        profile::Container::Mp4 => "video/quicktime",
+        profile::Container::WebM => "video/webm",
+    };
+    (container.to_owned(), codecs, chosen)
+}
+
+/// A video is recorded by the first encoder of the table the machine has
+/// and plays: VP9 by libvpx on a machine without a graphics processor's
+/// encoder, where a decoder of VP9 is ranked to play; AV1 by SVT-AV1 where
+/// none is and one of AV1 is -- the machine plays what it records -- and
+/// VP9 still, said as unplayed, where neither plays. The graphics
+/// processor's rows are taken out with VA-API's post-processor, so that a
+/// machine with a VA driver chooses as one without.
+fn encoder_by_machine() {
+    let root = scratch("encoder-");
+    let settings = fresh_settings();
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    // VA-API's post-processor out of the registry, which every graphics
+    // processor's row needs: the processor's rows alone are chosen from,
+    // on a machine with a VA driver as on one without.
+    let registry = gstreamer::Registry::get();
+    let post = registry.lookup_feature(profile::POST_PROCESSOR);
+    if let Some(post) = &post {
+        registry.remove_feature(post);
+    }
+    let videos = root.path().join("Videos");
+    let kept = root.path().join("kept");
+    std::fs::create_dir(&kept).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Each video is moved aside as it is finished, and read once every
+    // decoder plays again: a player reads a file only by its decoders.
+    let record = |name: &str| -> (String, Vec<String>, profile::Chosen, std::path::PathBuf) {
+        let (container, codecs, chosen) = expected();
+        let written = recorded(&window, &videos);
+        let aside = kept.join(name);
+        std::fs::rename(&written, &aside).unwrap_or_else(|error| panic!("{}", said(&error)));
+        (container, codecs, chosen, aside)
+    };
+    let ranks = |codec| -> Vec<(gstreamer::ElementFactory, gstreamer::Rank)> {
+        decoders_of(codec)
+            .into_iter()
+            .map(|factory| {
+                let rank = factory.rank();
+                (factory, rank)
+            })
+            .collect()
+    };
+    let unranked = |held: &[(gstreamer::ElementFactory, gstreamer::Rank)]| {
+        for (factory, _) in held {
+            factory.set_rank(gstreamer::Rank::NONE);
+        }
+    };
+    // What is seen with decoders ranked out is asserted once their ranks
+    // are back, so that no later test of the process meets them lowered.
+    let played = record("played");
+    // Every decoder of VP9 ranked out of the players' choice, as the
+    // images rank libvpx's: VP9 plays nowhere here.
+    let vp9 = ranks(Codec::Vp9);
+    unranked(&vp9);
+    let vp9_played = pipeline::plays(Codec::Vp9);
+    let without_vp9 = record("without-vp9");
+    // Neither plays: the first the machine encodes records all the same.
+    let av1 = ranks(Codec::Av1);
+    unranked(&av1);
+    let unplayed = record("unplayed");
+    for (factory, rank) in av1.iter().chain(&vp9) {
+        factory.set_rank(*rank);
+    }
+    let readded = post.is_none_or(|post| registry.add_feature(&post).is_ok());
+    assert!(readded);
+    assert!(played.2.plays, "{:?}", played.2);
+    assert!(!vp9_played);
+    // The bad set's SVT-AV1 and libaom's decoder, which ci/tools.tsv
+    // installs: AV1 is recorded where only AV1 plays.
+    assert_eq!(
+        (without_vp9.2.encoder.element, without_vp9.2.plays),
+        ("svtav1enc", true)
+    );
+    assert_eq!(
+        (unplayed.2.encoder.element, unplayed.2.plays),
+        ("vp9enc", false)
+    );
+    for (container, codecs, chosen, path) in [played, without_vp9, unplayed] {
+        assert_eq!(
+            discovered_kind(&path),
+            (container, codecs),
+            "{}",
+            chosen.encoder.element
+        );
+    }
+    closed(&window);
+}
+
+/// The container and codecs of the video at `path`, as a player reads it.
+fn discovered_kind(path: &Path) -> (String, Vec<String>) {
+    let (container, codecs, _, length) = discovered(path);
+    assert!(length >= 1000, "{length} ms");
+    (container, codecs)
+}
+
+/// A machine without any encoder of the table records no video: the
+/// person is told, and no file is left.
+fn no_encoder() {
+    let root = scratch("no-encoder-");
+    let settings = fresh_settings();
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let registry = gstreamer::Registry::get();
+    let removed: Vec<gstreamer::PluginFeature> = profile::ENCODERS
+        .iter()
+        .filter_map(|encoder| registry.lookup_feature(encoder.element))
+        .collect();
+    for feature in &removed {
+        registry.remove_feature(feature);
+    }
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    act(&window, "win.shutter", None);
+    settled();
+    let state = window.state();
+    let added: Vec<bool> = removed
+        .iter()
+        .map(|feature| registry.add_feature(feature).is_ok())
+        .collect();
+    assert_eq!(added, vec![true; removed.len()]);
+    toasted(&window, &translated(messages::VIDEO_FAILED));
+    assert_eq!(state, State::Viewing);
+    assert_eq!(
+        files(&root.path().join("Videos")),
+        Vec::<std::path::PathBuf>::new()
+    );
+    closed(&window);
+}
+
+/// VP9 in MP4 without the parser MP4 takes VP9 through: the muxer refuses
+/// the caps libvpx hands it, and the branch fails as its first frame comes,
+/// before anything reached the file.
+const UNNEGOTIATED: profile::Encoder = profile::Encoder {
+    container: profile::Container::Mp4,
+    ..LIBVPX
+};
+
+/// `encoder`, as one the machine plays.
+fn played(encoder: profile::Encoder) -> profile::Chosen {
+    profile::Chosen {
+        encoder,
+        plays: true,
+    }
+}
+
+/// A silent video started by `window` with `encoders`, in the video mode,
+/// where only the camera's frames reach the muxer.
+fn started_with(root: &Path, encoders: &[profile::Encoder]) -> Window {
+    let settings = fresh_settings();
+    set_boolean(&settings, keys::RECORD_SOUND, false);
+    let window = shown_with(root, &[FRONT], &settings);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    window.record_with(&pipeline, encoders.iter().copied().map(played).collect());
+    window
+}
+
+/// An encoder that fails before its first frame reached the file gives way
+/// to the next of the machine's: the video is recorded whole by it, in its
+/// container, and the camera shows on.
+fn next_encoder() {
+    let root = scratch("next-encoder-");
+    let window = started_with(root.path(), &[UNNEGOTIATED, LIBVPX]);
+    assert_eq!(window.state(), State::Recording);
+    running(3);
+    assert_eq!(window.state(), State::Recording);
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    draws_on(&window);
+    // The first encoder's file, empty, is gone with it.
+    let written = files(&root.path().join("Videos"));
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!(
+        written[0]
+            .extension()
+            .and_then(|extension| extension.to_str()),
+        Some("webm")
+    );
+    let (container, codecs, _, length) = discovered(&written[0]);
+    assert_eq!(
+        (container.as_str(), codecs.as_slice()),
+        ("video/webm", ["video/x-vp9".to_owned()].as_slice())
+    );
+    assert!(length >= 1000, "{length} ms");
+    closed(&window);
+}
+
+/// An encoder that fails before its first frame with none of the
+/// machine's left: the person is told, no file is left, and the camera
+/// shows on.
+fn no_next_encoder() {
+    let root = scratch("no-next-encoder-");
+    let window = started_with(root.path(), &[UNNEGOTIATED]);
+    toasted(&window, &translated(messages::VIDEO_FAILED));
+    until("the camera shows on", || window.state() == State::Viewing);
+    assert!(
+        window
+            .pipeline()
+            .is_some_and(|pipeline| !pipeline.is_recording())
+    );
+    draws_on(&window);
+    assert_eq!(
+        files(&root.path().join("Videos")),
+        Vec::<std::path::PathBuf>::new()
+    );
+    closed(&window);
+}
+
+/// An encoder that fails before its first frame, and a next one whose
+/// branch cannot be built: the person is told, no file is left, and the
+/// camera shows on.
+fn unbuilt_next_encoder() {
+    let root = scratch("unbuilt-next-encoder-");
+    let unbuilt = profile::Encoder {
+        element: "atomosnosuchencoder",
+        ..LIBVPX
+    };
+    let window = started_with(root.path(), &[UNNEGOTIATED, unbuilt]);
+    toasted(&window, &translated(messages::VIDEO_FAILED));
+    until("the camera shows on", || window.state() == State::Viewing);
+    draws_on(&window);
+    assert_eq!(
+        files(&root.path().join("Videos")),
+        Vec::<std::path::PathBuf>::new()
+    );
     closed(&window);
 }
 
@@ -677,7 +946,7 @@ fn preferred_mode() {
     assert_eq!(items(&rate), ["30 fps"]);
     let thirty = Rate::new(30, 1).unwrap_or_else(|| panic!("a rate"));
     assert_eq!(
-        modes::wanted(&settings, FRONT.name),
+        window.wanted(FRONT.name),
         Some(Wanted {
             width: 320,
             height: 240,
@@ -704,7 +973,7 @@ fn preferred_mode() {
         height: 480,
         rate: fifteen,
     };
-    assert_eq!(modes::wanted(&settings, FRONT.name), Some(slow));
+    assert_eq!(window.wanted(FRONT.name), Some(slow));
     until("the camera opens again at the slower rate", || {
         window.state() == State::Viewing
             && window
@@ -722,7 +991,7 @@ fn preferred_mode() {
     assert_eq!((resolution.selected(), rate.selected()), (1, 1));
     resolution.set_selected(0);
     settled();
-    assert_eq!(modes::wanted(&settings, FRONT.name), None);
+    assert_eq!(window.wanted(FRONT.name), None);
     until("the camera opens again in its automatic mode", || {
         window.state() == State::Viewing
             && window.pipeline().is_some_and(|pipeline| {
@@ -800,14 +1069,6 @@ fn preferred_devices() {
     part::<adw::SwitchRow>(&preferences, "record_sound").set_active(false);
     assert!(!settings.boolean(keys::RECORD_SOUND));
     assert!(!microphone.is_sensitive());
-    let video_format: adw::ComboRow = part(&preferences, "video_format");
-    let offered = if gstreamer::ElementFactory::find("svtav1enc").is_some() {
-        2
-    } else {
-        1
-    };
-    assert_eq!(count(&video_format), offered);
-    assert_eq!(words(&video_format, 0).as_deref(), Some("VP9"));
     let picture_format: adw::ComboRow = part(&preferences, "picture_format");
     picture_format.set_selected(1);
     settled();
@@ -1128,12 +1389,9 @@ fn preferences_presented() {
         .and_downcast::<Preferences>()
         .unwrap_or_else(|| panic!("the preferences are presented"));
     assert!(!part::<adw::PreferencesGroup>(&preferences, "camera_group").is_visible());
-    for row in ["picture_format", "video_format"] {
-        part::<adw::ComboRow>(&preferences, row).set_selected(gtk::INVALID_LIST_POSITION);
-    }
+    part::<adw::ComboRow>(&preferences, "picture_format").set_selected(gtk::INVALID_LIST_POSITION);
     settled();
     assert_eq!(settings.string(keys::PICTURE_FORMAT), "jpeg");
-    assert_eq!(settings.string(keys::VIDEO_FORMAT), "vp9-webm");
     preferences.close();
     settled();
     // Over a window not the Camera's: nothing.
@@ -1160,8 +1418,7 @@ fn mode_while_recording() {
         height: 240,
         rate: Rate::new(30, 1).unwrap_or_else(|| panic!("a rate")),
     };
-    modes::want(&settings, FRONT.name, Some(&small))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.want(FRONT.name, Some(small));
     running(1);
     assert_eq!(window.state(), State::Recording);
     assert!(

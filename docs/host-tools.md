@@ -66,6 +66,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `gstreamer1.0-pulseaudio` | Debian 13's | tests | the PulseAudio protocol's source, which records on the image as on the host (decision 0111) |
 | `gstreamer1.0-gtk4` | Debian 13's | tests | GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223) |
 | `gstreamer1.0-pipewire` | Debian 13's | tests | PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223) |
+| `gstreamer1.0-plugins-bad` | Debian 13's | tests | SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330) |
+| `gstreamer1.0-libav` | Debian 13's | tests | FFmpeg's AAC encoder, the sound of H.264's MP4, which the Camera's tests record (decision 0330) |
 | `pipewire` | Debian 13's | tests | PipeWire's daemon, pw-link and pw-cli, which the Camera's window test of the PipeWire path and the Settings' Sound tests start on a runtime directory of their own, the latter with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; where the setup brings it, its user units are masked (decision 0223) |
 | `dosfstools` | Debian 13's | tests | mkfs.fat and fsck.fat, the oracles of atomos's own FAT32 (atomos-init) |
 | `fdisk` | Debian 13's | tests | sfdisk, the oracle of the partition tables atomos writes (atomos-image) |

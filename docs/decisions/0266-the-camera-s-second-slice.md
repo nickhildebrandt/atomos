@@ -15,6 +15,16 @@ wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 > fully adjustable by the project's setting and the machine. The formats
 > below (VP9 by default, AV1 where present, never H.264) are interim until
 > the block cameraencode.
+>
+> **Superseded in part 2026-12-23 by
+> [decision 0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)**
+> (block cameraencode): item 2's video formats -- a video is recorded by
+> the first encoder of one table the machine has and plays, the graphics
+> processor's first -- and the settings `video-format` and `camera-modes`,
+> removed by the coordinator's ruling on archreview-r31 (R31-5) under the
+> owner's rule of 2026-12-23 02:51 (D-20261223-0251-3): no format setting,
+> and a camera's mode chosen in the preferences holds while the window is
+> open.
 
 ## Context
 

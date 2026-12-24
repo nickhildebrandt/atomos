@@ -129,6 +129,11 @@ driver, which every atomos image blocks and does not ship (Q-064,
   by 0266:* the change to playing runs on `GStreamer`'s own thread.
 - Hardware encoders wait for the same measurements (ME-4); AV1 in software
   was measured (measurement 0185) and is the person's choice (0266).
+  *Amended 2026-12-23 by
+  [decision 0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md):*
+  the graphics processor's encoders by VA-API come first, by the owner's
+  decision of 2026-12-22; the laptop's measurement of them is roadmap
+  M22.299's, and AV1 is no longer a choice of the person's.
 
 ## Amendment (2026-12-22, block camerapath): the best way for every camera
 

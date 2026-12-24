@@ -57,6 +57,7 @@ fn main() -> ExitCode {
     tests.extend(devices::devices_tests());
     tests.extend(path::path_tests());
     tests.extend(features::features_tests());
+    tests.extend(features::encoder_tests());
     tests.extend(pipewire::pipewire_tests());
     tests.extend(rest::rest_tests());
     tests.extend(application_run::application_tests());

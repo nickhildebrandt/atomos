@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Camera's data/resources/ui/preferences_window.ui (Snapshot, main at
-     6a81ba8): the shutter sound, the composition guidelines and the sound of a video,
-     in upstream's words. New in the port (roadmap M22.91, decision 0266; the owner's
-     2026-12-22 "format and resolution settings, by capability negotiation"): the
-     viewfinder's mirror, the picture format, the microphone, the video format among the
-     royalty-free ones the machine encodes, and the resolution and frame rate of the
-     camera shown. Upstream's experimental hardware encoding waits for the media stack
-     (M22.21). The dialog's title is libadwaita's own "Preferences"; the lists of
-     microphones, formats, resolutions and rates are made in code. -->
+<!-- Ported from GNOME Camera's data/resources/ui/preferences_window.ui
+     (Snapshot, main at 6a81ba8): the shutter sound, the composition
+     guidelines and the sound of a video, in upstream's words. New in the
+     port (roadmap M22.91, decision 0266; the owner's 2026-12-22 "format and
+     resolution settings, by capability negotiation"): the viewfinder's
+     mirror, the picture format, the microphone, and the resolution and
+     frame rate of the camera shown. No video format and no hardware
+     encoding switch (upstream's experimental one): the machine's best
+     encoder is taken by itself, the graphics processor's first (decision
+     0330). The dialog's title is libadwaita's own "Preferences"; the
+     lists of microphones, resolutions and rates are made in code. -->
 <interface domain="atomos-camera">
   <template class="AtomosCameraPreferences" parent="AdwPreferencesDialog">
     <property name="content-width">420</property>
@@ -94,15 +96,6 @@
                 <property name="use-underline">True</property>
                 <property name="model">
                   <object class="GtkStringList" id="microphones"/>
-                </property>
-              </object>
-            </child>
-            <child>
-              <object class="AdwComboRow" id="video_format">
-                <property name="title" translatable="yes">_Video Format</property>
-                <property name="use-underline">True</property>
-                <property name="model">
-                  <object class="GtkStringList" id="video_formats"/>
                 </property>
               </object>
             </child>

@@ -52,9 +52,6 @@ msgstr "오디오 녹음(_R)"
 msgid "_Microphone"
 msgstr ""
 
-msgid "_Video Format"
-msgstr ""
-
 msgid "Camera"
 msgstr "카메라"
 
@@ -420,18 +417,6 @@ msgstr "사진 형식"
 
 msgid "Whether to save pictures as png or jpeg"
 msgstr "사진을 png 또는 jpeg로 저장할 지 여부"
-
-msgid "Video format"
-msgstr "영상 형식"
-
-msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
-msgstr ""
-
-msgid "Camera modes"
-msgstr ""
-
-msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
-msgstr ""
 
 msgid "Window width"
 msgstr ""

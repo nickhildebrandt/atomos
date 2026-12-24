@@ -76,9 +76,13 @@ PipeWire remote (fd) -> pipewiredeviceprovider -> Video/Source devices -> model:
 camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
     tee. ! queue leaky ! atomoscameradmadrm ! converter ! gtk4paintablesink
                                        -> GtkGraphicsOffload > GtkPicture, turned and mirrored by GTK
-    tee. ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! vp9enc|svtav1enc ! webmmux ! filesink
-                                                                    (while recording)
-    pulsesrc device=<chosen> ! audioconvert ! audioresample ! opusenc ! webmmux.   (if sound)
+    tee. ! queue leaky ! vapostproc ! va*enc ! [h264parse|av1parse] ! mp4mux|webmmux ! filesink
+                                                (while recording, on the graphics processor)
+    tee. ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! I420 ! vp9enc|svtav1enc ! [av1parse] ! webmmux ! filesink
+                                                (while recording, on the processor)
+    the encoder: the first row of profile::ENCODERS the registry has and a ranked decoder plays (decision 0330)
+    a row whose branch fails before its first frame reached the file gives way to the next (journal says so)
+    pulsesrc device=<chosen> ! audioconvert ! audioresample ! avenc_aac|opusenc ! the muxer   (if sound)
     tee. ! valve ! queue leaky max-size-buffers=1 ! videorate max-rate=5 drop-only ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink
            valve open in the QR mode alone; handoff -> atomos_qr::read -> bus: atomos-camera-code
 picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc|pngenc ! filesink
@@ -225,7 +229,7 @@ privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 | Surface | Widgets | Actions and keys |
 |---|---|---|
 | Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (an `AdwBottomSheet` whose content is `GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time, the countdown's seconds, the flash, and whose sheet is a code read with Copy to Clipboard and Open Link), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button, the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
-| Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format), Video Recording (Record Audio, Microphone, Video Format, as `GStreamer` offers it) | Ctrl+, |
+| Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format), Video Recording (Record Audio, Microphone); no video format, the machine's best encoder taken by itself (decision 0330) | Ctrl+, |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
 | Help | the manual's page `desktop/camera` | F1 |
@@ -252,13 +256,14 @@ for a phone image.
 | `enable-audio-recording` | `true` | upstream's |
 | `microphone` | `(ss)`: a source's name, empty for the sound server's default, and its description, shown while it is not connected | the port's, as the Sound Recorder's |
 | `picture-format` | enum `jpeg`, `png`; `jpeg` | upstream's |
-| `video-format` | enum `vp9-webm`, `av1-webm`; `vp9-webm` | the port's (§9: no H.264) |
-| `camera-modes` | `a{s(uuuu)}`: a camera's `node.name` to the width, height and rate (numerator, denominator) chosen | the port's |
 
 and the kit's `window-width`, `window-height` and `window-maximized`.
-Upstream's `enable-hardware-encoding` is not taken: the encoders are the
-platform's software ones until the camera path's block (06-camerapath)
-measures a hardware path.
+Upstream's `enable-hardware-encoding` is not taken, and a video has no
+format setting: the graphics processor encodes wherever it can, the
+machine's best encoder taken by itself (decision 0330). A camera's
+resolution and frame rate chosen in the preferences hold while the window
+is open, no key keeping them (the coordinator on archreview-r31,
+2026-12-23).
 
 ## 6. Command line
 
@@ -287,8 +292,11 @@ window's first frame, and GStreamer started then on a worker thread
   refused, no camera, failing, malformed, a remote without its
   descriptor), the provider that cannot start, a stream that fails, a
   picture written and read back by GDK in its size, turned by a back
-  camera's quarter turn and never mirrored, a video discovered as VP9 and
-  Opus in WebM with its name as its title, a window closed while it
+  camera's quarter turn and never mirrored, a video discovered in the
+  format the machine's table chooses -- VP9 and Opus in WebM on the build
+  machines, which have no graphics processor -- with its name as its
+  title, every encoder of the table the machine has recording a video a
+  player reads, MP4 with AAC, a window closed while it
   records, a recording that never ends left after its bound, captures
   that cannot be written, cameras plugged in, out and switched, the last
   camera opened again, the keys, the primary menu, §23's conformance, the
@@ -323,8 +331,10 @@ window's first frame, and GStreamer started then on a worker thread
   (M22.33).
   accessibility trees of each page. The second slice's
   (`tests/window/features.rs`): the countdown counted and cancelled, a PNG
-  read back, a video without sound, the AV1 format where `svtav1enc` is
-  present and VP9 where it is not, the shutter's sound played or not, the
+  read back, a video without sound, the encoder by the machine -- SVT-AV1's
+  AV1 once VP9's decoders are ranked out, libvpx's VP9 said as unplayed
+  once AV1's are too, no video and a toast without any encoder -- the
+  shutter's sound played or not, the
   guidelines drawn at the thirds of the picture as it is fitted in, and
   the mirror, the gallery's thumbnail, the gallery at the start, a link
   and a text read from a test camera that shows a QR code
@@ -370,8 +380,9 @@ than wall time is the figure; 300 frames, 10 s at 30 frames a second, of
 three test patterns, encoded as the program does on 4 processors with the
 bit rate of 0.1 bit a pixel): see the table in decision 0223. VP9 at
 `deadline=1 cpu-used=8 row-mt=true` costs no more processor time than VP8
-at the same speed setting on these inputs, so the royalty-free default
-(R22.20) is VP9, as ME-4 asks, rather than upstream's VP8.
+at the same speed setting on these inputs, so the processor's encoder is
+VP9 rather than upstream's VP8; since decision 0330 it is the fallback
+where the graphics processor encodes nothing.
 
 ## 8. Translations
 
@@ -385,9 +396,11 @@ own new ones, listed in `po/untranslated.tsv` with why.
 
 - **`camerabin`**, `wrappercamerabinsrc`, `glsinkbin` and Aperture's
   `PipelineTee`: the port's pipeline (§3).
-- **H.264 in MP4** (upstream's preferred format since 49) and its
-  encoders: a patent-pool codec, which a project that takes nothing
-  proprietary does not install (R22.20, decision 0118).
+- **H.264 by the processor** (upstream's `x264enc` and `openh264enc`):
+  H.264 in MP4, upstream's preferred format since 49, is recorded by the
+  graphics processor alone, where the project consents to patent-pool
+  formats; a card that cannot leaves the processor to libvpx's VP9, by the
+  owner's order (decision 0330).
 - **The development profile** and its icon.
 - **`ashpd`**: the portal is spoken through GDBus (decision 0150).
 - **The forced dark style's** reason stays: a viewfinder reads best on
@@ -494,7 +507,7 @@ left as upstream has it until it is decided. Issues are
 | Primary menu (R23.2) | Preferences, Keyboard Shortcuts, About Camera | the kit's standard group: _Preferences, _Keyboard Shortcuts, _Help, _About Camera | |
 | Keys (R7.3) | T, P, R, Ctrl+G, C, Ctrl+, | T and Space, P, R, Ctrl+G, C, Ctrl+, and the common keys | Space (D3) |
 | Breakpoints (R23.7) | four layouts by aspect ratio | one bar, 360 by 294 held by a test | the landscape layout with a phone image |
-| Preferences (R23.10) | an `AdwPreferencesDialog`: Shutter Sound, Composition Guidelines, Record Audio, hardware encoding | an `AdwPreferencesDialog` (§4) | the camera's resolution and rate, the formats, the microphone and the mirror added; hardware encoding not taken (§5) |
+| Preferences (R23.10) | an `AdwPreferencesDialog`: Shutter Sound, Composition Guidelines, Record Audio, hardware encoding | an `AdwPreferencesDialog` (§4) | the camera's resolution and rate, the picture format, the microphone and the mirror added; hardware encoding no switch: always where it can (§5, decision 0330) |
 | Countdown | a menu button among the controls: None, 3 s, 5 s, 10 s | a menu button at the header bar's start: None, 3 s, 10 s | the owner's three choices (2026-12-22); the bottom bar keeps its width for 360 pixels |
 | Bottom sheet | QR code's sheet with Copy and Open | the same, Open only for a web link | §10.1, 10 |
 | Help (R23.11) | none | F1 opens `desktop/camera` | new |

@@ -1247,12 +1247,18 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.19** [A] Each app's GStreamer plugin allow-list lives in its
   sandbox profile; no network source unless the app's purpose is network
   media (ME-2).
-- **R22.20** [A] Apps record royalty-free by default. In a project that
+- **R22.20** [A] Apps record royalty-free by default, the Camera's video
+  excepted where the project consents (below). In a project that
   takes nothing proprietary (`proprietary: false`, Q-521, decision 0118 --
   the one consent for codecs, firmware and microcode in place of DQ-2's
   `codecs:` choice) no patent-pool decoder or encoder is installed, and a
   patent-pool stream is refused at open with its name, never a generic
-  "missing plugin" (ME-3, ME-4; roadmap M3.77).
+  "missing plugin" (ME-3, ME-4; roadmap M3.77). *Amended 2026-12-23
+  ([decision 0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md);
+  the owner, 2026-12-22, D-20261222-2343):* the Camera records on the
+  graphics processor where it can, H.264 in MP4 where the project
+  consents, a royalty-free format otherwise, and only in a codec the
+  machine plays where it encodes one.
 - **R22.21** [A] A player never requests a small PipeWire quantum;
   software decoders run with the fewest threads that keep real time;
   players report decoder, QoS drops and presented frames on their debug
