@@ -83,6 +83,7 @@ unescaped is part of the field it is in.
 | `file-contains` | path, needle |
 | `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
 | `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
+| `arc-limits` | the file cache's share in per cent; the claim is that OpenZFS's cache took the most `atomos-init` derived -- `c_max` in `/proc/spl/kstat/zfs/arcstats` is the share of `MemTotal` in whole bytes -- and holds the least OpenZFS 2.4.5 derives beside it as `c_min`: a thirty-second of the memory, or half the most where that is not below the most, never below 32 MiB. Read from the cache's statistics, never from the parameter `zfs_arc_max`, whose file still shows a most OpenZFS ignored |
 | `symlink-ends-with` | path, suffix |
 | `file-mode` | path, bits in octal |
 | `file-owner` | path, user name |
@@ -650,6 +651,7 @@ The kinds that carry values, and which:
 | `file-equals` (an operator's `sysctl` test is one) | the contents | the contents, trimmed, at most 60 characters |
 | `memory-available` | `at least` or `less than`, and the bytes | the bytes `MemAvailable` says |
 | `space-available` | `at least` or `less than`, and the bytes | the bytes free to an unprivileged writer there |
+| `arc-limits` | `c_min` and `c_max` as derived, in bytes | `c_min` and `c_max` as the cache's statistics say them |
 | `http` (the prober's) | the status, and the text the page is to hold where the test names one; `not` before both for a test turned round | the status, and the body's first 60 characters |
 | `resolves` (the prober's) | the address the test names, `an address`, or for a test turned round `no address` or `not` the address | every address the answer holds, comma-separated, or its status and `no address` |
 | `latency` (the prober's) | `within` the bound, or `over` it for a test turned round | the middle of the five connections timed |

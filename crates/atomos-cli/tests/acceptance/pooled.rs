@@ -50,12 +50,49 @@ pub(crate) fn started_on_its_pool(
     clock: Option<&machine::Moment>,
 ) -> (Machine, u16, PathBuf, String) {
     let own = pooled_built(at);
-    let (machine, port) = pooled_started(at, at, &own, clock);
+    pooled_booted(at, at, &own, ORDINARY, clock)
+}
+
+/// The pooled machine built in `at` ([`pooled_built`]) started as
+/// [`pooled_started`] starts it, once every claim it makes about itself
+/// held and root logs in: the machine, the port its SSH is reached at,
+/// root's key, and what it said.
+fn pooled_booted(
+    at: &Path,
+    workspace: &Path,
+    own: &str,
+    shape: Shape,
+    clock: Option<&machine::Moment>,
+) -> (Machine, u16, PathBuf, String) {
+    let (machine, port) = pooled_started(at, workspace, own, shape, clock);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
 }
+
+/// How many processors and how much memory the pooled machine is started
+/// with.
+#[derive(Debug, Clone, Copy)]
+struct Shape {
+    /// Its logical processors.
+    processors: u32,
+    /// Its memory, in mebibytes.
+    mebibytes: u64,
+}
+
+/// The pooled machine as every test of it starts it: one processor, 2 GiB.
+const ORDINARY: Shape = Shape {
+    processors: 1,
+    mebibytes: 2048,
+};
+
+/// The pooled machine a load is measured on: eight processors, so that
+/// writers and readers run at once, and 4 GiB.
+const LOADED: Shape = Shape {
+    processors: 8,
+    mebibytes: 4096,
+};
 
 /// The pooled machine built in `at` for a test, signed with the same key
 /// as the signed image's test signs its own: the passphrase of its own
@@ -74,14 +111,15 @@ pub(crate) fn pooled_built(at: &Path) -> String {
 }
 
 /// The pooled machine built in `at` ([`pooled_built`]) started under Secure
-/// Boot from its disk, its own passphrase `own` handed to it, with what
-/// QEMU keeps of this start in `workspace`, its real-time clock starting at
-/// `clock` where one is given: the machine, and the port its SSH is
-/// reached at.
+/// Boot from its disk in `shape`, its own passphrase `own` handed to it,
+/// with what QEMU keeps of this start in `workspace`, its real-time clock
+/// starting at `clock` where one is given: the machine, and the port its
+/// SSH is reached at.
 fn pooled_started(
     at: &Path,
     workspace: &Path,
     own: &str,
+    shape: Shape,
     clock: Option<&machine::Moment>,
 ) -> (Machine, u16) {
     pooled_started_as(at, workspace, own, (clock, &[]))
@@ -101,7 +139,9 @@ pub(crate) fn pooled_started_as(
             &enrolled_firmware(&at.join("keys"), at),
             workspace,
             &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
+                processors: std::num::NonZeroU32::new(shape.processors)
+                    .expect("a machine has a processor"),
+                memory: atomos_qemu::machine::mebibytes(shape.mebibytes),
                 clock: clock.cloned(),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
@@ -144,7 +184,7 @@ const RESTARTING: &str = "reboot: Restarting system";
 /// Where any of that is not so, naming what was found.
 pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path) {
     let own = pooled_built(at);
-    let (machine, _) = pooled_started(at, at, &own, None);
+    let (machine, _) = pooled_started(at, at, &own, ORDINARY, None);
     let creating = plain(&machine.until(&[CREATING], Timeout::Boot.duration()));
     assert!(
         creating.contains(CREATING),
@@ -236,13 +276,58 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         "not mounted:\n{answered}"
     );
     every_pool_claim_holds(&said);
+    holds_its_series_feature_set(port, &root);
     drop(machine);
 }
 
-/// The test program of the testkit's `zfs_answers` target, built for the
-/// host by cargo beneath `at` and not run: its bytes, to be handed to a
-/// machine.
-fn the_zfs_answers_tests(at: &Path) -> Vec<u8> {
+/// The feature set of OpenZFS's series that every pool is created with
+/// (decision 0054; `atomos_config::schema::storage::POOL_PROPERTIES`), a
+/// file OpenZFS ships among its feature sets.
+const SERIES: &str = atomos_config::schema::storage::COMPATIBILITY;
+
+/// Decision 0054's fallback, on the pool `data` the machine reached
+/// through `port` as root by `root`'s key created at its first start: the
+/// pool says it was created with [`SERIES`], and the features it has
+/// enabled or active are exactly those the image's file of that set names
+/// -- none a newer series brings, which the image before a change of
+/// series could not import, and none of the series refused.
+fn holds_its_series_feature_set(port: u16, root: &Path) {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "echo \"compatibility $(zpool get -H -o value compatibility data)\"; \
+             zpool get -H -o property,value all data | while read -r property value; do \
+             case $property in feature@*) [ \"$value\" = disabled ] || \
+             echo \"pool ${{property#feature@}}\";; esac; done; \
+             sed -n '/^[a-z]/s/^/set /p' /usr/share/zfs/compatibility.d/{SERIES}"
+        ),
+    );
+    assert!(
+        said.lines()
+            .any(|line| line == format!("compatibility {SERIES}")),
+        "the pool was not created with {SERIES}:\n{said}"
+    );
+    let named = |kind: &str| {
+        said.lines()
+            .filter_map(|line| line.strip_prefix(kind))
+            .map(str::to_owned)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let (enabled, set) = (named("pool "), named("set "));
+    assert!(
+        !set.is_empty(),
+        "the image has no {SERIES} feature set:\n{said}"
+    );
+    assert_eq!(
+        enabled, set,
+        "the pool's enabled features are not {SERIES}'s:\n{said}"
+    );
+}
+
+/// The test program of the testkit's target `target`, built for the host
+/// by cargo beneath `at` and not run: its bytes, to be handed to a machine.
+fn the_testkit_s_tests(at: &Path, target: &str) -> Vec<u8> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let out = atomos_testkit::run::command(cargo)
         .args([
@@ -252,17 +337,17 @@ fn the_zfs_answers_tests(at: &Path) -> Vec<u8> {
             "--package",
             "atomos-testkit",
             "--test",
-            "zfs_answers",
+            target,
             "--no-run",
             "--message-format=json",
         ])
-        .env("CARGO_TARGET_DIR", at.join("zfs-answers-tests"))
+        .env("CARGO_TARGET_DIR", at.join("testkit-tests"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .expect("cargo runs");
     assert!(
         out.status.success(),
-        "the zfs_answers tests were not built:\n{}",
+        "the {target} tests were not built:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
     let built = String::from_utf8_lossy(&out.stdout)
@@ -270,7 +355,7 @@ fn the_zfs_answers_tests(at: &Path) -> Vec<u8> {
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .find(|message| {
             message["reason"] == "compiler-artifact"
-                && message["target"]["name"] == "zfs_answers"
+                && message["target"]["name"] == target
                 && message["profile"]["test"] == true
         })
         .and_then(|message| message["executable"].as_str().map(PathBuf::from))
@@ -296,7 +381,7 @@ const OPENZFS_ASKED: &str = "openzfs_answers_as_recorded_where_a_dataset_is_hand
 /// the root the calls are made below is encrypted too, which the test names
 /// at the line the recording says `off` at, and fails.
 pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
-    let tests = the_zfs_answers_tests(at);
+    let tests = the_testkit_s_tests(at, "zfs_answers");
     // The calls ended by coreutils' `timeout` on the machine, a scenario's
     // bound: a call that hangs fails the test there, never the tier's.
     let limit = Timeout::Scenario.duration().as_secs();
@@ -445,4 +530,221 @@ pub(crate) fn keeps_its_journal_on_the_pool_across_a_restart(at: &Path) {
         "the line written before the restart is gone:\n{read}"
     );
     drop(machine);
+}
+
+/// The testkit's loads that meet OpenZFS's open data-integrity defects
+/// (`atomos-testkit`, `tests/openzfs_defects.rs`), in the order they are
+/// measured: each its test, the name it is said by, and what root runs
+/// before it in the same shell. The clones' load three times: as atomos
+/// runs it; with a transaction group of a minute, as the issue's own
+/// reproducer has it, so that each clone and the writes after it share
+/// one; and with block cloning off, as `zfs_bclone_enabled=0` would have
+/// it -- each parameter given back after its load. And the readers' load
+/// twice: with the AES-GCM OpenZFS takes itself, the AVX2 code on a
+/// processor with VAES, and with its AVX code, which OpenZFS's maintainers
+/// asked of issue 19643's reporters: whether the defect goes with it.
+const LOADS: [(&str, &str, &str); 7] = [
+    (
+        "writes_at_once_into_a_file_just_cloned_land_as_written",
+        "19739-cloning",
+        "",
+    ),
+    (
+        "writes_at_once_into_a_file_just_cloned_land_as_written",
+        "19739-minute",
+        "given=$(cat /sys/module/zfs/parameters/zfs_txg_timeout) && \
+         echo 60 > /sys/module/zfs/parameters/zfs_txg_timeout && \
+         trap 'echo $given > /sys/module/zfs/parameters/zfs_txg_timeout' EXIT && ",
+    ),
+    (
+        "writes_at_once_into_a_file_just_cloned_land_as_written",
+        "19739-copying",
+        "given=$(cat /sys/module/zfs/parameters/zfs_bclone_enabled) && \
+         echo 0 > /sys/module/zfs/parameters/zfs_bclone_enabled && \
+         export ATOMOS_OPENZFS_DEFECTS_COPIED=1 && \
+         trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled' EXIT && ",
+    ),
+    (
+        "small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_error",
+        "19235",
+        "",
+    ),
+    (
+        "blocks_read_at_once_from_an_encrypted_dataset_are_what_was_written",
+        "19643",
+        "",
+    ),
+    (
+        "blocks_read_at_once_from_an_encrypted_dataset_are_what_was_written",
+        "19643-avx",
+        "given=$(sed -n 's/.*\\[\\(.*\\)\\].*/\\1/p' /sys/module/zfs/parameters/icp_gcm_impl) && \
+         echo avx > /sys/module/zfs/parameters/icp_gcm_impl && \
+         trap 'echo $given > /sys/module/zfs/parameters/icp_gcm_impl' EXIT && ",
+    ),
+    (
+        "encrypted_blocks_are_written_and_read_back_at_a_measured_cost",
+        "gcm-cost",
+        "",
+    ),
+];
+
+/// What a kernel says on its console where a defect has ended it or its
+/// pool: an oops, a panic of the kernel's or of OpenZFS's own, and a list
+/// it found corrupted.
+const ENDED_BY_A_DEFECT: [&str; 5] = ["BUG: ", "Oops", "Kernel panic", "PANIC at ", "list_add"];
+
+/// What a kernel says on its console of a task blocked for minutes: said
+/// beside the load's outcome, never taken for its end -- a transaction
+/// group of a minute under 32 writers may hold one that long.
+const BLOCKED: &str = "blocked for more than";
+
+/// What the machine is told to say on its console, at the error level, once
+/// a load has ended: the load's name follows.
+const LOAD_ENDED: &str = "atomos-openzfs-defects ended ";
+
+/// The variable that says how many seconds each load lasts.
+const LOAD_SECONDS: &str = "ATOMOS_OPENZFS_DEFECTS_FOR";
+
+/// Measurement: OpenZFS's open defects (docs/modules/zfs.md, "Known
+/// defects of the pinned release") met on the pooled machine built in
+/// `at`, started with eight processors: each of [`LOADS`] run by root for
+/// [`LOAD_SECONDS`]' seconds (600 where it says none) below the pool's root
+/// -- the testkit's program built for the host and handed on standard
+/// input -- and what ended it said, each line `MEASURED defects <load>
+/// ...`: the release, the kernel and OpenZFS's choices it ran under, what
+/// the load said of itself, the kernel's warnings, and where the machine
+/// itself ended -- an oops, a panic or a corrupted list on its console, or
+/// no end within the load's time and half an hour -- that and the console's
+/// lines about it, the machine started anew for the next load; a task the
+/// console says was blocked for minutes said beside, the load waited out. A load that
+/// failed its own assertion is said as it failed, never hidden.
+///
+/// # Panics
+///
+/// Where a load is never started: the program not built, or the machine
+/// not booted.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn openzfs_defects_measured(at: &Path) {
+    let program = the_testkit_s_tests(at, "openzfs_defects");
+    let seconds: u64 = std::env::var(LOAD_SECONDS)
+        .ok()
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap_or(600);
+    let patience = std::time::Duration::from_secs(seconds + 1800);
+    let own = pooled_built(at);
+    let mut booted = None;
+    let mut starts = 0_u32;
+    for (load, label, before) in LOADS {
+        let (machine, port, root) = if let Some(running) = booted.take() {
+            running
+        } else {
+            starts += 1;
+            let workspace = at.join(format!("start-{starts}"));
+            std::fs::create_dir_all(&workspace).expect("a directory for the start");
+            let (machine, port, root, _) = pooled_booted(at, &workspace, &own, LOADED, None);
+            (machine, port, root)
+        };
+        // What a load a defect ended left -- its dataset, whose key went
+        // with the machine, and the errors it made -- taken away first, so
+        // that the next is held to its own.
+        let script = format!(
+            "for left in $(zfs list -H -o name -d 1 data | grep '^data/atomos-openzfs-defects-'); \
+             do zfs destroy -r \"$left\"; done; zpool clear data; \
+             {before}cat > /root/openzfs-defects && chmod 0700 /root/openzfs-defects && \
+             echo \"under kernel $(uname -r) zfs $(cat /sys/module/zfs/version) \
+             processors $(nproc) icp_gcm_impl $(cat /sys/module/zfs/parameters/icp_gcm_impl | tr ' ' ,) \
+             zfs_bclone_enabled $(cat /sys/module/zfs/parameters/zfs_bclone_enabled) \
+             zfs_txg_timeout $(cat /sys/module/zfs/parameters/zfs_txg_timeout)\"; \
+             ATOMOS_OPENZFS_DEFECTS_BELOW=data {LOAD_SECONDS}={seconds} \
+             timeout -k 60 {limit} /root/openzfs-defects --exact {load} --nocapture --test-threads=1; \
+             ended=$?; echo \"<3>{LOAD_ENDED}{label} $ended\" > /dev/kmsg; echo \"exit $ended\"; \
+             dmesg --level=emerg,alert,crit,err,warn | tail -n 40 | sed 's/^/kernel /'",
+            limit = seconds + 900,
+        );
+        // The console from here on, this load's alone.
+        let since = machine.said().len();
+        // The load's SSH on a thread of its own, the console read here: a
+        // machine a defect ended keeps the login waiting until QEMU is
+        // ended, which ends the connection it forwards.
+        let ssh = {
+            let (root, script, program) = (root.clone(), script.clone(), program.clone());
+            std::thread::spawn(move || handed_as("root", port, &root, &script, &program))
+        };
+        let end = format!("{LOAD_ENDED}{label} ");
+        let ended_by = |said: &str| {
+            said.get(since..).is_some_and(|own| {
+                own.contains(&end) || ENDED_BY_A_DEFECT.iter().any(|marker| own.contains(marker))
+            })
+        };
+        let console = machine.waiting_for(patience, ended_by);
+        let own = console.get(since..).unwrap_or_default();
+        for line in own.lines().filter(|line| line.contains(BLOCKED)) {
+            println!("MEASURED defects {label} console-warning {line}");
+        }
+        let defect: Vec<&str> = own
+            .lines()
+            .filter(|line| ENDED_BY_A_DEFECT.iter().any(|marker| line.contains(marker)))
+            .collect();
+        let ran = own.contains(&end) && defect.is_empty();
+        if !ran {
+            for line in &defect {
+                println!("MEASURED defects {label} console {line}");
+            }
+            if !own.contains(&end) {
+                println!("MEASURED defects {label} machine ended without the load's end");
+            }
+            let tail: Vec<&str> = own.lines().rev().take(80).collect();
+            for line in tail.into_iter().rev() {
+                println!("MEASURED defects {label} console-tail {line}");
+            }
+            drop(machine);
+            let (_, said) = ssh.join().expect("the load's SSH");
+            for line in said.lines() {
+                println!("MEASURED defects {label} {line}");
+            }
+            continue;
+        }
+        let (_, said) = ssh.join().expect("the load's SSH");
+        for line in said.lines() {
+            println!("MEASURED defects {label} {line}");
+        }
+        assert!(
+            ran_its_test(&said),
+            "the load {label} ran no test named {load}: a name no test has runs none, and \
+             ends well, measuring nothing:\n{said}"
+        );
+        booted = Some((machine, port, root));
+    }
+}
+
+/// Whether a load's run ran its one test, passed or failed: libtest's
+/// count of one. Run `--exact` with a name no test has, it runs none and
+/// still ends well, which would read as a load that met no defect.
+fn ran_its_test(said: &str) -> bool {
+    said.lines().any(|line| {
+        line.starts_with("test result: ")
+            && (line.contains(" 1 passed;") || line.contains(" 1 failed;"))
+    })
+}
+
+#[test]
+fn a_load_that_ran_no_test_is_not_taken_for_one_that_met_no_defect() {
+    let ran = "running 1 test\ntest writes ... LOAD 19739 rounds 2 seconds 2 scrub clean\nok\n\n\
+               test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; \
+               finished in 2.01s\n\nexit 0\n";
+    assert!(ran_its_test(ran));
+    let failed = "running 1 test\ntest writes ... FAILED\n\n\
+                  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered \
+                  out; finished in 2.01s\n\nexit 101\n";
+    assert!(ran_its_test(failed));
+    // A renamed test: `--exact` finds none, and the run ends 0.
+    let none = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 \
+                measured; 4 filtered out; finished in 0.00s\n\nexit 0\n";
+    assert!(!ran_its_test(none));
+    // Eleven passed is not the one load.
+    assert!(!ran_its_test("test result: ok. 11 passed; 0 failed;\n"));
+    assert!(!ran_its_test(""));
 }
