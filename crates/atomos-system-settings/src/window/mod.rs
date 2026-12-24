@@ -229,7 +229,7 @@ impl Window {
         if let Some(page) = self.page(panel) {
             return page;
         }
-        let page = Page::new(panel);
+        let page = Page::new(panel, self.sources());
         feeds::fed(self, &page, panel);
         self.imp().pages.borrow_mut().insert(panel, page.clone());
         page

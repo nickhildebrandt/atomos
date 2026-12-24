@@ -14,6 +14,7 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SystemSettings"
+needs = ["atomos-picture-loader"]
 role = "app"
 
 # The window, its sidebar, search and pages on a headless display, each
@@ -40,12 +41,15 @@ atomos-journal = { workspace = true }
 # The services' interfaces and sockets, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The person's picture decoded in the confined decode helper (decision
+# 0247), never in the Settings' process (decision 0235): its client.
+atomos-picture = { workspace = true }
 # The `PulseAudio` native protocol's packets (decision 0241), which the
 # sound server's connection writes and reads on the main loop.
 atomos-pulseaudio = { workspace = true }
-# The person's picture opened without waiting on a pipe and asked what it
-# is once open, so that what is read is what was asked about (decision
-# 0241); and the tests' pipe in its place.
+# The person's picture and XKB's list opened without waiting on a pipe and
+# asked what each is once open, so that what is read is what was asked
+# about (decision 0241); and the tests' pipe in its place.
 atomos-syscall = { workspace = true }
 # The error number an open fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
@@ -60,7 +64,7 @@ atomos-varlink = { workspace = true }
 # 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
-# The opened picture read as a stream on the main loop.
+# The opened picture and XKB's list read as streams on the main loop.
 gio-unix = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
@@ -75,6 +79,12 @@ atomos-cryptography = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The decode helper's `main`, which this test binary runs where it is
+# started under the helper's name: the helper the tests' windows start.
+atomos-picture-loader = { workspace = true }
+# The PNGs of the colour types GDK does not write -- a palette, grey of
+# four bits -- framed by the one framing writer, for the pixel oracle.
+atomos-png = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The directories the tests' services listen in (§5d rule 31).
