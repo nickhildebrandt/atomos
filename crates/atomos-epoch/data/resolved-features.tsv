@@ -121,6 +121,7 @@ workspace	atomos-login-client 0.1.0	-
 workspace	atomos-manual-build 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
+workspace	atomos-media-harness 0.1.0	-
 workspace	atomos-metadata 0.1.0	-
 workspace	atomos-metrics 0.1.0	-
 workspace	atomos-microphones 0.1.0	-
@@ -670,6 +671,7 @@ workspace-tests	atomos-login-client 0.1.0	-
 workspace-tests	atomos-manual-build 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
+workspace-tests	atomos-media-harness 0.1.0	-
 workspace-tests	atomos-metadata 0.1.0	-
 workspace-tests	atomos-metrics 0.1.0	-
 workspace-tests	atomos-microphones 0.1.0	-
