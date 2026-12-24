@@ -289,6 +289,41 @@ msgstr ""
 "  Emin Mastizada https://launchpad.net/~emin25\n"
 "  Nicat Xalid <nicat.m@pm.me>"
 
+msgid "Print version information and exit"
+msgstr "Buraxılış versiyasını göstər"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ümumi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura qısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "\"Yardım\"ı göstər"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menyunu aç"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tərcihləri göstər"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pəncərəni bağla"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Vərəqəni bağla"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çıx"
+
 msgid "_Preferences"
 msgstr "_Tərcihlər"
 
@@ -397,9 +432,6 @@ msgstr "Foto və sənədlərinizin rəqəmsal nüsxəsini yaradın"
 
 msgid "_About Document Scanner"
 msgstr "Sənəd skaneri _haqqında"
-
-msgid "Show release version"
-msgstr "Buraxılış versiyasını göstər"
 
 msgid "Searching for Scanners…"
 msgstr "Skaner axtarılır…"
@@ -531,10 +563,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Ümumi"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skan olunur"
 
@@ -545,26 +573,6 @@ msgstr "Sənəd redaktəsi"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Sənəd idarəetməsi"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "\"Yardım\"ı göstər"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menyunu aç"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Tərcihləri göstər"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klaviatura qısayolları"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Çıx"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -609,10 +617,6 @@ msgstr "Yeni sənədə başla"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Skan olunmuş sənədi saxla"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

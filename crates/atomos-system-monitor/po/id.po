@@ -394,6 +394,41 @@ msgstr ""
 "Andika Triwidada, 2011-2013, 2017, 2024-2026.\n"
 "Kukuh Syafaat, 2017-2021, 2023, 2024."
 
+msgid "Print version information and exit"
+msgstr "Menampilkan informasi versi dan keluar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Buka Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr "_Preferensi"
 
@@ -495,9 +530,6 @@ msgstr "Melihat proses yang sedang berjalan serta memantau keadaan sistem"
 
 msgid "_About System Monitor"
 msgstr "Tent_ang Pemantau Sistem"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Tampilkan tab Proses"
@@ -682,34 +714,6 @@ msgstr "Beralih ke Proses"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Beralih ke Sistem Berkas"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Buka Menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferensi"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Pintasan Papan Tik"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Bantuan"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Tutup Jendela"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Keluar"
 
 msgid "Today %l∶%M %p"
 msgstr "Hari ini %k∶%M"

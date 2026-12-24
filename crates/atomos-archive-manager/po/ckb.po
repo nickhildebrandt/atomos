@@ -213,6 +213,41 @@ msgstr ""
 "  Aras\n"
 "  Jwtiyar Nariman"
 
+msgid "Print version information and exit"
+msgstr "وەشان پیشان بدە"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "گشتی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "قەدبڕەکانی تەختەکلیل"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "دەرچوون"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,9 +386,6 @@ msgstr "بوخچەی داواکراو درووستبکە بێ داواکردنی
 
 msgid "Use the notification system to notify the operation completion"
 msgstr ""
-
-msgid "Show version"
-msgstr "وەشان پیشان بدە"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -655,26 +687,6 @@ msgstr "_ئەرشیف بکەرەوە"
 
 msgid "Archive not found"
 msgstr "ئەرشیف نەدۆزرایەوە"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

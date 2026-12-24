@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Юрась Шумовіч"
 
+msgid "Print version information and exit"
+msgstr "Вывесці звесткі пра версію і выйсці"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr "_Налады"
 
@@ -309,9 +344,6 @@ msgstr "Шрыфт не зададзены"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Задаць працоўны каталог"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Новае акно"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Тэрмінал"
 
@@ -394,10 +414,6 @@ msgstr "Укладкі"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Новая ўкладка"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Закрыць укладку"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

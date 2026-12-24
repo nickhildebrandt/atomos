@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "translator-credits"
 
+msgid "Print version information and exit"
+msgstr "Erakutsi bertsioaren informazioa eta irten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
 msgid "_Preferences"
 msgstr "_Hobespenak"
 
@@ -303,9 +338,6 @@ msgstr "Ez da letra-tiporik ezarri"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Ezarri laneko direktorioa"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Leiho berria"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminala"
 
@@ -388,10 +408,6 @@ msgstr "Fitxak"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Fitxa berria"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Itxi fitxa"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

@@ -6,12 +6,16 @@
 //! stylesheet on every display it opens (the desktop's rulebook, §7 and
 //! §23).
 
+use std::ops::ControlFlow;
+use std::path::Path;
+
 use adw::prelude::*;
+use atomos_journal::Priority;
 
 use crate::application::{self, Application};
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
-use crate::{about, help, menu, translation};
+use crate::{about, help, journal, menu, translation, window_state};
 
 /// A licence a program, its upstream or a library it links is conveyed
 /// under, by its SPDX identifier, with the text Debian's `base-files`
@@ -173,7 +177,9 @@ pub struct Program {
     /// The primary menu's item that shows the about dialog, with its access
     /// key, untranslated: a message of its domain (`A_bout Calculator`).
     pub about: &'static str,
-    /// Its translation domain (`atomos-calculator`).
+    /// Its translation domain, which is also the name it is installed
+    /// under and says with its version (`atomos-calculator`; the desktop's
+    /// rulebook, R9.1).
     pub domain: &'static str,
     /// Its stylesheet, compiled in: what libadwaita does not draw.
     pub stylesheet: &'static str,
@@ -198,15 +204,33 @@ pub struct Program {
     /// `window.close` is also the title bar's close button, and so not
     /// the app's to change.
     pub close: &'static str,
-    /// Its keys: one table the accelerators are set from and the shortcuts
-    /// dialog is built from (R7.3).
+    /// Its own keys: the table the accelerators are set from and the
+    /// shortcuts dialog is built from after the kit's common rows
+    /// ([`shortcuts::common`]; R7.3).
     pub keys: &'static [Shortcut],
     /// How its common keys are written: as every app's, or as a
     /// terminal's.
     pub keyboard: Keyboard,
+    /// Where its main windows keep their size and maximised state (R23.13).
+    pub window_state: WindowState,
 }
 
-/// How an app's common keys are written ([`Program::common_keys`]).
+/// Where an app's main windows keep their size and maximised state across
+/// sessions (the desktop's rulebook, R23.13): one mechanism per app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowState {
+    /// In the app's settings, `window-width`, `window-height` and
+    /// `window-maximized`: the kit gives every main window of the app --
+    /// each `gtk::ApplicationWindow` it opens -- the state kept, and keeps
+    /// it as the window closes ([`window_state::remember`]).
+    Settings,
+    /// In the app's session of windows, each window's with the window it
+    /// belongs to (the Text Editor's, the Calculator's): the session gives
+    /// it back, and the kit keeps none.
+    Session,
+}
+
+/// How an app's common keys are written ([`shortcuts::common`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Keyboard {
     /// The GNOME HIG's keys: `Ctrl+Q`, `Ctrl+W`, `Ctrl+?`, `F1`, `Ctrl+,`.
@@ -216,18 +240,29 @@ pub enum Keyboard {
     /// the shell's word erase, `Ctrl+Q` its flow control, `F1` a program's
     /// help (`mc`, `htop`) -- so the app's keys take `Shift` as well
     /// (`Shift+Ctrl+Q`, `Shift+Ctrl+W`), as GNOME Console's and GNOME
-    /// Terminal's do, and Help has no key: the primary menu's item opens
-    /// the manual (the desktop's rulebook, R7.1 and R18.4). `Ctrl+?` and
-    /// `Ctrl+,` are no control character, and keep their keys.
+    /// Terminal's do, and the manual opens with `Ctrl+F1`, which leaves
+    /// `F1` to the program (the owner's decision of 2026-12-22 on the
+    /// Console's F1; the desktop's rulebook, R7.1 and R18.4). `Ctrl+?`
+    /// and `Ctrl+,` are no control character, and keep their keys.
     Terminal,
 }
 
 impl Keyboard {
     /// The keys of quitting, closing and the manual, in this writing.
-    const fn keys(self) -> (&'static str, &'static str, Option<&'static str>) {
+    pub(crate) const fn keys(
+        self,
+    ) -> (
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+    ) {
         match self {
-            Self::Application => ("<Control>q", "<Control>w", Some("F1")),
-            Self::Terminal => ("<Shift><Control>q", "<Shift><Control>w", None),
+            Self::Application => (&["<Control>q"], &["<Control>w"], &["F1"]),
+            Self::Terminal => (
+                &["<Shift><Control>q"],
+                &["<Shift><Control>w"],
+                &["<Control>F1"],
+            ),
         }
     }
 }
@@ -248,40 +283,62 @@ pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 /// Ctrl+W activates in an app without tabs ([`Program::close`]).
 pub const CLOSE_WINDOW: &str = "window.close";
 
-/// The key of `app.shortcuts`, in every app (the GNOME HIG, "Keyboard").
-const SHORTCUTS_KEY: (&str, &str) = ("app.shortcuts", "<Control>question");
-
-/// The key of `app.preferences`, where the app has preferences.
-const PREFERENCES_KEY: (&str, &str) = ("app.preferences", "<Control>comma");
-
 impl Program {
-    /// The actions every app of this kind has, each with its key, as its
-    /// [`Keyboard`] writes them (the GNOME HIG, "Keyboard"; the desktop's
-    /// rulebook, R7.1 and R23.9): quit, close the window or tab, show the
-    /// shortcuts, open the manual where it has a key, and show the
-    /// preferences where the app has any. The application sets them after
-    /// its table ([`application`]); its table lists them, which the test
-    /// kit's key check holds it to.
-    #[must_use]
-    pub fn common_keys(&self) -> Vec<(&'static str, &'static str)> {
-        let (quit, close, help) = self.keyboard.keys();
-        let mut keys = vec![("app.quit", quit), (self.close, close), SHORTCUTS_KEY];
-        keys.extend(help.map(|key| ("app.help", key)));
-        keys.extend(self.preferences.map(|_| PREFERENCES_KEY));
-        keys
+    /// Binds its messages to the catalogues under `directory`: the
+    /// directory the C library finds `<language>/LC_MESSAGES/<domain>.mo`
+    /// under -- [`LOCALE_DIRECTORY`] for the program, the directory a test
+    /// compiled its catalogues into. Where the binding is refused, the
+    /// journal says so and the messages stay English.
+    pub fn translate_from(&self, directory: &Path) {
+        translation::bind_or_warn(self.domain, directory);
+    }
+
+    /// Runs the program as it is installed: its messages bound to the
+    /// catalogues the image installs, its application made by `made` --
+    /// after the binding, so that its options are described in the
+    /// person's language -- and run with the process's arguments. Its exit
+    /// code.
+    pub fn run(&self, made: impl FnOnce() -> adw::Application) -> glib::ExitCode {
+        self.translate_from(Path::new(LOCALE_DIRECTORY));
+        made().run()
     }
 }
 
-/// The application of `program`, with the actions every app has --
-/// `app.quit`, `app.about`, `app.shortcuts`, `app.help`, `app.preferences`
-/// where it has preferences, and the program's close action -- and their keys,
-/// the keys of its table, the standard group of its primary menu added to
-/// every window it opens before the window is first drawn, and its
-/// stylesheet put on the display when it starts. The program's window is
-/// its own to make, in `activate`.
+/// The application of `program`, with what every app's has:
+///
+/// - the option `--version`, which says the program's one line of decision
+///   0068 ([`atomos_version::Identity`]) and ends;
+/// - its settings, opened as it is launched, before anything of the app's
+///   own runs: a schema that is not installed is said on the command line,
+///   and the launch ends with 1 (the desktop's rulebook, R13.3). Every
+///   start the app serves -- [`connect_activate`], [`connect_open`],
+///   [`connect_command_line`], [`connect_local_options`] -- is handed them,
+///   and a start before them is served by none;
+/// - the actions `app.quit`, `app.about`, `app.shortcuts`, `app.help`,
+///   `app.preferences` where it has preferences, and the program's close
+///   action, with their keys, and the keys of its own table;
+/// - the standard group of its primary menu, added to every window it
+///   opens before the window is first drawn, and every main window's size
+///   remembered where its [`WindowState`] is [`WindowState::Settings`];
+/// - its stylesheet, put on the display when it starts.
+///
+/// The program's windows are its own to make, in what it connects.
 #[must_use]
 pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
     let application: adw::Application = Application::new(program, flags).upcast();
+    application.add_main_option(
+        VERSION_OPTION,
+        glib::Char::from(b'v'),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::None,
+        &translation::message(program.domain, &translation::OPTION_VERSION),
+        None,
+    );
+    // Connected before any of the app's own: GIO stops at the first
+    // handler that ends the launch.
+    application.connect_handle_local_options(move |application, options| {
+        launched(program, application, options)
+    });
     let quit = gio::ActionEntry::builder("quit")
         .activate(|application: &adw::Application, _, _| quit(application))
         .build();
@@ -295,7 +352,7 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
             let title = translation::text(program.domain, translation::SHORTCUTS);
             shortcuts::dialog(
                 &title,
-                &shortcuts::sections(program.domain, program.keys),
+                &shortcuts::sections(program.domain, &shortcuts::table(program)),
                 application,
             )
             .present(application.active_window().as_ref());
@@ -317,27 +374,204 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
             .build();
         application.add_action_entries([preferences]);
     }
-    // The table's keys first, the common ones after: no table can take a
+    // The app's own keys first, the common ones after: no table can take a
     // common action's key away (R7.1).
     shortcuts::set(&application, program.keys);
-    for (action, key) in program.common_keys() {
-        application.set_accels_for_action(action, &[key]);
-    }
+    shortcuts::set(&application, &shortcuts::common(program));
     // A window's content may be set after it joins the application: its
     // menu is completed when it is realized, before its first frame. Its
     // closing asks first while work that writes runs (R23.5), before the
-    // window's own close request, its class handler, runs; as the last
-    // shown goes, the app's work for views stops.
-    application.connect_window_added(move |_, window| {
+    // window's own close request, its class handler, runs; its size is
+    // written only once it closes, after that question let it. As the
+    // last shown goes, the app's work for views stops.
+    application.connect_window_added(move |application, window| {
         window.connect_realize(move |window| menu::complete(window, program));
         window.connect_close_request(operations::closing::requested);
         window.connect_visible_notify(operations::closing::hidden);
+        if program.window_state == WindowState::Settings
+            && window.is::<gtk::ApplicationWindow>()
+            && let Some(settings) = settings(application)
+            && let Err(error) = window_state::remember(window, &settings)
+        {
+            journal::failed(
+                Priority::Warning,
+                "the window's size cannot be remembered",
+                &error,
+            );
+        }
     });
     application.connect_window_removed(|application, _| {
         operations::closing::unshown(application.upcast_ref());
     });
     application.connect_startup(move |_| styled(program));
+    // What the settings hold is on the disk before the process ends, after
+    // every handler of the app's own, which may write them last.
+    application.connect_closure(
+        "shutdown",
+        true,
+        glib::closure_local!(|_: adw::Application| gio::Settings::sync()),
+    );
     application
+}
+
+/// The option the kit gives every app, `--version` or `-v`, which says the
+/// version.
+pub const VERSION_OPTION: &str = "version";
+
+/// What the kit does with a launch's options before the app's own see them
+/// (`handle-local-options`, in the launching process): `--version` said
+/// and the launch ended; or the program's settings opened and kept, or,
+/// where they cannot be, said, and the launch ended with 1.
+fn launched(
+    program: &'static Program,
+    application: &adw::Application,
+    options: &glib::VariantDict,
+) -> ControlFlow<glib::ExitCode> {
+    if options.contains(VERSION_OPTION) {
+        print_literal(&format!(
+            "{}\n",
+            atomos_version::Identity::of(program.domain)
+        ));
+        return ControlFlow::Break(glib::ExitCode::SUCCESS);
+    }
+    match crate::settings::open(program.identifier) {
+        Ok(opened) => {
+            set_settings(application, &opened);
+            ControlFlow::Continue(())
+        }
+        Err(error) => {
+            printerr_literal(&format!("{}\n", atomos_error::said(&error)));
+            ControlFlow::Break(glib::ExitCode::FAILURE)
+        }
+    }
+}
+
+/// Says `text` on the launching process's standard output, as it is: what
+/// a launch says before the application registers, where no
+/// `gio::ApplicationCommandLine` carries it yet -- the counterpart of its
+/// `print_literal` (the desktop's rulebook, R13.3).
+pub fn print_literal(text: &str) {
+    glib::g_print!("{}", text);
+}
+
+/// Says `text` on the launching process's standard error, as it is: the
+/// counterpart of `gio::ApplicationCommandLine::printerr_literal` before
+/// the application registers (R13.3).
+pub fn printerr_literal(text: &str) {
+    glib::g_printerr!("{}", text);
+}
+
+/// The settings `application`'s launch opened ([`application`]), or a
+/// caller gave it ([`set_settings`]); none before either, and none for an
+/// application the kit did not make.
+#[must_use]
+pub fn settings(application: &impl IsA<gio::Application>) -> Option<gio::Settings> {
+    application
+        .as_ref()
+        .downcast_ref::<Application>()
+        .and_then(Application::settings)
+}
+
+/// Gives `application` the `settings` its starts are handed, in place of
+/// any it had: what its launch does as it opens them, and what a caller
+/// that opened them itself does -- a test, on a memory backend of its own.
+pub fn set_settings(application: &impl IsA<gio::Application>, settings: &gio::Settings) {
+    if let Some(application) = application.as_ref().downcast_ref::<Application>() {
+        application.set_settings(settings);
+    }
+}
+
+/// Serves `application`'s activation by `activated`, handed the
+/// application and its settings: a launch without arguments, a launcher's
+/// `Activate` on the bus (decision 0239). An activation before the settings
+/// are open shows nothing.
+pub fn connect_activate(
+    application: &adw::Application,
+    activated: impl Fn(&adw::Application, &gio::Settings) + 'static,
+) {
+    application.connect_activate(move |application| {
+        if let Some(settings) = settings(application) {
+            activated(application, &settings);
+        }
+    });
+}
+
+/// Serves `application`'s start-up by `started`, handed the application
+/// and its settings: what the app makes once per process, before its first
+/// activation, as its actions of the settings. A start-up before the
+/// settings are open -- a registration without a launch -- starts nothing.
+pub fn connect_startup(
+    application: &adw::Application,
+    started: impl Fn(&adw::Application, &gio::Settings) + 'static,
+) {
+    application.connect_startup(move |application| {
+        if let Some(settings) = settings(application) {
+            started(application, &settings);
+        }
+    });
+}
+
+/// Serves `application`'s `open` by `opened`, handed the application, its
+/// settings, the files and the hint (`G_APPLICATION_HANDLES_OPEN`); an
+/// `open` before the settings are open opens nothing.
+pub fn connect_open(
+    application: &adw::Application,
+    opened: impl Fn(&adw::Application, &gio::Settings, &[gio::File], &str) + 'static,
+) {
+    application.connect_open(move |application, files, hint| {
+        if let Some(settings) = settings(application) {
+            opened(application, &settings, files, hint);
+        }
+    });
+}
+
+/// Serves a command line handed to `application`'s primary process, its own
+/// or a later launch's, by `commanded`, handed the application, its
+/// settings and the command line, which says what it says through
+/// `print_literal` and `printerr_literal` (R13.3), and whose exit code the
+/// launch ends with (`G_APPLICATION_HANDLES_COMMAND_LINE`). A command line
+/// before the settings are open ends with 1.
+pub fn connect_command_line(
+    application: &adw::Application,
+    commanded: impl Fn(
+        &adw::Application,
+        &gio::Settings,
+        &gio::ApplicationCommandLine,
+    ) -> glib::ExitCode
+    + 'static,
+) {
+    // A command line is handled after the kit's options in the launching
+    // process opened the settings: the primary's own, or a later launch's,
+    // whose primary opened them as it was launched. Only an application
+    // never launched has none, and is handed no command line.
+    application.connect_command_line(move |application, line| {
+        settings(application).map_or(glib::ExitCode::FAILURE, |settings| {
+            commanded(application, &settings, line)
+        })
+    });
+}
+
+/// Serves the app's own options in the launching process by `handled`,
+/// handed the application, the options and the settings the kit has just
+/// opened: after the kit's own, so that neither `--version` nor a missing
+/// schema reaches it. What it says, it says through [`print_literal`] and
+/// [`printerr_literal`]; `Break` ends the launch with its exit code.
+pub fn connect_local_options(
+    application: &adw::Application,
+    handled: impl Fn(
+        &adw::Application,
+        &glib::VariantDict,
+        &gio::Settings,
+    ) -> ControlFlow<glib::ExitCode>
+    + 'static,
+) {
+    // The kit's own handler ran first, and either ended the launch or
+    // opened the settings: they are there whenever this one runs.
+    application.connect_handle_local_options(move |application, options| {
+        settings(application).map_or(ControlFlow::Break(glib::ExitCode::FAILURE), |settings| {
+            handled(application, options, &settings)
+        })
+    });
 }
 
 /// Makes `application` a process apart: one that registers no name on the

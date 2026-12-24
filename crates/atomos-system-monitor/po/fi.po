@@ -407,6 +407,41 @@ msgstr ""
 "sampo555\n"
 "sopsys"
 
+msgid "Print version information and exit"
+msgstr "Tulosta versiotiedot ja poistu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Avaa valikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr "_Asetukset"
 
@@ -512,9 +547,6 @@ msgstr "Katsele aktiivisia prosesseja ja valvo järjestelmän tilaa"
 
 msgid "_About System Monitor"
 msgstr "_Tietoja - Järjestelmän valvonta"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Näytä Prosessit-välilehti"
@@ -699,34 +731,6 @@ msgstr "Näytä prosessit"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Näytä tiedostojärjestelmät"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Sovellus"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Avaa valikko"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Asetukset"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Pikanäppäimet"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ohje"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Sulje ikkuna"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Lopeta"
 
 msgid "Today %l∶%M %p"
 msgstr "Tänään %H.%M"

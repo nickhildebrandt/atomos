@@ -215,6 +215,41 @@ msgstr ""
 "Woodman Tuen, 2004-07\n"
 "Ben Wu, 2002-03"
 
+msgid "Print version information and exit"
+msgstr "顯示版本"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤捷徑鍵"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "結束"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -349,9 +384,6 @@ msgstr "無需確認便建立目的地資料夾"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "使用通知系統來通知操作已完成"
-
-msgid "Show version"
-msgstr "顯示版本"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -645,26 +677,6 @@ msgstr "開啟壓縮檔(_O)"
 
 msgid "Archive not found"
 msgstr "找不到壓縮檔"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

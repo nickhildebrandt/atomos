@@ -372,6 +372,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Нанба Наала <naala-nanba@rambler.ru>, 2022"
 
+msgid "Print version information and exit"
+msgstr "Аверисиа иазкны аинформациа аарԥшны аҭыҵра"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Арыдқәа реилаҵа"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ихадоу амнниу"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -485,26 +520,8 @@ msgstr "_Амш зеиԥшрахо иазкны"
 msgid "Weather;Forecast;"
 msgstr "Амш зеиԥшроу;Азԥхьагәаҭара;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
 msgstr ""
 
 msgid "The forecast service is not running, and no forecast can be shown"

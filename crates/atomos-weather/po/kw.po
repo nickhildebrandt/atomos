@@ -381,6 +381,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Flynn"
 
+msgid "Print version information and exit"
+msgstr "Pryntya kedhlow dyllans ha kwytya"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ollgemmyn"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kesunyansow Bysowek"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Diskwedhes Gweres"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pennrol"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Degea Fenester"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Degea Tabb"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kwytya"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -494,26 +529,8 @@ msgstr "_A-dro dhe Gewer"
 msgid "Weather;Forecast;"
 msgstr "Kewer;Dargan;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
 msgstr ""
 
 msgid "The forecast service is not running, and no forecast can be shown"

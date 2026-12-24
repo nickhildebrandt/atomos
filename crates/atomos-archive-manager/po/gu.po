@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "અંકિત પટેલ, શ્ર્વેતા કોઠારી"
 
+msgid "Print version information and exit"
+msgstr "આવૃત્તિ બતાવો"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "કિબોર્ડ ટૂંકાણો"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "મુખ્ય સૂચિ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr "પુછ્યા વગર અંતિમ મુકામ માટ�
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "ક્રિયા સંપૂર્ણને સૂચિત કરવા માટે સૂચના સિસ્ટમને વાપરો"
-
-msgid "Show version"
-msgstr "આવૃત્તિ બતાવો"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -646,26 +678,6 @@ msgstr "પેટીને ખોલો (_O)"
 
 msgid "Archive not found"
 msgstr "પેટી મળી નથી"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -396,6 +396,41 @@ msgstr ""
 "Gil Forcada\n"
 "Victor Dargallo"
 
+msgid "Print version information and exit"
+msgstr "Mostra la informació de la versió i surt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Obre el menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
 msgid "_Preferences"
 msgstr "_Preferències"
 
@@ -501,9 +536,6 @@ msgstr "Visualitza els processos actuals i supervisa l'estat del sistema"
 
 msgid "_About System Monitor"
 msgstr "Quant _al Monitor del sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostra la pestanya dels processos"
@@ -688,34 +720,6 @@ msgstr "Canvia als processos"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Canvia als sistemes de fitxers"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicació"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Obre el menú"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferències"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Dreceres de teclat"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Tanca la finestra"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Surt"
 
 msgid "Today %l∶%M %p"
 msgstr "Avui a les %-H:%M"

@@ -200,6 +200,41 @@ msgstr ""
 "Christian Kirbach, 2014\n"
 "Tim Sabsch, 2019"
 
+msgid "Print version information and exit"
+msgstr "Versionsnummer anzeigen und beenden"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü öffnen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,13 +388,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allgemein"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Aufzeichnen"
@@ -375,30 +403,6 @@ msgstr "Wiedergabe / Pause / Fortfahren"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Löschen"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Menü öffnen"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastenkürzel"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Beenden"
 
 msgctxt "shortcut window"
 msgid "Recording"

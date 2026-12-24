@@ -290,6 +290,41 @@ msgstr ""
 "گودرز جعفری<goudarz.jafari@gmail.com>\n"
 "صالح شجاعی<shojaeisaleh@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "نمایش نگارش انتشار"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "گشودن فهرست"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "نمایش ترجیحات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بستن زبانه"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
 msgid "_Preferences"
 msgstr "_ترجیحات"
 
@@ -394,9 +429,6 @@ msgstr "گرفتن یک رونوشت دیجیتالی از عکس‌ها و سن
 
 msgid "_About Document Scanner"
 msgstr "_دربارهٔ پویشگر سند"
-
-msgid "Show release version"
-msgstr "نمایش نگارش انتشار"
 
 msgid "Searching for Scanners…"
 msgstr "جست‌وجو کردن پویشگرها…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "عمومی"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "پوییدن"
 
@@ -542,26 +570,6 @@ msgstr "اصلاح سند"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "مدیریت سند"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "نمایش راهنما"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "گشودن فهرست"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "نمایش ترجیحات"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "میان‌برهای صفحه‌کلید"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "خروج"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -606,10 +614,6 @@ msgstr "آغاز سند جدید"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "ذخیرهٔ سند پویش شده"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

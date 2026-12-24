@@ -119,6 +119,41 @@ msgstr ""
 "Научете повече за нас на уеб сайта ни.\n"
 "Докладвайте за грешки в превода в съответния раздел."
 
+msgid "Print version information and exit"
+msgstr "Извеждане на информация за версията и изход"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr "_Настройки"
 
@@ -310,9 +345,6 @@ msgstr "Не е зададен шрифт"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Задаване на работната папка на терминала"
 
@@ -349,18 +381,6 @@ msgid "New Window"
 msgstr "Нов прозорец"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Терминал"
 
@@ -395,10 +415,6 @@ msgstr "Подпрозорци"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Нов подпрозорец"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Затваряне на подпрозорец"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

@@ -20,6 +20,7 @@ use std::process::ExitCode;
 
 use adw::prelude::*;
 use atomos_desktop_kit::layout as widths;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 // The app's tests read the state a wait ended on, before what else was
 // ready by then is run.
@@ -50,6 +51,7 @@ mod views;
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
+    tests.extend(application_run::unlaunched_tests());
     tests.extend(views::view_tests());
     tests.extend(behaviour::behaviour_tests());
     tests.extend(portal::portal_tests());
@@ -86,7 +88,14 @@ thread_local! {
 
     /// The Weather: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
-    static APPLICATION: adw::Application = application::application(&sources());
+    static APPLICATION: adw::Application = {
+        let application = application::application(&sources());
+        // The settings a launch opens, which the tests' application, never
+        // launched, is given as the launch would give them, before its
+        // start-up serves the search provider and the date menu on them.
+        program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+        application
+    };
 }
 
 /// The fake service, and the tests' clock.
@@ -127,6 +136,12 @@ pub(crate) fn registered() -> adw::Application {
     application
 }
 
+/// The settings the tests' application holds, as a launch hands them.
+pub(crate) fn launched() -> gio::Settings {
+    program::settings(&APPLICATION.with(Clone::clone))
+        .unwrap_or_else(|| panic!("the tests' application holds no settings"))
+}
+
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
     let settings = gio::Settings::new(settings::SCHEMA);
@@ -157,9 +172,12 @@ pub(crate) fn window_with(settings: &gio::Settings) -> Window {
 }
 
 /// A window on `sources` with `settings`, presented, drawn and done with
-/// its first work.
+/// its first work. The settings are the application's too, as a launch
+/// opens them: the kit keeps the window's size in them.
 pub(crate) fn window_on(settings: &gio::Settings, sources: &Sources) -> Window {
-    let window = Window::new(&registered(), settings, sources);
+    let application = registered();
+    program::set_settings(&application, settings);
+    let window = Window::new(&application, settings, sources);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the window's first work", || !window.busy());
     settled();

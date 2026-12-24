@@ -291,6 +291,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jor Teron <jor.teron@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Release version paklang"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Help Paklang"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Ason-amung paklang"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Window Kanghap"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kanghap"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -402,9 +437,6 @@ msgstr ""
 #, fuzzy
 msgid "_About Document Scanner"
 msgstr "Document Scanner _Aputhak"
-
-msgid "Show release version"
-msgstr "Release version paklang"
 
 msgid "Searching for Scanners…"
 msgstr "Scanner ri bomlo…"
@@ -541,10 +573,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Scan bom"
 
@@ -555,29 +583,6 @@ msgstr ""
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr ""
-
-#, fuzzy
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Help"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-#, fuzzy
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Release version paklang"
-
-#, fuzzy
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Keyboard Shortcuts"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Kanghap"
 
 #, fuzzy
 msgctxt "shortcut window"
@@ -633,10 +638,6 @@ msgstr "Scan Documents"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Scan-tang-document.pdf"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

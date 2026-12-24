@@ -29,6 +29,44 @@ pub const SHORTCUTS: &str = "Keyboard Shortcuts";
 /// every GNOME program: the message itself where nobody is named.
 pub const TRANSLATOR_CREDITS: &str = "translator-credits";
 
+/// What `--help` says of the option `--version`, which the kit gives every
+/// app (`program::application`).
+pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
+
+/// The context of the shortcuts dialog's common rows, as GNOME's apps give
+/// their shortcuts window's messages, so that their catalogues' translations
+/// apply.
+const SHORTCUT_WINDOW: &str = "shortcut window";
+
+/// The shortcuts dialog's section of the keys every app has
+/// (`shortcuts::common`), where an app's own general keys follow them.
+pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUT_WINDOW, "General");
+
+/// The shortcuts dialog's row of `app.quit`. The common rows are worded
+/// as most of GNOME's apps the desktop ports word them, one wording per
+/// action.
+pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUT_WINDOW, "Quit");
+
+/// The row of the close action of an app whose window holds one document.
+pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUT_WINDOW, "Close Window");
+
+/// The row of the close action of a tabbed app, which closes the tab and
+/// the window with its last.
+pub const SHORTCUT_CLOSE_TAB: Message = Message::in_context(SHORTCUT_WINDOW, "Close Tab");
+
+/// The row of `app.shortcuts`.
+pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUT_WINDOW, "Keyboard Shortcuts");
+
+/// The row of `app.help`.
+pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUT_WINDOW, "Show Help");
+
+/// The row of `app.preferences`, where the app has preferences.
+pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUT_WINDOW, "Show Preferences");
+
+/// The row of F10, which opens the window's primary menu: GTK's key, which
+/// no action carries.
+pub const SHORTCUT_MAIN_MENU: Message = Message::in_context(SHORTCUT_WINDOW, "Main Menu");
+
 /// The primary menu's item that shows the preferences (R23.2).
 pub const MENU_PREFERENCES: Message = Message::new("_Preferences");
 
@@ -144,9 +182,18 @@ pub const VIEW_OPTIONS: Message = Message::new("View Options");
 /// new in every app at once: each app whose catalogues do not already
 /// translate it lists it in its `po/untranslated.tsv`, or blessing takes
 /// every language out of that app's `po/LINGUAS` (R9.5).
-pub const MESSAGES: [Message; 32] = [
+pub const MESSAGES: [Message; 41] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),
+    OPTION_VERSION,
+    SECTION_GENERAL,
+    SHORTCUT_SHORTCUTS,
+    SHORTCUT_HELP,
+    SHORTCUT_MAIN_MENU,
+    SHORTCUT_PREFERENCES,
+    SHORTCUT_CLOSE_WINDOW,
+    SHORTCUT_CLOSE_TAB,
+    SHORTCUT_QUIT,
     MENU_PREFERENCES,
     MENU_SHORTCUTS,
     MENU_HELP,
@@ -224,6 +271,21 @@ pub struct Error {
 /// library refuses the binding for want of memory.
 pub fn bind(domain: &str, directory: &Path) -> Result<(), Error> {
     atomos_textdomain::bind(domain, directory).map_err(|source| Error { source })
+}
+
+/// Binds `domain` to `directory`, as [`bind`] does; where the binding is
+/// refused, the journal says so at warning, and the messages stay English.
+/// What every program of the desktop binds its messages by
+/// (`Program::translate_from`, the greeter's, the shell's and the polkit
+/// agent's).
+pub fn bind_or_warn(domain: &str, directory: &Path) {
+    if let Err(error) = bind(domain, directory) {
+        crate::journal::failed(
+            atomos_journal::Priority::Warning,
+            "the translations could not be bound",
+            &error,
+        );
+    }
 }
 
 /// `message` in the language of the locale, from `domain`; the message

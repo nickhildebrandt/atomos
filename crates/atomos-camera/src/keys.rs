@@ -5,8 +5,9 @@
 //! shows it under (upstream's accelerators in `src/application.rs` and its
 //! `data/resources/ui/shortcuts.ui`). The kit sets the application's
 //! accelerators from it and builds the shortcuts dialog from it (the
-//! rulebook, R7.3); the common keys are in it with the kit's keys
-//! (`Program::common_keys`), so that the dialog shows them.
+//! rulebook, R7.3), after the kit's common rows -- the shortcuts, the
+//! manual, the main menu, the preferences, closing and quitting -- which
+//! it does not restate (`shortcuts::common`).
 //!
 //! Upstream's `T` takes a picture or starts and stops a recording, and so
 //! does Space here, as every camera app takes it (the port's D3, the
@@ -32,74 +33,38 @@ use crate::messages;
 
 /// T and Space: a picture, or a recording started or stopped, as the
 /// shutter's button does.
-pub const SHUTTER: Shortcut = Shortcut {
-    action: None,
-    keys: &["t", "space"],
-    section: messages::SECTION_CAMERA,
-    title: messages::SHORTCUT_SHUTTER,
-};
+pub const SHUTTER: Shortcut = Shortcut::focused(
+    messages::SECTION_CAMERA,
+    messages::SHORTCUT_SHUTTER,
+    &["t", "space"],
+);
 
-/// Every key of the Camera, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 11] = [
-    Shortcut {
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_SHORTCUTS,
-    },
-    Shortcut {
-        action: None,
-        keys: &["F10"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_MENU,
-    },
-    Shortcut {
-        action: Some("app.preferences"),
-        keys: &["<Control>comma"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_PREFERENCES,
-    },
-    Shortcut {
-        action: Some("app.help"),
-        keys: &["F1"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_HELP,
-    },
-    Shortcut {
-        action: Some("window.close"),
-        keys: &["<Control>w"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_CLOSE_WINDOW,
-    },
-    Shortcut {
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_QUIT,
-    },
-    Shortcut {
-        action: Some("win.mode::picture"),
-        keys: &["p"],
-        section: messages::SECTION_CAMERA,
-        title: messages::SHORTCUT_PICTURE_MODE,
-    },
-    Shortcut {
-        action: Some("win.mode::video"),
-        keys: &["r"],
-        section: messages::SECTION_CAMERA,
-        title: messages::SHORTCUT_RECORDING_MODE,
-    },
+/// The Camera's own keys, in the order of the shortcuts dialog, after the
+/// kit's common rows.
+pub static TABLE: [Shortcut; 5] = [
+    Shortcut::action(
+        messages::SECTION_CAMERA,
+        messages::SHORTCUT_PICTURE_MODE,
+        "win.mode::picture",
+        &["p"],
+    ),
+    Shortcut::action(
+        messages::SECTION_CAMERA,
+        messages::SHORTCUT_RECORDING_MODE,
+        "win.mode::video",
+        &["r"],
+    ),
     SHUTTER,
-    Shortcut {
-        action: Some("win.show-composition-guidelines"),
-        keys: &["c"],
-        section: messages::SECTION_CAMERA,
-        title: messages::SHORTCUT_GUIDELINES,
-    },
-    Shortcut {
-        action: Some("win.gallery"),
-        keys: &["<Control>g"],
-        section: messages::SECTION_GALLERY,
-        title: messages::SHORTCUT_GALLERY,
-    },
+    Shortcut::action(
+        messages::SECTION_CAMERA,
+        messages::SHORTCUT_GUIDELINES,
+        "win.show-composition-guidelines",
+        &["c"],
+    ),
+    Shortcut::action(
+        messages::SECTION_GALLERY,
+        messages::SHORTCUT_GALLERY,
+        "win.gallery",
+        &["<Control>g"],
+    ),
 ];

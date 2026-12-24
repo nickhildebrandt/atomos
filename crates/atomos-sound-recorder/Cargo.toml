@@ -34,8 +34,6 @@ atomos-microphones = { workspace = true }
 # The model: clock, ages, names, profiles, waveforms and the states of
 # recording and playback, without a screen.
 atomos-sound-recorder-model = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 # Capture, playback, the level meter and the decoder of the waveforms.

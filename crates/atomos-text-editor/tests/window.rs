@@ -17,13 +17,14 @@ use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program;
+use atomos_desktop_kit::shortcuts::Scope;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::main_loop::{settled, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::application::{self, Windows};
 use atomos_text_editor::document::Document;
-use atomos_text_editor::keys::{self, Scope};
+use atomos_text_editor::keys;
 use atomos_text_editor::page::Page;
 use atomos_text_editor::session::Session;
 use atomos_text_editor::settings::{self, IndentStyle, Keybindings, keys as setting};
@@ -415,12 +416,12 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let window = window();
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("german", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -641,8 +642,9 @@ fn key_actions() {
             .unwrap_or_else(|error| panic!("{detailed}: {}", said(&error)));
         let from: gtk::Widget = match row.scope {
             Scope::Application => window.clone().upcast(),
-            Scope::Page => page.clone().upcast(),
-            Scope::View => page.view().upcast(),
+            Scope::Widget(keys::PAGE) => page.clone().upcast(),
+            Scope::Widget(keys::VIEW) => page.view().upcast(),
+            Scope::Widget(other) => panic!("{other} is no class of the editor's"),
             Scope::Built => continue,
         };
         let found = from.activate_action(&name, None).is_ok()

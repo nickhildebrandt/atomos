@@ -198,6 +198,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "OIS, 2022"
 
+msgid "Print version information and exit"
+msgstr "Monstrar li information del version, poy surtir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Aperter li menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cluder li carte"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,13 +386,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Registration"
@@ -373,30 +401,6 @@ msgstr "Reproducter / pausar / reprender"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Remover"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Aperter li menú"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Rapid-tastes"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surtir"
 
 msgctxt "shortcut window"
 msgid "Recording"

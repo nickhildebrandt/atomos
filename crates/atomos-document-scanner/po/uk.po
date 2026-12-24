@@ -292,6 +292,41 @@ msgstr ""
 "  passtas https://launchpad.net/~passtas\n"
 "  Микола Ткач https://launchpad.net/~stuartlittle1970"
 
+msgid "Print version information and exit"
+msgstr "Показати версію випуску"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальні"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показати довідку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Відкрити меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показати налаштування"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрити вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
 msgid "_Preferences"
 msgstr "_Налаштування"
 
@@ -408,9 +443,6 @@ msgstr "Створення цифрових копій ваших фотогра
 
 msgid "_About Document Scanner"
 msgstr "_Про програму для сканування документів"
-
-msgid "Show release version"
-msgstr "Показати версію випуску"
 
 msgid "Searching for Scanners…"
 msgstr "Шукаємо сканери…"
@@ -542,10 +574,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Загальні"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Сканування"
 
@@ -556,26 +584,6 @@ msgstr "Модифікація документа"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Керування документами"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Показати довідку"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Відкрити меню"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Показати налаштування"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Клавіатурні скорочення"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Вийти"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -620,10 +628,6 @@ msgstr "Почати новий документ"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Зберегти сканований документ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

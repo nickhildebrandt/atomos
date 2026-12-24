@@ -200,6 +200,41 @@ msgstr ""
 "Gianvito Cavasoli\n"
 "...e un ringraziamento ai revisori del Translation Project."
 
+msgid "Print version information and exit"
+msgstr "Stampa le informazioni sulla versione ed esce"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Apre il menù"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,13 +388,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generale"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Registra"
@@ -375,30 +403,6 @@ msgstr "Riproduce / In pausa / Riprende"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Elimina"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Apre il menù"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Scorciatoie da tastiera"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Esce"
 
 msgctxt "shortcut window"
 msgid "Recording"

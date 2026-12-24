@@ -200,6 +200,41 @@ msgstr ""
 "Launchpad Contributions:\n"
 "Jwtiyar Nariman"
 
+msgid "Print version information and exit"
+msgstr "زانیارییەکانی وەشان چاپ بکە و دەربچۆ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "گشتی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "قەدبڕەکانی تەختەکلیل"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "دەرچوون"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,13 +388,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr ""
@@ -374,30 +402,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Delete"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

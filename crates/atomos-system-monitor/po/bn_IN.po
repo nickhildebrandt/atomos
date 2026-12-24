@@ -395,6 +395,41 @@ msgstr ""
 "রুণা ভট্টাচার্য্য\n"
 "(অঙ্কুর বাংলা প্রকল্পের তরফ থেকে)"
 
+msgid "Print version information and exit"
+msgstr "সংস্করণ সংক্রান্ত তথ্য প্রিন্ট করে প্রস্থান করুন"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "কি-বোর্ড শর্টকাট"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -499,9 +534,6 @@ msgid "View current processes and monitor system state"
 msgstr "চলমান প্রসেস দেখুন ও সিস্টেমের অবস্থা নিরীক্ষণ করুন"
 
 msgid "_About System Monitor"
-msgstr ""
-
-msgid "Print version information and exit"
 msgstr ""
 
 msgid "Show the Processes tab"
@@ -686,34 +718,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

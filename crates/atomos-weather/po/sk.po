@@ -382,6 +382,41 @@ msgstr ""
 "Dušan Kazik <prescott66@gmail.com>\n"
 "Ján Kyselica <kyselica.jan@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -499,27 +534,9 @@ msgstr "_O aplikácii Počasie"
 msgid "Weather;Forecast;"
 msgstr "počasie;predpoveď;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
-msgstr "Ukončiť"
 
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr ""

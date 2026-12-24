@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aefgh Threenine <aefgh39622@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วออก"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "แสดงปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงการปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -550,9 +585,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "แสดงข้อมูลรุ่นแล้วออก"
-
 msgid "Reset Zoom"
 msgstr "ล้างค่าการซูม"
 
@@ -676,10 +708,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "ปิดเอกสาร"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "คัดลอกทั้งหมดลงคลิปบอร์ด"
 
@@ -742,10 +770,6 @@ msgstr "หาเอกสารด้วยชื่อ"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "หา/แทนที่"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ทั่วไป"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -824,10 +848,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "ทำซ้ำคำสั่งที่แล้ว"
 
@@ -874,18 +894,6 @@ msgstr "เลือกบรรทัดปัจจุบัน"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "การเลือก"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "แสดงวิธีใช้"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "แสดงปุ่มลัดแป้นพิมพ์"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "แสดงการปรับแต่ง"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

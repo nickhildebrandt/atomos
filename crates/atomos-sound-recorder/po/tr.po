@@ -196,6 +196,41 @@ msgstr ""
 "Emin Tufan Çetin\n"
 "Sabri Ünal"
 
+msgid "Print version information and exit"
+msgstr "Sürüm bilgisini yazdır ve çık"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı Göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menüyü aç"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çıkış"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -345,13 +380,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Genel"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Kaydet"
@@ -367,30 +395,6 @@ msgstr "Oynat / Duraklat / Sürdür"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Sil"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Menüyü aç"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klavye kısayolları"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Çıkış"
 
 msgctxt "shortcut window"
 msgid "Recording"

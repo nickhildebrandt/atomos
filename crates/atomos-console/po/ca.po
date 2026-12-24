@@ -116,6 +116,41 @@ msgstr ""
 "Francesc Busquets\n"
 "Victor Dargallo"
 
+msgid "Print version information and exit"
+msgstr "Mostra la informació de la versió i surt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
 msgid "_Preferences"
 msgstr "_Preferències"
 
@@ -307,9 +342,6 @@ msgstr "Cap de tipus de lletra establert"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Estableix el directori de treball"
 
@@ -346,18 +378,6 @@ msgid "New Window"
 msgstr "Finestra nova"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -392,10 +412,6 @@ msgstr "Pestanyes"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Pestanya nova"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Tanca la pestanya"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

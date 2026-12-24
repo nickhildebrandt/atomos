@@ -404,6 +404,41 @@ msgstr ""
 "Philipp Kiemle\n"
 "Jürgen Benvenuti"
 
+msgid "Print version information and exit"
+msgstr "Versionsnummer anzeigen und beenden"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkombinationen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü öffnen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr "_Einstellungen"
 
@@ -509,9 +544,6 @@ msgstr "Momentan laufende Prozesse betrachten und den Systemzustand überwachen"
 
 msgid "_About System Monitor"
 msgstr "_Info zu Systemüberwachung"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Den Reiter »Prozesse« anzeigen"
@@ -696,34 +728,6 @@ msgstr "Zu Prozessen wechseln"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Zu Dateisysteme wecjseöm"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Anwendung"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Menü öffnen"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Einstellungen"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tastenkombinationen"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Hilfe"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Fenster schließen"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Beenden"
 
 msgid "Today %l∶%M %p"
 msgstr "Heute %H:%M"

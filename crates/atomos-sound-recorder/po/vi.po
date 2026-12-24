@@ -194,6 +194,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME"
 
+msgid "Print version information and exit"
+msgstr "In thông tin phiên bản và thoát"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Phím tắt bàn phím"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hiển thị trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Mở trình đơn"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Đóng thanh"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -343,13 +378,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Chung"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Thu"
@@ -365,30 +393,6 @@ msgstr "Phát / Dừng / Tiếp tục"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Xóa"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Mở trình đơn"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Phím tắt bàn phím"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Thoát"
 
 msgctxt "shortcut window"
 msgid "Recording"

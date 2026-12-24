@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება და გასვლა"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
 msgid "_Preferences"
 msgstr "გამართვა"
 
@@ -301,9 +336,6 @@ msgstr "ფონტი დაყენებული არაა"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "სამუშაო საქაღალდის დაყენება"
 
@@ -340,18 +372,6 @@ msgid "New Window"
 msgstr "ახალი ფანჯარა"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "ტერმინალი"
 
@@ -386,10 +406,6 @@ msgstr "დაფები"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "ახალი ჩანართი"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "ჩანართის დახურვა"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

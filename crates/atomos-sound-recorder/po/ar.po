@@ -216,6 +216,41 @@ msgstr ""
 "مهند الرسيني\n"
 "خالد حسني"
 
+msgid "Print version information and exit"
+msgstr "اعرض رقم الإصدار ثم اخرُج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -385,13 +420,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr ""
@@ -406,30 +434,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Delete"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

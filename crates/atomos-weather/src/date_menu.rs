@@ -105,11 +105,11 @@ impl DateMenu {
             places,
             asked: Cell::new(0),
         });
-        if let Ok(settings) = &menu.places.settings {
-            for key in [keys::PLACES, keys::SHOWN, keys::AUTOMATIC_LOCATION] {
-                let followed = menu.clone();
-                settings.connect_changed(Some(key), move |_, _| followed.refresh());
-            }
+        for key in [keys::PLACES, keys::SHOWN, keys::AUTOMATIC_LOCATION] {
+            let followed = menu.clone();
+            menu.places
+                .settings
+                .connect_changed(Some(key), move |_, _| followed.refresh());
         }
         let followed = menu.clone();
         application.connect_window_added(move |_, window| {
@@ -163,11 +163,11 @@ impl DateMenu {
         });
     }
 
-    /// The place the entry is of, where there is one: none where the
-    /// settings or the table of places could not be read, which the search
-    /// provider says when it is asked.
+    /// The place the entry is of, where there is one: none where the table
+    /// of places could not be read, which the search provider says when it
+    /// is asked.
     fn wanted(&self) -> Option<Wanted> {
-        let settings = self.places.settings.as_ref().ok()?;
+        let settings = &self.places.settings;
         let table = (self.places.table)()?;
         let located = settings
             .boolean(keys::AUTOMATIC_LOCATION)

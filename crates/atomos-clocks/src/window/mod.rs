@@ -34,7 +34,6 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_interface::messages::ALARM;
 use atomos_clocks_model::clock_face::Format;
-use atomos_desktop_kit::window_state;
 
 use crate::alarm_face::AlarmFace;
 use crate::alarm_item::AlarmItem;
@@ -208,13 +207,12 @@ impl Window {
         self.add_controller(keys);
     }
 
-    /// Shows the panel `settings` keep, and gives the window the size and
-    /// the maximized state they keep, which the kit writes back as it
-    /// closes.
+    /// Shows the panel `settings` keep. The kit gives the window the size
+    /// and the maximized state the settings keep, and writes them back as
+    /// it closes.
     fn restore(&self, settings: &gio::Settings) {
         let panel = Panel::of_word(&settings.string(keys::PANEL)).unwrap_or_default();
         self.imp().stack.set_visible_child_name(panel.word());
-        settings::remembered(window_state::remember(self, settings));
     }
 
     /// Writes times in the clock format `interface` holds, and follows it.

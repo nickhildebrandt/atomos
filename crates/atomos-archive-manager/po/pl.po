@@ -218,6 +218,41 @@ msgstr ""
 "Paweł Żołnowski, 2014-2015\n"
 "Aviary.pl, 2007-2023"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla wersję"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu główne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -360,9 +395,6 @@ msgstr "Tworzy katalog docelowy bez potwierdzenia"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Używa systemu powiadamiania do powiadomienia o ukończeniu działania"
-
-msgid "Show version"
-msgstr "Wyświetla wersję"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -669,26 +701,6 @@ msgstr "_Otwórz archiwum"
 
 msgid "Archive not found"
 msgstr "Nie odnaleziono archiwum"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ogólne"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Skróty klawiszowe"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zamknięcie okna"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zakończenie działania"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -212,6 +212,41 @@ msgstr ""
 "Andrea Decorte\n"
 "Fabio Tomat"
 
+msgid "Print version information and exit"
+msgstr "Mostre version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principâl"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostre preferencis"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Siere la schede"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -350,9 +385,6 @@ msgstr "Cree cartele di destinazion cence domandâ conferme"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Dopre lis notifichis di sisteme par notificâ la fin de operazion"
-
-msgid "Show version"
-msgstr "Mostre version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -657,26 +689,6 @@ msgstr "_Vierç l'archivi"
 
 msgid "Archive not found"
 msgstr "Archivi no cjatât"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Gjenerâl"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostre jutori"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Scurtis di tastiere"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Siere barcon"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Jes"
 
 msgctxt "shortcut window"
 msgid "Archive"

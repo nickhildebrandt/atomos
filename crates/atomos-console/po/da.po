@@ -118,6 +118,41 @@ msgstr ""
 "Websted\n"
 "E-mail"
 
+msgid "Print version information and exit"
+msgstr "Vis versionsoplysninger og afslut"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr "_Indstillinger"
 
@@ -309,9 +344,6 @@ msgstr "Ingen skrifttype angivet"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Indstil arbejdsmappen"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Nyt vindue"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -394,10 +414,6 @@ msgstr "Faneblade"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nyt faneblad"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Luk faneblad"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

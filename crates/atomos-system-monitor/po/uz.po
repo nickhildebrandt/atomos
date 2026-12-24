@@ -391,6 +391,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov"
 
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
 msgid "_Preferences"
 msgstr "_Afzalliklar"
 
@@ -496,9 +531,6 @@ msgstr "Joriy jarayonlarni ko’ring va tizim holatini kuzatib boring"
 
 msgid "_About System Monitor"
 msgstr "_Tizim monitori haqida"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Jarayonlar yorlig’ini ko’rsating"
@@ -682,34 +714,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

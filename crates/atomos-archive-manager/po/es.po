@@ -215,6 +215,41 @@ msgstr ""
 "Francisco Javier F.\n"
 "Rodrigo Marcos Fombellida"
 
+msgid "Print version information and exit"
+msgstr "Mostrar versión"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajos del teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar la ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar las preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,9 +388,6 @@ msgstr "Crea una carpeta de destino si pedir confirmación"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Usar una notificación del sistema para indicar que la operación ha terminado"
-
-msgid "Show version"
-msgstr "Mostrar versión"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -660,26 +692,6 @@ msgstr "_Abrir el archivador"
 
 msgid "Archive not found"
 msgstr "No se encontró el archivo"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostrar la ayuda"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Atajos del teclado"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Cerrar la ventana"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Salir"
 
 msgctxt "shortcut window"
 msgid "Archive"

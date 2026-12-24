@@ -209,6 +209,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Victor Ibragimov"
 
+msgid "Print version information and exit"
+msgstr "Намоиши версия"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Миёнбурҳои клавиатура"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Тарк кардан"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -347,9 +382,6 @@ msgstr "Эҷоди ҷузвдони ҳадаф бе пурсиши тасдиқ"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Истифодаи системаи огоҳӣ барои огоҳ кардан аз хотимаи амалиёт"
-
-msgid "Show version"
-msgstr "Намоиши версия"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -645,26 +677,6 @@ msgstr "_Кушодани бойгонӣ"
 
 msgid "Archive not found"
 msgstr "Бойгонӣ вуҷуд надорад"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

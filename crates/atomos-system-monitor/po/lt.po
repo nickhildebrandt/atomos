@@ -400,6 +400,41 @@ msgstr ""
 "Tomas Kuliavas\n"
 "Aurimas Černius"
 
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Žinynas"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Atverti meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Nuostatos"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr "_Nuostatos"
 
@@ -509,9 +544,6 @@ msgstr "Rodo šiuo metu paleistus procesus ir sistemos būseną"
 
 msgid "_About System Monitor"
 msgstr "_Apie sistemos monitorių"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Rodyti procesų kortelę"
@@ -696,34 +728,6 @@ msgstr "Rodyti procesus"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Rodyti failų sistemas"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Programa"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Atverti meniu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Nuostatos"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klaviatūros trumpiniai"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Žinynas"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Užverti langą"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Išeiti"
 
 msgid "Today %l∶%M %p"
 msgstr "Šiandien %k∶%M"

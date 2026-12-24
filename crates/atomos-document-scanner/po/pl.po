@@ -306,6 +306,41 @@ msgstr ""
 "  Tomasz Dominikowski https://launchpad.net/~dominikowski\n"
 "  Wiatrak https://launchpad.net/~wiatrak."
 
+msgid "Print version information and exit"
+msgstr "Wyświetla informację o wersji"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otwarcie menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr "_Preferencje"
 
@@ -418,9 +453,6 @@ msgstr "Twórz cyfrowe kopie zdjęć i dokumentów"
 
 msgid "_About Document Scanner"
 msgstr "_O aplikacji"
-
-msgid "Show release version"
-msgstr "Wyświetla informację o wersji"
 
 msgid "Searching for Scanners…"
 msgstr "Wyszukiwanie skanerów…"
@@ -552,10 +584,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Ogólne"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skanowanie"
 
@@ -566,26 +594,6 @@ msgstr "Modyfikowanie dokumentów"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Zarządzanie dokumentami"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Otwarcie menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Wyświetlenie preferencji"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Skróty klawiszowe"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zakończenie działania"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -630,10 +638,6 @@ msgstr "Utworzenie nowego dokumentu"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Zapisanie zeskanowanego dokumentu"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

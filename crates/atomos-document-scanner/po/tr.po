@@ -288,6 +288,41 @@ msgstr ""
 "Emin Tufan Çetin <etcetin@gmail.com>\n"
 "Sabri Ünal <yakushabb@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Dağıtım sürümünü göster"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye Kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı Göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menüyü Aç"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
 msgid "_Preferences"
 msgstr "_Tercihler"
 
@@ -392,9 +427,6 @@ msgstr "Resim ve belgelerinizin sayısal kopyasını oluşturun"
 
 msgid "_About Document Scanner"
 msgstr "Belge Tarayıcı _Hakkında"
-
-msgid "Show release version"
-msgstr "Dağıtım sürümünü göster"
 
 msgid "Searching for Scanners…"
 msgstr "Tarayıcılar aranıyor…"
@@ -526,10 +558,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Genel"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Tarama"
 
@@ -540,26 +568,6 @@ msgstr "Belge Değiştirme"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Belge Yönetimi"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Yardımı Göster"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menüyü Aç"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Tercihleri Göster"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klavye Kısayolları"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Çık"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -604,10 +612,6 @@ msgstr "Yeni Belge Başlat"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Taranmış Belgeyi Kaydet"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

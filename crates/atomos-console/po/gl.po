@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Fran Diéguez, 2021-2026"
 
+msgid "Print version information and exit"
+msgstr "Mostrar información da versión e saír"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar a axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar as preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Saír"
+
 msgid "_Preferences"
 msgstr "_Preferences"
 
@@ -303,9 +338,6 @@ msgstr "Non se estabeleceu un tipo de letra"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Estabelecer o cartafol de traballo"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Nova xanela"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -388,10 +408,6 @@ msgstr "Lapelas"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nova lapela"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Pechar lapela"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

@@ -398,6 +398,41 @@ msgstr ""
 "Skicka synpunkter på översättningen till\n"
 "."
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versionsinformation och avsluta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Öppna meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr "_Inställningar"
 
@@ -503,9 +538,6 @@ msgstr "Visa aktuella processer och övervaka systemtillståndet"
 
 msgid "_About System Monitor"
 msgstr "_Om Systemövervakare"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Visa fliken Processer"
@@ -690,34 +722,6 @@ msgstr "Växla till processer"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Växla till filsystem"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Öppna meny"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Inställningar"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tangentbordsgenvägar"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Hjälp"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Stäng fönster"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avsluta"
 
 msgid "Today %l∶%M %p"
 msgstr "I dag %H∶%M"

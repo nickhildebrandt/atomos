@@ -71,7 +71,7 @@ pub fn run() -> glib::ExitCode {
     let socket = std::env::var(connection::VARIABLE)
         .ok()
         .map(|value| connection::taken(&value));
-    translate_from(Path::new(LOCALE_DIRECTORY));
+    translation::bind_or_warn(DOMAIN, Path::new(LOCALE_DIRECTORY));
     match socket {
         Some(Err(error)) => {
             glib::g_printerr!("atomos-shell: {}\n", atomos_error::said(&error));
@@ -79,19 +79,6 @@ pub fn run() -> glib::ExitCode {
         }
         Some(Ok(socket)) => application(Some(socket)).run(),
         None => application(None).run(),
-    }
-}
-
-/// Binds the shell's messages to the catalogues under `directory`. Where
-/// the binding is refused, the journal says so and the messages stay
-/// English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
     }
 }
 

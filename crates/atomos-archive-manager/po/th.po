@@ -217,6 +217,41 @@ msgstr ""
 "\n"
 "ถ้ามีเวลาโปรดมาช่วยกันแปล :-)"
 
+msgid "Print version information and exit"
+msgstr "แสดงเลขรุ่น"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ปิดหน้าต่าง"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,9 +386,6 @@ msgstr "สร้างโฟลเดอร์ปลายทางโดยไ
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "ใช้ระบบแจ้งเหตุเพื่อแจ้งเมื่อการทำงานเสร็จสมบูรณ์"
-
-msgid "Show version"
-msgstr "แสดงเลขรุ่น"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -656,26 +688,6 @@ msgstr "_เปิดไฟล์จัดเก็บ"
 
 msgid "Archive not found"
 msgstr "ไม่พบไฟล์จัดเก็บ"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ทั่วไป"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "แสดงวิธีใช้"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "ปุ่มลัดแป้นพิมพ์"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "ปิดหน้าต่าง"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ออก"
 
 msgctxt "shortcut window"
 msgid "Archive"

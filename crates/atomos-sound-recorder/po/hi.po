@@ -200,6 +200,41 @@ msgstr ""
 "Hemish (हेमिश)\n"
 "Scrambled777, 2024"
 
+msgid "Print version information and exit"
+msgstr "संस्करण सूचना दिखाएं और निकास करें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "साधारण"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "बंद करें"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,13 +388,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "साधारण"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "रिकार्ड करें"
@@ -375,30 +403,6 @@ msgstr "बजाएं / ठहरें / वहीं से शुरू क
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "मिटाएं"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "बंद करें"
 
 msgctxt "shortcut window"
 msgid "Recording"

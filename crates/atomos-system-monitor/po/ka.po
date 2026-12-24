@@ -392,6 +392,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "temuri doghonadze"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება და გასვლა"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მენიუს გახსნა"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "მორგება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
 msgid "_Preferences"
 msgstr "_მორგება"
 
@@ -497,9 +532,6 @@ msgstr "მიმდინარე პროცესების დათვ�
 
 msgid "_About System Monitor"
 msgstr "_სისტემური მონიტორის შესახებ"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "პროცესების ჩანართის ჩვენება"
@@ -684,34 +716,6 @@ msgstr "პროცესებზე გადართვა"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "ფაილური სისტემებზე გადართვა"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "აპი"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "მენიუს გახსნა"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "მორგება"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "დახმარება"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "ფანჯრის დახურვა"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "გასვლა"
 
 msgid "Today %l∶%M %p"
 msgstr "დღეს %l∶%M %p"

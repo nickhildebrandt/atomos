@@ -198,6 +198,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Pau Iranzo"
 
+msgid "Print version information and exit"
+msgstr "Mostra la informació de la versió i surt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Obre el menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,13 +386,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Enregistra"
@@ -373,30 +401,6 @@ msgstr "Reprodueix / Pausa / Reprèn"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Suprimeix"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Obre el menú"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Dreceres de teclat"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surt"
 
 msgctxt "shortcut window"
 msgid "Recording"

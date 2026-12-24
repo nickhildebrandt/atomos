@@ -14,23 +14,16 @@ Dialog AdwDialog [named]
                         Generic GtkBox
                           Generic GtkBox
                             Generic GtkBox
-                              Label GtkLabel "App" [named]
+                              Label GtkLabel "General" [named]
                           Generic GtkBox
                             List GtkListBox [named] [described]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "New Window" [named]
+                                    Label GtkLabel "Keyboard Shortcuts" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Ctrl+N" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Close Window or Tab" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+W" [named]
+                                      Label GtkLabel "Ctrl+?" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -41,13 +34,6 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Shortcuts" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+?" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
                                     Label GtkLabel "Main Menu" [named]
                                   Generic GtkBox
                                     Generic GtkBox
@@ -55,10 +41,24 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
+                                    Label GtkLabel "Close Window" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+W" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
                                     Label GtkLabel "Quit" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Q" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "New Window" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+N" [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox
                           Generic GtkBox

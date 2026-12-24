@@ -212,6 +212,41 @@ msgstr ""
 "ਅ ਸ ਆਲਮ (A S Alam) ੨੦੦੩-੨੦੨੧\n"
 "Punjabi OpenSource Team (POST) www.satluj.org"
 
+msgid "Print version information and exit"
+msgstr "ਵਰਜ਼ਨ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ਵਿੰਡੋ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -350,9 +385,6 @@ msgstr "ਟਿਕਾਣਾ ਫੋਲਡਰ ਬਿਨਾਂ ਪੁੱਛੇ ਹ�
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "ਕਾਰਵਾਈ ਪੂਰਾ ਹੋਣ ਦੀ ਸੂਚਨਾ ਦੇਣ ਲਈ ਨੋਟੀਫਿਕੇਸ਼ਨ ਸਿਸਟਮ ਵਰਤੋਂ"
-
-msgid "Show version"
-msgstr "ਵਰਜ਼ਨ ਵੇਖੋ"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -657,26 +689,6 @@ msgstr "ਅਕਾਇਵ ਖੋਲ੍ਹੋ(_O)"
 
 msgid "Archive not found"
 msgstr "ਅਕਾਇਵ ਨਹੀਂ ਲੱਭਿਆ"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ਆਮ"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ਮਦਦ ਵੇਖੋ"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "ਵਿੰਡੋ ਬੰਦ ਕਰੋ"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ਬਾਹਰ"
 
 msgctxt "shortcut window"
 msgid "Archive"

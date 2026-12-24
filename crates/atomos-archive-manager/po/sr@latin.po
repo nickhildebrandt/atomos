@@ -218,6 +218,41 @@ msgstr ""
 "\n"
 " — prevod Gnoma na srpski jezik"
 
+msgid "Print version information and exit"
+msgstr "Prikazuje izdanje"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice na tastaturi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikazuje pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvara prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori jezičak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -364,9 +399,6 @@ msgstr "Pravi odredišnu fasciklu bez potvrđivanja"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Koristi sistem obaveštavanja da obavesti o obavljenoj radnji"
-
-msgid "Show version"
-msgstr "Prikazuje izdanje"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -675,26 +707,6 @@ msgstr "_Otvori arhivu"
 
 msgid "Archive not found"
 msgstr "Arhiva nije pronađena"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Opšte"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Prikazuje pomoć"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Prečice na tastaturi"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zatvara prozor"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Izlaz"
 
 msgctxt "shortcut window"
 msgid "Archive"

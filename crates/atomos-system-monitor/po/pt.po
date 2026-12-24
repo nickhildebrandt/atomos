@@ -398,6 +398,41 @@ msgstr ""
 "Hugo Carvalho\n"
 "João Carvalhinho"
 
+msgid "Print version information and exit"
+msgstr "Imprimir informação de versão e sair"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Teclas de atalho"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar separador"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
+
 msgid "_Preferences"
 msgstr "_Preferências"
 
@@ -503,9 +538,6 @@ msgstr "Ver processos em curso e monitorizar o estado do sistema"
 
 msgid "_About System Monitor"
 msgstr "_Acerca do Monitor do sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostrar o separador de processos"
@@ -690,34 +722,6 @@ msgstr "Mudar para Processos"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Mudar para Sistema de ficheiros"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicação"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferências"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Teclas de atalho"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Fecha a janela"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sair"
 
 msgid "Today %l∶%M %p"
 msgstr "Hoje %l:%M %p"

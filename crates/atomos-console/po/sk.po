@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Dušan Kazik, Nostragodus"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr "_Predvoľby"
 
@@ -309,9 +344,6 @@ msgstr "Nie je nastavené žiadne písmo"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Nastaví pracovný adresár"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Nové okno"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminál"
 
@@ -394,10 +414,6 @@ msgstr "Karty"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nová karta"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Zatvorenie karty"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

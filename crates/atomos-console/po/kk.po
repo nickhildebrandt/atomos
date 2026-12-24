@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
 
+msgid "Print version information and exit"
+msgstr "Нұсқа ақпаратын шығару және шығу"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
 msgid "_Preferences"
 msgstr "Ба_птаулар"
 
@@ -303,9 +338,6 @@ msgstr "Қаріп орнатылмады"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Жұмыс бумасын орнату"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Жаңа терезе"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Терминал"
 
@@ -388,10 +408,6 @@ msgstr "Беттер"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Жаңа бет"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Бетті жабу"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

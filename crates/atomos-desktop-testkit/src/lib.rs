@@ -24,7 +24,8 @@
 //! the one [`motion`] of every stack and revealer and, in an app of
 //! locations, its path bar ([`location`]); and its [`activation`], by which
 //! every launcher reaches it on the bus. Every app makes them all in one
-//! call, [`conformance`].
+//! call, [`conformance`], and holds its main window to the size it was
+//! closed at ([`window_state`]).
 //!
 //! The harness is only ever a development dependency (§5d rule 3), as
 //! `atomos-testkit` is, whose timeouts it waits by; it says what failed by
@@ -50,5 +51,6 @@ pub mod session;
 pub mod sidebar;
 pub mod translations;
 pub mod warnings;
+pub mod window_state;
 
 mod widgets;

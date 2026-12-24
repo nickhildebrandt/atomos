@@ -60,46 +60,6 @@ impl Window {
         let _ = context.stroke();
     }
 
-    /// The stateful action of the settings' `key`, a string or a boolean:
-    /// its state the key's value, a string set by its parameter and a
-    /// boolean turned by its activation.
-    ///
-    /// Not the settings' own action (`g_settings_create_action`): its
-    /// changes reach the window's action group by a handler that outlives
-    /// the window, so that a key changed after a window ended, by another
-    /// window or the preferences, crashed the program (seen as a
-    /// segmentation fault in `g_action_group_action_state_changed` when
-    /// one window followed another). This one follows the key only while
-    /// its window lives.
-    pub(super) fn setting_action(&self, key: &'static str) -> gio::SimpleAction {
-        let settings = self.settings();
-        let value = settings.value(key);
-        let boolean = value.is::<bool>();
-        let action =
-            gio::SimpleAction::new_stateful(key, (!boolean).then_some(value.type_()), &value);
-        action.connect_activate(glib::clone!(
-            #[weak]
-            settings,
-            move |action, parameter| {
-                let wanted = match parameter {
-                    Some(parameter) => parameter.clone(),
-                    None => (!settings.boolean(key)).to_variant(),
-                };
-                crate::settings::written(settings.set_value(key, &wanted));
-                action.set_state(&settings.value(key));
-            }
-        ));
-        settings.connect_changed(
-            Some(key),
-            glib::clone!(
-                #[weak]
-                action,
-                move |settings, key| action.set_state(&settings.value(key))
-            ),
-        );
-        action
-    }
-
     /// The stateful action that shows a camera by its key, as the menu of
     /// cameras names it.
     pub(super) fn camera_action(&self) -> gio::SimpleAction {

@@ -115,6 +115,41 @@ msgstr ""
 "Aviary.pl, 2019-2025\n"
 "Victoria Niedzielska, 2026"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla informacje o wersji i kończy działanie"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu główne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr "_Preferencje"
 
@@ -312,9 +347,6 @@ msgstr "Nie ustawiono czcionki"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Ustawia katalog roboczy"
 
@@ -351,18 +383,6 @@ msgid "New Window"
 msgstr "Nowe okno"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -397,10 +417,6 @@ msgstr "Karty"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nowa karta"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Zamknięcie karty"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

@@ -200,6 +200,41 @@ msgstr ""
 "Juhani Numminen, 2014\n"
 "Jiri Grönroos, 2013-2024"
 
+msgid "Print version information and exit"
+msgstr "Tulosta versiotiedot ja poistu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Avaa valikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,13 +388,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Yleiset"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Nauhoita"
@@ -375,30 +403,6 @@ msgstr "Toista / keskeytä / jatka"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Poista"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Avaa valikko"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Pikanäppäimet"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Lopeta"
 
 msgctxt "shortcut window"
 msgid "Recording"

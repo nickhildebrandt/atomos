@@ -199,6 +199,41 @@ msgstr ""
 "Ryo Nakano\n"
 "sicklylife"
 
+msgid "Print version information and exit"
+msgstr "バージョン情報を表示して終了する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカットを表示する"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メニューを開く"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,13 +383,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "録音する"
@@ -370,30 +398,6 @@ msgstr "再生 / 一時停止 / 再開"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "削除する"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "メニューを開く"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "キーボードショートカットを表示する"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "終了する"
 
 msgctxt "shortcut window"
 msgid "Recording"

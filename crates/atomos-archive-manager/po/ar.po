@@ -217,6 +217,41 @@ msgstr ""
 "إبراهيم سعيد\t\n"
 "خالد أبوشوارب\t"
 
+msgid "Print version information and exit"
+msgstr "اعرض الإصدار"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -371,9 +406,6 @@ msgstr "أنشئ المجلّد المطلوب من غير السؤال عن ت�
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "استخدم نظام التنبيهات لتنبيهك عند اكتمال العملية"
-
-msgid "Show version"
-msgstr "اعرض الإصدار"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -686,26 +718,6 @@ msgstr "ا_فتح الأرشيف"
 
 msgid "Archive not found"
 msgstr "لم يُعثر الأرشيف"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

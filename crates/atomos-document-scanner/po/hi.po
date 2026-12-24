@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Scrambled777 <weblate.scrambled777@simplelogin.com>"
 
+msgid "Print version information and exit"
+msgstr "रिलीज संस्करण दिखायें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
+
 msgid "_Preferences"
 msgstr "प्राथमिकताएं (_P)"
 
@@ -394,9 +429,6 @@ msgstr "अपने तस्वीरें और दस्तावेजो
 
 msgid "_About Document Scanner"
 msgstr "Document Scanner के बारे में (_A)"
-
-msgid "Show release version"
-msgstr "रिलीज संस्करण दिखायें"
 
 msgid "Searching for Scanners…"
 msgstr "स्कैनर खोज रहे हैं…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "सामान्य"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "स्कैनिंग"
 
@@ -542,26 +570,6 @@ msgstr "दस्तावेज संशोधन"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "दस्तावेज प्रबंधन"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "छोड़ें"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -605,10 +613,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

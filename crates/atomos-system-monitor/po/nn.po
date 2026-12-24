@@ -396,6 +396,41 @@ msgstr ""
 "Send feilmeldingar og kommentarar til\n"
 "Roy-Magne Mo"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versjonsinformasjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opne meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr "_Innstillingar"
 
@@ -501,9 +536,6 @@ msgstr "Vis køyrande prosessar og overvak systemtilstanden"
 
 msgid "_About System Monitor"
 msgstr "_Om systemovervaking"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Vis prosess-fanen"
@@ -688,34 +720,6 @@ msgstr "Byt til prosessar"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Byt til filsystem"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Opne meny"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Innstillingar"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tastatursnarvegar"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Hjelp"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Lukk vindauget"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgid "Today %l∶%M %p"
 msgstr "I dag klokka %l:%M %p"

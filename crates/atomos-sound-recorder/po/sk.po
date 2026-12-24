@@ -204,6 +204,41 @@ msgstr ""
 "Peter Vágner\n"
 "Dušan Kazik"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otvorenie ponuky"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončenie"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -361,13 +396,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Všeobecné"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Nahrávka"
@@ -383,30 +411,6 @@ msgstr "Prehranie / Pauza / Pokračovanie"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Odstránenie"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Otvorenie ponuky"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klávesové skratky"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončenie"
 
 msgctxt "shortcut window"
 msgid "Recording"

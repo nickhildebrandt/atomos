@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The application every app of the atomos Desktop runs as: libadwaita's,
-//! carrying the [`Program`] it was made of and the [`Operations`] its
-//! windows show, so that a widget of the kit finds both from the window it
+//! carrying the [`Program`] it was made of, its settings and the
+//! [`Operations`] its windows show, so that a widget of the kit finds both from the window it
 //! is in -- the domain its texts are translated in, the work it shows --
 //! without an app handing them over, and without state of the process's
 //! own beside GTK's.
@@ -45,6 +45,16 @@ impl Application {
     /// The work its windows show.
     pub(crate) fn operations(&self) -> Option<Operations> {
         self.imp().operations.get().cloned()
+    }
+
+    /// Its settings, once its launch opened them or a caller gave them.
+    pub(crate) fn settings(&self) -> Option<gio::Settings> {
+        self.imp().settings.borrow().clone()
+    }
+
+    /// Keeps `settings` as its settings, in place of any it had.
+    pub(crate) fn set_settings(&self, settings: &gio::Settings) {
+        self.imp().settings.replace(Some(settings.clone()));
     }
 
     /// The session bus connection and the object path it is exported at,

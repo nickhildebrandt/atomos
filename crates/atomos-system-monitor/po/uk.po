@@ -401,6 +401,41 @@ msgstr ""
 "Максим Дзюманенко\n"
 "Daniel Korostil"
 
+msgid "Print version information and exit"
+msgstr "Вивести інформацію про версію та вийти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Довідка"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Відкрити меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Налаштування"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрити вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
 msgid "_Preferences"
 msgstr "_Налаштування"
 
@@ -506,9 +541,6 @@ msgstr "Перегляд поточних процесів та контроль
 
 msgid "_About System Monitor"
 msgstr "Пр_о «Системний монітор»"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Показати вкладку «Процеси»"
@@ -693,34 +725,6 @@ msgstr "Перемкнутися на процеси"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Перемкнутися на файлові системи"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Програма"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Відкрити меню"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Налаштування"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Клавіатурні скорочення"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Довідка"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Закрити вікно"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Вийти"
 
 msgid "Today %l∶%M %p"
 msgstr "Сьогодні %H:%M"

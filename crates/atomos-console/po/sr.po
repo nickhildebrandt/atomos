@@ -117,6 +117,41 @@ msgstr ""
 "aceydot\n"
 "Превод Гнома на српски језик"
 
+msgid "Print version information and exit"
+msgstr "Исписује податке о издању и излази"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Опште"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице на тастатури"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Прикажи помоћ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главни мени"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Прикажи поставке"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затвори прозор"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затвори језичак"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Изађи"
+
 msgid "_Preferences"
 msgstr "_Поставке"
 
@@ -318,9 +353,6 @@ msgstr "Фонт није постављен"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Подеси радни директоријум"
 
@@ -357,18 +389,6 @@ msgid "New Window"
 msgstr "Нови прозор"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Терминал"
 
@@ -403,10 +423,6 @@ msgstr "Језичци"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Нови језичак"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Затвори језичак"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

@@ -11,11 +11,15 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_archive_manager::application::PROGRAM;
-use atomos_archive_manager::window::{Window, remembered};
+use atomos_archive_manager::window::Window;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{conformance, layout, picture};
 
-use super::{dialog, dismissed, golden, made, opened, pictured, registered, said, scratch};
+use super::{
+    dialog, dismissed, fresh_settings, golden, linked_reader, made, opened, pictured, registered,
+    said, scratch,
+};
 
 /// The tests of this module.
 pub(crate) fn interaction_tests() -> Vec<Test> {
@@ -168,15 +172,17 @@ fn about() {
     window.destroy();
 }
 
-/// A window whose settings lack the keys of its size keeps the size it was
-/// made with, and closes without writing them.
+/// A window whose settings lack the keys of its size keeps the size its
+/// template gives it (data/ui/window.ui), and closes without writing them.
 fn unremembered() {
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    let window = gtk::Window::builder()
-        .default_width(321)
-        .default_height(222)
-        .build();
-    remembered(&window, &settings);
-    assert_eq!(window.default_size(), (321, 222));
+    let application = registered();
+    program::set_settings(
+        &application,
+        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
+    );
+    let window = Window::new(&application, &fresh_settings(), &linked_reader());
+    assert_eq!(window.default_size(), (960, 480));
     window.close();
+    window.destroy();
+    program::set_settings(&application, &fresh_settings());
 }

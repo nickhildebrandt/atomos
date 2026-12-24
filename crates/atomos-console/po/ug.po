@@ -114,6 +114,41 @@ msgstr ""
 "Gheyret Kenji\n"
 "ئابدۇقادىر ئابلىز"
 
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
 
@@ -305,9 +340,6 @@ msgstr "خەت نۇسخا تەڭشىكى يوق"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "خىزمەت مۇندەرىجە تەڭشىكى"
 
@@ -344,18 +376,6 @@ msgid "New Window"
 msgstr "يېڭى كۆزنەك"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "تېرمىنال"
 
@@ -390,10 +410,6 @@ msgstr "بەتكۈچ"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "يېڭى بەتكۈچ"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "بەتكۈچ ياپ"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

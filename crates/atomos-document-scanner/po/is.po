@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Sveinn í Felli, sv1@fellsnet.is"
 
+msgid "Print version information and exit"
+msgstr "Sýna útgáfunúmer"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Flýtileiðir á lyklaborði"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opna valmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Birta kjörstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
+
 msgid "_Preferences"
 msgstr "_Kjörstillingar"
 
@@ -394,9 +429,6 @@ msgstr "Gerðu stafræn afrit af skjölum og myndum"
 
 msgid "_About Document Scanner"
 msgstr "Um forritið Skj_alaskanni"
-
-msgid "Show release version"
-msgstr "Sýna útgáfunúmer"
 
 msgid "Searching for Scanners…"
 msgstr "Leita að skönnum…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Almennt"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skönnun"
 
@@ -542,26 +570,6 @@ msgstr "Breytingar á skjölum"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Skjalastjórnun"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Birta hjálp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Opna valmynd"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Birta kjörstillingar"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Flýtileiðir á lyklaborði"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Hætta"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -606,10 +614,6 @@ msgstr "Byrja nýtt skjal"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Vista skannað skjal"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

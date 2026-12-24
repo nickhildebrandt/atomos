@@ -391,6 +391,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ümumi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura qısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "\"Yardım\"ı göstər"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Əsas menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tərcihləri göstər"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pəncərəni bağla"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Vərəqəni bağla"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çıx"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -495,9 +530,6 @@ msgid "View current processes and monitor system state"
 msgstr "Hazırda baş verən gedişatları göstər və sistemin vəziyyətinə nəzarət et"
 
 msgid "_About System Monitor"
-msgstr ""
-
-msgid "Print version information and exit"
 msgstr ""
 
 msgid "Show the Processes tab"
@@ -682,34 +714,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

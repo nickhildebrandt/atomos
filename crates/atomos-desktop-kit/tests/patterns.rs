@@ -19,7 +19,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::colour::{self, PALETTE};
 use atomos_desktop_kit::empty_state::EmptyState;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
@@ -51,6 +51,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// The contrast WCAG 2.2 asks of text of normal size (1.4.3, AA).

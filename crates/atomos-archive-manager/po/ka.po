@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr ""
 
 msgid "Use the notification system to notify the operation completion"
 msgstr ""
-
-msgid "Show version"
-msgstr "ვერსიის ჩვენება"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -652,26 +684,6 @@ msgstr "არქივის _გახსნა"
 
 msgid "Archive not found"
 msgstr "არქივი ვერ ვიპოვე"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ზოგადი"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "დახმარების ჩვენება"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "კლავიატურის მალსახმობები"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "ფანჯრის დახურვა"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "გასვლა"
 
 msgctxt "shortcut window"
 msgid "Archive"

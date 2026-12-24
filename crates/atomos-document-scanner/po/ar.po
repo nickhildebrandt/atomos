@@ -298,6 +298,41 @@ msgstr ""
 "  hitham https://launchpad.net/~hitham-mil\n"
 "  rashed alhazimi https://launchpad.net/~linex"
 
+msgid "Print version information and exit"
+msgstr "اعرض رقم الإصدارة"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -422,9 +457,6 @@ msgstr ""
 
 msgid "_About Document Scanner"
 msgstr ""
-
-msgid "Show release version"
-msgstr "اعرض رقم الإصدارة"
 
 msgid "Searching for Scanners…"
 msgstr "ابحث عن الماسحات…"
@@ -556,10 +588,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "المسح"
 
@@ -570,26 +598,6 @@ msgstr "تعديل المستند"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "إدارة المستند"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -633,10 +641,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

@@ -11,14 +11,14 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
-use atomos_desktop_kit::{about, window_state};
+use atomos_desktop_kit::{about, program, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 use atomos_sound_recorder::application::PROGRAM;
 use atomos_sound_recorder::preferences::{self, Preferences};
 use atomos_sound_recorder::recorder::Status;
 use atomos_sound_recorder::settings::{AudioChannel, AudioProfile, AudioQuality, keys as setting};
-use atomos_sound_recorder::window::{self, Window};
+use atomos_sound_recorder::window::Window;
 use atomos_sound_recorder_model::profile::Profile;
 
 use super::recording::{finished, kept, started, undo_clicked};
@@ -414,13 +414,14 @@ fn preferences_elsewhere() {
 }
 
 /// The size a window closed in is the next one's, and a maximised one is
-/// maximised again; a schema without the keys leaves a window its own size.
+/// maximised again, in the settings the kit keeps them in; a schema without
+/// the keys leaves a window its template's size.
 fn remembered() {
     let settings = fresh_settings();
+    program::set_settings(&registered(), &settings);
     let root = scratch("remembered-");
     let places = places(root.path());
     let first = Window::new(&registered(), &settings, &places, TONE);
-    window::remembered(&first, &settings);
     assert_eq!(first.default_size(), (780, 480), "the template's size");
     first.set_default_size(620, 410);
     picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -438,22 +439,20 @@ fn remembered() {
         .set_boolean(window_state::MAXIMIZED, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let second = Window::new(&registered(), &settings, &places, TONE);
-    window::remembered(&second, &settings);
     assert_eq!(second.default_size(), (620, 410));
     picture::presented(&second).unwrap_or_else(|error| panic!("{}", said(&error)));
     until("a window remembered maximised is maximised", || {
         second.is_maximized()
     });
     second.destroy();
-    let plain = gtk::Window::new();
-    let before = plain.default_size();
-    window::remembered(
-        &plain,
+    program::set_settings(
+        &registered(),
         &gio::Settings::new("org.gnome.desktop.a11y.interface"),
     );
-    assert_eq!(plain.default_size(), before);
+    let plain = Window::new(&registered(), &settings, &places, TONE);
+    assert_eq!(plain.default_size(), (780, 480), "the template's size");
     plain.destroy();
-    fresh_settings();
+    program::set_settings(&registered(), &fresh_settings());
 }
 
 /// The about dialog's legal section of upstream says its copyright as

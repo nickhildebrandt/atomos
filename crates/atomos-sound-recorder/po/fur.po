@@ -198,6 +198,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Fabio Tomat"
 
+msgid "Print version information and exit"
+msgstr "Scrîf informazions di version e jes"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Vierç menù"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostre preferencis"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Siere la schede"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,13 +386,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Gjenerâl"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Regjistre"
@@ -373,30 +401,6 @@ msgstr "Sune / Pause / Ripie"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Elimine"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Vierç menù"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Scurtis di tastiere"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Jes"
 
 msgctxt "shortcut window"
 msgid "Recording"

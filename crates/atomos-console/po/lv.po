@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Rūdolfs Mazurs"
 
+msgid "Print version information and exit"
+msgstr "Parādīt informāciju par versiju un iziet"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt cilni"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
 msgid "_Preferences"
 msgstr "_Iestatījumi"
 
@@ -309,9 +344,6 @@ msgstr "Nav iestatīts fonts"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Iestatīt termināļa darba direktoriju"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Jauns logs"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminālis"
 
@@ -394,10 +414,6 @@ msgstr "Cilnes"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Jauna cilne"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Aizvērt cilni"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

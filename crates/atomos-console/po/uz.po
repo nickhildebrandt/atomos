@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "tarjimonlarga-minnatdorchilik"
 
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
 msgid "_Preferences"
 msgstr "Sozlamalar"
 
@@ -303,9 +338,6 @@ msgstr "Shrift O'rnatilmagan"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Ishchi jildni belgilash"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Yangi Oyna"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -388,10 +408,6 @@ msgstr "Tablar"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Yangi Tab"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Tabni yopish"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

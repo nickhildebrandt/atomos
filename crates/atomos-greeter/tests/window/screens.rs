@@ -9,10 +9,10 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::translation::bind_or_warn;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
 use atomos_greeter::messages::DOMAIN;
-use atomos_greeter::program::translate_from;
 use atomos_greeter::window::{self, BACK_KEY, GROUP, Window};
 use atomos_greeter_model::conversation::{Entry, Line, Page, Screen, Shown};
 use atomos_greeter_model::people::Person;
@@ -128,7 +128,7 @@ fn the_greeter_in_german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    translate_from(compiled.path());
+    bind_or_warn(DOMAIN, compiled.path());
     let _english = English;
     let window = showing(&alice_with(Line {
         warning: true,
@@ -147,7 +147,10 @@ struct English;
 
 impl Drop for English {
     fn drop(&mut self) {
-        translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+        bind_or_warn(
+            DOMAIN,
+            Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY),
+        );
     }
 }
 

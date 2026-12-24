@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_activation::Request;
-use atomos_calculator::application::{self, PROGRAM};
+use atomos_calculator::application::PROGRAM;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
@@ -212,7 +212,7 @@ pub(crate) fn quit_over_preferences() {
 
 /// A directory the C library cannot take leaves the messages as written.
 pub(crate) fn translations() {
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_calculator::messages::translated(atomos_calculator::messages::CALCULATOR),
         "Calculator"

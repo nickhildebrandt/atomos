@@ -221,6 +221,41 @@ msgstr ""
 "Philipp Kiemle\n"
 "Jürgen Benvenuti"
 
+msgid "Print version information and exit"
+msgstr "Version anzeigen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkombinationen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -359,9 +394,6 @@ msgstr "Den Zielordner ohne Nachfrage anlegen"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Benachrichtigungssystem nutzen, um den Abschluss des Vorgangs zu melden"
-
-msgid "Show version"
-msgstr "Version anzeigen"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -666,26 +698,6 @@ msgstr "Archiv ö_ffnen"
 
 msgid "Archive not found"
 msgstr "Archiv wurde nicht gefunden"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allgemein"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Hilfe anzeigen"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastenkombinationen"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Fenster schließen"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Beenden"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Fabio Tomat <f.t.public@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Mostre la version di publicazion"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principâl"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostre preferencis"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Siere la schede"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
 msgid "_Preferences"
 msgstr "_Preferencis"
 
@@ -394,9 +429,6 @@ msgstr "Fâs une copie digjitâl des tôs fotos e dai tiei documents"
 
 msgid "_About Document Scanner"
 msgstr "_Informazions su Scansionadôr di document"
-
-msgid "Show release version"
-msgstr "Mostre la version di publicazion"
 
 msgid "Searching for Scanners…"
 msgstr "Daûr a cirî scansionadôrs…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Gjenerâl"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Scansion"
 
@@ -542,26 +570,6 @@ msgstr "Modifiche document"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Gjestion document"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Jes"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -605,10 +613,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

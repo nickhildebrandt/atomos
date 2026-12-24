@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Daniel Mustieles, 2019 - 2025"
 
+msgid "Print version information and exit"
+msgstr "Mostrar información de la versión y salir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajos del teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar la ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar las preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr "_Preferencias"
 
@@ -303,9 +338,6 @@ msgstr "No se ha establecido ninguna tipografía"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Establecer la carpeta de trabajo"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Ventana nueva"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -388,10 +408,6 @@ msgstr "Pestañas"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Pestaña nueva"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Cerrar pestaña"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

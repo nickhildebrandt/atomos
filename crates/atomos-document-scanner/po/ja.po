@@ -308,6 +308,41 @@ msgstr ""
 "  id:sicklylife https://launchpad.net/~sicklylife\n"
 "  kaneisland https://launchpad.net/~kaneisland"
 
+msgid "Print version information and exit"
+msgstr "リリースバージョンを表示する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカット"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メニューを開く"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr "設定(_P)"
 
@@ -412,9 +447,6 @@ msgstr "写真と文書のデジタルコピーを作成します"
 
 msgid "_About Document Scanner"
 msgstr "ドキュメントスキャナーについて(_A)"
-
-msgid "Show release version"
-msgstr "リリースバージョンを表示する"
 
 msgid "Searching for Scanners…"
 msgstr "スキャナーを検索中…"
@@ -546,10 +578,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "スキャン"
 
@@ -560,26 +588,6 @@ msgstr "ドキュメントの変更"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "ドキュメント管理"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "ヘルプを表示する"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "メニューを開く"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "設定を表示する"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "キーボードショートカット"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "終了する"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -624,10 +632,6 @@ msgstr "新しいドキュメントをスキャンする"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "スキャンしたドキュメントを保存する"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

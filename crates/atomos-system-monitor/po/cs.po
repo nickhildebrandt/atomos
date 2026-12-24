@@ -402,6 +402,41 @@ msgstr ""
 "Adam Matoušek\n"
 "Patrik Sivek"
 
+msgid "Print version information and exit"
+msgstr "Vypsat informace o verzi a skončit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Nápověda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otevřít nabídku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
 msgid "_Preferences"
 msgstr "_Předvolby"
 
@@ -511,9 +546,6 @@ msgstr "Zobrazit aktuální procesy a sledovat stav systému"
 
 msgid "_About System Monitor"
 msgstr "O _aplikaci Sledování systému"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Zobrazit kartu Procesy"
@@ -698,34 +730,6 @@ msgstr "Přepnout na procesy"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Přepnout na souborové systémy"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikace"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Otevřít nabídku"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Předvolby"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové zkratky"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Nápověda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Zavřít okno"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ukončit"
 
 msgid "Today %l∶%M %p"
 msgstr "Dnes v %H∶%M"
