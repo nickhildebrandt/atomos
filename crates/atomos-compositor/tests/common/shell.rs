@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The client side of the protocols beyond the core and xdg-shell: the
-//! shell's layer surfaces and session lock, and the public globals a
-//! toolkit uses -- presentation times, viewports, fractional scale,
-//! activation -- and the launcher's security contexts. What
-//! each is told lands in [`Told`].
+//! session lock, and the public globals a toolkit uses -- presentation
+//! times, viewports, fractional scale, activation -- and the launcher's
+//! security contexts. What each is told lands in [`Told`].
 
 use atomos_compositor::session::Screen;
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
@@ -21,93 +20,15 @@ use atomos_wayland_protocols::security_context::client::{
     wp_security_context_manager_v1, wp_security_context_v1,
 };
 use atomos_wayland_protocols::viewporter::client::{wp_viewport, wp_viewporter};
-use atomos_wayland_protocols::wlr_layer_shell::client::{
-    zwlr_layer_shell_v1, zwlr_layer_surface_v1,
-};
 use atomos_wayland_protocols::xdg_activation::client::{
     xdg_activation_token_v1, xdg_activation_v1,
 };
 use wayland_client::protocol::{wl_output, wl_surface};
-use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle, WEnum, delegate_noop};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
 
 use super::world::{Feedback, Told, World};
 
-/// The layers, as the client names them.
-pub(crate) use zwlr_layer_shell_v1::Layer;
-
-/// A layer surface's role object, as the client holds it.
-pub(crate) type LayerSurface = zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
-
 impl<S: Screen> World<S> {
-    /// A surface made a layer surface on `layer`, set up by `set`, and
-    /// committed without a buffer: what a shell's component does first.
-    pub(crate) fn layer_surface(
-        &mut self,
-        layer: Layer,
-        set: impl FnOnce(&LayerSurface),
-    ) -> (wl_surface::WlSurface, LayerSurface) {
-        let shell: zwlr_layer_shell_v1::ZwlrLayerShellV1 = self.bind("zwlr_layer_shell_v1", 5);
-        let surface = self.bare();
-        let role = shell.get_layer_surface(
-            &surface,
-            None,
-            layer,
-            super::wire("test"),
-            &self.handle(),
-            (),
-        );
-        set(&role);
-        surface.commit();
-        (surface, role)
-    }
-
-    /// Waits for the first configure of `role` not yet acknowledged, and
-    /// acknowledges it: the size it gives.
-    pub(crate) fn configured(&mut self, role: &LayerSurface) -> (i32, i32) {
-        let id = role.id().protocol_id();
-        let seen = self
-            .told
-            .layer_configures
-            .iter()
-            .filter(|(of, ..)| *of == id)
-            .count();
-        self.until(
-            |told| {
-                told.layer_configures
-                    .iter()
-                    .filter(|(of, ..)| *of == id)
-                    .count()
-                    > seen
-            },
-            "the layer surface's configure",
-        );
-        let (_, serial, width, height) = *self
-            .told
-            .layer_configures
-            .iter()
-            .rfind(|(of, ..)| *of == id)
-            .expect("a configure");
-        role.ack_configure(serial);
-        (
-            i32::try_from(width).expect("a width"),
-            i32::try_from(height).expect("a height"),
-        )
-    }
-
-    /// A layer surface on `layer`, set up by `set`, configured and shown
-    /// at its configured size, every pixel `pixel`.
-    pub(crate) fn layered(
-        &mut self,
-        layer: Layer,
-        pixel: u32,
-        set: impl FnOnce(&LayerSurface),
-    ) -> (wl_surface::WlSurface, LayerSurface) {
-        let (surface, role) = self.layer_surface(layer, set);
-        let (width, height) = self.configured(&role);
-        self.show(&surface, width, height, pixel);
-        (surface, role)
-    }
-
     /// The session locked by this client: a lock asked for, nothing waited.
     pub(crate) fn lock(&self) -> ext_session_lock_v1::ExtSessionLockV1 {
         let manager: ext_session_lock_manager_v1::ExtSessionLockManagerV1 =
@@ -148,27 +69,6 @@ impl<S: Screen> World<S> {
     ) -> wp_presentation_feedback::WpPresentationFeedback {
         let presentation: wp_presentation::WpPresentation = self.bind("wp_presentation", 2);
         presentation.feedback(surface, &self.handle(), ())
-    }
-}
-
-impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for Told {
-    fn event(
-        told: &mut Self,
-        role: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-        event: zwlr_layer_surface_v1::Event,
-        (): &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        let id = role.id().protocol_id();
-        match event {
-            zwlr_layer_surface_v1::Event::Configure {
-                serial,
-                width,
-                height,
-            } => told.layer_configures.push((id, serial, width, height)),
-            zwlr_layer_surface_v1::Event::Closed => told.layer_closed.push(id),
-        }
     }
 }
 
@@ -285,7 +185,6 @@ impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for Told {
     }
 }
 
-delegate_noop!(Told: zwlr_layer_shell_v1::ZwlrLayerShellV1);
 delegate_noop!(Told: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
 delegate_noop!(Told: wp_viewporter::WpViewporter);
 delegate_noop!(Told: wp_viewport::WpViewport);

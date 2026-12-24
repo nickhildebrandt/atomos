@@ -1463,9 +1463,9 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   written there with the service, roadmap M22.24) (SE-16, SE-17). The
   shell's components speak to the compositor through atomos's private
   protocol `atomos_shell_v1` (`atomos-wayland`'s `shell` module) on a second
-  pre-connected socket, and are GTK `xdg_toplevel`s the compositor places by
-  their role: GTK 4 reaches layer-shell only through gtk4-layer-shell, which
-  interposes libwayland's symbols.
+  pre-connected socket, and are GTK `xdg_toplevel`s the compositor places
+  and stacks by their role. The compositor offers no layer shell, as
+  GNOME's does not (the owner, 2026-12-23 02:51, D-20261223-0251-2).
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).
