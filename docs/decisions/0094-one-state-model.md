@@ -27,6 +27,8 @@ early key's domain) · **Paragraphs:** §5, §7, §12b, §13 · **Amended by:**
 
 **Amended 2026-12-23 (block tonightrecords; the owner, voice, 2026-12-22 ~22:54, with the coordinator's assessment), in "What that protects, and what not":** foreign boot media are blocked where Microsoft's third-party UEFI CA is not in `db` ([Q-323](../QUESTIONS.md#settled) as changed): the machine's own option ROMs enrolled by their Authenticode hashes, read from the TPM event log (`EV_EFI_BOOT_SERVICES_DRIVER`), and Microsoft's third-party UEFI CA only where no hash can be had or a declared second system boots by it (the coordinator, 2026-12-23, on the block's review: a card's option ROM signed under the CA is the common case, for most discrete graphics, network and storage cards). Where the CA is gone, a shim-signed live stick does not start at all; where it stays -- no hash to be had, or a declared second system -- such a stick still starts and the sentence below holds as written. A card's firmware update then needs the set enrolled again. Either way the record's protection is unchanged -- another system measures another PCR 7 -- and the block bootkeysets builds the enrolment; until then every machine keeps Microsoft's certificates as before.
 
+**Amended 2026-12-24 (leasetruth, archreview-r25 R25-2), in "Context" and in the place's text:** the citation corrected. RFC 2131's section 4.2 is "DHCP server administrative controls" and says nothing of storage; the requirement is section 4's opening ("a database of allocated addresses and leases in local permanent storage") and section 3.1, step 4 ("commits the binding for the client to persistent storage"). The warning `state-in-memory` now also bounds the harm by the configuration atomos writes, read from it rather than measured: Kea probes no address before an offer, so a held address may be handed out again and shared until its holder next renews, up to half the twelve-hour lease. `state:outlived/var/lib/kea` holds each lease as its holder's -- the address and the card it was handed to -- read from Kea's files as Kea reads them back at a start (the hourly cleanup's `.completed`, or `.2` then `.1`, then the file; the last line of a lease being the lease), so a lease handed to another card after a reboot fails the claim as a lost one does -- also where the holder's lease is said ended and its address is another card's while the lease witnessed still ran -- and one given back, its address nobody's since, is not required after it. The project test's rebooted router (`neighbours`) is built on a pool; the other test routers restarted while a client holds a lease acknowledge the warning with a reason true of their own test.
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 **Completed 2026-12-17 (stage 3's finding K at `bfa79853`):** the kiosk's
@@ -47,8 +49,9 @@ nothing said so:
 
 - **Kea's leases**, `/var/lib/kea`. After a reboot Kea knows no lease it
   handed out, and may hand an address a client still holds to another --
-  RFC 2131, section 4.2, asks a server to keep its leases in non-volatile
-  storage for exactly this.
+  RFC 2131 has a server keep its leases "in local permanent storage"
+  (section 4, its opening) and commit each binding "to persistent storage"
+  before it acknowledges it (section 3.1, step 4) for exactly this.
 - **The threat feeds' zones and lists**, `/var/lib/atomos-feeds` (decisions
   0089 and 0092). After a reboot the resolver refuses nothing a feed lists,
   and the firewall drops nothing a list names, until the first fetch

@@ -72,7 +72,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 8] = [
+pub(crate) const FORMS: [Form; 9] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -105,6 +105,13 @@ pub(crate) const FORMS: [Form; 8] = [
         name: "the guarding gateway on a pool",
         fixture: "gateway",
         machine: Some(("gateway.atomos.yaml", gateway_on_a_pool)),
+        project: None,
+        acknowledges: ON_A_POOL,
+    },
+    Form {
+        name: "the neighbours' router on a pool",
+        fixture: "neighbours",
+        machine: Some(("router.atomos.yaml", kept_on_a_pool)),
         project: None,
         acknowledges: ON_A_POOL,
     },
@@ -196,18 +203,29 @@ pub(crate) fn guarding_project(project: &str) -> String {
 }
 
 /// The gateway as it ships, a name let through, on a pool its services keep
-/// their state on (decision 0094) -- so that its state in memory is
-/// acknowledged no more, an acknowledgement nothing answers being refused
-/// (decision 0154) -- and the share of its memory its file cache may take
-/// written, as every machine with a pool writes it. What the pool raises,
-/// its test acknowledges ([`ON_A_POOL`]).
+/// their state on ([`kept_on_a_pool`]).
 pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
-    let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
-    let kept = withdrawn(&allowed, "state-in-memory");
+    kept_on_a_pool(&edited(
+        shipped,
+        UPSTREAM,
+        &format!("{UPSTREAM}{ALLOWANCE}"),
+    ))
+}
+
+/// `machine`, which acknowledges its state in memory, on a pool its
+/// services keep that state on (decision 0094) -- so that its state in
+/// memory is acknowledged no more, an acknowledgement nothing answers being
+/// refused (decision 0154) -- and the share of its memory its file cache
+/// may take written, as every machine with a pool writes it. What the pool
+/// raises, its test acknowledges ([`ON_A_POOL`]). The neighbours' router is
+/// built so: the project's test reboots it while the prober holds a lease
+/// of it, which a router in memory forgets.
+pub(crate) fn kept_on_a_pool(machine: &str) -> String {
+    let kept = withdrawn(machine, "state-in-memory");
     format!("{kept}\n{POOL}file_cache: 50%\n")
 }
 
-/// What [`gateway_on_a_pool`] raises, and why its test builds it anyway.
+/// What [`kept_on_a_pool`] raises, and why its test builds it anyway.
 pub(crate) const ON_A_POOL: &[Acknowledged] = &[
     Acknowledged {
         warning: "pool-without-integrity",
@@ -215,7 +233,7 @@ pub(crate) const ON_A_POOL: &[Acknowledged] = &[
     },
     Acknowledged {
         warning: "data-without-backup",
-        because: "a test's gateway, whose leases and zones nobody restores",
+        because: "a test's machine, whose kept state nobody restores",
     },
 ];
 
