@@ -760,7 +760,7 @@ mod tests {
         judged_session_process, present,
     };
 
-    /// Verifies: REQ-PEER-5. Technique: fault-injection. Oracle: specification.
+    /// Verifies: REQ-PERM-172. Technique: fault-injection. Oracle: specification.
     ///
     /// A control group's file or directory being removed as it is read --
     /// kernfs's `ENODEV`, an app's scope ending while a person's slice is

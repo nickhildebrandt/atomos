@@ -275,7 +275,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-PEER-3, REQ-PEER-4. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-PERM-170, REQ-PERM-171. Technique: decision-table. Oracle: specification.
     ///
     /// A session is in front of its person only in the foreground of a
     /// seat, opened at the machine (decision 0202 as amended 2026-12-23):

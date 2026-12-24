@@ -13,7 +13,9 @@ by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
 staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
 [0152](0152-layer-isolation.md) (2026-12-20: the vault's failure on trial
 starts the fallback rather than stopping the machine);
-the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84)
+the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
+[0327](0327-who-acts-on-the-service-manager.md) (2026-12-23: the updater's
+`/run` of its own is every case of root's that may open a local socket)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot

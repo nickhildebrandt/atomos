@@ -555,7 +555,7 @@ fn a_session_s_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes
     drop(listener);
 }
 
-/// Verifies: REQ-PEER-2. Technique: partition. Oracle: observation.
+/// Verifies: REQ-PERM-169. Technique: partition. Oracle: observation.
 ///
 /// A rule of the user alone reads nothing of the process, so a connection
 /// whose process ended still speaks for its user (decision 0136 point 6,
@@ -602,7 +602,7 @@ fn a_rule_of_the_user_admits_a_connection_whose_process_ended_and_one_of_the_pro
     );
 }
 
-/// Verifies: REQ-PEER-3. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERM-170. Technique: partition. Oracle: specification.
 ///
 /// The person in front of the machine is admitted by the process's session
 /// in the foreground of a seat, opened at the machine (decision 0202 as

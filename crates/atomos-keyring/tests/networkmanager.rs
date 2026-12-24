@@ -614,7 +614,7 @@ fn nobody_but_network_manager_is_answered() {
     assert_eq!(answer.body().expect("its body"), []);
 }
 
-/// Verifies: REQ-DBUS-1, REQ-DBUS-2. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-BUS-1, REQ-BUS-2. Technique: scenario. Oracle: specification.
 ///
 /// A stranger saying, as the bus would, that it holds NetworkManager's name
 /// -- broadcast, and to the keyring alone -- is no NetworkManager: its
