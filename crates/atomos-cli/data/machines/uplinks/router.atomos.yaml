@@ -55,7 +55,7 @@ ssh:
 acknowledge:
   - warning: state-in-memory
     digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
-    because: a test machine, started for its claims and thrown away with all it handed out
+    because: a test router; a client that asks it for an address after a restart is the prober's, which probes an address it uses (RFC 5227) and declines one another card holds
   - warning: reached-from-the-internet
     subject: ssh
     digest: 92a5420089f393dfad6475eb86a81f0a9afc919aa2ba75a3db2b491ee5722a65
