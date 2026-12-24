@@ -1,0 +1,833 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A restore carried through a machine's starts on real ZFS (Q-300, Q-454,
+//! decision 0058; roadmap M10.31, M10.43): the backed-up project's hub,
+//! `keeper`, and the machine it pulls, `files`, each booted beside the other
+//! on a wire of their own, each one's vault opened by its hypervisor -- and
+//! `files` handed later versions of itself that carry an `atomos restore`
+//! order, as an operator's next image carries one: published to its
+//! receiver by `atomos publish`, or laid on a disk made anew, as a machine
+//! whose pool is lost is installed again.
+//!
+//! What a restore is, is read beside it: root logs in at `files` over SSH
+//! on the network it is administered on ([`files_administered`]), writes a
+//! witness into the dataset a restore puts back, snapshots the pool and
+//! changes the witness, and reads afterwards what the dataset holds, which
+//! datasets, snapshots and bookmarks the pool holds by their GUIDs, and
+//! whether the machine's signature holds the moment now in place. The
+//! order's own steps -- its fetch, its check and the restart -- are read
+//! from what systemd says of their units, which are the pool form's (M10.31
+//! replaces them with its per-service executor's steps): which ended and
+//! when, whether the restart's condition held, and what the fetch said it
+//! refused. The hub pulls `files` when the test asks its daemon for its
+//! claim that it did -- [`pulled_claim`] -- as `atomos test` asks a hub
+//! beside the machine it tests: while `files` starts, whose own claims fetch
+//! back what they snapshot, and once the witness is snapshotted.
+//!
+//! What a test boots is built here, each build of the project in a
+//! directory of its own: `keeper` once, `files` first as the version on
+//! its disk, its system in slot A, and then once for each order, every
+//! build of `files` signing with the first's keys and carrying the first's
+//! vault, whose key every pool of `files` is opened with.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use atomos_config::schema::backup::{
+    ALLOWED_SIGNERS, NAMESPACE, REPLACED, SETTINGS, SIGNED, SNAPSHOT_PREFIX, STAGING,
+    order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim, restore_unit,
+};
+use atomos_config::schema::update::RECEIVE_PORT;
+use atomos_qemu::machine::{self, Forward, Network};
+use atomos_testkit::listening::{self, Transport};
+use atomos_testkit::qemu::{
+    Machine, Workspace, asked, booted_from, card, credential, described, enclosing, plain,
+};
+use atomos_testkit::timeout::Timeout;
+
+use super::booted::tail;
+use super::building::{built_answering, enrolled_firmware, output, started_from, the_keys_of};
+use super::kept::vault_secret;
+use super::pooled::as_root;
+use super::projects::BACKED_UP;
+use super::slots::{Publishing, publishable, starting};
+use super::vaulted::admitted;
+use crate::common::administrator::acknowledging;
+use crate::common::fixtures::{
+    ROOT_READS_FILES, backed_up_administered, files_administered, keeper_opened_by_its_hypervisor,
+};
+
+/// The machine a restore is ordered for, as its project names it.
+const FILES: &str = "files";
+
+/// The hub.
+const KEEPER: &str = "keeper";
+
+/// The pool of `files` a restore puts back.
+pub(crate) const POOL: &str = "data";
+
+/// The dataset of [`POOL`] the witness lies in, and where it is mounted.
+const DATASET: (&str, &str) = ("data/srv", "/srv");
+
+/// The witness: a file of the dataset a restore puts back, written by root
+/// before the backup is taken and changed after it.
+const WITNESS: &str = "/srv/witness";
+
+/// A moment no snapshot of a test's is taken at -- the epoch's first second,
+/// which no machine's clock reads -- so that no hub holds a backup of it.
+pub(crate) const NEVER_TAKEN: &str = "19700101T000000Z";
+
+/// The daemon's claim that a pool's backups fetched back are of the moment
+/// asked, as the marker each took with its data says.
+const MOMENT_CLAIM: &str = "backup:moment/data";
+
+/// What systemd says, as `MESSAGE_ID`, of a unit whose start job ended
+/// done: `SD_MESSAGE_UNIT_STARTED` of `sd-messages.h`, which a unit skipped
+/// for its condition is not said with.
+const UNIT_STARTED: &str = "39f53479d3a045ac8e11786248231fbf";
+
+/// What the witness says as the backup takes it.
+pub(crate) const BACKED_UP_WITNESS: &str = "as the backup took it";
+
+/// What it says once changed after the backup.
+pub(crate) const CHANGED_WITNESS: &str = "as it was changed since";
+
+/// The cards: `keeper`'s on the wire, `files`' on the wire, in the slot
+/// its file names `lab` by, and on the network it is administered on, in
+/// the slot that names that.
+const KEEPER_CARD: &str = "52:54:00:00:0b:02";
+const FILES_LAB_CARD: (&str, u8) = ("52:54:00:00:0b:14", 0x10);
+const FILES_ADMINISTERED_CARD: (&str, u8) = ("52:54:00:00:0b:15", 0x11);
+
+/// The memory each machine is given: `atomos test`'s own for a machine whose
+/// image names none, room for ZFS's cache beside what the daemon asks.
+const MEMORY: u64 = 3584;
+
+/// The hub and the machine beside it, the project they are built from and
+/// where the test keeps its runs.
+pub(crate) struct Site {
+    /// The test's own directory, every build and run below it.
+    at: PathBuf,
+    /// The project, copied with its vault made and `files` administered.
+    project: PathBuf,
+    /// The hub.
+    keeper: Machine,
+    /// The machine, as it runs now.
+    files: Files,
+    /// How many times `files` was started on a disk of its own, so that
+    /// each run keeps its own directory.
+    runs: usize,
+}
+
+/// `files`, running: its machine, the ports of the loopback its SSH and its
+/// receiver are forwarded from, and the directory of its run.
+struct Files {
+    machine: Machine,
+    ssh: u16,
+    receiver: u16,
+    run: PathBuf,
+}
+
+/// A version of `files` built for an order: the build's directory, its
+/// image as the machine starts it, and its version.
+pub(crate) struct Ordered {
+    /// Where it was built, its keys beside it.
+    pub(crate) at: PathBuf,
+    /// The test image of it, signed as the build was.
+    pub(crate) fitted: Vec<u8>,
+    /// Its version.
+    pub(crate) version: String,
+}
+
+/// The project in `at/project`: the backed-up fixture, `files` administered
+/// on a network of its own and both machines' vaults opened by their
+/// hypervisor -- and then its vault made of the machines as they are built,
+/// the acceptance tests' administrator admitted, who publishes the versions
+/// of `files`, and what root reaching `files` raises acknowledged.
+fn the_project(at: &Path) -> PathBuf {
+    let project = at.join("project");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for (file, changed) in [
+        (
+            atomos_config::project::FILE,
+            backed_up_administered as fn(&str) -> String,
+        ),
+        ("files.atomos.yaml", files_administered),
+        ("keeper.atomos.yaml", keeper_opened_by_its_hypervisor),
+    ] {
+        let text =
+            std::fs::read_to_string(Path::new(BACKED_UP).join(file)).expect("the fixture's file");
+        std::fs::write(project.join(file), changed(&text)).expect("the file, changed");
+    }
+    admitted(project.as_os_str());
+    acknowledging(&project, "files.atomos.yaml", ROOT_READS_FILES);
+    project
+}
+
+/// The machine `name` of `project` built for a test in `at`: the test image
+/// of it, signed as its build was, and an overlay of the disk its installer
+/// writes, around it ([`started_from`]) -- its pool's partitions on it,
+/// blank -- and the version its record names.
+fn versioned(project: &Path, name: &str, at: &Path) -> (Vec<u8>, String) {
+    let file = project.join(format!("{name}.atomos.yaml"));
+    let fitted = built_answering(at, &file.display().to_string(), (true, None), &[]);
+    let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
+    let version = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    (fitted, version)
+}
+
+/// [`versioned`] of `files`: its test image, which says its version in its
+/// signed `.osrel` (decision 0078, amended 2026-12-23), and that version.
+fn files_built(project: &Path, at: &Path) -> Ordered {
+    let (fitted, version) = versioned(project, FILES, at);
+    Ordered {
+        at: at.to_owned(),
+        fitted,
+        version,
+    }
+}
+
+/// A wire's end: the datagram socket of `own` in `wires`, sending to
+/// `other`'s. A machine started again binds its own end anew, and the other
+/// end needs no connection kept to it.
+fn end(wires: &Path, own: &str, other: &str) -> Network {
+    Network::Datagram {
+        local: wires.join(format!("{own}.sock")),
+        remote: wires.join(format!("{other}.sock")),
+    }
+}
+
+/// `keeper` started in `at`, from its disk, its card on the wire, its line
+/// to its daemon open, its vault opened by `own`, which its hypervisor hands
+/// it ([`keeper_opened_by_its_hypervisor`]).
+fn keeper_started(at: &Path, wires: &Path, own: &str) -> Machine {
+    Machine::start(
+        &enrolled_firmware(&at.join("keys"), at),
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(MEMORY),
+            disks: vec![booted_from(&started_from(at))],
+            cards: vec![card(KEEPER_CARD, Some(0x10), end(wires, KEEPER, FILES))],
+            credentials: vec![credential("atomos.vault", own)],
+            ports: vec![asked(at)],
+            directory: enclosing(&[at, wires]),
+            ..described(at)
+        },
+    )
+}
+
+/// `files` started in `run` from `disk`, by the firmware that enrols the
+/// db key of the build in `first`: its card on the wire, its card on the
+/// network it is administered on -- QEMU's, its SSH and its receiver
+/// forwarded from ports of the loopback -- its vault opened by `own`, which
+/// its hypervisor hands it, and its line to its daemon open. The SSH port is
+/// proven QEMU's by [`listening::started`]; the receiver's, drawn beside it,
+/// is QEMU's because QEMU binds every port it forwards as it starts, and
+/// ends where one is another's -- which `listening::started` sees, and starts
+/// it again on others.
+fn files_started(first: &Path, (run, wires): (&Path, &Path), disk: &Path, own: &str) -> Files {
+    std::fs::create_dir_all(run).expect("a directory for the run");
+    // A run before this one bound the machine's end of the wire: its file
+    // goes with it, by its name.
+    let own_end = wires.join(format!("{FILES}.sock"));
+    if own_end.exists() {
+        std::fs::remove_file(&own_end).expect("the end of the run before");
+    }
+    let ((machine, receiver), ssh) = listening::started(
+        Transport::Tcp,
+        |ssh| {
+            let receiver = listening::candidate();
+            let machine = Machine::start(
+                &enrolled_firmware(&first.join("keys"), run),
+                run,
+                &machine::Machine {
+                    memory: machine::mebibytes(MEMORY),
+                    disks: vec![booted_from(disk)],
+                    cards: vec![
+                        card(
+                            FILES_LAB_CARD.0,
+                            Some(FILES_LAB_CARD.1),
+                            end(wires, FILES, KEEPER),
+                        ),
+                        card(
+                            FILES_ADMINISTERED_CARD.0,
+                            Some(FILES_ADMINISTERED_CARD.1),
+                            Network::User {
+                                forwards: vec![
+                                    Forward {
+                                        host: ssh,
+                                        guest: 22,
+                                    },
+                                    Forward {
+                                        host: receiver,
+                                        guest: RECEIVE_PORT,
+                                    },
+                                ],
+                                address: None,
+                            },
+                        ),
+                    ],
+                    credentials: vec![credential("atomos.vault", own)],
+                    ports: vec![asked(run)],
+                    directory: enclosing(&[run, wires]),
+                    ..described(run)
+                },
+            );
+            Ok((machine, receiver))
+        },
+        |(machine, _)| machine.pid(),
+    )
+    .expect("QEMU forwards ports of its own to the machine's SSH and receiver");
+    Files {
+        machine,
+        ssh,
+        receiver,
+        run: run.to_owned(),
+    }
+}
+
+/// Sets its flag as it goes, however the scope it is held in ends: what
+/// ends the hub's pulls once what they were asked beside has ended, by an
+/// answer or by a panic.
+struct Over<'a>(&'a AtomicBool);
+
+impl Drop for Over<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// `keeper` asked to pull `files` again and again -- an ask once the last
+/// was answered, each a run of its pull -- while `meanwhile` runs, as a hub
+/// pulls on its own clock: what `meanwhile` answers, and every answer the
+/// hub gave that was not a pull's success, which the evidence keeps. A
+/// panic of either is the test's, once both have ended.
+fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (T, Vec<String>) {
+    let over = AtomicBool::new(false);
+    let claim = pulled_claim(FILES);
+    std::thread::scope(|scope| {
+        let pulling = scope.spawn(|| {
+            let mut refused = Vec::new();
+            while !over.load(Ordering::Acquire) {
+                let answer = keeper.answered_once(&claim, Timeout::Scenario.duration());
+                if !answer.starts_with("TESTD ok ") {
+                    refused.push(answer);
+                }
+            }
+            refused
+        });
+        let answered = {
+            let _over = Over(&over);
+            meanwhile()
+        };
+        let refused = pulling
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        (answered, refused)
+    })
+}
+
+/// What `machine` said from `from` on -- a byte of what it said, before any
+/// of it is made plain -- once it had started `version` `starts` times and
+/// said its daemon's summary after the last: asserted, within a boot's
+/// time for each start and one more.
+fn started_times(machine: &Machine, from: usize, version: &str, starts: usize) -> String {
+    let started = starting(version);
+    let enough = |said: &str| {
+        said.matches(&started).count() >= starts
+            && said
+                .rfind(&started)
+                .is_some_and(|last| said[last..].contains("TESTD summary"))
+    };
+    let raw = machine.waiting_for(
+        &format!("{version} started {starts} times to its daemon's summary"),
+        Timeout::Boot.duration() * u32::try_from(starts + 1).unwrap_or(u32::MAX),
+        |said| enough(&plain(since(said, from))),
+    );
+    let said = plain(since(&raw, from));
+    assert!(
+        enough(&said),
+        "{version} was not started {starts} times to its daemon's summary:\n{}",
+        tail(&said)
+    );
+    said
+}
+
+/// What `said` holds from its byte `from` on, or from the first character
+/// that begins after it: a console is read as UTF-8 with what is not made
+/// a replacement, so a character cut where it was last read is read anew
+/// as another length.
+fn since(said: &str, from: usize) -> &str {
+    (from..=said.len())
+        .find_map(|at| said.get(at..))
+        .unwrap_or_default()
+}
+
+/// What a machine said, and every answer of the hub's meanwhile that was
+/// not a pull's success: what the evidence keeps of a start.
+fn meanwhile(said: &str, refused: &[String]) -> String {
+    format!(
+        "{said}\n===== the hub's answers meanwhile that were no pull's success\n{}",
+        refused.join("\n")
+    )
+}
+
+/// How the restart's condition stood in a start, as systemd says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Condition {
+    /// Whether it was checked at all.
+    pub(crate) checked: bool,
+    /// Whether it held: the check's mark was there.
+    pub(crate) held: bool,
+}
+
+/// A start job of one of the order's units that ended done, as systemd
+/// says it ([`started_jobs`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StartJob {
+    /// The unit.
+    pub(crate) unit: String,
+    /// When, by the start's monotonic clock.
+    pub(crate) at: u64,
+}
+
+impl Site {
+    /// The site built and started in `workspace`: the project made, `keeper`
+    /// and the first version of `files` built, both started beside each
+    /// other, `keeper` pulling `files` while it starts; then the witness
+    /// written as [`BACKED_UP_WITNESS`] says, the pool snapshotted and the
+    /// hub asked to pull it. The site, and the moment of that snapshot,
+    /// which the hub holds.
+    pub(crate) fn backed_up(workspace: &Workspace) -> (Self, String) {
+        let at = workspace.directory("site");
+        let project = the_project(&at);
+        let keeper_at = at.join(KEEPER);
+        let first = at.join("first");
+        versioned(&project, KEEPER, &keeper_at);
+        let files = files_built(&project, &first);
+        let first_version = files.version.clone();
+        let wires = at.join("wires");
+        std::fs::create_dir_all(&wires).expect("a directory for the wire");
+        let mut keeper = keeper_started(
+            &keeper_at,
+            &wires,
+            &vault_secret(&project, &format!("passphrase_{KEEPER}")),
+        );
+        let run = at.join("files-1");
+        let files = files_started(
+            &first,
+            (&run, &wires),
+            &started_from(&files.at),
+            &vault_secret(&project, &format!("passphrase_{FILES}")),
+        );
+        // The hub's daemon reads what it is asked once it has said its first
+        // round, which answers the pull's claim too: asked before, an answer
+        // of that round's would be taken for the answer to the ask.
+        let round = keeper.waiting_for(
+            "its daemon's first round to end",
+            Timeout::Boot.duration(),
+            |said| plain(said).contains("TESTD summary"),
+        );
+        assert!(
+            plain(&round).contains("TESTD summary"),
+            "{KEEPER} did not end its daemon's first round:\n{}",
+            tail(&plain(&round))
+        );
+        let (said, refused) = pulled_meanwhile(&mut keeper, || {
+            started_times(&files.machine, 0, &first_version, 1)
+        });
+        let mut site = Self {
+            at,
+            project,
+            keeper,
+            files,
+            runs: 1,
+        };
+        site.kept("started", &meanwhile(&said, &refused));
+        site.root(&format!(
+            "printf '%s\\n' '{BACKED_UP_WITNESS}' > {WITNESS} && sync"
+        ));
+        let moment = site.snapshotted();
+        site.pulled();
+        site.kept("backed up", &moment);
+        (site, moment)
+    }
+
+    /// What `script` says, run by root on `files`, its key the one the first
+    /// build made.
+    pub(crate) fn root(&self, script: &str) -> String {
+        as_root(self.files.ssh, &self.at.join("first/keys/ssh-root"), script)
+    }
+
+    /// The witness, as `files` reads it now -- none where its dataset holds
+    /// none -- its dataset asserted the one mounted where it is read.
+    pub(crate) fn witness(&self) -> Option<String> {
+        let said = self.root(&format!(
+            "findmnt -n -o SOURCE {}; if [ -e {WITNESS} ]; then cat {WITNESS}; fi",
+            DATASET.1
+        ));
+        let mut lines = said.lines();
+        assert_eq!(lines.next(), Some(DATASET.0), "{said}");
+        lines.next().map(str::to_owned)
+    }
+
+    /// The pool snapshotted by its unit, as its claim asks it: the moment
+    /// of the newest snapshot of the witness's dataset afterwards.
+    pub(crate) fn snapshotted(&mut self) -> String {
+        let claim = format!("backup:snapshotted/{POOL}");
+        let answer = self
+            .files
+            .machine
+            .answered_once(&claim, Timeout::Scenario.duration());
+        assert!(answer.starts_with("TESTD ok "), "{answer}");
+        self.newest()
+    }
+
+    /// The moment of the newest snapshot of the witness's dataset.
+    fn newest(&self) -> String {
+        let newest = self.root(&format!(
+            "zfs list -H -o name -t snapshot -s createtxg -d 1 {} | tail -n 1",
+            DATASET.0
+        ));
+        newest
+            .trim()
+            .strip_prefix(&format!("{}@{SNAPSHOT_PREFIX}", DATASET.0))
+            .unwrap_or_else(|| panic!("a snapshot of the backup's: {newest}"))
+            .to_owned()
+    }
+
+    /// An older backup handed to the hub under a newer moment's name: the
+    /// daemon's breaker of [`MOMENT_CLAIM`] -- each snapshot the pool takes
+    /// replaced by the oldest under its name, the endpoint stopped until it
+    /// is -- set while the claim is asked once, the hub pulling meanwhile,
+    /// and mended. The claim is refused, as the snapshot the hub then holds
+    /// is of another moment than its name; that name's moment, which the
+    /// hub holds.
+    pub(crate) fn replayed(&mut self) -> String {
+        let patience = Timeout::Scenario.duration();
+        let broke = self.files.machine.broken(MOMENT_CLAIM, patience);
+        assert_eq!(broke, format!("TESTD broke {MOMENT_CLAIM}"));
+        let machine = &mut self.files.machine;
+        let (answer, refused) = pulled_meanwhile(&mut self.keeper, || {
+            machine.answered_once(MOMENT_CLAIM, patience)
+        });
+        let mended = self.files.machine.mended(MOMENT_CLAIM, patience);
+        assert_eq!(mended, format!("TESTD mended {MOMENT_CLAIM}"));
+        self.kept("replayed", &meanwhile(&answer, &refused));
+        assert!(
+            answer.starts_with("TESTD failed ")
+                && answer.contains("as a snapshot of another moment"),
+            "{MOMENT_CLAIM} was not refused for the replayed snapshot: {answer}"
+        );
+        self.newest()
+    }
+
+    /// The hub asked once to pull `files`, as its claim asks it.
+    pub(crate) fn pulled(&mut self) {
+        let answer = self
+            .keeper
+            .answered_once(&pulled_claim(FILES), Timeout::Scenario.duration());
+        assert!(answer.starts_with("TESTD ok "), "{answer}");
+    }
+
+    /// The witness changed as [`CHANGED_WITNESS`] says, and the pool
+    /// snapshotted again: that moment.
+    pub(crate) fn changed(&mut self) -> String {
+        self.root(&format!(
+            "printf '%s\\n' '{CHANGED_WITNESS}' > {WITNESS} && sync"
+        ));
+        self.snapshotted()
+    }
+
+    /// A version of `files` built in `self.at/<name>` from the keys of the
+    /// build `from`, `atomos restore` first told `told` of it -- `--at` a
+    /// moment, or `--confirm` -- which writes its order beside those keys:
+    /// the image carries it.
+    pub(crate) fn ordered(&self, from: &Path, name: &str, told: &[&str]) -> Ordered {
+        let at = self.at.join(name);
+        std::fs::create_dir_all(&at).expect("a directory for the build");
+        the_keys_of(from, &at);
+        let file = self.project.join("files.atomos.yaml");
+        let out = crate::common::atomos()
+            .args(["restore".as_ref(), file.as_os_str()])
+            .args(["--keys".as_ref(), at.join("keys").as_os_str()])
+            .args(told)
+            .timeout(Timeout::Start)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "atomos restore {told:?}:\n{said}");
+        files_built(&self.project, &at)
+    }
+
+    /// The build of the first version of `files`, whose keys every later
+    /// one is built from.
+    pub(crate) fn first(&self) -> PathBuf {
+        self.at.join("first")
+    }
+
+    /// `ordered` published to `files` by `atomos publish`, and the machine
+    /// watched from then until it said its daemon's summary after it
+    /// started that version for the `starts`th time: what it said from the
+    /// publication on, and what the publication said, which ended well.
+    pub(crate) fn published(&mut self, ordered: &Ordered, starts: usize) -> String {
+        let from = self.files.machine.said().len();
+        let image = publishable(&ordered.at, &ordered.fitted, None);
+        let publishing = Publishing::of_keyed(
+            &self.project.join("files.atomos.yaml"),
+            &ordered.at.join("keys"),
+            &image,
+            self.files.receiver,
+        );
+        let keeper = &mut self.keeper;
+        let machine = &self.files.machine;
+        let (said, refused) = pulled_meanwhile(keeper, || {
+            started_times(machine, from, &ordered.version, starts)
+        });
+        let (published, publication) = publishing.ended(Timeout::Scenario);
+        assert!(published, "{publication}");
+        assert!(
+            publication.contains(&format!(
+                "{FILES} runs {}, proven and marked good",
+                ordered.version
+            )),
+            "{publication}"
+        );
+        self.kept(
+            &format!("published {}", ordered.version),
+            &meanwhile(&said, &refused),
+        );
+        said
+    }
+
+    /// `files` powered off and started on a disk made anew around
+    /// `ordered`, as a machine whose pool is lost is installed again from
+    /// the image an order travels with -- its pool's partition blank, so
+    /// that its first start makes the pool anew -- and watched until it
+    /// said its daemon's summary after it started that version for the
+    /// `starts`th time, the hub pulling it meanwhile: what it said.
+    pub(crate) fn started_anew(&mut self, ordered: &Ordered, starts: usize) -> String {
+        self.files
+            .machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("files did not stop: {why}"));
+        self.runs += 1;
+        let run = self.at.join(format!("files-{}", self.runs));
+        self.files = files_started(
+            &self.first(),
+            (&run, &self.at.join("wires")),
+            &started_from(&ordered.at),
+            &vault_secret(&self.project, &format!("passphrase_{FILES}")),
+        );
+        let keeper = &mut self.keeper;
+        let machine = &self.files.machine;
+        let (said, refused) = pulled_meanwhile(keeper, || {
+            started_times(machine, 0, &ordered.version, starts)
+        });
+        self.kept(
+            &format!("started anew on {}", ordered.version),
+            &meanwhile(&said, &refused),
+        );
+        said
+    }
+
+    /// The datasets of [`POOL`] and every snapshot and bookmark of them, a
+    /// line each: name, GUID.
+    pub(crate) fn held(&self) -> String {
+        self.root(&format!(
+            "zfs list -H -p -o name,guid -t filesystem,snapshot,bookmark -r {POOL}"
+        ))
+    }
+
+    /// What [`Site::held`] holds below [`REPLACED`]: what a restore keeps
+    /// aside until it is confirmed, wherever below it.
+    pub(crate) fn kept_aside(&self) -> Vec<String> {
+        let below = format!("{POOL}/{REPLACED}/");
+        self.held()
+            .lines()
+            .filter(|line| line.starts_with(&below))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The snapshots of the witness's dataset [`POOL`] received below
+    /// [`STAGING`] since it was made, by their names, as ZFS's own history
+    /// of the pool records each receive it finished (`zpool history -i`):
+    /// what a fetch received for a check, which a later fetch -- the
+    /// daemon's own claims fetch as a start ends -- takes away again.
+    pub(crate) fn received(&self) -> Vec<String> {
+        let history = self.root(&format!("zpool history -i {POOL}"));
+        // A receive into a dataset it makes finishes on that dataset's own
+        // name, one into one that is there on a temporary one below it.
+        let staged = format!(
+            "finish receiving {POOL}/{STAGING}/{}",
+            DATASET.0.trim_start_matches(&format!("{POOL}/"))
+        );
+        history
+            .lines()
+            .filter(|line| {
+                line.split_once(&staged)
+                    .is_some_and(|(_, after)| after.starts_with([' ', '/']))
+            })
+            .filter_map(|line| {
+                line.split_whitespace()
+                    .find_map(|word| word.strip_prefix(&format!("snap={SNAPSHOT_PREFIX}")))
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The GUID of the dataset, snapshot or bookmark `name` of [`POOL`],
+    /// as [`Site::held`] lists it -- none where the pool holds no `name`.
+    pub(crate) fn guid(&self, name: &str) -> Option<String> {
+        self.held()
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}\t")))
+            .map(str::to_owned)
+    }
+
+    /// The live dataset of the witness, and its snapshot of `moment`, by
+    /// name.
+    pub(crate) fn witnessed(moment: &str) -> (String, String) {
+        (
+            DATASET.0.to_owned(),
+            format!("{}@{SNAPSHOT_PREFIX}{moment}", DATASET.0),
+        )
+    }
+
+    /// Whether the machine's own signature, as its snapshot of `moment`
+    /// carries it ([`SIGNED`]), holds that snapshot's name and GUID, as
+    /// OpenSSH verifies it against the machine's key ([`ALLOWED_SIGNERS`]):
+    /// what makes a backup the machine's own where it keeps no bookmark of
+    /// it.
+    pub(crate) fn signed(&self, moment: &str) -> bool {
+        let (_, snapshot) = Self::witnessed(moment);
+        let said = self.root(&format!(
+            "guid=$(zfs get -H -p -o value guid {snapshot}) && signed=$(zfs get -H -o value -s \
+             local {SIGNED} {snapshot}) && . {SETTINGS} && \
+             signature=$(mktemp) && {{ echo '-----BEGIN SSH SIGNATURE-----'; printf '%s\\n' \
+             \"$signed\" | fold -w 70; echo '-----END SSH SIGNATURE-----'; }} > \"$signature\" && \
+             printf '%s\\n' \"{NAMESPACE} $machine {snapshot} $guid\" | ssh-keygen -q -Y verify -f \
+             {ALLOWED_SIGNERS} -I \"$machine\" -n {NAMESPACE} -s \"$signature\" >/dev/null && echo \
+             verified; rm -f \"$signature\""
+        ));
+        said.trim() == "verified"
+    }
+
+    /// The journal of the order's units -- its fetch, its check and the
+    /// restart -- of the start `boot` (`0` this one, `-1` the one before),
+    /// as JSON, an entry a line: what the test reads their order from.
+    pub(crate) fn order_journal(&self, boot: i32) -> String {
+        self.root(&format!(
+            "journalctl -b {boot} -q --no-pager -o json -u {} -u {} -u {}",
+            order_fetch_unit(POOL),
+            order_check_unit(POOL),
+            order_restart_unit(POOL)
+        ))
+    }
+
+    /// The errors `unit` said in this start, its own lines alone.
+    pub(crate) fn refused(&self, unit: &str) -> String {
+        self.root(&format!(
+            "journalctl -b -q --no-pager -o cat -p err _SYSTEMD_UNIT={unit}"
+        ))
+    }
+
+    /// The restart's condition in this start, as systemd says it.
+    pub(crate) fn restart_condition(&self) -> Condition {
+        let said = self.root(&format!(
+            "systemctl show --property=ConditionTimestampMonotonic --property=ConditionResult {}",
+            order_restart_unit(POOL)
+        ));
+        let value = |property: &str| {
+            said.lines()
+                .find_map(|line| line.strip_prefix(&format!("{property}=")))
+                .unwrap_or_else(|| panic!("systemd says no {property}: {said}"))
+                .trim()
+                .to_owned()
+        };
+        Condition {
+            checked: value("ConditionTimestampMonotonic") != "0",
+            held: value("ConditionResult") == "yes",
+        }
+    }
+
+    /// How the order's fetch and check ended in this start, as systemd says
+    /// each unit's result: `success`, or why it failed (`exit-code`).
+    pub(crate) fn fetched_and_checked(&self) -> (String, String) {
+        let result = |unit: String| {
+            self.root(&format!("systemctl show --property=Result --value {unit}"))
+                .trim()
+                .to_owned()
+        };
+        (
+            result(order_fetch_unit(POOL)),
+            result(order_check_unit(POOL)),
+        )
+    }
+
+    /// `text` kept in the run's evidence under `title`, with what the pool
+    /// holds now and what the restore's units said in this start and the
+    /// one before -- the pool and the units' lines said on the test's
+    /// output too, which a run that passed keeps where its workspace goes.
+    #[expect(
+        clippy::print_stderr,
+        reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+    )]
+    pub(crate) fn kept(&self, title: &str, text: &str) {
+        use std::io::Write as _;
+        let held = self.held();
+        let units = [
+            restore_unit(POOL),
+            order_fetch_unit(POOL),
+            order_check_unit(POOL),
+            order_restart_unit(POOL),
+        ]
+        .map(|unit| format!("-u {unit}"))
+        .join(" ");
+        let said = self.root(&format!(
+            "for boot in -1 0; do journalctl -b $boot -q --no-pager -o short-monotonic {units} \
+             2>/dev/null; done"
+        ));
+        let mut evidence = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.files.run.join("evidence.txt"))
+            .expect("the evidence, writable");
+        writeln!(
+            evidence,
+            "===== {title}\n{text}\n===== what {POOL} holds\n{held}\n===== what the restore's units said\n{said}"
+        )
+        .expect("the evidence, written");
+        eprintln!(
+            "===== {title}: what {POOL} holds\n{held}\n===== what the restore's units said\n{said}"
+        );
+    }
+}
+
+/// The start jobs of the order's units that ended done in `journal`
+/// ([`Site::order_journal`]), as systemd says one did ([`UNIT_STARTED`]),
+/// in the order they ended: never a unit skipped for its condition, nor a
+/// stop as the machine shuts down.
+pub(crate) fn started_jobs(journal: &str) -> Vec<StartJob> {
+    journal
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|entry| {
+            let field = |name: &str| entry.get(name).and_then(serde_json::Value::as_str);
+            (field("MESSAGE_ID")? == UNIT_STARTED
+                && field("JOB_TYPE")? == "start"
+                && field("JOB_RESULT")? == "done")
+                .then_some(())?;
+            Some(StartJob {
+                unit: field("UNIT")?.to_owned(),
+                at: field("__MONOTONIC_TIMESTAMP")?.parse().ok()?,
+            })
+        })
+        .collect()
+}

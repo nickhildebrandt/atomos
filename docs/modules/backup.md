@@ -170,8 +170,10 @@ way into a machine is opened for it. As the machine starts with it:
    encrypted, its own encryption root, under a raw key, no property received
    with it -- and to being a snapshot this machine took: its GUID one a
    bookmark of the live dataset has (and says how many snapshots behind the
-   newest it is), or, where the dataset keeps no bookmark of the backup's --
-   a pool made anew -- a signature by the machine's own key over its GUID.
+   newest it is), or, where no bookmark of the live dataset's has its GUID --
+   a pool made anew, though it may have taken snapshots of its own since, or
+   one that lost its bookmarks -- a signature by the machine's own key over
+   its name, its moment and its GUID; a backup neither holds is refused.
    Then the pool's key is loaded into it, its snapshot mounted read-only in
    the unit's own mount namespace and every file read (`files read whole`),
    which verifies the MAC of every block; the key is let go however it
@@ -424,12 +426,83 @@ OpenZFS that answers otherwise, fails there. Both machines say what
 their pools hold after each summary ([what its pools
 hold](../boot/testd.md#what-its-pools-hold)), which a failed run keeps.
 `files` holds a fixed address on `lab`, which nobody runs and which is no way
-out: told no name server, it claims `dns:the_machine_asks_nobody`. Left
-(roadmap M10.19, M10.31, M10.43): a restore order carried out across the
-machine's starts, `--confirm` and a pool made anew restored by its signature,
-run against the model alone, since `atomos test` restarts a machine only to
-disturb it and an order travels only with the machine's next image -- the step
-of the harness M10.43 is.
+out: told no name server, it claims `dns:the_machine_asks_nobody`.
+
+**Across the machine's starts (L4, roadmap M10.43).** A restore order
+travels only with a machine's next image, which `atomos test` does not hand
+the machine it tests; the acceptance harness does
+(`crates/atomos-cli/tests/acceptance/restored.rs`). It builds the same
+project, `files` administered on a network of its own -- its receiver and
+root's SSH on QEMU's network -- and both machines' vaults opened by their
+hypervisor, boots `keeper` and `files` beside each other on a wire, and
+asks `keeper`'s daemon for its pull whenever `files` starts and once the
+witness is snapshotted. Root writes a witness into `/srv`, the pool is
+snapshotted by its own unit and pulled, and what a restore is, is read beside
+it -- the witness, the snapshots and bookmarks of the live and the replaced
+datasets, the journal of the start before -- never from what its programs
+say:
+- `a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside`:
+  the witness changed and snapshotted again, `atomos restore --at` the moment
+  the hub holds, and the next image published by `atomos publish`. Its first
+  start fetches and checks, and only then -- as systemd says each start job
+  ended -- restarts, once; its second puts the backup in place: the witness
+  as the backup took it, the live dataset another than the one that took the
+  change and holding the backup's snapshot by the GUID it was taken with,
+  none of the change's, the dataset that took the change kept below
+  `atomos-replaced` by its GUID, and the restart's condition no longer met.
+  The image after it, `--confirm`, destroys what was kept aside at its one
+  start.
+- `a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing`:
+  first the daemon's breaker of `backup:moment/data` replays an older
+  snapshot under a newer moment's name, which the hub pulls. Then `files`
+  is started on a disk made anew, as a machine whose pool is lost is
+  installed again from the image its order travels with. Ordered a moment
+  the hub never held, the fetch refuses it naming that moment; ordered the
+  renamed moment, the fetch receives the snapshot the hub holds under it, as
+  ZFS's own history of the pool records, and the check refuses it naming it,
+  as no
+  signature of the machine's holds that snapshot under that name. Each time
+  the restart's condition is checked and not met, the machine starts once
+  and nothing is replaced (01-restoreorderboot's case). That pool made anew
+  then takes a snapshot of its own and is published the next image, ordered
+  the backup's moment: it starts twice, the witness is the backup's, its own
+  bookmark is kept aside with the dataset it replaced, and the machine's
+  signature took the backup no bookmark of it has. On a last disk made anew,
+  ordered the moment as it was taken, it starts twice and the witness is the
+  backup's:
+  the pool made anew kept no bookmark of any backup its lost pool took, and
+  OpenSSH verifies the machine's own signature on the snapshot in place --
+  the signature made it its own -- and the datasets its first start made are
+  kept aside.
+
+What of these the pool form's units say -- which order the fetch, the check
+and the restart started in, whether the restart's condition held, what the
+fetch and the check refused, how each unit ended -- is read from systemd and
+the journal by those units' names. M10.31's per-service executor replaces
+those units, and these assertions move to its steps with them; the witness,
+the datasets by their GUIDs, the bookmarks, the signature, the number of
+starts and what is kept aside until `--confirm` are the restore's interface
+and stay as they are.
+
+**Mended on the way (2026-12-24)**: the check held a dataset to the
+machine's bookmarks whenever it kept any, and to the signature only when it
+kept none -- so a pool made anew that took a snapshot of its own before its
+order came refused its own signed backup. It now falls back to the signature
+wherever no bookmark has the GUID, never to less: an unsigned backup, or one
+under another signature, is still refused (the programs' model tests). And a
+file below `/etc/atomos/backup/restore` that holds no order now fails every
+program that reads it, saying so, where the programs took it for no order.
+
+**What a byte turned on the order's path is held by**: the stream a fetch
+receives is ZFS's raw send, whose every block's MAC the check verifies as it
+reads the snapshot whole; `backup:restorable`'s breaker turns a byte of that
+same stream into the same fetch and receive, and is refused
+(`a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole`).
+A breaker the daemon sets lives in `/run` and does not outlast the restart
+an order's fetch follows, so the order's own path takes no second one. A
+byte turned in the snapshot the hub *holds*, before an order fetches it --
+the hostile hub, where on a pool made anew the MACs are what is left -- is
+owed by M10.31's executor (08-restoreexec), which replaces this fetch.
 
 ## Pitfalls
 
