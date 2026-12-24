@@ -91,7 +91,7 @@ pub use serving::Serving;
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
 pub use sockets::Listening;
 pub use targets::{Target, target};
-pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
+pub use timers::{Deadline, First, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
 

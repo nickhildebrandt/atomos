@@ -95,7 +95,7 @@ use self::programs::{
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Capability, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
+    self, Capability, Device, First, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
     SystemCalls, Timer, User,
 };
 use crate::systemfile::{self, SystemFile};
@@ -839,14 +839,14 @@ fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result
         mark_unit(pool),
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
-    systemd::install(build.image, &service)?;
     systemd::timer(
         build.image,
         &Timer {
-            service: name,
+            service: &service,
             description: &format!("Snapshot the pool {pool} every {every} d"),
             calendar: &atomos_config::schema::backup::calendar(every),
             spread: "1h",
+            first: First::AtItsDate,
         },
     )
 }
@@ -1047,14 +1047,14 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
-    systemd::install(build.image, &service)?;
     systemd::timer(
         build.image,
         &Timer {
-            service: name,
+            service: &service,
             description: &format!("Pull the backups of {machine} every {every} d"),
             calendar: &pulled_at(every),
             spread: "1h",
+            first: First::AtItsDate,
         },
     )
 }
@@ -1071,14 +1071,14 @@ fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
     service.devices = vec![Device::Zfs];
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![DELEGATION_UNIT.to_owned()];
-    systemd::install(build.image, &service)?;
     systemd::timer(
         build.image,
         &Timer {
-            service: name,
+            service: &service,
             description: &format!("Thin the backups the pool {pool} holds, daily"),
             calendar: "*-*-* 04:00:00",
             spread: "1h",
+            first: First::AtItsDate,
         },
     )
 }
