@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What names a kept test image: the epoch of the code that fits it,
+//! derived by this crate's build script from the source (§13, decision
+//! 0159), and nothing a person raises by hand.
+//!
+//! Oracles: the generated file, which says what went into the epoch, and
+//! the engine's one naming of a kept test image, asked with that epoch and
+//! with another.
+
+/// The generated file: the epoch with what went into it.
+const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/epoch.rs"));
+
+/// What the generated file says went into the epoch under `part`:
+/// `modules` or `crates`.
+fn made_of(part: &str) -> Vec<&'static str> {
+    let prefix = format!("// TESTED {part}: ");
+    GENERATED
+        .lines()
+        .find_map(|line| line.strip_prefix(&prefix))
+        .unwrap_or_else(|| panic!("no {part} of TESTED in:\n{GENERATED}"))
+        .split(", ")
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+/// The epoch itself, as the generated file writes it: hexadecimal, in
+/// groups of four digits (`atomos_epoch::literal`).
+fn epoch() -> u64 {
+    let literal = GENERATED
+        .lines()
+        .find_map(|line| line.strip_prefix("pub(crate) const TESTED: u64 = 0x"))
+        .and_then(|rest| rest.strip_suffix(';'))
+        .unwrap_or_else(|| panic!("no TESTED in:\n{GENERATED}"));
+    u64::from_str_radix(&literal.replace('_', ""), 16).expect("hexadecimal")
+}
+
+/// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
+///
+/// §13: the fitting and its layer, this crate's shared root, and every
+/// crate the fitting reaches -- the engine's delivery that lays a test
+/// image out among them -- go into the epoch a kept test image is named
+/// by, so that a change to any of them is a test image made again.
+#[test]
+fn the_epoch_of_a_kept_test_image_is_made_of_the_fitting_and_all_it_reaches() {
+    let modules = made_of("modules");
+    for module in ["fitting", "layer"] {
+        assert!(modules.contains(&module), "{module}: {modules:?}");
+    }
+    let crates = made_of("crates");
+    for name in [
+        "atomos-engine",
+        "atomos-image",
+        "atomos-image-names",
+        "atomos-config",
+        "atomos-test-world",
+    ] {
+        assert!(crates.contains(&name), "{name}: {crates:?}");
+    }
+}
+
+/// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: relation.
+///
+/// A kept test image is named by this crate's epoch: the name
+/// `atomos test` keeps one under is the engine's naming with this epoch,
+/// and another epoch -- other fitting code -- names another image, so that
+/// what the old code fitted is never served for the new.
+#[test]
+fn a_test_image_kept_by_other_fitting_code_is_never_the_one_reached() {
+    let (shipped, testd) = (b"an image".as_slice(), b"a daemon".as_slice());
+    for setup in [false, true] {
+        let kept = atomos_test_image::kept_as(shipped, testd, setup);
+        assert_eq!(
+            kept,
+            atomos_engine::store::test_image_name(epoch(), shipped, testd, setup)
+        );
+        assert_ne!(
+            kept,
+            atomos_engine::store::test_image_name(epoch() ^ 1, shipped, testd, setup)
+        );
+    }
+}
