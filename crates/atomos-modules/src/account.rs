@@ -47,7 +47,7 @@
 use std::collections::BTreeSet;
 
 use atomos_accounts::{Database, group, passwd};
-use atomos_config::accounts::{PEOPLE, SERVICES, derived, first_free};
+use atomos_config::accounts::{Own, PEOPLE, SERVICES, derived, first_free};
 use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -156,6 +156,8 @@ pub struct Account {
 
 impl Account {
     /// An account for somebody who logs in: a home of its own and a shell.
+    /// The users module's alone, for a person the configuration declares
+    /// (held by the crate's contract test).
     #[must_use]
     pub fn person(name: impl Into<String>) -> Self {
         let name = name.into();
@@ -170,14 +172,49 @@ impl Account {
         }
     }
 
-    /// An account for something that runs: no home, no shell, no way in.
+    /// One of atomos's own service accounts, an entry of its one list
+    /// ([`atomos_config::accounts::ATOMOS`]), so that a module makes none
+    /// the list does not name: no home, no shell, no way in.
     ///
     /// The one a module asks for when a service needs an owner that outlives a
     /// single unit — a systemd unit that can use `DynamicUser` should
     /// ([`crate::systemd`]), and this is for the ones that cannot.
     #[must_use]
-    pub fn service(name: impl Into<String>) -> Self {
-        let name = name.into();
+    pub fn service(own: &Own) -> Self {
+        Self::of_a_service(own.name.to_owned())
+    }
+
+    /// A member of a family of atomos's own service accounts
+    /// ([`atomos_config::accounts::ATOMOS_FAMILIES`]): `name`, which is the
+    /// family's name and a number from one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsupported`] for a name that is no member of the family.
+    pub fn of_family(family: &Own, name: &str) -> Result<Self, Error> {
+        if atomos_config::accounts::atomos(name) != Some(family) {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "{name:?} is no account of the family {:?}, its name and a number from one",
+                    family.name
+                ),
+            });
+        }
+        Ok(Self::of_a_service(name.to_owned()))
+    }
+
+    /// A service account `users` declares: what [`Self::service`] makes, by
+    /// the name the configuration gives it. The users module's alone (held
+    /// by the crate's contract test): another module's account is one of
+    /// atomos's own, [`Self::service`]'s.
+    #[must_use]
+    pub fn declared_service(name: impl Into<String>) -> Self {
+        Self::of_a_service(name.into())
+    }
+
+    /// An account for something that runs, named `name`.
+    fn of_a_service(name: String) -> Self {
         Self {
             comment: name.clone(),
             wanted: derived(&name, SERVICES),
