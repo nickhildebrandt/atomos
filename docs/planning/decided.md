@@ -837,6 +837,9 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 ### Time and names
 
 **Changed since** (reconciliation R-52, 2026-12-20): the resolver in the bullets below is retired -- Unbound validates and caches since roadmap M5.4, and Kea serves addresses -- and NetworkManager gives way to the atomos Network Manager (M21, [decision 0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md)). What the bullets ask of a resolver -- DNSSEC validation, the time check after the clock, no second resolver of atomos's own beside the one, a captive portal only where declared -- stands for Unbound. NTS serving no longer waits for a proxy's certificates: the keyring's intermediate gives chrony its NTS keys ([certificates and ACME](#certificates-and-acme)).
+**Amended 2026-12-24** (recordsconform): of the resolver's asks, the
+captive portal declared per network is no longer one; the bullet on it
+below says what replaced it.
 
 - **NTS by default** (Q-150): PTB and Netnod, at least three sources; a `time:`
   field for others; plain NTP forbidden but for an explicit opt-out, which
@@ -884,6 +887,16 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **A captive portal** only where a network allows it (`captive_portal:
   true`): DNSSEC loosened for it alone and only until the portal is passed,
   warned at build time; never detected automatically.
+  **Amended 2026-12-24** (recordsconform; Q-573, the owner, voice,
+  2026-12-15 ~23:35; A-5, the owner, 2026-12-18; D-20261223-0556-3, the
+  owner, voice, 2026-12-23): there is no portal on a network atomos
+  provides, as atomos runs no Wi-Fi access point in 1.0 (Q-348), so no
+  network declares one, and the `captive_portal` key, its loosened DNSSEC
+  and the rule that a portal is never detected went with it (the roadmap's
+  dropped table). As a client on a foreign network a machine detects a
+  portal: the network's RFC 8908 portal API asked first, then by default
+  Debian's public endpoint, which a project may replace or switch off --
+  on by default on desktops (roadmap M21.14).
 - **A validating resolver on every machine** (Q-191): dnsmasq answers the
   machine itself. A machine that only resolves for itself may fall back to
   resolving without DNSSEC where nothing else works, every fallback a journal
@@ -1093,7 +1106,12 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **zRAM on every image**: zstd, about half the memory, measured and tuned.
   The root file system and everything without a pool lives in memory, and
   those are the pages zRAM compresses well. **Built**; measured and tuned
-  under load with the long run.
+  under load with the long run. **Amended 2026-12-24** (recordsconform): the
+  root file system no longer lives in memory; it is read from an A/B slot
+  partition held by dm-verity ([decision
+  0061](../decisions/0061-the-system-on-partitions-of-its-own.md), Q-403).
+  What lives in memory is the tmpfs overlaid on it and everything without a
+  pool.
 - **A machine that runs for ever** (Q-229): without a pool, every service gets
   a RAM disk of its own, bounded in size, for what it writes, and the overlay's
   upper layer is bounded below what the machine needs to run. Every bound is a

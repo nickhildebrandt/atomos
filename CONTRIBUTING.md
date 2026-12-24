@@ -8,7 +8,12 @@ binding, and each one names the check that enforces it.
 built mostly by AI agents under human supervision; the owner reviews direction,
 not every line. That makes machine-enforceability the single most important
 property of this document. If a paragraph here has no automated check behind it,
-writing that check is part of the work, not a follow-up.
+writing that check is part of the work, not a follow-up. Such a check
+enforces the right state positively -- by construction, or by a test that
+asserts the wanted behaviour -- and never by a scan for a removed name
+(§7a rule 17; [decision
+0279](docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md),
+the owner, 2026-12-22 05:29).
 
 A rule that a check of `atomos-conformance` holds carries its id beside it,
 `C-<TOPIC>-<n>` -- `(C-UNSAFE-1)` -- by [decision
@@ -3414,6 +3419,16 @@ atomos:
   because the Management Server can itself sit behind an intercepting
   proxy.
 - **No patchwork**: nothing that nobody can administer or develop.
+- **An adopted tool's own facilities first** (the owner, voice, 2026-12-14
+  13:20): where atomos uses another's software, it uses that software's own
+  facilities before building its own; a solution of atomos's own, built
+  where complexity demands it, fits those facilities, and no function exists
+  in a second or third copy -- each deliberate own build argued in its
+  decision.
+- **No interim solutions before production** (the owner, 2026-12-12 05:20,
+  confirmed 2026-12-18 03:19): while atomos is in no production use, no
+  stopgap is built to bridge to the proper solution; the proper one is
+  built, or the work waits.
 
 ### The architecture rules
 
@@ -6354,7 +6369,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   of an hour for a router's `atomos test` killed every such run in the
   effect stage from 2026-12-20 to 2026-12-21). A timeout is a bound whose end fails the test; a
   duration whose end the test expects, or hands to the code under test, is
-  its subject and stays a literal.
+  its subject and stays a literal. A category is a guard against a hang,
+  never a judgement of speed: how long a test takes is judged by
+  statistics over its own runs on the machine, where only a real outlier
+  fails (Q-269, the owner, 2026-10-25; the driver's judge, §10).
 
 ### A test never reaches the services of the machine it runs on
 
@@ -7162,7 +7180,23 @@ the brain; §8a binds the manual.
   in a Markdown page and its number elsewhere; and a rule named as
   `§5d rule N`, `§5d's rules 9 and 20` -- the `§5d` a link to its
   paragraph or not -- or `§15.N` is a numbered rule of that paragraph,
-  where the paragraph numbers its rules.
+  where the paragraph numbers its rules. The questions' relations are
+  said by both their rows, as the decisions' are by both their records
+  (the conformance audit of 2026-12-22: a later answer was built while the
+  row it overtook still read as in force): a row that says a later row
+  supersedes, amends or withdraws it -- `superseded`, `replaced`,
+  `overtaken`, `reversed`, `amended`, `changed`, `refined`, `extended` or
+  `withdrawn`, then `by Q-N` -- or that it does so to an earlier row --
+  `supersedes`, `replaces`, `reverses`, `amends`, `changes`, `refines`,
+  `extends` or `withdraws` (or their `-ing` forms) `Q-N` -- has the
+  earlier row marked where it is overtaken, in bold, naming the later
+  (`**Superseded 2026-12-13 by Q-403**`, in part, amended or withdrawn;
+  a bold marker of a dated amendment naming it counts), and the later row
+  naming the earlier. An earlier row whose mark another lane writes is a
+  debt of `ci/questions-unmarked.tsv` until then -- the earlier question,
+  the later, its last day and roadmap row -- which excuses that pair's
+  mark alone; a debt paid, the pair marked or said by no row, is a
+  finding until its row goes.
   A record a lane has claimed but not landed is named by its roadmap row
   until it lands, never by its number.
 - **Dead links break the build** (C-DOCS-6) — internal links, anchors, and referenced file
@@ -7494,11 +7528,13 @@ English alone (the owner, 2026-12-20).
   manual leaves open shown as left open, no step's time shown (one run's
   times on one machine are no claim; a time the site states is a measured
   figure), and drawn by `site/templates/terminal.html`; none is typed by
-  hand. A picture is a screenshot in `site/pictures/`, an app's golden
+  hand. A picture is a file of the repository that `site.yaml`'s
+  `pictures` names as its `source` -- a screenshot, an app's golden
   window picture (PNG), or a screen a QEMU test holds to its golden picture
-  (`.ppm.gz`), with its alt text and caption; no mock-up, ever. Each is
-  made at each width `site.yaml` offers it at, in linear light,
-  written as PNG and as lossless WebP (decision 0070), the WebP offered
+  (`.ppm.gz`) -- with its alt text and caption; no mock-up, ever. There is
+  no picture directory under `site/`: the build writes each into the built
+  site's `assets/pictures/`, made at each width `site.yaml` offers it at,
+  in linear light, written as PNG and as lossless WebP (decision 0070), the WebP offered
   first. The typefaces are subsets of Debian's packages, served from the
   site, their licences and the subsetting in `site/fonts/`.
 - **Every claim names its rows and its decisions.** The site describes
@@ -8979,7 +9015,10 @@ grant for this list alone, which C-LISTS-2 honours on every row of it,
 because C-QUARANTINE-1 proves its conditions on the same row; every other
 grant is given once.
 
-**Enforcement:** the script itself. Stage output follows §6: a failure names the
+**Enforcement:** the CI's driver itself (`cargo xtask ci`, [decision
+0200](docs/decisions/0200-the-ci-in-rust.md)), with `atomos-conformance`'s
+rules C-LISTS-1 and C-LISTS-2 for the lists above; `ci/run-all.sh` only
+hands it its arguments. Stage output follows §6: a failure names the
 stage, the file, what was expected, and what to do about it.
 
 ## §11 Licence
@@ -9197,6 +9236,18 @@ point:
 unconfigurable — it is unreachable.** No escape hatch, no passthrough block, no
 "advanced" section. A configuration that could express a state we do not test
 is a configuration whose guarantees stop at the tested edge without saying so.
+
+**Best by default** (the owner's core philosophy, voice, 2026-12-15 22:14;
+cited in [decision 0100](docs/decisions/0100-no-implicit-choices.md) as of
+2026-12-16): the default is already the highest security, quality and
+performance atomos offers, so that nobody configures anything to make a
+machine secure or good, and a departure from it -- for a special
+environment, or a deliberate weakening -- is an explicit choice, written and
+acknowledged with its reason, never a default. For everything that lands
+in an image, something becomes selectable or deselectable only where that
+makes sense and costs no extra work or contortion, and what depends on
+each other comes or goes together, so that variation stays low (the
+owner's general rule for choices, voice, 2026-12-22 20:21).
 
 The cost is real and accepted: somebody will want a knob that is not there. The
 answer is to add it deliberately, with its tests and its documentation, not to
@@ -10288,6 +10339,11 @@ compatibility layer for yesterday's Debian is a second system nobody tests.
 From half a year before Debian's support for it changes -- its security team
 handing it over to LTS, and LTS ending -- every build says so: a pin with no
 end said would be a trap nobody sees close.
+**One version per component, LTS where there is one** (the owner, voice,
+2026-12-06 20:01): of every component whose version atomos chooses, a
+release supports exactly one, its long-term-support series where it has
+one and otherwise its newest stable release, and never two versions side
+by side.
 
 *(Superseded 2026-12-23, effective at stage B5 of roadmap M24, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the
 owner, voice, 02:06.)* **One atomos version builds exactly one base line**:
@@ -10531,7 +10587,8 @@ service or consistency group, as amended on 2026-12-18) follows the
 types, constraints, indexes, retention, partitions, vacuum, history,
 personal and secret data, changes without downtime -- and every service
 reaches it as the [Database Access Standard](docs/database/access.md)
-says: through `atomos-db` alone and the node's pooler (Q-606), which holds
+says: through `atomos-db` alone -- a crate planned and not yet built,
+roadmap M5.29 -- and the node's pooler (Q-606), which holds
 the roles' certificates and opens TLS 1.3 to the cluster, so that no
 application holds a database credential; as its three roles, in
 serializable transactions retried, with migrations embedded and run by the

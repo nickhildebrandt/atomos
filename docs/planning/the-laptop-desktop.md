@@ -188,11 +188,19 @@ undone; none is taken before the one before it has been read back.
    installer refuses its words, one that says the same in today's, which the
    runner is then shown to read before step 6. It places the four
    partitions in the room step 4 made -- the first free stretch that holds
-   them -- writes slot A, and writes onto the ESP the settings, the new UKI
-   and systemd-boot, both under `EFI/atomos/` and at the fallback path, the
-   one there before kept as `EFI/atomos/previous.efi`; the old UKI and the
-   runner's slot stay where they are, untouched, the system running from
-   them. *Undone:* the four new partitions deleted and the ESP's files put
+   them -- writes slot A, and writes onto the ESP the settings,
+   systemd-boot under `EFI/atomos/` and at the fallback path, the one there
+   before kept as `EFI/atomos/previous.efi`, and the new UKI under
+   `EFI/Linux/`; the old UKI and the runner's slot stay where they are,
+   untouched, the system running from them. The command is given **without
+   `--for-another-machine`**: the laptop starts from `sda` -- its firmware
+   started it from that ESP, and its root is there -- so the disk is this
+   machine's, its hardware is held to the image (decision 0099), and
+   atomos's boot entry is written into its firmware, first in the boot
+   order (decision 0102), its Secure Boot `db` required to hold the
+   project's db certificate. The flag is for a disk another machine starts: there the entry is
+   said in the summary, never written here (`atomos install --help`).
+   *Undone:* the four new partitions deleted and the ESP's files put
    back from step 1's copy; systemd-boot starts the old UKI as before.
 6. **The restart, with the owner there.** systemd-boot starts the newest
    UKI, the desktop's; its menu, shown by holding the space bar as the
