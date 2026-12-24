@@ -14,7 +14,10 @@ roadmap M24.6) ·
 **Supersedes:** [0050](0050-owners-as-data.md) · **Supersedes in part:**
 [0034](0034-apt-reaches-no-network.md) (apt's path) and
 [0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·
-**Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
+**Amended by:** Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of
+2026-12-18): the throwaway build VM rejected below is reversed for people's
+project builds, each built once in a VM of its own (roadmap M15.42-M15.47),
+as that row bounds it · **Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
 fifth exceptions · **Superseded by:** [0300](0300-the-exit-from-debian.md)
 (2026-12-23: no package from Debian; the base built from official releases
 and laid as data, effective at stage B5) · **Amended by:**
@@ -72,6 +75,15 @@ maintainer scripts into declarations, with dpkg only as an oracle, would
 make atomos responsible for what every script means, and Debian's future
 scripts cannot be known. A build VM with real root (debos's way) needs
 `/dev/kvm` and a second boot path on every build.
+
+> **Amended 2026-12-24** (recordsconform): the build VM's rejection is
+> reversed for people's project builds by Q-660 -- W-1 (the owner, voice
+> 2026-12-17: every build job in a throwaway VM of its own, so that
+> everything untrusted runs behind KVM) and W-3 (the night of 2026-12-18:
+> built once, always in that VM, on a TPM-attested worker and on the
+> administrator's computer alike, switched off only by an acknowledgement
+> written in the project). Q-660's row says where atomos's own build runs.
+> Roadmap M15.42-M15.47 build it.
 
 ## Decision
 
@@ -136,7 +148,7 @@ in a user namespace of subordinate ids.**
 | `debian:trixie-slim` as the base, as before | apt inside the image, a registry on the build path, and a base that is not pinned: what the tag means changes under every build |
 | Keep the emulation (0050) | The fragile layer the owner wants gone; it follows the kernel's semantics by hand and pays for every `stat` |
 | Translate maintainer scripts into declarations, dpkg as an oracle | atomos would answer for what every script means; Debian's next scripts are unknown, and a build must not break because Debian changed |
-| A throwaway build VM with real root | `/dev/kvm` on every build machine, a VM booted per build, an external program on the build path (§3) |
+| A throwaway build VM with real root | `/dev/kvm` on every build machine, a VM booted per build, an external program on the build path (§3). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3), roadmap M15.42-M15.47 |
 | A build service on a side channel, to leave `no_new_privs` | Escapes a safety control by another door; not built, as 0050 already held |
 | Ubuntu, or another distribution | The same scripts in the same format; no gain for this question (Q-374) |
 

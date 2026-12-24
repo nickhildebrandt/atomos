@@ -46,7 +46,9 @@ project's configuration, who signs with their own personal key.**
 - **One personal key per administrator** (Q-349), made by atomos
   (`atomos admin init`) and protected by a passphrase of the person's own:
   bound to the person, not to a machine, and usable on any machine. Keeping
-  it in a TPM or on a FIDO2 key is offered and never required. It is one
+  it on a FIDO2 key is offered and never required (**amended 2026-12-24**,
+  Q-349: no TPM holds it, as a key in a TPM is the machine's, not the
+  person's -- the owner, 2026-12-12 14:37). It is one
   key in OpenSSH format for everything: Git signs commits with it (Git's
   SSH signatures), every machine's SSH is reached with short-lived
   certificates of the SSH CA issued for it, and the vault is opened with it; the cryptography
@@ -147,7 +149,8 @@ project's configuration, who signs with their own personal key.**
   command, the same in a workshop and in a company.
 - A stolen key with its passphrase is an administrator until the key is
   removed or expires; short-lived SSH certificates, the expiry and the
-  optional TPM or FIDO2 storage bound that, and the risk analysis says so.
+  optional TPM or FIDO2 storage bound that (FIDO2 alone since
+  2026-12-24, Q-349), and the risk analysis says so.
 - A compromised machine key can at most raise package versions within the
   pinned release; devices refuse anything else it signs.
 - Every administrator can read every secret, offline, in the repository's
