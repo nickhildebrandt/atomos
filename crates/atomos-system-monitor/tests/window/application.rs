@@ -9,23 +9,36 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::shortcuts;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture};
-use atomos_system_monitor::application;
-use atomos_system_monitor::keys;
+use atomos_desktop_testkit::{accessibility, picture, window_state};
+use atomos_system_monitor::application::{self, PROGRAM};
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window;
 
 use super::{drained, fixture, golden, registered, said, scratch, scripted, until};
 
+/// The test that runs before any other gives the application its
+/// settings, as a launch does.
+pub(crate) fn unlaunched_tests() -> Vec<Test> {
+    vec![Test::new(
+        "before_the_command_line_nothing_opens",
+        before_the_command_line,
+    )]
+}
+
 /// The tests of this module.
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
-        Test::new(
-            "before_the_command_line_nothing_opens",
-            before_the_command_line,
-        ),
         Test::new("the_application_opens_one_window_and_quits", runs),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
+        Test::new(
+            "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
+            setting_action_after_a_window,
+        ),
         Test::new("the_command_line_names_the_page_shown", page_options),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_about_dialog_names_the_system_monitor", about),
@@ -44,6 +57,62 @@ pub(crate) fn application_tests() -> Vec<Test> {
             compiled_schema,
         ),
     ]
+}
+
+/// A window of `settings`, fed by the scripted machine: the main window as
+/// the application makes it, not yet started.
+fn main_window(application: &adw::Application, settings: &gio::Settings) -> window::Window {
+    window::Window::new(
+        application,
+        settings,
+        Some(Box::new(super::source::Scripted::new())),
+    )
+}
+
+/// The main window opens at the size the last one closed at, which the
+/// kit keeps in the settings (R23.13).
+fn reopened() {
+    let application = registered();
+    let settings = super::fresh_settings();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            main_window(&application, &settings).upcast()
+        }),
+        Vec::<String>::new()
+    );
+    drained();
+}
+
+/// A key a window shows as its action, changed after a window closed, is
+/// followed by the window opened next, and the application runs on
+/// (camerafeatures' M22.181: the settings' own action outlived its
+/// window).
+fn setting_action_after_a_window() {
+    let application = registered();
+    let settings = super::fresh_settings();
+    let key = settings::keys::CPU_SMOOTH_GRAPH;
+    let first = main_window(&application, &settings);
+    first.present();
+    drained();
+    first.close();
+    first.destroy();
+    let turned = !settings.boolean(key);
+    settings
+        .set_boolean(key, turned)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    let next = main_window(&application, &settings);
+    next.present();
+    drained();
+    assert_eq!(next.action_state(key), Some(turned.to_variant()));
+    settings
+        .set_boolean(key, !turned)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    assert_eq!(next.action_state(key), Some((!turned).to_variant()));
+    next.destroy();
+    settings.reset(key);
+    drained();
 }
 
 /// Before the command line is read, an activation opens no window.
@@ -153,7 +222,8 @@ fn page_options() {
     );
 }
 
-/// Every key of the table is in the shortcuts dialog, as GTK names it.
+/// Every key of the whole table -- the kit's common rows and the System
+/// Monitor's own -- is in the shortcuts dialog, as GTK names it.
 fn shortcuts() {
     let application = registered();
     let window = scripted();
@@ -165,7 +235,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in &keys::TABLE {
+    for row in &shortcuts::table(&PROGRAM) {
         let first = row
             .keys
             .first()
@@ -316,7 +386,7 @@ fn compiled_schema() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn refused_translations() {
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_system_monitor::messages::translated(
             atomos_system_monitor::messages::SYSTEM_MONITOR

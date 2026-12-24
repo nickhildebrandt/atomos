@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_clocks::application;
+use atomos_clocks::application::PROGRAM;
 use atomos_clocks::keys;
 use atomos_clocks::messages::DOMAIN;
 use atomos_clocks::panel::Panel;
@@ -551,12 +551,12 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    PROGRAM.translate_from(compiled.path());
     let window = window_with(&clock(), &with_clocks("world"));
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("german", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -564,8 +564,9 @@ fn german() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// The shortcuts dialog shows every key of the table, each action's keys
-/// the application's.
+/// The shortcuts dialog shows every key of the whole table -- the kit's
+/// common rows and the Clocks' own -- each action's keys the
+/// application's.
 fn shortcuts() {
     let application = registered();
     let window = window("world");
@@ -577,7 +578,8 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in keys::TABLE {
+    let whole = shortcuts::table(&PROGRAM);
+    for row in &whole {
         if let Some(action) = row.action {
             assert_eq!(
                 application
@@ -593,7 +595,7 @@ fn shortcuts() {
             );
         }
     }
-    assert_eq!(shortcuts::sections(DOMAIN, &keys::TABLE).len(), 5);
+    assert_eq!(shortcuts::sections(DOMAIN, &whole).len(), 5);
     dialog.force_close();
     window.destroy();
 }

@@ -146,6 +146,41 @@ msgstr ""
 "Alexey Rubtsov <rushills@gmail.com>, 2020-2021\n"
 "Aleksandr Melman <alexmelman88@gmail.com>, 2022-2023"
 
+msgid "Print version information and exit"
+msgstr "Показать версию приложения."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно или вкладку"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
+
 msgid "_Preferences"
 msgstr "_Параметры"
 
@@ -255,9 +290,6 @@ msgstr "Управление файлами"
 
 msgid "_About Files"
 msgstr "_О приложении"
-
-msgid "Show the version of the program."
-msgstr "Показать версию приложения."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -472,10 +504,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Приложение"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Действия"
 
@@ -598,26 +626,6 @@ msgstr "Поиск в текущей папке"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Создать окно"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Закрыть окно или вкладку"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Комбинации клавиш"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Показать справку"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Закрыть"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Имена файлов не могут содержать символ «/»"

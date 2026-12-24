@@ -10,14 +10,34 @@
 //! the keys the application gives it now, never a copy that can drift.
 //!
 //! An app's keys are one table of [`Shortcut`]s (the desktop's rulebook,
-//! R7.3): the accelerators are [`set`] from it, and the dialog's
-//! [`sections`] are made of it, so that neither can name a key the other
-//! does not.
+//! R7.3) after the kit's [`common`] rows, the keys every app has: the
+//! accelerators are [`set`] from it, and the dialog's [`sections`] are made
+//! of it ([`table`]), so that neither can name a key the other does not,
+//! and no app words a common row its own way. A row's [`Scope`] says who
+//! binds its keys: the application, a widget's class -- whose binding the
+//! app makes from the same table --, or the display and GTK themselves.
 
 use adw::prelude::*;
 use atomos_gettext::Message;
 
+use crate::program::{CLOSE_WINDOW, Program};
 use crate::translation;
+
+/// Who binds a row's keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// The application, as accelerators of the row's action, which act
+    /// wherever the focus is in the window: the kit [`set`]s them, and the
+    /// dialog shows the keys the application has.
+    Application,
+    /// A widget's class, named here (`page`, `view`), whose binding
+    /// activates the row's action only while the focus is inside it: the
+    /// kit sets no accelerator, and the dialog shows the keys as written.
+    Widget(&'static str),
+    /// The display, GTK or a widget itself, with no action of the app's
+    /// (`Escape`, `F10`): the dialog shows the keys as written.
+    Built,
+}
 
 /// One row of an app's key table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,19 +47,146 @@ pub struct Shortcut {
     /// widget handles itself (`Escape`), which the dialog shows written out.
     pub action: Option<&'static str>,
     /// The keys, in GTK's accelerator syntax, each shown by the dialog --
-    /// for a key without an action as they are written here.
+    /// for a row the application does not bind as they are written here.
     pub keys: &'static [&'static str],
+    /// Who binds the keys.
+    pub scope: Scope,
     /// The section of the shortcuts dialog, a message of the app's domain.
     pub section: Message,
     /// What the dialog says the keys do, a message of the app's domain.
     pub title: Message,
 }
 
-/// Sets the keys of every row of `table` that names an action on
-/// `application`.
+impl Shortcut {
+    /// The row of `action`, which `keys` activate wherever the focus is in
+    /// the window: an accelerator of the application ([`Scope::Application`]).
+    #[must_use]
+    pub const fn action(
+        section: Message,
+        title: Message,
+        action: &'static str,
+        keys: &'static [&'static str],
+    ) -> Self {
+        Self {
+            action: Some(action),
+            keys,
+            scope: Scope::Application,
+            section,
+            title,
+        }
+    }
+
+    /// The row of `action`, which `keys` activate while the focus is inside
+    /// a widget of the class `widget`, whose class binds them
+    /// ([`Scope::Widget`]): the editor's own keys before the application's.
+    #[must_use]
+    pub const fn bound(
+        section: Message,
+        title: Message,
+        widget: &'static str,
+        action: &'static str,
+        keys: &'static [&'static str],
+    ) -> Self {
+        Self {
+            action: Some(action),
+            keys,
+            scope: Scope::Widget(widget),
+            section,
+            title,
+        }
+    }
+
+    /// The row of `keys` that no action carries: a key the display, the
+    /// window or a widget handles itself where it has the focus (`Escape`,
+    /// `F10`), which the dialog shows as it is written ([`Scope::Built`]).
+    #[must_use]
+    pub const fn focused(section: Message, title: Message, keys: &'static [&'static str]) -> Self {
+        Self {
+            action: None,
+            keys,
+            scope: Scope::Built,
+            section,
+            title,
+        }
+    }
+
+    /// The action whose accelerators the application holds for this row:
+    /// its action where the application binds its keys, else none.
+    #[must_use]
+    pub const fn accelerated(&self) -> Option<&'static str> {
+        match self.scope {
+            Scope::Application => self.action,
+            Scope::Widget(_) | Scope::Built => None,
+        }
+    }
+}
+
+/// The key of `app.shortcuts`, in every app (the GNOME HIG, "Keyboard").
+const SHORTCUTS_KEYS: &[&str] = &["<Control>question"];
+
+/// The key of `app.preferences`, where the app has preferences.
+const PREFERENCES_KEYS: &[&str] = &["<Control>comma"];
+
+/// The key that opens the primary menu, GTK's own.
+const MAIN_MENU_KEYS: &[&str] = &["F10"];
+
+/// The rows every app of `program`'s kind has, in the kit's words, in its
+/// section [`translation::SECTION_GENERAL`]: show the shortcuts, open the
+/// manual, open the primary menu, show the preferences where the app has
+/// any, close the window or the tab, and quit -- each with the keys its
+/// [`crate::program::Keyboard`] writes (the GNOME HIG, "Keyboard"; the
+/// desktop's rulebook, R7.1 and R23.9).
+#[must_use]
+pub fn common(program: &Program) -> Vec<Shortcut> {
+    let general = translation::SECTION_GENERAL;
+    let (quit, close, help) = program.keyboard.keys();
+    let closing = if program.close == CLOSE_WINDOW {
+        translation::SHORTCUT_CLOSE_WINDOW
+    } else {
+        translation::SHORTCUT_CLOSE_TAB
+    };
+    let mut rows = vec![
+        Shortcut::action(
+            general,
+            translation::SHORTCUT_SHORTCUTS,
+            "app.shortcuts",
+            SHORTCUTS_KEYS,
+        ),
+        Shortcut::action(general, translation::SHORTCUT_HELP, "app.help", help),
+        Shortcut::focused(general, translation::SHORTCUT_MAIN_MENU, MAIN_MENU_KEYS),
+    ];
+    if program.preferences.is_some() {
+        rows.push(Shortcut::action(
+            general,
+            translation::SHORTCUT_PREFERENCES,
+            "app.preferences",
+            PREFERENCES_KEYS,
+        ));
+    }
+    rows.push(Shortcut::action(general, closing, program.close, close));
+    rows.push(Shortcut::action(
+        general,
+        translation::SHORTCUT_QUIT,
+        "app.quit",
+        quit,
+    ));
+    rows
+}
+
+/// `program`'s whole table, as the shortcuts dialog lists it: the
+/// [`common`] rows, and then its own ([`Program::keys`]).
+#[must_use]
+pub fn table(program: &Program) -> Vec<Shortcut> {
+    let mut rows = common(program);
+    rows.extend_from_slice(program.keys);
+    rows
+}
+
+/// Sets the keys of every row of `table` the application binds
+/// ([`Scope::Application`]) as its action's accelerators on `application`.
 pub fn set(application: &impl IsA<gtk::Application>, table: &[Shortcut]) {
     for row in table {
-        if let Some(action) = row.action {
+        if let Some(action) = row.accelerated() {
             application.set_accels_for_action(action, row.keys);
         }
     }
@@ -47,12 +194,13 @@ pub fn set(application: &impl IsA<gtk::Application>, table: &[Shortcut]) {
 
 /// The shortcuts dialog's sections of `table`, in the user's language from
 /// `domain`: a section for each run of rows of one section, an item for
-/// each row. A row names its action, or else its keys.
+/// each row. A row the application binds names its action, whose keys the
+/// application has; any other its keys, as they are written.
 #[must_use]
 pub fn sections(domain: &str, table: &[Shortcut]) -> Vec<Section> {
     let mut sections: Vec<(Message, Section)> = Vec::new();
     for row in table {
-        let keys = match row.action {
+        let keys = match row.accelerated() {
             Some(action) => Keys::Action(action.to_owned()),
             None => Keys::Written(row.keys.iter().map(|&key| key.to_owned()).collect()),
         };

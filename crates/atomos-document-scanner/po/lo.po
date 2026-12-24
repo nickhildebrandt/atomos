@@ -285,6 +285,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ທີມແປພາສາລາວ"
 
+msgid "Print version information and exit"
+msgstr "ສະແດງເວີຊັນທີ່ປ່ອຍ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ທາງລັດແປ້ນພິມ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ເມນູຫຼັກ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ສະແດງການຕັ້ງຄ່າ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ປິດແຖບ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ອອກ"
+
 msgid "_Preferences"
 msgstr "_ຄ່າທີ່ມັກ"
 
@@ -389,9 +424,6 @@ msgstr "ສ້າງສຳເນົາດິຈິຕອນຂອງຮູບພ
 
 msgid "_About Document Scanner"
 msgstr "_ກ່ຽວກັບເຄື່ອງສະແກນເອກະສານ"
-
-msgid "Show release version"
-msgstr "ສະແດງເວີຊັນທີ່ປ່ອຍ"
 
 msgid "Searching for Scanners…"
 msgstr "ກຳລັງຄົ້ນຫາເຄື່ອງສະແກນ…"
@@ -523,10 +555,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "ທົ່ວໄປ"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "ການສະແກນ"
 
@@ -537,26 +565,6 @@ msgstr "ການແກ້ໄຂເອກະສານ"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "ການຈັດການເອກະສານ"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ອອກ"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -600,10 +608,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

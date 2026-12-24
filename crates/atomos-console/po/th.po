@@ -111,6 +111,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aefgh Threenine"
 
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วจบการทำงาน"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr "_ปรับแต่ง"
 
@@ -296,9 +331,6 @@ msgstr "ไม่ได้กำหนดแบบอักษร"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "ตั้งค่าไดเรกทอรีทำงาน"
 
@@ -335,18 +367,6 @@ msgid "New Window"
 msgstr "หน้าต่างใหม่"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "เทอร์มินัล"
 
@@ -381,10 +401,6 @@ msgstr "แท็บ"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "แท็บใหม่"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "ปิดแท็บ"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

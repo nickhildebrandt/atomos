@@ -144,6 +144,41 @@ msgstr ""
 "Nurali Abdurahmonov <mavnur@gmail.com>\n"
 "Baxrom Raxmatov"
 
+msgid "Print version information and exit"
+msgstr "Dastur versiyasini koʻrsatish."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
 msgid "_Preferences"
 msgstr "_Afzalliklar"
 
@@ -249,9 +284,6 @@ msgstr "Fayllarga kirish va tartibga solish"
 
 msgid "_About Files"
 msgstr "_Fayllar haqida"
-
-msgid "Show the version of the program."
-msgstr "Dastur versiyasini koʻrsatish."
 
 msgid "[URI…]"
 msgstr "“%s” yaroqli URI emas"
@@ -458,10 +490,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -583,26 +611,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

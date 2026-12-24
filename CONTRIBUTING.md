@@ -2977,8 +2977,8 @@ inherited from the workspace, each by the crate it is:
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
   `atomos-matching` for the same match, on
-  `atomos-desktop-kit`, on `atomos-version`, whose identity its
-  about dialog shows, on `atomos-journal`, whose priorities its lines
+  `atomos-desktop-kit`, which says its version (`--version`) and shows
+  it in its about dialog, on `atomos-journal`, whose priorities its lines
   carry, and on `atomos-error`, whose one form it says an error in (§5d
   rule 39); where it launches an app, on `atomos-activation`, the one
   launcher of D-Bus activation, on GLib and GIO alone (decision 0239);

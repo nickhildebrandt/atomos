@@ -144,6 +144,41 @@ msgstr ""
 "গনোম বাংলা অনুবাদ প্রকল্পের পক্ষে, প্রজ্ঞা [ Progga@BengaLinux.Org ]\n"
 "রুণা ভট্টাচার্য্য (runabh@gmail.org)"
 
+msgid "Print version information and exit"
+msgstr "প্রোগ্রামের সংস্করণ সংখ্যা প্রদর্শন করা হবে।"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "কি-বোর্ড শর্টকাট"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr "পছন্দ (_P)"
 
@@ -249,9 +284,6 @@ msgstr "ফাইলগুলি অ্যাক্সেস এবং সংগ
 
 msgid "_About Files"
 msgstr "ফাইলগুলি বিষয়ে (_A)"
-
-msgid "Show the version of the program."
-msgstr "প্রোগ্রামের সংস্করণ সংখ্যা প্রদর্শন করা হবে।"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -458,10 +490,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -583,26 +611,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

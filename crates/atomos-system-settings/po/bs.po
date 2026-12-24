@@ -373,6 +373,41 @@ msgstr "Prečice sa tastature"
 msgid "translator-credits"
 msgstr ""
 
+msgid "Print version information and exit"
+msgstr "Ispiši podatke o izdanju i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice sa tastature"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -483,9 +518,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr ""
 
-msgid "Display version number"
-msgstr ""
-
 msgid "List possible panel names and exit"
 msgstr "Priloži moguća imena panela i izađi"
 
@@ -503,10 +535,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -515,27 +543,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

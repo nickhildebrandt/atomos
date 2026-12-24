@@ -1981,6 +1981,41 @@ msgstr ""
 "Carmen Bianca BAKKER\n"
 "Tirifto"
 
+msgid "Print version information and exit"
+msgstr "Montri version de eldono"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Malfermi menuon"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesigi la apon"
+
 msgid "_Preferences"
 msgstr "_Agordoj"
 
@@ -2130,9 +2165,6 @@ msgstr "Solvi donitan egalaĵon"
 msgid "Start with given equation"
 msgstr "Komenci kun la donita egalaĵo"
 
-msgid "Show release version"
-msgstr "Montri version de eldono"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Angulunuo: %s"
@@ -2210,19 +2242,11 @@ msgid "Defined Variables"
 msgstr "Difinitaj variabloj"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Ĝenerala"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Malfermi novan fenestron"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2236,26 +2260,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Ĉesigi la apon"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Montri helpon"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Malfermi menuon"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Montri agordojn"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klavkombinoj"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

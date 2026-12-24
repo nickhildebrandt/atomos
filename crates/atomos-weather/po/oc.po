@@ -378,6 +378,41 @@ msgstr ""
 "Cédric Valmary (Tot en òc) <cvalmary@yahoo.fr>\n"
 "Quentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Afichar las informacions de version e quitar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis de clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -491,27 +526,9 @@ msgstr "_A prepaus de Metèo"
 msgid "Weather;Forecast;"
 msgstr "Meteorologia;Previsions;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
-msgstr "Quitar"
 
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr ""

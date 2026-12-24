@@ -14,6 +14,11 @@
 	Viewfinder	new in the port: the viewfinder's accessible name, which upstream's viewfinder lacked
 	Open Last Capture	new in the port: the gallery's button, one name for a picture and a video, where upstream names the app ("Open in Image Viewer", "Open in Video Player") and eight of its languages lack the second
 	Keyboard Shortcuts	the kit's title of the shortcuts dialog, without a context; upstream's catalogues translate it only as its menu item "_Keyboard Shortcuts"
+	Print version information and exit	new in the port: the --version option; upstream had no command line
+shortcut window	Keyboard Shortcuts	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
+shortcut window	Show Help	new in the port: the shortcuts dialog's row of F1 (the rulebook, R7.3); upstream has no help
+shortcut window	Show Preferences	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
+shortcut window	Close Tab	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
 	_Help	the primary menu's standard group, new in the atomos Desktop's kit (the rulebook, R23): upstream has no help
 	Part of the atomos Desktop.	new in the atomos Desktop's kit: what the about dialog says of every app (the rulebook, R23.12)
 	This program comes with absolutely no warranty. You may share and change it under the terms of the <a href="%1$s">%2$s</a>.	new in the atomos Desktop's kit: the about dialog's notice of the app's own licence, its text linked on the machine (the rulebook, R23.12)
@@ -55,8 +60,6 @@
 	"%s" is not connected: recording from the default microphone	new in the port (decision 0266): the toast where the chosen microphone is unplugged, as the Sound Recorder's
 	The camera portal failed	new in the port: the failure page's description where the Camera portal fails, refuses to be asked or answers wrongly; upstream ran without the portal where it was missing, which the rulebook forbids (R22.22)
 	The camera portal could not be reached: there is no session bus	new in the port: the failure page's description where the app has no session bus, so that no portal could be asked
-	Print version information and exit	new in the port: the --version option; upstream had no command line
-shortcut window	Show Help	new in the port: the shortcuts dialog's row of F1 (the rulebook, R7.3); upstream has no help
 shortcut window	Open Last Capture	new in the port: the shortcuts dialog's row of Ctrl+G, which opens the last capture in the desktop's apps rather than upstream's gallery
 	Mirror the viewfinder	the settings schema's key new in the port (decision 0266)
 	Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees.	the settings schema's key new in the port (decision 0266)

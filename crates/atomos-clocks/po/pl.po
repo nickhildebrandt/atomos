@@ -542,6 +542,41 @@ msgstr ""
 "Daniel, 2026\n"
 "Marcel Mrówka, 2026"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla informacje o wersji i kończy działanie"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otwarcie menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -654,9 +689,6 @@ msgstr "Zegar światowy, budzik, stoper i minutnik"
 
 msgid "_About Clocks"
 msgstr "_O aplikacji"
-
-msgid "Print version information and exit"
-msgstr "Wyświetla informacje o wersji i kończy działanie"
 
 msgid "Edit Timer"
 msgstr ""
@@ -812,30 +844,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ogólne"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Otwarcie menu"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Skróty klawiszowe"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zakończenie działania"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

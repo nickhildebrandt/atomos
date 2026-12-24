@@ -150,6 +150,41 @@ msgstr ""
 " Gheyret Kenji\n"
 "ئابدۇقادىر ئابلىز"
 
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "تېزلەتمىنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى ئاچ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
 
@@ -316,37 +351,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ئادەتتىكى"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "تېزلەتمىنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "ئاساسىي تىزىملىك"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "مايىللىقنى ئاچ"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "كۆزنەك ياپ"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "چېكىن"
 
 msgctxt "shortcut window"
 msgid "Camera"

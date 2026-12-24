@@ -9,20 +9,21 @@
 //! reads it ([`atomos_console_model::command_line`]) and handed on as the
 //! hidden option `--argv`, one word each, so that it reaches the first
 //! instance with the rest of the options. A second launch opens a window
-//! in the first instance, or a tab with `--tab`.
+//! in the first instance, or a tab with `--tab`. The kit says the version
+//! and opens the settings as the Console is launched, and hands them to
+//! every start it serves.
 //!
 //! The text's size is application-wide, as upstream's: `app.zoom-in`,
 //! `app.zoom-out` and `app.zoom-normal` change one setting, in tenths,
 //! which every terminal follows.
 
-use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_console_model::command_line::{self, Refusal};
 use atomos_console_model::zoom::Scale;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
 use atomos_journal::Priority;
 
 use crate::keys;
@@ -58,6 +59,7 @@ pub static PROGRAM: Program = Program {
     close: keys::CLOSE_TAB,
     keys: &keys::TABLE,
     keyboard: Keyboard::Terminal,
+    window_state: WindowState::Settings,
 };
 
 /// The action its desktop entry's file action names: folders, by their
@@ -68,29 +70,24 @@ pub const OPEN_FOLDERS: &str = "open-folders";
 const ARGV: &str = "argv";
 
 /// Runs the Console with the process's arguments, and returns its exit
-/// code. The settings are opened first: without its schema the Console
-/// is not installed, which it says, and starts nothing.
+/// code. Its messages are bound first, then the command's words taken off
+/// the command line, a command line the model refuses said; the kit opens
+/// the settings as the application is launched: without its schema the
+/// Console is not installed, which it says, and starts nothing.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let arguments: Vec<String> = std::env::args_os()
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
-    let arguments = match arguments_of(&arguments) {
-        Ok(arguments) => arguments,
+    match arguments_of(&arguments) {
+        Ok(arguments) => application().run_with_args(&arguments),
         Err(refusal) => {
             let message = match refusal {
                 Refusal::MissingCommand => messages::MISSING_COMMAND,
                 Refusal::Both => messages::BOTH_COMMANDS,
             };
-            glib::g_printerr!("{}\n", translated(message, &[] as &[&str]));
-            return glib::ExitCode::FAILURE;
-        }
-    };
-    match settings::open(SCHEMA) {
-        Ok(settings) => application(&settings).run_with_args(&arguments),
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
+            program::printerr_literal(&format!("{}\n", translated(message, &[] as &[&str])));
             glib::ExitCode::FAILURE
         }
     }
@@ -115,17 +112,6 @@ pub fn arguments_of(arguments: &[String]) -> Result<Vec<String>, Refusal> {
     Ok(given)
 }
 
-/// Binds the Console's messages to the catalogues under `directory`.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
-}
-
 /// The program's status icons, registered as the application starts;
 /// without them the tabs show no status, which the journal says.
 pub fn started(registered: Result<(), glib::Error>) {
@@ -139,39 +125,31 @@ pub fn started(registered: Result<(), glib::Error>) {
     }
 }
 
-/// The Console's application on its `settings`, its options and actions
-/// in place.
+/// The Console's application, its options and actions in place: the kit
+/// hands every start the settings its launch opened.
 #[must_use]
-pub fn application(settings: &gio::Settings) -> adw::Application {
+pub fn application() -> adw::Application {
     let application = program::application(
         &PROGRAM,
         gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN,
     );
     options(&application);
-    application.connect_handle_local_options(|_, options| local_options(options));
     application.connect_startup(|_| started(resources::register()));
-    application.connect_command_line({
-        let settings = settings.clone();
-        move |application, command_line| {
-            opened(application, command_line, &settings);
-            glib::ExitCode::SUCCESS
+    program::connect_command_line(&application, |application, settings, command_line| {
+        opened(application, command_line, settings);
+        glib::ExitCode::SUCCESS
+    });
+    program::connect_open(&application, |application, settings, folders, _| {
+        opened_in(application, settings, folders);
+    });
+    program::connect_activate(&application, |application, settings| {
+        if let Some(window) = application.active_window() {
+            window.present();
+        } else {
+            window(application, settings, false, None, None, None);
         }
     });
-    application.connect_open({
-        let settings = settings.clone();
-        move |application, folders, _| opened_in(application, &settings, folders)
-    });
-    application.connect_activate({
-        let settings = settings.clone();
-        move |application| {
-            if let Some(window) = application.active_window() {
-                window.present();
-            } else {
-                window(application, &settings, false, None, None, None);
-            }
-        }
-    });
-    actions(&application, settings);
+    program::connect_startup(&application, actions);
     application
 }
 
@@ -194,14 +172,6 @@ fn options(application: &adw::Application) {
                 .as_deref(),
         );
     };
-    option(
-        "version",
-        b'v',
-        glib::OptionFlags::NONE,
-        glib::OptionArg::None,
-        messages::OPTION_VERSION,
-        None,
-    );
     option(
         "tab",
         0,
@@ -243,16 +213,6 @@ fn options(application: &adw::Application) {
         messages::OPTION_COMMAND,
         None,
     );
-}
-
-/// What the options ask before the application starts: the version, or
-/// the rest of the command line, handed to the first instance.
-fn local_options(options: &glib::VariantDict) -> ControlFlow<glib::ExitCode> {
-    if options.contains("version") {
-        glib::g_print!("atomos-console {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
-    ControlFlow::Continue(())
 }
 
 /// Opens what a command line asks for: a tab in the window last used with
@@ -321,7 +281,8 @@ fn window(
 }
 
 /// The application's own actions: a window or a tab from the desktop
-/// entry, and the zoom.
+/// entry, and the zoom, which follows the settings the launch opened from
+/// the start on.
 fn actions(application: &adw::Application, settings: &gio::Settings) {
     let new_window = gio::ActionEntry::builder("new-window")
         .activate({
@@ -381,14 +342,8 @@ fn actions(application: &adw::Application, settings: &gio::Settings) {
         smaller.set_enabled(scale.smaller().is_some());
         normal.set_enabled(scale != Scale::default());
     };
-    application.connect_startup({
-        let settings = settings.clone();
-        move |_| {
-            enabled(&settings);
-            let enabled = enabled.clone();
-            settings.connect_changed(Some(setting::FONT_SCALE), move |settings, _| {
-                enabled(settings);
-            });
-        }
+    enabled(settings);
+    settings.connect_changed(Some(setting::FONT_SCALE), move |settings, _| {
+        enabled(settings);
     });
 }

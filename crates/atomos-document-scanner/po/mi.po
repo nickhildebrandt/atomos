@@ -288,6 +288,41 @@ msgstr ""
 "Arlewatyerre Tuhoro-Bell <aidan@ursa.nz>\n"
 "Te Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi"
 
+msgid "Print version information and exit"
+msgstr "Tā i ngā mōhiohio putanga, ka puta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ngā Pokatata Papapātuhi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Whakaatu Āwhina"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Kati Matapihi"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Kati Ripa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Whakamutu"
+
 msgid "_Preferences"
 msgstr "_Manakohanga"
 
@@ -395,9 +430,6 @@ msgid "Make a digital copy of your photos and documents"
 msgstr ""
 
 msgid "_About Document Scanner"
-msgstr ""
-
-msgid "Show release version"
 msgstr ""
 
 msgid "Searching for Scanners…"
@@ -530,10 +562,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Ahuwhānui"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr ""
 
@@ -544,26 +572,6 @@ msgstr ""
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Whakaatu Āwhina"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Ngā Pokatata Papapātuhi"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Whakamutu"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -607,10 +615,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

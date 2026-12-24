@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Martin Srebotnjak"
 
+msgid "Print version information and exit"
+msgstr "Izpiši podatke o različici in končaj"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pokaže tipkovne bližnjice‫"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Odpre nastavitve"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr "_Možnosti"
 
@@ -322,37 +357,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Splošno"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Pokaže tipkovne bližnjice‫"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Glavni meni"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Odpre nastavitve"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Zapri okno"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Konča program"
 
 msgctxt "shortcut window"
 msgid "Camera"

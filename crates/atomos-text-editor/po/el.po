@@ -350,6 +350,41 @@ msgstr ""
 "Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
 "http://gnome.gr/"
 
+msgid "Print version information and exit"
+msgstr "Προβολή πληροφοριών έκδοσης και έξοδος"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Γενικά"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Εμφάνιση συντομεύσεων πληκτρολογίου"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Εμφάνιση βοήθειας"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Κυρίως μενού"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Εμφάνιση προτιμήσεων"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Κλείσιμο παραθύρου"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Κλείσιμο εγγράφου"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Έξοδος"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Προβολή πληροφοριών έκδοσης και έξοδος"
-
 msgid "Reset Zoom"
 msgstr "Επαναφορά εστίασης"
 
@@ -700,10 +732,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Κλείσιμο εγγράφου"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Αντιγραφή όλων στο πρόχειρο"
 
@@ -766,10 +794,6 @@ msgstr "Εύρεση αρχείων κατά όνομα"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Εύρεση/Αντικατάσταση"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Γενικά"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +872,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Επανάληψη προηγούμενης εντολής"
 
@@ -898,18 +918,6 @@ msgstr "Επιλογή τρέχουσας γραμμής"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Επιλογές"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Εμφάνιση βοήθειας"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Εμφάνιση συντομεύσεων πληκτρολογίου"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Εμφάνιση προτιμήσεων"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

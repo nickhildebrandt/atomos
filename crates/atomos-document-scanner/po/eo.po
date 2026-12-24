@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Donald ROGERS, Kristjan SCHMIDT, Leo ARIAS, Manuel ORTEGA, Michael MORONI, Patrick (Petriko) OUDEJANS, Robert ANCELL, Tiffany ANTOLPOLSKI, Sébastien (Sezuo) ZURFLUH, Tirifto"
 
+msgid "Print version information and exit"
+msgstr "Montri eldonversion"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavarfuŝkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Malfermi menuon"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri preferojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr "_Agordoj"
 
@@ -394,9 +429,6 @@ msgstr "Krei ciferecan kopion de viaj fotaĵoj kaj dokumentoj"
 
 msgid "_About Document Scanner"
 msgstr "_Pri Dokumentoskanilo"
-
-msgid "Show release version"
-msgstr "Montri eldonversion"
 
 msgid "Searching for Scanners…"
 msgstr "Serĉante skanilojn…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Ĝenerala"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skanado"
 
@@ -542,26 +570,6 @@ msgstr "Dokumenta modifo"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumenta administrado"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Montri helpon"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Malfermi menuon"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Montri preferojn"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klavarfuŝkombinoj"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ĉesi"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -606,10 +614,6 @@ msgstr "Komenci novan dokumenton"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Konservi skanitan dokumenton"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

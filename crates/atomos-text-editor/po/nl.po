@@ -350,6 +350,41 @@ msgstr ""
 "Dick Groskamp <dikgro@yahoo.co.uk>\n"
 "Meer info over GNOME-NL https://nl.gnome.org"
 
+msgid "Print version information and exit"
+msgstr "Versieinformatie tonen en afsluiten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen tonen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Document sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Versieinformatie tonen en afsluiten"
-
 msgid "Reset Zoom"
 msgstr "Zoomniveau herstellen"
 
@@ -700,10 +732,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Document sluiten"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Alles naar klembord kopiëren"
 
@@ -766,10 +794,6 @@ msgstr "Document zoeken op naam"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Zoeken/vervangen"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +872,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Vorige opdracht herhalen"
 
@@ -898,18 +918,6 @@ msgstr "Huidige regel selecteren"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selecties"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Sneltoetsen tonen"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Voorkeuren tonen"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

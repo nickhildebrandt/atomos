@@ -371,6 +371,41 @@ msgstr "ທາງ​ລັດ​ແປ້ນ​ພິມ"
 msgid "translator-credits"
 msgstr "ສະບາຍດີ, ໂນມ!"
 
+msgid "Print version information and exit"
+msgstr "ສະແດງໝາຍເລກເວີຊັນ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ທາງລັດແປ້ນພິມ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ເມນູຫຼັກ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ສະແດງການຕັ້ງຄ່າ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ປິດແຖບ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ອອກ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -473,9 +508,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "ກ່ຽວກັບການຕັ້ງຄ່າ (_A)"
 
-msgid "Display version number"
-msgstr "ສະແດງໝາຍເລກເວີຊັນ"
-
 msgid "List possible panel names and exit"
 msgstr "ລາຍຊື່ແຜງທີ່ເປັນໄປໄດ້ ແລະ ອອກ"
 
@@ -493,10 +525,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ທົ່ວໄປ"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "ແຜງ"
 
@@ -505,28 +533,12 @@ msgid "Search"
 msgstr "ຄົ້ນຫາ"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "ອອກ"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "ທາງລັດແປ້ນພິມ"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "ກັບໄປແຜງກ່ອນໜ້າ"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "ຍົກເລີກການຄົ້ນຫາ"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

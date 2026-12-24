@@ -150,6 +150,41 @@ msgstr ""
 "ਅ ਸ ਆਲਮ (A S Alam) ੨੦੨੩\n"
 "Punjabi Linux www.punlinux.org"
 
+msgid "Print version information and exit"
+msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਸ਼ਾਰਟਕੱਟ ਵੇਖਾਓ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਨੂੰ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ਪਸੰਦਾਂ ਖੋਲ੍ਹੋ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
+
 msgid "_Preferences"
 msgstr "ਪਸੰਦਾਂ(_P)"
 
@@ -316,37 +351,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ਆਮ"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "ਸ਼ਾਰਟਕੱਟ ਵੇਖਾਓ"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "ਮੁੱਖ ਮੇਨੂ"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "ਪਸੰਦਾਂ ਖੋਲ੍ਹੋ"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ਬਾਹਰ"
 
 msgctxt "shortcut window"
 msgid "Camera"

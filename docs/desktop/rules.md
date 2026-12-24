@@ -180,13 +180,20 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   | `atomos-<app>-model` | The engine: no GTK, no GLib, no C library lookup of a translation. Its numbers, language, state machines and file formats; its messages as identifiers, filled by `atomos_gettext::filled`. |
   | `atomos-<app>` | The program: `src/main.rs`, its windows, actions and settings. |
 
-  The model depends on `atomos-gettext` and `atomos-matching` alone of
-  this project -- the latter the one way every list and search of the
-  desktop matches what is typed (decision 0205) -- but for the named
-  exceptions of CONTRIBUTING §5 (the Clocks' and the Weather's on
-  `atomos-places`, decision 0206). The program depends on its model, on
-  `atomos-gettext`, on `atomos-matching`, on `atomos-desktop-kit`, on
-  `atomos-version` and on `atomos-journal`; the Clocks and the Weather on
+  The model depends on no GTK, no GLib and no GIO, and of this project
+  only on leaves -- crates that depend on nothing of the desktop's and on
+  no GTK, GLib or GIO beneath them. The list is the direction table,
+  `ci/dependency-direction.tsv`, every edge with its reason, and
+  CONTRIBUTING §5 explains it: `atomos-gettext` and `atomos-matching` for
+  every model -- the latter the one way every list and search of the
+  desktop matches what is typed (decision 0205) -- and for a model whose
+  domain needs it, the leaf of that domain, which §5's table names with
+  its reason and this rule does not list again, or, for a helper's
+  client, the calls beneath `atomos-syscall` and `atomos-syscall-process`,
+  the mounts, and `atomos-confinement`. The program depends on its model, on
+  `atomos-gettext`, on `atomos-matching`, on `atomos-desktop-kit` --
+  which says its version and shows it in the about dialog -- and on
+  `atomos-journal`; the Clocks and the Weather on
   `atomos-places`, whose places they keep by identifier; an app whose
   data a system service holds, on `atomos-varlink` too, over which it asks
   that service (the Weather's forecasts, decision 0206: the system layer
@@ -218,8 +225,8 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   `atomos-syscall` and `atomos-syscall-process` for it; the program
   reaches the helper only through its model, and its window tests run the
   helper as their own binary linked under its name.
-  The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
-  the `contract` stage holds it.
+  The direction table, `ci/dependency-direction.tsv`, says it,
+  CONTRIBUTING §5 explains it, and the `deps` stage holds it.
 - **R3.2** A model crate is a library tested like every atomos library:
   unit, property, oracle and fuzz tests, every line covered (§15). Its
   user-visible text is message identifiers, not translations (§9).
@@ -465,22 +472,32 @@ Model-View-ViewModel.)*
 
 - **R7.1** `atomos_desktop_kit::program::application` makes an app's
   `adw::Application` -- the kit's own subclass of it, `AtomosKitApplication`,
-  which carries the `Program` and the app's operations (R23.5) -- with
+  which carries the `Program`, the app's settings and its operations
+  (R23.5) -- and its start-up: `Program::run` binds the app's messages and
+  runs it, the option `--version` says the program's one line (decision
+  0068), and the settings are opened as it is launched, before anything
+  of the app's own, with the one error path R13.3 names; every start the
+  app serves -- `program::connect_activate`, `connect_open`,
+  `connect_command_line` and `connect_local_options` -- is handed them.
+  An app writes none of this again. The application has
   `app.quit`, `app.about`, `app.shortcuts` and
   `app.help`, `app.preferences` where the app has preferences (§23), and
   the keys the GNOME HIG gives them -- `Ctrl+Q`, `Ctrl+?`, `F1`, `Ctrl+,`,
-  and `Ctrl+W` for the program's close action -- which
-  `Program::common_keys` lists. The kit sets them after the app's own
-  table, so that no table takes one away. A terminal's keys are written
-  otherwise (`Keyboard::Terminal`; the coordinator's decision of
+  and `Ctrl+W` for the program's close action -- the rows of
+  `shortcuts::common` that name an action. The kit sets them after the
+  app's own table, so that no table takes one away. A terminal's keys
+  are written otherwise (`Keyboard::Terminal`; the coordinator's decision of
   2026-12-21 on the Console's review, told to the owner in the morning
   list): every key a program in the terminal reads is the program's --
   `Ctrl` with a letter a control character, `Ctrl+W` the shell's word
   erase, `Ctrl+Q` its flow control, `F1` a program's help (`mc`, `htop`)
   -- so quitting and closing take `Shift` as well, `Shift+Ctrl+Q` and
   `Shift+Ctrl+W`, as GNOME Console's and GNOME Terminal's do, and Help
-  has no key: the primary menu's item opens the manual (R23.11). `Ctrl+?`
-  and `Ctrl+,` are no control character and keep their keys. An app never defines these
+  opens with `Ctrl+F1` (the owner's decision of 2026-12-22 on the
+  Console's F1, option B), which leaves `F1` to the program and takes
+  from it only `Ctrl+F1`, which few programs read, as the primary menu's
+  item does (R23.11). `Ctrl+?` and `Ctrl+,` are no control
+  character and keep their keys. An app never defines these
   again, with one exception: where upstream asks before it closes several
   windows (GNOME Calculator's "Close All?"), the app replaces `app.quit`'s
   handler, keeps its key, and quits through `program::quit` once the
@@ -503,9 +520,19 @@ Model-View-ViewModel.)*
   `app.*` action beyond the kit's is a `gio::ActionEntry`. Action names are
   kebab-case.
 - **R7.3** An app's keys are one table of the kit's
-  `shortcuts::Shortcut`: action, keys, the section and the title the
-  shortcuts dialog shows, the last two `atomos_gettext::Message`s, the one
-  message type of the desktop. The table is `Program::keys`.
+  `shortcuts::Shortcut`: action, keys, where they act, the section and
+  the title the shortcuts dialog shows, the last two
+  `atomos_gettext::Message`s, the one message type of the desktop, each
+  row made by `Shortcut::action` (an accelerator of the application, which
+  the kit sets), `Shortcut::bound` (an action a widget's class binds where
+  it has the focus, as the Text Editor's page and editing view do) or
+  `Shortcut::focused` (a key GTK or the window handles itself); the dialog
+  shows the application's keys of the first, and the others as written.
+  The kit's `shortcuts::common` rows -- the
+  shortcuts, the manual, the main menu, the preferences, closing and
+  quitting, in the kit's words, one wording per action -- come first; the
+  app's own table, `Program::keys`, follows them and holds only its own
+  rows, its general ones in the kit's section `SECTION_GENERAL`.
   A key stands for one action, in as many rows as the dialog lists it
   under; a key a window gives a meaning by what has the focus (Space plays
   the focused row, or pauses the recording) is one row without an action,
@@ -754,7 +781,12 @@ reader integration.)*
   The person reads a translated message that says what failed and what to
   do, never an error's debug form.
 - **R13.3** *(extends §6b)* A program says what it says on its command line through
-  `gio::ApplicationCommandLine::print_literal` and `printerr_literal`. It
+  `gio::ApplicationCommandLine::print_literal` and `printerr_literal` where
+  a command line is handed to its primary process, and through the kit's
+  `program::print_literal` and `printerr_literal` in the launching process
+  before the application registers (`handle-local-options`), where no
+  command line object exists yet. The kit's own start-up says the version
+  and a schema that is not installed there, for every app, one way. It
   exits with 0 for success and 1 for an error.
 
 ## 14. D-Bus
@@ -1700,7 +1732,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | Check (`atomos_desktop_testkit::`) | Rules | What it says is broken |
 |---|---|---|
 | `menu::violations(&window)` | R23.1, R23.2 | not exactly one primary menu button shown; primary buttons of the window (one per header that carries the menu, one shown at a time) that hold different menus; the primary menu's button, groups, items, access keys, settings in it, its standard group |
-| `keys::violations(&application, &table, &common)` | R7.3, R23.9 | a common key missing from the table, a table key the application does not have, an unreadable, reserved or doubled key |
+| `keys::violations(&application, &table)` | R7.3, R23.9 | a key of the whole table (`shortcuts::table`, the common rows first) the application does not have for its accelerated action, an unreadable, reserved or doubled key |
 | `layout::conditions(&ui, &CONDITIONS)` | R23.7 | a breakpoint at a width of its own |
 | `layout::coded(&src)` | R23.7 | a breakpoint made in code, where the templates' check cannot read it |
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
@@ -1989,8 +2021,8 @@ own test.
   minimum fits in 360; at most one dialog deep, a file chosen through
   `gtk::FileDialog`; a confirmation only where undo is impossible.
 - **R23.9 Keyboard** *(extends R7).* The kit installs the common keys
-  (R7.1); each app's table adds its own and lists the common ones with the
-  kit's keys, so that the shortcuts dialog shows them. The meanings are
+  (R7.1) and puts their rows first in the shortcuts dialog
+  (`shortcuts::common`); each app's table adds only its own. The meanings are
   fixed: `Ctrl+N` the app's main new thing (in a tabbed app, New Window),
   `Ctrl+T` a tab, `Ctrl+F` search or find, `Ctrl+L` the location, `F9`
   the pane that affects the main view, `Alt+Return` Properties, `F11`
@@ -2019,8 +2051,8 @@ own test.
   atomos manual is the only documentation, and each app has its page,
   `manual/src/desktop/<app>.md`, named by `Program::manual`. F1 and the
   menu's Help open that page of the manual installed on the machine (a
-  terminal's F1 is the program's in it, R7.1: there the menu's Help alone
-  opens it),
+  terminal's F1 is the program's in it, R7.1: there Ctrl+F1 and the
+  menu's Help open it),
   `/usr/share/doc/atomos/html/<page>.html`, in the person's default browser
   -- offline, with the manual's own search -- through `GtkUriLauncher`,
   which goes through the OpenURI portal where the app is confined. The kit
@@ -2053,11 +2085,15 @@ own test.
   maximised state in the app's own schema, `window-width`,
   `window-height` and `window-maximized`, written when the window closes
   (R8.3's exception) and given back when it opens
-  (`atomos_desktop_kit::window_state`).
+  (`atomos_desktop_kit::window_state`), itself: every
+  `gtk::ApplicationWindow` of an app whose `Program::window_state` is
+  `WindowState::Settings`, as the window joins the application, so that
+  no app can forget one. Each app's window tests hold its main window to
+  it (`atomos_desktop_testkit::window_state::reopened`).
   - An app that restores a session of several windows keeps each
     window's size and maximised state in its session instead, with the
-    window it belongs to (the Text Editor): one mechanism per app, never
-    both.
+    window it belongs to (`WindowState::Session`: the Text Editor, the
+    Calculator): one mechanism per app, never both.
 - **R23.14 The interaction review** *(extends R19).* Every porting record
   has a section "Interaction review": the app's header layout, primary
   menu, keys, breakpoints, search and long work, held to this section and

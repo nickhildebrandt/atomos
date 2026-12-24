@@ -1971,6 +1971,41 @@ msgstr "कुञ्जीपाटी सर्टकट"
 msgid "translator-credits"
 msgstr "pawan chitrakar"
 
+msgid "Print version information and exit"
+msgstr "रिलिज भर्जन देखाउने"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "साधारण"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "मद्दत देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ट्याब बन्द गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "अन्त्य गर्नुहोस्"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -2120,9 +2155,6 @@ msgstr "समिकरण समाधान गर्नुहोस्"
 msgid "Start with given equation"
 msgstr "दिइएको समीकरणबाट सुरु गर्नुहोस्"
 
-msgid "Show release version"
-msgstr "रिलिज भर्जन देखाउने"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr ""
@@ -2200,19 +2232,11 @@ msgid "Defined Variables"
 msgstr "परिभाषित चल"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2225,26 +2249,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
 msgstr ""
 
 msgctxt "shortcuts dialog"

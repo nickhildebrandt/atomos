@@ -24,7 +24,8 @@
 //!   itself ([`Window::play_pause`], [`Window::delete_pressed`]) rather than
 //!   GTK trying each action that shares the key (the rulebook, R7.3), and
 //!   neither takes a key typed into a text field;
-//! - its size and whether it is maximised are remembered ([`remembered`]);
+//! - its size and whether it is maximised are remembered, by the kit, as
+//!   every app's main window's;
 //! - a recording deleted while it is made is undone by a toast as any
 //!   other, where upstream asked first (the design's §2.8);
 //! - it records from the microphone the preferences choose, or from the
@@ -45,8 +46,8 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
+use atomos_desktop_kit::journal;
 use atomos_desktop_kit::search::Search;
-use atomos_desktop_kit::{journal, window_state};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_microphones::Microphones;
@@ -745,19 +746,5 @@ impl Window {
         self.recordings().close();
         self.player().stop();
         glib::Propagation::Proceed
-    }
-}
-
-/// Gives `window` the size and maximised state it had when it last closed,
-/// and has them written when it closes (the kit's `window_state`, the
-/// rulebook's R23.13). A schema without their keys is said in the journal,
-/// and the window keeps its template's size.
-pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
-    if let Err(error) = window_state::remember(window, settings) {
-        journal::failed(
-            Priority::Error,
-            "the window's size cannot be remembered",
-            &error,
-        );
     }
 }

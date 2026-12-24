@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "slobodan D. Sredojević, Danilo Šegan, Igor Nestorović, Goran Rakić, prilagođenje za bosanski jezik  Samir Ribić"
 
+msgid "Print version information and exit"
+msgstr "Prikaži izdanje"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice sa tastature"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -352,9 +387,6 @@ msgstr "Napravi odredišni direktorij bez traženja potvrde"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Koristi sistem obavještavanja da obavijesti o obavljenoj radnji"
-
-msgid "Show version"
-msgstr "Prikaži izdanje"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -652,26 +684,6 @@ msgstr "_Otvori arhivu"
 
 msgid "Archive not found"
 msgstr "Arhiva nije pronađena"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

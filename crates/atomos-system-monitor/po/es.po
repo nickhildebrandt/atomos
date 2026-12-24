@@ -398,6 +398,41 @@ msgstr ""
 "Héctor García Álvarez, 2002\n"
 "Carlos Perelló Marín, 2001"
 
+msgid "Print version information and exit"
+msgstr "Mostrar información de la versión y salir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr "Prefere_ncias"
 
@@ -503,9 +538,6 @@ msgstr "Vea los procesos actuales y monitorizar el estado del sistema"
 
 msgid "_About System Monitor"
 msgstr "_Acerca de Monitor del sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostrar la pestaña Procesos"
@@ -690,34 +722,6 @@ msgstr "Cambiar a Procesos"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Cambiar a Sistemas de archivos"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicación"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferencias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Atajos de teclado"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ayuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Cerrar la ventana"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Salir"
 
 msgid "Today %l∶%M %p"
 msgstr "Hoy %k:%M"

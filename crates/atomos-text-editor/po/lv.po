@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Rūdolfs Mazurs <rudolfs.mazurs@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Parādīt informāciju par versiju un iziet"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rādīt tastatūras saīsnes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rādīt iestatījumus"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt dokumentu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Parādīt informāciju par versiju un iziet"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -700,10 +732,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Aizvērt dokumentu"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopēt visu uz starpliktuvi"
 
@@ -766,10 +794,6 @@ msgstr "Atrast dokumentu pēc nosaukuma"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Meklēt/aizstāt"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Vispārīgi"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +872,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Atcelt iepriekšējās komandas atsaukšanu"
 
@@ -898,18 +918,6 @@ msgstr "Atlasīt aktīvo rindu"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Atlases"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Rādīt palīdzību"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Rādīt tastatūras saīsnes"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Rādīt iestatījumus"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
