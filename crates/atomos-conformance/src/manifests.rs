@@ -4,8 +4,9 @@
 //! the table of crates (§5), every dependency from the workspace and the
 //! fuzz targets' lock at the workspace's versions (§5d rule 1), a member
 //! manifest's shape -- a program it builds answering `--version` with the
-//! others -- (§5d rule 2), and a decision's paragraph for every direct
-//! dependency (§4).
+//! others -- (§5d rule 2), and every crate named for atomos
+//! (C-WORKSPACE-1); and the reading of the tables of dependencies the
+//! dependency tables share (C-DEPS-1, [`crate::dependencies`]).
 //!
 //! The rules read what Cargo reads -- the manifests parsed as TOML, every
 //! spelling the format allows -- and the table of §5 as CONTRIBUTING.md
@@ -15,6 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::lock::Graph;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The root manifest.
@@ -102,14 +104,21 @@ pub fn row(line: &str) -> Option<(&str, &str)> {
     let rest = line.strip_prefix("| `")?;
     let (name, rest) = rest.split_once('`')?;
     let responsibility = rest.strip_prefix(" | ")?.strip_suffix(" |")?;
-    let words = name.strip_prefix("atomos-")?;
-    let lawful = words.split('-').all(|word| {
-        !word.is_empty()
-            && word
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-    });
-    lawful.then_some((name, responsibility))
+    is_atomos_name(name).then_some((name, responsibility))
+}
+
+/// Whether `name` is the name of a crate of atomos's: `atomos-`, then
+/// words of lower-case letters and digits, a hyphen between two.
+#[must_use]
+pub fn is_atomos_name(name: &str) -> bool {
+    name.strip_prefix("atomos-").is_some_and(|words| {
+        words.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+    })
 }
 
 /// The rows of §5's table: each crate's name, its responsibility and its
@@ -150,7 +159,7 @@ pub(crate) fn crate_manifests(tree: &Tree) -> Vec<&str> {
 
 /// Whether the directory name `name` matches `pattern`, a `*` in it any
 /// run of characters.
-fn matches(pattern: &str, name: &str) -> bool {
+pub(crate) fn matches(pattern: &str, name: &str) -> bool {
     // Greedy, going back to the last `*` alone: linear in the pattern for
     // each place of the name, however many stars a pattern holds.
     let (pattern, name) = (pattern.as_bytes(), name.as_bytes());
@@ -327,8 +336,9 @@ fn table(tree: &Tree) -> Vec<Finding> {
         entry.0 += 1;
         entry.1 = *line;
     }
+    // A member of a name no row can carry is C-WORKSPACE-1's to say.
     for (package, place) in &members {
-        if !counted.contains_key(package.as_str()) {
+        if is_atomos_name(package) && !counted.contains_key(package.as_str()) {
             found.push(finding(
                 &format!("{place}/Cargo.toml"),
                 0,
@@ -557,6 +567,117 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
 };
 
 // ---------------------------------------------------------------------
+// C-WORKSPACE-1: every crate named for atomos.
+// ---------------------------------------------------------------------
+
+/// C-WORKSPACE-1's id.
+const NAMED: &str = "C-WORKSPACE-1";
+
+/// C-WORKSPACE-1: every member of the workspace, and the fuzz targets'
+/// package, named `atomos-` and its words (STD-NAME-05). A root manifest
+/// or a member's that is no TOML is §5's finding, and passed over here.
+fn named(tree: &Tree) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let Ok(root) = toml_of(tree, ROOT, NAMED) else {
+        return found;
+    };
+    let mut unread = Vec::new();
+    let mut crates: Vec<(String, String)> = members(tree, &root, &mut unread)
+        .into_iter()
+        .map(|(name, place)| (name, format!("{place}/Cargo.toml")))
+        .collect();
+    if let Ok(fuzz) = toml_of(tree, FUZZ, NAMED)
+        && let Some(name) = package_name(&fuzz)
+    {
+        crates.push((name.to_owned(), FUZZ.to_owned()));
+    }
+    for (name, manifest) in crates {
+        if !is_atomos_name(&name) {
+            found.push(finding(
+                &manifest,
+                0,
+                NAMED,
+                format!(
+                    "{name} is no name of atomos's: a crate atomos builds is named atomos- and \
+                     words of lower-case letters and digits, a hyphen between two (STD-NAME-05)"
+                ),
+            ));
+        }
+    }
+    found
+}
+
+/// C-WORKSPACE-1's rule.
+pub(crate) const WORKSPACE_NAMES: Rule = Rule {
+    id: NAMED,
+    paragraph: "\u{a7}5",
+    holds: "every crate of the workspace and the fuzz targets' package is named atomos- and \
+            lower-case words",
+    // Each name matched to the one form the owner set (decision 0279's
+    // class P).
+    class: Class::Positive,
+    set: Set::Deps,
+    places: &[ROOT, "crates/", FUZZ],
+    check: named,
+    breakers: &[
+        Case {
+            name: "a member named for another",
+            files: &[
+                (
+                    ROOT,
+                    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/helper\"]\n",
+                ),
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n",
+                ),
+                ("crates/helper/Cargo.toml", "[package]\nname = \"helper\"\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a member's name with an empty word",
+            files: &[
+                (ROOT, "[workspace]\nmembers = [\"crates/atomos-a\"]\n"),
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos--a\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the fuzz targets named for another",
+            files: &[
+                (ROOT, "[workspace]\nmembers = [\"crates/atomos-a\"]\n"),
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n",
+                ),
+                (FUZZ, "[package]\nname = \"fuzz\"\n"),
+            ],
+            links: &[],
+        },
+    ],
+    passers: &[Case {
+        name: "a member and the fuzz targets, each named for atomos",
+        files: &[
+            (ROOT, "[workspace]\nmembers = [\"crates/*\"]\n"),
+            (
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\n",
+            ),
+            (
+                "crates/atomos-b2-c/Cargo.toml",
+                "[package]\nname = \"atomos-b2-c\"\n",
+            ),
+            (FUZZ, "[package]\nname = \"atomos-fuzz\"\n"),
+        ],
+        links: &[],
+    }],
+};
+
+// ---------------------------------------------------------------------
 // §5d rule 1: every dependency from the workspace, the fuzz lock at the
 // workspace's versions.
 // ---------------------------------------------------------------------
@@ -569,25 +690,6 @@ const LOCK: &str = "Cargo.lock";
 
 /// The fuzz targets' lock.
 const FUZZ_LOCK: &str = "fuzz/Cargo.lock";
-
-/// Every version of every package a lock resolves.
-fn versions(lock: &toml::Table) -> BTreeMap<&str, BTreeSet<&str>> {
-    let mut resolved: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for package in lock
-        .get("package")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if let (Some(name), Some(version)) = (
-            package.get("name").and_then(toml::Value::as_str),
-            package.get("version").and_then(toml::Value::as_str),
-        ) {
-            resolved.entry(name).or_default().insert(version);
-        }
-    }
-    resolved
-}
 
 /// The versions Cargo counts as compatible with `version`: the same major,
 /// or the same minor below 1.0, or the same patch below 0.1 -- as a key;
@@ -693,14 +795,19 @@ fn fuzz_lock(tree: &Tree) -> Vec<Finding> {
         ));
         return found;
     }
-    let (workspace, fuzz) = match (toml_of(tree, LOCK, ONCE), toml_of(tree, FUZZ_LOCK, ONCE)) {
+    let read = |path: &str| match Graph::of(tree, path) {
+        None => Err(finding(path, 0, ONCE, format!("{path} is not there"))),
+        Some(Err((line, message))) => Err(finding(path, line, ONCE, message)),
+        Some(Ok(graph)) => Ok(graph),
+    };
+    let (workspace, fuzz) = match (read(LOCK), read(FUZZ_LOCK)) {
         (Ok(workspace), Ok(fuzz)) => (workspace, fuzz),
         (Err(unread), _) | (_, Err(unread)) => {
             found.push(unread);
             return found;
         }
     };
-    let (workspace, fuzz) = (versions(&workspace), versions(&fuzz));
+    let (workspace, fuzz) = (workspace.versions(), fuzz.versions());
     for (name, theirs) in &fuzz {
         let Some(ours) = workspace.get(name) else {
             continue;
@@ -794,7 +901,7 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a lock that is no TOML",
+            name: "a lock Cargo does not write",
             files: &[
                 (LOCK, "[[package]\n"),
                 FUZZ_MANIFEST,
@@ -1169,27 +1276,12 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
 };
 
 // ---------------------------------------------------------------------
-// §4: every direct dependency with its decision.
+// The tables of dependencies, as the rules read them.
 // ---------------------------------------------------------------------
-
-/// The id of the rule of §4's records (decision 0279).
-const RECORDED: &str = "C-DEPS-1";
-
-/// The decisions' directory.
-const DECISIONS: &str = "docs/decisions/";
 
 /// The table of dependencies a crate's own code is built with: its
 /// `[dependencies]`, and each target's.
 pub(crate) const BUILT_WITH: [&str; 1] = ["dependencies"];
-
-/// The packages a manifest depends on directly, outside atomos's own, in
-/// every table of dependencies, in order.
-fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTreeSet<String> {
-    packages(manifest, inherited, &DEPENDENCY_TABLES)
-        .into_iter()
-        .filter(|name| !name.starts_with("atomos-"))
-        .collect()
-}
 
 /// The entries of the tables of dependencies `kinds` of a manifest, the
 /// crate's own and each target's, in order: each its key and its value --
@@ -1317,7 +1409,7 @@ fn renamed(entry: &toml::Value) -> Option<&str> {
 
 /// Whether `text` names `word` as a word: neither a letter, a digit, `_`
 /// nor `-` beside it.
-fn names(text: &str, word: &str) -> bool {
+pub(crate) fn names(text: &str, word: &str) -> bool {
     let part = |character: char| {
         character.is_ascii_lowercase()
             || character.is_ascii_digit()
@@ -1330,186 +1422,28 @@ fn names(text: &str, word: &str) -> bool {
     })
 }
 
-/// §4: every direct dependency of a member or of the fuzz targets has a
-/// paragraph in docs/decisions/ that names it.
-fn recorded(tree: &Tree) -> Vec<Finding> {
-    let decisions: Vec<String> = tree
-        .under(&[DECISIONS])
-        .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
-        .collect();
-    let mut found = Vec::new();
-    if decisions.is_empty() {
-        found.push(finding(
-            DECISIONS,
-            0,
-            RECORDED,
-            "docs/decisions/ is not there, and the dependencies' record reads it: a check with nothing to read holds nothing (§10)".to_owned(),
-        ));
-        return found;
-    }
-    // The root's entries, which an inherited dependency is read through;
-    // a root that is no TOML is §5's finding.
-    let root = toml_of(tree, ROOT, RECORDED).ok();
-    let inherited = root
-        .as_ref()
-        .and_then(|root| root.get("workspace"))
-        .and_then(|workspace| workspace.get("dependencies"))
-        .and_then(toml::Value::as_table);
-    let mut manifests = crate_manifests(tree);
-    if tree.file(FUZZ).is_some() {
-        manifests.push(FUZZ);
-    }
-    for manifest in manifests {
-        // A manifest that is no TOML is §5's one finding, which reads
-        // every member's.
-        let Ok(read) = toml_of(tree, manifest, RECORDED) else {
-            continue;
-        };
-        let crate_name = package_name(&read).unwrap_or(manifest);
-        for dependency in dependencies(&read, inherited) {
-            if !decisions.iter().any(|text| names(text, &dependency)) {
-                found.push(finding(
-                    manifest,
-                    0,
-                    RECORDED,
-                    format!(
-                        "{crate_name} depends on \"{dependency}\" with no entry in docs/decisions/: write what it does, why this one, and what the alternative was"
-                    ),
-                ));
-            }
-        }
-    }
-    found
-}
-
-/// A decision that names `syn`.
-const DECIDED: (&str, &str) = ("docs/decisions/0001-syn.md", "# syn, the parser\n");
-
-/// §4's rule.
-pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
-    id: RECORDED,
-    paragraph: "§4",
-    holds: "every direct dependency of a member or of the fuzz targets has a paragraph in docs/decisions/",
-    class: Class::Positive,
-    set: Set::Deps,
-    places: &[ROOT, DECISIONS, "crates/", FUZZ],
-    check: recorded,
-    breakers: &[
-        Case {
-            name: "a dependency no decision names",
-            files: &[
-                DECIDED,
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nquote = { workspace = true }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a target's dependency no decision names",
-            files: &[
-                DECIDED,
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[target.'cfg(unix)'.dependencies]\nquote = { workspace = true }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a dependency the workspace renames, whose package no decision names",
-            files: &[
-                DECIDED,
-                (
-                    ROOT,
-                    "[workspace.dependencies]\nsyn = { package = \"quote\", version = \"1\" }\n",
-                ),
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = { workspace = true }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a dependency renamed in the fuzz targets' manifest, whose package no decision names",
-            files: &[
-                DECIDED,
-                (
-                    FUZZ,
-                    "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\nsyn = { package = \"quote\", version = \"1\" }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a name only as part of another word",
-            files: &[
-                (
-                    "docs/decisions/0002-synapse.md",
-                    "# synapse and syn_tools\n",
-                ),
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n\n[dev-dependencies]\nsyn = { workspace = true }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a fuzz target's dependency no decision names",
-            files: &[
-                DECIDED,
-                (
-                    FUZZ,
-                    "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\nlibfuzzer-sys = \"0.4\"\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "no decisions to read",
-            files: &[(
-                "crates/atomos-a/Cargo.toml",
-                "[package]\nname = \"atomos-a\"\n",
-            )],
-            links: &[],
-        },
-    ],
-    passers: &[Case {
-        name: "every dependency decided, atomos's own passed over",
-        files: &[
-            DECIDED,
-            (
-                "crates/atomos-a/Cargo.toml",
-                "[package]\nname = \"atomos-a\"\n\n[dependencies]\natomos-b = { workspace = true }\nsyn = { workspace = true }\n",
-            ),
-            (
-                FUZZ,
-                "[package]\nname = \"atomos-fuzz\"\n\n[build-dependencies]\nsyn = \"3\"\n",
-            ),
-        ],
-        links: &[],
-    }],
-};
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DEPENDENCY_RECORDS, MANIFEST_SHAPE, WORKSPACE_VERSIONS, compatibility, headers, matches,
-        names, row, versions,
+        CRATE_TABLE, MANIFEST_SHAPE, ROOT, WORKSPACE_NAMES, WORKSPACE_VERSIONS, compatibility,
+        headers, matches, names, row,
     };
     use crate::Tree;
 
     #[test]
     fn a_manifest_that_is_no_toml_is_one_finding_of_section_five() {
         // One finding per cause: §5 reads every member's manifest and says
-        // one that is no TOML; §5d.1, §5d.2 and §4 pass over it. Oracle:
-        // each rule's first passing tree, a broken member added.
-        for rule in [WORKSPACE_VERSIONS, MANIFEST_SHAPE, DEPENDENCY_RECORDS] {
+        // one that is no TOML; §5d.1, §5d.2, C-WORKSPACE-1 and C-DEPS-1
+        // pass over it. Oracle: each rule's first passing tree, a broken
+        // member added.
+        for rule in [
+            WORKSPACE_VERSIONS,
+            MANIFEST_SHAPE,
+            WORKSPACE_NAMES,
+            crate::dependencies::RULE,
+        ] {
             let mut tree: Tree = rule.passers[0].tree();
             tree.insert("crates/atomos-broken/Cargo.toml", "[package\n");
             let found = (rule.check)(&tree);
@@ -1518,13 +1452,45 @@ mod tests {
     }
 
     #[test]
-    fn a_lock_s_package_of_no_name_or_version_is_passed_over() {
-        let lock: toml::Table = "[[package]]\nname = \"a\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"b\"\n\n[[package]]\nversion = \"2.0.0\"\n"
-            .parse()
-            .expect("a lock");
-        let read = versions(&lock);
-        assert_eq!(read.len(), 1);
-        assert_eq!(read["a"].iter().copied().collect::<Vec<_>>(), ["1.0.0"]);
+    fn a_fuzz_lock_beside_no_workspace_lock_is_one_finding() {
+        // Boundary: the fuzz targets' lock there, the workspace's not.
+        // Oracle: §10 -- a place a check reads that is not there fails it.
+        let mut tree = Tree::new();
+        tree.insert(super::FUZZ_MANIFEST.0, super::FUZZ_MANIFEST.1);
+        tree.insert(super::FUZZ_LOCK, super::LOCK_SYN_201);
+        let found = super::fuzz_lock(&tree);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].path, super::LOCK);
+        assert_eq!(found[0].message, "Cargo.lock is not there");
+    }
+
+    #[test]
+    fn a_root_manifest_that_is_no_toml_is_said_by_section_five_alone() {
+        // One finding per cause: a root manifest that is no TOML is §5's
+        // finding; C-WORKSPACE-1 and C-DEPS-1, which read the members it
+        // names, say nothing. Oracle: each rule's first passing tree, the
+        // root broken.
+        for rule in [WORKSPACE_NAMES, crate::dependencies::RULE] {
+            let mut tree: Tree = rule.passers[0].tree();
+            tree.insert(ROOT, "[workspace\n");
+            let found = (rule.check)(&tree);
+            assert_eq!(found, Vec::new(), "{}", rule.paragraph);
+        }
+    }
+
+    #[test]
+    fn a_member_of_no_atomos_name_is_said_by_c_workspace_1_alone() {
+        // One finding per cause: §5's table has no row for a name it
+        // cannot carry; C-WORKSPACE-1 says the name. Oracle: the table's
+        // passing tree with a member named outside atomos.
+        let mut tree: Tree = CRATE_TABLE.passers[0].tree();
+        let root = String::from_utf8_lossy(tree.file(ROOT).expect("a root"))
+            .replace("members = [", "members = [\"crates/other\", ");
+        tree.insert(ROOT, root.as_bytes());
+        tree.insert("crates/other/Cargo.toml", "[package]\nname = \"other\"\n");
+        assert_eq!((CRATE_TABLE.check)(&tree), Vec::new());
+        let named = (WORKSPACE_NAMES.check)(&tree);
+        assert_eq!(named.len(), 1, "{named:?}");
     }
 
     #[test]
@@ -1727,8 +1693,8 @@ mod tests {
         ),
         (
             "C-DEPS-2",
-            "a lock that is no TOML",
-            "Cargo.lock is no TOML",
+            "a lock Cargo does not write",
+            "Cargo.lock is no lock Cargo writes",
         ),
         (
             "C-MANIFEST-1",
@@ -1781,39 +1747,79 @@ mod tests {
             "[dependencies] comes after [lints]",
         ),
         (
-            "C-DEPS-1",
-            "a dependency no decision names",
-            "atomos-a depends on \"quote\" with no entry in docs/decisions/",
+            "C-WORKSPACE-1",
+            "a member named for another",
+            "helper is no name of atomos's",
+        ),
+        (
+            "C-WORKSPACE-1",
+            "a member's name with an empty word",
+            "atomos--a is no name of atomos's",
+        ),
+        (
+            "C-WORKSPACE-1",
+            "the fuzz targets named for another",
+            "fuzz is no name of atomos's",
         ),
         (
             "C-DEPS-1",
-            "a target's dependency no decision names",
-            "atomos-a depends on \"quote\"",
+            "a direct dependency without a row",
+            "x, a direct dependency of atomos-a, has no row",
         ),
         (
             "C-DEPS-1",
-            "a dependency the workspace renames, whose package no decision names",
-            "atomos-a depends on \"quote\"",
+            "a row of no dependency",
+            "z is judged, and no crate of the workspace",
+        ),
+        ("C-DEPS-1", "a dependency judged twice", "x is judged twice"),
+        (
+            "C-DEPS-1",
+            "a judgement of another version than the lock's",
+            "x is judged at 1 and the lock resolves 2.0.1",
+        ),
+        ("C-DEPS-1", "a standing removal", "x is judged `remove`"),
+        ("C-DEPS-1", "a pain outside one to five", "x's pain is `6`"),
+        (
+            "C-DEPS-1",
+            "a recommendation of no form",
+            "x recommends `replace soon`",
         ),
         (
             "C-DEPS-1",
-            "a dependency renamed in the fuzz targets' manifest, whose package no decision names",
-            "atomos-fuzz depends on \"quote\"",
+            "a row of work the roadmap does not hold",
+            "x's recommendation names M9.99",
         ),
         (
             "C-DEPS-1",
-            "a name only as part of another word",
-            "atomos-a depends on \"syn\"",
+            "a record that does not name the crate, and one not there",
+            "x cites docs/decisions/0002-z.md, which does not name it",
+        ),
+        ("C-DEPS-1", "no list", "ci/dependencies.tsv is not there"),
+        ("C-DEPS-1", "no lock", "Cargo.lock is not there"),
+        (
+            "C-DEPS-1",
+            "a lock Cargo does not write",
+            "Cargo.lock is no lock Cargo writes",
         ),
         (
             "C-DEPS-1",
-            "a fuzz target's dependency no decision names",
-            "atomos-fuzz depends on \"libfuzzer-sys\"",
+            "a list of other columns",
+            "ci/dependencies.tsv does not declare the columns the dependency tables read",
         ),
         (
             "C-DEPS-1",
-            "no decisions to read",
-            "docs/decisions/ is not there",
+            "a recommendation whose row is built",
+            "x's recommendation names M1.1, which is built (90 %)",
+        ),
+        (
+            "C-DEPS-1",
+            "no decision record",
+            "docs/decisions/ holds no record",
+        ),
+        (
+            "C-DEPS-1",
+            "a row no record in force decides",
+            "x is decided by no record in force",
         ),
         (
             "C-LICENCE-1",

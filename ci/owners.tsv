@@ -231,12 +231,26 @@ crate	mdbook-markdown	atomos-manual-build,mdbook-driver,mdbook-html	-	the manual
 crate	mdbook-preprocessor	atomos-manual-build,mdbook-driver	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
 crate	mdbook-renderer	mdbook-driver,mdbook-html	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
 crate	mdbook-summary	mdbook-driver	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-# Three crates no crate may bring back (decision 0068, amended 2026-12-20):
-# gitoxide, which read the commit a build is made from until the tooling
-# stated it with Git itself, and the SHA-1 with collision detection
-# (sha1dc) and the zlib (zlib-rs) of its own it brought, beside OpenSSL's
-# and Debian's (§4, decision 0039).
-crate	gix	-	-	the tooling states the commit a build is made from, read by Git itself; no build reads a repository (decision 0068)
+# No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
+# 2026-12-16, Q-423 as amended 2026-12-20): what atomos needs of a
+# history it writes in Rust, and Git stays a person's optional tool outside
+# it -- a library that reads or writes a repository is attack surface and
+# supply chain no program of atomos's needs. Keeping it out is the decision
+# itself, not the memory of a removal: gitoxide, by `gix` and by `gix-hash`,
+# the object id every gitoxide crate that reads a repository is built on, so
+# that none of them comes in alone, with `git-hash` and `git-repository`,
+# the names gitoxide was published under before it was `gix`; and libgit2,
+# by `git2` and by `libgit2-sys`, the C library under any binding of it.
+crate	git-hash	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
+crate	git-repository	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
+crate	git2	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
+crate	gix	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
+crate	gix-hash	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
+crate	libgit2-sys	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
+# Two crates no crate may bring back (decision 0068, amended 2026-12-20):
+# the SHA-1 with collision detection (sha1dc) and the zlib (zlib-rs) of its
+# own that gitoxide brought, beside OpenSSL's and Debian's (§4, decision
+# 0039).
 crate	sha1dc	-	-	a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)
 crate	zlib-rs	-	-	a zlib beside Debian's, which atomos links (decision 0039, decision 0068)
 # One crate a single crate wraps (decision 0156, amended 2026-12-22):

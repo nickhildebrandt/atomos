@@ -9,9 +9,12 @@
 //! ([`atomos_conformance::generated::registered`]), and each row's
 //! generator is run where it is one of the tree's:
 //!
-//! - `cargo xtask generate host-tools`, the driver's own: `docs/host-tools.md`
-//!   from `ci/tools.tsv` ([`crate::tools::page`]), which the driver writes
-//!   without the product;
+//! - the driver's own, which it writes without the product: `cargo xtask
+//!   generate host-tools`, `docs/host-tools.md` from `ci/tools.tsv`
+//!   ([`crate::tools::page`]), and `cargo xtask generate dependencies`,
+//!   `docs/dependencies.md` from the locks, the manifests and
+//!   `ci/dependencies.tsv` ([`atomos_conformance::dependencies::page`]),
+//!   which the `deps` stage's rule C-DEPS-1 holds the page to in stage 1;
 //! - every other `cargo xtask generate <name>`: handed to
 //!   `atomos-manual-build`, which links the product the driver does not,
 //!   told which names are the driver's so that it holds the rest of the
@@ -36,10 +39,12 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_conformance::dependencies::{self, Licences};
 use atomos_conformance::generated::{REGISTRY, Registered, registered};
 use atomos_output::{Outcome, Output};
 
 use crate::bless::{self, Test};
+use crate::deps::metadata;
 use crate::process::Program;
 use crate::tools;
 
@@ -49,8 +54,62 @@ const GENERATE: &str = "cargo xtask generate ";
 /// The command of a test that writes its files, before its words.
 const BLESS: &str = "cargo xtask bless ";
 
-/// The generator the driver runs itself: the page of the host's tools.
+/// The generator of the page of the host's tools, the driver's own.
 pub const HOST_TOOLS: &str = "host-tools";
+
+/// The generator of the page of the dependency tables, the driver's own.
+pub const DEPENDENCIES: &str = "dependencies";
+
+/// A generator the driver runs itself, without the product.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Driver {
+    /// The page of the host's tools, from `ci/tools.tsv`.
+    HostTools,
+    /// The page of the dependency tables, from the locks, the manifests
+    /// and `ci/dependencies.tsv`.
+    Dependencies,
+}
+
+impl Driver {
+    /// Every one, in the order the driver runs them.
+    pub const ALL: [Self; 2] = [Self::HostTools, Self::Dependencies];
+
+    /// Its word, as `cargo xtask generate` takes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::HostTools => HOST_TOOLS,
+            Self::Dependencies => DEPENDENCIES,
+        }
+    }
+
+    /// The page it writes.
+    #[must_use]
+    pub const fn page(self) -> &'static str {
+        match self {
+            Self::HostTools => tools::PAGE,
+            Self::Dependencies => dependencies::PAGE,
+        }
+    }
+
+    /// Whether its page of the repository at `root` is what it writes, and
+    /// the page written where `write` and it is not.
+    ///
+    /// # Errors
+    ///
+    /// What it is written from not read, or the page not written.
+    pub fn held_or_written(
+        self,
+        root: &Path,
+        write: bool,
+        licences: &dyn Fn() -> Result<Licences, Error>,
+    ) -> Result<bool, Error> {
+        match self {
+            Self::HostTools => host_tools(root, write),
+            Self::Dependencies => dependencies(root, &licences()?, write),
+        }
+    }
+}
 
 /// A command line of `generate`, read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -102,12 +161,9 @@ pub enum Error {
         /// The names the rows give, one after another.
         known: String,
     },
-    /// The driver's own generator has no row.
-    #[error(
-        "{REGISTRY} names no file `{GENERATE}{HOST_TOOLS}` writes: {}",
-        tools::PAGE
-    )]
-    Unregistered,
+    /// A generator of the driver's own has no row.
+    #[error("{REGISTRY} names no file `{GENERATE}{}` writes: its row is {}'s", .0.word(), .0.page())]
+    Unregistered(Driver),
     /// A row's command verifies a list, and writes nothing.
     #[error(
         "{path}: `{generator}` verifies what a bless wrote and writes nothing: name the test \
@@ -133,9 +189,32 @@ pub enum Error {
     /// The list of the host's tools.
     #[error(transparent)]
     Tools(#[from] tools::Error),
-    /// The page of the host's tools could not be written.
-    #[error("writing {} failed", tools::PAGE)]
-    Unwritten(#[source] std::io::Error),
+    /// A page of the driver's own could not be written.
+    #[error("writing {path} failed")]
+    Unwritten {
+        /// The page.
+        path: &'static str,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A file or a directory the page of the dependency tables is written
+    /// from could not be read.
+    #[error("{path} could not be read")]
+    Source {
+        /// The file, from the repository's root.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// Cargo could not say the licences the page of the dependency tables
+    /// is written with.
+    #[error(transparent)]
+    Metadata(#[from] metadata::Error),
+    /// The page of the dependency tables could not be written from them.
+    #[error("{} is not written: {}", dependencies::PAGE, joined(.0))]
+    Dependencies(Vec<atomos_conformance::Finding>),
     /// A program could not be started or waited for.
     #[error(transparent)]
     Program(#[from] crate::process::Error),
@@ -144,12 +223,21 @@ pub enum Error {
     Bless(#[from] bless::Error),
 }
 
+/// The findings that kept a page from being written, one after another.
+fn joined(findings: &[atomos_conformance::Finding]) -> String {
+    findings
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// What a run of `generate` does, from the registry: each part said
 /// before anything runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
-    /// Whether the driver writes the page of the host's tools.
-    pub host_tools: bool,
+    /// The driver's own generators it runs, in [`Driver::ALL`]'s order.
+    pub driver: Vec<Driver>,
     /// What `atomos-manual-build generate` is told after the driver's
     /// names, where it is run at all: the generators named, or none for
     /// every one.
@@ -165,7 +253,7 @@ pub struct Plan {
 /// # Errors
 ///
 /// [`Error::Unknown`] for a name no row gives; [`Error::Unregistered`]
-/// where no row names the driver's own generator; [`Error::Untestable`]
+/// where no row names a generator of the driver's own; [`Error::Untestable`]
 /// for a test that is no command line of `bless`.
 pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
     let mut names: Vec<&str> = Vec::new();
@@ -176,8 +264,11 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
             names.push(name);
         }
     }
-    if !names.contains(&HOST_TOOLS) {
-        return Err(Error::Unregistered);
+    if let Some(missing) = Driver::ALL
+        .into_iter()
+        .find(|driver| !names.contains(&driver.word()))
+    {
+        return Err(Error::Unregistered(missing));
     }
     if let Some(name) = asked
         .names
@@ -193,11 +284,18 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
     let product: Vec<String> = asked
         .names
         .iter()
-        .filter(|name| *name != HOST_TOOLS)
+        .filter(|name| {
+            Driver::ALL
+                .iter()
+                .all(|driver| driver.word() != name.as_str())
+        })
         .cloned()
         .collect();
     let mut plan = Plan {
-        host_tools: every || asked.names.iter().any(|name| name == HOST_TOOLS),
+        driver: Driver::ALL
+            .into_iter()
+            .filter(|driver| every || asked.names.iter().any(|named| named == driver.word()))
+            .collect(),
         product: (every || !product.is_empty()).then_some(product),
         tests: Vec::new(),
         outside: Vec::new(),
@@ -237,6 +335,34 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
     Ok(plan)
 }
 
+/// Whether the file `page` of the repository at `root` is `text`, and it
+/// written where `write` and it is not: whether it was as written.
+///
+/// # Errors
+///
+/// The page not written.
+fn held_or_written(
+    root: &Path,
+    page: &'static str,
+    text: &str,
+    write: bool,
+) -> Result<bool, Error> {
+    let unwritten = |source| Error::Unwritten { path: page, source };
+    let path = root.join(page);
+    let is = std::fs::symlink_metadata(&path).is_ok_and(|found| found.file_type().is_file())
+        && std::fs::read(&path).ok().as_deref() == Some(text.as_bytes());
+    if !is && write {
+        // A link where the page goes is replaced, never written through.
+        if std::fs::symlink_metadata(&path).is_ok_and(|found| found.file_type().is_symlink()) {
+            std::fs::remove_file(&path).map_err(unwritten)?;
+        }
+        // Its directory made where it is not there.
+        std::fs::create_dir_all(path.parent().unwrap_or(root)).map_err(unwritten)?;
+        std::fs::write(&path, text).map_err(unwritten)?;
+    }
+    Ok(is)
+}
+
 /// Whether `docs/host-tools.md` of the repository at `root` is what
 /// `ci/tools.tsv` writes, and it written where `write` and it is not:
 /// whether it was as written.
@@ -246,19 +372,166 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
 /// The list not read, or the page not written.
 pub fn host_tools(root: &Path, write: bool) -> Result<bool, Error> {
     let page = tools::page(&tools::read_file(&root.join(tools::LIST))?);
-    let path = root.join(tools::PAGE);
-    let is = std::fs::symlink_metadata(&path).is_ok_and(|found| found.file_type().is_file())
-        && std::fs::read(&path).ok().as_deref() == Some(page.as_bytes());
-    if !is && write {
-        // A link where the page goes is replaced, never written through.
-        if std::fs::symlink_metadata(&path).is_ok_and(|found| found.file_type().is_symlink()) {
-            std::fs::remove_file(&path).map_err(Error::Unwritten)?;
+    held_or_written(root, tools::PAGE, &page, write)
+}
+
+/// The members' places a pattern of `[workspace] members` names in the
+/// working tree at `root`, as the rule expands them: each segment with a
+/// `*` matched against the directories there, in order.
+///
+/// # Errors
+///
+/// A directory there could not be listed.
+fn expanded(root: &Path, pattern: &str) -> Result<Vec<String>, Error> {
+    let mut places = vec![String::new()];
+    for segment in pattern.split('/').filter(|segment| !segment.is_empty()) {
+        let mut next = Vec::new();
+        for place in places {
+            let joined = |name: &str| {
+                if place.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{place}/{name}")
+                }
+            };
+            if !segment.contains('*') {
+                next.push(joined(segment));
+                continue;
+            }
+            let listed = std::fs::read_dir(root.join(&place))
+                .and_then(Iterator::collect::<Result<Vec<_>, _>>);
+            let entries = match listed {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(source) => {
+                    return Err(Error::Source {
+                        path: format!("{place}/"),
+                        source,
+                    });
+                }
+            };
+            let mut names = Vec::new();
+            for entry in entries {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if entry.path().is_dir() && dependencies::matches_segment(segment, &name) {
+                    names.push(joined(&name));
+                }
+            }
+            names.sort();
+            next.extend(names);
         }
-        // Its directory made where it is not there.
-        std::fs::create_dir_all(path.parent().unwrap_or(root)).map_err(Error::Unwritten)?;
-        std::fs::write(&path, page).map_err(Error::Unwritten)?;
+        places = next;
     }
-    Ok(is)
+    Ok(places)
+}
+
+/// What the page of the dependency tables is written from, as the working
+/// tree of the repository at `root` holds it now -- what a person changed
+/// and has not yet staged among it: the root's manifest and lock, the
+/// manifest of every member the root names, read as the rule reads them
+/// ([`dependencies::member_patterns`]), the fuzz targets' manifest and
+/// lock, the list of judgements and the decision records, each where it is
+/// there; a symbolic link among them as a link, never followed.
+///
+/// # Errors
+///
+/// A directory could not be listed, or a file could not be read.
+fn sources(root: &Path) -> Result<atomos_conformance::Tree, Error> {
+    let unread = |path: &str| {
+        let path = path.to_owned();
+        move |source| Error::Source { path, source }
+    };
+    let mut paths: Vec<String> = [
+        "Cargo.toml",
+        "Cargo.lock",
+        "fuzz/Cargo.toml",
+        "fuzz/Cargo.lock",
+        "ci/dependencies.tsv",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let manifest = match std::fs::read_to_string(root.join("Cargo.toml")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(source) => return Err(unread("Cargo.toml")(source)),
+    };
+    for pattern in dependencies::member_patterns(&manifest).unwrap_or_default() {
+        for place in expanded(root, &pattern)? {
+            paths.push(format!("{place}/Cargo.toml"));
+        }
+    }
+    let decisions = "docs/decisions/";
+    match std::fs::read_dir(root.join(decisions)) {
+        Ok(entries) => {
+            let mut names = Vec::new();
+            for entry in entries {
+                let entry = entry.map_err(unread(decisions))?;
+                names.push(format!(
+                    "{decisions}{}",
+                    entry.file_name().to_string_lossy()
+                ));
+            }
+            names.sort();
+            paths.extend(names);
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(source) => return Err(unread(decisions)(source)),
+    }
+    let mut tree = atomos_conformance::Tree::new();
+    for path in paths {
+        let at = root.join(&path);
+        match std::fs::symlink_metadata(&at) {
+            Ok(found) if found.file_type().is_symlink() => tree.insert_link(path),
+            Ok(found) if found.is_file() => {
+                let bytes = std::fs::read(&at).map_err(unread(&path))?;
+                tree.insert(path, bytes);
+            }
+            // Not there, or a directory: nothing the page is written from.
+            _ => {}
+        }
+    }
+    Ok(tree)
+}
+
+/// The licence each package of the workspace's graph and of the fuzz
+/// targets' declares, as `cargo metadata` reads its manifest, from the
+/// locks, offline: a package that declares none, by a licence file alone,
+/// is left out.
+///
+/// # Errors
+///
+/// Cargo could not be asked, refused, or answered out of its form.
+pub fn licences(root: &Path, cargo: &Program) -> Result<Licences, Error> {
+    let mut projects = vec![(root.to_path_buf(), "the workspace")];
+    if root.join("fuzz/Cargo.toml").is_file() {
+        projects.push((root.join("fuzz"), "the fuzz targets"));
+    }
+    let mut licences = Licences::new();
+    for (directory, project) in projects {
+        let graph = metadata::asked(&directory, project, cargo)?;
+        licences.extend(graph.packages.into_iter().filter_map(|package| {
+            let licence = package.license?;
+            Some(((package.name, package.version), licence))
+        }));
+    }
+    Ok(licences)
+}
+
+/// Whether `docs/dependencies.md` of the repository at `root` is what the
+/// locks, the manifests and `ci/dependencies.tsv` of its working tree and
+/// `licences` write, and it written where `write` and it is not: whether
+/// it was as written.
+///
+/// # Errors
+///
+/// A file not read, the page not written from them -- the lock not there,
+/// a lock Cargo does not write or a root manifest that is no TOML -- or not
+/// written.
+pub fn dependencies(root: &Path, licences: &Licences, write: bool) -> Result<bool, Error> {
+    let tree = sources(root)?;
+    let page = dependencies::page(&tree, licences).map_err(Error::Dependencies)?;
+    held_or_written(root, dependencies::PAGE, &page, write)
 }
 
 /// What runs the parts of a plan that start programs: the product's
@@ -268,6 +541,9 @@ pub(crate) struct Runners<'a> {
     pub(crate) product: &'a dyn Fn(&[String]) -> Result<bool, Error>,
     /// The test, with its files written where `true`: whether it passed.
     pub(crate) test: &'a dyn Fn(&Test, bool) -> Result<bool, Error>,
+    /// The licences Cargo's metadata says, which the page of the
+    /// dependency tables is written with.
+    pub(crate) licences: &'a dyn Fn() -> Result<Licences, Error>,
 }
 
 /// `asked` run on the repository at `root`, its parts said to `output`:
@@ -286,22 +562,27 @@ pub(crate) fn run(
     let text = std::fs::read_to_string(root.join(REGISTRY)).map_err(Error::Unread)?;
     let plan = plan(&registered(&text), asked)?;
     let mut held = true;
-    if plan.host_tools {
-        let was = host_tools(root, !asked.check)?;
+    for driver in &plan.driver {
+        let (page, was) = (
+            driver.page(),
+            driver.held_or_written(root, !asked.check, runners.licences)?,
+        );
         let (outcome, said) = match (was, asked.check) {
-            (true, _) => (Outcome::Held, "as the list writes it"),
-            (false, true) => (Outcome::Failed, "not what the list writes"),
+            (true, _) => (Outcome::Held, "as its sources write it"),
+            (false, true) => (Outcome::Failed, "not what its sources write"),
             (false, false) => (Outcome::Held, "written"),
         };
         held &= was || !asked.check;
-        output.outcome(outcome, tools::PAGE, said);
+        output.outcome(outcome, page, said);
     }
     if let Some(names) = &plan.product {
         let mut arguments = vec!["generate".to_owned()];
         if asked.check {
             arguments.push("--check".to_owned());
         }
-        arguments.extend(["--driver".to_owned(), HOST_TOOLS.to_owned()]);
+        for driver in Driver::ALL {
+            arguments.extend(["--driver".to_owned(), driver.word().to_owned()]);
+        }
         arguments.extend(names.iter().cloned());
         held &= (runners.product)(&arguments)?;
     }
@@ -394,9 +675,11 @@ pub fn task(arguments: &[String]) -> ExitCode {
     let test = |test: &Test, write: bool| -> Result<bool, Error> {
         Ok(test.program(&root, write).run_in_place()?.status() == 0)
     };
+    let metadata = || licences(&root, &Program::cargo());
     let runners = Runners {
         product: &product,
         test: &test,
+        licences: &metadata,
     };
     match listed_around(&root, &asked, &output, &runners) {
         Ok(true) => ExitCode::SUCCESS,
@@ -416,7 +699,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Asked, Error, HOST_TOOLS, Misused, Plan, Runners, host_tools, plan, read_command, run,
+        Asked, Driver, Error, HOST_TOOLS, Licences, Misused, Plan, Runners, dependencies,
+        host_tools, metadata, plan, read_command, run,
     };
     use crate::bless::Test;
 
@@ -427,6 +711,7 @@ mod tests {
     /// The registry of a test's own: a row of each kind.
     const ROWS: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
         docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
+        docs/dependencies.md\tcargo xtask generate dependencies\tci/dependencies.tsv\tthe tables\n\
         docs/r.md\tcargo xtask generate requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
         manual/a.txt\tcargo xtask generate vocabulary\tmanual/t.yaml\tthe words\n\
         crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n\
@@ -482,7 +767,7 @@ mod tests {
         assert_eq!(
             plan(&rows, &Asked::default()).expect("planned"),
             Plan {
-                host_tools: true,
+                driver: Driver::ALL.to_vec(),
                 product: Some(Vec::new()),
                 tests: vec![translations(), oracle()],
                 outside: vec![
@@ -507,7 +792,7 @@ mod tests {
         assert_eq!(
             named(HOST_TOOLS),
             Plan {
-                host_tools: true,
+                driver: vec![Driver::HostTools],
                 product: None,
                 tests: Vec::new(),
                 outside: Vec::new(),
@@ -516,7 +801,7 @@ mod tests {
         assert_eq!(
             named("vocabulary"),
             Plan {
-                host_tools: false,
+                driver: Vec::new(),
                 product: Some(words("vocabulary")),
                 tests: Vec::new(),
                 outside: Vec::new(),
@@ -525,6 +810,10 @@ mod tests {
         assert_eq!(
             named("requirements host-tools").product,
             Some(words("requirements"))
+        );
+        assert_eq!(
+            named("dependencies requirements").driver,
+            vec![Driver::Dependencies]
         );
     }
 
@@ -543,8 +832,8 @@ mod tests {
         .expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "`tools` is no generator a row of ci/generated.tsv names: host-tools, requirements, \
-             vocabulary"
+            "`tools` is no generator a row of ci/generated.tsv names: host-tools, dependencies, \
+             requirements, vocabulary"
         );
         let without = ROWS.replace(
             "cargo xtask generate host-tools",
@@ -552,8 +841,18 @@ mod tests {
         );
         assert!(matches!(
             plan(&registered(&without), &Asked::default()),
-            Err(Error::Unregistered)
+            Err(Error::Unregistered(Driver::HostTools))
         ));
+        let without = ROWS.replace(
+            "cargo xtask generate dependencies",
+            "cargo xtask generate tables",
+        );
+        let refused = plan(&registered(&without), &Asked::default()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "ci/generated.tsv names no file `cargo xtask generate dependencies` writes: its row \
+             is docs/dependencies.md's"
+        );
         for broken in ["cargo xtask bless a --features qemu", "cargo xtask bless a"] {
             let rows = ROWS.replace("cargo xtask bless a translations", broken);
             let refused = plan(&registered(&rows), &Asked::default()).expect_err("refused");
@@ -575,10 +874,13 @@ mod tests {
     }
 
     /// A workspace of a test's own: the registry, the list of the host's
-    /// tools from the repository, and the page as it writes it or not.
+    /// tools from the repository, a workspace of no member and its lock,
+    /// and the pages as they write them or not.
     fn workspace(root: &std::path::Path) {
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::create_dir_all(root.join("docs")).expect("made");
+        std::fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = []\n").expect("written");
+        std::fs::write(root.join("Cargo.lock"), "version = 4\n").expect("written");
         std::fs::write(root.join("ci/generated.tsv"), ROWS).expect("written");
         std::fs::write(
             root.join("ci/tools.tsv"),
@@ -609,9 +911,11 @@ mod tests {
             tested.borrow_mut().push((test.package.clone(), write));
             Ok(*test_passes.borrow())
         };
+        let none = || -> Result<Licences, Error> { Ok(Licences::new()) };
         let runners = Runners {
             product: &product,
             test: &test,
+            licences: &none,
         };
         let checked = Asked {
             check: true,
@@ -622,15 +926,20 @@ mod tests {
             "no page yet"
         );
         assert!(!root.join("docs/host-tools.md").exists(), "nothing written");
+        assert!(
+            !root.join("docs/dependencies.md").exists(),
+            "nothing written"
+        );
         assert!(run(root, &Asked::default(), &output, &runners).expect("ran"));
         assert!(host_tools(root, false).expect("compared"));
+        assert!(dependencies(root, &Licences::new(), false).expect("compared"));
         assert!(run(root, &checked, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
             [
-                "generate --check --driver host-tools",
-                "generate --driver host-tools",
-                "generate --check --driver host-tools",
+                "generate --check --driver host-tools --driver dependencies",
+                "generate --driver host-tools --driver dependencies",
+                "generate --check --driver host-tools --driver dependencies",
             ]
         );
         assert_eq!(
@@ -673,7 +982,7 @@ mod tests {
         assert!(run(root, &named, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
-            ["generate --check --driver host-tools vocabulary"]
+            ["generate --check --driver host-tools --driver dependencies vocabulary"]
         );
         assert!(tested.borrow().is_empty());
     }
@@ -687,9 +996,11 @@ mod tests {
         let output = Output::new(false);
         let never = |_: &[String]| -> Result<bool, Error> { Ok(true) };
         let untested = |_: &Test, _: bool| -> Result<bool, Error> { Ok(true) };
+        let none = || -> Result<Licences, Error> { Ok(Licences::new()) };
         let runners = Runners {
             product: &never,
             test: &untested,
+            licences: &none,
         };
         assert!(matches!(
             run(root, &Asked::default(), &output, &runners),
@@ -701,5 +1012,120 @@ mod tests {
         assert_eq!(refused.to_string(), "writing docs/host-tools.md failed");
         std::fs::remove_file(root.join("ci/tools.tsv")).expect("removed");
         assert!(matches!(host_tools(root, false), Err(Error::Tools(_))));
+        // The page of the dependency tables: its lock not there, and a
+        // directory where a member's manifest is read.
+        std::fs::remove_file(root.join("Cargo.lock")).expect("removed");
+        let unwritten = dependencies(root, &Licences::new(), false).expect_err("not written");
+        assert_eq!(
+            unwritten.to_string(),
+            "docs/dependencies.md is not written: Cargo.lock:0:0: Cargo.lock is not there, and \
+             the dependency tables count from it: a check with nothing to read holds nothing \
+             (§10) (C-DEPS-1, §4)"
+        );
+        std::fs::create_dir_all(root.join("docs/decisions")).expect("made");
+        std::fs::write(root.join("docs/decisions/0001-a.md"), [0xff]).expect("written");
+        std::fs::create_dir_all(root.join("crates/atomos-a/Cargo.toml/inner")).expect("made");
+        std::fs::write(root.join("Cargo.lock"), "version = 4\n").expect("written");
+        assert!(!dependencies(root, &Licences::new(), true).expect("written"));
+        assert!(dependencies(root, &Licences::new(), false).expect("held"));
+        // A link among the sources is the tree's as a link, never followed:
+        // the fuzz targets' manifest through one is no manifest read.
+        std::fs::create_dir_all(root.join("fuzz")).expect("made");
+        std::fs::write(root.join("elsewhere.toml"), "[package]\nname = \"x\"\n").expect("written");
+        std::os::unix::fs::symlink(root.join("elsewhere.toml"), root.join("fuzz/Cargo.toml"))
+            .expect("linked");
+        assert!(dependencies(root, &Licences::new(), false).expect("held"));
+        // A directory of the sources that cannot be listed stops the page.
+        std::fs::remove_dir_all(root.join("docs/decisions")).expect("removed");
+        std::fs::write(root.join("docs/decisions"), "no directory").expect("written");
+        let unlisted = dependencies(root, &Licences::new(), false).expect_err("not listed");
+        assert_eq!(unlisted.to_string(), "docs/decisions/ could not be read");
+    }
+
+    /// Verifies: REQ-DEP-19. Technique: partition over where a member sits
+    /// (one directory below `crates/`, two, as movedomain's domains put
+    /// them). Oracle: specification -- the page reads the members the root
+    /// names, as the rule reads them, wherever they sit.
+    #[test]
+    fn a_member_below_a_domain_s_directory_is_read_as_the_rule_reads_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\", \"crates/*/atomos-*\"]\n",
+        )
+        .expect("written");
+        for (place, name, dependency) in [
+            ("crates/atomos-a", "atomos-a", "x"),
+            ("crates/net/atomos-b", "atomos-b", "y"),
+        ] {
+            std::fs::create_dir_all(root.join(place)).expect("made");
+            std::fs::write(
+                root.join(format!("{place}/Cargo.toml")),
+                format!("[package]\nname = \"{name}\"\n\n[dependencies]\n{dependency} = \"1\"\n"),
+            )
+            .expect("written");
+        }
+        let registry = "source = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+        std::fs::write(
+            root.join("Cargo.lock"),
+            format!(
+                "version = 4\n\n[[package]]\nname = \"atomos-a\"\nversion = \"0.1.0\"\n\
+                 dependencies = [\"x\"]\n\n[[package]]\nname = \"atomos-b\"\n\
+                 version = \"0.1.0\"\ndependencies = [\"y\"]\n\n[[package]]\nname = \"x\"\n\
+                 version = \"1.0.0\"\n{registry}\n[[package]]\nname = \"y\"\n\
+                 version = \"1.2.0\"\n{registry}"
+            ),
+        )
+        .expect("written");
+        let licences = Licences::from([(("y".to_owned(), "1.2.0".to_owned()), "MIT".to_owned())]);
+        assert!(!dependencies(root, &licences, true).expect("written"));
+        let page = std::fs::read_to_string(root.join("docs/dependencies.md")).expect("read");
+        assert!(
+            page.contains("| `x` | 1.0.0 | (not declared) | a |"),
+            "{page}"
+        );
+        assert!(page.contains("| `y` | 1.2.0 | MIT | b |"), "{page}");
+        assert!(page.contains("## Linked by a member (2)"), "{page}");
+        // A pattern whose directory is not there names no member; one
+        // whose directory is a file, or a root manifest that is a
+        // directory, stops the page; a root manifest not there is the
+        // rule's own finding.
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/*\", \"nowhere/*\"]\n",
+        )
+        .expect("written");
+        assert!(!dependencies(root, &licences, false).expect("compared"));
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"Cargo.lock/*\"]\n",
+        )
+        .expect("written");
+        let unlisted = dependencies(root, &licences, false).expect_err("not listed");
+        assert_eq!(unlisted.to_string(), "Cargo.lock/ could not be read");
+        std::fs::remove_file(root.join("Cargo.toml")).expect("removed");
+        assert!(matches!(
+            dependencies(root, &licences, false),
+            Err(Error::Dependencies(_))
+        ));
+        std::fs::create_dir(root.join("Cargo.toml")).expect("made");
+        let unread = dependencies(root, &licences, false).expect_err("not read");
+        assert_eq!(unread.to_string(), "Cargo.toml could not be read");
+    }
+
+    /// Verifies: REQ-DEP-19. Technique: error guessing (a directory Cargo
+    /// finds no workspace in). Oracle: specification -- the licences are
+    /// Cargo's to say, and its refusal stops the page.
+    #[test]
+    fn the_licences_are_cargo_s_and_its_refusal_stops_the_page() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let refused = super::licences(directory.path(), &crate::process::Program::cargo())
+            .expect_err("no workspace");
+        assert!(
+            matches!(refused, Error::Metadata(metadata::Error::Refused { .. })),
+            "{refused:?}"
+        );
     }
 }

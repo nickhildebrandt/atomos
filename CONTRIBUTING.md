@@ -657,8 +657,46 @@ published go without a version, as the fuzz targets name the workspace's
 crates by their paths. It is held to that: the `lint` stage's rule of §7a
 rule 17 fails a path dependency, in any manifest of the repository, that
 names no crate of the workspace under `crates/`.
-The `deps` stage fails when a direct dependency in any `Cargo.toml` has no
-corresponding entry under `docs/decisions/`.
+
+**The dependency tables (C-DEPS-1).** Every direct dependency -- of a crate
+of the workspace or of the fuzz targets -- is judged once, in a row of
+`ci/dependencies.tsv` (the owner, 2026-12-20; roadmap M3.101): the version
+judged, by the part Cargo counts compatible versions by (`1`, `0.22`); the
+decision records that decide it, by their numbers; the four fields of their
+paragraph -- what it does, why this one, the alternative, what dropping it
+costs; its maintainers' health, as read and when; its pain, one (no burden)
+to five (act now); and what to do: `keep`, `watch`, `update M<row>` or
+`replace M<row>`, the roadmap's row that carries the work. To remove one is
+no recommendation: a dependency judged removable is removed in the change
+that judges it so. Only a record in force decides -- accepted, amended, or
+superseded in part -- and a row that no cited record in force decides is
+a dated debt (`until:`, `row:`) until one does (the coordinator,
+2026-12-24). The `deps` stage's rule C-DEPS-1 fails a direct dependency
+without its row, a row without its dependency or twice, a row judged at
+another version than the lock resolves, a cited record that does not name
+the crate, a row no record in force decides that is no debt, a pain
+outside one to five, a recommendation of another form, or naming a row the
+roadmap does not hold or holds as built (90 % or more), and a list that
+does not declare its columns.
+
+`docs/dependencies.md` is written from the list, the locks and the
+licences `cargo metadata` reads by `cargo xtask generate dependencies`, in
+two tables -- what a member of the workspace links, and what serves
+development alone -- with what the lock and the metadata say of each
+counted, never written by hand: its version, its licence, the crates of
+ours that use it, the packages it alone brings into the lock's graph and
+those beneath it. The licences are Cargo's to say, so stage 2 holds the
+page to its writing, as every generated file of `ci/generated.tsv` is.
+
+**No Git library (C-DEPS-2, class S).** atomos's own code depends on no
+library of Git's (Q-491, 2026-12-16; Q-423 as amended 2026-12-20): what
+atomos needs of a history it writes in Rust, and Git stays a person's
+optional tool outside it. `ci/owners.tsv` bans gitoxide -- `gix`; `gix-hash`,
+the object id each of its crates that reads a repository is built on; and
+`git-repository` and `git-hash`, their names before -- and libgit2 --
+`git2`, and `libgit2-sys` under any binding -- from every graph, and
+cargo-deny refuses any of them however it comes in. Keeping Git out is the
+decision itself, a security invariant, not the memory of a removal.
 
 ### One owner per data format (C-FORMATS-1, C-FORMATS-2)
 
@@ -938,7 +976,10 @@ Every crate of the workspace has its row in the table below, saying its
 responsibility, and every row names a crate of the workspace: the `deps`
 stage's rule C-CRATES-1 (`atomos-conformance`) holds the table and the members of
 `Cargo.toml` to one list, at every commit. How many crates there are is
-written nowhere by hand; the list is the count (roadmap M0.111). A crate is
+written nowhere by hand; the list is the count (roadmap M0.111). Every
+crate atomos builds, the fuzz targets' package among them, is named
+`atomos-` and its words, lower-case letters and digits with a hyphen
+between two (C-WORKSPACE-1, the `deps` stage's; STD-NAME-05). A crate is
 created when its responsibility is named, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try,
 everything depends on everything.
@@ -6777,7 +6818,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, no conflict's marker (C-COMMIT-1, §9), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |

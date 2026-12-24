@@ -658,7 +658,7 @@ entered by the block that adds it.
 | Q-420 | - | in force | owed: RELEASE, DOCS |
 | Q-421 | - | in force | owed: DOCS |
 | Q-422 | - | in force | owed: CLI, CONFIG |
-| Q-423 | amended 2026-12-20 | in force in part; superseded in part by Q-423, as amended 2026-12-20 | none: carried by 0068 |
+| Q-423 | amended 2026-12-20 | in force in part; superseded in part by Q-423, as amended 2026-12-20 | REQ-DEP-22 |
 | Q-424 | amended 2026-12-20 | in force | REQ-BOOT-132; owed: INSTALL, VM, IMAGE |
 | Q-425 | - | in force | owed: VM, IMAGE |
 | Q-426 | - | in force | REQ-LOGIN-115, REQ-LOGIN-125; owed: VM, CONFIG |
@@ -726,7 +726,7 @@ entered by the block that adds it.
 | Q-488 | amended 2026-12-20 | in force | owed: CLUSTER, CONFIG |
 | Q-489 | amended 2026-12-20 | in force | REQ-SIGN-76, REQ-VAULT-107, REQ-VAULT-123, REQ-VAULT-153, REQ-VAULT-187; owed: IDENTITY |
 | Q-490 | - | in force | REQ-BOOT-124, REQ-VAULT-113; owed: DEP |
-| Q-491 | amended 2026-12-20 | in force | REQ-SIGN-125, REQ-VAULT-184; owed: CONFIG, FLEET |
+| Q-491 | amended 2026-12-20 | in force | REQ-DEP-22, REQ-SIGN-125, REQ-VAULT-184; owed: CONFIG, FLEET |
 | Q-492 | amended 2026-12-20 | in force | REQ-FIREWALL-68, REQ-FIREWALL-70, REQ-FIREWALL-71; owed: NET |
 | Q-493 | - | in force | owed: NET, INSTALL |
 | Q-494 | - | in force | REQ-FIREWALL-72 |
@@ -1180,7 +1180,7 @@ entered by the block that adds it.
 | M3.98 | - | in force | owed: TEST |
 | M3.99 | 2026-12-22 | in force | none: every area it names records why it yields none there |
 | M3.100 | - | in force | REQ-CI-578, REQ-CI-583 |
-| M3.101 | - | in force | owed: DEP |
+| M3.101 | - | in force | REQ-DEP-19, REQ-DEP-20, REQ-DEP-21 |
 | M3.102 | 2026-12-20 | in force | owed: DEP |
 | M3.103 | - | in force | owed: CONFIG |
 | M3.104 | - | in force | owed: FORMAT, DEP |

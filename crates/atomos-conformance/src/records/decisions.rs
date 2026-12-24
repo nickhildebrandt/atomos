@@ -361,6 +361,19 @@ pub(crate) fn out_of_force(text: &str) -> Option<&'static str> {
         .map(State::word)
 }
 
+/// Whether the record `text` is in force by the state its header's Status
+/// begins with -- accepted, amended, or superseded in part, the rest of it
+/// in force -- and so decides what it says; a proposed, superseded,
+/// absorbed or withdrawn record, or one whose Status reads as no state,
+/// decides nothing (C-DEPS-1).
+pub(crate) fn in_force(text: &str) -> bool {
+    let record = header(DECISIONS, "", text, &mut Vec::new());
+    matches!(
+        record.state,
+        Some(State::Accepted | State::Amended | State::SupersededInPart)
+    )
+}
+
 /// The record `text` at `path`, decision `number`, read from its title and
 /// its header; what is wrong with them is added to `findings`.
 fn header(path: &str, number: &str, text: &str, findings: &mut Vec<Finding>) -> Record {
@@ -717,6 +730,31 @@ fn row(
 mod tests {
     use super::{State, cells, check, fields, linked, number_of, out_of_force, read};
     use crate::{Finding, Tree};
+
+    /// Verifies: REQ-DEP-20. Technique: partition over the seven states
+    /// and a Status of none. Oracle: specification (docs/decisions/README.md:
+    /// accepted, amended and superseded in part are in force).
+    #[test]
+    fn a_record_decides_only_in_force() {
+        let record = |status: &str| {
+            format!(
+                "# 0001 -- A\n\n**Date:** 2026-12-24 \u{b7} **Status:** {status}\n\n## Context\n"
+            )
+        };
+        for (status, decides) in [
+            ("proposed (to the coordinator)", false),
+            ("accepted 2026-12-24", true),
+            ("amended; accepted 2026-12-13", true),
+            ("superseded in part; accepted", true),
+            ("superseded", false),
+            ("absorbed", false),
+            ("withdrawn", false),
+            ("decided", false),
+        ] {
+            assert_eq!(super::in_force(&record(status)), decides, "{status}");
+        }
+        assert!(!super::in_force("# 0001 -- A\n\n**Date:** 2026-12-24\n"));
+    }
 
     /// Verifies: C-TECHNOLOGY-1. Technique: partition of a header's
     /// states -- each of the seven, and none said. Oracle: specification --
