@@ -262,6 +262,12 @@ const CONFORMANT: &[(&str, &str)] = &[
         "ci/owners.tsv",
         "# The one owner table.\n# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
     ),
+    // The format table of no rows (C-FORMATS-1, C-FORMATS-2).
+    (
+        "ci/formats.tsv",
+        "# The data formats' owners.\n# kind: data\n\
+         # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\n",
+    ),
     // The SHA-256s a build computes itself, none (\u{a7}13 digests).
     (
         "ci/digests.tsv",
