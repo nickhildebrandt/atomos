@@ -134,7 +134,8 @@ pub type Data<'a> = dyn BufRead + 'a;
 /// [`Error::Open`] where the file cannot be opened, [`Error::Unsupported`]
 /// where it is no archive of a type the reader reads, or no regular file;
 /// [`Error::Damaged`] where it cannot be read through,
-/// [`Error::TooManyEntries`] beyond the limit, [`Error::Reader`] where the
+/// [`Error::TooManyEntries`] beyond the limit, [`Error::TooManyFolders`]
+/// where its names make more folders than that, [`Error::Reader`] where the
 /// reader failed, and [`Error::Cancelled`] where `control` was cancelled.
 pub fn open(
     reader: &Reader,
@@ -156,10 +157,11 @@ pub fn open(
         source: failure,
     })?;
     let (format, entries, refused) = listed(&mut session, path, modified, limits, control)?;
+    let listing = Listing::new(entries, refused, limits, control)?;
     Ok(Archive {
         path: path.to_owned(),
         format,
-        listing: Listing::new(entries, refused),
+        listing,
         size,
         modified,
         modifiable: is_modifiable(path, format),

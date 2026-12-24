@@ -579,7 +579,11 @@ pub fn failure(error: &Error) -> String {
         // damaged, and the journal keeps how the reader failed.
         Error::Damaged { .. } | Error::Reader { .. } => translated(DAMAGED),
         Error::Encrypted { entry } => filled(ENCRYPTED, &[entry]),
-        Error::TooManyEntries { limit } => filled(TOO_MANY_ENTRIES, &[&limit.to_string()]),
+        // The folders an archive's names make are entries of its listing,
+        // bounded by the same limit.
+        Error::TooManyEntries { limit } | Error::TooManyFolders { limit } => {
+            filled(TOO_MANY_ENTRIES, &[&limit.to_string()])
+        }
         // What the system said decides what the person can do: free some
         // space, write elsewhere, or ask for the right.
         Error::Write {
