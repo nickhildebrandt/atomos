@@ -10,9 +10,12 @@
 //!   input a machine reads, and each reader is fuzzed (M0.17): the
 //!   [`ethernet`] frame, PPPoE's [`discovery`] and [`session`] stages, and
 //!   [`ppp`]'s packets, the control packets of LCP and the network control
-//!   protocols, their options, PAP's and CHAP's.
+//!   protocols, their options and the types of LCP's and IPCP's, PAP's
+//!   and CHAP's.
 //! - **The [`negotiation`] automaton** of RFC 1661 section 4, which LCP,
-//!   IPCP and IPv6CP each run, its timers events and its packets actions.
+//!   IPCP and IPv6CP each run, its timers events and its packets actions;
+//!   and the access concentrator's end of LCP and IPCP on it,
+//!   [`negotiation::concentrator`], which the provider simulator runs.
 //!
 //! ## Why it is a crate of its own
 //!

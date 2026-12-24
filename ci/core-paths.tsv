@@ -137,7 +137,7 @@ crates/atomos-pppoe/src/ppp/control.rs	The control packets of LCP and of the net
 crates/atomos-pppoe/src/ppp/options.rs	The configuration options a Configure-Request, -Ack, -Nak and -Reject carry (RFC 1661 section 6) -- read from outside (M0.17)
 crates/atomos-pppoe/src/ppp/pap.rs	PAP's packets (RFC 1334 section 2.2) -- read from outside (M0.17)
 crates/atomos-pppoe/src/ppp/chap.rs	CHAP's packets (RFC 1994 section 4) -- read from outside (M0.17)
-crates/atomos-pppoe/src/negotiation.rs	The option negotiation automaton of RFC 1661 section 4, which LCP and every network control protocol run -- read from outside (M0.17)
+crates/atomos-pppoe/src/negotiation/mod.rs	The option negotiation automaton of RFC 1661 section 4, which LCP and every network control protocol run -- read from outside (M0.17)
 crates/atomos-network-pppoe/src/authentication.rs	How the session proves to the access concentrator who it is -- read from outside (M0.17)
 
 # A reader of what comes from outside (M0.17): DNS's wire format, which
