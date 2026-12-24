@@ -162,6 +162,11 @@ const PLACES: [atomos_cache::collection::Place; 2] = [
 /// path, the bytes of the disk it takes, when it was last used and whether
 /// a root reaches it -- the root registered, anchored at a record beside
 /// it.
+///
+/// Each is weighed once it is on the disk, its blocks allocated: XFS counts
+/// a fresh file's delayed allocation and its blocks both for an instant
+/// while it allocates them (measurement 0334), and a weight read in that
+/// instant is not the one the collection reads.
 fn laid(root: &Path, drawn: &[Drawn]) -> Vec<(String, PathBuf, u64, std::time::SystemTime, bool)> {
     use atomos_cache::roots::{Anchor, Registration, Root, Roots};
     use atomos_cache::usage::Reference;
@@ -184,14 +189,14 @@ fn laid(root: &Path, drawn: &[Drawn]) -> Vec<(String, PathBuf, u64, std::time::S
             std::fs::write(&path, vec![7; *bytes]).expect("written");
             (name, path)
         };
-        let weighed =
-            std::os::unix::fs::MetadataExt::blocks(&std::fs::metadata(&path).expect("there")) * 512;
         let used = oldest - std::time::Duration::from_secs(*before);
         std::fs::File::options()
             .write(true)
             .open(&path)
-            .and_then(|file| file.set_modified(used))
-            .expect("aged");
+            .and_then(|file| file.set_modified(used).and_then(|()| file.sync_all()))
+            .expect("aged, and on the disk");
+        let weighed =
+            std::os::unix::fs::MetadataExt::blocks(&std::fs::metadata(&path).expect("there")) * 512;
         laid.push((
             format!("{} {name}", PLACES[*place].name),
             path,
@@ -224,60 +229,102 @@ fn laid(root: &Path, drawn: &[Drawn]) -> Vec<(String, PathBuf, u64, std::time::S
     laid
 }
 
+/// A cache laid as `drawn` and collected under `cap`: without a cap, a
+/// collection takes exactly what no root reaches; with one, it then takes
+/// what is reached, longest unused first, until the cache fits -- and never
+/// a file that is not an entry; what it says it kept and freed is what was
+/// laid.
+fn collected_as_laid(drawn: &[Drawn], cap: Option<u64>) -> Result<(), TestCaseError> {
+    use atomos_cache::collection::{Domain, Policy};
+    let root = place();
+    let laid = laid(root.path(), drawn);
+    let theirs = root.path().join("steps/ab/notes");
+    std::fs::create_dir_all(root.path().join("steps/ab")).expect("made");
+    std::fs::write(&theirs, b"not an entry").expect("written");
+    let collected = Domain::new(root.path(), &PLACES)
+        .collect(&Policy::reached(cap))
+        .expect("collected");
+    prop_assert!(theirs.exists(), "not an entry, never taken");
+    let (kept, gone): (Vec<_>, Vec<_>) = laid.iter().partition(|entry| entry.1.exists());
+    let bytes = |entries: &[&(String, PathBuf, u64, std::time::SystemTime, bool)]| {
+        entries.iter().map(|entry| entry.2).sum::<u64>()
+    };
+    prop_assert_eq!(collected.kept.bytes, bytes(&kept));
+    prop_assert_eq!(
+        collected.unreached.bytes + collected.over_cap.bytes,
+        bytes(&gone)
+    );
+    prop_assert!(
+        kept.iter().all(|entry| entry.4),
+        "nothing unreached is kept"
+    );
+    match cap {
+        None => prop_assert!(
+            gone.iter().all(|entry| !entry.4),
+            "without a cap, nothing reached goes"
+        ),
+        Some(cap) => {
+            prop_assert!(bytes(&kept) <= cap, "under the cap");
+            // Least recently used: every reached entry that went was
+            // used no later than every one kept.
+            let latest_gone = gone
+                .iter()
+                .filter(|entry| entry.4)
+                .map(|entry| entry.3)
+                .max();
+            let earliest_kept = kept.iter().map(|entry| entry.3).min();
+            if let (Some(gone), Some(kept)) = (latest_gone, earliest_kept) {
+                prop_assert!(gone <= kept, "the longest unused went first");
+            }
+            // And no more went than the cap needed: the last to go was
+            // what took the cache over it.
+            if let Some(last) = gone
+                .iter()
+                .filter(|entry| entry.4)
+                .max_by_key(|entry| entry.3)
+            {
+                prop_assert!(bytes(&kept) + last.2 > cap, "no more than needed");
+            }
+        }
+    }
+    Ok(())
+}
+
 proptest! {
     // Fewer than the tier's count: each case lays a cache of its own on
     // disk and collects it there.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Without a cap, a collection takes exactly what no root reaches; with
-    /// one, it then takes what is reached, longest unused first, until the
-    /// cache fits -- and never a file that is not an entry.
+    /// Any cache, under any cap or none ([`collected_as_laid`]).
     #[test]
     fn a_collection_keeps_what_is_reached_and_under_a_cap_the_most_lately_used(
         drawn in vec((0..2usize, 0..2_000usize, 0..100_000u64, any::<bool>()), 0..40),
         cap in proptest::option::of(0..40_000u64),
     ) {
-        use atomos_cache::collection::{Domain, Policy};
-        let root = place();
-        let laid = laid(root.path(), &drawn);
-        let theirs = root.path().join("steps/ab/notes");
-        std::fs::create_dir_all(root.path().join("steps/ab")).expect("made");
-        std::fs::write(&theirs, b"not an entry").expect("written");
-        let collected = Domain::new(root.path(), &PLACES)
-            .collect(&Policy::reached(cap))
-            .expect("collected");
-        prop_assert!(theirs.exists(), "not an entry, never taken");
-        let (kept, gone): (Vec<_>, Vec<_>) = laid.iter().partition(|entry| entry.1.exists());
-        let bytes = |entries: &[&(String, PathBuf, u64, std::time::SystemTime, bool)]| {
-            entries.iter().map(|entry| entry.2).sum::<u64>()
-        };
-        prop_assert_eq!(collected.kept.bytes, bytes(&kept));
-        prop_assert_eq!(collected.unreached.bytes + collected.over_cap.bytes, bytes(&gone));
-        prop_assert!(kept.iter().all(|entry| entry.4), "nothing unreached is kept");
-        match cap {
-            None => prop_assert!(
-                gone.iter().all(|entry| !entry.4),
-                "without a cap, nothing reached goes"
-            ),
-            Some(cap) => {
-                prop_assert!(bytes(&kept) <= cap, "under the cap");
-                // Least recently used: every reached entry that went was
-                // used no later than every one kept.
-                let latest_gone = gone.iter().filter(|entry| entry.4).map(|entry| entry.3).max();
-                let earliest_kept = kept.iter().map(|entry| entry.3).min();
-                if let (Some(gone), Some(kept)) = (latest_gone, earliest_kept) {
-                    prop_assert!(gone <= kept, "the longest unused went first");
-                }
-                // And no more went than the cap needed: the last to go was
-                // what took the cache over it.
-                if let Some(last) = gone
-                    .iter()
-                    .filter(|entry| entry.4)
-                    .max_by_key(|entry| entry.3)
-                {
-                    prop_assert!(bytes(&kept) + last.2 > cap, "no more than needed");
-                }
-            }
-        }
+        collected_as_laid(&drawn, cap)?;
     }
+}
+
+/// The case the property shrank to on 2026-12-23, when a collection said it
+/// freed a block more than the test had weighed -- one of the two read in
+/// the instant XFS allocated a file (measurement 0334): thirteen entries,
+/// six reached, under a cap short of three blocks.
+#[test]
+fn a_collection_of_thirteen_entries_under_a_cap_short_of_three_blocks_adds_up() {
+    let drawn: [Drawn; 13] = [
+        (1, 1320, 39899, false),
+        (0, 325, 89932, false),
+        (0, 61, 62609, true),
+        (0, 374, 56973, false),
+        (0, 465, 61081, false),
+        (0, 1769, 92483, false),
+        (0, 973, 2192, false),
+        (1, 1301, 17217, true),
+        (0, 216, 51455, true),
+        (0, 803, 12158, true),
+        (1, 1782, 96064, false),
+        (0, 1018, 6323, true),
+        (0, 1035, 20797, true),
+    ];
+    collected_as_laid(&drawn, Some(11_787)).expect("what was kept and freed adds up");
 }

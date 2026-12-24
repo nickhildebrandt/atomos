@@ -81,6 +81,19 @@
 //! The blocks the filesystem gave it, not its length: a step's result of a
 //! few bytes takes a whole block. An entry linked twice is weighed once, and
 //! taking one of its names frees nothing until the last is taken.
+//!
+//! **Read once a file, when the collection lists it**, and carried: the
+//! caps are judged by that reading, and what a collection says it kept and
+//! what it says it freed are that reading, so that the two add up to what
+//! it found, even where the file system says another number a moment
+//! later. XFS, while it turns a fresh file's delayed allocation into
+//! blocks, counts both for an instant: a file of one block read as two
+//! ([measurement 0334]). A file that a name outside the cache's entries
+//! holds as well is the exception: taking its entries frees nothing of it.
+//! Taking an entry looks at its file again right before, and leaves it
+//! where its name has come to hold another file.
+//!
+//! [measurement 0334]: ../../../docs/measurements/0334-xfs-counts-a-file-s-blocks-twice-while-it-allocates-them.md
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt as _;
@@ -351,8 +364,13 @@ struct Found {
     place: usize,
     reference: Reference,
     path: PathBuf,
-    /// What it weighs: the blocks it takes, or nothing where another name
-    /// of its file was weighed already.
+    /// Its file, by device and inode, as listed.
+    file: (u64, u64),
+    /// The bytes of the blocks its file takes, read once a file, as listed:
+    /// what taking the file's last name frees.
+    allocated: u64,
+    /// What it weighs: [`Self::allocated`] where its file is weighed under
+    /// it, else nothing.
     bytes: u64,
     used: SystemTime,
     /// Who reaches it, where a live root does.
@@ -612,19 +630,30 @@ impl Domain {
                 })
                 .collect::<Vec<_>>(),
         );
+        // Each file's blocks as listed under the name it is weighed under:
+        // one reading a file, whichever of its names is taken last.
+        let allocated: BTreeMap<(u64, u64), u64> = listed
+            .iter()
+            .zip(&weighing)
+            .filter(|(_, weighs)| **weighs)
+            .map(|((_, _, _, metadata), _)| {
+                ((metadata.dev(), metadata.ino()), crate::allocated(metadata))
+            })
+            .collect();
         let mut found = Vec::new();
         for ((index, name, path, metadata), weighs) in listed.into_iter().zip(weighing) {
             let place = &self.places[index];
             let used = crate::used(&metadata);
             let reference = Reference::new(place.name, &name);
+            let file = (metadata.dev(), metadata.ino());
+            // Every file has the one name `weighing` weighs it under.
+            let allocated = allocated.get(&file).copied().unwrap_or_default();
             let entry = Found {
                 place: index,
                 path,
-                bytes: if weighs {
-                    crate::allocated(&metadata)
-                } else {
-                    0
-                },
+                file,
+                allocated,
+                bytes: if weighs { allocated } else { 0 },
                 used,
                 reach: roots.reached.remove(&reference),
                 held: holding.holds(used)
@@ -820,26 +849,23 @@ struct Taking<'a> {
 }
 
 impl Taking<'_> {
-    /// Take `found` away, if it is still an entry of its place and was not
-    /// used since the collection began -- looked at again right before, by
-    /// a build that began after the leases were read -- answering what
-    /// that freed: its blocks, or nothing where another name holds them.
+    /// Take `found` away, if its name still holds the file it was listed
+    /// as, an entry of its place, not used since the collection began --
+    /// looked at again right before, by a build that began after the leases
+    /// were read -- answering what that freed: its file's blocks as weighed
+    /// when listed, or nothing where another name holds them.
     fn taken(&self, found: &Found) -> Option<u64> {
         let now = std::fs::symlink_metadata(&found.path).ok()?;
-        if !now.is_file() || crate::used(&now) >= self.since {
+        if !now.is_file() || (now.dev(), now.ino()) != found.file || crate::used(&now) >= self.since
+        {
             return None;
         }
         let entry = match self.domain.places[found.place].layout {
             Layout::Store => crate::an_entry(&found.path),
             Layout::Files { .. } => true,
         };
-        (entry && std::fs::remove_file(&found.path).is_ok()).then(|| {
-            if now.nlink() > 1 {
-                0
-            } else {
-                crate::allocated(&now)
-            }
-        })
+        (entry && std::fs::remove_file(&found.path).is_ok())
+            .then(|| if now.nlink() > 1 { 0 } else { found.allocated })
     }
 
     /// What is left of `found` and `among` held under `bound`: taken, what
@@ -928,15 +954,110 @@ fn hexadecimal(path: &Path) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     //! What a collection decides from a listing: the same in every order the
-    //! file system may list it in.
+    //! file system may list it in; and what taking an entry frees: the
+    //! reading it was weighed by when listed.
 
-    use std::path::PathBuf;
+    use std::os::unix::fs::MetadataExt as _;
+    use std::path::{Path, PathBuf};
     use std::time::{Duration, SystemTime};
 
     use proptest::prelude::{Just, Strategy as _, prop_assert, prop_assert_eq, proptest};
 
-    use super::{Found, Reach, in_taking_order, weighed_under};
+    use super::{
+        Domain, Found, GRACE, Layout, Place, Reach, SLACK, Taking, in_taking_order, weighed_under,
+    };
     use crate::usage::Reference;
+
+    /// A place of `.deb` files, as the cache's pool is.
+    const POOL: Place = Place {
+        name: "pool",
+        layout: Layout::Files { ending: ".deb" },
+        retained: false,
+    };
+
+    /// A cache of the one place [`POOL`], in a directory of the test's own.
+    fn pool() -> (tempfile::TempDir, Domain) {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-cache-collection-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        std::fs::create_dir(directory.path().join(POOL.name)).expect("the place");
+        let domain = Domain::new(directory.path(), &[POOL]);
+        (directory, domain)
+    }
+
+    /// A file of `POOL` named `name`, of `length` bytes, last used past the
+    /// grace.
+    fn laid(directory: &Path, name: &str, length: usize) -> PathBuf {
+        let path = directory.join(POOL.name).join(name);
+        std::fs::write(&path, vec![b'f'; length]).expect("written");
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(SystemTime::now() - GRACE - GRACE))
+            .expect("aged");
+        path
+    }
+
+    /// The file at `path`, named `name`, as a collection lists it, weighed
+    /// at `allocated`.
+    fn listed(path: &Path, name: &str, allocated: u64) -> Found {
+        let metadata = std::fs::symlink_metadata(path).expect("there");
+        Found {
+            place: 0,
+            reference: Reference::new(POOL.name, name),
+            path: path.to_owned(),
+            file: (metadata.dev(), metadata.ino()),
+            allocated,
+            bytes: allocated,
+            used: crate::used(&metadata),
+            reach: None,
+            held: false,
+            recent: false,
+        }
+    }
+
+    /// Taking as a collection beginning now does.
+    fn taking(domain: &Domain) -> Taking<'_> {
+        Taking {
+            domain,
+            since: SystemTime::now() - SLACK,
+        }
+    }
+
+    #[test]
+    fn taking_an_entry_frees_what_it_weighed_when_it_was_listed() {
+        // Listed at a weight other than its file's now -- as XFS says two
+        // blocks of a file of one for an instant while it allocates it: the
+        // collection says it freed what it judged its cap by.
+        let (directory, domain) = pool();
+        let path = laid(directory.path(), "a.deb", 100);
+        let found = listed(&path, "a.deb", 3 * 4096);
+        assert_eq!(taking(&domain).taken(&found), Some(3 * 4096));
+        assert!(!path.exists(), "taken");
+    }
+
+    #[test]
+    fn a_file_put_in_an_entry_s_place_since_it_was_listed_is_not_taken() {
+        let (directory, domain) = pool();
+        let path = laid(directory.path(), "a.deb", 100);
+        let found = listed(&path, "a.deb", 4096);
+        // Another file in its place, of the same age: not the one weighed.
+        let other = laid(directory.path(), "b.deb", 100);
+        atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(&other),
+            atomos_syscall_process::replacement::Name::path(&path),
+            atomos_syscall_process::replacement::Existing::Replaced,
+        )
+        .expect("put in its place");
+        let replacing = std::fs::metadata(&path).expect("there");
+        assert_eq!(taking(&domain).taken(&found), None);
+        assert_eq!(
+            std::fs::metadata(&path).expect("still there").ino(),
+            replacing.ino(),
+            "the file put in its place is left"
+        );
+    }
 
     /// The entries of a listing: each its place, its name, its file and, for
     /// the order a cap takes in, whether it is reached and when it was last
@@ -967,6 +1088,8 @@ mod tests {
                 place: *place,
                 reference: Reference::new(["files", "steps", "staging"][*place], name),
                 path: PathBuf::from(name),
+                file: (0, 0),
+                allocated: 0,
                 bytes: 0,
                 used: SystemTime::UNIX_EPOCH + Duration::from_secs(*used),
                 reach: reached.then_some(Reach::Shared),
