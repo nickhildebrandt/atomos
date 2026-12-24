@@ -7,7 +7,7 @@
 
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::policy::{self, Exception, Profile, Purpose, Status};
-use atomos_cryptography::{chap, derive, digest, mac, password, seal, tls};
+use atomos_cryptography::{chap, derive, digest, mac, object, password, seal, tls};
 
 #[test]
 fn every_purpose_has_its_one_row_in_the_standard_s_order() {
@@ -72,6 +72,9 @@ fn planned(item: &str) -> bool {
         .all(|number| number == "1a" || number.parse::<u8>().is_ok_and(|n| (1..=28).contains(&n)))
 }
 
+/// Verifies: REQ-CRYPTO-4. Technique: partition (every held row, the
+/// object seal's among them). Oracle: specification (each row's words are
+/// its profile's, the profile its code reads).
 #[test]
 fn a_held_row_says_what_the_profile_its_code_reads_says() {
     let mut held = Vec::new();
@@ -90,6 +93,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         [
             Purpose::PppAuthentication,
             Purpose::LongLivedAead,
+            Purpose::SealedObjects,
             Purpose::FormatDigest,
             Purpose::Identifiers,
             Purpose::PasswordDerivation,
@@ -157,6 +161,9 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     );
 }
 
+/// Verifies: REQ-CRYPTO-4. Technique: scenario (each held profile's code
+/// run once: a seal, a digest, the object seal). Oracle: specification
+/// (what the code writes has the lengths and the cipher its profile names).
 #[test]
 fn the_code_does_what_its_profile_says() {
     // A seal is a nonce, the sealed bytes and a tag, of the profile's
@@ -165,6 +172,18 @@ fn the_code_does_what_its_profile_says() {
     let sealed = seal::seal(&key, b"plain", b"about").expect("sealed");
     assert_eq!(sealed.len(), policy::SEAL.nonce + 5 + policy::SEAL.tag);
     assert_eq!(policy::SEAL.aead.key(), atomos_secret::KEY);
+    // An object is sealed in segments of the profile's length, each with
+    // its tag, under the profile's cipher, its key wrapped by the seal.
+    let profile = policy::OBJECT_SEAL;
+    let (mut writer, wrapped) = object::Sealer::new(&key, b"about", Vec::new()).expect("a writer");
+    std::io::Write::write_all(&mut writer, &vec![0; profile.segment + 1]).expect("written");
+    let sealed = writer.finish().expect("sealed");
+    assert_eq!(sealed.len(), profile.segment + 1 + 2 * profile.tag);
+    assert_eq!(wrapped.len(), seal::NONCE + atomos_secret::KEY + seal::TAG);
+    assert_eq!(object::CIPHER, profile.aead.word());
+    assert_eq!(object::NONCE, profile.nonce);
+    assert_eq!(*profile.wrap, policy::SEAL);
+    assert_eq!(profile.aead.key(), atomos_secret::KEY);
     // A MAC is its digest's length.
     let mac = mac::Key::new(&atomos_secret::bytes(b"k")).expect("a key");
     assert_eq!(
