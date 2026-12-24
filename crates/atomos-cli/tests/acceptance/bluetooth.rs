@@ -73,19 +73,63 @@ echo controllers: $(ls /sys/class/bluetooth)
 /// calls it or hears its signals; its own user, `atomos-wpa-supplicant`,
 /// holds it; and what drives the radio, NetworkManager as root, calls it
 /// and hears it --: root's call answered, the user's refused, and the same
-/// call answered once the deny atomos's Bluetooth policy ends with is taken
-/// out, as a copy laid over it and the bus told to read its policy again,
-/// since a user's grant overrides the default context's denial. The last
-/// step: the machine keeps the copy.
+/// call answered once Debian's grant of `org.freedesktop.DBus.Properties`
+/// to every destination, which atomos's Bluetooth policy no longer holds
+/// (roadmap M4.179), is laid into it, as a copy laid over it and the bus
+/// told to read its policy again, since a user's grant overrides the
+/// default context's denial. First, how many of `bluetoothd`'s own calls
+/// the bus refused, while it served PipeWire and the pairing -- read where
+/// the bus says its refusals, which the account's refused call proves it
+/// says there, counted by the account's own number, as the machine's own
+/// check of the supplicant's callers (`hardware:wifi/supplicant_callers`)
+/// is refused there too, as `nobody`; journald told to store what it was
+/// sent before each read, since the bus answers before journald has stored
+/// its line. The last step: the machine keeps the copy.
 const SUPPLICANT: &str = "\
+journalctl --sync
+echo bluetoothd-refused: $(journalctl -b --no-pager -o cat -u dbus.service | grep 'Rejected send message' | grep -c 'bluetoothd')
 policy=/etc/dbus-1/system.d/atomos-bluetoothd.conf
 asked='busctl get-property fi.w1.wpa_supplicant1 /fi/w1/wpa_supplicant1 fi.w1.wpa_supplicant1 DebugLevel'
 echo as-root: $($asked 2>&1)
 echo as-bluetoothd: $(runuser -u atomos-bluetoothd -- $asked 2>&1)
-sed '/fi.w1.wpa_supplicant1/d' $policy > /run/atomos-test-policy
+journalctl --sync
+echo refusals-read: $(journalctl -b --no-pager -o cat -u dbus.service | grep 'Rejected send message' | grep 'wpa_supplicant1' | grep -c \"(uid=$(id -u atomos-bluetoothd) \")
+sed 's|</policy>|<allow send_interface=\"org.freedesktop.DBus.Properties\"/></policy>|' $policy > /run/atomos-test-policy
 mount --bind /run/atomos-test-policy $policy
 busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
-echo without-the-deny: $(runuser -u atomos-bluetoothd -- $asked 2>&1)
+echo with-debian-s-grant: $(runuser -u atomos-bluetoothd -- $asked 2>&1)
+";
+
+/// The system bus watched from before a session's PipeWire starts, as root
+/// may (`BecomeMonitor`): every registration of a GATT application, every
+/// read of an object manager, every error, into the journal of a unit of
+/// the test's own -- listening once it says so.
+const MONITOR: &str = "\
+systemd-run --unit=atomos-test-busmonitor --collect timeout 600 busctl --system monitor \\
+  --match \"type='method_call',interface='org.bluez.GattManager1',member='RegisterApplication'\" \\
+  --match \"type='method_call',interface='org.freedesktop.DBus.ObjectManager',member='GetManagedObjects'\" \\
+  --match \"type='error'\"
+for _ in $(seq 20); do
+  journalctl --sync
+  journalctl -b --no-pager -o cat -u atomos-test-busmonitor | grep -q 'Monitoring bus message stream' && break
+  sleep 0.5
+done
+echo monitoring: $(systemctl is-active atomos-test-busmonitor)
+";
+
+/// What [`MONITOR`] saw, once PipeWire's endpoints are held: how many
+/// times WirePlumber registered BLE-MIDI's device enumeration (`/midi`),
+/// how many times `bluetoothd` read it back, how often a BLE-MIDI server's
+/// root went by, and how many errors `bluetoothd` answered with.
+const MIDI: &str = "\
+systemctl stop atomos-test-busmonitor
+journalctl --sync
+journalctl -b --no-pager -o cat -u atomos-test-busmonitor > /run/atomos-test-monitored
+owner=$(busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s org.bluez | cut -d'\"' -f2)
+echo midi-registered: $(grep -c 'OBJECT_PATH \"/midi\";' /run/atomos-test-monitored)
+echo midi-read: $(grep -c \"Sender=$owner .*Path=/midi  Interface=org.freedesktop.DBus.ObjectManager\" /run/atomos-test-monitored)
+echo midi-server: $(grep -c midiserver /run/atomos-test-monitored)
+echo bluez-errors: $(grep -A1 'Type=error' /run/atomos-test-monitored | grep -c \"Sender=$owner \")
 ";
 
 /// What the machine is asked once BlueZ drives the controllers, each answer
@@ -830,21 +874,43 @@ fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairin
     // bond undone, the invitation ended at its time; and a session's
     // PipeWire, its endpoints held by BlueZ.
     invited_over_the_machine_s_bus(port, &root);
+    let (_, monitoring) = logged_in_as("root", port, &root, MONITOR);
+    says(&monitoring, "monitoring: active");
     pipewire_s_endpoints_held(port, &ada);
-    // The interface grants of its policy reach every destination, and a
-    // user's grant overrides what the supplicant's policy denies in the
-    // default context, so the one service that trusts its bus policy alone
-    // is denied by name; and without that deny, the user's grant would let
-    // it in.
+    // BLE-MIDI (M4.179): WirePlumber's server is off, its device
+    // enumeration not -- registered on each controller and read back by
+    // `bluetoothd`, which answered none of it with an error -- so a
+    // Bluetooth MIDI device in range is still found; no server's root
+    // went by.
+    let (_, midi) = logged_in_as("root", port, &root, MIDI);
+    println!("{midi}");
+    for line in [
+        "midi-registered: 2",
+        "midi-read: 2",
+        "midi-server: 0",
+        "bluez-errors: 0",
+    ] {
+        says(&midi, line);
+    }
+    // Its policy grants each call bluez makes of what registered with it
+    // -- the bus refused none of `bluetoothd`'s while PipeWire's endpoints
+    // were held and a headset paired -- and no other service's properties
+    // (roadmap M4.179): the one service that trusts its bus policy alone
+    // refuses the account, and Debian's grant to every destination, laid
+    // in, would let it in.
     let (_, supplicant) = logged_in_as("root", port, &root, SUPPLICANT);
     println!("{supplicant}");
+    says(&supplicant, "bluetoothd-refused: 0");
     says(&supplicant, "as-root: s \"info\"");
     let refused = words_after(&supplicant, "as-bluetoothd:").join(" ");
     assert!(
         refused.starts_with("Failed to get property DebugLevel"),
         "{supplicant}"
     );
-    says(&supplicant, "without-the-deny: s \"info\"");
+    // The count of none above was read where the bus says a refusal: the
+    // account's refused call is said there.
+    says(&supplicant, "refusals-read: 1");
+    says(&supplicant, "with-debian-s-grant: s \"info\"");
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

@@ -17,9 +17,10 @@ use std::process::{Child, Stdio};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::value::Value;
 use atomos_realtime::service::{INTERFACE, NAME, PATH};
+use atomos_testkit::dbus_daemon::DbusDaemon;
 use atomos_testkit::timeout::Timeout;
 
-use common::{Bus, PATIENCE, answered, call};
+use common::{PATIENCE, answered, call};
 
 /// The program, started on the bus at `address`, telling systemd's socket
 /// at `notify`; what it says on standard error kept.
@@ -63,11 +64,11 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 
 #[test]
 fn the_program_serves_its_bus_and_refuses_whoever_may_not_ask() {
-    let mut bus = Bus::start();
+    let mut bus = DbusDaemon::session("realtime");
     let directory = atomos_testkit::shallow::directory("realtime-notify").expect("a directory");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("systemd's socket");
-    let program = started(&bus.address, &notify);
+    let program = started(bus.address(), &notify);
     // Ready once its name is its own: then it answers.
     let mut said = [0_u8; 64];
     let Ok(length) = Uninterrupted::new(&systemd, Timeout::Start.duration())
@@ -107,7 +108,7 @@ fn the_program_serves_its_bus_and_refuses_whoever_may_not_ask() {
         )
     );
     // A second program finds the name taken.
-    let second = started(&bus.address, &directory.path().join("nobody"));
+    let second = started(bus.address(), &directory.path().join("nobody"));
     assert_eq!(
         ended_saying(second),
         (
