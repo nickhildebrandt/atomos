@@ -671,23 +671,16 @@ pub(crate) fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf, Error> {
     }
 }
 
-/// [`default_cache`], from what the two variables say.
+/// [`default_cache`], from what the two variables say
+/// ([`atomos_engine::store::under`]).
 fn cache_under(
     cache_home: Option<std::ffi::OsString>,
     home: Option<std::ffi::OsString>,
 ) -> Result<PathBuf, Error> {
-    let absolute = |value: Option<std::ffi::OsString>| {
-        value.map(PathBuf::from).filter(|path| path.is_absolute())
-    };
-    let base = absolute(cache_home)
-        .or_else(|| absolute(home).map(|home| home.join(".cache")))
-        .context(
-            "neither XDG_CACHE_HOME nor HOME says where this user's cache is; --cache names a \
-             directory for it",
-        )?;
-    // The root of all four -- `steps`, `blobs`, `packages`, `sandbox` -- which
-    // the cache and the sandbox name for themselves.
-    Ok(base.join("atomos"))
+    atomos_engine::store::under(cache_home, home).context(
+        "neither XDG_CACHE_HOME nor HOME says where this user's cache is; --cache names a \
+         directory for it",
+    )
 }
 
 /// The directory the configuration lives in, which is where the files it

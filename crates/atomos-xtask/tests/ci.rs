@@ -1484,6 +1484,99 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
 type Unstarted<'a> = (&'a [(&'a str, &'a str)], &'a [(&'a str, &'a str)], &'a str);
 
 #[test]
+fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
+    // Requirement: the gates lay the sysroot by themselves, and a sysroot
+    // not laid starts no job that compiles (zfssysroot, item 3); a sysroot
+    // laid is only checked, by its own crate's program, never by building
+    // the program that lays one (ruling 2). Technique: a workspace that
+    // pins a component, and a cargo of the test's own that says what it was
+    // asked and answers the check and the laying as told. Oracle: what it
+    // was asked, the exit status and what is said.
+    const CHECK: &str = "run --quiet --package atomos-sysroot\n";
+    const LAY: &str = "run --quiet --package atomos-manual-build -- sysroot lay\n";
+    let fixture = Fixture::new(TOOLS);
+    let cargo = fixture.directory.path().join("cargo");
+    let asked = fixture.directory.path().join("asked");
+    atomos_testkit::executable::write(
+        &cargo,
+        "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
+         *atomos-sysroot) exit \"$FIXTURE_CHECKED\" ;;\n\
+         *) exit \"$FIXTURE_LAID\" ;;\nesac\n",
+        0o755,
+    );
+    let ran = |arguments: &[&str], (checked, laid): (&str, &str)| {
+        std::fs::write(&asked, "").expect("emptied");
+        let said = fixture.xtask(
+            arguments,
+            &[
+                ("CARGO", cargo.to_str().expect("a path in UTF-8")),
+                ("FIXTURE_ASKED", asked.to_str().expect("a path in UTF-8")),
+                ("FIXTURE_CHECKED", checked),
+                ("FIXTURE_LAID", laid),
+            ],
+        );
+        (said, std::fs::read_to_string(&asked).expect("read"))
+    };
+    let (check_then_lay, failing) = (format!("{CHECK}{LAY}"), ("1", "1"));
+
+    // No component pinned: nothing checked or laid.
+    let (said, cargo_asked) = ran(&["ci", "clippy"], failing);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(cargo_asked, "");
+
+    fixture.write("crates/atomos-sysroot/data/openzfs.pin", "");
+    // Found laid by the check: nothing laid, and the stage runs.
+    let (said, cargo_asked) = ran(&["ci", "clippy"], ("0", "1"));
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(cargo_asked, CHECK);
+    assert!(said.all().contains("== clippy"), "{said:?}");
+    // Not laid: laid, then the stage runs.
+    let (said, cargo_asked) = ran(&["ci", "clippy"], ("1", "0"));
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(cargo_asked, check_then_lay);
+    assert!(said.all().contains("== clippy"), "{said:?}");
+    // Not laid, and not to be laid: no job.
+    let (said, cargo_asked) = ran(&["ci", "clippy"], failing);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(cargo_asked, check_then_lay);
+    assert!(
+        said.errors.contains(
+            "the sysroot is not laid, so the run starts no job: `cargo xtask sysroot lay` said why"
+        ),
+        "{said:?}"
+    );
+    assert!(!said.all().contains("== "), "no stage ran: {said:?}");
+    // A stage that compiles nothing needs none: its jobs run, whatever
+    // they find in a fixture that is no workspace.
+    let (said, cargo_asked) = ran(&["ci", "deps"], failing);
+    assert_eq!(cargo_asked, "");
+    assert!(said.all().contains("== deps"), "{said:?}");
+    assert!(!said.errors.contains("sysroot"), "{said:?}");
+
+    // The setup checks it and lays it where it is not; with --check it only
+    // checks; for stages that compile nothing, neither.
+    for (arguments, answers, code, expected) in [
+        (&["setup"][..], ("0", "1"), 0, CHECK.to_owned()),
+        (&["setup"], ("1", "0"), 0, check_then_lay.clone()),
+        (&["setup"], failing, 1, check_then_lay.clone()),
+        (&["setup", "--check"], ("0", "1"), 0, CHECK.to_owned()),
+        (&["setup", "--check"], ("1", "0"), 1, CHECK.to_owned()),
+        (&["setup", "--for", "deps"], failing, 0, String::new()),
+        // And `cargo xtask sysroot check` is the check alone, its status
+        // the task's.
+        (&["sysroot", "check"], ("3", "0"), 3, CHECK.to_owned()),
+    ] {
+        let (said, cargo_asked) = ran(arguments, answers);
+        assert_eq!(said.code, Some(code), "{arguments:?}: {said:?}");
+        assert_eq!(cargo_asked, expected, "{arguments:?}");
+    }
+    // A cargo that cannot be started.
+    let said = fixture.xtask(&["setup"], &[("CARGO", "/nonexistent/cargo")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("/nonexistent/cargo"), "{said:?}");
+}
+
+#[test]
 fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     let fixture = Fixture::new(TOOLS);
     let cases: [Unstarted<'_>; 4] = [

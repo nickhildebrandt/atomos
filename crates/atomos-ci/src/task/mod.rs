@@ -81,9 +81,12 @@
 //! - `cargo xtask generate [--check] [<name>...]` -- every generated file
 //!   written again by the command `ci/generated.tsv` names for it
 //!   ([`crate::generate`]);
-//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
-//!   and `wayland ...` -- handed to `atomos-manual-build`, which links the
-//!   product the driver does not.
+//! - `cargo xtask sysroot check` -- whether the sysroot is its pins, said
+//!   by `atomos-sysroot`, the program of the sysroot's own crate
+//!   ([`crate::sysroot`]);
+//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
+//!   `wayland ...` and `sysroot lay|pin` -- handed to
+//!   `atomos-manual-build`, which links the product the driver does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -183,7 +186,8 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "bench" => crate::bench::main(rest),
         "generate" => crate::generate::task(rest),
         "restructure" => crate::restructure::main(rest),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
+        "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new("."))),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "sysroot" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
             ExitCode::SUCCESS
@@ -194,6 +198,23 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         }
     }
 }
+
+/// The tasks of `cargo xtask help` that write what is generated or laid:
+/// the features, the sysroot, the programs of atomos-manual-build, and
+/// ci/generated.tsv's files.
+const GENERATING: &str = "\
+         \x20 features regenerate|check [--workspace <directory>]\n\
+         \x20                    what cargo resolves, the features each build root turns on,\n\
+         \x20                    written down for the cache epochs, or held to the file\n\
+         \x20 sysroot check      whether the sysroot is its pins (atomos-sysroot)\n\
+         \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., sysroot lay|pin\n\
+         \x20                    the manual, the desktop's tree, the website, the oracles'\n\
+         \x20                    packages, the Wayland protocols' code and the sysroot laid\n\
+         \x20                    or pinned (atomos-manual-build)\n\
+         \x20 generate [--check] [<name>...]\n\
+         \x20                    every file ci/generated.tsv names written again by its command,\n\
+         \x20                    or the generators named alone; --check writes nothing and fails\n\
+         \x20                    where a file differs\n\n";
 
 /// What `cargo xtask help` says.
 fn usage() -> String {
@@ -249,7 +270,8 @@ fn usage() -> String {
          \x20                    run, each whole, an empty one too, and each share removed\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
-         \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+         \x20                    or groups named (all, compile, workspace, tests), or of every stage;\n\
+         \x20                    and the sysroot, for stages that compile\n\
          \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
          \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
          \x20                    three ways, and the stack checked after a block's commit is picked\n\
@@ -280,16 +302,7 @@ fn usage() -> String {
          \x20 hardware <command> ...\n\
          \x20                    the hardware test harness: a claim asked of a machine under test\n\
          \x20                    over SSH (cargo xtask hardware help; its exit codes are its own)\n\
-         \x20 features regenerate|check [--workspace <directory>]\n\
-         \x20                    what cargo resolves, the features each build root turns on,\n\
-         \x20                    written down for the cache epochs, or held to the file\n\
-         \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
-         \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-         \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\
-         \x20 generate [--check] [<name>...]\n\
-         \x20                    every file ci/generated.tsv names written again by its command,\n\
-         \x20                    or the generators named alone; --check writes nothing and fails\n\
-         \x20                    where a file differs\n\n\
+         {GENERATING}\
          {}\n\
          the variables of the caller's a run takes, a job handed no other ATOMOS_*:\n\
          {}\n\
@@ -969,6 +982,33 @@ fn planned(planning: impl FnOnce(&Machine, Inputs) -> Plan) -> Result<(Plan, Pat
     Ok((planning(&machine, Inputs::from_environment()), root))
 }
 
+/// Whether the jobs of `plan` may start in the workspace at `root`: every
+/// tool they need is there, and atomos's sysroot is laid where one of them
+/// compiles against it -- each said through `output` where it is not, before
+/// any job: never a missing tool or a sysroot not laid found halfway through
+/// a run.
+fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
+    let listed = tools::read_file(&root.join(tools::LIST))?;
+    let missing = tools::missing(
+        &listed,
+        &plan.jobs.iter().map(|job| job.stage).collect::<Vec<_>>(),
+    );
+    if !missing.is_empty() {
+        output.error(&tools::said_missing(&missing));
+        return Ok(false);
+    }
+    // atomos's sysroot, before any job that compiles against it: checked by
+    // its own crate's program, and laid where it is not its pins, by the
+    // program that links the facility.
+    if plan.jobs.iter().any(|job| job.stage.compiles()) && !laid(root, false)? {
+        output.error(
+            "the sysroot is not laid, so the run starts no job: `cargo xtask sysroot lay` said why",
+        );
+        return Ok(false);
+    }
+    Ok(true)
+}
+
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
 /// hook's where `hook`: its status.
 fn pipeline(
@@ -985,15 +1025,7 @@ fn pipeline(
     } else {
         None
     };
-    // Every tool the planned jobs need, before any job: never a missing
-    // tool found halfway through a run.
-    let listed = tools::read_file(&root.join(tools::LIST))?;
-    let missing = tools::missing(
-        &listed,
-        &plan.jobs.iter().map(|job| job.stage).collect::<Vec<_>>(),
-    );
-    if !missing.is_empty() {
-        output.error(&tools::said_missing(&missing));
+    if !ready(plan, root, output)? {
         return Ok(ExitCode::FAILURE);
     }
     // The snapshots the planned stages judge against, refreshed first in
@@ -2097,6 +2129,21 @@ pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
     Ok((check, stages.unwrap_or_else(|| Stage::ALL.to_vec())))
 }
 
+/// Whether the sysroot of the workspace at `root` is its pins, where the
+/// workspace has one: as [`crate::sysroot::checking`] finds it, or else --
+/// unless `check`, which only looks -- once [`crate::sysroot::laying`] laid
+/// it.
+///
+/// # Errors
+///
+/// [`Error::Program`]: cargo could not be started.
+fn laid(root: &Path, check: bool) -> Result<bool, Error> {
+    if !crate::sysroot::declared(root) || crate::sysroot::checking(root).run_in_place()?.success() {
+        return Ok(true);
+    }
+    Ok(!check && crate::sysroot::laying(root).run_in_place()?.success())
+}
+
 /// `cargo xtask setup`.
 fn setup(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
@@ -2111,13 +2158,13 @@ fn setup(arguments: &[String]) -> ExitCode {
     let result = crate::repository::root(&here)
         .map_err(Error::from)
         .and_then(|root| {
-            Ok(tools::setup(
-                &root,
-                check,
-                &stages,
-                &output,
-                &tools::Host::this,
-            )?)
+            // The machine's tools, then the sysroot where a stage set up
+            // for compiles.
+            let compiles = stages.iter().any(|stage| stage.compiles());
+            Ok(
+                tools::setup(&root, check, &stages, &output, &tools::Host::this)?
+                    && (!compiles || laid(&root, check)?),
+            )
         });
     match result {
         Ok(true) => ExitCode::SUCCESS,
@@ -2126,15 +2173,17 @@ fn setup(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...` and
-/// `wayland ...`, handed to their program in the product's own debug
-/// profile, beside the crates it links.
+/// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
+/// `wayland ...` and `sysroot lay|pin`, handed to their program in the
+/// product's own debug profile, beside the crates it links.
 fn manual(arguments: &[String]) -> ExitCode {
-    let ran = Program::cargo()
-        .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
-        .args(arguments)
-        .run_in_place();
-    match ran {
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    handed(&crate::sysroot::handed(Path::new("."), &arguments))
+}
+
+/// `program` run in place, its exit status the task's.
+fn handed(program: &Program) -> ExitCode {
+    match program.run_in_place() {
         Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(1)),
         Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
     }

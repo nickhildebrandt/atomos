@@ -1,0 +1,3 @@
+component openzfs 2.4.5
+link usr/lib/x86_64-linux-gnu/libzfs.so ../../../../etc/passwd
+file usr/../etc/shadow 0644 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc

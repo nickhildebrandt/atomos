@@ -1141,8 +1141,10 @@ list and statement it takes yet.
   `TZ=UTC`, `umask 022`), so a dependence on them is out of the
   comparison's reach, and the statement names only what was varied.
   Neither build inherits the caller's compiler flags or wrappers
-  (`RUSTFLAGS`, `RUSTC_WRAPPER` and their kin), and both are given the
-  commit's time as `SOURCE_DATE_EPOCH`. The files a build leaves are
+  (`RUSTFLAGS`, `RUSTC_WRAPPER` and their kin) or its sysroot
+  (`ATOMOS_SYSROOT`), and both are given the commit's time as
+  `SOURCE_DATE_EPOCH`. A rebuild that compiles lays its checkout's own
+  [sysroot](build/sysroot.md) first, held to that commit's pins. The files a build leaves are
   readable by all (`0644`), whatever mask it was built under. `release
   compare <first> <second>` compares two builds' lists byte for byte --
   read in their one form only, two lists are the same list exactly where

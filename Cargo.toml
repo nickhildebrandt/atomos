@@ -51,6 +51,7 @@ members = [
     "crates/atomos-cargo",
     "crates/atomos-epoch",
     "crates/atomos-revision",
+    "crates/atomos-sysroot",
     "crates/atomos-version",
     "crates/atomos-motion",
     "crates/atomos-namespace",
@@ -573,6 +574,7 @@ atomos-toolchain-file = { path = "crates/atomos-toolchain-file", version = "0.1.
 atomos-attestation = { path = "crates/atomos-attestation", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-report-oracles = { path = "crates/atomos-report-oracles", version = "0.1.0" }
+atomos-sysroot = { path = "crates/atomos-sysroot", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }

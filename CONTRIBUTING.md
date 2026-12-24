@@ -1380,11 +1380,12 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
-| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
+| `atomos-sysroot` | The sysroot atomos's programs link against: the libraries atomos builds itself, pinned by the SHA-256 of every file, checked where a build script links them and by its own program before anything compiles, and laid by `cargo xtask setup`; its program never shipped |
+| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles', the Wayland protocols' code's and the sysroot's tasks handed to their own program; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, the host's tools checked before a job starts and set up on asking, and the sysroot laid before a job that compiles; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
 | `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser -- each with the breakers that show it can fail |
-| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the sysroot pinned and laid from the build facility's results: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
@@ -2564,6 +2565,21 @@ inherited from the workspace, each by the crate it is:
   `deps` stage's rule of §5's direction holds it to `[build-dependencies]`,
   and the `contract` stage holds `atomos-epoch` to its purpose: no program a release ships links it,
   through whatever crate between (`check_epoch_unshipped`).
+- `atomos-sysroot` depends on `atomos-cryptography`, whose SHA-256 every
+  file of the sysroot is held to (decision 0074), on `atomos-removal`, by
+  which the sysroot and the linker's directory are replaced whole (§5d rule
+  41), on `atomos-syscall-process`, whose lock holds one laying at a time
+  (§5d rule 42), on `atomos-error`, in whose one line a build script
+  that cannot link says why (§5d rule 39), and on `atomos-output`, by which
+  its program, `atomos-sysroot`, says whether the sysroot is its pins
+  (§6b) -- the check the CI's driver and `cargo xtask setup` start, so that
+  the driver links no cryptography and a sysroot laid costs no build of the
+  product. It is a build dependency of each crate that
+  links a library of the sysroot -- its build script says to cargo what
+  `atomos_sysroot::link` gives it -- and a dependency of `atomos-manual-build`,
+  which lays the sysroot from the build facility's results (roadmap
+  M24.8). It reads no host's package and starts no program: a library
+  that is not the pinned file is refused, never looked for elsewhere.
 - `atomos-xtask` depends on `atomos-ci` alone, and `atomos-ci` on
   `atomos-conformance`, whose rules it runs over the index, on
   `atomos-secret-patterns`, the secrets stage's scan of one file, on
@@ -2608,8 +2624,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-jinja`, the template engine the website's pages are rendered with
   (decision 0030, §8b), and on `atomos-wayland-scanner` and
   `atomos-archive`, by which it generates the Wayland protocols' code and
-  takes a release's XML out of its tarball (roadmap M22.74); nothing
-  depends on it. It runs in the repository, never on a
+  takes a release's XML out of its tarball (roadmap M22.74), and on
+  `atomos-sysroot`, whose pins the sysroot it lays from the build
+  facility's results is held to (roadmap M24.8); nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
@@ -3335,12 +3352,12 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
 ### A crate
 
 4. **A program is `src/main.rs`.** There is no `src/bin/`. A `src/lib.rs`
-   beside it holds what a fuzz target, an integration test or the
-   workspace's own tasks (`atomos-manual-build`) must link, and its `//!`
-   says which; for a command-line tool that is its whole run, which its
-   tests link: its `main` reads its command line by its tree in
-   `atomos-arguments`' model and hands over to `program::run` (`atomos`,
-   decision 0285, on clap until M3.220; every program, M3.85).
+   beside it holds what a fuzz target, an integration test, a build script
+   (`atomos-sysroot`) or the workspace's own tasks (`atomos-manual-build`)
+   must link, and its `//!` says which; for a command-line tool that is its
+   whole run, which its tests link: its `main` reads its command line by its
+   tree in `atomos-arguments`' model and hands over to `program::run`
+   (`atomos`, decision 0285, on clap until M3.220; every program, M3.85).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from

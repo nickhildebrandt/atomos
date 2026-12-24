@@ -53,6 +53,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-places | yes | yes | yes | yes |
+| atomos-sysroot | yes | yes | yes | yes |
 | atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-weather-model |
 | atomos-weather-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |

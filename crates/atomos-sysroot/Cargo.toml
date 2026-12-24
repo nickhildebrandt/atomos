@@ -1,0 +1,45 @@
+[package]
+name = "atomos-sysroot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The sysroot atomos's programs link against: the libraries atomos builds itself, pinned by the SHA-256 of every file, checked where a build script links them and by its own program before anything compiles, and laid by `cargo xtask setup`; its program never shipped"
+
+# What this crate's program is to atomos's one table of programs
+# (crates/atomos-programs): a program of the build host, in no image.
+[package.metadata.atomos]
+domain = "tools"
+host = "tool"
+
+[dependencies]
+# The SHA-256 every file of the sysroot is pinned by (§3: every algorithm
+# through the one crate).
+atomos-cryptography = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# What the program says, as every atomos tool says it (§6b).
+atomos-output = { workspace = true }
+# The sysroot and the linker's directory replaced whole (§5d rule 41).
+atomos-removal = { workspace = true }
+# One laying at a time: the lock beside the sysroot, held and let go as
+# every lock on a file is (§5d rule 42).
+atomos-syscall-process = { workspace = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a program linked against the sysroot needs, as its ELF says it: the
+# breaker's oracle beside the C toolchain's linker.
+atomos-image = { workspace = true }
+# The C compiler started, as every program a test starts is.
+atomos-testkit = { workspace = true }
+# Property tests over the pin's reader and writer (§7).
+proptest = { workspace = true }
+# A sysroot of its own for each case.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

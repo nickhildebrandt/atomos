@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the sysroot pinned and laid from the build facility's results: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -17,6 +17,13 @@ host = "tool"
 [[bin]]
 name = "atomos-manual-build"
 path = "src/main.rs"
+
+[[test]]
+# The sysroot laid from nothing, by the command the one setup step runs:
+# OpenZFS's userland built for real in the build sandbox, from Debian's
+# archive at the lock list's state and OpenZFS's own release.
+name = "sysroot_laid"
+required-features = ["network"]
 
 [dependencies]
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
@@ -68,6 +75,9 @@ atomos-s3-generator = { workspace = true }
 # A laid-out tree moved into its name, the one way
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }
+# atomos's sysroot: its components' pins, read, held and laid whole
+# (roadmap M24.8), from what the engine's facility builds outside an image.
+atomos-sysroot = { workspace = true }
 # The Wayland protocols' code generated from their pinned XML, and the pins
 # read and written (roadmap M22.74).
 atomos-wayland-scanner = { workspace = true }
@@ -112,6 +122,11 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# Laying the sysroot for real, which needs Debian's archive and GitHub. Off
+# by default so that an ordinary test run needs no network.
+network = []
 
 [lints]
 workspace = true

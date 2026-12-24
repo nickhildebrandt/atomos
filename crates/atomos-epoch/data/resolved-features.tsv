@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	f5fac78400b29587
+inputs	7d131eb2e443bc6a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -198,6 +198,7 @@ workspace	atomos-sound-recorder 0.1.0	-
 workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
 workspace	atomos-syscall-process 0.1.0	-
+workspace	atomos-sysroot 0.1.0	-
 workspace	atomos-system-monitor 0.1.0	-
 workspace	atomos-system-monitor-model 0.1.0	-
 workspace	atomos-system-settings 0.1.0	-
@@ -717,6 +718,7 @@ workspace-tests	atomos-sound-recorder 0.1.0	-
 workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
 workspace-tests	atomos-syscall-process 0.1.0	-
+workspace-tests	atomos-sysroot 0.1.0	-
 workspace-tests	atomos-system-monitor 0.1.0	-
 workspace-tests	atomos-system-monitor-model 0.1.0	-
 workspace-tests	atomos-system-settings 0.1.0	-
@@ -1307,6 +1309,7 @@ atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
+atomos-manual-build	atomos-sysroot 0.1.0	-
 atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-

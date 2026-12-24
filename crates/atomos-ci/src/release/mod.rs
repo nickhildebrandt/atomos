@@ -321,8 +321,8 @@ fn built(
             output.note(&format!("built before: {}", directory.display()));
             ExitCode::SUCCESS
         }
-        Err(build::Error::Interrupted(signal)) => {
-            output.error(&atomos_error::said(&build::Error::Interrupted(signal)));
+        Err(error @ build::Error::Interrupted { signal, .. }) => {
+            output.error(&atomos_error::said(&error));
             ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX))
         }
         Err(error) => failed(output, &atomos_error::said(&error)),

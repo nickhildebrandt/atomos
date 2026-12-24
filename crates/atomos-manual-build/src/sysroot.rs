@@ -1,0 +1,928 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask sysroot`: atomos's sysroot, laid from the build facility's
+//! own results and pinned by them (`atomos-sysroot`, roadmap M24.8).
+//!
+//! - **Laid** (`cargo xtask sysroot lay`, which `cargo xtask setup`, every
+//!   run of the CI's driver and every release build run before they
+//!   compile, where the program `atomos-sysroot` found the sysroot not its
+//!   pins): a sysroot that is every component's pin already is left as it
+//!   is, and that costs a read of its files and nothing else. Otherwise a
+//!   component laid as its pin is carried over from it, and each other
+//!   component's recipe is asked of the facility -- OpenZFS's userland from
+//!   `atomos_modules::zfs::userland`, the step an image's build runs -- its
+//!   result taken from the step store where an earlier build kept it under
+//!   its key, and built otherwise, in an environment held to the lock list
+//!   [`LOCK`]. What it made of the sysroot's paths
+//!   (`atomos_sysroot::is_development`) is held to the pin, and the sysroot
+//!   laid whole.
+//! - **Pinned** (`cargo xtask sysroot pin`): every component built against
+//!   the lock list's state of the archive -- the archive as it is now where
+//!   the list has none, or a component no environment of it -- and the lock
+//!   list and every component's pin written from what was laid and made:
+//!   their diff is the review.
+//!
+//! Each component has its own recipe, pin, key and environment, named
+//! `sysroot-<component>` in the lock list: a component added builds that
+//! component alone, and every other is carried over as it is laid.
+//!
+//! The store, the packages and the sandboxes are the ones `atomos build`
+//! uses (`atomos_engine::store::under`): a result kept by an image's build
+//! on this machine serves the sysroot, and the sysroot's an image's, where
+//! their keys are one -- where the image's lock list gives the environment
+//! the packages [`LOCK`] gives it.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use atomos_engine::lock::{Lock, Locking, Mode};
+use atomos_engine::standalone::{self, Means};
+use atomos_modulekit::facility::Kept;
+use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_output::Output;
+use atomos_sysroot::laid::{self, Made};
+use atomos_sysroot::pin::Pin;
+
+/// The lock list the components' environments are held to, beneath the
+/// workspace.
+pub(crate) const LOCK: &str = "ci/sysroot.lock";
+
+/// What the lock list names the environments, where a project's names an
+/// image.
+pub(crate) const IMAGE: &str = "sysroot";
+
+/// Where the components' pins are, beneath the workspace: the crate that
+/// checks them carries them.
+pub(crate) const PINS: &str = "crates/atomos-sysroot/data";
+
+/// Why the sysroot was not laid or pinned.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    /// The sysroot is named by no variable.
+    #[error(
+        "{} is not set: `.cargo/config.toml` names the sysroot, and cargo sets it for what it runs",
+        atomos_sysroot::VARIABLE
+    )]
+    Unnamed,
+    /// A pin does not read.
+    #[error(transparent)]
+    Pins(#[from] atomos_sysroot::Unlinkable),
+    /// A pin names a component this program builds none of.
+    #[error("the pin of {0} names a component this program has no recipe for")]
+    Unbuilt(String),
+    /// A pin names another release than the recipe builds.
+    #[error(
+        "the pin of {component} is of {pinned}, and its recipe builds {built}: `cargo xtask \
+         sysroot pin` pins what it builds"
+    )]
+    Release {
+        /// The component.
+        component: String,
+        /// The release the pin names.
+        pinned: String,
+        /// The release the recipe builds.
+        built: &'static str,
+    },
+    /// A file of the workspace could not be read or written.
+    #[error("{doing} {}", path.display())]
+    File {
+        /// What was being done.
+        doing: &'static str,
+        /// Where.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The lock list does not read.
+    #[error("{LOCK}")]
+    Lock(#[source] atomos_engine::lock::Error),
+    /// Where this user's store is, nothing says.
+    #[error("neither XDG_CACHE_HOME nor HOME says where this user's store of build results is")]
+    Homeless,
+    /// The store could not be opened.
+    #[error("the store at {}: {why}", path.display())]
+    Store {
+        /// Where.
+        path: PathBuf,
+        /// What it said.
+        why: String,
+    },
+    /// The build sandbox could not be made.
+    #[error("the build sandbox")]
+    Sandbox(#[source] atomos_engine::sandbox::Error),
+    /// The facility could not build the component.
+    #[error("building the sysroot's {component}")]
+    Built {
+        /// The component.
+        component: &'static str,
+        /// What the facility said.
+        #[source]
+        source: standalone::Error,
+    },
+    /// What the facility made is a path the sysroot cannot hold.
+    #[error("the facility's {component} made {path}, which is no file or link of a sysroot")]
+    Unholdable {
+        /// The component.
+        component: &'static str,
+        /// The path.
+        path: String,
+    },
+    /// The sysroot could not be laid.
+    #[error(transparent)]
+    Laid(#[from] laid::Unlaid),
+}
+
+/// A recipe, as the facility is asked for it: the step whose tree an image
+/// installs -- OpenZFS's userland, `atomos_modules::zfs::userland`, first.
+pub(crate) type Recipe<'a> = &'a (
+        dyn Fn(
+    &dyn atomos_modulekit::facility::Facility,
+) -> Result<Kept, atomos_modulekit::module::Error>
+            + Sync
+    );
+
+/// A component of the sysroot as this program lays it: its name, which its
+/// pin and its environment in the lock list are named by, the release its
+/// recipe builds, and the recipe. A further library is a further component:
+/// its own recipe, pin and key, and nothing laid before is built again.
+#[derive(Clone, Copy)]
+pub(crate) struct Component<'a> {
+    /// Its name.
+    pub name: &'static str,
+    /// The release its recipe builds.
+    pub release: &'static str,
+    /// The recipe.
+    pub recipe: Recipe<'a>,
+}
+
+/// What a laying or a pinning runs with: the modules, the store's root, how
+/// files are fetched, and the components.
+#[derive(Clone, Copy)]
+pub(crate) struct With<'a> {
+    /// The modules, whose package module says which archive environments are
+    /// laid from.
+    pub registry: &'a atomos_modulekit::registry::Registry,
+    /// Where this user's store, packages and sandboxes are: none where
+    /// nothing says, which only a component that has to be built needs.
+    pub store: Option<&'a Path>,
+    /// Fetching a file of at most so many bytes.
+    pub download: &'a atomos_engine::run::Download<'a>,
+    /// What has a file of a known hash.
+    pub files: &'a dyn atomos_engine::pool::Fetcher,
+    /// The components, in the order they are built.
+    pub components: &'a [Component<'a>],
+}
+
+/// The sysroot `ATOMOS_SYSROOT` names, as `.cargo/config.toml` sets it for
+/// every program cargo runs.
+pub(crate) fn named() -> Result<PathBuf, Error> {
+    std::env::var_os(atomos_sysroot::VARIABLE)
+        .filter(|named| !named.is_empty())
+        .map(PathBuf::from)
+        .ok_or(Error::Unnamed)
+}
+
+/// The sysroot at `root` laid for the workspace at `workspace`, unless it
+/// is every one of `pins` already -- `atomos_sysroot::components`, the
+/// pins it carries: whether it was laid now. A component laid as its pin is
+/// carried over as it is; only the others are asked of the facility.
+///
+/// # Errors
+///
+/// [`Error`]: a pin of no component or of another release, the lock list,
+/// the store, the sandbox, a build, or a result other than pinned.
+pub(crate) fn lay(
+    (workspace, root): (&Path, &Path),
+    pins: &[Pin],
+    with: &With<'_>,
+    output: &Output,
+) -> Result<bool, Error> {
+    let components = released(pins, with.components)?;
+    let stale: Vec<Option<laid::Stale>> = pins
+        .iter()
+        .map(|pin| laid::check(root, pin).err())
+        .collect();
+    if stale.iter().all(Option::is_none) {
+        output.note(&format!(
+            "the sysroot at {} is every component's pin",
+            root.display()
+        ));
+        return Ok(false);
+    }
+    let lock = read_lock(workspace)?;
+    let mut made = Vec::with_capacity(components.len());
+    for ((component, pin), stale) in components.into_iter().zip(pins).zip(stale) {
+        let Some(stale) = stale else {
+            output.note(&format!(
+                "{} {}: carried over as it is laid",
+                component.name, component.release
+            ));
+            made.push(laid::taken(root, pin).map_err(laid::Unlaid::from)?);
+            continue;
+        };
+        output.note(&format!(
+            "laying {}: {}",
+            component.name,
+            atomos_error::said(&stale)
+        ));
+        let locking = Locking {
+            lock: lock.clone(),
+            image: image(component),
+            mode: Mode::Held,
+        };
+        let built = built(&locking, component, with)?;
+        said(component, &built.made, output);
+        made.push(development(component.name, &built.made.tree)?);
+    }
+    let laying: Vec<Made<'_>> = pins
+        .iter()
+        .zip(&made)
+        .map(|(pin, made)| Made { pin, made })
+        .collect();
+    laid::lay(root, &laying)?;
+    output.note(&format!("laid the sysroot at {}", root.display()));
+    Ok(true)
+}
+
+/// Every component built against the lock list's state of the archive --
+/// the archive as it is now, where the list has none -- and laid at `root`:
+/// the lock list and every component's pin written in the workspace at
+/// `workspace`.
+///
+/// # Errors
+///
+/// As [`lay`]; a pin the reader would refuse; a file of the workspace not
+/// written.
+pub(crate) fn pin(
+    workspace: &Path,
+    root: &Path,
+    with: &With<'_>,
+    output: &Output,
+) -> Result<(), Error> {
+    let mut lock = match std::fs::read_to_string(workspace.join(LOCK)) {
+        Ok(text) => atomos_engine::lock::read(&text).map_err(Error::Lock)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Lock::default(),
+        Err(source) => {
+            return Err(Error::File {
+                doing: "reading",
+                path: workspace.join(LOCK),
+                source,
+            });
+        }
+    };
+    let mut pins = Vec::with_capacity(with.components.len());
+    let mut made = Vec::with_capacity(with.components.len());
+    for component in with.components {
+        let locking = Locking {
+            lock: lock.clone(),
+            image: image(component),
+            mode: Mode::Kept,
+        };
+        let built = built(&locking, component, with)?;
+        said(component, &built.made, output);
+        // A build that keeps its lock list hands back the list it held its
+        // environment to.
+        lock = built.lock.unwrap_or(lock);
+        let tree = development(component.name, &built.made.tree)?;
+        let entries = tree
+            .iter()
+            .map(|(path, content)| (path.clone(), content.entry()))
+            .collect();
+        let pin = Pin::new(component.name, component.release, entries);
+        // What every build script reads back: a pin past the reader's
+        // bounds would stop them all.
+        atomos_sysroot::pin::read(&pin.text()).map_err(|source| {
+            atomos_sysroot::Unlinkable::Pin {
+                component: component.name,
+                source,
+            }
+        })?;
+        pins.push(pin);
+        made.push(tree);
+    }
+    let laying: Vec<Made<'_>> = pins
+        .iter()
+        .zip(&made)
+        .map(|(pin, made)| Made { pin, made })
+        .collect();
+    laid::lay(root, &laying)?;
+    for pin in &pins {
+        written(
+            &workspace.join(PINS).join(format!("{}.pin", pin.component)),
+            &pin.text(),
+        )?;
+        output.note(&format!(
+            "pinned {} {}: {} paths",
+            pin.component,
+            pin.version,
+            pin.entries.len()
+        ));
+    }
+    written(&workspace.join(LOCK), &lock.text())
+}
+
+/// The component of each of `pins`, in their order, each pin of the release
+/// its recipe builds.
+fn released<'a>(
+    pins: &[Pin],
+    components: &'a [Component<'a>],
+) -> Result<Vec<&'a Component<'a>>, Error> {
+    pins.iter()
+        .map(|pin| {
+            let component = components
+                .iter()
+                .find(|component| component.name == pin.component)
+                .ok_or_else(|| Error::Unbuilt(pin.component.clone()))?;
+            if pin.version == component.release {
+                Ok(component)
+            } else {
+                Err(Error::Release {
+                    component: pin.component.clone(),
+                    pinned: pin.version.clone(),
+                    built: component.release,
+                })
+            }
+        })
+        .collect()
+}
+
+/// What the lock list names `component`'s environment, as a project's names
+/// an image.
+fn image(component: &Component<'_>) -> String {
+    format!("{IMAGE}-{}", component.name)
+}
+
+/// Where `component`'s result came from, said.
+fn said(component: &Component<'_>, made: &Kept, output: &Output) {
+    output.note(&format!(
+        "{} {}: {} under {}",
+        component.name,
+        component.release,
+        made.origin(),
+        hex::encode(made.address)
+    ));
+}
+
+/// The lock list of the workspace at `workspace`.
+fn read_lock(workspace: &Path) -> Result<Lock, Error> {
+    let path = workspace.join(LOCK);
+    let text = std::fs::read_to_string(&path).map_err(|source| Error::File {
+        doing: "reading",
+        path,
+        source,
+    })?;
+    atomos_engine::lock::read(&text).map_err(Error::Lock)
+}
+
+/// `text` written at `path`.
+fn written(path: &Path, text: &str) -> Result<(), Error> {
+    std::fs::write(path, text).map_err(|source| Error::File {
+        doing: "writing",
+        path: path.to_owned(),
+        source,
+    })
+}
+
+/// `component`, from the facility as `locking` takes the archive.
+fn built(
+    locking: &Locking,
+    component: &Component<'_>,
+    with: &With<'_>,
+) -> Result<standalone::Made<Kept>, Error> {
+    let store = with.store.ok_or(Error::Homeless)?;
+    let cache = atomos_engine::store::Cache::at(store).map_err(|error| Error::Store {
+        path: store.to_owned(),
+        why: atomos_error::said(&error),
+    })?;
+    let sandbox =
+        atomos_engine::sandbox::Sandbox::new(store.join("sandbox"), store.join("packages"))
+            .map_err(Error::Sandbox)?;
+    let means = Means {
+        registry: with.registry,
+        cache: &cache,
+        sandbox: &sandbox,
+        download: with.download,
+        files: with.files,
+    };
+    standalone::build(locking, &means, |facility| (component.recipe)(facility)).map_err(|source| {
+        Error::Built {
+            component: component.name,
+            source,
+        }
+    })
+}
+
+/// What of `tree`, `component`'s result, the sysroot holds, by path: its
+/// headers, libraries and pkg-config files.
+fn development(
+    component: &'static str,
+    tree: &Rootfs,
+) -> Result<BTreeMap<String, laid::Content>, Error> {
+    let mut made = BTreeMap::new();
+    for (path, entry) in tree.entries() {
+        if !atomos_sysroot::is_development(path) {
+            continue;
+        }
+        let content = match &entry.content {
+            Content::Directory => continue,
+            Content::File(bytes) => laid::Content::File {
+                bytes: bytes.clone(),
+                mode: entry.mode,
+            },
+            Content::Symlink(target) if !target.contains('/') => {
+                laid::Content::Link(target.clone())
+            }
+            Content::Symlink(_) | Content::HardLink(_) => {
+                return Err(Error::Unholdable {
+                    component,
+                    path: path.clone(),
+                });
+            }
+        };
+        made.insert(path.clone(), content);
+    }
+    Ok(made)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::facility::{Facility, Kept, Made};
+    use atomos_modulekit::module::{Error as Refused, ModuleId};
+    use atomos_modulekit::packages::Variant;
+    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_output::Output;
+    use atomos_sysroot::laid;
+    use atomos_sysroot::pin::Pin;
+
+    use super::{Component, Error, LOCK, PINS, Recipe, With, development, lay, pin, released};
+    use crate::oracles::tests::{archive, registry};
+
+    /// What the stand-in OpenZFS makes: a library, its link and a header,
+    /// and a program the sysroot does not take.
+    fn zfs(library: &[u8]) -> Rootfs {
+        let mut tree = Rootfs::new();
+        tree.write("/usr/include/libzfs/libzfs.h", b"/* h */", 0o644)
+            .expect("written");
+        tree.write("/usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0", library, 0o755)
+            .expect("written");
+        tree.link("/usr/lib/x86_64-linux-gnu/libzfs.so", "libzfs.so.7.0.0")
+            .expect("linked");
+        tree.write("/usr/sbin/zpool", b"\x7fELF", 0o755)
+            .expect("written");
+        tree
+    }
+
+    /// The module the stand-in recipe's refusals name.
+    const RECIPE: ModuleId = ModuleId::new("recipe");
+
+    /// The stand-in recipe: its environment, the test archive's root, said
+    /// installed by dpkg's database and held to; and `tree`.
+    fn recipe(facility: &dyn Facility, tree: Rootfs) -> Result<Kept, Refused> {
+        let refused = |refusal| Refused::sandboxed(RECIPE, "laying", refusal);
+        let packages = facility.packages(&[]).map_err(refused)?;
+        let status = packages
+            .iter()
+            .map(|package| {
+                format!(
+                    "Package: {}\nStatus: install ok installed\nArchitecture: {}\nVersion: {}\n\n",
+                    package.name, package.architecture, package.version
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        let laying = |into: &mut Build<'_>, _: Variant, _: &[String]| {
+            into.image
+                .write("/var/lib/dpkg/status", status.as_bytes(), 0o644)
+                .map_err(|source| Refused::tree(RECIPE, "the environment", source))
+        };
+        facility.kept_environment((&[], &[(RECIPE, 1)]), &laying)?;
+        Ok(Kept {
+            tree,
+            address: [1; 32],
+            made: Made::Built,
+        })
+    }
+
+    /// OpenZFS making the library `b"\x7fELF libzfs"`.
+    fn made(facility: &dyn Facility) -> Result<Kept, Refused> {
+        recipe(facility, zfs(b"\x7fELF libzfs"))
+    }
+
+    /// OpenZFS making another build of it.
+    fn another(facility: &dyn Facility) -> Result<Kept, Refused> {
+        recipe(facility, zfs(b"\x7fELF another"))
+    }
+
+    /// A second component, a library of its own.
+    fn extra(facility: &dyn Facility) -> Result<Kept, Refused> {
+        let mut tree = Rootfs::new();
+        tree.write("/usr/lib/x86_64-linux-gnu/libextra.so.1", b"\x7fELF", 0o755)
+            .expect("written");
+        tree.link("/usr/lib/x86_64-linux-gnu/libextra.so", "libextra.so.1")
+            .expect("linked");
+        recipe(facility, tree)
+    }
+
+    /// A recipe refusing.
+    fn refusing(_: &dyn Facility) -> Result<Kept, Refused> {
+        Err(Refused::Unsupported {
+            module: RECIPE,
+            problem: "the compiler is gone".to_owned(),
+        })
+    }
+
+    /// OpenZFS's component, of the release its module builds, by `recipe`.
+    fn openzfs(recipe: Recipe<'_>) -> Component<'_> {
+        Component {
+            name: "openzfs",
+            release: atomos_modules::zfs::VERSION,
+            recipe,
+        }
+    }
+
+    /// What a laying runs with, its store in `store`, with `components`,
+    /// every file had from the test archive.
+    fn with<'a>(
+        store: &'a Path,
+        registry: &'a atomos_modulekit::registry::Registry,
+        components: &'a [Component<'a>],
+    ) -> With<'a> {
+        With {
+            registry,
+            store: Some(store),
+            download: &archive,
+            files: &archive,
+            components,
+        }
+    }
+
+    /// The two components a laying is tested with: OpenZFS, and one of its
+    /// own, whose recipe is `extra`.
+    fn two(extra: Recipe<'_>) -> [Component<'_>; 2] {
+        [
+            openzfs(&made),
+            Component {
+                name: "extra",
+                release: "1.0",
+                recipe: extra,
+            },
+        ]
+    }
+
+    /// [`two`] pinned and laid in `directory` over the test archive, with
+    /// `registry`: the workspace, the sysroot, the store and the pins.
+    fn pinned(
+        directory: &Path,
+        registry: &atomos_modulekit::registry::Registry,
+    ) -> (PathBuf, PathBuf, PathBuf, [Pin; 2]) {
+        let (workspace, root, store) = (
+            directory.join("workspace"),
+            directory.join("sysroot"),
+            directory.join("store"),
+        );
+        std::fs::create_dir_all(workspace.join(PINS)).expect("made");
+        std::fs::create_dir_all(workspace.join("ci")).expect("made");
+        let components = two(&extra);
+        pin(
+            &workspace,
+            &root,
+            &with(&store, registry, &components),
+            &Output::new(false),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let read = |name: &str| {
+            atomos_sysroot::pin::read(
+                &std::fs::read_to_string(workspace.join(PINS).join(format!("{name}.pin")))
+                    .expect("written"),
+            )
+            .expect("a pin")
+        };
+        let pins = [read("openzfs"), read("extra")];
+        (workspace, root, store, pins)
+    }
+
+    /// Whether the sysroot at `root` is every one of `pins`.
+    fn as_pinned(root: &Path, pins: &[Pin]) {
+        for pin in pins {
+            laid::check(root, pin).unwrap_or_else(|stale| panic!("{}", atomos_error::said(&stale)));
+        }
+    }
+
+    #[test]
+    fn a_sysroot_is_pinned_from_the_facility_and_laid_again_from_its_pins() {
+        // Requirement: the sysroot is laid by the one setup step from the
+        // facility's own results, by content key, verified (zfssysroot, item
+        // 1); further libraries are further components (item 4). Technique:
+        // two components pinned, then laid from nothing, then found laid,
+        // over the test archive. Oracle: the pins and lock list as written,
+        // and the files as laid.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (registry, output) = (registry(true), Output::new(false));
+        let (workspace, root, store, pins) = pinned(directory.path(), &registry);
+        let [zfs, own] = &pins;
+        assert_eq!(
+            (zfs.component.as_str(), zfs.version.as_str()),
+            ("openzfs", atomos_modules::zfs::VERSION)
+        );
+        assert_eq!(
+            zfs.entries.keys().collect::<Vec<_>>(),
+            [
+                "usr/include/libzfs/libzfs.h",
+                "usr/lib/x86_64-linux-gnu/libzfs.so",
+                "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0"
+            ],
+            "the development files, and no program"
+        );
+        assert_eq!((own.version.as_str(), own.entries.len()), ("1.0", 2));
+        let lock = atomos_engine::lock::read(
+            &std::fs::read_to_string(workspace.join(LOCK)).expect("written"),
+        )
+        .expect("a lock list");
+        assert!(lock.state().is_some());
+        for image in ["sysroot-openzfs", "sysroot-extra"] {
+            assert!(lock.pinned_for(image).next().is_some(), "{image}");
+        }
+        as_pinned(&root, &pins);
+
+        // From nothing, held to the lock list: laid, then found laid -- with
+        // no store named, which a sysroot laid needs none of.
+        let components = two(&extra);
+        let making = with(&store, &registry, &components);
+        std::fs::remove_dir_all(&root).expect("taken away");
+        assert!(
+            lay((&workspace, &root), &pins, &making, &output)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        );
+        let homeless = With {
+            store: None,
+            ..making
+        };
+        assert!(!lay((&workspace, &root), &pins, &homeless, &output).expect("found laid"));
+        as_pinned(&root, &pins);
+    }
+
+    #[test]
+    fn a_component_laid_as_its_pin_is_carried_over_and_only_the_others_are_built() {
+        // Requirement: a further component builds nothing already laid
+        // (zfssysroot, item 4), and only a component to build needs a
+        // store. Technique: one byte of OpenZFS changed, and the other
+        // component's recipe refusing; then faults of the facility. Oracle:
+        // the pins, and the error's kind.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (registry, output) = (registry(true), Output::new(false));
+        let (workspace, root, store, pins) = pinned(directory.path(), &registry);
+        let components = two(&refusing);
+        std::fs::write(
+            root.join("usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0"),
+            b"\x7fELF libzfX",
+        )
+        .expect("changed");
+        let carrying = with(&store, &registry, &components);
+        assert!(matches!(
+            lay(
+                (&workspace, &root),
+                &pins,
+                &With {
+                    store: None,
+                    ..carrying
+                },
+                &output
+            ),
+            Err(Error::Homeless)
+        ));
+        assert!(
+            lay((&workspace, &root), &pins, &carrying, &output)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        );
+        as_pinned(&root, &pins);
+
+        // Another build than the pinned one is never laid.
+        std::fs::remove_dir_all(&root).expect("taken away");
+        let extra_s = Component {
+            recipe: &extra,
+            ..components[1]
+        };
+        let others = [openzfs(&another), extra_s];
+        assert!(matches!(
+            lay(
+                (&workspace, &root),
+                &pins,
+                &with(&store, &registry, &others),
+                &output
+            ),
+            Err(Error::Laid(laid::Unlaid::Differs { .. }))
+        ));
+        // A recipe's refusal, said as the component's.
+        let refusals = [openzfs(&refusing), extra_s];
+        let said = atomos_error::said(
+            &lay(
+                (&workspace, &root),
+                &pins,
+                &with(&store, &registry, &refusals),
+                &output,
+            )
+            .expect_err("refused"),
+        );
+        assert!(
+            said.contains("building the sysroot's openzfs")
+                && said.contains("the compiler is gone"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_had_is_refused_by_what_it_is() {
+        // Requirement: every failure says where. Technique: one fault each.
+        // Oracle: the error's kind and its path.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (workspace, root) = (
+            directory.path().join("workspace"),
+            directory.path().join("sysroot"),
+        );
+        let (registry, output) = (registry(true), Output::new(false));
+        let store = directory.path().join("store");
+        let components = [openzfs(&made)];
+        let making = with(&store, &registry, &components);
+        let pins = [Pin::new(
+            "openzfs",
+            atomos_modules::zfs::VERSION,
+            BTreeMap::new(),
+        )];
+        // No lock list to be held to.
+        assert!(matches!(
+            lay((&workspace, &root), &pins, &making, &output),
+            Err(Error::File {
+                doing: "reading",
+                ..
+            })
+        ));
+        // A lock list that does not read, for a laying and a pinning.
+        std::fs::create_dir_all(workspace.join("ci")).expect("made");
+        std::fs::write(workspace.join(LOCK), "nonsense\n").expect("written");
+        assert!(matches!(
+            lay((&workspace, &root), &pins, &making, &output),
+            Err(Error::Lock(_))
+        ));
+        assert!(matches!(
+            pin(&workspace, &root, &making, &output),
+            Err(Error::Lock(_))
+        ));
+        // A lock list that is a directory.
+        std::fs::remove_file(workspace.join(LOCK)).expect("removed");
+        std::fs::create_dir(workspace.join(LOCK)).expect("a directory");
+        assert!(matches!(
+            pin(&workspace, &root, &making, &output),
+            Err(Error::File {
+                doing: "reading",
+                ..
+            })
+        ));
+        std::fs::remove_dir(workspace.join(LOCK)).expect("removed");
+        // No place for the pins: built and laid, and the pin not written.
+        assert!(matches!(
+            pin(&workspace, &root, &making, &output),
+            Err(Error::File {
+                doing: "writing",
+                ..
+            })
+        ));
+        // A store, and a sandbox, where a file is.
+        std::fs::write(directory.path().join("file"), b"").expect("written");
+        let nowhere = directory.path().join("file/store");
+        assert!(matches!(
+            pin(
+                &workspace,
+                &root,
+                &with(&nowhere, &registry, &components),
+                &output
+            ),
+            Err(Error::Store { .. })
+        ));
+        let crowded = directory.path().join("crowded");
+        std::fs::create_dir_all(&crowded).expect("made");
+        std::fs::write(crowded.join("sandbox"), b"").expect("a file in the way");
+        assert!(matches!(
+            pin(
+                &workspace,
+                &root,
+                &with(&crowded, &registry, &components),
+                &output
+            ),
+            Err(Error::Sandbox(_))
+        ));
+        // A result whose pin the reader would refuse: a path that leads out.
+        let outside = |facility: &dyn Facility| {
+            let mut tree = Rootfs::new();
+            tree.write("/usr/include/a\nfile x", b"", 0o644)
+                .expect("written");
+            recipe(facility, tree)
+        };
+        let unreadable = [openzfs(&outside)];
+        assert!(matches!(
+            pin(
+                &workspace,
+                &root,
+                &with(&store, &registry, &unreadable),
+                &output
+            ),
+            Err(Error::Pins(atomos_sysroot::Unlinkable::Pin {
+                component: "openzfs",
+                ..
+            }))
+        ));
+        // A pin of another release.
+        let older = [Pin::new("openzfs", "2.4.4", BTreeMap::new())];
+        assert!(matches!(
+            lay((&workspace, &root), &older, &making, &output),
+            Err(Error::Release { .. })
+        ));
+    }
+
+    #[test]
+    fn every_pin_is_of_the_release_its_recipe_builds() {
+        // Requirement: what is linked against is the release an image ships
+        // (zfssysroot, item 2). Technique: the shipped pins read. Oracle:
+        // the recipe's own pin of its release, `atomos_modules::zfs`.
+        let pins = atomos_sysroot::components().expect("the pins read");
+        let components = [openzfs(&made)];
+        assert_eq!(
+            released(&pins, &components)
+                .expect("of the release built")
+                .len(),
+            pins.len()
+        );
+        let mut other = pins[0].clone();
+        other.version = "2.4.4".to_owned();
+        assert!(matches!(
+            released(&[other], &components),
+            Err(Error::Release { pinned, .. }) if pinned == "2.4.4"
+        ));
+        // A pin of a component this program builds none of.
+        let mut unbuilt = pins[0].clone();
+        unbuilt.component = "extra".to_owned();
+        assert!(matches!(
+            released(&[unbuilt], &components),
+            Err(Error::Unbuilt(component)) if component == "extra"
+        ));
+    }
+
+    #[test]
+    fn the_sysroot_takes_of_a_result_its_headers_libraries_and_pkg_config_files() {
+        // Requirement: headers, `.so` and pkg-config files (zfssysroot,
+        // item 1). Technique: a result of every kind of path. Oracle:
+        // `atomos_sysroot::is_development`, and the facility's own modes.
+        let mut tree = Rootfs::new();
+        tree.write("/usr/include/libzfs/libzfs.h", b"/* h */", 0o644)
+            .expect("written");
+        tree.write(
+            "/usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0",
+            b"\x7fELF",
+            0o755,
+        )
+        .expect("written");
+        tree.link("/usr/lib/x86_64-linux-gnu/libzfs.so", "libzfs.so.7.0.0")
+            .expect("linked");
+        tree.write("/usr/sbin/zpool", b"\x7fELF", 0o755)
+            .expect("written");
+        tree.write("/usr/lib/x86_64-linux-gnu/libzfs.a", b"!<arch>", 0o644)
+            .expect("written");
+        let made = development("openzfs", &tree).expect("taken");
+        assert_eq!(
+            made,
+            BTreeMap::from([
+                (
+                    "usr/include/libzfs/libzfs.h".to_owned(),
+                    laid::Content::File {
+                        bytes: b"/* h */".to_vec(),
+                        mode: 0o644
+                    }
+                ),
+                (
+                    "usr/lib/x86_64-linux-gnu/libzfs.so".to_owned(),
+                    laid::Content::Link("libzfs.so.7.0.0".to_owned())
+                ),
+                (
+                    "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0".to_owned(),
+                    laid::Content::File {
+                        bytes: b"\x7fELF".to_vec(),
+                        mode: 0o755
+                    }
+                ),
+            ])
+        );
+        tree.link(
+            "/usr/lib/x86_64-linux-gnu/libnvpair.so",
+            "/usr/lib/libnvpair.so.3",
+        )
+        .expect("linked");
+        assert!(matches!(
+            development("openzfs", &tree),
+            Err(Error::Unholdable { path, .. }) if path == "usr/lib/x86_64-linux-gnu/libnvpair.so"
+        ));
+    }
+}
