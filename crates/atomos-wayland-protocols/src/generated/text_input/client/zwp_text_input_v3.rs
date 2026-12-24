@@ -27,6 +27,7 @@ use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 use wayland_client::protocol::wl_surface;
 
+use crate::WireString;
 use crate::text_input::interfaces::ZWP_TEXT_INPUT_V3_INTERFACE;
 
 /// text change reason
@@ -46,6 +47,27 @@ pub enum ChangeCause {
 impl ChangeCause {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 2] = [Self::InputMethod, Self::Other];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::InputMethod => 1,
+            Self::Other => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for ChangeCause {
@@ -115,6 +137,20 @@ impl ContentHint {
     #[must_use]
     pub const fn all() -> Self {
         Self(0x3ff)
+    }
+
+    /// The flags the interface defines at `version`: each that came
+    /// in at that version or before.
+    #[must_use]
+    pub const fn available(version: u32) -> Self {
+        Self(if version >= 1 { 0x3ff } else { 0 })
+    }
+
+    /// Whether `value` is a set of flags the interface defines at
+    /// `version`: no bit of a flag that came in later, or of none.
+    #[must_use]
+    pub const fn is_valid(value: u32, version: u32) -> bool {
+        value & !Self::available(version).0 == 0
     }
 
     /// The flags' bits, as the wire carries them.
@@ -259,6 +295,39 @@ impl ContentPurpose {
         Self::Datetime,
         Self::Terminal,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Normal => 1,
+            Self::Alpha => 1,
+            Self::Digits => 1,
+            Self::Number => 1,
+            Self::Phone => 1,
+            Self::Url => 1,
+            Self::Email => 1,
+            Self::Name => 1,
+            Self::Password => 1,
+            Self::Pin => 1,
+            Self::Date => 1,
+            Self::Time => 1,
+            Self::Datetime => 1,
+            Self::Terminal => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for ContentPurpose {
@@ -310,6 +379,32 @@ impl PreeditHint {
         Self::SpellingError,
         Self::ComposeError,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Whole => 1,
+            Self::Selection => 1,
+            Self::Prediction => 1,
+            Self::Prefix => 1,
+            Self::Suffix => 1,
+            Self::SpellingError => 1,
+            Self::ComposeError => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for PreeditHint {
@@ -502,7 +597,7 @@ pub enum Request {
     /// ```
     SetSurroundingText {
         /// `text`.
-        text: String,
+        text: WireString,
         /// `cursor`.
         cursor: i32,
         /// `anchor`.
@@ -704,7 +799,7 @@ pub enum Event {
     /// ```
     PreeditString {
         /// `text`.
-        text: Option<String>,
+        text: Option<WireString>,
         /// `cursor_begin`.
         cursor_begin: i32,
         /// `cursor_end`.
@@ -724,7 +819,7 @@ pub enum Event {
     /// ```
     CommitString {
         /// `text`.
-        text: Option<String>,
+        text: Option<WireString>,
     },
     /// delete surrounding text
     ///
@@ -988,9 +1083,7 @@ impl Proxy for ZwpTextInputV3 {
                 (
                     3,
                     [
-                        Argument::Str(
-                            Some(Box::new(CString::new(text).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(text)))),
                         Argument::Int(cursor),
                         Argument::Int(anchor),
                     ]
@@ -1073,7 +1166,10 @@ fn read_preedit_string(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let text = text.map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned());
+    let text = match text {
+        Some(text) => Some(WireString::try_from(*text).ok()?),
+        None => None,
+    };
     Some(Event::PreeditString {
         text,
         cursor_begin,
@@ -1088,7 +1184,10 @@ fn read_commit_string(
     let Some(Argument::Str(text)) = arguments.next() else {
         return None;
     };
-    let text = text.map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned());
+    let text = match text {
+        Some(text) => Some(WireString::try_from(*text).ok()?),
+        None => None,
+    };
     Some(Event::CommitString { text })
 }
 
@@ -1225,7 +1324,7 @@ impl ZwpTextInputV3 {
     /// input does not support sending surrounding text. If the empty values
     /// get applied, subsequent attempts to change them may have no effect.
     /// ```
-    pub fn set_surrounding_text(&self, text: String, cursor: i32, anchor: i32) {
+    pub fn set_surrounding_text(&self, text: WireString, cursor: i32, anchor: i32) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

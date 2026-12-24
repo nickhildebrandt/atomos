@@ -23,6 +23,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interf
 use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::wayland::server::{wl_output, wl_surface};
 use crate::wlr_layer_shell::interfaces::ZWLR_LAYER_SHELL_V1_INTERFACE;
 use crate::wlr_layer_shell::server::zwlr_layer_surface_v1;
@@ -46,6 +47,28 @@ impl Error {
         Self::InvalidLayer,
         Self::AlreadyConstructed,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Role => 1,
+            Self::InvalidLayer => 1,
+            Self::AlreadyConstructed => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -93,6 +116,29 @@ impl Layer {
         Self::Top,
         Self::Overlay,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Background => 1,
+            Self::Bottom => 1,
+            Self::Top => 1,
+            Self::Overlay => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Layer {
@@ -159,7 +205,7 @@ pub enum Request {
         /// layer to add this surface to
         layer: WEnum<Layer>,
         /// namespace for the layer surface
-        namespace: String,
+        namespace: WireString,
     },
     /// destroy the `layer_shell` object
     ///
@@ -370,7 +416,7 @@ fn read_get_layer_surface(
         Some(wl_output::WlOutput::from_id(display, output).ok()?)
     };
     let layer = WEnum::from(layer);
-    let namespace = String::from_utf8_lossy(namespace.as_bytes()).into_owned();
+    let namespace = WireString::try_from(*namespace).ok()?;
     Some(Request::GetLayerSurface {
         id,
         surface,

@@ -946,6 +946,7 @@ dependencies = [
  "atomos-https",
  "atomos-testkit",
  "atomos-xml",
+ "atomos-yaml",
  "proptest",
  "thiserror",
  "ureq",
@@ -2737,6 +2738,7 @@ dependencies = [
  "atomos-error",
  "atomos-wayland-scanner",
  "tempfile",
+ "thiserror",
  "wayland-backend",
  "wayland-client",
  "wayland-server",
@@ -2748,12 +2750,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-xml",
  "atomos-yaml",
  "hex",
  "prettyplease",
  "proc-macro2",
  "proptest",
- "quick-xml",
  "quote",
  "serde",
  "syn 3.0.10",
@@ -2807,6 +2809,7 @@ name = "atomos-xml"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-yaml",
  "proptest",
  "quick-xml",
  "thiserror",

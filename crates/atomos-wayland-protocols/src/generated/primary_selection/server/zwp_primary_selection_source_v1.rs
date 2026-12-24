@@ -25,6 +25,7 @@ use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::primary_selection::interfaces::ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE;
 
 /// The first version of the interface with this request.
@@ -62,7 +63,7 @@ pub enum Request {
     /// ```
     Offer {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
     },
     /// destroy the primary selection source
     ///
@@ -97,7 +98,7 @@ pub enum Event<'a> {
     /// ```
     Send {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
         /// `fd`.
         fd: BorrowedFd<'a>,
     },
@@ -253,11 +254,7 @@ impl Resource for ZwpPrimarySelectionSourceV1 {
                 (
                     0,
                     [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(mime_type).map_err(|_| InvalidId)?),
-                            ),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(mime_type)))),
                         Argument::Fd(fd),
                     ]
                         .into_iter()
@@ -288,7 +285,7 @@ fn read_offer(
     let Some(Argument::Str(Some(mime_type))) = arguments.next() else {
         return None;
     };
-    let mime_type = String::from_utf8_lossy(mime_type.as_bytes()).into_owned();
+    let mime_type = WireString::try_from(*mime_type).ok()?;
     Some(Request::Offer { mime_type })
 }
 
@@ -300,7 +297,7 @@ impl ZwpPrimarySelectionSourceV1 {
     /// Send the specified mime type over the passed file descriptor, then
     /// close it.
     /// ```
-    pub fn send(&self, mime_type: String, fd: BorrowedFd<'_>) {
+    pub fn send(&self, mime_type: WireString, fd: BorrowedFd<'_>) {
         let _ = self.send_event(Event::Send { mime_type, fd });
     }
 

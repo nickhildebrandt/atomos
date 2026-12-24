@@ -392,7 +392,7 @@ pub(crate) fn update(
 ) -> Result<Vec<Updated>, Error> {
     let path = root.join(pins::PINS);
     let text = std::fs::read_to_string(&path).map_err(failed("reading", &path))?;
-    let mut pins = pins::read(&text)?;
+    let mut pins = pins::read(&text, &path.to_string_lossy())?;
     let mut updated = Vec::new();
     let mut files = Vec::new();
     for at in 0..pins.releases.len() {
@@ -469,7 +469,7 @@ pub(crate) fn update(
 /// `pins` as they are written and read back: what the update writes held
 /// to every rule the reader holds a file to.
 fn re_read(pins: &Pins) -> Result<Pins, Error> {
-    Ok(pins::read(&pins::written(pins))?)
+    Ok(pins::read(&pins::written(pins), pins::PINS)?)
 }
 
 /// What `url` answers, at most `most` bytes.
@@ -571,7 +571,8 @@ pub(crate) mod tests {
     }
 
     /// A protocol of atomos's own, which no release brings.
-    const OWN: &str = "<protocol name=\"own\"><interface name=\"own\" version=\"1\"/></protocol>";
+    const OWN: &str = "<protocol name=\"own\"><interface name=\"own\" version=\"1\">\
+                       <request name=\"ping\"/></interface></protocol>";
 
     /// A protocols' crate at `root`: `wayland` pinned from the tests' own
     /// release of `version`, a protocol of atomos's own beside it, and the
@@ -822,7 +823,7 @@ pub(crate) mod tests {
         let xml = std::fs::read(root.join("protocols/wayland.xml")).expect("written");
         assert!(String::from_utf8_lossy(&xml).contains(r#"version="2""#));
         let text = std::fs::read_to_string(root.join(pins::PINS)).expect("written");
-        let read = pins::read(&text).expect("the pins read");
+        let read = pins::read(&text, pins::PINS).expect("the pins read");
         assert_eq!(read.releases[0].version, "9.1.0");
         assert_eq!(
             read.releases[0].sha256,
@@ -959,7 +960,7 @@ pub(crate) mod tests {
         // XML past the reader's bound: refused, never cut short.
         assert!(matches!(
             refused(unchanged, &release(r#"[{"tag_name": "9.4.0"}]"#)),
-            Error::Pins(refusal) if matches!(*refusal, pins::Error::Refused { .. })
+            Error::Pins(refusal) if matches!(*refusal, pins::Error::Refused(_))
         ));
         // XML that reads, and code that would not generate from it.
         assert!(matches!(
@@ -1022,8 +1023,11 @@ pub(crate) mod tests {
         );
         let xml = std::fs::read(protocols.join("wlr-tiny.xml")).expect("written");
         assert!(String::from_utf8_lossy(&xml).contains(r#"version="2""#));
-        let read = pins::read(&std::fs::read_to_string(root.join(pins::PINS)).expect("written"))
-            .expect("the pins read");
+        let read = pins::read(
+            &std::fs::read_to_string(root.join(pins::PINS)).expect("written"),
+            pins::PINS,
+        )
+        .expect("the pins read");
         assert_eq!(
             read.releases[0].sha256,
             pins::sha256(&fixture("wlroots-9.1.0.tar.gz"))

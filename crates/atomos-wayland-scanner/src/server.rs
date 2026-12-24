@@ -7,8 +7,6 @@
 //! An interface's server side: the type a compositor holds an object of the
 //! interface by, which `wayland-server` reads each request into and writes
 //! each event from, and a method for each event.
-//!
-//! `wl_display` has none: the backend serves it itself.
 
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
@@ -18,16 +16,9 @@ use crate::documentation::{documented, outer};
 use crate::messages::{self, Direction};
 use crate::naming::{camel, ident, snake};
 use crate::object::{
-    cut, identity, malformed, method_documentation, parameter, too_many_arguments,
+    cut, identity, interface_notes, malformed, method_documentation, parameter, too_many_arguments,
 };
-use crate::protocol::Interface;
 use crate::scope::Scope;
-
-/// Whether the server has code for `interface`: not for `wl_display`,
-/// which no other interface names and the backend serves itself.
-pub(crate) fn has_code(interface: &Interface) -> bool {
-    interface.name != "wl_display"
-}
 
 /// The items of `interface`'s server side.
 pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
@@ -44,10 +35,7 @@ pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
     let documentation = outer(&documented(
         interface.description.as_ref(),
         None,
-        &[format!(
-            "An object of `{}`, as a server holds it.",
-            interface.name
-        )],
+        &interface_notes(interface, "server"),
     ));
     let identity = identity(&name);
     let malformed = malformed(&table, "request");

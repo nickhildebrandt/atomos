@@ -274,7 +274,7 @@ fn a_copy_for_an_older_press_one_from_before_the_focus_moved_or_another_client_s
     host.device.set_selection(Some(&source), newest);
     host.device.set_selection(Some(&source), theirs);
     let primary = host.primary_manager.create_source(&handle, ());
-    primary.offer(TEXT.to_owned());
+    primary.offer(common::wire(TEXT));
     host.primary.set_selection(Some(&primary), newest);
     host.primary.set_selection(Some(&primary), theirs);
     assert_eq!(
@@ -313,7 +313,7 @@ fn a_primary_selection_made_by_a_click_is_offered_to_the_window_focused_next_and
     world.button(BTN_LEFT, false);
     let serial = world.told.pressed.expect("the press's serial");
     let source = host.primary_manager.create_source(&world.handle(), ());
-    source.offer(TEXT.to_owned());
+    source.offer(common::wire(TEXT));
     host.primary.set_selection(Some(&source), serial);
     world.pump();
     world.told.take_heard();
@@ -338,7 +338,7 @@ fn a_primary_selection_made_by_a_click_is_offered_to_the_window_focused_next_and
     let (asked, read) = passed(
         &mut world,
         &mut guest,
-        |fd| offer.receive(TEXT.to_owned(), fd),
+        |fd| offer.receive(common::wire(TEXT), fd),
         b"selected",
     );
     assert_eq!(asked, TEXT);

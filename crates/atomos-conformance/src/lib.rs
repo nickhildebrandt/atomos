@@ -72,6 +72,8 @@
 //!   another; every reference to a decision or a numbered rule resolves;
 //!   and a record that is not there or is no UTF-8 is a finding
 //!   ([`records`](self));
+//! - **§6 places**, a refusal of a text format carries its place, the one
+//!   `Location`, as `ci/text-readers.tsv` lists ([`places`](self));
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
@@ -205,6 +207,7 @@ mod names;
 pub mod order;
 pub mod owners;
 mod panics;
+mod places;
 mod preconditions;
 mod processor;
 mod records;
@@ -419,7 +422,8 @@ pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential,
     /// no secret printed, the desktop's one motion, no conflict's marker,
-    /// an index's id naming one row, the bench's accepted slowdowns, no
+    /// an index's id naming one row, a text format's refusal naming its
+    /// place, the bench's accepted slowdowns, no
     /// `unwrap` or `expect` outside the tests, an error's form, how a test
     /// is written, the inventory of the tests held to the tables and lists
     /// that name it, one public path an item, no file longer than the limit
@@ -454,6 +458,7 @@ pub const RULES: &[Rule] = &[
     motion::RULE,
     markers::RULE,
     records::RULE,
+    places::RULE,
     catalogue::RULE,
     accepted::RULE,
     surfaces::RULE,
@@ -629,6 +634,7 @@ mod tests {
                 "\u{a7}5d.49",
                 "\u{a7}9",
                 "\u{a7}8 records",
+                "\u{a7}6 places",
                 "\u{a7}13",
                 "\u{a7}10",
                 "\u{a7}5d rule 11",
@@ -914,6 +920,9 @@ mod tests {
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
             // and the macros' list, which rule 46 does.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+            // The text formats' readers, which the place rule finds absent
+            // otherwise.
+            tree.insert("ci/text-readers.tsv", "# No reader.\n");
             // The oracle groups, which §5d rule 33 finds absent otherwise.
             tree.insert("ci/oracles.tsv", "");
             // The core's list, which the core's rule finds absent otherwise.

@@ -83,11 +83,11 @@ where
                 return;
             }
             xdg_toplevel::Request::SetTitle { title } => {
-                data.with_state(|state| state.title = Some(quota::cut(title, quota::TITLE_BYTES)));
+                data.with_state(|state| state.title = Some(title.truncated(quota::TITLE_BYTES)));
                 return;
             }
             xdg_toplevel::Request::SetAppId { app_id } => {
-                let app_id = (app_id.len() <= quota::APP_ID_BYTES).then_some(app_id);
+                let app_id = (app_id.as_str().len() <= quota::APP_ID_BYTES).then_some(app_id);
                 data.with_state(|state| state.app_id = app_id);
                 return;
             }

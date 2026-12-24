@@ -11,6 +11,12 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `virtual_keyboard_unstable_v1`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 2] = [
+    &ZWP_VIRTUAL_KEYBOARD_V1_INTERFACE,
+    &ZWP_VIRTUAL_KEYBOARD_MANAGER_V1_INTERFACE,
+];
+
 /// The table of `zwp_virtual_keyboard_v1`, which the backend reads its messages by.
 pub static ZWP_VIRTUAL_KEYBOARD_V1_INTERFACE: Interface = Interface {
     name: "zwp_virtual_keyboard_v1",

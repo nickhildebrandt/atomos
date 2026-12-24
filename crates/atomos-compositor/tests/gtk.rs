@@ -196,7 +196,10 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
     );
     let windows = session.desktop().windows();
     assert_eq!(windows.len(), 1);
-    assert_eq!(windows[0].toplevel.title().as_deref(), Some("atomos"));
+    assert_eq!(
+        windows[0].toplevel.title().map(String::from).as_deref(),
+        Some("atomos")
+    );
 }
 
 /// The text the typing test types on the German layout: Y's key gives z,

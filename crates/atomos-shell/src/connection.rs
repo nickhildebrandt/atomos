@@ -24,8 +24,11 @@ use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
 use atomos_shell_model::desktop::{Area, Changes, Client, Desktop, Event};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_client::backend::{ReadEventsGuard, WaylandError};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
@@ -205,7 +208,9 @@ impl Shell {
 
     /// Asks the compositor `request`; where the global is not bound yet, or
     /// the connection is gone, the request is dropped, as a window gone
-    /// while it travelled would be.
+    /// while it travelled would be. An application's identifier the wire
+    /// cannot carry, one holding a NUL, makes no request: it is said to the
+    /// journal and dropped.
     pub fn request(&self, request: &Request) {
         let heard = self.inner.heard.borrow();
         let Some(shell) = heard.shell.as_ref() else {
@@ -213,7 +218,10 @@ impl Shell {
         };
         match request {
             Request::SetOverview(shown) => shell.set_overview(u32::from(*shown)),
-            Request::ActivateApplication(app_id) => shell.activate_application(app_id.clone()),
+            Request::ActivateApplication(app_id) => match WireString::new(app_id) {
+                Ok(app_id) => shell.activate_application(app_id),
+                Err(error) => journal::say(Priority::Warning, &dropped(app_id, error)),
+            },
             Request::ActivateWindow(window) => shell.activate_window(*window),
             Request::CloseWindow(window) => shell.close_window(*window),
             Request::SwitchWorkspace(index) => shell.switch_workspace(*index),
@@ -354,8 +362,8 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
                 workspace,
             } => Event::Window {
                 window,
-                app_id,
-                title,
+                app_id: String::from(app_id),
+                title: String::from(title),
                 workspace,
             },
             atomos_shell_v1::Event::WindowClosed { window } => Event::WindowClosed { window },
@@ -394,6 +402,15 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
     }
 }
 
+/// The journal's line that says the request to activate the application
+/// `app_id` is dropped, the wire refusing its identifier with `error`.
+fn dropped(app_id: &str, error: InteriorNul) -> String {
+    journal::failure(
+        &format!("the application {app_id:?} is not asked to be activated"),
+        &error,
+    )
+}
+
 /// Two groups' changes as one.
 const fn merged(one: Changes, other: Changes) -> Changes {
     Changes {
@@ -411,10 +428,11 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{AtomosShellV1, Request};
+    use atomos_wayland_protocols::{InteriorNul, WireString};
     use wayland_client::backend::WaylandError;
     use wayland_client::{Connection, Proxy as _};
 
-    use super::{Error, settled};
+    use super::{Error, dropped, settled};
 
     #[test]
     fn a_read_that_would_block_waits_and_any_other_failure_ends() {
@@ -426,6 +444,22 @@ mod tests {
             settled::<usize>(Err(WaylandError::Io(reset))),
             Err(Error::Connection(_))
         ));
+    }
+
+    #[test]
+    fn an_application_whose_identifier_holds_a_nul_is_said_with_why() {
+        // Partition: an identifier holding a NUL, which no Wayland string
+        // carries. Oracle: the wire's grammar, which ends a string at its
+        // first NUL -- the request is dropped, and the journal told why.
+        let app_id = "test.atomos\0Files";
+        let refused = WireString::new(app_id);
+        assert_eq!(refused, Err(InteriorNul { at: 11 }));
+        let error = refused.expect_err("a NUL refused");
+        assert_eq!(
+            dropped(app_id, error),
+            "the application \"test.atomos\\0Files\" is not asked to be activated: \
+             the text holds a NUL at byte 11, which no Wayland string can carry"
+        );
     }
 
     #[test]

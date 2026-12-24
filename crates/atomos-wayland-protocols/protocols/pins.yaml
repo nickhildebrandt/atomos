@@ -26,6 +26,8 @@ protocols:
     upstream: wayland
     path: protocol/wayland.xml
     sha256: cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07
+    interfaces:
+      server: [wl_callback, wl_compositor, wl_shm_pool, wl_shm, wl_buffer, wl_data_offer, wl_data_source, wl_data_device, wl_data_device_manager, wl_surface, wl_seat, wl_pointer, wl_keyboard, wl_touch, wl_output, wl_region, wl_subcompositor, wl_subsurface]
   - module: xdg_shell
     sides: [server, client]
     upstream: wayland-protocols

@@ -13,6 +13,7 @@
 //! `ATOMOS_BLESS=1` writes it anew instead, for a change of the generator,
 //! whose diff is then the change's to show.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_wayland_scanner::pins::Difference;
@@ -25,8 +26,8 @@ fn root() -> &'static Path {
 #[test]
 fn the_pins_are_written_as_the_update_writes_them() {
     let text = std::fs::read_to_string(root().join(pins::PINS)).expect("the pins read");
-    let read =
-        pins::read(&text).unwrap_or_else(|error| panic!("pins: {}", atomos_error::said(&error)));
+    let read = pins::read(&text, pins::PINS)
+        .unwrap_or_else(|error| panic!("pins: {}", atomos_error::said(&error)));
     assert_eq!(pins::written(&read), text);
 }
 
@@ -35,31 +36,32 @@ fn every_construct() -> PathBuf {
     root().join("tests/fixtures/every-construct/every-construct.xml")
 }
 
-/// The protocol's code, generated with the core protocol's server side,
-/// which it names: its files alone.
+/// The protocol's code, generated with the core protocol's server side as
+/// its pin chooses it, which it names: its files alone.
 fn every_construct_generated() -> Tree {
-    let source = |file: &Path, module: &str, sides: Vec<Side>| {
-        let text = std::fs::read_to_string(file).expect("the XML read");
-        Source {
-            module: module.to_owned(),
-            file: file
-                .strip_prefix(root())
-                .expect("in the crate")
-                .display()
-                .to_string(),
-            protocol: read(&text)
-                .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused))),
-            sides,
-        }
-    };
-    let core = root().join("protocols/wayland.xml");
+    let text = std::fs::read_to_string(root().join(pins::PINS)).expect("the pins read");
+    let pinned = pins::read(&text, pins::PINS)
+        .unwrap_or_else(|error| panic!("pins: {}", atomos_error::said(&error)));
+    let core = pinned
+        .protocols
+        .iter()
+        .find(|pinned| pinned.module == "wayland")
+        .expect("the core protocol pinned");
+    let path = root().join(pins::PROTOCOLS).join(core.file());
+    let core = pins::source(core, &path, std::fs::read(&path).expect("the XML read"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let file = "tests/fixtures/every-construct/every-construct.xml";
+    let text = std::fs::read_to_string(every_construct()).expect("the XML read");
     let sources = [
-        source(&core, "wayland", vec![Side::Server]),
-        source(
-            &every_construct(),
-            "every_construct",
-            vec![Side::Server, Side::Client],
-        ),
+        core,
+        Source {
+            module: "every_construct".to_owned(),
+            file: file.to_owned(),
+            protocol: read(&text, file)
+                .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused))),
+            sides: vec![Side::Server, Side::Client],
+            interfaces: BTreeMap::new(),
+        },
     ];
     generate(&sources)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

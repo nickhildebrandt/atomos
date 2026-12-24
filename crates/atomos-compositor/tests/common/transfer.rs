@@ -194,7 +194,7 @@ impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()> 
         let line = match event {
             zwp_primary_selection_source_v1::Event::Send { mime_type, fd } => {
                 let line = format!("primary send {mime_type}");
-                told.sends.push((mime_type, fd));
+                told.sends.push((String::from(mime_type), fd));
                 line
             }
             zwp_primary_selection_source_v1::Event::Cancelled => "primary cancelled".to_owned(),

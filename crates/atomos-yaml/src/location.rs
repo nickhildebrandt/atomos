@@ -103,7 +103,10 @@ impl Span {
 /// grow: the last answer is kept, so that a line is counted once however
 /// many places on it are asked about -- a flow list of ten thousand items on
 /// one line would otherwise be counted from its start for each. A byte order
-/// mark that begins the text is no column: an editor shows none.
+/// mark that begins the text is no column: an editor shows none. A line
+/// ends with a line feed, a carriage return and a line feed, or a carriage
+/// return alone, as XML 1.0 (section 2.11) and YAML 1.2 (section 5.4) both
+/// end one.
 #[derive(Debug)]
 pub struct Lines<'a> {
     text: &'a str,
@@ -120,11 +123,15 @@ impl<'a> Lines<'a> {
     /// The lines of `text`.
     #[must_use]
     pub fn of(text: &'a str) -> Self {
+        let bytes = text.as_bytes();
         let mut starts = vec![0];
         starts.extend(
-            text.bytes()
+            bytes
+                .iter()
                 .enumerate()
-                .filter(|&(_, byte)| byte == b'\n')
+                .filter(|&(at, &byte)| {
+                    byte == b'\n' || (byte == b'\r' && bytes.get(at + 1) != Some(&b'\n'))
+                })
                 .map(|(at, _)| at + 1),
         );
         let first = if text.starts_with('\u{feff}') {
@@ -186,6 +193,20 @@ mod tests {
         assert_eq!(lines.location(5), Location::new(2, 1, 5));
         assert_eq!(lines.location(9), Location::new(2, 5, 9));
         assert_eq!(lines.location(11), Location::new(3, 1, 11));
+    }
+
+    #[test]
+    fn a_line_ends_with_a_line_feed_a_carriage_return_or_both() {
+        // Partition: each of the three line ends, and a carriage return
+        // and a line feed as one end, not two. Oracle: XML 1.0, section
+        // 2.11, and YAML 1.2, section 5.4; the places counted by hand.
+        let lines = Lines::of("a\nb\r\nc\rd\r\re");
+        assert_eq!(lines.location(2), Location::new(2, 1, 2));
+        assert_eq!(lines.location(4), Location::new(2, 3, 4));
+        assert_eq!(lines.location(5), Location::new(3, 1, 5));
+        assert_eq!(lines.location(7), Location::new(4, 1, 7));
+        assert_eq!(lines.location(9), Location::new(5, 1, 9));
+        assert_eq!(lines.location(10), Location::new(6, 1, 10));
     }
 
     #[test]

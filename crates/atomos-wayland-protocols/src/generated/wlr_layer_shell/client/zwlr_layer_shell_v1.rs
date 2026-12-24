@@ -26,6 +26,7 @@ use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, Dispatch, DispatchError, Proxy, QueueHandle, Weak};
 use wayland_client::protocol::{wl_output, wl_surface};
 
+use crate::WireString;
 use crate::wlr_layer_shell::client::zwlr_layer_surface_v1;
 use crate::wlr_layer_shell::interfaces::ZWLR_LAYER_SHELL_V1_INTERFACE;
 
@@ -48,6 +49,28 @@ impl Error {
         Self::InvalidLayer,
         Self::AlreadyConstructed,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Role => 1,
+            Self::InvalidLayer => 1,
+            Self::AlreadyConstructed => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -95,6 +118,29 @@ impl Layer {
         Self::Top,
         Self::Overlay,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Background => 1,
+            Self::Bottom => 1,
+            Self::Top => 1,
+            Self::Overlay => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Layer {
@@ -159,7 +205,7 @@ pub enum Request {
         /// layer to add this surface to
         layer: WEnum<Layer>,
         /// namespace for the layer surface
-        namespace: String,
+        namespace: WireString,
     },
     /// destroy the `layer_shell` object
     ///
@@ -351,11 +397,7 @@ impl Proxy for ZwlrLayerShellV1 {
                                 .map_or_else(ObjectId::null, |object| Proxy::id(&object)),
                         ),
                         Argument::Uint(u32::from(layer)),
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(namespace).map_err(|_| InvalidId)?),
-                            ),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(namespace)))),
                     ]
                         .into_iter()
                         .collect(),
@@ -412,7 +454,7 @@ impl ZwlrLayerShellV1 {
         surface: &wl_surface::WlSurface,
         output: Option<&wl_output::WlOutput>,
         layer: Layer,
-        namespace: String,
+        namespace: WireString,
         queue: &QueueHandle<D>,
         data: U,
     ) -> zwlr_layer_surface_v1::ZwlrLayerSurfaceV1 {

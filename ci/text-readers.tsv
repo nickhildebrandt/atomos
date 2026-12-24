@@ -1,0 +1,21 @@
+# The readers of text formats (CONTRIBUTING.md 6, "A refusal names its
+# place"): a refusal of a text input names the file, the line and the
+# column, computed once per format by the format's one reader, in the one
+# place type, Location (atomos-yaml's, named there by every reader). A binary
+# format's reader names its byte, and is no row. Each line: <path> of the
+# Rust file, the refusal type defined there, then `located` -- the type is a
+# struct carrying a Location -- or `debt`, and why. Data: a `located` row
+# states a fact; a `debt` row admits a breach, a reader still naming a byte,
+# and is a debt, its last day and row (M0.300) before its why. Held by the
+# lint stage (atomos-conformance's rule "6 places"), which fails a located
+# type without its place, and a row whose file or type is gone.
+# kind: data
+# columns:	path	type	state	why
+crates/atomos-yaml/src/error.rs	Error	located	the one reader of YAML, whose Location every reader names
+crates/atomos-xml/src/lib.rs	Error	located	the one reader of XML (decision 0248)
+crates/atomos-wayland-scanner/src/reader.rs	Refused	located	the Wayland protocols' XML, read through atomos-xml and refused at the element
+crates/atomos-gettext/src/reading.rs	Error	debt	until: 2027-03-24	row: M0.300	a PO file's refusal names its line without its column, and a byte where the file is not UTF-8; ends when the PO reader computes a Location for each refusal
+crates/atomos-giac/src/input.rs	Refusal	debt	until: 2027-03-24	row: M0.300	an input to Giac is refused at a byte of its text; ends when the refusal carries the Location of the character, as the Calculator's entry shows it
+crates/atomos-calculator-model/src/algebra/answer.rs	Error	debt	until: 2027-03-24	row: M0.300	Giac's answer is refused at a byte of its text; ends when the answer's reader computes a Location
+crates/atomos-pgwire/src/lexer.rs	Error	debt	until: 2027-03-24	row: M0.300	SQL is refused at a byte of the statement; ends when the lexer computes a Location, which the wire's error response then gives as PostgreSQL's position
+crates/atomos-testd/src/manual.rs	Error	debt	until: 2027-03-24	row: M0.300	a page of the Manual is refused at a byte of its HTML; ends when the page's reader computes a Location

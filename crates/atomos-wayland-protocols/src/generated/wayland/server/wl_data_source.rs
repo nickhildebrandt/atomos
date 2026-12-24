@@ -25,6 +25,7 @@ use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::wayland::interfaces::WL_DATA_SOURCE_INTERFACE;
 use crate::wayland::server::wl_data_device_manager;
 
@@ -41,6 +42,27 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 2] = [Self::InvalidActionMask, Self::InvalidSource];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::InvalidActionMask => 1,
+            Self::InvalidSource => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -123,7 +145,7 @@ pub enum Request {
     /// ```
     Offer {
         /// mime type offered by the data source
-        mime_type: String,
+        mime_type: WireString,
     },
     /// destroy the data source
     ///
@@ -183,7 +205,7 @@ pub enum Event<'a> {
     /// ```
     Target {
         /// mime type accepted by the target
-        mime_type: Option<String>,
+        mime_type: Option<WireString>,
     },
     /// send the data
     ///
@@ -194,7 +216,7 @@ pub enum Event<'a> {
     /// ```
     Send {
         /// mime type for the data
-        mime_type: String,
+        mime_type: WireString,
         /// file descriptor for the data
         fd: BorrowedFd<'a>,
     },
@@ -437,16 +459,7 @@ impl Resource for WlDataSource {
             Event::Target { mime_type } => {
                 (
                     0,
-                    [
-                        Argument::Str(
-                            mime_type
-                                .map(|text| Ok::<
-                                    _,
-                                    InvalidId,
-                                >(Box::new(CString::new(text).map_err(|_| InvalidId)?)))
-                                .transpose()?,
-                        ),
-                    ]
+                    [Argument::Str(mime_type.map(|text| Box::new(CString::from(text))))]
                         .into_iter()
                         .collect(),
                 )
@@ -455,11 +468,7 @@ impl Resource for WlDataSource {
                 (
                     1,
                     [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(mime_type).map_err(|_| InvalidId)?),
-                            ),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(mime_type)))),
                         Argument::Fd(fd),
                     ]
                         .into_iter()
@@ -495,7 +504,7 @@ fn read_offer(
     let Some(Argument::Str(Some(mime_type))) = arguments.next() else {
         return None;
     };
-    let mime_type = String::from_utf8_lossy(mime_type.as_bytes()).into_owned();
+    let mime_type = WireString::try_from(*mime_type).ok()?;
     Some(Request::Offer { mime_type })
 }
 
@@ -519,7 +528,7 @@ impl WlDataSource {
     ///
     /// Used for feedback during drag-and-drop.
     /// ```
-    pub fn target(&self, mime_type: Option<String>) {
+    pub fn target(&self, mime_type: Option<WireString>) {
         let _ = self.send_event(Event::Target { mime_type });
     }
 
@@ -530,7 +539,7 @@ impl WlDataSource {
     /// specified mime type over the passed file descriptor, then
     /// close it.
     /// ```
-    pub fn send(&self, mime_type: String, fd: BorrowedFd<'_>) {
+    pub fn send(&self, mime_type: WireString, fd: BorrowedFd<'_>) {
         let _ = self.send_event(Event::Send { mime_type, fd });
     }
 

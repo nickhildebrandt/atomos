@@ -24,6 +24,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interf
 use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::wayland::interfaces::WL_DATA_OFFER_INTERFACE;
 use crate::wayland::server::wl_data_device_manager;
 
@@ -49,6 +50,29 @@ impl Error {
         Self::InvalidAction,
         Self::InvalidOffer,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::InvalidFinish => 1,
+            Self::InvalidActionMask => 1,
+            Self::InvalidAction => 1,
+            Self::InvalidOffer => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -138,7 +162,7 @@ pub enum Request {
         /// serial number of the accept request
         serial: u32,
         /// mime type accepted by the client
-        mime_type: Option<String>,
+        mime_type: Option<WireString>,
     },
     /// request that the data is transferred
     ///
@@ -161,7 +185,7 @@ pub enum Request {
     /// ```
     Receive {
         /// mime type desired by receiver
-        mime_type: String,
+        mime_type: WireString,
         /// file descriptor for data transfer
         fd: OwnedFd,
     },
@@ -264,7 +288,7 @@ pub enum Event {
     /// ```
     Offer {
         /// offered mime type
-        mime_type: String,
+        mime_type: WireString,
     },
     /// notify the source-side available actions
     ///
@@ -476,13 +500,7 @@ impl Resource for WlDataOffer {
             Event::Offer { mime_type } => {
                 (
                     0,
-                    [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(mime_type).map_err(|_| InvalidId)?),
-                            ),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(mime_type))))]
                         .into_iter()
                         .collect(),
                 )
@@ -519,8 +537,10 @@ fn read_accept(
     ) else {
         return None;
     };
-    let mime_type = mime_type
-        .map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned());
+    let mime_type = match mime_type {
+        Some(text) => Some(WireString::try_from(*text).ok()?),
+        None => None,
+    };
     Some(Request::Accept {
         serial,
         mime_type,
@@ -537,7 +557,7 @@ fn read_receive(
     ) else {
         return None;
     };
-    let mime_type = String::from_utf8_lossy(mime_type.as_bytes()).into_owned();
+    let mime_type = WireString::try_from(*mime_type).ok()?;
     Some(Request::Receive { mime_type, fd })
 }
 
@@ -566,7 +586,7 @@ impl WlDataOffer {
     /// Sent immediately after creating the wl_data_offer object.  One
     /// event per offered mime type.
     /// ```
-    pub fn offer(&self, mime_type: String) {
+    pub fn offer(&self, mime_type: WireString) {
         let _ = self.send_event(Event::Offer { mime_type });
     }
 
