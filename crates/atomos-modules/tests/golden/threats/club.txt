@@ -202,7 +202,7 @@ UMask=0077
 DevicePolicy=closed
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=timers.target
 == /etc/systemd/system/atomos-feeds.timer  file, 0644, 0:0
 # Written by atomos: when atomos-feeds runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -217,8 +217,8 @@ Unit=atomos-feeds.service
 
 [Install]
 WantedBy=timers.target
-== /etc/systemd/system/multi-user.target.wants/atomos-feeds.service  link to ../atomos-feeds.service, 0777, 0:0
 == /etc/systemd/system/paths.target.wants/atomos-feeds-load.path  link to ../atomos-feeds-load.path, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-feeds.service  link to ../atomos-feeds.service, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-feeds.timer  link to ../atomos-feeds.timer, 0777, 0:0
 == /etc/unbound/atomos.d/20-threats.conf  file, 0644, 0:0
 # Written by atomos: the DNS threat feeds, and the names never refused (decision 0089).

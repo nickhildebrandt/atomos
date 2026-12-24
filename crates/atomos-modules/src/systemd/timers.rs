@@ -7,15 +7,23 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{DIRECTORY, ID};
+use super::{DIRECTORY, ID, Service};
 use crate::systemfile::SystemFile;
 
 /// A timer that starts a service of atomos's own now and then: a `.timer`
-/// unit beside the service's, enabled for `timers.target`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// unit beside the service's, enabled for `timers.target`, the service
+/// written with it ([`timer`]).
+#[derive(Debug, Clone)]
 pub struct Timer<'a> {
-    /// The service it starts, without `.service`; the timer has its name.
-    pub service: &'a str,
+    /// The service it starts; the timer has its name. Wanted by no target
+    /// ([`Service::wanted_by`] empty) and ordered before none
+    /// ([`Service::before`]): systemd orders a timer before the
+    /// service it starts, and a calendar timer after `time-sync.target`
+    /// (systemd.timer(5)), so a target that wanted the service would wait
+    /// for the clock to be set -- three minutes at every start of a machine
+    /// whose clock nothing sets, `atomos-time-wait.service`'s bound
+    /// (decision 0207). Started as the boot starts it by [`Timer::first`].
+    pub service: &'a Service,
     /// What it is for, one line.
     pub description: &'a str,
     /// When, as `OnCalendar=` says it: `monthly`, `daily`.
@@ -23,9 +31,33 @@ pub struct Timer<'a> {
     /// How far each start is put off at random, as systemd says a time span:
     /// so that a fleet started at once does not do it at once.
     pub spread: &'a str,
+    /// Whether the service is also started as the machine starts.
+    pub first: First,
 }
 
-/// Write a timer for a service, and enable it for `timers.target`.
+/// When a timed service first runs at a start of the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum First {
+    /// At its date alone, as the calendar says.
+    AtItsDate,
+    /// Also as the timers start: the service wanted by `timers.target`,
+    /// which is reached once every calendar timer is, after
+    /// `time-sync.target` -- the clock set, the waiter's bound passed, the
+    /// waiter ended at once where nothing the machine reaches can set the
+    /// clock, or no waiter at all where the configuration names nothing
+    /// that could -- and which no target of the boot waits for (`basic.target` wants
+    /// it and is not ordered after it, systemd.special(7)). A start that
+    /// needs a clock -- a fetch over TLS, whose certificates are judged by
+    /// it -- comes once the clock is known, and the boot goes on without it.
+    WithTheTimers,
+}
+
+/// The target [`First::WithTheTimers`] has a service wanted by.
+const TIMERS: &str = "timers.target";
+
+/// Write a timed service ([`Timer::service`]) and its timer, and enable the
+/// timer for `timers.target`, and the service too where it starts with the
+/// timers ([`First::WithTheTimers`]).
 ///
 /// Persistent, so that a start missed while the machine was off is made up
 /// once as it boots, under its random delay (systemd.timer(5)): systemd
@@ -37,11 +69,14 @@ pub struct Timer<'a> {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a part that is not one line, or nothing;
+/// [`Error::Unsupported`] for a part that is not one line, or nothing, and
+/// for a service a target wants or that is ordered before a target
+/// ([`Timer::service`]); what [`super::install`] refuses of the service;
 /// [`Error::Tree`], naming the unit.
 pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result<(), Error> {
+    let service = timer.service;
     if let Some(part) = [
-        timer.service,
+        service.name.as_str(),
         timer.description,
         timer.calendar,
         timer.spread,
@@ -53,11 +88,48 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             module: ID,
             problem: format!(
                 "the timer of {}: {part:?} is not one line a unit says as it is",
-                timer.service
+                service.name
             ),
         });
     }
-    let name = format!("{}.timer", timer.service);
+    // A target that wants it, or that it is ordered before, would wait for
+    // it -- and so for its timer and the clock.
+    let held: Vec<&str> = service
+        .wanted_by
+        .iter()
+        .chain(
+            service
+                .before
+                .iter()
+                .filter(|unit| unit.ends_with(".target")),
+        )
+        .map(String::as_str)
+        .collect();
+    if !held.is_empty() {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the {} service, which its timer starts, is wanted by or ordered before {}: \
+                 systemd orders the service after its calendar timer, and that after \
+                 time-sync.target, so the target would wait for the clock to be set (decision \
+                 0207); a timed service starts with the timers instead (First::WithTheTimers)",
+                service.name,
+                held.join(", ")
+            ),
+        });
+    }
+    match timer.first {
+        First::AtItsDate => super::install(rootfs, module, service)?,
+        First::WithTheTimers => super::install(
+            rootfs,
+            module,
+            &Service {
+                wanted_by: vec![TIMERS.to_owned()],
+                ..service.clone()
+            },
+        )?,
+    }
+    let name = format!("{}.timer", service.name);
     super::write_unit(
         rootfs,
         &SystemFile {
@@ -73,17 +145,17 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
                  Unit={}.service\n\
                  \n\
                  [Install]\n\
-                 WantedBy=timers.target\n",
-                timer.description, timer.calendar, timer.spread, timer.service
+                 WantedBy={TIMERS}\n",
+                timer.description, timer.calendar, timer.spread, service.name
             ),
-            because: format!("when {} runs", timer.service),
+            because: format!("when {} runs", service.name),
         },
     )?;
     super::enable_own(
         rootfs,
         module,
         (
-            &format!("{DIRECTORY}/timers.target.wants/{name}"),
+            &format!("{DIRECTORY}/{TIMERS}.wants/{name}"),
             &format!("../{name}"),
         ),
         format!("enabling {name}"),
