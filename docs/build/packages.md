@@ -385,8 +385,10 @@ syncs dpkg makes cost nothing in the sandbox's overlay.
 **What the packages are handed over in** is a directory of the build's own
 beside its tree, bound at `/var/cache/atomos/packages`: each package a copy
 of its own, under its file's name in the archive -- a clone sharing the pool
-file's blocks where the filesystem can (ZFS, Btrfs, XFS), which costs
-nothing, and written out where it cannot. Never a second name for the pool's
+file's blocks where the filesystem can (Btrfs, XFS, and ZFS where its block
+cloning is on, which an atomos machine turns off while OpenZFS's #19739 is
+open: [block cloning off](../modules/storage.md#block-cloning-off)), which
+costs nothing, and written out where it cannot. Never a second name for the pool's
 file: the programs in the sandbox own what they see, and through a link one
 build's maintainer script could change what another build is handed. A test
 plays exactly that attack (`handed_over_from_the_pool`,
