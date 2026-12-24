@@ -19,7 +19,11 @@
 //! at hand ([`Grants::on`], a [`Held`]), and whether that covers the right
 //! the act uses ([`Held::holds`]). The vault's recipients are the holders
 //! of `full`, and the velocity brake asks [`Grants::cosigns`] whether a
-//! second administrator is competent to co-sign an act.
+//! second administrator is competent to co-sign an act. An act on the project
+//! itself -- signing a version, an approval, a change of the administrators
+//! -- asks whether the signer holds its right on every machine
+//! ([`Grants::throughout`]), in the one authorisation of a signer,
+//! [`super::signing_administrator`].
 //!
 //! [decision 0096]: ../../../../docs/decisions/0096-the-administrators-rights.md
 
@@ -262,6 +266,17 @@ impl Grants {
         self.0.iter().any(|grant| grant.right == Right::Full)
     }
 
+    /// Whether it grants `right` on every machine of the project: `full`,
+    /// or `right` held on the whole project rather than on chosen machines
+    /// or sites -- what an act on the project itself, rather than on a
+    /// machine, asks of a signer.
+    #[must_use]
+    pub fn throughout(&self, right: Right) -> bool {
+        self.0.iter().any(|grant| {
+            grant.right == Right::Full || (grant.right == right && grant.scope == Scope::Project)
+        })
+    }
+
     /// What it grants on `place`.
     #[must_use]
     pub fn on(&self, place: Place<'_>) -> Held {
@@ -473,6 +488,31 @@ mod tests {
         );
         assert_eq!(Grants::full().said(), "right: full\n");
         assert!(Grants::default().is_empty() && Grants::default().said().is_empty());
+    }
+
+    /// Verifies: decision 0096. Technique: partition. Oracle: specification.
+    /// Partition over where a right is granted, for an act on the project
+    /// itself: `full` is every right throughout, a right on the whole
+    /// project is that right throughout, and a right on named machines or
+    /// sites, or another right, is none. Oracle: decision 0096.
+    #[test]
+    fn a_right_is_held_throughout_on_the_whole_project_or_as_full() {
+        let full = Grants::full();
+        assert!(Right::ALL.into_iter().all(|right| full.throughout(right)));
+        let project = Grants::new(vec![grant(Right::Rollout, Scope::Project)]).expect("grants");
+        assert!(project.throughout(Right::Rollout));
+        assert!(!project.throughout(Right::Full));
+        assert!(!project.throughout(Right::Lock));
+        let sites = Grants::new(vec![grant(
+            Right::Rollout,
+            Scope::Sites(names(&["berlin"])),
+        )])
+        .expect("grants");
+        assert!(!sites.throughout(Right::Rollout));
+        let machines =
+            Grants::new(vec![grant(Right::Lock, Scope::Machines(names(&["gw"])))]).expect("grants");
+        assert!(!machines.throughout(Right::Lock));
+        assert!(!Grants::default().throughout(Right::Diagnostics));
     }
 
     mod properties {

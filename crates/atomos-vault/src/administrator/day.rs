@@ -26,6 +26,13 @@ impl Day {
         Self::at(seconds)
     }
 
+    /// Today, by the system's clock, at UTC: the one day every command that
+    /// asks whether a key signs counts by.
+    #[must_use]
+    pub fn today() -> Self {
+        Self::of(SystemTime::now())
+    }
+
     /// The day the moment `seconds` after 1970 falls on, at UTC: what a
     /// commit's time says.
     #[must_use]
@@ -216,6 +223,20 @@ mod tests {
         assert_eq!(Day::of(before), day("1969-12-31"));
         assert_eq!(Day::at(SECONDS - 1), day("1970-01-01"));
         assert_eq!(Day::at(SECONDS), day("1970-01-02"));
+    }
+
+    /// Verifies: decision 0060. Technique: example. Oracle: specification.
+    /// Today is the day the system's clock falls on, read between two
+    /// readings of it. Oracle: [`Day::of`] of the clock.
+    #[test]
+    fn today_is_the_day_the_system_s_clock_falls_on() {
+        let before = Day::of(SystemTime::now());
+        let today = Day::today();
+        let after = Day::of(SystemTime::now());
+        assert!(
+            before <= today && today <= after,
+            "{before} {today} {after}"
+        );
     }
 
     mod properties {

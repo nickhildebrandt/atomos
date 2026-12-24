@@ -24,7 +24,8 @@ use atomos_config::schema::update::Published;
 use atomos_cryptography::digest::sha256;
 use atomos_engine::proof::{Built, Error, Prover};
 use atomos_update::manifest::Held;
-use atomos_vault::administrator::{Day, PrivateKey};
+use atomos_vault::administrator::rights::Right;
+use atomos_vault::administrator::{Admitted, Day, PrivateKey};
 
 /// The administrator's key, open, and what a manifest it signs is held to.
 pub(crate) struct Proving {
@@ -68,11 +69,18 @@ pub(crate) fn of(
         return Ok(None);
     };
     asking.ready(&crate::vault::opening_asks(project))?;
-    let (key, _) = crate::admin::signing(asking, &published.administrators, today, || {
+    // The owners the version declares, whose signatures its machine takes
+    // (decision 0096): each admitted with `full`, as the image lists them.
+    let owners: Vec<Admitted> = published
+        .administrators
+        .iter()
+        .cloned()
+        .map(Admitted::owner)
+        .collect();
+    let (key, _) = crate::admin::signing(asking, &owners, (Right::Full, today), || {
         format!(
-            "{}'s build signs the manifest that proves its version with the key of an \
-             administrator {} admits (decision 0078) -- and this administrator key is none it \
-             admits: `atomos admin add` admits it",
+            "{}'s build signs the manifest that proves its version with the key of an owner {} \
+             admits (decision 0078), which `atomos admin add --right full` grants",
             config.name.value, published.project
         )
     })?;
@@ -142,7 +150,7 @@ mod tests {
 
     use atomos_config::schema::update::Published;
     use atomos_engine::proof::{Built, Prover as _};
-    use atomos_vault::administrator::{Administrator, Day, PrivateKey};
+    use atomos_vault::administrator::{Administrator, Day, PrivateKey, Refusal};
 
     use super::{declared, of};
     use crate::vault::Asking;
@@ -283,23 +291,36 @@ mod tests {
         assert!(proving.is_none());
     }
 
+    /// Verifies: decision 0078, decision 0096. Technique: partition. Oracle: specification.
+    /// Partition over the authorisation's refusals at the build: a key no
+    /// owner the version declares holds, and an owner's past its days, are
+    /// each refused with their own refusal before anything is built, under
+    /// what the key was to sign. Oracle: decision 0078 (the manifest is an
+    /// owner's signature) and Q-389.
     #[test]
     fn a_key_the_project_does_not_admit_or_past_its_days_is_refused_before_the_build() {
         let (key, nick) = administrator("nick", "2026-12-01", "2027-12-01");
         let (other, _) = administrator("eve", "2026-12-01", "2027-12-01");
         let refused = of(
             &gw(Some(vec![nick.clone()])),
-            (Path::new("."), &Asking::holding(other)),
+            (Path::new("."), &Asking::holding(other.clone())),
             day("2026-12-14"),
         )
         .expect_err("not admitted");
-        let said = atomos_error::said(refused.as_ref());
+        let fingerprint = other.public().expect("public").fingerprint();
         assert!(
-            said.starts_with(
-                "gw's build signs the manifest that proves its version with the key of an \
-                 administrator office admits"
-            ) && said.contains("`atomos admin add` admits it"),
-            "{said}"
+            matches!(
+                refused.downcast_ref::<Refusal>(),
+                Some(Refusal::NotAdmitted { fingerprint: theirs }) if *theirs == fingerprint
+            ),
+            "{refused:?}"
+        );
+        assert!(
+            atomos_error::said(refused.as_ref()).starts_with(
+                "gw's build signs the manifest that proves its version with the key of an owner \
+                 office admits (decision 0078)"
+            ),
+            "{refused:?}"
         );
         let expired = of(
             &gw(Some(vec![nick])),
@@ -308,9 +329,11 @@ mod tests {
         )
         .expect_err("past its days");
         assert!(
-            atomos_error::said(expired.as_ref()).starts_with("nick's key: "),
-            "{}",
-            atomos_error::said(expired.as_ref())
+            matches!(
+                expired.downcast_ref::<Refusal>(),
+                Some(Refusal::Expired { name, .. }) if name == "nick"
+            ),
+            "{expired:?}"
         );
     }
 
