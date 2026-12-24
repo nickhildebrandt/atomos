@@ -232,7 +232,7 @@ mod tests {
     use super::{OnLink, Zoned, prefixes};
     use crate::attributes::Writer;
     use crate::route::{
-        KernelKind, KernelLink, KernelRoute, LOCAL_TABLE, LinkMessage, Medium, Observed,
+        Framing, KernelKind, KernelLink, KernelRoute, LOCAL_TABLE, LinkMessage, Medium, Observed,
         OperationalState, RouteMessage, RouteNetlinkMessage, UNICAST, link_attribute, link_flags,
         route,
     };
@@ -292,7 +292,6 @@ mod tests {
             } else {
                 Medium::Shared
             },
-            kind,
             master: None,
             parent: None,
             up: true,
@@ -304,6 +303,17 @@ mod tests {
             address: None,
             permanent_address: None,
             bond_address: None,
+            framing: match &kind {
+                KernelKind::Loopback | KernelKind::Wireguard => Framing::Other,
+                KernelKind::Other(other) => match other.as_str() {
+                    "ppp" => Framing::Ppp,
+                    "gre" => Framing::Other,
+                    _ => Framing::Ethernet,
+                },
+                _ => Framing::Ethernet,
+            },
+            xdp: None,
+            kind,
         })
         .collect()
     }

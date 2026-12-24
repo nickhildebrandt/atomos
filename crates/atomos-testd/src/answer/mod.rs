@@ -509,6 +509,20 @@ fn unbuilt(claim: &Claim, asking: &Asking) -> Answer {
     }
 }
 
+/// The kinds a module of the daemon's own answers, each read by the daemon
+/// rather than by a script's program the image does not carry
+/// (archreview-r26 R26-6, archreview-r27 R27-4): a share of the memory, a
+/// unit's capabilities, the machine's name, sshd's reading, a source of
+/// the time service, a link and a route. None for a kind of none of them.
+fn by_its_own_module(kind: &str, fields: &[&str]) -> Option<Answer> {
+    crate::shares::about(kind, fields)
+        .or_else(|| crate::capabilities::about(kind, fields))
+        .or_else(|| crate::names::about(kind, fields))
+        .or_else(|| crate::sshd_reads::about(kind, fields))
+        .or_else(|| crate::time_record::about(kind, fields))
+        .or_else(|| crate::interfaces::about(kind, fields))
+}
+
 /// [`about_saying`], within `asking`: a claim that runs a unit answered by its run
 /// in it, where it ran already.
 pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
@@ -562,6 +576,7 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         .or_else(|| crate::journal::about(kind, &fields))
         .or_else(|| crate::isolation::about(kind, &fields))
         .or_else(|| crate::ingress::about(kind, &fields))
+        .or_else(|| by_its_own_module(kind, &fields))
         .or_else(|| crate::hardware::about(kind, &fields))
         .or_else(|| crate::iommu::about(kind, &fields))
         .or_else(|| crate::memory::about(kind, &fields))

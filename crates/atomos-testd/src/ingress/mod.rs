@@ -51,6 +51,7 @@ mod stopped;
 mod uncarried;
 mod unheld;
 mod units;
+mod unserved;
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
@@ -152,12 +153,15 @@ pub(crate) trait Kernel {
     /// Why the kernel did not run it.
     fn tried(&mut self, frame: &[u8], at: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String>;
 
-    /// What `ip -details link show dev <interface>` says.
+    /// The XDP program the kernel runs on `interface`, natively or
+    /// generically, by its name and its tag: the program of the link's
+    /// `IFLA_XDP`, asked over route netlink, named by the kernel's own
+    /// description of it -- none where no program runs there.
     ///
     /// # Errors
     ///
-    /// Why it says nothing.
-    fn shown(&mut self, interface: &str) -> Result<String, String>;
+    /// Why the kernel said nothing.
+    fn program(&mut self, interface: &str) -> Result<Option<(String, u64)>, String>;
 
     /// Why the kernel refused the run of the card's unit whose card has the
     /// index `card`, as the unit states it while it lasts
@@ -294,6 +298,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
         judged::KIND => judged::about(fields, &mut kernel::Machine),
         uncarried::KIND => uncarried::about(fields, &mut kernel::Machine, &mut pinned()),
         unheld::KIND => unheld::about(fields, &mut kernel::Machine),
+        unserved::KIND => unserved::about(fields, &mut kernel::Machine),
         "xdp-verdicts" | "xdp-attached" => about_with(
             kind,
             fields,
@@ -992,27 +997,28 @@ pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<Stri
     let port = asked.port(interface).map_err(unasked)?;
     let mut seen = Vec::new();
     for (card, index) in asked.cards(&port).map_err(unasked)? {
-        let shown = asked.shown(&card).map_err(unasked)?;
+        let running = asked.program(&card).map_err(unasked)?;
         let on = match (card == interface, card == port) {
             (true, _) => interface.to_owned(),
             (false, true) => format!("{interface}'s port {port}"),
             (false, false) => format!("{interface}'s card {card} of the bond {port}"),
         };
-        let Some((name, tag)) = program_shown(&shown) else {
+        let Some((name, tag)) = running else {
             let why = asked
                 .refused(index)
                 .map_err(unasked)?
                 .map_or_default(|reason| format!(": {REFUSAL_NAMED}{reason}"));
             return Err(format!("no XDP program runs on {on}{why}"));
         };
-        let built = format!("{:016x}", asked.tag().map_err(unasked)?);
+        let built = asked.tag().map_err(unasked)?;
         if name != atomos_ingress_definition::layout::PROGRAM || tag != built {
             return Err(format!(
-                "{on} runs {name}, tag {tag}, where the image's program is {}, tag {built}",
+                "{on} runs {name}, tag {tag:016x}, where the image's program is {}, tag \
+                 {built:016x}",
                 atomos_ingress_definition::layout::PROGRAM
             ));
         }
-        seen.push(format!("{card} runs {name} tag {tag}"));
+        seen.push(format!("{card} runs {name} tag {tag:016x}"));
     }
     // A port with no card to ask was seen to run nothing.
     if seen.is_empty() {
@@ -1033,22 +1039,6 @@ pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<Stri
     }
 }
 
-/// The XDP program `ip -details link show` names on an interface, by its
-/// name and its tag: the words after `name` and `tag` on its line, the line
-/// that begins `prog/xdp`.
-fn program_shown(shown: &str) -> Option<(String, String)> {
-    let line = shown
-        .lines()
-        .map(str::trim)
-        .find(|line| line.starts_with("prog/xdp"))?;
-    let words: Vec<&str> = line.split_whitespace().collect();
-    let after = |key: &str| -> Option<String> {
-        let at = words.iter().position(|word| *word == key)?;
-        words.get(at + 1).map(|word| (*word).to_owned())
-    };
-    Some((after("name")?, after("tag")?))
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -1062,7 +1052,7 @@ mod tests {
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
-        hex, most_records, passing, program_shown, refusal_in, scenarios,
+        hex, most_records, passing, refusal_in, scenarios,
     };
     use crate::answer::Answer;
     use crate::ingress::borrowed::tests::{counted, offsets};
@@ -1084,7 +1074,7 @@ mod tests {
         port: Result<String, String>,
         cards: Option<Result<Vec<(String, u32)>, String>>,
         tried: Result<Vec<BTreeSet<[u8; 12]>>, String>,
-        shown: Result<String, String>,
+        program: Result<Option<(String, u64)>, String>,
         tag: Result<u64, String>,
         digest: Result<String, String>,
         runs: Vec<Result<Ran, String>>,
@@ -1120,9 +1110,9 @@ mod tests {
             self.tried.clone()
         }
 
-        fn shown(&mut self, interface: &str) -> Result<String, String> {
+        fn program(&mut self, interface: &str) -> Result<Option<(String, u64)>, String> {
             self.looked_at.push(interface.to_owned());
-            self.shown.clone()
+            self.program.clone()
         }
 
         fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
@@ -1227,7 +1217,7 @@ mod tests {
             port: Ok("lan".to_owned()),
             cards: None,
             tried: Ok(Vec::new()),
-            shown: Ok(String::new()),
+            program: Ok(None),
             tag: Ok(0x3b18_5187_f185_5c4c),
             digest: Ok(COMPILER.object_sha256.to_owned()),
             runs,
@@ -1240,12 +1230,11 @@ mod tests {
         }
     }
 
-    /// What `ip -details link show` says of an interface the program runs
-    /// on.
-    const SHOWN: &str = "3: lan: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 xdp qdisc fq_codel \
-                         state UP mode DEFAULT group default qlen 1000\n    link/ether \
-                         52:54:00:12:34:56 brd ff:ff:ff:ff:ff:ff promiscuity 0\n    prog/xdp \
-                         id 42 name atomos_ingress tag 3b185187f1855c4c jited \n";
+    /// The program the kernel runs on an interface, by its name and tag:
+    /// the image's.
+    fn running() -> (String, u64) {
+        ("atomos_ingress".to_owned(), 0x3b18_5187_f185_5c4c)
+    }
 
     #[test]
     fn the_verdicts_hold_where_each_is_the_program_s_and_say_what_a_frame_costs() {
@@ -1680,7 +1669,7 @@ mod tests {
     #[test]
     fn the_program_on_an_interface_is_the_image_s_by_its_name_tag_and_digest() {
         let mut kernel = stand(Vec::new());
-        kernel.shown = Ok(SHOWN.to_owned());
+        kernel.program = Ok(Some(running()));
         // What it observed where it held: each interface it was asked on,
         // the program and the tag that runs there, and the object's digest.
         let held = |on: &[&str]| {
@@ -1734,7 +1723,7 @@ mod tests {
             about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: no object".to_owned()))
         );
-        kernel.shown = Ok("3: lan: <UP> mtu 1500\n".to_owned());
+        kernel.program = Ok(None);
         assert_eq!(
             about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("no XDP program runs on lan".to_owned()))
@@ -1756,14 +1745,14 @@ mod tests {
         kernel.cards = Some(Ok(vec![("eth1".to_owned(), 5), ("eth2".to_owned(), 6)]));
         kernel.tag = Ok(0x3b18_5187_f185_5c4c);
         kernel.digest = Ok(COMPILER.object_sha256.to_owned());
-        kernel.shown = Ok(SHOWN.to_owned());
+        kernel.program = Ok(Some(running()));
         kernel.looked_at.clear();
         assert_eq!(
             about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             held(&["eth1", "eth2"])
         );
         assert_eq!(kernel.looked_at, ["eth1", "eth2"]);
-        kernel.shown = Ok(String::new());
+        kernel.program = Ok(None);
         assert_eq!(
             about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
@@ -1777,7 +1766,7 @@ mod tests {
         );
         kernel.cards = None;
         kernel.port = Ok("lan".to_owned());
-        kernel.shown = Err("no such device".to_owned());
+        kernel.program = Err("no such device".to_owned());
         assert_eq!(
             about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: no such device".to_owned()))
@@ -1790,7 +1779,7 @@ mod tests {
         // meaning: the program on every card, which nothing was seen to
         // show where there is none.
         let mut kernel = stand(Vec::new());
-        kernel.shown = Ok(SHOWN.to_owned());
+        kernel.program = Ok(Some(running()));
         kernel.port = Ok("trunk".to_owned());
         kernel.cards = Some(Ok(Vec::new()));
         assert_eq!(
@@ -1800,16 +1789,6 @@ mod tests {
             ))
         );
         assert!(kernel.looked_at.is_empty(), "{:?}", kernel.looked_at);
-    }
-
-    #[test]
-    fn a_program_is_read_off_its_line_by_its_name_and_tag() {
-        assert_eq!(
-            program_shown(SHOWN),
-            Some(("atomos_ingress".to_owned(), "3b185187f1855c4c".to_owned()))
-        );
-        assert_eq!(program_shown("    prog/xdpgeneric id 7 tag ab\n"), None);
-        assert_eq!(program_shown("    prog/xdp id 7 name x\n"), None);
     }
 
     #[test]

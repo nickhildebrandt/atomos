@@ -24,9 +24,9 @@ use super::{
     RouteNetlinkMessage, RuleMessage, TUNNELS, UNICAST, VlanMembership, WiderRule, add_vlans,
     add_vxlan, address, address_attribute, bond, bond_port, bridge, bridge_port, bridge_specific,
     bridge_vlans, inet, ip_address, link, link_attribute, link_flags, link_in, link_information,
-    macvlan, neighbour, neighbour_attribute, observed, port_vlans, read_link, remove_link,
-    remove_vlans, route, route_attribute, route_message, rule, rule_attribute, set_bridge,
-    set_bridge_port, set_inet, vlan, vxlan,
+    link_type, macvlan, neighbour, neighbour_attribute, observed, port_vlans, read_link,
+    remove_link, remove_vlans, route, route_attribute, route_message, rule, rule_attribute,
+    set_bridge, set_bridge_port, set_inet, vlan, vxlan, xdp,
 };
 use crate::attributes::{Malformed, NESTED, NETWORK_ORDER, Writer, read as read_attributes};
 use crate::{CONTROL_DONE, CONTROL_ERROR, Heard, Payload, Readable, Requests, family};
@@ -205,6 +205,8 @@ fn of(kind: KernelKind, up: bool, carrier: bool, state: OperationalState) -> Ker
         address: None,
         permanent_address: None,
         bond_address: None,
+        framing: super::Framing::Ethernet,
+        xdp: None,
     }
 }
 
@@ -1766,9 +1768,10 @@ fn the_families_and_the_links_announcements_are_the_kernel_s() {
 }
 
 /// Verifies: REQ-NETLINK-31, REQ-NETLINK-6, REQ-NETLINK-26. Technique: exhaustive. Oracle: specification.
-/// The kernel's headers decide (`linux/if.h`, `linux/if_link.h`): a
-/// link's flags, attributes and information, and what a dump of the
-/// bridge family asks beside a link.
+/// The kernel's headers decide (`linux/if.h`, `linux/if_link.h`,
+/// `linux/if_arp.h`): a link's flags, attributes and information, its
+/// XDP programs and link-layer types, and what a dump of the bridge
+/// family asks beside a link.
 #[test]
 fn a_link_s_flags_attributes_and_information_are_the_kernel_s() {
     use network::net_device_flags::{
@@ -1794,9 +1797,19 @@ fn a_link_s_flags_attributes_and_information_are_the_kernel_s() {
         (link_attribute::FAMILY_SPECIFIC, kernel::IFLA_AF_SPEC),
         (link_attribute::EXTENSION_MASK, kernel::IFLA_EXT_MASK),
         (link_attribute::PERMANENT_ADDRESS, kernel::IFLA_PERM_ADDRESS),
+        (link_attribute::XDP, kernel::IFLA_XDP),
     ] {
         assert_eq!(ours, theirs as u16, "{theirs:?}");
     }
+    for (ours, theirs) in [
+        (xdp::NATIVE_PROGRAM, kernel::IFLA_XDP_DRV_PROG_ID),
+        (xdp::GENERIC_PROGRAM, kernel::IFLA_XDP_SKB_PROG_ID),
+    ] {
+        assert_eq!(ours, theirs as u16, "{theirs:?}");
+    }
+    // `linux/if_arp.h`, as the C library's crate says it.
+    assert_eq!(link_type::ETHERNET, libc::ARPHRD_ETHER);
+    assert_eq!(link_type::PPP, libc::ARPHRD_PPP);
     for (ours, theirs) in [
         (link_information::KIND, kernel::IFLA_INFO_KIND),
         (link_information::DATA, kernel::IFLA_INFO_DATA),

@@ -7,7 +7,10 @@
 
 #![cfg(test)]
 
-use super::super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, Outcome, PathKind};
+use super::super::{
+    Addressed, Beside, Breaker, Check, Expectation, Flood, Level, LinkLayer, MachineName, Origin,
+    Outcome, PathKind, Shared,
+};
 use super::write;
 use crate::error::Error;
 use crate::recommended::on;
@@ -2727,4 +2730,132 @@ fn every_kind_has_a_name_and_they_are_all_different() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), seen, "two kinds share a name: {names:?}");
+}
+
+#[test]
+fn a_fully_qualified_name_is_written_with_whose_name_it_is() {
+    // Oracle: docs/boot/testd.md's row of `fully-named`.
+    let line = |name: MachineName| {
+        write(&[claim(Check::FullyNamed {
+            name,
+            domain: "office.example.com".to_owned(),
+        })])
+    };
+    assert!(
+        line(MachineName::Host("gw01".to_owned()))
+            .ends_with("\tfully-named\thost\tgw01\toffice.example.com\n")
+    );
+    assert!(
+        line(MachineName::Device("kiosk".to_owned()))
+            .ends_with("\tfully-named\tdevice\tkiosk\toffice.example.com\n")
+    );
+}
+
+#[test]
+fn a_link_s_claim_says_its_layer_and_its_addresses() {
+    let line = |check: Check| write(&[claim(check)]);
+    // Oracle: docs/boot/testd.md's row of `link-held`.
+    for (layer, address, written) in [
+        (
+            LinkLayer::Carrier,
+            Addressed::Global,
+            "\tlink-held\tlan\tcarrier\tglobal\n",
+        ),
+        (
+            LinkLayer::Session,
+            Addressed::Nothing,
+            "\tlink-held\tlan\tsession\tnone\n",
+        ),
+        (
+            LinkLayer::Carrier,
+            Addressed::Exactly("10.0.0.1/24".to_owned()),
+            "\tlink-held\tlan\tcarrier\t10.0.0.1/24\n",
+        ),
+    ] {
+        let check = Check::LinkHeld {
+            interface: "lan".to_owned(),
+            layer,
+            address,
+        };
+        assert!(line(check).ends_with(written), "{written}");
+    }
+}
+
+#[test]
+fn a_network_no_kea_serves_is_written_by_its_interface() {
+    // Oracle: docs/boot/testd.md's row of `kea-serves-not`.
+    assert!(
+        write(&[claim(Check::KeaServesNot {
+            interface: "external".to_owned(),
+        })])
+        .ends_with("\tkea-serves-not\texternal\n")
+    );
+}
+
+#[test]
+fn a_share_of_the_memory_says_what_it_measures_and_its_bounds() {
+    // Oracle: docs/boot/testd.md's row of `memory-share`.
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::MemoryShare {
+            of: Shared::File("/sys/block/zram0/disksize".to_owned()),
+            least: 49,
+            most: 51,
+        })
+        .ends_with("\tmemory-share\t/sys/block/zram0/disksize\t49\t51\n")
+    );
+    assert!(
+        line(Check::MemoryShare {
+            of: Shared::Upper,
+            least: 49,
+            most: 50,
+        })
+        .ends_with("\tmemory-share\tupper\t49\t50\n")
+    );
+}
+
+#[test]
+fn a_time_source_s_answering_is_written_with_its_name() {
+    // Oracle: docs/boot/testd.md's row of `time-source-answers`.
+    assert!(
+        write(&[claim(Check::TimeSourceAnswers {
+            name: "gw.home.arpa".to_owned(),
+        })])
+        .ends_with("\ttime-source-answers\tgw.home.arpa\n")
+    );
+}
+
+#[test]
+fn a_unit_s_capabilities_are_written_as_the_kernel_writes_a_set() {
+    // Oracle: proc(5)'s `CapEff:` and the others, sixteen hexadecimal
+    // digits; docs/boot/testd.md's row of `capabilities`.
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::UnitCapabilities {
+            unit: "atomos-time-steer.service".to_owned(),
+            held: 1 << 25,
+        })
+        .ends_with("\tcapabilities\tatomos-time-steer.service\t0000000002000000\n")
+    );
+    assert!(
+        line(Check::UnitCapabilities {
+            unit: "x.service".to_owned(),
+            held: 0,
+        })
+        .ends_with("\tcapabilities\tx.service\t0000000000000000\n")
+    );
+}
+
+#[test]
+fn what_sshd_is_to_read_is_written_a_keyword_and_its_value_at_a_time() {
+    // Oracle: docs/boot/testd.md's row of `sshd-reads`.
+    assert!(
+        write(&[claim(Check::SshdReads {
+            read: vec![
+                ("hostkey".to_owned(), "/run/a/key".to_owned()),
+                ("hostkeyagent".to_owned(), "/run/a/socket".to_owned()),
+            ],
+        })])
+        .ends_with("\tsshd-reads\thostkey\t/run/a/key\thostkeyagent\t/run/a/socket\n")
+    );
 }
