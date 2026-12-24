@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A Varlink connection over a Unix stream socket that does not wait: the
-//! bytes that came, cut into messages at their NUL, each with the
-//! descriptors that came with it; and the messages to send, each with its
-//! descriptors, sent as far as the socket takes them.
+//! bytes that came, cut into messages at their NUL by the one
+//! [`Framer`], each with the descriptors that came with it; and the
+//! messages to send, each with its descriptors, sent as far as the socket
+//! takes them.
 //!
 //! **Descriptors beside a message** (`SCM_RIGHTS`, unix(7)), as systemd's
 //! own Varlink passes them: a message sent with descriptors is sent alone,
@@ -15,10 +16,11 @@
 //! and to no other: a read with descriptors and no message beginning in it
 //! is a peer that did not send them so, and ends the connection.
 //!
-//! **Bounds.** A message is at most the connection's limit long, NUL not
-//! counted; more is refused before it is held whole. Messages sent ahead
-//! of their answers are held up to [`AHEAD`] times the limit in all, and
-//! more ends the connection: a peer is never read without bound. At most
+//! **Bounds.** The framer's ([`crate::framer`]): a message is at most the
+//! connection's limit long, NUL not counted, and refused before it is held
+//! whole; messages sent ahead of their answers are held up to
+//! [`AHEAD`](crate::framer::AHEAD) times the limit in all, and more ends
+//! the connection: a peer is never read without bound. At most
 //! [`MAX_DESCRIPTORS`] descriptors wait at once. A connection told to take
 //! no descriptors refuses any, and is ended -- their copies closed.
 
@@ -31,14 +33,11 @@ use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{MAX_DESCRIPTORS, RecvFlags, SendFlags};
 use atomos_syscall_process::Errno;
 
+use crate::framer::{self, Framer};
 use crate::message::{self, Message};
 
 /// How much one read takes at most.
 const CHUNK: usize = 16 * 1024;
-
-/// How many messages of the longest a connection holds read ahead of their
-/// answers at most.
-pub const AHEAD: usize = 4;
 
 /// Whether a connection takes descriptors beside its messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,12 +74,10 @@ pub enum Error {
     /// The socket failed.
     #[error("the connection's socket failed")]
     Socket(#[source] Errno),
-    /// A message longer than the connection takes.
-    #[error("a message is longer than the {0} bytes the connection takes")]
-    TooLong(usize),
-    /// More sent ahead of its answers than the connection holds.
-    #[error("more than {0} bytes were sent ahead of their answers")]
-    Ahead(usize),
+    /// A message longer than the connection takes, or more sent ahead of
+    /// its answers than it holds.
+    #[error(transparent)]
+    Framing(#[from] framer::Error),
     /// A message that could not be read.
     #[error("a message could not be read")]
     Message(#[source] message::Error),
@@ -126,13 +123,9 @@ struct Outgoing {
 #[derive(Debug)]
 pub struct Connection {
     stream: UnixStream,
-    limit: usize,
     descriptors_taken: Descriptors,
-    /// The bytes read and not yet cut into messages: they begin with a
-    /// message's first byte.
-    input: Vec<u8>,
-    /// The place of `input`'s first byte in the stream.
-    consumed: u64,
+    /// The bytes read and not yet taken as messages.
+    framer: Framer,
     /// The descriptors waiting, each with the place in the stream of the
     /// first byte of the message they came with.
     waiting: VecDeque<(u64, Vec<OwnedFd>)>,
@@ -148,10 +141,8 @@ impl Connection {
     pub fn new(stream: UnixStream, limit: usize, taken: Descriptors) -> Self {
         Self {
             stream,
-            limit,
             descriptors_taken: taken,
-            input: Vec::new(),
-            consumed: 0,
+            framer: Framer::new(limit),
             waiting: VecDeque::new(),
             output: VecDeque::new(),
             queued: 0,
@@ -164,11 +155,7 @@ impl Connection {
     ///
     /// [`Error`], each of which ends the connection.
     pub fn fill(&mut self) -> Result<Filled, Error> {
-        let most = AHEAD * (self.limit + 1);
-        let room = most.saturating_sub(self.input.len()).min(CHUNK);
-        if room == 0 {
-            return Err(Error::Ahead(most));
-        }
+        let room = self.framer.room()?.min(CHUNK);
         let mut chunk = vec![0; room];
         let received = match retry_on_intr(|| {
             atomos_syscall::net::recvmsg(&self.stream, &mut chunk, RecvFlags::DONTWAIT)
@@ -185,29 +172,17 @@ impl Connection {
         }
         let length = received.length.min(room);
         if length == 0 {
-            return if self.input.is_empty() {
+            return if self.framer.is_empty() {
                 Ok(Filled::Ended)
             } else {
                 Err(Error::EndedInMessage)
             };
         }
-        let start = self.input.len();
-        self.input.extend_from_slice(&chunk[..length]);
-        let ended = self
-            .input
-            .iter()
-            .rposition(|byte| *byte == 0)
-            .map_or(0, |end| end + 1);
-        if self.input.len() - ended > self.limit {
-            return Err(Error::TooLong(self.limit));
-        }
+        // The place of the last message that begins in this read: its
+        // descriptors' message.
+        let begins = self.framer.push(&chunk[..length])?;
         if !received.descriptors.is_empty() {
-            // The last place in this read where a message begins: the
-            // input's first byte, or one after a NUL.
-            let begins = (start..start + length)
-                .rev()
-                .find(|&place| place == 0 || self.input[place - 1] == 0)
-                .ok_or(Error::Misplaced)?;
+            let place = begins.ok_or(Error::Misplaced)?;
             let held: usize = self
                 .waiting
                 .iter()
@@ -216,7 +191,6 @@ impl Connection {
             if held + received.descriptors.len() > MAX_DESCRIPTORS {
                 return Err(Error::TooManyDescriptors);
             }
-            let place = self.consumed + begins as u64;
             self.waiting.push_back((place, received.descriptors));
         }
         Ok(Filled::Read)
@@ -227,28 +201,21 @@ impl Connection {
     ///
     /// # Errors
     ///
-    /// [`Error::TooLong`] and [`Error::Message`].
+    /// [`Error::Framing`] and [`Error::Message`].
     pub fn received(&mut self) -> Result<Option<Received>, Error> {
-        // [`Connection::fill`] holds no unended message longer than the
-        // limit; one whose end came in the same read may be.
-        let Some(end) = self.input.iter().position(|byte| *byte == 0) else {
+        let Some(framed) = self.framer.pop()? else {
             return Ok(None);
         };
-        if end > self.limit {
-            return Err(Error::TooLong(self.limit));
-        }
-        let message = message::read(&self.input[..end]).map_err(Error::Message)?;
+        let message = message::read(&framed.message).map_err(Error::Message)?;
         let mut descriptors = Vec::new();
         if self
             .waiting
             .front()
-            .is_some_and(|(place, _)| *place == self.consumed)
+            .is_some_and(|(place, _)| *place == framed.place)
             && let Some((_, theirs)) = self.waiting.pop_front()
         {
             descriptors = theirs;
         }
-        self.input.drain(..=end);
-        self.consumed += end as u64 + 1;
         Ok(Some(Received {
             message,
             descriptors,
@@ -259,13 +226,13 @@ impl Connection {
     /// NUL among them: what a reader bounds a peer's answers by.
     #[must_use]
     pub const fn consumed(&self) -> u64 {
-        self.consumed
+        self.framer.consumed()
     }
 
     /// Whether a message read whole waits to be taken.
     #[must_use]
     pub fn holds_message(&self) -> bool {
-        self.input.contains(&0)
+        self.framer.holds_message()
     }
 
     /// `message` -- a call's or a reply's JSON, without its NUL -- queued to
@@ -332,7 +299,7 @@ impl Connection {
     /// that came and were not taken are closed: the caller flushes first.
     #[must_use]
     pub fn upgraded(self) -> (UnixStream, Vec<u8>) {
-        (self.stream, self.input)
+        (self.stream, self.framer.into_held())
     }
 }
 

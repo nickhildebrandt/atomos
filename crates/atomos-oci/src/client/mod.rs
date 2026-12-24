@@ -40,12 +40,12 @@
 use std::time::Duration;
 
 use atomos_secret::{Bytes, SecretString};
-use serde::Deserialize;
 
 use crate::challenge::Challenge;
 use crate::digest::{self, Digest};
 use crate::manifest::{self, Descriptor, Document};
 use crate::reference::{Reference, Version};
+use crate::token;
 
 /// The most a manifest or a token answer may be.
 ///
@@ -276,19 +276,6 @@ impl std::fmt::Debug for Client {
             .field("issuer", &self.issuer)
             .finish_non_exhaustive()
     }
-}
-
-/// What a token endpoint answers with.
-///
-/// Two spellings of one thing: the specification says `token`, and Docker Hub
-/// has always also sent `access_token`. Accepting both is one line here and a
-/// confusing failure otherwise.
-#[derive(Deserialize)]
-struct TokenResponse {
-    #[serde(default)]
-    token: Option<String>,
-    #[serde(default)]
-    access_token: Option<String>,
 }
 
 impl Client {
@@ -528,19 +515,10 @@ impl Client {
         }
 
         let body = Bytes::from(body);
-        let answer: TokenResponse =
-            serde_json::from_slice(body.expose_secret()).map_err(|_| Error::Status {
-                doing: doing.clone(),
-                status,
-                detail: ", and its answer is not a token".to_owned(),
-            })?;
-        // Both are held to be wiped, the one not taken included.
-        let token = answer.token.map(SecretString::from);
-        let access_token = answer.access_token.map(SecretString::from);
-        token.or(access_token).ok_or_else(|| Error::Status {
+        token::read(body.expose_secret()).map_err(|refusal| Error::Status {
             doing,
             status,
-            detail: ", and its answer carries no token".to_owned(),
+            detail: format!(", and {}", atomos_error::said(&refusal)),
         })
     }
 
