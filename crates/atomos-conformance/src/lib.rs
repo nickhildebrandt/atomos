@@ -65,6 +65,7 @@
 //!   libadwaita's animations or easings or a curve of its own, and no
 //!   stylesheet but the kit's sets a transition or an animation
 //!   ([`motion`](self));
+//! - **R22.61**, no key that switches the screen lock off ([`lock`](self));
 //! - **§8 records**, the records are level: no two rows of the questions, the
 //!   decisions' and the measurements' indices or the roadmap's milestones
 //!   begin with one id; one number a rule of each of the rulebook's
@@ -195,6 +196,7 @@ mod licence_headers;
 pub mod licences;
 mod listed;
 pub mod lists;
+mod lock;
 mod macros;
 pub mod makeshift;
 pub mod manifests;
@@ -452,6 +454,7 @@ pub const RULES: &[Rule] = &[
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
+    lock::RULE,
     markers::RULE,
     records::RULE,
     catalogue::RULE,
@@ -627,6 +630,7 @@ mod tests {
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
+                "R22.61",
                 "\u{a7}9",
                 "\u{a7}8 records",
                 "\u{a7}13",

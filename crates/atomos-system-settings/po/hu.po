@@ -92,8 +92,8 @@ msgstr "Gyorsbillentyű;Munkaterület;Ablak;Átméretezés;Nagyítás;Kontraszt;
 msgid "System"
 msgstr "Rendszer"
 
-msgid "Language and time settings, system information"
-msgstr "Nyelvi és időbeállítások, rendszer-információk"
+msgid "View information about your system"
+msgstr "Információk megtekintése a rendszerről"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "eszköz;rendszer;információk;részletek;gépnév;memória;processzor;verzió;szoftver;operációs;os;modell;nyelv;terület;ország;formátumok;számok;mértékegységek;óra;időzóna;dátum;hely;távoli;asztal;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "eszköz;rendszer;információk;részletek;gépnév;memória;processzor;v
 msgid "Date & Time"
 msgstr "Dátum és idő"
 
-msgid "Change the date and time, including time zone"
-msgstr "Dátum, idő és időzóna megváltoztatása"
+msgid "Time zone and clock settings"
+msgstr "Időzóna és óra beállításai"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Óra;Időzóna;Hely;"
@@ -110,8 +110,8 @@ msgstr "Óra;Időzóna;Hely;"
 msgid "Users"
 msgstr "Felhasználók"
 
-msgid "Add or remove users and change your password"
-msgstr "Felhasználók hozzáadása vagy eltávolítása és jelszóváltoztatás"
+msgid "Your Account"
+msgstr "Az Ön fiókja"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Bejelentkezés;Név;Ujjlenyomat;Profilkép;Logó;Arc;Jelszó;Szülői;Felügyelet;Korlátozások;Használat;Gyermek;Gyerek;"
@@ -119,8 +119,8 @@ msgstr "Bejelentkezés;Név;Ujjlenyomat;Profilkép;Logó;Arc;Jelszó;Szülői;Fe
 msgid "About"
 msgstr "Névjegy"
 
-msgid "View information about your system"
-msgstr "Információk megtekintése a rendszerről"
+msgid "Hardware details and software versions"
+msgstr "Hardverrészletek és szoftververziók"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "eszköz;rendszer;információk;gépnév;memória;processzor;verzió;alapértelmezett;alkalmazás;előnyben részesített;cd;dvd;usb;hang;video;lemez;eltávolítható;cserélhető;média;automatikus futtatás;autorun;winver;"
@@ -224,20 +224,11 @@ msgstr "Kapcsolódás meghiúsult"
 msgid "_Date &amp; Time"
 msgstr "_Dátum és idő"
 
-msgid "Time zone and clock settings"
-msgstr "Időzóna és óra beállításai"
-
 msgid "_Users"
 msgstr "_Felhasználók"
 
-msgid "Add and remove accounts, change password"
-msgstr "Fiókok hozzáadása és eltávolítása, jelszó megváltoztatása"
-
 msgid "_About"
 msgstr "_Névjegy"
-
-msgid "Hardware details and software versions"
-msgstr "Hardverrészletek és szoftververziók"
 
 msgid "Software Information"
 msgstr "Szoftverinformációk"

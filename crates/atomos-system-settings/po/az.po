@@ -93,8 +93,8 @@ msgstr "Qısayol;İş;Sahəsi;Pəncərə;Ölçünü;Dəyiş;Yaxınlaşdır;Uzaql
 msgid "System"
 msgstr "Sistem"
 
-msgid "Language and time settings, system information"
-msgstr "Dil və saat ayarları, sistem məlumatı"
+msgid "View information about your system"
+msgstr "Sisteminiz haqqında məlumatlara baxın"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "quröu;sistem;məlumat;təfərrüatlar;host adı;yaddaş;prosessor;versiya;proqram təminatı;əməliyyat;əs;model;dil;bölgə;ölkə;formatlar;nömrələr;vahidlər;saat;qurşağı;tarix;yerləşmə;uzaq;masaüstü;rdp;vnc;ssh;"
@@ -102,8 +102,8 @@ msgstr "quröu;sistem;məlumat;təfərrüatlar;host adı;yaddaş;prosessor;versi
 msgid "Date & Time"
 msgstr "Tarix və Vaxt"
 
-msgid "Change the date and time, including time zone"
-msgstr "Saat qurşağı da daxil olmaqla tarix və vaxtı dəyiş"
+msgid "Time zone and clock settings"
+msgstr "Saat qurşağı və saat ayarları"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Saat;Saat qurşağı;Məkan;"
@@ -111,8 +111,8 @@ msgstr "Saat;Saat qurşağı;Məkan;"
 msgid "Users"
 msgstr "İstifadəçilər"
 
-msgid "Add or remove users and change your password"
-msgstr "İstifadəçilər əlavə edin və ya silin; şifrənizi dəyişdirin"
+msgid "Your Account"
+msgstr "Hesabınız"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Giriş;Ad;Barmaq;İzi;Avatar;Loqo;Üz;Şifrə;Valideyn;Nəzarəti;İstifadə;Uşaq;"
@@ -120,8 +120,8 @@ msgstr "Giriş;Ad;Barmaq;İzi;Avatar;Loqo;Üz;Şifrə;Valideyn;Nəzarəti;İstif
 msgid "About"
 msgstr "Haqqında"
 
-msgid "View information about your system"
-msgstr "Sisteminiz haqqında məlumatlara baxın"
+msgid "Hardware details and software versions"
+msgstr "Avadanlıq məlumatları və proqram versiyaları"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "cihaz;sistem;məlumat;host;adı;yadaş;prosessor;versiya;varsayılan;tətbiq;tərcih;cd;dvd;usb;səs;video;disk;çıxarıla;bilən;media;avto;icra;winver;"
@@ -225,20 +225,11 @@ msgstr "Bağlantı uğursuz oldu"
 msgid "_Date &amp; Time"
 msgstr "_Tarix və vaxt"
 
-msgid "Time zone and clock settings"
-msgstr "Saat qurşağı və saat ayarları"
-
 msgid "_Users"
 msgstr "_İstifadəçilər"
 
-msgid "Add and remove accounts, change password"
-msgstr "Hesabları əlavə et və yığışdır; şifrə dəyiş"
-
 msgid "_About"
 msgstr "_Haqqında"
-
-msgid "Hardware details and software versions"
-msgstr "Avadanlıq məlumatları və proqram versiyaları"
 
 msgid "Software Information"
 msgstr "Tətbiq haqqında məlumat"

@@ -4,9 +4,12 @@
 //! `panels/system/cc-system-panel.blp` and `about/cc-about-page.blp`.
 //!
 //! System's rows lead to its subpages, as upstream's do: Date & Time,
-//! Users and About. Region & Language, Remote Desktop and Secure Shell are
-//! not in the first slice (roadmap M22.18); upstream's Software Updates row
-//! opens another app, which atomos's updates do not need.
+//! Users and About, each row's line its subpage's description, one message
+//! for both. What System shows is shown, never changed (decision 0340):
+//! upstream's Region & Language and Remote Desktop are left out, as the
+//! project decides them; Secure Shell, read only, waits for its own block;
+//! upstream's Software Updates row opens another app, which atomos's
+//! updates do not need.
 //!
 //! About shows the system's version alone, as decided for the first slice:
 //! the operating system's name and its image's version, as the machine's
@@ -30,16 +33,10 @@ pub mod messages {
 
     /// Date & Time's row.
     pub const DATE_TIME: Message = Message::new("_Date &amp; Time");
-    /// Its line.
-    pub const DATE_TIME_LINE: Message = Message::new("Time zone and clock settings");
     /// Users' row.
     pub const USERS: Message = Message::new("_Users");
-    /// Its line.
-    pub const USERS_LINE: Message = Message::new("Add and remove accounts, change password");
     /// About's row.
     pub const ABOUT: Message = Message::new("_About");
-    /// Its line.
-    pub const ABOUT_LINE: Message = Message::new("Hardware details and software versions");
     /// About's group.
     pub const SOFTWARE: Message = Message::new("Software Information");
     /// The system's name.
@@ -63,10 +60,11 @@ pub struct Release {
     pub version: Option<String>,
 }
 
-/// What System shows: a row leading to each subpage.
+/// What System shows: a row leading to each subpage, its line the
+/// subpage's description.
 #[must_use]
 pub fn view() -> View {
-    let row = |panel: Panel, title: Message, line: Message| {
+    let row = |panel: Panel, title: Message| {
         Row::new(
             panel.word(),
             Text::of(title),
@@ -75,7 +73,7 @@ pub fn view() -> View {
                 target: panel.word().to_owned(),
             },
         )
-        .under(Text::of(line))
+        .under(Text::of(panel.description()))
         .with_icon(panel.icon())
     };
     View {
@@ -84,13 +82,9 @@ pub fn view() -> View {
             title: None,
             description: None,
             rows: vec![
-                row(
-                    Panel::DateTime,
-                    messages::DATE_TIME,
-                    messages::DATE_TIME_LINE,
-                ),
-                row(Panel::Users, messages::USERS, messages::USERS_LINE),
-                row(Panel::About, messages::ABOUT, messages::ABOUT_LINE),
+                row(Panel::DateTime, messages::DATE_TIME),
+                row(Panel::Users, messages::USERS),
+                row(Panel::About, messages::ABOUT),
             ],
         }],
         status: None,
@@ -130,11 +124,8 @@ pub fn about(release: &Release) -> View {
 pub fn all() -> Vec<Message> {
     vec![
         messages::DATE_TIME,
-        messages::DATE_TIME_LINE,
         messages::USERS,
-        messages::USERS_LINE,
         messages::ABOUT,
-        messages::ABOUT_LINE,
         messages::SOFTWARE,
         messages::OS_NAME,
         messages::OS_BUILD,
@@ -144,6 +135,7 @@ pub fn all() -> Vec<Message> {
 #[cfg(test)]
 mod tests {
     use super::{OS, Release, SHOW_PANEL, about, all, messages, view};
+    use crate::panel::Panel;
     use crate::text::Text;
     use crate::view::Kind;
 
@@ -163,6 +155,17 @@ mod tests {
             })
         );
         assert_eq!(shown.groups[0].rows[2].title, Text::of(messages::ABOUT));
+        // Each row's line is its subpage's description, said once.
+        let lines: Vec<Option<Text>> = shown.groups[0]
+            .rows
+            .iter()
+            .map(|row| row.subtitle.clone())
+            .collect();
+        assert_eq!(
+            lines,
+            [Panel::DateTime, Panel::Users, Panel::About]
+                .map(|panel| Some(Text::of(panel.description())))
+        );
         assert_eq!(
             shown.groups[0].rows[0].icon,
             Some("org.gnome.Settings-time-symbolic")
@@ -183,7 +186,7 @@ mod tests {
             shown.row("software", "build").map(|row| row.kind.clone()),
             Some(Kind::Value(Some(Text::verbatim("20261221T1200Z"))))
         );
-        assert_eq!(all().len(), 9);
+        assert_eq!(all().len(), 6);
     }
 
     #[test]

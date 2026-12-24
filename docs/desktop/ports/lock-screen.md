@@ -122,7 +122,7 @@ serves on the daemon's own connection alone (M22.71).
 | D3 | left | the blurred, dimmed wallpaper | the desktop's background colour, dimmed as upstream dims (0.65), until the shell draws a wallpaper |
 | D4 | left | MPRIS media controls on the lock screen (`main`) | not shown |
 | D5 | left | "Swipe up to unlock" and the swipe | a tap turns to the prompt; the swipe follows with the touch gestures |
-| D6 | decided | the settings `lock-enabled` (`org.gnome.desktop.screensaver`) and `disable-lock-screen` (`org.gnome.desktop.lockdown`) switch the lock off | the lock before sleep is always on, best by default; kiosk mode (M22.15) has no lock (the coordinator, 2026-12-21) |
+| D6 | decided | the settings `lock-enabled` (`org.gnome.desktop.screensaver`) and `disable-lock-screen` (`org.gnome.desktop.lockdown`) switch the lock off | the lock before sleep is always on, best by default; kiosk mode (M22.15) has no lock (the coordinator, 2026-12-21). **Amended 2026-12-24** ([decision 0340](../../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md), the owner): on a machine with a desktop session no lock is ever off -- before sleep, on the lid, Super+L, logind's `Lock` and after the person's absence -- and only the idle lock's delay is chosen, one to fifteen minutes (the bound the block proposes); no part of atomos reads, writes or defaults these two keys (rulebook R22.61, a lint) |
 
 ## 5. Tests
 
@@ -163,7 +163,7 @@ itself:
 | Key | Upstream | Here |
 |---|---|---|
 | `org.gnome.desktop.screensaver lock-enabled` | lock before sleep and after idle | always on (D6) |
-| `org.gnome.desktop.screensaver lock-delay` | the grace after the idle blank | the settings daemon's (M22.19) |
+| `org.gnome.desktop.screensaver lock-delay` | the grace after the idle blank | the settings daemon's (M22.19): no grace, the lock at the delay the person chose within one to fifteen minutes (decision 0340) |
 | `org.gnome.desktop.lockdown disable-lock-screen` | no lock at all | always on (D6) |
 | `org.gnome.desktop.screensaver user-switch-enabled` | the switch-user button | no button (D2) |
 | `org.gnome.desktop.notifications show-in-lock-screen` | notifications on the lock screen | D1 |

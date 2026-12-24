@@ -91,8 +91,8 @@ msgstr "ທາງລັດ;ພື້ນທີ່ເຮັດວຽກ;ໜ້າ�
 msgid "System"
 msgstr "ລະ​ບົບ"
 
-msgid "Language and time settings, system information"
-msgstr "ການຕັ້ງຄ່າພາສາ ແລະ ເວລາ, ຂໍ້ມູນລະບົບ"
+msgid "View information about your system"
+msgstr "ເບິ່ງຂໍ້ມູນກ່ຽວກັບລະບົບຂອງທ່ານ"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "ອຸປະກອນ;ລະບົບ;ຂໍ້ມູນ;ລາຍລະອຽດ;ຊື່ໂຮສຕ໌;ໜ່ວຍຄວາມຈຳ;ໜ່ວຍປະມວນຜົນ;ເວີຊັນ;ຊັອບແວ;ປະຕິບັດການ;os;ລຸ້ນ;ພາສາ;ພາກພື້ນ;ປະເທດ;ຮູບແບບ;ຕົວເລກ;ຫົວໜ່ວຍ;ໂມງ;ເຂດເວລາ;ວັນທີ;ທີ່ຕັ້ງ;ທາງໄກ;ເດັສທັອບ;rdp;vnc;ssh;"
@@ -100,8 +100,8 @@ msgstr "ອຸປະກອນ;ລະບົບ;ຂໍ້ມູນ;ລາຍລະ
 msgid "Date & Time"
 msgstr "ວັນທີ ແລະ ເວລາ"
 
-msgid "Change the date and time, including time zone"
-msgstr "ປ່ຽນວັນທີ ແລະ ເວລາ, ລວມທັງເຂດເວລາ"
+msgid "Time zone and clock settings"
+msgstr "ການຕັ້ງຄ່າເຂດເວລາ ແລະ ໂມງ"
 
 msgid "Clock;Timezone;Location;"
 msgstr "ໂມງ;ເຂດເວລາ;ທີ່ຕັ້ງ;"
@@ -109,8 +109,8 @@ msgstr "ໂມງ;ເຂດເວລາ;ທີ່ຕັ້ງ;"
 msgid "Users"
 msgstr "ຜູ້ໃຊ້"
 
-msgid "Add or remove users and change your password"
-msgstr "ເພີ່ມ ຫຼື ລຶບຜູ້ໃຊ້ ແລະ ປ່ຽນລະຫັດຜ່ານຂອງທ່ານ"
+msgid "Your Account"
+msgstr "ບັນຊີຂອງທ່ານ"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "ເຂົ້າສູ່ລະບົບ;ຊື່;ລາຍນິ້ວມື;ຮູບແທນຕົວ;ໂລໂກ້;ໃບໜ້າ;ລະຫັດຜ່ານ;ຜູ້ປົກຄອງ;ຂໍ້ຈຳກັດ;ການນຳໃຊ້;ເດັກນ້ອຍ;ເດັກ;"
@@ -118,8 +118,8 @@ msgstr "ເຂົ້າສູ່ລະບົບ;ຊື່;ລາຍນິ້ວ�
 msgid "About"
 msgstr "ກ່ຽວກັບ"
 
-msgid "View information about your system"
-msgstr "ເບິ່ງຂໍ້ມູນກ່ຽວກັບລະບົບຂອງທ່ານ"
+msgid "Hardware details and software versions"
+msgstr "ລາຍລະອຽດຮາດແວ ແລະ ເວີຊັນຊັອບແວ"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -223,20 +223,11 @@ msgstr "ການເຊື່ອມຕໍ່ລົ້ມເຫຼວ"
 msgid "_Date &amp; Time"
 msgstr "_ວັນທີ ແລະ ເວລາ"
 
-msgid "Time zone and clock settings"
-msgstr "ການຕັ້ງຄ່າເຂດເວລາ ແລະ ໂມງ"
-
 msgid "_Users"
 msgstr "_ຜູ້ໃຊ້"
 
-msgid "Add and remove accounts, change password"
-msgstr "ເພີ່ມ ແລະ ລຶບບັນຊີ, ປ່ຽນລະຫັດຜ່ານ"
-
 msgid "_About"
 msgstr "_ກ່ຽວກັບ"
-
-msgid "Hardware details and software versions"
-msgstr "ລາຍລະອຽດຮາດແວ ແລະ ເວີຊັນຊັອບແວ"
 
 msgid "Software Information"
 msgstr "ຂໍ້ມູນຊັອບແວ"
