@@ -97,6 +97,27 @@ pub(crate) struct Keeping {
     /// Whether a sleep runs: an inhibitor of it is refused, as logind
     /// refuses one then.
     pub(crate) sleeping: bool,
+    /// What a switch of the virtual terminal it accepts does.
+    pub(crate) switches: Switch,
+}
+
+/// What a switch the test's logind accepts does ([`Keeping::switches`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Switch {
+    /// Nothing: a kernel that keeps the consoles where they are.
+    Unmade,
+    /// Made without a word: the session is away from then on, as `Get`
+    /// answers, but no `PropertiesChanged` says so -- logind's signal
+    /// still on its way.
+    MadeUnsaid,
+    /// Made without a word, and the first this many asks of `Active` after
+    /// it left unanswered, as by a logind hung for a while; the next
+    /// answered.
+    MadeUnanswered(u32),
+    /// Made, and its word said just before the first ask of `Active` after
+    /// it is answered: the signal that was on its way, arriving while the
+    /// ask waits.
+    MadeSaidWithTheAnswer,
 }
 
 /// Who floods the compositor ([`Keeping::floods_before`]).
@@ -128,6 +149,7 @@ impl Default for Keeping {
             misanswers: None,
             denied: &[],
             sleeping: false,
+            switches: Switch::Unmade,
         }
     }
 }
@@ -208,8 +230,11 @@ impl LogindStandIn {
     pub(crate) fn start(bus: &Bus, keeping: Keeping) -> Self {
         let address = bus.address().to_owned();
         let state = keeping.state();
+        let mut switched = Switched::default();
         let logind = stand_in::Logind::faulty(bus, state, move |call, state| {
-            departed(&keeping, &address, call, state)
+            switched
+                .departed(keeping.switches, call, state)
+                .or_else(|| departed(&keeping, &address, call, state))
         });
         Self { logind }
     }
@@ -341,6 +366,61 @@ fn worded(calls: &[Call]) -> Vec<String> {
                 .to_owned()
         })
         .collect()
+}
+
+/// What a switch the test's logind accepted left to do
+/// ([`Keeping::switches`]): the asks of `Active` it leaves unanswered from
+/// there on, and those before whose answer it says the session's leaving.
+#[derive(Debug, Default)]
+struct Switched {
+    unanswered: u32,
+    foretold: u32,
+}
+
+impl Switched {
+    /// Where a switch made as `switches` says departs from logind's answer
+    /// to `call`: a switch to [`TERMINAL`] polkit allows takes the session
+    /// away, unsaid, before it is answered; an ask of `Active` after it goes unanswered,
+    /// or is answered after the word of the session's leaving.
+    fn departed(
+        &mut self,
+        switches: Switch,
+        call: &Message,
+        state: &mut State,
+    ) -> Option<Departure> {
+        let member = call.member().map_or_default(ToString::to_string);
+        if switches != Switch::Unmade
+            && member == "SwitchTo"
+            && call.body().ok().and_then(|body| body.first()?.uint32()) == Some(TERMINAL)
+            && !state.denied.iter().any(|denied| denied == "SwitchTo")
+        {
+            state.sessions[0].active = false;
+            self.unanswered = match switches {
+                Switch::MadeUnanswered(asks) => asks,
+                _ => 0,
+            };
+            self.foretold = u32::from(switches == Switch::MadeSaidWithTheAnswer);
+            return Some(Departure::Before(Vec::new()));
+        }
+        let asks_active = member == "Get"
+            && call
+                .body()
+                .is_ok_and(|body| body.get(1) == Some(&Value::from("Active")));
+        if asks_active && self.unanswered > 0 {
+            self.unanswered -= 1;
+            return Some(Departure::Instead(Vec::new()));
+        }
+        if asks_active && self.foretold > 0 {
+            self.foretold -= 1;
+            return Some(Departure::Before(vec![stand_in::properties_changed(
+                SESSION,
+                SESSION_INTERFACE,
+                vec![("Active", state.sessions[0].active.into())],
+                &[],
+            )]));
+        }
+        None
+    }
 }
 
 /// The one virtual terminal the test's seat switches to: any other is
