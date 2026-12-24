@@ -116,6 +116,23 @@ mod tests {
         (answering, at)
     }
 
+    /// A port of the loopback nobody listens on, and what keeps it so: a
+    /// socket bound there that never listens, for a port let go is the next
+    /// one another test's listener may be given. Held for as long as the
+    /// port is asked.
+    fn nobody() -> (socket2::Socket, SocketAddrV4) {
+        let held = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None)
+            .expect("a socket");
+        held.bind(&SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0).into())
+            .expect("a port");
+        let at = held
+            .local_addr()
+            .expect("its address")
+            .as_socket_ipv4()
+            .expect("an IPv4 address");
+        (held, at)
+    }
+
     #[test]
     fn the_way_is_the_word_after_dev() {
         assert_eq!(
@@ -138,12 +155,13 @@ mod tests {
         let (answering, at) = world();
         assert_eq!(super::answered(at, Timeout::Answer.duration()), Ok(()));
         assert_eq!(answering.join().expect("the world"), Vec::<u8>::new());
-        // Nobody listens there any more: refused, and said so.
-        let silent = super::answered(at, super::PATIENCE);
+        // Where nobody listens it is refused, and said so.
+        let (_held, empty) = nobody();
+        let silent = super::answered(empty, super::PATIENCE);
         assert!(
             silent
                 .as_ref()
-                .is_err_and(|why| why.starts_with(&format!("{at} did not answer within 2s: "))),
+                .is_err_and(|why| why.starts_with(&format!("{empty} did not answer within 2s: "))),
             "{silent:?}"
         );
         // No patience at all is none a handshake can have; and a broadcast
@@ -167,9 +185,10 @@ mod tests {
         let (answering, at) = world();
         assert_eq!(super::out(super::ROUTE, at), Ok("lo".to_owned()));
         answering.join().expect("the world");
-        // Asked again, nobody answers: the way is said, and why.
-        let Err((by, why)) = super::out(super::ROUTE, at) else {
-            panic!("an answer from a world that is gone");
+        // Where nobody answers, the way is said, and why.
+        let (_held, empty) = nobody();
+        let Err((by, why)) = super::out(super::ROUTE, empty) else {
+            panic!("an answer where nobody listens");
         };
         assert_eq!(by, "lo");
         assert!(why.contains("did not answer"), "{why}");
