@@ -27,10 +27,11 @@ use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_label_colour::Colour;
+use atomos_system_clock::Error;
 use glib::subclass::prelude::*;
 
 use crate::alarm_service::AlarmService;
-use crate::clock::{Clock, Error, Schedule};
+use crate::clock::{Clock, Schedule};
 
 glib::wrapper! {
     /// A timer as the window shows it.

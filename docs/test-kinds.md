@@ -110,7 +110,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-bus | yes | yes | yes | yes |
 | atomos-bus-launch | no -- one line, the launcher's work run, which `atomos-bus`'s unit tests hold | yes | no -- it reads nothing of its own: its arguments and systemd's variables are read by `atomos-bus`'s launcher, whose property tests hold them | no -- it parses nothing: `atomos-bus`'s fuzz targets read what its launcher reads |
 | atomos-systemd-client | yes | yes | yes | yes |
-| atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
+| atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
 | atomos-crc | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
@@ -249,3 +249,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-system-clock | yes | yes | yes | no -- it reads nothing a person or a file hands it: the kernel's timers say a count, and the zone is jiff's to read |

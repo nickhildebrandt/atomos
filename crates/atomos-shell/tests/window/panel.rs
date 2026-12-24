@@ -360,7 +360,7 @@ fn started_on_the_defaults_where_her_settings_are_not_hers() {
 fn a_refused_clock_ends_the_panel() {
     let application = crate::quitting();
     let state = State::new();
-    let refused = wall_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
+    let refused = atomos_system_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
     application::panel(
         &application,
         &state,
