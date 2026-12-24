@@ -73,7 +73,6 @@ where
                 // a popup that grabbed itself.
                 let parent_popup = data
                     .with_state(|held| held.parent.clone())
-                    .flatten()
                     .and_then(|parent| crate::xdg::role_state(&parent));
                 if let Some(parent) = parent_popup
                     && let Kind::Popup(PopupState { grabbed: false, .. }) =

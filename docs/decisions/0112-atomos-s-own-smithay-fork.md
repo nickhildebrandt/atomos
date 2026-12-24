@@ -128,7 +128,10 @@ The porting record lists them, F-1 to F-10.
      XML is the one of the signed wlroots release the input method's
      protocols are pinned from (decision 0222), byte for byte.
      cursor-shape, whose XML names the tablet's tool
-     (`zwp_tablet_tool_v2`), is not served yet.
+     (`zwp_tablet_tool_v2`), is not served yet. *Removed 2026-12-24
+     (block layershellout; the owner, 2026-12-23, D-20261223-0251-2,
+     decision 0232's amendment):* `zwlr_layer_shell_v1`, its XML and its generated code;
+     the compositor offers no layer shell.
 
    Each is MIT. `cargo deny` and `cargo audit` hold them like every
    dependency; calloop, a path source since point 5, by point 5's audit.

@@ -203,11 +203,6 @@ pub const ACTIVATION_TOKENS_PER_CLIENT: usize = 32;
 /// and its own; past it, the oldest is forgotten.
 pub const ACTIVATION_TOKENS: usize = 256;
 
-/// Bytes of a layer surface's namespace that are kept; a longer one is cut
-/// at the last character that fits. A namespace names what a surface is
-/// for -- "panel", "wallpaper" -- and nothing grants by it.
-pub const LAYER_NAMESPACE_BYTES: usize = 255;
-
 /// Security contexts accepting at once, over all clients: one is made per
 /// sandboxed app's instance, and each holds two of the compositor's
 /// descriptors -- the listening socket and the close end -- so that 128 hold
@@ -233,59 +228,12 @@ pub const SANDBOX_METADATA_BYTES: usize = 255;
 /// at this quota open (`atomos_modules::desktop`'s `COMPOSITOR_FILES`).
 pub const DMABUF_PLANES: usize = 256;
 
-/// The text `text` cut to at most `bytes`, at a character's boundary.
-pub(crate) fn cut(mut text: String, bytes: usize) -> String {
-    if text.len() > bytes {
-        let mut end = bytes;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
-    }
-    text
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{DISPATCH_TIME, JUDGED_TIME, cut};
+    use super::{DISPATCH_TIME, JUDGED_TIME};
 
     #[test]
     fn a_client_is_judged_on_the_last_quarter_of_its_budget() {
         assert_eq!(JUDGED_TIME * 4, DISPATCH_TIME);
-    }
-
-    #[test]
-    fn a_text_is_cut_at_a_character_boundary() {
-        assert_eq!(cut("short".to_owned(), 10), "short");
-        assert_eq!(cut("abcdef".to_owned(), 3), "abc");
-        // "e" with an acute accent is two bytes: a cut inside it keeps neither.
-        assert_eq!(cut("caf\u{e9}".to_owned(), 4), "caf");
-        assert_eq!(cut("\u{e9}".to_owned(), 0), "");
-    }
-
-    mod properties {
-        //! A cut keeps the longest beginning of the text that fits, and
-        //! never a part of a character.
-
-        use proptest::prelude::*;
-
-        use crate::quota::cut;
-
-        proptest! {
-            #[test]
-            fn a_cut_keeps_the_longest_whole_beginning_that_fits(
-                text in "\\PC{0,40}",
-                bytes in 0usize..120,
-            ) {
-                let kept = cut(text.clone(), bytes);
-                prop_assert!(kept.len() <= bytes);
-                prop_assert!(text.starts_with(&kept));
-                // The next character, where there is one, would not have
-                // fitted.
-                if let Some(next) = text[kept.len()..].chars().next() {
-                    prop_assert!(kept.len() + next.len_utf8() > bytes);
-                }
-            }
-        }
     }
 }

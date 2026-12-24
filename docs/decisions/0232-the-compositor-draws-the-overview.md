@@ -1,9 +1,13 @@
 # 0232 -- The compositor draws the overview; the shell is told, never shown, the windows
 
-**Date:** 2026-12-21 · **Status:** accepted 2026-12-21 by the owner's voice
-(about 04:00: the shell and the compositor stay separate processes, and the
-overview's window layout is drawn by the compositor), recorded by the
-window-management block (M22.7) · **Paragraphs:** §5, §15.16
+**Date:** 2026-12-21 · **Status:** amended; accepted 2026-12-21 by the
+owner's voice (about 04:00: the shell and the compositor stay separate
+processes, and the overview's window layout is drawn by the compositor),
+recorded by the window-management block (M22.7); amended 2026-12-23 by the
+owner's voice (02:51, D-20261223-0251-2: no layer shell), recorded by the
+block layershellout · **Paragraphs:** §5, §15.16 · **Amended by:** the
+owner's answer D-20261223-0251-2 (2026-12-23 02:51: the compositor offers
+no layer shell)
 
 ## Context
 
@@ -46,7 +50,8 @@ window thumbnails to be handed from the compositor to the shell.
   compositor cannot draw.
 - **layer-shell for the shell's parts**: GTK needs gtk4-layer-shell for it,
   and roles fit the shell's fixed parts better than layers chosen per
-  surface. The protocol lane keeps layer-shell for other clients.
+  surface. *Struck 2026-12-23 (the amendment below):* the protocol lane
+  kept the protocol served for programs other than the shell's.
 
 ## Consequences
 
@@ -57,3 +62,42 @@ window thumbnails to be handed from the compositor to the shell.
   while a component is bound, and replace one another per thing.
 - Reversing this means a buffer-sharing path and a privilege grant for the
   shell; the protocol's window numbers would stay.
+
+## Amendment of 2026-12-23: no layer shell (the owner, by voice, 02:51)
+
+**What changed.** Asked whether a program may fix itself to the screen's
+edge through wlroots' `zwlr_layer_shell_v1`, the owner answered that atomos
+need not support it, since GNOME does not support it either
+(D-20261223-0251-2). The compositor therefore offers the protocol to no
+client: the alternative above no longer keeps it for any program, and
+the block layershellout removed it whole -- its pinned XML and generated
+code (`atomos-wayland-protocols`), the module and its privilege
+(`Privilege::LayerShell` of `atomos_wayland::access`, gone with it),
+the compositor's arrangement of layers, the two fuzz targets and the
+tests. Point 3 is now the only way a surface of the shell is placed.
+
+**What stays, named for what it is.** The shell's own parts are stacked by
+their role above the applications' windows -- the overview's component,
+the top bar, a notification's banner, the switcher, in that order, the
+top bar beneath a window shown full screen -- and the work area is the
+primary output less the top bar's height (`atomos-compositor`'s
+`desktop` and `desktop::window`). A popup is made with its parent, as
+Mutter asks: xdg-shell lets another protocol name a popup's parent, and
+none that atomos serves does (`xdg_wm_base.invalid_popup_parent`).
+
+**The person's own tools.** An on-screen keyboard and the accessibility
+tools are atomos's own parts, never a program the person installs that
+places itself. The input method's role places its popup at the field's
+cursor (`zwp_input_popup_surface_v2`, decision 0222). The on-screen
+keyboard gets a role of its own (decision 0222), placed by the compositor
+as the shell's parts are; that role, and its height taken from the work
+area at the bottom edge -- the room the layer shell's exclusive zone
+would have reserved --, are not built yet and are roadmap M22.13's open
+item. A magnifier is drawing, so the compositor's own, as Mutter's zoom
+is; a screen reader shows no surface of its own (it speaks over AT-SPI on
+the session bus). A program the person brings draws in windows like every
+other.
+
+**The list offered.** The porting record's table "The globals offered"
+(`docs/desktop/ports/compositor.md`) lists every global, its version and
+who sees it; the compositor's tests hold each connection's offer to it.

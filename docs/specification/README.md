@@ -501,7 +501,7 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/compose.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the frame a screen draws; a fault is a wrong or late frame, visible |
 | crates/atomos-compositor/src/console.rs | major | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | the virtual terminal the session runs on; a fault leaves the screen to the console, visibly |
 | crates/atomos-compositor/src/cursor.rs | minor | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the pointer's default image, cosmetic |
-| crates/atomos-compositor/src/desktop/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | windows, placement, layers, popups, workspaces and the overview; a fault is visible |
+| crates/atomos-compositor/src/desktop/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | windows, placement, popups, workspaces and the overview; a fault is visible |
 | crates/atomos-compositor/src/desktop/activation.rs | critical | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | which client may hand another window the focus, by a token for a person's own input; a stolen activation lets a window take keystrokes meant for another |
 | crates/atomos-compositor/src/desktop/focus.rs | critical | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | which window has the keyboard's focus; a wrong focus delivers typed secrets to another client |
 | crates/atomos-compositor/src/desktop/input_method.rs | critical | [0222](../decisions/0222-input-methods.md) | which field takes text from the input method and where keys go while it does; a fault routes typed text to the wrong client |
@@ -1917,7 +1917,6 @@ at the rates that measurement assumes.
 | crates/atomos-wayland/src/geometry.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | points, sizes and rectangles in three spaces |
 | crates/atomos-wayland/src/harness/ | minor | CONTRIBUTING §7 | the reference compositor of the fuzz targets, built only with the harness feature |
 | crates/atomos-wayland/src/input_method.rs | major | [0222](../decisions/0222-input-methods.md) | the input method's side of text input, seen by the input method's role alone |
-| crates/atomos-wayland/src/layer_shell/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | surfaces on the output's layers |
 | crates/atomos-wayland/src/lib.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | declares the modules |
 | crates/atomos-wayland/src/linux_dmabuf/ | major | M22.5 | DMA-BUF buffers |
 | crates/atomos-wayland/src/locking.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | a lock taken after a panic |

@@ -11,6 +11,7 @@
 pub(crate) mod clock;
 pub(crate) mod desktop;
 pub(crate) mod devices;
+pub(crate) mod globals;
 pub(crate) mod input_method;
 pub(crate) mod keyboard;
 pub(crate) mod logind;

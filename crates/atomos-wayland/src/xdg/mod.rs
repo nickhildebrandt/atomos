@@ -263,7 +263,7 @@ pub(crate) struct ToplevelState {
 #[derive(Debug)]
 pub(crate) struct PopupState {
     pub(crate) resource: Option<XdgPopup>,
-    pub(crate) parent: Option<WlSurface>,
+    pub(crate) parent: WlSurface,
     pub(crate) positioner: Positioner,
     pub(crate) pending: PopupConfigure,
     pub(crate) sent: VecDeque<(Serial, PopupConfigure)>,
@@ -335,15 +335,6 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
         toplevel.post_error(
             xdg_toplevel::Error::InvalidSize,
             "a window's smallest size is larger than its largest",
-        );
-        return false;
-    }
-    if let Kind::Popup(PopupState { parent: None, .. }) = &inner.kind
-        && attaching == Some(true)
-    {
-        inner.xdg_surface.post_error(
-            xdg_surface::Error::NotConstructed,
-            "a popup is shown only once it has a parent",
         );
         return false;
     }
@@ -559,7 +550,7 @@ impl PopupSurface {
     /// The surface it is placed against.
     #[must_use]
     pub fn parent(&self) -> Option<WlSurface> {
-        self.with_state(|state| state.parent.clone()).flatten()
+        self.with_state(|state| state.parent.clone())
     }
 
     /// Whether it asked for an explicit grab.
@@ -659,32 +650,6 @@ impl PopupSurface {
             _ => None,
         }
     }
-}
-
-/// `popup`, made with no parent and not yet configured, given `parent`:
-/// layer-shell's `get_popup`, which makes a layer surface a popup's parent.
-/// `None` where it is no popup of this crate's, already has a parent or was
-/// configured.
-pub(crate) fn adopt_popup(
-    popup: &XdgPopup,
-    parent: &WlSurface,
-    serials: Arc<SerialCounter>,
-) -> Option<PopupSurface> {
-    let data = popup.data::<PopupData>()?;
-    let mut inner = locked(&data.role.inner);
-    let configure_sent = inner.configure_sent;
-    match &mut inner.kind {
-        Kind::Popup(state) if state.parent.is_none() && !configure_sent => {
-            state.parent = Some(parent.clone());
-        }
-        _ => return None,
-    }
-    drop(inner);
-    Some(PopupSurface {
-        surface: data.surface.clone(),
-        role: data.role.clone(),
-        serials,
-    })
 }
 
 /// The error `xdg_wm_base` names for a protocol fault of the shell itself.

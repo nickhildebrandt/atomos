@@ -93,11 +93,6 @@ protocols:
     upstream: wayland-protocols
     path: staging/security-context/security-context-v1.xml
     sha256: f4f8ba15ebd2df62db611b1de32e992f660a4aeeea83250cb88fa468da42ffcb
-  - module: wlr_layer_shell
-    sides: [server, client]
-    upstream: wlroots
-    path: protocol/wlr-layer-shell-unstable-v1.xml
-    sha256: 87e0b9c837aecd6977f76f3c47d73088b7159871f5d979dc1840f6cadb5e2ed8
   - module: primary_selection
     sides: [server, client]
     upstream: wayland-protocols

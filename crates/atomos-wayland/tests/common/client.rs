@@ -42,10 +42,6 @@ use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
 use atomos_wayland_protocols::viewporter::client::wp_viewporter::WpViewporter;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
-use atomos_wayland_protocols::wlr_layer_shell::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
-use atomos_wayland_protocols::wlr_layer_shell::client::zwlr_layer_surface_v1::{
-    self, ZwlrLayerSurfaceV1,
-};
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_token_v1::{
     self, XdgActivationTokenV1,
 };
@@ -98,8 +94,6 @@ pub(crate) enum Event {
         ObjectId,
         atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_surface_v1::Event,
     ),
-    /// Any of `zwlr_layer_surface_v1`'s.
-    LayerSurface(ObjectId, zwlr_layer_surface_v1::Event),
     /// `wl_shm.format`.
     Format(WEnum<wl_shm::Format>),
     /// `wl_callback.done`, with its data.
@@ -572,21 +566,6 @@ impl Dispatch<WpFractionalScaleV1, ()> for Heard {
 wayland_client::delegate_noop!(Heard: WpViewporter);
 wayland_client::delegate_noop!(Heard: WpViewport);
 wayland_client::delegate_noop!(Heard: WpFractionalScaleManagerV1);
-
-wayland_client::delegate_noop!(Heard: ZwlrLayerShellV1);
-
-impl Dispatch<ZwlrLayerSurfaceV1, ()> for Heard {
-    fn event(
-        state: &mut Self,
-        surface: &ZwlrLayerSurfaceV1,
-        event: zwlr_layer_surface_v1::Event,
-        _data: &(),
-        _connection: &Connection,
-        _queue: &QueueHandle<Self>,
-    ) {
-        state.events.push(Event::LayerSurface(surface.id(), event));
-    }
-}
 
 impl Dispatch<ZwpLinuxDmabufV1, ()> for Heard {
     fn event(

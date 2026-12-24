@@ -249,7 +249,17 @@ fn get_popup<D>(
         .as_ref()
         .and_then(|parent| parent.data::<XdgSurfaceData>())
     {
-        None => None,
+        // xdg-shell lets another protocol name a popup's parent; atomos
+        // serves none that does, so a popup is made with its parent, as
+        // Mutter asks (xdg_wm_base.invalid_popup_parent).
+        None => {
+            shell_error(
+                &wm_base,
+                xdg_wm_base::Error::InvalidPopupParent,
+                "a popup is made with its parent: no other protocol names one",
+            );
+            return;
+        }
         // A parent is a window or a popup: an xdg_surface with no role
         // object yet is neither (xdg_wm_base.invalid_popup_parent).
         Some(parent)
@@ -264,7 +274,7 @@ fn get_popup<D>(
             );
             return;
         }
-        Some(parent) => Some(parent.surface.clone()),
+        Some(parent) => parent.surface.clone(),
     };
     let resource = data_init.init(
         id,

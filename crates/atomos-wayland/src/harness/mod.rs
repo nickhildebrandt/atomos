@@ -15,16 +15,12 @@
 //!   types but of any value -- so that the input reaches the handlers
 //!   rather than the backend's refusal of a malformed frame, which the
 //!   backend's own parser answers.
-//! - [`arrangements`] reads layer surfaces' states from an input and holds
-//!   their arrangement to its oracle, for the pure arrangement's target.
 //!
 //! The oracle is the compositor's: whatever a client sends, a dispatch
 //! ends in the request served or the client ended with a protocol error,
 //! never in a panic, and a second client of the same display is still
 //! served.
 
-pub mod arrangements;
-mod layer_shell;
 mod lock;
 pub mod wire;
 
@@ -39,7 +35,6 @@ use crate::activation::{ActivationHandler, ActivationState, TokenData};
 use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
 use crate::geometry::{Point, Size, Transform};
-use crate::layer_shell::LayerShellState;
 use crate::output::{Identity, Mode, Output, Scale, State};
 use crate::primary_selection::PrimarySelectionState;
 use crate::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
@@ -111,8 +106,6 @@ pub struct Harness {
     pub output: Output,
     /// `seat0`.
     pub seat: SeatState,
-    /// layer-shell, which the harness's own client sees as a panel's.
-    pub layer_shell: LayerShellState,
     /// The session lock.
     pub session_lock: SessionLockState,
     /// Security contexts.
@@ -180,7 +173,6 @@ impl Harness {
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
             session_lock: SessionLockState::new::<Self>(handle, serials.clone()),
-            layer_shell: LayerShellState::new::<Self>(handle, serials.clone()),
             security_context: SecurityContextState::new::<Self>(handle),
             contexts: Vec::new(),
             seat: SeatState::new::<Self>(
@@ -210,7 +202,6 @@ impl Harness {
             Act::Configure => {
                 self.configure();
                 self.configure_lock();
-                self.configure_layers();
             }
             Act::Present => {
                 self.present();
@@ -223,7 +214,6 @@ impl Harness {
                 for toplevel in &self.toplevels {
                     toplevel.send_close();
                 }
-                self.close_layers();
             }
             Act::Focus => {
                 if let Some(surface) = self.surfaces.iter().rev().find(|s| s.is_alive()) {
