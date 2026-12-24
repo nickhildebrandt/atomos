@@ -156,6 +156,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-arguments"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-bluetooth"
 version = "0.1.0"
 dependencies = [
@@ -656,6 +663,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-manager-model",
  "atomos-archive-reader",
+ "atomos-arguments",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-budget",

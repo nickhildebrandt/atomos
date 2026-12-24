@@ -1,0 +1,29 @@
+#compdef atomos
+# The completion of atomos in zsh: the words up to the cursor handed to
+# `atomos __complete`.
+_atomos() {
+    local -a answer spaced unspaced
+    local line current=${words[CURRENT]}
+    answer=("${(@f)$(atomos __complete -- "${(@)words[2,CURRENT]}" 2>/dev/null)}")
+    if [[ ${answer[1]} == paths ]]; then
+        [[ $current == --*=* ]] && compset -P '*='
+        _files
+        return
+    fi
+    for line in "${(@)answer[2,-1]}"; do
+        line=${line%%$'\t'*}
+        [[ -n $line ]] || continue
+        if [[ $line == *= ]]; then
+            unspaced+=("$line")
+        else
+            spaced+=("$line")
+        fi
+    done
+    compadd -- "${spaced[@]}"
+    compadd -S '' -- "${unspaced[@]}"
+}
+if [[ $funcstack[1] == _atomos ]]; then
+    _atomos "$@"
+else
+    compdef _atomos atomos
+fi
