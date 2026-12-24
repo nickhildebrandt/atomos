@@ -152,6 +152,10 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// atomos on Ubuntu 26.04 LTS: its AppArmor profile lends the user namespace
+// to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
+#[path = "qemu/ubuntu.rs"]
+mod ubuntu;
 
 use std::path::Path;
 
