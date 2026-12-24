@@ -1152,6 +1152,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-testkit",
  "atomos-toolchain-file",
  "atomos-yaml",
@@ -1165,6 +1166,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2239,6 +2241,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-error",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-testkit",
  "proptest",
  "serde",
@@ -3274,6 +3277,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-terminal-text"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "flate2",
+ "hex",
+ "proptest",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "atomos-test-image"
 version = "0.1.0"
 dependencies = [
@@ -3758,6 +3772,7 @@ name = "atomos-xtask"
 version = "0.1.0"
 dependencies = [
  "atomos-ci",
+ "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
  "atomos-testkit",
