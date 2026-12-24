@@ -2,9 +2,10 @@
 
 //! A display on a GBM device and the window surfaces made on it, whose
 //! buffers the compositor's KMS backend scans out: everything of this crate
-//! that needs a DRM node, which no build machine has, kept in this one file
-//! but the pointer's buffers ([`crate::CursorBuffer`]), which its cursor
-//! plane scans out.
+//! that needs a DRM node, which no build machine has, kept in this one file,
+//! the GBM calls of the pointer's buffers ([`crate::CursorBuffer`]) among
+//! them -- a renderer's [`crate::CursorDevice`] --, whose cursor plane
+//! scans them out.
 //!
 //! A frame is drawn into the surface's back buffer through GL's own
 //! framebuffer, upright, and [`GbmTarget::present`] swaps it to the front
@@ -28,6 +29,7 @@ use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
 use std::rc::Rc;
 
 use crate::age;
+use crate::cursor::{CursorDevice, Granted};
 use crate::display::{self, Display, Inner};
 use crate::error::Error;
 use crate::format::Format;
@@ -419,6 +421,50 @@ impl ScanoutBuffer {
     #[must_use]
     pub fn handle(&self) -> u32 {
         raw::buffer_handle(self.buffer.object())
+    }
+}
+
+/// The pointer's buffers on a renderer's GBM device, by libgbm's calls
+/// (GR-18): the one [`CursorDevice`] on a machine. Its objects are had only
+/// by a [`crate::CursorBuffer`], which alone has the leave to make one
+/// ([`Granted`]): the calls on an object are the buffer's alone.
+impl CursorDevice for Renderer {
+    type Object = raw::GbmObject;
+
+    fn create(
+        &self,
+        size: Size,
+        _granted: &Granted,
+    ) -> Option<Result<raw::GbmObject, std::io::Error>> {
+        let device = self.context.display().device.as_ref()?;
+        Some(raw::create_object(&device.gbm, size.width, size.height))
+    }
+
+    fn is_on_render_node(&self) -> bool {
+        self.context
+            .display()
+            .device
+            .as_ref()
+            .is_some_and(|device| is_render_number(device.number))
+    }
+
+    fn write_mapped(
+        object: &mut raw::GbmObject,
+        write: impl FnOnce(&mut [u8], usize),
+    ) -> Result<(), std::io::Error> {
+        raw::write_mapped(object, write)
+    }
+
+    fn stride(object: &raw::GbmObject) -> u32 {
+        raw::buffer_stride(object.object())
+    }
+
+    fn handle(object: &raw::GbmObject) -> u32 {
+        raw::buffer_handle(object.object())
+    }
+
+    fn share(object: &raw::GbmObject) -> Result<OwnedFd, Error> {
+        raw::buffer_fd(object.object())
     }
 }
 

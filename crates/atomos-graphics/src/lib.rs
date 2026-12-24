@@ -55,7 +55,7 @@ mod revision;
 mod shader;
 mod upload;
 
-pub use cursor::CursorBuffer;
+pub use cursor::{CursorBuffer, CursorDevice, Granted};
 pub use display::Display;
 pub use dmabuf::{Dmabuf, DmabufPlane, Importer, MOST_PLANES};
 pub use error::{Error, Operation};
