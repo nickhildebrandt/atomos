@@ -163,13 +163,6 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // No 32-bit program runs, nor any 32-bit system call (Q-267): a second
     // way into the kernel nothing an atomos image ships uses.
     "ia32_emulation=0",
-    // systemd's generator binds `sshd`, wherever it is installed, to sockets
-    // of its own -- `AF_VSOCK` port 22 in a virtual machine and a local one
-    // always: ways in by SSH the `ssh` block did not declare, past the
-    // firewall's rules for `reachable_from`. Its official switch, on the
-    // image's own line (decision 0102), turns them off; and in a virtual
-    // machine without vsock the generator no longer fails at every boot.
-    "systemd.ssh_auto=no",
 ];
 
 /// A program of the 32-bit x86 kind as small as one is -- its header, one
@@ -442,6 +435,227 @@ pub const SIZING_EXPOSURE: u32 = 14;
 /// module's conditions (`10-atomos`), so that it is read last.
 pub const HARDENING_DROP_IN: &str = "90-atomos-hardening.conf";
 
+/// The version of Debian's `systemd` and `udev` the lists of decision 0337
+/// were read at, as the program behaviour catalogue
+/// (`data/program-behaviour.tab`) names it: [`MASKED_GENERATORS`],
+/// [`MASKED_UNITS`], [`CREDENTIAL_IMPORTS`] and [`VARLINK_FOR_ROOT`], and the
+/// blocklist's iSCSI category. Each claim asks a name, so a unit that comes
+/// with a newer systemd and imports credentials, or a mitigation a fixed
+/// systemd no longer needs, holds as green as ever; a test holds the
+/// catalogue's `systemd` and `udev` to this version instead, and fails at the
+/// first that is another, naming the lists to read again.
+pub const SYSTEMD_READ_AT: &str = "257.13-1~deb13u1";
+
+/// Where systemd looks for a generator of the machine's own
+/// (`systemd.generator(7)`), before its own under
+/// `/usr/lib/systemd/system-generators`: a generator of atomos's is linked
+/// here, and one of systemd's no machine runs is masked here by a link to
+/// `/dev/null`, as `systemd.generator(7)` says a generator is disabled.
+pub const GENERATORS: &str = "/etc/systemd/system-generators";
+
+/// systemd's generators no atomos machine runs, each with why: masked on
+/// every image ([`GENERATORS`]), the images the tests boot among them.
+///
+/// `systemd-ssh-generator` binds `sshd` -- wherever a configuration's `ssh`
+/// block, or a package, installed it -- to sockets of its own: `AF_VSOCK`
+/// port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and
+/// whatever `systemd.ssh_listen=` or the `ssh.listen` credential names. Each
+/// is a way in by SSH that the `ssh` block did not declare, past the
+/// firewall's rules for `reachable_from`; and in a virtual machine without
+/// vsock it fails at every boot (`Failed to query local AF_VSOCK CID`). atomos
+/// uses none of them: SSH is the `ssh` block's, on the networks it names.
+///
+/// `systemd-debug-generator` and `systemd-fstab-generator` read what the
+/// machine is handed from outside its image: the credentials systemd 257
+/// imports from the firmware's SMBIOS table (type 11) and QEMU's firmware
+/// configuration device -- set by a hypervisor, or written into a physical
+/// machine's firmware -- and the kernel's command line, which `atomos-init`
+/// holds to the image's own (decision 0102). The first writes any unit,
+/// and any drop-in over one, that a `systemd.extra-unit.*` or
+/// `systemd.unit-dropin.*` credential carries, and masks and starts units by
+/// `systemd.mask=`, `systemd.wants=` and `systemd.debug_shell`; the second
+/// mounts whatever the `fstab.extra` credential names, wherever it says, on
+/// machines that have no `/etc/fstab` of their own (master prompt D-30).
+/// Either is a unit of the credential's run as root at the next boot of a
+/// signed image whose sealed secrets open (decision 0337).
+pub const MASKED_GENERATORS: &[(&str, &str)] = &[
+    (
+        "systemd-ssh-generator",
+        "binds sshd to vsock and local sockets the ssh block does not declare; atomos has the \
+         ssh block's sshd instead, on the networks it names",
+    ),
+    (
+        "systemd-debug-generator",
+        "writes the units and drop-ins the systemd.extra-unit.* and systemd.unit-dropin.* \
+         credentials carry, which the firmware or a hypervisor hands the machine; atomos has the \
+         image's own units instead",
+    ),
+    (
+        "systemd-fstab-generator",
+        "mounts what the fstab.extra credential names, where no image has an /etc/fstab; \
+         atomos has the image's mount units instead",
+    ),
+];
+
+/// systemd's units no atomos machine starts, each with why: masked on every
+/// image, as `systemctl mask` masks one.
+///
+/// `debug-shell.service` is a root shell on `tty9` without a password. A
+/// storage device udev reads can ask for it in systemd before 261: the
+/// words a SCSI disk gives of itself reach `SYSTEMD_WANTS` unchecked
+/// (GHSA-m8q3-73v4-wvg7, decision 0337). With the debug generator masked
+/// nothing of atomos's asks for it either.
+pub const MASKED_UNITS: &[(&str, &str)] = &[(
+    "debug-shell.service",
+    "a root shell on tty9 without a password, which a crafted storage device could start \
+     through udev before systemd 261",
+)];
+
+/// A unit of systemd's that imports credentials the machine was handed at
+/// boot -- with what one would take -- and imports none on an atomos
+/// machine: a drop-in of the image's, [`CREDENTIALS_DROP_IN`], resets its
+/// `ImportCredential=`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CredentialImport {
+    /// The unit, as systemd 257's units name it: `getty@.service`.
+    pub unit: &'static str,
+    /// The unit the running machine is asked about: the unit itself, or for
+    /// a template one instance of it, which systemd loads to answer.
+    pub asked: &'static str,
+    /// What a credential it imported would take of the machine.
+    pub takes: &'static str,
+}
+
+/// Every unit of Debian's `systemd` and `udev` packages of 257.13 that
+/// imports a credential by itself (`ImportCredential=` in its units, read at
+/// v257.13), each closed on every image -- a unit of another package that
+/// does, `systemd-resolved`'s, `systemd-homed`'s or a unit
+/// `systemd-cryptsetup-generator` writes, is a row here before an image
+/// carries it: atomos hands its programs what they need by `LoadCredential=` from
+/// its own files and the vault, and takes one credential from outside the
+/// image, `atomos.vault`, for the keyring alone (decision 0031). Read
+/// again at every systemd version the image takes ([`SYSTEMD_READ_AT`],
+/// decision 0337).
+pub const CREDENTIAL_IMPORTS: &[CredentialImport] = &[
+    CredentialImport {
+        unit: "getty@.service",
+        asked: "getty@tty1.service",
+        takes: "agetty.autologin and login.noauth: a root shell at the console, unasked",
+    },
+    CredentialImport {
+        unit: "serial-getty@.service",
+        asked: "serial-getty@ttyS0.service",
+        takes: "agetty.autologin and login.noauth: a root shell on the serial line, unasked",
+    },
+    CredentialImport {
+        unit: "console-getty.service",
+        asked: "console-getty.service",
+        takes: "agetty.autologin and login.noauth: a root shell on the console, unasked",
+    },
+    CredentialImport {
+        unit: "container-getty@.service",
+        asked: "container-getty@0.service",
+        takes: "agetty.autologin and login.noauth: a root shell on a pseudo-terminal, unasked",
+    },
+    CredentialImport {
+        unit: "systemd-tmpfiles-setup.service",
+        asked: "systemd-tmpfiles-setup.service",
+        takes: "tmpfiles.extra: any file written as root; ssh.authorized_keys.root: root's key",
+    },
+    CredentialImport {
+        unit: "systemd-tmpfiles-setup-dev-early.service",
+        asked: "systemd-tmpfiles-setup-dev-early.service",
+        takes: "tmpfiles.extra: any file written as root, before the machine's own",
+    },
+    CredentialImport {
+        unit: "systemd-tmpfiles-setup-dev.service",
+        asked: "systemd-tmpfiles-setup-dev.service",
+        takes: "tmpfiles.extra: any file written as root",
+    },
+    CredentialImport {
+        unit: "systemd-tmpfiles-clean.service",
+        asked: "systemd-tmpfiles-clean.service",
+        takes: "tmpfiles.extra: any file removed as root",
+    },
+    CredentialImport {
+        unit: "systemd-sysusers.service",
+        asked: "systemd-sysusers.service",
+        takes: "sysusers.extra and passwd.*: accounts, and root's password",
+    },
+    CredentialImport {
+        unit: "systemd-firstboot.service",
+        asked: "systemd-firstboot.service",
+        takes: "passwd.* and firstboot.*: root's password and shell, the locale",
+    },
+    CredentialImport {
+        unit: "systemd-sysctl.service",
+        asked: "systemd-sysctl.service",
+        takes: "sysctl.extra: every kernel setting, the hardening's and kernel.modprobe among them",
+    },
+    CredentialImport {
+        unit: "systemd-udev-load-credentials.service",
+        asked: "systemd-udev-load-credentials.service",
+        takes: "udev.rules.*: rules whose RUN runs a program as root",
+    },
+    CredentialImport {
+        unit: "systemd-journald.service",
+        asked: "systemd-journald.service",
+        takes: "journal.forward_to_socket: the journal sent to a socket of the credential's",
+    },
+    CredentialImport {
+        unit: "systemd-network-generator.service",
+        asked: "systemd-network-generator.service",
+        takes: "network.*: networkd's links, devices and networks, beside the image's own",
+    },
+    CredentialImport {
+        unit: "systemd-networkd.service",
+        asked: "systemd-networkd.service",
+        takes: "network.wireguard.*: the private key of a WireGuard device of networkd's",
+    },
+];
+
+/// The drop-in, without `.conf`, that resets a [`CredentialImport`]'s
+/// `ImportCredential=`: read after the unit's file, and before any drop-in
+/// of the hardening's.
+pub const CREDENTIALS_DROP_IN: &str = "15-atomos-credentials";
+
+/// A Varlink socket of systemd's that every account may open and that
+/// root's alone opens on an atomos machine, until systemd 261: its
+/// JSON parser, sd-json, takes a message of any size and depth, and a 16
+/// MiB message costs the service 640 MiB (GHSA-5rm9-cc37-35gq, whose own
+/// workaround this is; decision 0337).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VarlinkSocket {
+    /// The socket unit, as systemd's package names it.
+    pub unit: &'static str,
+    /// Where it listens.
+    pub path: &'static str,
+    /// Who loses what: nobody on an atomos machine, said for each.
+    pub given_up: &'static str,
+}
+
+/// The Varlink sockets of systemd 257's, as Debian's package enables them,
+/// that only root opens: mode `0600` by a drop-in of the image's,
+/// [`VARLINK_DROP_IN`]. The rest of the advisory stays open until the image
+/// takes systemd 261 or later: PID 1's own `io.systemd.ManagedOOM` and
+/// `userdb/io.systemd.DynamicUser`, the second of which every account's name
+/// lookups ask.
+pub const VARLINK_FOR_ROOT: &[VarlinkSocket] = &[
+    VarlinkSocket {
+        unit: "systemd-creds.socket",
+        path: "/run/systemd/io.systemd.Credentials",
+        given_up: "an account's own encryption with systemd-creds, which nothing of atomos's uses",
+    },
+    VarlinkSocket {
+        unit: "systemd-hostnamed.socket",
+        path: "/run/systemd/io.systemd.Hostname",
+        given_up: "the host name over Varlink; hostnamectl and the desktop ask over D-Bus",
+    },
+];
+
+/// The drop-in, without `.conf`, that makes a [`VarlinkSocket`] root's.
+pub const VARLINK_DROP_IN: &str = "15-atomos-varlink";
+
 /// Where the image's own units of every person's service manager are, and
 /// its drop-ins over a package's: under `/usr`, the image's own tree. What
 /// an image ships is the vendor's; `/etc` is for what a machine says of
@@ -623,6 +837,117 @@ pub fn researched(unit: &str) -> Option<&'static Researched> {
     RESEARCHED
         .iter()
         .find(|row| pattern_matches(row.unit, unit))
+}
+
+/// What the machine takes from outside its image, asked of the running
+/// machine (decision 0337): each of [`MASKED_GENERATORS`] masked, each of
+/// [`MASKED_UNITS`] masked as systemd loads it, each of
+/// [`CREDENTIAL_IMPORTS`] importing nothing as systemd loads it, and each of
+/// [`VARLINK_FOR_ROOT`] root's alone. That a credential handed to the machine
+/// changes nothing is the QEMU acceptance's, which hands the machine one of
+/// each.
+fn from_outside() -> Vec<Expectation> {
+    // What the ssh generator's mask is for, asked of its effect: whatever
+    // the machine is handed -- an `ssh.listen` credential, a
+    // `systemd.ssh_listen=` word -- no socket of `sshd`'s exists but the
+    // `ssh` block's, which is no socket unit of the generator's names.
+    let effect = Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "hardening:ssh_declared_only".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandOutputExcludes {
+            argv: [
+                "systemctl",
+                "list-units",
+                "--all",
+                "--plain",
+                "--no-legend",
+                "--type=socket",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "sshd-".to_owned(),
+        },
+    };
+    let generators = MASKED_GENERATORS.iter().map(|(generator, _)| Expectation {
+        breaker: Breaker::OfItsKind,
+        id: format!("hardening:generator_masked/{generator}"),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::SymlinkTargetEndsWith {
+            path: format!("{GENERATORS}/{generator}"),
+            suffix: "/dev/null".to_owned(),
+        },
+    });
+    let units = MASKED_UNITS.iter().map(|(unit, _)| {
+        let named = quoted(unit);
+        Expectation {
+            // Unmasked, as `systemctl unmask` takes the image's link away,
+            // and masked again.
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl unmask --quiet {named}"),
+                mends: format!("systemctl mask --quiet {named}"),
+            },
+            id: format!("hardening:unit_masked/{unit}"),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputContains {
+                argv: ["systemctl", "show", "--property=LoadState", unit]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: "LoadState=masked".to_owned(),
+            },
+        }
+    });
+    let imports = CREDENTIAL_IMPORTS.iter().map(|import| Expectation {
+        // One glob imported again, by a drop-in read after the image's.
+        breaker: dropped_in(
+            import.asked,
+            Section::Service,
+            "ImportCredential=atomos.broken.*",
+        ),
+        id: format!("hardening:credentials_refused/{}", import.unit),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        // systemctl says a property it is asked for by name even where it is
+        // empty, and of a unit it has no file of too: `ImportCredential=` on
+        // a line of its own is "none", every glob, renamed or not, would
+        // follow the `=`; and `LoadState=loaded` after it is a unit there,
+        // where a name mistyped or gone from its package is `not-found`.
+        // systemd 257 says the two in this order, whatever order they are
+        // asked in -- the service's properties before the unit's -- and
+        // [`SYSTEMD_READ_AT`] is the version that is so.
+        check: Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=ImportCredential",
+                "--property=LoadState",
+                "--",
+                import.asked,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "ImportCredential=\nLoadState=loaded\n".to_owned(),
+        },
+    });
+    let sockets = VARLINK_FOR_ROOT.iter().map(|socket| Expectation {
+        breaker: Breaker::OfItsKind,
+        id: format!("hardening:varlink_for_root/{}", socket.unit),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::FileMode {
+            path: socket.path.to_owned(),
+            bits: 0o600,
+        },
+    });
+    generators
+        .chain(std::iter::once(effect))
+        .chain(units)
+        .chain(imports)
+        .chain(sockets)
+        .collect()
 }
 
 /// No snakeoil pair on the machine (the cryptography standard of
@@ -1926,6 +2251,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     out.push(no_snakeoil());
 
+    // What the machine takes from outside its image, and the advisories of
+    // systemd 257's mitigated until 261 (decision 0337).
+    out.extend(from_outside());
+
     // The kernel's: which modules load, what its command line made of it,
     // and the layers a helper confines itself with.
     out.extend([modules(), command_line(), helper_layers()].concat());
@@ -2269,6 +2598,7 @@ fn module_tree() -> Vec<Expectation> {
         ("firewire", "firewire-core"),
         ("filesystems", "hfsplus"),
         ("test_drivers", "vivid"),
+        ("iscsi", "iscsi_tcp"),
     ] {
         out.push(Expectation {
             // A file of its name put into the tree, and taken away again.
@@ -2406,7 +2736,6 @@ fn command_line() -> Vec<Expectation> {
         ),
     ];
     out.push(ia32());
-    out.push(ssh_generator());
     out.push(the_line_as_a_whole());
     out.extend(kfence());
     out
@@ -2456,29 +2785,6 @@ fn kfence() -> [Expectation; 2] {
             ..kernel_claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
         },
     ]
-}
-
-/// That systemd's generator bound `sshd` to none of its own sockets
-/// (`systemd.ssh_auto=no`): systemd knows neither of the two it makes.
-fn ssh_generator() -> Expectation {
-    kernel_claim(
-        "ssh_generator",
-        Level::Two,
-        Check::CommandOutputExcludes {
-            argv: [
-                "systemctl",
-                "list-units",
-                "--all",
-                "--plain",
-                "--no-legend",
-                "sshd-vsock.socket",
-                "sshd-unix-local.socket",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            needle: "sshd-".to_owned(),
-        },
-    )
 }
 
 /// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on
@@ -2598,248 +2904,4 @@ pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
 ];
 
 #[cfg(test)]
-mod tests {
-    use proptest::prelude::*;
-
-    use super::{A_32_BIT_PROGRAM, UNHELD, pattern_matches};
-
-    /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
-    /// Gregorian calendar, as `date` counts it); none for what is no date.
-    fn day(date: &str) -> Option<i64> {
-        let mut parts = date.splitn(3, '-');
-        let (year, month, day): (i64, i64, i64) = (
-            parts.next()?.parse().ok()?,
-            parts.next()?.parse().ok()?,
-            parts.next()?.parse().ok()?,
-        );
-        if date.len() != 10 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-            return None;
-        }
-        // Howard Hinnant's days_from_civil.
-        let year = if month <= 2 { year - 1 } else { year };
-        let era = year.div_euclid(400);
-        let of_era = year - era * 400;
-        let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-        let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-        Some(era * 146_097 + of_era_days - 719_468)
-    }
-
-    #[test]
-    fn a_day_is_counted_as_the_calendar_counts_it() {
-        // Boundaries: the epoch, a leap day, the turn of a year.
-        assert_eq!(day("1970-01-01"), Some(0));
-        assert_eq!(day("2000-03-01"), Some(11_017));
-        assert_eq!(day("2024-02-29"), Some(19_782));
-        assert_eq!(day("2026-12-31").map(|last| last + 1), day("2027-01-01"));
-        assert_eq!(day("2026-13-01"), None);
-        assert_eq!(day("2026-1-1"), None);
-        assert_eq!(day("soon"), None);
-    }
-
-    /// Verifies: REQ-SEC-1 (decision 0279 §5, proposed; CONTRIBUTING §7's
-    /// temporary exceptions). A debt row says why, what settles it, the row whose
-    /// work ends it, and its last day -- no more than 92 days ahead, and
-    /// not passed. Oracle: the roadmap itself, and the calendar.
-    #[test]
-    fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
-        let today = i64::try_from(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("after 1970")
-                .as_secs()
-                / 86_400,
-        )
-        .expect("a day in range");
-        let roadmap = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../docs/planning/roadmap.md"
-        ))
-        .expect("the roadmap is read");
-        for row in UNHELD
-            .iter()
-            .chain(super::UNPROFILED)
-            .chain([&super::UNPROFILED_SERVICES])
-        {
-            assert!(row.unit.ends_with(".service"), "{row:?}");
-            for said in [row.reason, row.decision] {
-                assert!(said.split(' ').count() > 3, "{row:?}");
-            }
-            let until = day(row.until).unwrap_or_else(|| panic!("no day: {row:?}"));
-            assert!(
-                until >= today,
-                "{}: its last day {} has passed; give it its ceiling, or the owner \
-                 a new day",
-                row.unit,
-                row.until
-            );
-            assert!(until <= today + 92, "{}: more than 92 days ahead", row.unit);
-            let line = roadmap
-                .lines()
-                .find(|line| line.starts_with(&format!("| {} |", row.row)))
-                .unwrap_or_else(|| panic!("{}: no roadmap row {}", row.unit, row.row));
-            let columns: Vec<&str> = line.split('|').map(str::trim).collect();
-            let built: u32 = columns
-                .get(columns.len().saturating_sub(3))
-                .and_then(|built| built.parse().ok())
-                .unwrap_or_else(|| panic!("{}: row {} says no share built", row.unit, row.row));
-            assert!(
-                built < 90,
-                "{}: row {} is built ({built} %), and the debt row still stands",
-                row.unit,
-                row.row
-            );
-        }
-    }
-
-    /// Verifies: STD-SEC-34. Requirement: every packaged daemon's row cites
-    /// its research by the page's own **Checked:** date, and is due again half
-    /// a year on, a day that has not passed. Technique: every row. Oracle: the
-    /// module pages themselves (CONTRIBUTING §12e) and the calendar.
-    #[test]
-    fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
-        let today = i64::try_from(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("after 1970")
-                .as_secs()
-                / 86_400,
-        )
-        .expect("a day in range");
-        for (pattern, _) in super::AS_SHIPPED {
-            assert!(
-                super::RESEARCHED.iter().any(|row| row.unit == *pattern),
-                "{pattern} runs as shipped and cites no research"
-            );
-        }
-        for row in super::RESEARCHED {
-            // The module pages' directory named, so a change to one tests this
-            // (ci/affected.py, roadmap M0.27).
-            let name = row
-                .page
-                .strip_prefix("docs/modules/")
-                .unwrap_or_else(|| panic!("{}: {} is no module page", row.unit, row.page));
-            let page = std::fs::read_to_string(format!(
-                "{}/../../docs/modules/{name}",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-            .unwrap_or_else(|why| panic!("{}: {}: {why}", row.unit, row.page));
-            let section: String = page
-                .lines()
-                .skip_while(|line| *line != "## Cut to atomos")
-                .skip(1)
-                .take_while(|line| !line.starts_with("## "))
-                .collect::<Vec<_>>()
-                .join("\n");
-            let said = section
-                .match_indices("**Checked:** ")
-                .filter_map(|(at, marker)| section.get(at + marker.len()..at + marker.len() + 10))
-                .last();
-            assert_eq!(said, Some(row.checked), "{}: {}", row.unit, row.page);
-            let checked = day(row.checked).unwrap_or_else(|| panic!("no day: {row:?}"));
-            assert_eq!(day(row.until), Some(checked + 183), "{row:?}");
-            assert!(
-                checked + 183 >= today,
-                "{}: its research of {} is due again since {}: read {}'s sources again",
-                row.unit,
-                row.checked,
-                row.until,
-                row.page
-            );
-        }
-    }
-
-    /// Verifies: STD-SEC-77 (the confinement half, roadmap M4.9). Requirement:
-    /// every unit that runs unconfined is one debt of the same reason, ended
-    /// by the same row on the same day -- no row of its own extended alone.
-    /// Technique: every row. Oracle: the roadmap's row M4.9, which builds the
-    /// profiles.
-    #[test]
-    fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
-        let roadmap = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../docs/planning/roadmap.md"
-        ))
-        .expect("the roadmap is read");
-        let row = roadmap
-            .lines()
-            .find(|line| line.starts_with(&format!("| {} |", super::PROFILES_ROW)))
-            .expect("the profiles' row");
-        assert!(row.contains("AppArmor"), "{row}");
-        for debt in super::UNPROFILED
-            .iter()
-            .chain([&super::UNPROFILED_SERVICES])
-        {
-            assert_eq!(*debt, super::unprofiled(debt.unit));
-        }
-    }
-
-    /// Verifies: REQ-SEC-2: the claims' patterns read as `sh` reads them. Technique:
-    /// partition of the patterns -- none, one and two `*`, matched and
-    /// not at each piece. Oracle: POSIX's pattern matching notation.
-    #[test]
-    fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
-        for (pattern, unit, expected) in [
-            ("dbus.service", "dbus.service", true),
-            ("dbus.service", "dbus.services", false),
-            ("ssh.service", "lighttpd.service", false),
-            ("getty@*.service", "getty@tty1.service", true),
-            ("getty@*.service", "getty@.socket", false),
-            (
-                "atomos-*-*.service",
-                "atomos-pool-create-data.service",
-                true,
-            ),
-            ("atomos-*-*.service", "atomos-sensors.service", false),
-            ("a*b*c", "abc", true),
-            ("a*b*c", "ac", false),
-            ("a*a", "a", false),
-        ] {
-            assert_eq!(
-                pattern_matches(pattern, unit),
-                expected,
-                "{pattern} against {unit}"
-            );
-        }
-    }
-
-    proptest! {
-        // Each case starts `sh`, the oracle: sixty-four cover the patterns'
-        // shapes as the tier's count would, at a fraction of its processes.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
-
-        /// Verifies: REQ-SEC-2: the claims' patterns read as the running machine reads
-        /// them. Technique: a property over generated patterns and names;
-        /// oracle: `sh`'s own `case`, which the machine's script uses.
-        #[test]
-        fn a_pattern_matches_a_unit_as_sh_s_case_does(
-            pattern in "[ab@*]{0,6}",
-            unit in "[ab@]{0,6}",
-        ) {
-            let by_sh = atomos_testkit::run::command("sh")
-                .args(["-c", "case \"$1\" in $2) exit 0 ;; esac; exit 1", "sh", &unit, &pattern])
-                .status()
-                .expect("sh runs")
-                .success();
-            prop_assert_eq!(pattern_matches(&pattern, &unit), by_sh, "{} against {}", pattern, unit);
-        }
-    }
-
-    #[test]
-    fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
-        // As `printf` reads the octal escapes.
-        let mut bytes = Vec::new();
-        let mut rest = A_32_BIT_PROGRAM;
-        while let Some(escaped) = rest.strip_prefix('\\') {
-            let (digits, after) = escaped.split_at(3);
-            bytes.push(u8::from_str_radix(digits, 8).expect("an octal byte"));
-            rest = after;
-        }
-        assert!(rest.is_empty(), "{rest}");
-        assert_eq!(bytes.len(), 93);
-        assert_eq!(&bytes[..4], b"\x7fELF");
-        // 32-bit, little-endian, an executable for the i386.
-        assert_eq!((bytes[4], bytes[5], bytes[16], bytes[18]), (1, 1, 2, 3));
-        // mov eax, 1; xor ebx, ebx; int 0x80: exit(0).
-        assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
-    }
-}
+mod tests;

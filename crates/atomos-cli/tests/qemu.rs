@@ -178,6 +178,10 @@ mod plane_floor;
 // held to systemd's own tools (D-20261223-0653).
 #[path = "qemu/service_manager.rs"]
 mod service_manager;
+// systemd's credentials a hypervisor or the firmware hands a machine, none
+// of them taken (decision 0337).
+#[path = "qemu/from_outside.rs"]
+mod from_outside;
 
 use std::path::Path;
 
