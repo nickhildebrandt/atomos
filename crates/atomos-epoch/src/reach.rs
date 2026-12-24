@@ -685,11 +685,54 @@ impl<'a> Reading<'_, 'a> {
                 }
                 _ => Included::Unfollowed(written(inner)),
             },
+            [
+                Token::Name("concat"),
+                Token::Mark('!'),
+                Token::Mark('('),
+                pieces @ ..,
+                Token::Mark(')'),
+            ] => spelled(pieces)
+                .map_or_else(|| Included::Unfollowed(written(inner)), Included::Beside),
             _ => Included::Unfollowed(written(inner)),
         };
         self.out().included.push(included);
         at + 1
     }
+}
+
+/// The path `concat!` makes of `pieces` -- its arguments, each a literal or
+/// a reverse-domain name of atomos's namespace,
+/// `atomos_namespace::reverse_domain!` of literals, as the project names a
+/// Varlink interface's file once (decision 0319) -- where every piece is one
+/// of the two; none where any is of another form, whose include no epoch
+/// follows.
+fn spelled(pieces: &[Token<'_>]) -> Option<String> {
+    let mut path = String::new();
+    for piece in items(pieces) {
+        match piece {
+            [Token::Text(text)] => path.push_str(text),
+            [
+                Token::Name("atomos_namespace"),
+                Token::Separator,
+                Token::Name("reverse_domain"),
+                Token::Mark('!'),
+                Token::Mark('('),
+                parts @ ..,
+                Token::Mark(')'),
+            ] => {
+                path.push_str(atomos_namespace::REVERSE_DOMAIN);
+                for part in items(parts) {
+                    let [Token::Text(part)] = part else {
+                        return None;
+                    };
+                    path.push('.');
+                    path.push_str(part);
+                }
+            }
+            _ => return None,
+        }
+    }
+    Some(path)
 }
 
 /// The items of a group's inside, split at its commas outside any nested
@@ -990,6 +1033,41 @@ mod tests {
                 Included::Unfollowed("#[path = \"e.rs\"]".to_owned()),
                 Included::Unfollowed("concat ! ( env ! ( \"HOME\" ) , \"/f\" )".to_owned()),
                 Included::Unfollowed("$ path".to_owned()),
+            ]
+        );
+        // A Varlink interface's file, named as the project names it once:
+        // concat! of literals and atomos_namespace::reverse_domain! of
+        // literals, and of no other macro.
+        let namespaced = format!(
+            "../data/{}.Scanner.varlink",
+            atomos_namespace::REVERSE_DOMAIN
+        );
+        assert_eq!(
+            read(
+                "const S: &str = include_str!(concat!(\"../data/\", \
+                 atomos_namespace::reverse_domain!(\"Scanner\"), \".varlink\"));\n\
+                 const P: &str = include_str!(concat!(\"x/\", \"y\"));\n\
+                 const N: &str = include_str!(concat!(\"x/\", atomos_namespace::reverse_domain!()));\n\
+                 const Q: &str = include_str!(concat!(\"x/\", other::reverse_domain!(\"A\")));\n\
+                 const R: &str = include_str!(concat!(\"x/\", atomos_namespace::name!(\"A\")));\n\
+                 const T: &str = include_str!(concat!(\"x/\", atomos_namespace::reverse_domain!(B)));\n",
+                1,
+                None,
+            )
+            .included,
+            [
+                Included::Beside(namespaced),
+                Included::Beside("x/y".to_owned()),
+                Included::Beside(format!("x/{}", atomos_namespace::REVERSE_DOMAIN)),
+                Included::Unfollowed(
+                    "concat ! ( \"x/\" , other :: reverse_domain ! ( \"A\" ) )".to_owned()
+                ),
+                Included::Unfollowed(
+                    "concat ! ( \"x/\" , atomos_namespace :: name ! ( \"A\" ) )".to_owned()
+                ),
+                Included::Unfollowed(
+                    "concat ! ( \"x/\" , atomos_namespace :: reverse_domain ! ( B ) )".to_owned()
+                ),
             ]
         );
         let written = read("include!(r#x -> 'a '1' 0 a::b);", 1, None).included;
