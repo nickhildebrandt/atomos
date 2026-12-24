@@ -344,11 +344,15 @@ fn serving(
     if taken != 1 {
         return Err(Error::Taken);
     }
+    // Every unique name's departure, which closes its sessions: a peer's
+    // lifetime, not one well-known name's owner, so no follower of a name
+    // (`atomos_dbus::owner`) but the bus's word of every name, its sender
+    // the bus alone.
     let changes = MatchRule::new()
         .kind(Kind::Signal)
         .sender(BUS)
         .and_then(|rule| rule.interface(BUS))
-        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.member(atomos_dbus::owner::NAME_OWNER_CHANGED))
         .and_then(|rule| rule.path(BUS_PATH))
         .map_err(Error::Rule)?;
     bus.add_match(&changes, PATIENCE)

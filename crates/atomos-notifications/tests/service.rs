@@ -7,7 +7,6 @@
 
 use std::num::NonZeroU32;
 
-use atomos_dbus::connection::{BUS, BUS_PATH};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
@@ -641,55 +640,6 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
         .map(|signal| signal.destination().map_or_default(ToString::to_string))
         .collect();
     assert_eq!(signals, [SHELL_OWNER, SHELL_OWNER]);
-}
-
-/// The bus's `NameOwnerChanged` for `name`, from `sender`, as the daemon
-/// receives it.
-fn owner_changed(sender: &str, name: &str, old: &str, new: &str) -> Message {
-    let signal = Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
-        .and_then(|signal| signal.with_sender(sender))
-        .and_then(|signal| signal.with_body(vec![name.into(), old.into(), new.into()]))
-        .expect("a signal");
-    Message::read(&signal.encode(NonZeroU32::MIN).expect("encoded")).expect("read back")
-}
-
-#[test]
-fn the_shell_s_owner_is_followed_by_the_bus_s_word_alone() {
-    let rule = service::shell_rule().expect("a rule").to_string();
-    assert_eq!(
-        rule,
-        "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',\
-         member='NameOwnerChanged',path='/org/freedesktop/DBus',arg0='de.ts13.atomos.Shell'"
-    );
-    let mut owner = None;
-    assert!(service::follow_shell(
-        &mut owner,
-        &owner_changed(BUS, SHELL, "", ":1.9")
-    ));
-    assert_eq!(owner.as_deref(), Some(":1.9"));
-    // Another name's change, a peer's forgery, a call: not the bus's word
-    // of the shell's name.
-    for message in [
-        owner_changed(BUS, "org.example.Other", "", ":1.4"),
-        owner_changed(":1.4", SHELL, ":1.9", ":1.4"),
-        incoming(BUS_PATH, BUS, "NameOwnerChanged", BUS, Vec::new()),
-    ] {
-        assert!(!service::follow_shell(&mut owner, &message));
-        assert_eq!(owner.as_deref(), Some(":1.9"));
-    }
-    // A signal of the rule with a body not of its signature says nothing.
-    let short = Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
-        .and_then(|signal| signal.with_sender(BUS))
-        .and_then(|signal| signal.with_body(vec![SHELL.into()]))
-        .expect("a signal");
-    let short = Message::read(&short.encode(NonZeroU32::MIN).expect("encoded")).expect("read");
-    assert!(!service::follow_shell(&mut owner, &short));
-    // The name released: nobody owns it.
-    assert!(service::follow_shell(
-        &mut owner,
-        &owner_changed(BUS, SHELL, ":1.9", "")
-    ));
-    assert_eq!(owner, None);
 }
 
 #[test]

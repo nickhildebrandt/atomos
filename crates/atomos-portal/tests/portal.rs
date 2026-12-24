@@ -10,7 +10,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
 
-use atomos_dbus::connection::{Connection, Error, PROPERTIES};
+use atomos_dbus::connection::{Connection, Error, PROPERTIES, QUEUED_BYTES};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
@@ -18,7 +18,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::call::PATH;
 use atomos_portal::dconf::{self, Databases};
-use atomos_portal::service::{DCONF, INTROSPECTION, NAME};
+use atomos_portal::service::{DCONF, INTROSPECTION, NAME, Portal};
 use atomos_portal::{handle, request, schemas, session};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -456,6 +456,106 @@ fn a_change_dconf_says_is_said_once_for_each_value_that_differs() {
     );
     bus.stop();
     portal.join().expect("the portal ended");
+}
+
+/// The marker of the portal's word that a flood was let go.
+const LET_GO: &str = " message(s) were let go while the portal waited for an answer; who holds dconf's name is asked again and the settings read again";
+
+/// More than `portal`'s connection keeps while a call of its waits, sent
+/// to it by a client of `bus`; returns once the bus has handed it all on.
+fn flood(bus: &Bus, portal: &Connection) {
+    let mut flooding = bus.connect();
+    let portal_s = portal.unique_name().to_string();
+    let large = Value::from("x".repeat(1 << 20));
+    for _ in 0..17 {
+        let signal = Message::signal("/a", "org.example.Loud", "Said")
+            .and_then(|signal| signal.with_destination(&portal_s))
+            .and_then(|signal| signal.with_body(vec![large.clone()]))
+            .expect("a signal");
+        flooding.send(&signal, PATIENCE).expect("sent");
+    }
+    flooding
+        .name_owner("org.freedesktop.DBus", PATIENCE)
+        .expect("the bus answered");
+}
+
+/// Verifies: REQ-DBUS-3. Technique: fault-injection. Oracle: specification.
+///
+/// dconf's service takes its name behind a client's flood, all of it come
+/// while a call of the portal's waits, more than the connection keeps:
+/// whatever of it was let go -- the bus's word of the change among it, or
+/// not --, the portal asks who holds the name again, says so, and heeds
+/// the new holder's notice.
+#[test]
+fn a_holder_that_came_behind_a_flood_is_heeded_once_the_portal_asks_again() {
+    let mut bus = Bus::configured(
+        "portal-flood",
+        atomos_testkit::bus::Configuration::session().outbox_budget(4 * QUEUED_BYTES),
+    );
+    let home = directory();
+    let places = places(home.path());
+    let database = places.dconf.config.join("dconf/user");
+    let mut journal = Vec::new();
+    let portal = Portal::new(places, &mut journal);
+    let mut connection = bus.connect();
+    let mut portal = portal
+        .follow(&mut connection, &mut journal)
+        .unwrap_or_else(|error| panic!("following dconf: {}", atomos_error::said(&error)));
+    // More than the connection keeps while a call waits, then dconf's
+    // arrival behind it.
+    flood(&bus, &connection);
+    let mut dconf = dconf_service(&bus);
+    assert_eq!(
+        connection
+            .request_name(
+                const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
+                4,
+                PATIENCE
+            )
+            .expect("asked"),
+        1,
+        "the portal holds its name"
+    );
+    let serving = std::thread::spawn(move || {
+        portal
+            .serve(&mut connection, &mut journal)
+            .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
+        String::from_utf8(journal).expect("text")
+    });
+    let mut client = bus.connect();
+    let changed = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(SETTINGS)
+        .and_then(|rule| rule.member("SettingChanged"))
+        .expect("a rule");
+    client.add_match(&changed, PATIENCE).expect("matched");
+    // The portal answers once it asked again and read the settings again
+    // after the flood: the write comes after that reread, not during it.
+    assert_eq!(
+        read_one(&mut client, "org.freedesktop.appearance", "color-scheme"),
+        Value::Uint32(1)
+    );
+    std::fs::copy(fixture("changed.db"), &database).expect("written");
+    dconf.send(&notice(), PATIENCE).expect("sent");
+    // The bus's own word of the client's name comes first; the portal's
+    // reread says both settings the write changed, and has said all once
+    // the second came -- the bus stopped only then, not while it sends.
+    let mut said = 0;
+    while said < 2 {
+        let heard = client
+            .receive(Timeout::Answer.duration())
+            .expect("received")
+            .expect("a signal in time");
+        if heard
+            .member()
+            .is_some_and(|member| **member == *"SettingChanged")
+        {
+            said += 1;
+        }
+    }
+    bus.stop();
+    let said = serving.join().expect("the portal ended");
+    assert!(said.contains(LET_GO), "{said}");
 }
 
 #[test]

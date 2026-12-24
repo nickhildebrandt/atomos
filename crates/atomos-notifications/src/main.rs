@@ -38,6 +38,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::owner::{Followed, Heard};
 use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
 use atomos_journal::Priority;
 use atomos_notifications::pacing::{self, Pacer};
@@ -96,8 +97,8 @@ struct Daemon {
     store: Store,
     /// Where the record is kept.
     path: PathBuf,
-    /// The connection that owns the shell's name, where one does.
-    shell: Option<String>,
+    /// Who owns the shell's name, followed.
+    shell: Followed,
     pacer: Pacer,
     /// Whether the last write failed, and was said.
     failing: bool,
@@ -105,17 +106,20 @@ struct Daemon {
 
 impl Daemon {
     /// `message` taken in: the messages that answer it. The bus's word of
-    /// the shell's name changes who the shell is; a call is answered, and
-    /// a change it makes waits for its write; anything else is nothing to
-    /// answer.
+    /// the shell's name changes who the shell is -- its one reaction: the
+    /// shell's interface answers and signals the new owner alone, and
+    /// nobody while nobody owns it --; a call is answered, and a change it
+    /// makes waits for its write; anything else is nothing to answer.
     fn answered(&mut self, message: &Message) -> Vec<Message> {
-        if service::follow_shell(&mut self.shell, message) || message.kind() != Kind::MethodCall {
+        if matches!(self.shell.heard(message), Heard::Owner(_))
+            || message.kind() != Kind::MethodCall
+        {
             return Vec::new();
         }
         let answer = service::answer(
             &mut self.store,
             message,
-            self.shell.as_deref(),
+            self.shell.owner().map(AsRef::as_ref),
             now_us(),
             atomos_version::STATED,
         );
@@ -183,11 +187,7 @@ fn run() -> Result<Infallible, Error> {
             return Err(Error::Taken(name.word()));
         }
     }
-    // The bus's word of each change first, then who owns the name now: a
-    // change between the two comes after the answer, and is followed.
-    let rule = service::shell_rule().map_err(connection::Error::Rule)?;
-    bus.add_match(&rule, CALL)?;
-    let shell = bus.name_owner(SHELL, CALL)?.map(|owner| owner.to_string());
+    let shell = Followed::follow(&mut bus, SHELL, CALL)?;
     let mut event_loop = EventLoop::new()?;
     let handle = event_loop.handle();
     // The bus's descriptor wakes the loop alone: the messages are read
