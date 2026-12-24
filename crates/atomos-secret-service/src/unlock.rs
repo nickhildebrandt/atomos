@@ -184,6 +184,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::{FILE, WRITING, kept, made};
+    use crate::store::{self, Store};
 
     #[test]
     fn the_key_is_made_once_the_person_s_alone_and_read_ever_after() {
@@ -239,29 +240,34 @@ mod tests {
         assert_eq!(names(dir.path()), [FILE.to_owned(), left]);
     }
 
-    /// State transition of a start that lost the race, oracle `link(2)`'s
-    /// EEXIST and the key file's bytes: it found no key, and
-    /// another start linked a whole one before its own link -- here linked
-    /// before the start makes its own, so that the order is the test's, not
-    /// the scheduler's. Its link refuses, the other start's key is taken,
-    /// and its own file is gone.
+    /// State transition of two starts racing for the key, the interleaving
+    /// the test's, not the scheduler's: the second start's open found no
+    /// key -- [`made`] is the step that follows it, called here -- then the
+    /// first start made and linked its key and the store was sealed under
+    /// it, then the second start links. Oracle: `link(2)`'s EEXIST, the key
+    /// file's bytes and inode, the directory's names and the store's seal.
+    /// One key file results, the first start's, never replaced; no writing
+    /// file is left; both starts hold the one key the store opens under.
     #[test]
     fn a_start_that_links_second_takes_the_first_start_s_key() {
-        use std::os::unix::fs::OpenOptionsExt as _;
+        use std::os::unix::fs::MetadataExt as _;
         let dir = tempfile::tempdir().expect("a directory");
         let file = dir.path().join(FILE);
-        let first = [7_u8; 32];
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&file)
-            .and_then(|mut written| std::io::Write::write_all(&mut written, &first))
-            .expect("the first start's key");
-        let taken = made(dir.path(), file.clone()).expect("the first start's key taken");
-        assert_eq!(taken.expose_secret(), &first);
-        assert_eq!(std::fs::read(&file).expect("read"), first);
-        assert_eq!(names(dir.path()), [FILE.to_owned()]);
+        // The first start: no key there, so it makes and links its own,
+        // and the person's store is sealed under it.
+        let first = kept(dir.path()).expect("the first start's key");
+        let linked = std::fs::metadata(&file).expect("the first start's key file");
+        let sealed = Store::first(1).bytes();
+        store::keep(sealed.expose_secret(), dir.path(), &first).expect("the store sealed");
+        // The second start, its open behind it: its own key, linked second.
+        let second = made(dir.path(), file.clone()).expect("the first start's key taken");
+        assert_eq!(second.expose_secret(), first.expose_secret());
+        let after = std::fs::metadata(&file).expect("the key file");
+        assert_eq!((after.dev(), after.ino()), (linked.dev(), linked.ino()));
+        assert_eq!(std::fs::read(&file).expect("read"), first.expose_secret());
+        assert_eq!(names(dir.path()), [FILE.to_owned(), store::FILE.to_owned()]);
+        let opened = Store::open(dir.path(), &second, 2).expect("opened under the key taken");
+        assert_eq!(opened.bytes().expose_secret(), sealed.expose_secret());
     }
 
     #[test]
