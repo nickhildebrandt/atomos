@@ -944,6 +944,32 @@ fn a_sender_the_bus_no_longer_knows_is_not_told() {
 }
 
 #[test]
+fn a_sender_of_another_user_than_the_portal_s_is_refused() {
+    let mut bus = Bus::start("portal");
+    let mut connection = bus.connect();
+    let sender = connection.unique_name().to_string();
+    let call = Message::method_call(PATH, "TrashFile")
+        .and_then(|call| call.with_sender(&sender))
+        .expect("a call");
+    let uid = atomos_syscall::process::getuid().as_raw();
+    let told = atomos_portal::caller::of(
+        &mut connection,
+        &call,
+        uid.wrapping_add(1),
+        std::path::Path::new("/proc"),
+        PATIENCE,
+    );
+    match told {
+        Err(error @ atomos_portal::caller::Error::Stranger { .. }) => assert_eq!(
+            atomos_error::said(&error),
+            format!("{sender} runs as user {uid}, not the portal's")
+        ),
+        other => panic!("a stranger, not {other:?}"),
+    }
+    bus.stop();
+}
+
+#[test]
 fn damaged_schemas_are_said_and_the_settings_portal_not_served() {
     let home = directory();
     let mut places = places(home.path());

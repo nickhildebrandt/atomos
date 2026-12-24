@@ -43,9 +43,9 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::random;
 use atomos_dbus::authentication::Guid;
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
+use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, Credentials, REPLY_TIMEOUT};
 use atomos_dbus::matching::{self, MatchRule};
-use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
 use atomos_error::said;
@@ -185,21 +185,16 @@ pub enum Error {
 /// Why a caller's program could not be told.
 #[derive(Debug, thiserror::Error)]
 pub enum Unidentified {
-    /// The bus was not asked, or did not answer.
+    /// The bus was not asked, did not answer, or named no user or no
+    /// pidfd of it.
     #[error("the bus could not be asked who it is")]
     Unasked(#[source] connection::Error),
-    /// The bus's answer does not read.
-    #[error("the bus's answer does not read")]
-    Answer(#[source] message::Error),
-    /// It runs as another user than the person, or the bus does not say.
-    #[error("it runs as user {user:?}, not as the person")]
+    /// It runs as another user than the person.
+    #[error("it runs as user {user}, not as the person")]
     Stranger {
         /// The user the bus says.
-        user: Option<u32>,
+        user: u32,
     },
-    /// The bus handed over no pidfd.
-    #[error("the bus handed over no pidfd of it")]
-    Unnamed,
     /// The kernel named nobody at the socket's other end.
     #[error("the kernel named no process at the socket's other end")]
     Untold(#[source] atomos_peer::Refusal),
@@ -536,16 +531,11 @@ impl Serving<'_> {
         if let Some(program) = self.known.get(sender) {
             return program.clone();
         }
-        let asked = Message::method_call(BUS_PATH, "GetConnectionCredentials")
-            .and_then(|call| call.with_interface(BUS))
-            .and_then(|call| call.with_destination(BUS))
-            .and_then(|call| call.with_body(vec![Value::from(sender)]));
         let program = told(
-            asked
-                .map_err(connection::Error::Message)
-                .and_then(|asked| self.bus.call(&asked, PATIENCE))
+            self.bus
+                .credentials(sender, PATIENCE)
                 .map_err(Unidentified::Unasked)
-                .and_then(|mut answer| identified(&mut answer, self.uid, self.processes)),
+                .and_then(|credentials| identified(&credentials, self.uid, self.processes)),
         );
         // Remembered while there is room, and only what was told: what
         // could not be -- a bus slow to answer, a file not read -- is asked
@@ -655,40 +645,27 @@ pub fn refusal(user: Result<u32, &atomos_peer::Refusal>, own: u32, open: usize) 
     }
 }
 
-/// Where the process the bus's `answer` to `GetConnectionCredentials`
-/// names runs: a process of user `uid`, placed by its pidfd with its files
-/// under `processes`, and still there -- `None` outside the person's
-/// service manager.
+/// Where the process of a sender on the bus runs, as the bus's
+/// `credentials` of it say ([`Connection::credentials`]): a process of user
+/// `uid`, placed by its pidfd with its files under `processes`, and still
+/// there -- `None` outside the person's service manager.
 ///
 /// # Errors
 ///
-/// [`Unidentified`]: why it could not be told.
+/// [`Unidentified::Stranger`] where it runs as another user,
+/// [`Unidentified::Unplaced`] where where its process runs could not be
+/// read, or it ended.
 pub fn identified(
-    answer: &mut Message,
+    credentials: &Credentials,
     uid: u32,
     processes: &Path,
 ) -> Result<Option<Placement>, Unidentified> {
-    let (user, index) = {
-        let body = answer.body().map_err(Unidentified::Answer)?;
-        let credentials = body.first().and_then(Value::array);
-        let entry = |key| {
-            credentials
-                .and_then(|credentials| credentials.entry(key))
-                .and_then(Value::variant)
-        };
-        (
-            entry("UnixUserID").and_then(Value::uint32),
-            entry("ProcessFD").and_then(Value::unix_fd),
-        )
-    };
-    if user != Some(uid) {
-        return Err(Unidentified::Stranger { user });
+    if credentials.user != uid {
+        return Err(Unidentified::Stranger {
+            user: credentials.user,
+        });
     }
-    let pidfd = index
-        .and_then(|index| usize::try_from(index).ok())
-        .and_then(|index| answer.take_fds().into_iter().nth(index))
-        .ok_or(Unidentified::Unnamed)?;
-    atomos_peer::unit::placed(&pidfd, uid, processes).map_err(Unidentified::Unplaced)
+    atomos_peer::unit::placed(&credentials.process, uid, processes).map_err(Unidentified::Unplaced)
 }
 
 /// Where the process of a `caller` of the provider's own socket runs in
