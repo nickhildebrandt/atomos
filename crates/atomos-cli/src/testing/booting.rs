@@ -1053,8 +1053,9 @@ mod tests {
         // Technique: one machine of the project, described from what its
         // image carries. Oracle: docs/boot/testd.md, a screen line -- the
         // machine started with a display adapter, beside the image as under
-        // test -- and docs/cli.md, the project's other machines started as
-        // their own tests boot them, with no line to the harness.
+        // test -- and the manual's "How a machine is tested", the
+        // project's other machines started as their own tests boot them,
+        // with no line to the harness.
         let mut carried = wired("", "", Vec::new());
         carried.display = atomos_qemu::machine::Display::Vga;
         let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());

@@ -1453,7 +1453,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     // Technique: state transitions of the cache -- empty, holding the step
     // signed with this key, holding the recipe alone -- and a recipe that
     // fails, and a plan with no step that builds from source. Oracle:
-    // `build::recipes`' documentation and docs/cli.md's `--recipes-only`.
+    // `build::recipes`' documentation and the manual's "Its recipes alone".
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let cache = Cache::at(directory.path()).expect("a store");
     let (key, certificate) = db_key();

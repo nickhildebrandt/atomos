@@ -257,7 +257,7 @@ end at once where systemd runs. `/etc/cron.daily/apt-compat` and
 `/etc/cron.daily/dpkg` are the apt and dpkg packages' own and go with them.
 
 Within atomos, what asks the database on a running machine is the claims
-of [the test](../cli.md#atomos-test-file), and only they:
+of [the test](../../manual/src/concepts/how-a-machine-is-tested.md), and only they:
 
 | Claims | Where | What they ask |
 | --- | --- | --- |

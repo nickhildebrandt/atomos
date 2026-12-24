@@ -16,7 +16,7 @@ virtual and `atomos write-image`, [0028](0028-one-way-of-speaking.md)'s
 example of `write-image`, [the requirements](../requirements.md)' boot disk
 of 512-byte sectors · **Paragraphs:** §6a, §6b, §7 · roadmap M8.27, M8.11,
 M3.44, M8.28 · [the
-CLI](../cli.md#atomos-installer-write-destination-config) · **Amended by:**
+CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-medium) · **Amended by:**
 [0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md);
 [0285](0285-the-command-line-standard.md)
 

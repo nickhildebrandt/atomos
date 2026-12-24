@@ -21,9 +21,10 @@ configuration and the project's own tests -- in up to three phases:
 - **The first round**, once the machine has come up.
 - **The round after each disturbance**, a cable pulled out or the machine
   reset, named by the word `--leave-out` knows it by: `after:cables`,
-  `after:reset`.
-- **The breaking run**, where each claim that held is broken, asked, mended
-  and asked again, to show that it can fail.
+  `after:reset`. [How a machine is
+  tested](how-a-machine-is-tested.md#disturbing-the-machine) lists them.
+- **The breaking run**, `breaking`, where each claim that held is broken,
+  asked, mended and asked again, to show that it can fail.
 
 The record has one entry for each claim in each phase it was asked in. An
 entry says:
@@ -31,21 +32,34 @@ entry says:
 | Field | What it holds |
 | --- | --- |
 | `id` | The claim's id, the same from one run to the next: `tests:<name>` for a test of the project's own |
-| `machine` and `whose` | The machine it is about, and whether it is the project's own test or one atomos derived |
+| `machine` and `whose` | The machine it is about, and whose claim it is: `project` for one of the project's own tests, `atomos` for one atomos derived |
 | `kind` | The kind of check, as the claims file names it: `port-open`, `file-equals` |
-| `place` | The file, the field, the line and, for the project's own tests, the column it was declared at |
+| `place` | The file, the field, the line and, for the project's own tests, the column it was declared at; no line for a default nobody wrote |
 | `phase` | `first`, `after:<disturbance>` or `breaking`; for a degraded link, `after:delay` and `after:loss` cover the round asked through it too |
 | `outcome` | One of six, below |
 | `reason` | Why, as the test daemon said it |
 | `expected` and `found` | The value the claim expects and the one the machine had, where the kind has values and the claim did not hold; a latency always has both |
-| `asked_by` and `from` | The machine's own test daemon, the prober from the network `from` names, or the run itself, for what crossed the wires and what the build wrote |
+| `asked_by` and `from` | Who answered it: `machine`, the machine's own test daemon; `prober`, the prober, from the network `from` names; or `run`, the run itself, for what crossed the wires and what the build wrote |
 | `duration_ms` | How long asking took, where it was measured |
-| `evidence` | The files kept of what failed, by their absolute paths: a serial console, the frames of each card, the log of each provider the run stood in front of |
-| `rerun` | The command that runs the machine's test again |
+| `evidence` | The files kept of a claim that failed or held while broken, by their absolute paths: the machine's serial console, and for what the prober or the run answered, the frames of each card (`card<N>.pcap`) and the log of each provider the run stood in front of (`provider<N>.log`); for the breaking run, both machines' consoles |
+| `rerun` | The command that runs the machine's test again: `atomos test '<file>'` |
 | `verifies` | The requirements it verifies, by their ids, where it names any |
 
 A claim's id is what a service tracks it by across runs: it stays the same
 when the line the test was written on moves.
+
+`expected` and `found` hold values such as a file's contents, a page's
+status, the addresses of a name, a latency or the room on a disk or in
+memory. The evidence names no journal excerpt of its own: the serial
+console carries the journal's lines. The run's directory that holds the
+evidence is kept only when something failed.
+
+A degraded link, `delay` or `loss`, is asked through as well as after: its
+phase holds both rounds. A claim that failed in either round is `failed`,
+with that round's reason. A test that by its nature cannot hold on such a
+link is not failed for it, and the summary lists it apart, as [how a
+machine is tested](how-a-machine-is-tested.md#tests-that-cannot-hold-on-a-degraded-link)
+explains.
 
 ## Six outcomes, each said in every format
 
@@ -69,24 +83,38 @@ project's run writes one record of all its machines.
 
 - **`ctrf`** is the Common Test Report Format 0.4, JSON. Each entry is a
   test whose `testId` is `<machine>/<id>`, with `@<phase>` after it for any
-  phase but the first; its `filePath` and `line` are the entry's place, its
-  `assertionFailures` carry the expected and found values, its
-  `attachments` the evidence, and the rest of the entry is under `extra`,
-  in `de.ts13.atomos.test`.
-- **`junit`** is JUnit's XML in the flat form most services read: a suite
-  for each machine, a case for each entry, with `file` and `line`, and the
-  evidence as `[[ATTACHMENT|<path>]]` in the case's output.
+  phase but the first. Its `name` is the claim's id, its `suite` the
+  machine and the claim's family, its `filePath` and `line` the entry's
+  place, its `rawStatus` the outcome's own word and its `message` the
+  reason. Its `assertionFailures` carry the expected and found values, its
+  `attachments` the evidence, and every field of the entry is under
+  `extra`, in `de.ts13.atomos.test`.
+- **`junit`** is JUnit's XML in the flat form most services read: a
+  `testsuite` for each machine, and a `testcase` for each entry. A case's
+  `classname` is the machine and the claim's family, its `name` the claim's
+  id with the phase after it for any phase but the first, and its `file`
+  and `line` the entry's place. The evidence is in the case's `system-out`,
+  as `[[ATTACHMENT|<path>]]`.
 - **`tap`** is the Test Anything Protocol, version 14: a test point for
-  each entry, described by its test id, with a YAML block of its id, place,
-  outcome, reason and values.
+  each entry, described by its test id with `#` and `\` escaped, and a YAML
+  block of its id, machine, phase, outcome, place, reason and values, each
+  text a double-quoted scalar.
 - **`events`** is CTRF Stream 0.4, one JSON object a line, each written as
-  it happens: the run's start, each claim as it is answered, the evidence
-  kept, and the run's end.
+  it happens: `stream.started` at the run's start; an `attempt.finished`
+  for each claim as it is answered; once the record takes the claim in, an
+  `attempt.attachment` for its evidence and an `execution.finished`; and
+  `stream.finished` at the run's end.
+- **`coverage`** is not a report of the claims but of what the run saw of
+  each machine's surface: see [what a run saw of the
+  surface](#what-a-run-saw-of-the-surface).
 
 A machine whose test stopped -- one that did not start, a build that did not
-go through -- is an error of the run in CTRF and in the event stream, a case
-with an `error` in JUnit, and `Bail out!` in TAP. A report never reads as
-passed for a run that failed.
+go through -- is among the run's `errors` in CTRF and a `run.error` in the
+event stream, after what was heard of it. In JUnit it is a case named after
+the machine with an `error`, counted among the suite's errors, and in TAP a
+`Bail out!` with why. A report never reads as passed for a run that failed: a
+service that reads only the JUnit file does not take a machine that never
+answered for one that passed.
 
 ## An answer heard, and the record's word on it
 
@@ -109,6 +137,48 @@ line, which CTRF Stream calls an incomplete stream: a reader may use its
 lines, and must not take its run as finished. The other three reports are
 written again whole each time a phase ends, so a run stopped midway leaves
 each as it was at the end of the last phase.
+
+## What a run saw of the surface
+
+`--report coverage=<file>` writes, beside the record, what the run saw of
+the surface each machine declares for its own software: each port of a
+machine that took a connection from the prober while one of the project's
+own tests was asked. The file is JSON, a list of `connections`, each with
+the machine by its host name, the test, the network and the port.
+`atomos coverage show --record <file>` reads it, and counts a port the run
+saw so as reached by that test, whatever the test names.
+
+The run reads the connections from the captures of the machine's cards
+([what crossed the
+wires](how-a-machine-is-tested.md#what-crossed-the-wires)) at its end,
+before a run that passed removes them; nothing is kept longer for it. Each
+machine's connections are taken into the record as its first round ends.
+
+- **A test's time is told by the captures, not by a clock.** The run notes
+  where each capture stood before the test was asked and once it was
+  answered. QEMU writes each frame to the capture as it passes the card,
+  before the frame reaches the switch, so every frame of a connection the
+  test made lies between the two.
+- **A port took a connection** where the machine answered the prober's SYN
+  with a SYN and ACK from that port (RFC 9293), or, over UDP, answered a
+  datagram the prober sent it first: each to the prober's card, from an
+  address the machine's card claims to ARP. What a router only forwards
+  from another network, and what a machine asks of its own accord, is no
+  connection of its own.
+- **Only what the prober asks has a time of its own.** A test the machine's
+  daemon asks reaches the surface by what it names alone, and a test
+  another machine of the project asks, with `by`, is that machine's claim,
+  which no machine's surface counts yet.
+
+A run that keeps no capture -- of an image that claims nothing of what
+crosses its wires -- says so, and so does a test of a class's device, whose
+name is made at boot: the record holds nothing of either.
+
+`atomos coverage show` says, and counts for nothing, a connection of a test
+the machine no longer has, a connection of a test that repeats a derived
+claim, and a record that names none of the machines shown. A machine whose
+settings give it another host name is such a case, as the command does not
+read the settings.
 
 ## What a report holds is the machine's
 
@@ -142,3 +212,5 @@ agent](../guides/testing/work-as-an-agent.md) explains.
 - [Test your project](../guides/testing/test-your-project.md) -- running the
   test and reading its reports
 - [Expectations and claims](expectations-and-claims.md) -- what a claim is
+- [How a machine is tested](how-a-machine-is-tested.md) -- the world a run
+  stands up, and the phases it asks a claim in

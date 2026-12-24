@@ -10,7 +10,7 @@ made that is neither declared nor on this page is a defect.
 
 What follows from a configuration without being written in it is also said
 on the command line at every build, as a decision with what it was decided
-from ([the command line](../cli.md)).
+from ([how a configuration is checked](../../manual/src/concepts/how-a-configuration-is-checked.md)).
 
 ## On every image
 
@@ -168,9 +168,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 
 | What | Where | Argued in |
 | --- | --- | --- |
-| The images, their manifest and their CycloneDX bill of materials | the working directory, each written whole beside its name and synced before it takes it (CONTRIBUTING §5d rule 52) | [the command line](../cli.md), [the record](manifest.md) |
+| The images, their manifest and their CycloneDX bill of materials | the working directory, each written whole beside its name and synced before it takes it (CONTRIBUTING §5d rule 52) | [the command line](../../manual/src/reference/commands.md), [the record](manifest.md) |
 | The cache: steps, blobs, packages, sandboxes and their locks | `${XDG_CACHE_HOME:-~/.cache}/atomos/` | [the cache](cache.md), [the sandbox](sandbox.md) |
-| The prober's image and a test's run directory | under the cache, `prober/` and `test/<pid>/`; the run directory removed when the test passes, and kept with what both machines said when it fails | [`atomos test`](../cli.md#atomos-test-file) |
+| The prober's image and a test's run directory | under the cache, `prober/` and `test/<pid>/`; the run directory removed when the test passes, and kept with what both machines said when it fails | [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md) |
 | The keys directory | `<configuration>.keys/`, made when a build first generates a key — `0700` | [decision 0013](../decisions/0013-generated-key-material.md) |
 | A probe that the keys directory can be written | `<configuration>.keys/.atomos-probe-<pid>`, made and removed at once | the same |
 | A file atomos changes -- a vault, the project's file, an administrator's key -- being written | `.atomos-edit.<id>.staged.<name>` beside it, renamed over it when it is whole; where several are written together, `.atomos-edit.<id>.joined.<name>` and the journal `.atomos-edit.<id>.journal` beside the first, which the next command finishes after a crash | [decision 0101](../decisions/0101-the-configuration-editor.md) |

@@ -228,8 +228,8 @@ use acceptance::vm::{alone_in_a_project, changed_in_its_project, root_logs_in};
 use common::fixtures::edited;
 
 #[test]
-fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them_as_the_page_shows() {
-    acceptance::recipes::said_as_the_page_shows(&workspace());
+fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them() {
+    acceptance::recipes::said_of_a_cache_that_holds_them(&workspace());
 }
 
 #[test]

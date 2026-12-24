@@ -40,7 +40,7 @@ fn a_machine_s_journal_is_said_not_tamper_evident_with_no_verdict() {
     atomos_config::recommended::write(&at).expect("its choices written");
     let key = administrator_key(&at);
     let (code, said) = exited_as(&at, &key, &["journal", "verify", "gw.atomos.yaml"], &[]);
-    // The transcript the documentation shows (docs/cli.md).
+    // What it says of a machine whose journal nothing seals yet.
     eprintln!("atomos journal verify gw.atomos.yaml, exited with {code:?}:\n{said}");
     assert_eq!(code, Some(3), "{said}");
     for shown in [

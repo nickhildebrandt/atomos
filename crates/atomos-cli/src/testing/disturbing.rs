@@ -1190,7 +1190,8 @@ mod tests {
     fn a_claim_is_lost_where_neither_machine_said_it_held_again() {
         // Technique: partition -- held again by the machine, by the prober,
         // failed, not said at all. Oracle: the disturbing run's rule
-        // (`docs/cli.md`): every claim that held holds again.
+        // (the manual's "How a machine is tested", "Disturbing the
+        // machine"): every claim that held holds again.
         let held = std::collections::BTreeMap::from(
             ["a:inside", "a:outside", "a:failed", "a:silent"]
                 .map(|id| (id.to_owned(), format!("{id}:1"))),
@@ -1580,7 +1581,7 @@ mod tests {
         // Requirement: M3.175, what did not hold meanwhile fails, what
         // cannot is said apart, what the links did is said. Technique:
         // example-based test of a failed and a passed summary; oracle: the
-        // summary docs/cli.md shows.
+        // summary the manual's "How a machine is tested" describes.
         let came = [
             Disturbed {
                 what: Disturbance::Degraded(Impairment::DELAY),

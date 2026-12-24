@@ -339,8 +339,9 @@ mod tests {
     fn a_record_naming_none_of_the_machines_shown_is_noted_with_the_names_it_has() {
         // Technique: equivalence partitioning over a record against the
         // host names shown: one it names, none it names, and a record
-        // that holds none. Oracle: the note's documented text (docs/cli.md,
-        // `atomos coverage show`), each name once.
+        // that holds none. Oracle: the note's documented text (the manual's
+        // "The test record and its reports", "What a run saw of the
+        // surface"), each name once.
         let connection = |machine: &str| Connection {
             machine: machine.to_owned(),
             test: "tests:pages".to_owned(),

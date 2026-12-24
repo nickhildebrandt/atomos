@@ -1451,7 +1451,7 @@ pub(crate) mod tests {
     fn documented(root: &Path) {
         put(
             root,
-            "docs/cli.md",
+            "site/terminals.md",
             "```\n$ atomos validate x\n ✓ [1/1] Read  [..] s\n│ threats\n```\n\n\
              ```\nBreak what x claims · 1 step\n ✓ [1/1] Break it        1.0 s\n```\n",
         );
@@ -1514,9 +1514,9 @@ pub(crate) mod tests {
              indexed: false}\n\
              missing: 404.html\n\
              terminals:\n\
-             \x20 - {id: validate, source: docs/cli.md, command: $ atomos validate x, \
+             \x20 - {id: validate, source: site/terminals.md, command: $ atomos validate x, \
              until: │ threats, title: atomos validate, about: a check}\n\
-             \x20 - {id: breaking, source: docs/cli.md, command: Break what x claims · 1 step, \
+             \x20 - {id: breaking, source: site/terminals.md, command: Break what x claims · 1 step, \
              title: atomos test, about: claims broken}\n\
              pictures:\n\
              \x20 - {id: window, source: docs/window.png, alt: a window, widths: [2, 4], \
@@ -2293,7 +2293,7 @@ pub(crate) mod tests {
             })
         ));
         std::fs::remove_dir(root.join("site/claims.lock")).expect("removed");
-        put(root, "docs/cli.md", "$ atomos test\n");
+        put(root, "site/terminals.md", "$ atomos test\n");
         let Err(Error::Malformed { why, .. }) = inputs(root, None) else {
             panic!("refused");
         };
@@ -2304,7 +2304,7 @@ pub(crate) mod tests {
         );
         put(
             root,
-            "docs/cli.md",
+            "site/terminals.md",
             "```\n$ atomos validate x\n│ threats\n```\n",
         );
         let Err(Error::Malformed { why, .. }) = inputs(root, None) else {
