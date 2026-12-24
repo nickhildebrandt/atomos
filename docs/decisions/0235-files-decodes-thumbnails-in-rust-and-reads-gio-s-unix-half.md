@@ -75,3 +75,17 @@ sidebar's drives current (`GUnixMountMonitor`).
 - **Reading desktop entries and polling `/proc/self/mountinfo` ourselves**
   instead of `gio-unix`: GIO's own reading of both written again, and a
   poll where GIO is told.
+
+## Amendments
+
+### 2026-12-24: the orientation read by the one reader; a palette refused
+
+- The thumbnailer's bounded EXIF reader of its own is gone: a photo's
+  orientation is read by `atomos-metadata`, the one reader of decision 0233
+  (as amended 2026-12-24), so that a thumbnail and the Image Viewer turn a
+  photo alike, two orientation tags included.
+- A PNG whose palette is not whole entries, or holds more than 256, is
+  refused as corrupt before its pixels are expanded: `png` 0.18.1, the
+  newest, panics on the first. The decode helper's fuzzing found it
+  (decision 0247); the thumbnailer's panic was contained by its process, but
+  left Files without the thumbnail and without a reason.
