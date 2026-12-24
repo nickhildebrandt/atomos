@@ -18,7 +18,7 @@ use atomos_files::messages;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 
-use super::{AtHome, names, registered, settled, until};
+use super::{AtHome, drained, names, registered, until};
 
 /// The test of the application before any command line is read, which
 /// runs before every other test of the process.
@@ -69,7 +69,7 @@ fn before_the_command_line() {
     application.activate();
     application.activate_action("new-window", None);
     application.activate_action("search", Some(&"notes".to_variant()));
-    settled();
+    drained();
     assert_eq!(windows(&application), [] as [Window; 0]);
 }
 
@@ -206,7 +206,7 @@ fn start_taken_by_open(application: &adw::Application, top: &Path) {
     until("the start's window", || windows(application).len() == 1);
     // The launcher's wait run out, the case's subject: a window in which
     // its timer is dispatched, which no event of the test's tells.
-    atomos_desktop_testkit::main_loop::ran_for(
+    atomos_desktop_testkit::wait::ran_for(
         application::LAUNCHER_WAIT.saturating_sub(started.elapsed()),
     );
     asked("the late Open");
@@ -248,7 +248,7 @@ fn closed_all(application: &adw::Application) {
     for shown in application.windows() {
         shown.close();
     }
-    atomos_desktop_testkit::main_loop::until_unsettled("the windows closed", || {
+    atomos_desktop_testkit::wait::until_undrained("the windows closed", || {
         application.windows().is_empty()
     });
 }

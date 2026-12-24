@@ -36,7 +36,7 @@
 use std::cell::Cell;
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_testkit::timeout::Timeout;
 use gtk::glib;
@@ -215,9 +215,11 @@ fn told(
 /// whether it did. A window without a frame clock draws none, and is not
 /// waited for.
 fn framed(window: &gtk::Window, bound: Duration) -> bool {
-    window
-        .frame_clock()
-        .is_none_or(|clock| crate::picture::painted(window, &clock, Instant::now() + bound))
+    window.frame_clock().is_none_or(|_| {
+        let context = glib::MainContext::default();
+        let limit = crate::wait::Bound::on(&context, bound);
+        crate::picture::painted(window, &context, &limit)
+    })
 }
 
 /// The sentence for a step of `owner`'s `name` that `changed` its value or

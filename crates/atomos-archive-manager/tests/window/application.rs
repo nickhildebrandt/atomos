@@ -22,12 +22,12 @@ use atomos_archive_manager_model::register::Partial;
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::until_unsettled;
+use atomos_desktop_testkit::wait::until_undrained;
 
 use super::{
-    alert, dialog, dialog_compared, dismissed, fresh_settings, laid_out, linked_reader, made,
-    made_of, names, opened, part, program_path, registered, respond, said, scratch, settled,
-    toasted, until, window,
+    alert, dialog, dialog_compared, dismissed, drained, fresh_settings, laid_out, linked_reader,
+    made, made_of, names, opened, part, program_path, registered, respond, said, scratch, toasted,
+    until, window,
 };
 
 /// The tests of this module.
@@ -92,7 +92,7 @@ fn closed_all(application: &adw::Application) {
     for shown in application.windows() {
         shown.close();
     }
-    until_unsettled("the windows closed", || application.windows().is_empty());
+    until_undrained("the windows closed", || application.windows().is_empty());
 }
 
 /// Before the command line is read, an activation opens no window, and
@@ -103,7 +103,7 @@ fn before_the_command_line() {
     for action in ["new", "open", "help"] {
         application.activate_action(action, None);
     }
-    settled();
+    drained();
     assert_eq!(
         windows(&application),
         [] as [atomos_archive_manager::window::Window; 0]
@@ -171,7 +171,7 @@ fn archives_given() {
                 Some(activation::TOKEN),
             )
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-            settled();
+            drained();
             held.borrow_mut().push(format!(
                 "again: {} windows, {}",
                 windows(application).len(),
@@ -182,7 +182,7 @@ fn archives_given() {
                 }
             ));
             application.activate();
-            settled();
+            drained();
             held.borrow_mut().push(format!(
                 "{} windows, {} empty",
                 windows(application).len(),
@@ -195,7 +195,7 @@ fn archives_given() {
             let kept = application.hold();
             closed_all(application);
             application.activate();
-            settled();
+            drained();
             held.borrow_mut().push(format!(
                 "after closing: {} windows, {} empty",
                 windows(application).len(),
@@ -340,7 +340,7 @@ fn new_archive() {
     asked.folder_chosen(Ok(gio::File::for_path(root.path())));
     let location: adw::ActionRow = part(&asked, "location_row");
     location.emit_by_name::<()>("activated", &[]);
-    settled();
+    drained();
     super::close_chooser();
     let name: adw::EntryRow = part(&asked, "name_row");
     let kind: adw::ComboRow = part(&asked, "extension_row");
@@ -404,7 +404,7 @@ fn new_archive() {
         .find(|button| button.label().as_deref() == Some("_Cancel"))
         .unwrap_or_else(|| panic!("no cancel"));
     cancel.emit_clicked();
-    settled();
+    drained();
     application.activate_action("new", None);
     dismissed(&window);
     application.activate_action("new", None);
@@ -438,7 +438,7 @@ fn open_chosen() {
     let path = made(root.path(), "chosen.tar.xz");
     let application = registered();
     application::open_chosen(&application, Ok(gio::File::for_path(&path)));
-    settled();
+    drained();
     assert!(windows(&application).is_empty(), "no window to open it in");
     let window = window();
     window.present();

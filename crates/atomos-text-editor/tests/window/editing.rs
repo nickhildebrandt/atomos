@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
 use atomos_text_editor::page::Page;
@@ -23,8 +24,8 @@ use atomos_text_editor_model::settings::Source;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, fresh_settings, opened, page, pages, respond, revealed_banners, said, scratch,
-    settled, text_of, until, window,
+    activate, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said, scratch,
+    text_of, until, window,
 };
 
 /// The tests of this part.
@@ -145,7 +146,7 @@ fn pressed(view: &SourceView, key: &str) {
         ),
         "{key} acted on nothing"
     );
-    settled();
+    drained();
 }
 
 /// The selection as lines and columns, the cursor first.
@@ -173,16 +174,8 @@ fn select(document: &Document, insert: (i32, i32), bound: (i32, i32)) {
 /// Saves `document` to its file by hand and waits for the save; whether it
 /// succeeded.
 fn saved(document: &Document) -> Result<(), glib::Error> {
-    let result = Rc::new(std::cell::RefCell::new(None));
-    let kept = result.clone();
     let saving = document.clone();
-    glib::spawn_future_local(async move {
-        kept.replace(Some(saving.save(None).await));
-    });
-    until("the save", || result.borrow().is_some());
-    result
-        .take()
-        .unwrap_or_else(|| panic!("the save gave no answer"))
+    completed("the save", async move { saving.save(None).await })
 }
 
 /// Counts the reads and saves `document` begins from now on: a save by
@@ -220,7 +213,7 @@ fn duplicated_line() {
     assert_eq!(text_of(&document), "one\ntwo\ntwo\nthree");
     assert_eq!(selection(&document), ((2, 2), (2, 2)), "on the copy");
     document.undo();
-    settled();
+    drained();
     assert_eq!(text_of(&document), "one\ntwo\nthree", "one step to undo");
     select(&document, (2, 5), (2, 5));
     pressed(&view, "<Control><Alt>d");
@@ -293,7 +286,7 @@ fn trimmed_by_command() {
     );
     assert_eq!(selection(&document), ((1, 2), (1, 2)), "the cursor kept");
     document.undo();
-    settled();
+    drained();
     assert_eq!(text_of(&document), before, "one step to undo");
     select(&document, (0, 5), (0, 5));
     activate(&view, "buffer.trim-trailing-whitespace");
@@ -680,8 +673,7 @@ fn autosaved() {
     document.insert_at_cursor("three");
     window.destroy();
     let closed = Instant::now();
-    atomos_desktop_testkit::main_loop::ran_for((pause + pause).saturating_sub(closed.elapsed()));
-    settled();
+    ran_for((pause + pause).saturating_sub(closed.elapsed()));
     assert_eq!(bytes(&path), b"one\ntwo \n");
     assert_eq!(saves.get(), 0);
     fresh_settings();
@@ -699,11 +691,11 @@ fn autosave_moved() {
     // A window of one page moves none: a draft beside it, the file's page
     // shown again.
     super::windows().new_draft(&window);
-    settled();
+    drained();
     window
         .tab_view()
         .set_selected_page(&window.tab_view().page(&page));
-    settled();
+    drained();
     let document = page.document();
     document.place_cursor(&document.end_iter());
     document.insert_at_cursor("\ntwo");
@@ -760,7 +752,7 @@ fn autosaved_on_focus_loss() {
     // The focus leaving with no save due saves nothing.
     let saves = begun(&document);
     window.notify("is-active");
-    settled();
+    drained();
     assert_eq!(saves.get(), 0);
     window.destroy();
     fresh_settings();
@@ -780,8 +772,7 @@ fn not_autosaved() {
     let document = page.document();
     document.insert_at_cursor("x");
     let edited = Instant::now();
-    atomos_desktop_testkit::main_loop::ran_for((pause + pause).saturating_sub(edited.elapsed()));
-    settled();
+    ran_for((pause + pause).saturating_sub(edited.elapsed()));
     assert_eq!(bytes(&scratch.path().join("kept.txt")), b"one\n");
     assert!(document.is_modified());
     document.set_modified(false);
@@ -820,10 +811,7 @@ fn autosave_failed() {
     assert_eq!(saves.get(), 1);
     document.insert_at_cursor("y");
     let edited = Instant::now();
-    atomos_desktop_testkit::main_loop::ran_for(
-        (pause() + pause()).saturating_sub(edited.elapsed()),
-    );
-    settled();
+    ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
     assert_eq!(saves.get(), 1, "no second save by itself");
     assert_eq!(revealed_banners(&page), vec![title], "said once");
     mode(&directory, 0o755);
@@ -1063,10 +1051,7 @@ fn autosave_not_over_restored() {
     document.place_cursor(&document.end_iter());
     document.insert_at_cursor("!");
     let edited = Instant::now();
-    atomos_desktop_testkit::main_loop::ran_for(
-        (pause() + pause()).saturating_sub(edited.elapsed()),
-    );
-    settled();
+    ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
     assert_eq!(
         bytes(&path),
         b"on disk\n",
@@ -1110,10 +1095,7 @@ fn autosave_not_as_administrator() {
     let saves = begun(&administrator);
     administrator.set_text("held");
     let edited = Instant::now();
-    atomos_desktop_testkit::main_loop::ran_for(
-        (pause() + pause()).saturating_sub(edited.elapsed()),
-    );
-    settled();
+    ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
     assert_eq!(saves.get(), 0, "saved by itself as the administrator");
     assert!(administrator.is_modified());
     assert!(revealed_banners(&page).is_empty(), "a failure said");
@@ -1171,10 +1153,7 @@ fn autosave_held_by_question() {
             let edited = Instant::now();
             ask(&window, &page);
             let dialog = question(&window);
-            atomos_desktop_testkit::main_loop::ran_for(
-                (pause() + pause()).saturating_sub(edited.elapsed()),
-            );
-            settled();
+            ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
             assert_eq!(saves.get(), 0, "{name}: saved while asked");
             assert_eq!(bytes(&path), b"one\n", "{name}: saved while asked");
             respond(&dialog, answer);
@@ -1185,10 +1164,7 @@ fn autosave_held_by_question() {
                 continue;
             }
             let answered = Instant::now();
-            atomos_desktop_testkit::main_loop::ran_for(
-                (pause() + pause()).saturating_sub(answered.elapsed()),
-            );
-            settled();
+            ran_for((pause() + pause()).saturating_sub(answered.elapsed()));
             assert_eq!(
                 bytes(&path),
                 b"one\n",

@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use atomos_varlink::message::{self, Call, Message, Reply};
 use gio::prelude::*;
 
-use super::{said, settled, until};
+use super::{drained, said, until};
 
 /// What a service answers a call with: its replies, in order.
 pub(crate) type Answering = dyn Fn(&Call) -> Vec<Reply> + Send + Sync;
@@ -522,7 +522,7 @@ impl Buses {
         if let Some(Err(why)) = pinged.take() {
             panic!("the services' ping: {why}");
         }
-        settled();
+        drained();
     }
 
     /// Whether accountsservice refuses to find the person.

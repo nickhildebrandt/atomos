@@ -17,8 +17,6 @@ mod common;
 mod language;
 #[path = "common/pictures.rs"]
 mod pictures;
-#[path = "common/waiting.rs"]
-mod waiting;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -33,11 +31,11 @@ use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Inhibition, Services};
+use atomos_desktop_testkit::wait::{ran_for, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture, translations};
 
 use common::fixture;
 use pictures::golden;
-use waiting::awaited;
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
@@ -186,14 +184,6 @@ fn operations() -> Operations {
     Operations::of(&test_app()).unwrap_or_else(|| panic!("the kit's app has no operations"))
 }
 
-/// Runs the main context for `long`, through a timeout of its own.
-fn waited(long: std::time::Duration) {
-    let over = std::rc::Rc::new(std::cell::Cell::new(false));
-    let flag = over.clone();
-    glib::timeout_add_local_once(long, move || flag.set(true));
-    awaited("the wait", || over.get());
-}
-
 /// Ends every operation still shown and waits until none is: a test
 /// leaves the indicator as it found it.
 fn emptied(operations: &Operations) {
@@ -201,7 +191,7 @@ fn emptied(operations: &Operations) {
     for operation in &shown {
         operation.finish();
     }
-    awaited("the indicator emptied", || !operations.active());
+    until_undrained("the indicator emptied", || !operations.active());
 }
 
 /// Every widget under `root`, depth first.
@@ -276,7 +266,7 @@ fn shown_and_left() {
     assert!(!operations.active(), "shown before a second");
     assert_eq!(operations.model().n_items(), 0);
     let started = Instant::now();
-    awaited("the operation shown", || operations.active());
+    until_undrained("the operation shown", || operations.active());
     assert!(started.elapsed() >= DELAY.saturating_sub(DELAY / 10));
     assert_eq!(operations.model().n_items(), 1);
     operation.finish();
@@ -287,7 +277,7 @@ fn shown_and_left() {
     assert_eq!(operations.count(), 0);
     assert!(operations.active(), "gone at once after it ended");
     let ended = Instant::now();
-    awaited("the operation gone", || !operations.active());
+    until_undrained("the operation gone", || !operations.active());
     assert!(ended.elapsed() >= LINGER.saturating_sub(LINGER / 10));
     assert_eq!(operations.model().n_items(), 0);
 }
@@ -298,7 +288,7 @@ fn never_shown() {
     operation.fail("“small.zip” could not be read");
     assert_eq!(operation.state(), State::Failed);
     assert_eq!(operation.icon_name(), "dialog-warning-symbolic");
-    waited(DELAY * 2);
+    ran_for(DELAY * 2);
     assert!(!operations.active());
     assert_eq!(operations.model().n_items(), 0);
 }
@@ -328,14 +318,14 @@ fn progress_said() {
     assert_eq!(operation.state(), State::Finished);
     assert_eq!(operation.status(), "Finished");
     assert!(operation.fraction().abs() < f64::EPSILON);
-    waited(DELAY * 2);
+    ran_for(DELAY * 2);
 }
 
 fn aggregate() {
     let operations = operations();
     let known = operations.start("Known", Scope::View);
     let unknown = operations.start("Unknown", Scope::View);
-    awaited("both shown", || operations.model().n_items() == 2);
+    until_undrained("both shown", || operations.model().n_items() == 2);
     assert!(!operations.determinate());
     assert!(operations.fraction().abs() < f64::EPSILON);
     known.progress(0.2);
@@ -367,7 +357,7 @@ fn cancelling() {
     assert!(other.cancellable().is_cancelled());
     other.cancelled();
     assert_eq!(operations.count(), 0);
-    waited(DELAY * 2);
+    ran_for(DELAY * 2);
 }
 
 /// The inhibition the session holds for the test app's work that writes.
@@ -389,7 +379,7 @@ fn held_and_inhibited() {
     assert!(operations.holds());
     short.finish();
     assert!(!operations.holds());
-    waited(DELAY * 2);
+    ran_for(DELAY * 2);
     assert_eq!(
         services.inhibited(),
         [],
@@ -397,8 +387,8 @@ fn held_and_inhibited() {
     );
     // Work for a view, shown, holds nothing off: it only reads.
     let reading = operations.start("Reading", Scope::View);
-    awaited("the reading shown", || operations.active());
-    waited(DELAY / 5);
+    until_undrained("the reading shown", || operations.active());
+    ran_for(DELAY / 5);
     assert!(!operations.inhibits());
     assert_eq!(
         services.inhibited(),
@@ -410,7 +400,7 @@ fn held_and_inhibited() {
     let first = operations.start("First", Scope::Write);
     let second = operations.start("Second", Scope::Write);
     assert!(!operations.inhibits(), "inhibited before work is shown");
-    awaited("both shown", || operations.model().n_items() == 3);
+    until_undrained("both shown", || operations.model().n_items() == 3);
     assert!(operations.inhibits());
     assert_eq!(services.held(), [writing_inhibition()]);
     assert_eq!(services.inhibited(), [writing_inhibition()]);
@@ -422,13 +412,13 @@ fn held_and_inhibited() {
         "let go with work that writes running"
     );
     // The session is told over D-Bus: a while for a wrong release to come.
-    waited(DELAY / 5);
+    ran_for(DELAY / 5);
     assert_eq!(services.held(), [writing_inhibition()]);
     assert_eq!(services.uninhibited(), Vec::<u32>::new());
     second.fail("The disk is full");
     assert!(!operations.inhibits());
     assert!(!operations.holds());
-    awaited("the session lets it go", || services.held().is_empty());
+    until_undrained("the session lets it go", || services.held().is_empty());
     assert_eq!(services.uninhibited(), [cookie]);
     emptied(&operations);
 }
@@ -441,7 +431,7 @@ fn notified() {
     operations
         .start("Extracting “photos.zip”", Scope::Write)
         .fail("The disk is full");
-    awaited("told of one", || services.notified().len() == 1);
+    until_undrained("told of one", || services.notified().len() == 1);
     assert_eq!(
         services.notified(),
         [(
@@ -454,7 +444,7 @@ fn notified() {
     let two = operations.start("Two", Scope::Write);
     one.finish();
     two.fail("");
-    awaited("told of two", || services.notified().len() == 2);
+    until_undrained("told of two", || services.notified().len() == 2);
     assert_eq!(
         services.notified()[1],
         (
@@ -466,13 +456,13 @@ fn notified() {
     let cancelled = operations.start("Cancelled", Scope::Write);
     cancelled.cancel();
     cancelled.cancelled();
-    waited(DELAY);
+    ran_for(DELAY);
     assert_eq!(services.notified().len(), 2);
     // Work that ends while a window is shown is seen, and told of by the
     // app's own toast, not a notification.
     let window = window_with(&Indicator::default(), 600);
     operations.start("Seen", Scope::Write).finish();
-    waited(DELAY);
+    ran_for(DELAY);
     assert_eq!(services.notified().len(), 2);
     window.destroy();
     emptied(&operations);
@@ -508,8 +498,8 @@ fn orphaned() {
     let operation = operations.start("Alone", Scope::Write);
     assert!(!operations.holds());
     // Shown, it asks no session to wait: there is no app to ask through.
-    awaited("the operation shown", || operations.active());
-    waited(DELAY / 5);
+    until_undrained("the operation shown", || operations.active());
+    ran_for(DELAY / 5);
     assert!(!operations.inhibits());
     assert_eq!(services.inhibited(), [], "inhibited with no app");
     operation.finish();
@@ -527,7 +517,7 @@ fn header_indicator() {
     assert!(!indicator.is_visible());
     let operation = operations.start("Saving “notes.txt”", Scope::View);
     operation.progress(0.25);
-    awaited("the indicator shown", || indicator.is_visible());
+    until_undrained("the indicator shown", || indicator.is_visible());
     let button = all::<gtk::MenuButton>(&indicator)
         .pop()
         .unwrap_or_else(|| panic!("no button"));
@@ -584,7 +574,7 @@ fn header_indicator() {
         .collect();
     assert_eq!(faces, [], "an unnamed progress bar on the button");
     operation.finish();
-    awaited("the indicator gone", || !indicator.is_visible());
+    until_undrained("the indicator gone", || !indicator.is_visible());
     // Taken out of its window, it lets the operations go.
     indicator
         .ancestor(adw::HeaderBar::static_type())
@@ -609,7 +599,7 @@ fn sidebar_indicator() {
             operation
         })
         .collect();
-    awaited("four shown", || operations.model().n_items() == 4);
+    until_undrained("four shown", || operations.model().n_items() == 4);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let drawn: Vec<String> = all::<gtk::Label>(&indicator)
         .iter()
@@ -629,7 +619,7 @@ fn sidebar_indicator() {
         .collect();
     assert_eq!(ellipsis, [gtk::AccessibleRole::Presentation]);
     started[3].finish();
-    awaited("one left out", || operations.model().n_items() == 3);
+    until_undrained("one left out", || operations.model().n_items() == 3);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         !all::<gtk::Label>(&indicator)
@@ -654,7 +644,7 @@ fn row_cancelled() {
     let operation = operations.start("Printing", Scope::View);
     operation.progress(0.5);
     let unknown = operations.start("Counting", Scope::View);
-    awaited("both shown", || operations.model().n_items() == 2);
+    until_undrained("both shown", || operations.model().n_items() == 2);
     let popover = all::<gtk::Popover>(&indicator)
         .pop()
         .unwrap_or_else(|| panic!("no popover"));
@@ -709,7 +699,7 @@ fn german() {
     let window = window_with(&indicator, 600);
     let operation = operations.start("Arbeit", Scope::View);
     operation.progress(0.5);
-    awaited("the indicator shown", || indicator.is_visible());
+    until_undrained("the indicator shown", || indicator.is_visible());
     operation.cancelled();
     let button = all::<gtk::MenuButton>(&indicator)
         .pop()
@@ -752,7 +742,7 @@ fn late_application() {
     assert_eq!(indicator.operations().as_ref(), Some(&operations));
     let operation = operations.start("Late", Scope::View);
     operation.progress(0.5);
-    awaited("the indicator shown", || indicator.get_visible());
+    until_undrained("the indicator shown", || indicator.get_visible());
     header.remove(&indicator);
     assert_eq!(indicator.operations(), None, "left with its window");
     window.set_application(None::<&gtk::Application>);
@@ -797,7 +787,7 @@ fn pictures() {
             operation
         })
         .collect();
-    awaited("all shown", || operations.model().n_items() == 4);
+    until_undrained("all shown", || operations.model().n_items() == 4);
     started[3].finish();
     let header = Indicator::new(Placement::Header);
     let narrow = window_with(&header, 360);
@@ -827,11 +817,11 @@ fn pictures() {
     contrast
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    awaited("high contrast", || styles.is_high_contrast());
+    until_undrained("high contrast", || styles.is_high_contrast());
     picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drawn(&wide, "operations-sidebar", "high-contrast.png");
     contrast.reset("high-contrast");
-    awaited("normal contrast", || !styles.is_high_contrast());
+    until_undrained("normal contrast", || !styles.is_high_contrast());
     for operation in &started {
         operation.finish();
     }
@@ -849,7 +839,7 @@ fn by_bytes() {
     small.progress_in_bytes(1 << 10, 1 << 10);
     assert_eq!(large.size(), 1 << 30);
     assert!((large.fraction() - 0.25).abs() < f64::EPSILON);
-    awaited("both shown", || operations.model().n_items() == 2);
+    until_undrained("both shown", || operations.model().n_items() == 2);
     let expected = f64::from((1_u32 << 28) + (1 << 10)) / f64::from((1_u32 << 30) + (1 << 10));
     assert!(
         (operations.fraction() - expected).abs() < 1e-9,
@@ -864,7 +854,7 @@ fn by_bytes() {
     // An operation of unknown size weighs the mean known size.
     let unknown = operations.start("Unknown", Scope::View);
     unknown.progress(1.0);
-    awaited("the third shown", || operations.model().n_items() == 3);
+    until_undrained("the third shown", || operations.model().n_items() == 3);
     let mean = f64::from((1_u32 << 30) + (1 << 10)) / 2.0;
     let expected = (f64::from((1_u32 << 28) + (1 << 10)) + mean)
         / (f64::from((1_u32 << 30) + (1 << 10)) + mean);
@@ -968,17 +958,17 @@ fn dock() {
         Operations::of(&unregistered).unwrap_or_else(|| panic!("the kit's app has no operations"));
     let silent = theirs.start("Off the bus", Scope::Write);
     silent.progress_in_bytes(1, 2);
-    awaited("shown off the bus", || theirs.active());
+    until_undrained("shown off the bus", || theirs.active());
     assert!((theirs.fraction() - 0.5).abs() < f64::EPSILON);
-    waited(DELAY / 5);
+    ran_for(DELAY / 5);
     assert_eq!(told.borrow().len(), 0, "an app off the bus told the dock");
     silent.finish();
     emptied(&theirs);
     // Work that does not know how far it is shows no progress: the dock is
     // told nothing.
     let unknown = operations.start("Unknown", Scope::View);
-    awaited("shown", || operations.active());
-    waited(DELAY / 5);
+    until_undrained("shown", || operations.active());
+    ran_for(DELAY / 5);
     assert_eq!(
         told.borrow().len(),
         0,
@@ -995,7 +985,7 @@ fn dock() {
     large.progress_in_bytes(150, 300);
     let last = || told.borrow().last().cloned();
     let shown = |progress: f64| Some((path.to_string(), entry.clone(), progress, true));
-    awaited("told of both", || last() == shown(0.38));
+    until_undrained("told of both", || last() == shown(0.38));
     assert_eq!(
         told.borrow()[0],
         (path.to_string(), entry.clone(), 0.01, true)
@@ -1003,16 +993,16 @@ fn dock() {
     let count = told.borrow().len();
     // The same percent is not told again.
     small.progress_in_bytes(2, 100);
-    waited(DELAY / 5);
+    ran_for(DELAY / 5);
     assert_eq!(told.borrow().len(), count, "{:?}", told.borrow());
     large.progress_in_bytes(300, 300);
-    awaited("told again", || last() == shown(0.76));
+    until_undrained("told again", || last() == shown(0.76));
     // The first to end leaves the other's progress; the last to end takes
     // the progress away.
     small.finish();
-    awaited("told on the first end", || last() == shown(1.0));
+    until_undrained("told on the first end", || last() == shown(1.0));
     large.finish();
-    awaited("the progress taken away", || {
+    until_undrained("the progress taken away", || {
         last() == Some((path.to_string(), entry.clone(), 0.0, false))
     });
     assert!(
@@ -1027,7 +1017,7 @@ fn dock() {
 
 /// The question the test app asks of a closing window, once asked.
 fn question(operations: &Operations) -> adw::AlertDialog {
-    awaited("the question asked", || operations.asking().is_some());
+    until_undrained("the question asked", || operations.asking().is_some());
     operations.asking().unwrap_or_else(|| panic!("no question"))
 }
 
@@ -1098,22 +1088,22 @@ fn asked_on_close() {
     // A second close request while it is asked closes the question, as
     // libadwaita closes the dialog over a window: Back.
     window.close();
-    awaited("the question gone", || operations.asking().is_none());
-    waited(DELAY / 5);
+    until_undrained("the question gone", || operations.asking().is_none());
+    ran_for(DELAY / 5);
     assert!(window.is_visible());
     // Asked again, Back leaves the window open and the work running.
     window.close();
     let again = question(&operations);
     assert_ne!(again, asked, "the question gone is asked anew");
     answered(&again, "_Back");
-    awaited("the question gone", || operations.asking().is_none());
-    waited(DELAY / 5);
+    until_undrained("the question gone", || operations.asking().is_none());
+    ran_for(DELAY / 5);
     assert!(window.is_visible());
     assert!(writing.running());
     assert!(!writing.cancellable().is_cancelled());
     writing.finish();
     window.close();
-    awaited("closed unasked once the work ended", || {
+    until_undrained("closed unasked once the work ended", || {
         !window.is_visible()
     });
     assert!(operations.asking().is_none());
@@ -1132,7 +1122,7 @@ fn faded() {
     let asked = question(&operations);
     assert!(adw::is_animations_enabled(&asked));
     answered(&asked, "_Keep Running");
-    awaited("closed as the question faded out", || !window.is_visible());
+    until_undrained("closed as the question faded out", || !window.is_visible());
     settings.set_gtk_enable_animations(false);
     assert!(operations.asking().is_none());
     assert!(writing.running());
@@ -1147,13 +1137,13 @@ fn kept_running() {
     let window = window_with(&Indicator::default(), 600);
     let writing = operations.start("Saving “notes.txt”", Scope::Write);
     let previewing = operations.start("Previewing", Scope::View);
-    awaited("shown", || operations.active());
-    awaited("the session holds the inhibitor", || {
+    until_undrained("shown", || operations.active());
+    until_undrained("the session holds the inhibitor", || {
         services.held() == [writing_inhibition()]
     });
     window.close();
     answered(&question(&operations), "_Keep Running");
-    awaited("the window closed", || !window.is_visible());
+    until_undrained("the window closed", || !window.is_visible());
     // The work that writes runs on, the application held and the session's
     // end and sleep still held off, with no window; the work for the view
     // is cancelled with its window.
@@ -1171,8 +1161,8 @@ fn kept_running() {
     previewing.finish();
     writing.finish();
     assert!(!operations.holds());
-    awaited("the session lets it go", || services.held().is_empty());
-    awaited("its end told", || services.notified().len() == 1);
+    until_undrained("the session lets it go", || services.held().is_empty());
+    until_undrained("its end told", || services.notified().len() == 1);
     assert_eq!(
         services.notified(),
         [("Saving “notes.txt”".to_owned(), "Finished".to_owned())]
@@ -1216,7 +1206,7 @@ fn cancelled_on_close() {
     assert_eq!(said(&asked).0, "Operations Still Running");
     assert_eq!(asked.response_label(closing::CANCEL), "_Cancel Operations");
     answered(&asked, "_Cancel Operations");
-    awaited("the window closed", || !window.is_visible());
+    until_undrained("the window closed", || !window.is_visible());
     for operation in [&first, &second, &reading] {
         assert!(
             operation.cancellable().is_cancelled(),
@@ -1289,12 +1279,12 @@ fn unasked() {
     application.add_window(&unshown);
     other.close();
     answered(&question(&operations), "_Back");
-    awaited("the question gone", || operations.asking().is_none());
+    until_undrained("the question gone", || operations.asking().is_none());
     assert!(other.is_visible());
     assert!(!looking.cancellable().is_cancelled(), "cancelled by Back");
     writing.finish();
     other.close();
-    awaited("closed", || !other.is_visible());
+    until_undrained("closed", || !other.is_visible());
     assert!(looking.cancellable().is_cancelled());
     looking.cancelled();
     unshown.destroy();
@@ -1324,7 +1314,7 @@ fn moot() {
     // The last ends: nothing is left to ask about, and the window closes as
     // the person asked.
     second.fail("The disk is full");
-    awaited("the window closed", || !window.is_visible());
+    until_undrained("the window closed", || !window.is_visible());
     assert!(operations.asking().is_none());
     // Work that writes started as the question went moot, before its
     // window closed, is asked about anew rather than closed over.
@@ -1334,17 +1324,17 @@ fn moot() {
     let asked = question(&operations);
     last.finish();
     let started = operations.start("Started", Scope::Write);
-    awaited("the moot question gone", || {
+    until_undrained("the moot question gone", || {
         operations.asking().as_ref() != Some(&asked)
     });
     let again = question(&operations);
     assert_eq!(said(&again).2, ["Started"]);
     assert!(window.is_visible(), "closed over work that writes");
     answered(&again, "_Back");
-    awaited("the question gone", || operations.asking().is_none());
+    until_undrained("the question gone", || operations.asking().is_none());
     started.finish();
     window.close();
-    awaited("the window closed", || !window.is_visible());
+    until_undrained("the window closed", || !window.is_visible());
     emptied(&operations);
 }
 
@@ -1370,15 +1360,15 @@ fn quit_asks() {
     // Quitting again while it is asked closes the question, and the last
     // window's close request asks it anew: one question over the window.
     program::quit(&application);
-    awaited("asked anew", || {
+    until_undrained("asked anew", || {
         operations.asking().is_some_and(|asked| asked != first)
     });
-    awaited("one question shown", || last.dialogs().n_items() == 1);
+    until_undrained("one question shown", || last.dialogs().n_items() == 1);
     assert!(last.is_visible());
     assert!(!writing.cancellable().is_cancelled());
     let asked = question(&operations);
     answered(&asked, "_Keep Running");
-    awaited("every window closed", || {
+    until_undrained("every window closed", || {
         !one.is_visible() && !other.is_visible()
     });
     // Kept running: the work runs on with no window.
@@ -1416,7 +1406,7 @@ fn question_german() {
             .map(|response| asked.response_label(response).to_string()),
     );
     second.finish();
-    awaited("the window closed", || !window.is_visible());
+    until_undrained("the window closed", || !window.is_visible());
     emptied(&operations);
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1449,7 +1439,7 @@ fn question_drawn() {
     // window is drawn, so that each picture has the header's indicator
     // whatever the drawing before it took: a picture taken within that
     // second had none, and one of a slow run its pie.
-    awaited("the work shown", || operations.model().n_items() == 2);
+    until_undrained("the work shown", || operations.model().n_items() == 2);
     // In a window of a usual height libadwaita stacks the answers; at the
     // smallest size it has no height for that, and shortens them side by
     // side.
@@ -1471,7 +1461,7 @@ fn question_drawn() {
         }
         drawn(&window, "closing-question", picture);
         answered(&asked, "_Back");
-        awaited("the question gone", || operations.asking().is_none());
+        until_undrained("the question gone", || operations.asking().is_none());
         window.destroy();
     }
     writing.finish();

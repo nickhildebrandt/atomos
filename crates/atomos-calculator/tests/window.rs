@@ -23,7 +23,7 @@ use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::{settled, until, until_within};
+use atomos_desktop_testkit::wait::{drained, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_testkit::timeout::Timeout;
 
@@ -712,7 +712,7 @@ fn window(view: View) -> Window {
     let window = Window::new(&application, &fresh_settings(), &Session::detached());
     window.set_view(view);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -729,7 +729,7 @@ fn press(window: &Window, action: &str, target: Option<&glib::Variant>) {
     panel
         .activate_action(action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Emits a key press on each key controller of `widget`, in the order they
@@ -749,7 +749,7 @@ fn key_pressed(
             handled = controller.emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &modifiers]);
         }
     }
-    settled();
+    drained();
     handled
 }
 
@@ -789,7 +789,7 @@ fn looking(view: View, keypad: bool) -> Window {
     let window = window(view);
     window.set_keypad(keypad);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -833,7 +833,7 @@ fn views_move() {
         View::Basic,
     ] {
         window.set_view(view);
-        settled();
+        drained();
         assert_eq!(
             stack.visible_child_name().as_deref(),
             Some(view.word()),
@@ -889,7 +889,7 @@ fn keyboard_walk() {
                 GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
                 continue;
             }
-            settled();
+            drained();
             let Some(focused) = gtk::prelude::GtkWindowExt::focus(&window) else {
                 continue;
             };
@@ -955,11 +955,11 @@ fn undo_redo() {
     assert!(on(&window).equation().can_undo());
     WidgetExt::activate_action(&window, "win.undo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(on(&window).equation().display(), "1");
     WidgetExt::activate_action(&window, "win.redo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(on(&window).equation().display(), "12");
     window.destroy();
 }
@@ -983,7 +983,7 @@ fn variables() {
     let equation = on(&window).equation();
     keyed(&window, "7");
     equation.store("width");
-    settled();
+    drained();
     let listed = equation.variable_names();
     assert!(listed.iter().any(|name| name == "width"), "{listed:?}");
     equation.clear();
@@ -1070,7 +1070,7 @@ fn converter() {
     let window = window(View::Conversion);
     let converter = on(&window).converter();
     converter.set_category("length");
-    settled();
+    drained();
     assert_eq!(converter.category(), "length");
     press(&window, "cal.clear", None);
     press(&window, "cal.insert-digit", Some(&3_i32.to_variant()));
@@ -1103,7 +1103,7 @@ fn financial() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&dialog), Vec::<String>::new());
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -1131,7 +1131,7 @@ fn character_code() {
         .unwrap_or_else(|| panic!("no insert button"));
     assert!(insert.is_sensitive());
     insert.emit_clicked();
-    settled();
+    drained();
     assert_eq!(on(&window).equation().display(), "65");
     assert!(window.visible_dialog().is_none());
     let combo = descendants(dialog.upcast_ref())
@@ -1148,7 +1148,7 @@ fn character_code() {
         combo.set_selected(kind);
         entry.set_text(text);
         insert.emit_clicked();
-        settled();
+        drained();
         assert_eq!(on(&window).equation().display(), code, "{text}");
     }
     on(&window).equation().clear();
@@ -1156,7 +1156,7 @@ fn character_code() {
     entry.set_text("");
     assert!(!insert.is_sensitive());
     insert.emit_clicked();
-    settled();
+    drained();
     assert_eq!(
         on(&window).equation().display(),
         "",
@@ -1258,7 +1258,7 @@ fn preferences() {
     );
     settings.reset(setting::NUMBER_FORMAT);
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -1302,7 +1302,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 

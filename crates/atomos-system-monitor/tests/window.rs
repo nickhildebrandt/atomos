@@ -21,7 +21,7 @@ use atomos_system_monitor::settings;
 use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::sample::Source;
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -189,7 +189,7 @@ pub(crate) fn pressed(
     let taken = capture
         .chain(bubble)
         .any(|(widget, phase)| shortcut_taken(widget, phase, key, modifiers));
-    settled();
+    drained();
     taken
 }
 
@@ -255,7 +255,7 @@ fn triggered(
 pub(crate) fn silent(body: fn()) {
     let _ = warnings::taken();
     body();
-    settled();
+    drained();
     assert_eq!(warnings::taken(), Vec::<String>::new());
 }
 
@@ -264,7 +264,7 @@ pub(crate) fn silent(body: fn()) {
 pub(crate) fn activated(window: &Window, name: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(window, name, target)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Activates in `window` the action the application's accelerator `accel`
@@ -279,7 +279,7 @@ pub(crate) fn accelerated(window: &Window, accel: &str) -> String {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     WidgetExt::activate_action(window, &name, target.as_ref())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     action
 }
 

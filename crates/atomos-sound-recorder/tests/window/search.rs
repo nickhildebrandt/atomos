@@ -17,7 +17,7 @@ use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::window::Window;
 
 use super::recording::{finished, started};
-use super::{act, drawn_and_named, part, places, scratch, settled, three, until, window};
+use super::{act, drained, drawn_and_named, part, places, scratch, three, until, window};
 
 /// The tests of this module.
 pub(crate) fn search_tests() -> Vec<Test> {
@@ -90,7 +90,7 @@ fn searched() {
     });
     assert_eq!(window.page(), "recordings");
     toggle.set_active(false);
-    settled();
+    drained();
     assert_eq!(
         found_names(&window),
         ["Interviews", "Lecture", "Recording 1"]
@@ -123,7 +123,7 @@ fn unsearchable() {
     act(&window, "win.search", None);
     assert!(bar.is_search_mode());
     act(&window.rows()[0], "recording.delete", None);
-    settled();
+    drained();
     assert!(!bar.is_search_mode());
     assert!(!toggle.is_visible());
     window.destroy();
@@ -198,7 +198,7 @@ fn narrow_then_recorded() {
         .find(|recording| recording.name() == "Lecture")
         .unwrap_or_else(|| panic!("no Lecture"));
     assert!(window.recordings().remove(&lecture));
-    settled();
+    drained();
     assert!(
         !notified(&lecture, "name"),
         "an unlisted recording is let go"

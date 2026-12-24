@@ -22,7 +22,7 @@ use serde_json::json;
 
 use crate::provider::shell;
 use crate::service::{self, Answer, fake};
-use crate::{OSLO, in_oslo, said, settled, test, until};
+use crate::{OSLO, drained, in_oslo, said, test, until_undrained};
 
 /// The tests of the date menu's entry.
 pub(crate) fn date_menu_tests() -> Vec<Test> {
@@ -105,7 +105,7 @@ fn served_by(
             )));
         },
     );
-    until(what, || match &*last.borrow() {
+    until_undrained(what, || match &*last.borrow() {
         None => false,
         Some(Ok(entries)) => done(entries),
         Some(Err(why)) => panic!("the date menu's entries: {why}"),
@@ -215,7 +215,7 @@ fn changed() {
         },
     );
     set(&settings, keys::SHOWN, "NO/Bergen");
-    until("the change said", || {
+    until_undrained("the change said", || {
         heard
             .borrow()
             .iter()
@@ -233,7 +233,7 @@ fn fallen_back() {
     for window in crate::registered().windows() {
         window.destroy();
     }
-    settled();
+    drained();
     settings
         .set_strv(keys::PLACES, ["NO/Bergen", OSLO])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -258,7 +258,7 @@ fn current() {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    drained();
     let window = crate::window_with(&settings);
     set(&settings, keys::SHOWN, "");
     let shell = shell();
@@ -295,7 +295,7 @@ fn overtaken() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     menu.refresh();
     menu.refresh();
-    until("the later answer", || {
+    until_undrained("the later answer", || {
         menu.items()
             .first()
             .is_some_and(|entry| entry.subtitle.is_some())
@@ -323,7 +323,7 @@ fn overtaken() {
     let _ = own.close_sync(gio::Cancellable::NONE);
     fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
     menu.refresh();
-    until("the entry without a forecast", || {
+    until_undrained("the entry without a forecast", || {
         menu.items()
             .first()
             .is_some_and(|entry| entry.subtitle.is_none())
@@ -345,7 +345,7 @@ fn overtaken() {
         let own = shell();
         let menu = DateMenu::on(&own, &application, &crate::sources(), places)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        settled();
+        drained();
         assert_eq!(menu.items(), Vec::new());
         drop(menu);
         let _ = own.close_sync(gio::Cancellable::NONE);
