@@ -126,7 +126,6 @@ at the rates that measurement assumes.
 | ci/skips-allowed.tsv | critical | REQ-CI-337; REQ-CI-373; REQ-CI-563 | the skips a run may make |
 | ci/slots-install.sh | major | REQ-CI-502 | the slots held to their promises |
 | ci/test-durations.tsv | major | REQ-CI-547 | the durations a test may write as its subject |
-| ci/test-programs.py | critical | REQ-CI-399; REQ-CI-400; REQ-CI-402; REQ-CI-403; REQ-CI-404; REQ-CI-405; REQ-CI-406; REQ-CI-407; REQ-CI-408; REQ-CI-409 | the test runner; a program never run or run against another build passes the gate |
 | ci/tools.tsv | major | REQ-CI-379; REQ-CI-382; REQ-CI-383 | the host's one list |
 | crates/atomos-accounts/ | major | [0290](../decisions/0290-one-reader-of-the-account-databases.md) | the one reader of passwd and group lines; a misread account fails a build or a login, visibly |
 | crates/atomos-activation/ | major | [0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md) | an app reached by D-Bus activation; a fault leaves an app unstarted, visibly |
@@ -152,8 +151,11 @@ at the rates that measurement assumes.
 | crates/atomos-archive-manager/ | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md) | the Archive Manager's window and dialogs; every write and extraction is the model's |
 | crates/atomos-archive-reader/ | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); M12.26 | the confined helper that reads an archive for the Archive Manager; its confinement holds a misread to itself |
 | crates/atomos-archive/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80 | reads hostile archives from outside the machine; a misread fails an operation visibly |
+| crates/atomos-archive/src/code_page.rs | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | the names of ZIP and RAR 4 entries stored in no recorded encoding; a misread name fails visibly |
 | crates/atomos-archive/src/lib.rs | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | the crate's surface and re-exports, no decision of its own |
 | crates/atomos-archive/src/limits.rs | major | M4.80 | the bounds against archive bombs; a bound missed exhausts a reader's memory, visibly |
+| crates/atomos-archive/src/ppmd.rs | major | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md); M12.27 | PPMd variant H, the RAR readers' model, over hostile input from outside under the readers' bounds; a misread fails an extraction visibly |
+| crates/atomos-archive/src/rar/ | major | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md); M12.27 | reads a person's RAR 4 and RAR 5 archives from outside for the Archive Manager; a misread fails an operation visibly |
 | crates/atomos-archive/src/tar/ | critical | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80 | reads every Debian package's data.tar and every OCI layer into an image and writes atomos's packages, so a misread member ships a file other than the signed package's |
 | crates/atomos-archive/src/zip/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80 | reads OSV's all.zip, OpenRaster files and a person's ZIP archives from outside; a misread fails visibly |
 | crates/atomos-brake/ | major | [0097](../decisions/0097-the-velocity-brake.md) | the velocity brake over security-critical acts; its exposition fails visibly |
@@ -298,8 +300,10 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/listing.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §5d; REQ-CI-498 | lists the tests a stage runs from each program; a test left off the list never runs and the gate passes without it |
 | crates/atomos-ci/src/machine.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-353; REQ-CI-354; REQ-CI-389 | the cores and memory the kernel grants the run; a wrong measure misplans, visibly |
 | crates/atomos-ci/src/model.rs | critical | [0059](../decisions/0059-the-test-strategy.md); CONTRIBUTING §10; REQ-CI-330; REQ-CI-331; REQ-CI-333; REQ-CI-340; REQ-CI-390; REQ-CI-14 | the stages and which tier runs each; a stage dropped from a tier lets that tier pass unchecked |
+| crates/atomos-ci/src/obsolete.rs | critical | CONTRIBUTING §9; REQ-CI-617; REQ-CI-638 | the tests a decision ended, left out of a run and said; one left out that the rule did not admit passes the gate |
 | crates/atomos-ci/src/plan.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-330; REQ-CI-351; REQ-CI-352; REQ-CI-354; REQ-CI-357; REQ-CI-8; REQ-CI-9; REQ-CI-558 | every job a run takes from its tier and stages; a job left out is a check never run |
 | crates/atomos-ci/src/process.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §15; REQ-CI-350; REQ-CI-359; REQ-CI-363; REQ-CI-364; REQ-CI-365; REQ-CI-12; REQ-CI-13 | starts every program of the run and reads its exit status; a misread status passes a failed check |
+| crates/atomos-ci/src/programs/ | critical | [0144](../decisions/0144-test-programs-side-by-side.md), amended 2026-12-24; REQ-CI-402; REQ-CI-404; REQ-CI-407; REQ-CI-610; REQ-CI-611; REQ-CI-612; REQ-CI-613; REQ-CI-614 | the test runner; a program never run, run against another build or past its deadline passes the gate |
 | crates/atomos-ci/src/reaper.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-366; REQ-CI-367 | no job outlives the run; a fault leaves processes behind, visibly |
 | crates/atomos-ci/src/recipes.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the recipes the acceptance tests' images need, built first; a fault fails the run, visibly |
 | crates/atomos-ci/src/release/ | critical | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | signs a release only where an independent rebuild agrees; a false agreement signs what nobody rebuilt |
@@ -628,6 +632,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/module_contract.rs | critical | Q-230; CONTRIBUTING §7 | the module contract, every module its row of tests; a false pass lets a module go untested |
 | crates/atomos-conformance/src/motion.rs | critical | [0257](../decisions/0257-the-desktop-s-one-motion.md); CONTRIBUTING §5d | the rule of the desktop's one motion; a false pass lets the gate pass a departure |
 | crates/atomos-conformance/src/names/ | critical | CONTRIBUTING §5d; REQ-CI-40; REQ-CI-43; REQ-CI-45; REQ-CI-47 | the rules of names; a false pass lets the gate pass a name the rules refuse |
+| crates/atomos-conformance/src/obsolete/ | critical | CONTRIBUTING §9; REQ-CI-615; REQ-CI-616; REQ-CI-618 | the rule over `ci/obsolete.tsv`; a row it lets through leaves a test out of every gate |
 | crates/atomos-conformance/src/order/ | minor | REQ-CI-544; REQ-CI-545 | derive and import order |
 | crates/atomos-conformance/src/owners/ | critical | CONTRIBUTING §7a; REQ-CI-57; REQ-CI-59 | the one owner table and the refusals it generates; a false pass lets a refused method or crate through |
 | crates/atomos-conformance/src/pages.rs | critical | CONTRIBUTING §8 | the rule that every page is reached by links; a false pass lets a page fall out of the brain |
