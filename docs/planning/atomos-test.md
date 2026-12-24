@@ -70,11 +70,11 @@ it for a test (Q-184), and no build makes one (Q-185).
   socket, which the prober does not stand on yet -- is refused before anything
   starts, naming the network and why; so is a network bound to nothing, whose
   card the image would not know.
-- **Memory**: what the image needs while it starts -- the UKI the firmware
-  loads, the initrd its stub copies out of it in one piece, and the root
-  filesystem the kernel unpacks out of that -- and room to run: three times
-  the UKI's size and a gibibyte, rounded up to 256 MiB,
-  unless `--memory` says otherwise.
+- **Memory**: what the image's system needs while it starts -- the UKI the
+  firmware loads, the initrd its stub copies out of it in one piece, and the
+  archive the kernel unpacks out of that -- and room to run, as the system's
+  row of [the requirements](../requirements.md) says it and
+  `atomos test --help` with it, unless `--memory` says otherwise.
 - **The prober** is built from its configuration, compiled into this program,
   into `prober/` under the cache, with the init and the daemon beside this
   program: like any build, it is quick once its steps are kept.
