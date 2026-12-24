@@ -461,7 +461,7 @@ fn the_kiosk_s_account_holds_what_every_login_together_may_by_the_id_the_plan_ga
         "{summaries:?}"
     );
     let held = &steps[1];
-    assert_eq!(held.module, "kiosk");
+    assert_eq!(held.module, atomos_modules::kiosk::ID);
     assert!(
         held.writes
             .iter()
