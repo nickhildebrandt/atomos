@@ -60,6 +60,10 @@ atomos-netlink = { workspace = true }
 # A QEMU test's phases written by the one writer of a timeline, in the one
 # form `atomos` writes its own in (the evidence module, roadmap M15.49).
 atomos-output = { workspace = true }
+# atomos's one table of programs: a program a test lays into a machine is
+# taken as the effect stage builds it, and one it builds for no test is
+# named (measured::program).
+atomos-programs = { workspace = true }
 # The machine the harness boots an image on: QEMU and its firmware where
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).
