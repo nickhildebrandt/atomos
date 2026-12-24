@@ -12,6 +12,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_desktop_kit::{shortcuts, window_state};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::typing;
 use atomos_places::Coordinates;
 use atomos_weather::application::Sources;
 use atomos_weather::clock::Clock;
@@ -59,19 +60,18 @@ pub(crate) fn behaviour_tests() -> Vec<Test> {
 }
 
 /// A place found in the popover is kept, first, and shown; Enter picks the
-/// first place found; a place the table does not hold, or more than may be
-/// kept, is not.
+/// first place found for what is typed, at once; a place the table does
+/// not hold, or more than may be kept, is not.
 fn added() {
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let settings = in_oslo("hourly");
     let window = window_with(&settings);
     let popover = window.popover();
     popover.popup();
+    // Enter pressed in the turn "Bergen" is typed, before GTK says the
+    // text changed, picks the first place of what is typed.
     popover.entry().set_text("Bergen");
-    until("the places found", || {
-        popover.page().as_deref() == Some("results")
-    });
-    popover.entry().emit_by_name::<()>("activate", &[]);
+    assert!(typing::enter(&popover.entry()));
     settled();
     until("Bergen's forecast", || !window.busy());
     let kept: Vec<String> = settings

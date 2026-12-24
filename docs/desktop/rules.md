@@ -1746,6 +1746,25 @@ own test.
     "left" or "right" in its wording.
 - **R23.4 Search, find and view options.**
   - Search filters, find moves and highlights.
+  - Enter in a search acts on what is typed. GTK says a search entry's
+    text changed a delay after the last key (`search-changed`, 150 ms) and
+    an Enter or a match's key (`next-match`, `previous-match`) at once, so
+    a search that acts on its results at a key joins its entry through the
+    kit's `search::Search`, which searches a text not searched yet before
+    the key acts (`on_enter`, `on_next_match`, `on_previous_match`), and
+    searches a text the app sets and acts on at once (`search_typed`).
+    Every search of the desktop is joined through it; a search that ranks
+    on every change of the text (`changed`), as the Text Editor's open
+    popover and its language and encoding dialogs do, has its list of what
+    is typed already. The lint stage's rule R23.4 (`atomos-conformance`)
+    holds it: no crate joins a search entry's `search-changed`,
+    `next-match` or `previous-match` but the kit's search module, no Enter
+    of an entry the kit joins is joined by hand, and no interface
+    definition binds a search entry's `search-changed`, or its keys where
+    it binds no `changed` (added 2026-12-23: Weather's places picked
+    nothing, the overview launched a result of the text before, and the
+    Console found in the pattern before, after a key quicker than the
+    delay).
   - In an app of locations (Files, the Archive Manager), search is the path
     bar's: `Ctrl+F` or typing turns it into a search of the location and
     below, its results listing where each is, Escape returns it, `Ctrl+L`
