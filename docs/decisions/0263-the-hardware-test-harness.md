@@ -98,8 +98,8 @@ means; when the diagnostics standard (01-diagnostics) lands, the entry is
 held to it.
 
 **The trend.** The controller appends each record, with the time, the
-machine, its boot id, its image (the verity root hash on its command line)
-and the program's version, to
+machine, its boot id, its image (the verity root hash on its command line),
+the program's version and what drew the machine's frames, to
 `$XDG_STATE_HOME/atomos/hardware/<machine>/trend.jsonl` -- the XDG place
 for a machine's history, as the CI keeps its own (decision 0144). The
 dashboard's hardware panel reads that file: the dashboard's generator is
@@ -110,6 +110,22 @@ first measure is its headline**: the bounded number its trend is drawn by
 -- the slowest resume, the 95th percentile, the hottest zone, the frames
 dropped, package power -- never a count of what was done; the program puts
 it first (`Claim::headline`), the rest in the order measured.
+
+**What drew the frames.** A figure of a claim that judges a GPU's frames is
+a GPU's only where a GPU drew them. The session's compositor says once, as
+it opens the screen, `draws with <renderer> on <node>`, ending `, on the
+GPU` or `, in software` (`atomos_compositor::kms`). After each claim the
+controller reads the last such line of that boot from the session unit's
+journal (`atomos-desktop.service`) into the row's `renderer`, the
+compositor's own words, or `unknown` where no line in them names one. It
+never takes another boot's line, and never guesses. The pointer's and the
+touchpad's claims (decision 0289), whose budget is a GPU's frame, are then
+judged by it:
+- drawn in software, they fail, unless they were unmet;
+- with the renderer unknown, a figure they held or recorded is invalid, to
+  be measured again on a compositor that names it.
+
+A trend therefore never mixes a software rasteriser's figures into a GPU's.
 
 **The claims** (the table in measurement 0184 holds their first numbers):
 

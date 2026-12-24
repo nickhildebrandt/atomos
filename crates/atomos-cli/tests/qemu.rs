@@ -48,7 +48,8 @@ mod crashed;
 // A person's desktop session: its start from power-on (decision 0269), a timer
 // waking the suspended machine (0138), sound through a card (0220), every app
 // drawing (M12.1) and its time to serve (measurement 0208), the session kept
-// when logins fill memory (Q-229), a secret kept from the session bus (0242).
+// when logins fill memory (Q-229), a secret kept from the session bus (0242),
+// the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
 

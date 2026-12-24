@@ -10,7 +10,11 @@
 //! their commit -- so that frames timed by their commits alone, where a
 //! GPU's buffers carry no fence of its drawing, are seen -- and how long a
 //! frame took to draw, as percentiles of a histogram -- counted in place,
-//! so that a frame allocates nothing for them. The histogram's buckets are
+//! so that a frame allocates nothing for them. Where the pointer is on a
+//! cursor plane, each move shown is counted the same way twice: from its
+//! input -- the kernel's time of the device's event -- to the commit that
+//! carried it, the compositor's own share, and to the screen, the first
+//! pixel after the blank that latched it (desktop-quality FL-8). The histogram's buckets are
 //! log-linear, as `HdrHistogram`'s are: each power of two of microseconds
 //! is cut into 32 buckets of equal width, so that a percentile is said to
 //! within 1/32 of itself (about 3 %) or a microsecond, whichever is more,
@@ -61,6 +65,69 @@ fn edge_of(bucket: usize) -> Option<i64> {
     i64::try_from((below + 1) << shift).ok()
 }
 
+/// Times counted into the log-linear buckets, in microseconds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Histogram {
+    counts: Box<[u64; BUCKETS]>,
+    count: u64,
+    longest_us: i64,
+}
+
+impl Histogram {
+    /// No time yet.
+    fn new() -> Self {
+        Self {
+            counts: Box::new([0; BUCKETS]),
+            count: 0,
+            longest_us: 0,
+        }
+    }
+
+    /// `us` counted.
+    fn record(&mut self, us: i64) {
+        self.count += 1;
+        let slot = &mut self.counts[bucket_of(us)];
+        *slot = slot.saturating_add(1);
+        self.longest_us = self.longest_us.max(us);
+    }
+
+    /// The time at least `per_mille` thousandths of the times counted were
+    /// less than: the upper edge of the bucket that count reaches, above
+    /// the times in it by at most 1/32 of them or a microsecond, whichever
+    /// is more; or the longest where that bucket is the last, past 2^24 us.
+    /// `None` before a time was counted.
+    fn percentile_us(&self, per_mille: u64) -> Option<i64> {
+        if self.count == 0 {
+            return None;
+        }
+        let wanted = (self.count * per_mille.min(1000)).div_ceil(1000).max(1);
+        // Every time counted is in a bucket, so the count reaches `wanted`.
+        let bucket = self
+            .counts
+            .iter()
+            .scan(0_u64, |seen, count| {
+                *seen += *count;
+                Some(*seen)
+            })
+            .position(|seen| seen >= wanted)
+            .unwrap_or(BUCKETS - 1);
+        Some(edge_of(bucket).unwrap_or(self.longest_us))
+    }
+
+    /// The percentile of `per_mille` said in milliseconds, rounded up to
+    /// ten microseconds, so that what is said is never below the time; or
+    /// `none`.
+    fn said(&self, per_mille: u64) -> String {
+        self.percentile_us(per_mille).map_or_else(
+            || String::from("none"),
+            |us| {
+                let tens = u64::try_from(us).unwrap_or(0).div_ceil(10);
+                format!("{}.{:02} ms", tens / 100, tens % 100)
+            },
+        )
+    }
+}
+
 /// A session's frame statistics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Statistics {
@@ -75,8 +142,12 @@ pub struct Statistics {
     drawn_pixels: u64,
     fenced: u64,
     fenced_by_commit: u64,
-    times: Box<[u64; BUCKETS]>,
-    longest_us: i64,
+    times: Histogram,
+    /// The pointer's moves shown on its plane, from their input to their
+    /// commit.
+    to_commit: Histogram,
+    /// The same moves, from their input to the screen.
+    to_screen: Histogram,
 }
 
 impl Statistics {
@@ -95,8 +166,9 @@ impl Statistics {
             drawn_pixels: 0,
             fenced: 0,
             fenced_by_commit: 0,
-            times: Box::new([0; BUCKETS]),
-            longest_us: 0,
+            times: Histogram::new(),
+            to_commit: Histogram::new(),
+            to_screen: Histogram::new(),
         }
     }
 
@@ -107,9 +179,30 @@ impl Statistics {
         self.output_pixels = self.output_pixels.saturating_add(output);
         self.damaged_pixels = self.damaged_pixels.saturating_add(damaged);
         self.drawn_pixels = self.drawn_pixels.saturating_add(drawn);
-        let slot = &mut self.times[bucket_of(render_us)];
-        *slot = slot.saturating_add(1);
-        self.longest_us = self.longest_us.max(render_us);
+        self.times.record(render_us);
+    }
+
+    /// A move of the pointer shown on its cursor plane: `to_commit_us`
+    /// from its input to the commit that carried it, `to_screen_us` to the
+    /// first pixel after the blank that latched it.
+    pub fn record_pointer(&mut self, to_commit_us: i64, to_screen_us: i64) {
+        self.to_commit.record(to_commit_us);
+        self.to_screen.record(to_screen_us);
+    }
+
+    /// The moves of the pointer shown on its cursor plane.
+    #[must_use]
+    pub const fn pointer_moves(&self) -> u64 {
+        self.to_screen.count
+    }
+
+    /// The time at least `per_mille` thousandths of the pointer's moves
+    /// shown took from their input to the screen, as
+    /// [`Statistics::render_percentile_us`] says a frame's; `None` before
+    /// one was shown.
+    #[must_use]
+    pub fn pointer_percentile_us(&self, per_mille: u64) -> Option<i64> {
+        self.to_screen.percentile_us(per_mille)
     }
 
     /// A frame that changed nothing, and so was not drawn.
@@ -212,51 +305,40 @@ impl Statistics {
     /// drawn.
     #[must_use]
     pub fn render_percentile_us(&self, per_mille: u64) -> Option<i64> {
-        if self.drawn == 0 {
-            return None;
-        }
-        let wanted = (self.drawn * per_mille.min(1000)).div_ceil(1000).max(1);
-        // Every drawn frame is in a bucket, so the count reaches `wanted`.
-        let bucket = self
-            .times
-            .iter()
-            .scan(0_u64, |seen, count| {
-                *seen += *count;
-                Some(*seen)
-            })
-            .position(|seen| seen >= wanted)
-            .unwrap_or(BUCKETS - 1);
-        Some(edge_of(bucket).unwrap_or(self.longest_us))
+        self.times.percentile_us(per_mille)
     }
 
     /// The statistics as the journal's line.
     #[must_use]
     pub fn said(&self) -> String {
-        let percentile = |per_mille| {
-            self.render_percentile_us(per_mille).map_or_else(
-                || String::from("none"),
-                |us| {
-                    // Rounded up to ten microseconds, so that what is said
-                    // is never below the time.
-                    let tens = u64::try_from(us).unwrap_or(0).div_ceil(10);
-                    format!("{}.{:02} ms", tens / 100, tens % 100)
-                },
+        let output = self.output_pixels.max(1);
+        let pointer = if self.to_screen.count == 0 {
+            String::new()
+        } else {
+            format!(
+                "; the pointer on its plane: {} moves shown, from the input to the commit \
+                 p50 {}, p99 {}, to the screen p50 {}, p95 {}, p99 {}",
+                self.to_screen.count,
+                self.to_commit.said(500),
+                self.to_commit.said(990),
+                self.to_screen.said(500),
+                self.to_screen.said(950),
+                self.to_screen.said(990),
             )
         };
-        let output = self.output_pixels.max(1);
         format!(
             "frames: {} drawn, {} unchanged and not drawn, {} shown, {} late; \
              {} checked against them drawn whole, {} differing; \
              drawing p50 {}, p99 {}; damage {:.2} % of the output, {:.2} % drawn; \
-             {} timed by their buffers' fences, {} of them drawn by their commit",
+             {} timed by their buffers' fences, {} of them drawn by their commit{pointer}",
             self.drawn,
             self.unchanged,
             self.presented,
             self.late,
             self.checked,
             self.differing,
-            percentile(500),
-            percentile(990),
+            self.times.said(500),
+            self.times.said(990),
             ratio(self.damaged_pixels, output),
             ratio(self.drawn_pixels, output),
             self.fenced,
@@ -399,6 +481,32 @@ mod tests {
             "{}",
             statistics.said()
         );
+    }
+
+    #[test]
+    fn the_pointer_s_moves_are_said_from_their_input_to_commit_and_to_the_screen() {
+        let mut statistics = Statistics::new();
+        assert_eq!(statistics.pointer_moves(), 0);
+        assert_eq!(statistics.pointer_percentile_us(950), None);
+        assert!(!statistics.said().contains("pointer"), "none shown: unsaid");
+        for (to_commit, to_screen) in [(150, 2_000), (180, 9_000), (200, 15_000), (40, 16_000)] {
+            statistics.record_pointer(to_commit, to_screen);
+        }
+        assert_eq!(statistics.pointer_moves(), 4);
+        // 9,000 us is in the bucket of 8,960 to 9,215; 16,000 us in the
+        // one of 15,872 to 16,127.
+        assert_eq!(statistics.pointer_percentile_us(500), Some(9_216));
+        assert_eq!(statistics.pointer_percentile_us(950), Some(16_128));
+        assert!(
+            statistics.said().ends_with(
+                "; the pointer on its plane: 4 moves shown, from the input to the commit \
+                 p50 0.16 ms, p99 0.21 ms, to the screen p50 9.22 ms, p95 16.13 ms, p99 16.13 ms"
+            ),
+            "{}",
+            statistics.said()
+        );
+        // No frame was drawn for them.
+        assert_eq!(statistics.drawn(), 0);
     }
 
     #[test]

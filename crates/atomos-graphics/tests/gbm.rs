@@ -3,14 +3,15 @@
 //! A display on a GBM device and a surface on it, presented frame after
 //! frame: what the KMS backend does, on the machine's render node. No build
 //! machine has one, so it is a measurement run by hand: how long a present
-//! (swap and lock) takes, and that a surface runs out of buffers while
-//! every one is held for scanout.
+//! (swap and lock) takes, that a surface runs out of buffers while every
+//! one is held for scanout, and a cursor buffer's life. That a display
+//! with no GBM device makes no cursor buffer runs everywhere.
 
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::time::Instant;
 
 use atomos_graphics::{
-    Colour, Display, Error, Format, GbmTarget, Rect, Renderer, ScanoutBuffer, Size,
+    Colour, CursorBuffer, Display, Error, Format, GbmTarget, Rect, Renderer, ScanoutBuffer, Size,
 };
 
 /// The first render node, where the kernel makes it.
@@ -273,4 +274,85 @@ fn a_back_buffer_says_how_many_frames_ago_it_was_drawn() {
         target.buffer_age(&mut other),
         Err(Error::Foreign { what: "GBM target" })
     ));
+}
+
+/// A cursor buffer's life, step by step, each row of the table what the
+/// step is and what it answers: made transparent, written, written again --
+/// mapped a second time, the first mapping unmade --, refused pixels of
+/// another size before any mapping, shared and named, written once more
+/// after its display and renderer went -- the GBM device it was made on is
+/// not gone with them: the buffer keeps it --, and destroyed once, after
+/// all of them, the device with it. Mapped twice at once and destroyed
+/// while mapped are no rows: the mapping borrows the buffer mutably for one
+/// write, so neither can be written (GR-18).
+///
+/// Verifies: GR-18
+#[test]
+#[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+fn a_cursor_buffer_s_life_from_its_making_to_its_destruction_gr_18() {
+    let Some(display) = gbm_display() else {
+        eprintln!("not run: LIBGL_ALWAYS_SOFTWARE alone puts EGL and GBM on two drivers");
+        return;
+    };
+    let renderer = Renderer::new(&display).expect("a renderer");
+    if renderer.name().starts_with("llvmpipe") {
+        eprintln!("not run: the software rasteriser makes no buffer on a render node");
+        return;
+    }
+    let size = Size {
+        width: 64,
+        height: 64,
+    };
+    let picture = |byte: u8| vec![byte; 64 * 64 * 4];
+    let mut buffer = CursorBuffer::new(&renderer, size).expect("made, transparent");
+    assert_eq!((buffer.size(), buffer.format()), (size, Format::Argb8888));
+    assert!(buffer.stride() >= 64 * 4, "a row at least");
+    assert!(buffer.is_on_render_node());
+    let table: [(&str, Vec<u8>, bool); 3] = [
+        ("written", picture(0x80), true),
+        ("written again", picture(0xff), true),
+        ("pixels of another size", vec![0; 5], false),
+    ];
+    for (step, pixels, written) in table {
+        let answered = buffer.write(&pixels);
+        assert_eq!(answered.is_ok(), written, "{step}: {answered:?}");
+    }
+    let shared = buffer.share().expect("shared as a DMA-BUF");
+    std::fs::File::from(shared)
+        .metadata()
+        .expect("the shared buffer is a file");
+    let handle = buffer.handle();
+    assert_ne!(handle, 0);
+    drop(renderer);
+    drop(display);
+    buffer
+        .write(&picture(0x40))
+        .expect("written with its display and renderer gone: its device lives with it");
+    assert_eq!(buffer.handle(), handle);
+    drop(buffer);
+}
+
+#[test]
+fn a_display_that_is_no_gbm_display_makes_no_cursor_buffer() {
+    // Technique: equivalence partitioning of displays, the partition
+    // without a GBM device. Oracle: the extension a cursor buffer needs
+    // named, and no buffer.
+    let surfaceless = Renderer::new(&Display::surfaceless().expect("the surfaceless display"))
+        .expect("a renderer");
+    let made = CursorBuffer::new(
+        &surfaceless,
+        Size {
+            width: 64,
+            height: 64,
+        },
+    );
+    assert!(
+        matches!(
+            made,
+            Err(Error::EglExtension {
+                name: "EGL_KHR_platform_gbm"
+            })
+        ),
+        "{made:?}"
+    );
 }

@@ -202,6 +202,23 @@ pub enum Error {
     /// own.
     #[error("the texture is a client's buffer imported, which holds no pixels to upload into")]
     Imported,
+    /// A buffer for a cursor plane could not be made or written.
+    #[error("a cursor buffer of {size} could not be made or written")]
+    CursorBuffer {
+        /// Its size.
+        size: Size,
+        /// What GBM said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The pixels written into a cursor buffer are not its size.
+    #[error("{bytes} bytes are no picture of {size} in ARGB8888")]
+    CursorPixels {
+        /// The buffer's size.
+        size: Size,
+        /// The bytes handed over.
+        bytes: usize,
+    },
     /// The dmabuf formats could not be asked.
     #[error("the dmabuf formats could not be asked (EGL error {code:#x})")]
     Dmabuf {
@@ -303,6 +320,11 @@ mod tests {
             Error::Foreign { what: "texture" },
             Error::FrontBuffer,
             Error::Share,
+            Error::CursorBuffer {
+                size,
+                source: std::io::Error::from_raw_os_error(12),
+            },
+            Error::CursorPixels { size, bytes: 5 },
             Error::Dmabuf { code: 0x300c },
             Error::Empty { size },
             Error::TooLarge { size, maximum: 1 },
@@ -350,6 +372,8 @@ mod tests {
                 "the texture was made by another renderer",
                 "the GBM surface's front buffer could not be locked for scanout",
                 "a buffer locked for scanout could not be shared as a DMA-BUF",
+                "a cursor buffer of 2x3 could not be made or written",
+                "5 bytes are no picture of 2x3 in ARGB8888",
                 "the dmabuf formats could not be asked (EGL error 0x300c)",
                 "the size 2x3 holds no pixel",
                 "the size 2x3 is larger than GL's 1 pixels a side",

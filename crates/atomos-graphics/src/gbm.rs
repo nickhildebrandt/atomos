@@ -2,7 +2,9 @@
 
 //! A display on a GBM device and the window surfaces made on it, whose
 //! buffers the compositor's KMS backend scans out: everything of this crate
-//! that needs a DRM node, which no build machine has, kept in this one file.
+//! that needs a DRM node, which no build machine has, kept in this one file
+//! but the pointer's buffers ([`crate::CursorBuffer`]), which its cursor
+//! plane scans out.
 //!
 //! A frame is drawn into the surface's back buffer through GL's own
 //! framebuffer, upright, and [`GbmTarget::present`] swaps it to the front
@@ -58,7 +60,7 @@ fn is_drm_number(device: u64) -> bool {
 }
 
 /// Whether the device number `device` is a DRM render node's.
-fn is_render_number(device: u64) -> bool {
+pub(crate) fn is_render_number(device: u64) -> bool {
     let (major, minor) = major_minor(device);
     major == DRM_MAJOR && minor >= RENDER_MINOR
 }
@@ -101,7 +103,9 @@ pub(crate) fn is_software(name: &str) -> bool {
 pub(crate) struct Device {
     display: raw::DisplayHandle,
     // Declared after the display, so destroyed after it is terminated.
-    gbm: raw::GbmDevice,
+    /// The GBM device, which the pointer's buffers are made on too
+    /// ([`crate::CursorBuffer`]).
+    pub(crate) gbm: raw::GbmDevice,
     /// The DRM node's device number: what a display's clients are told
     /// its device is (`zwp_linux_dmabuf_v1`'s main device), and whether it
     /// is a render node.
@@ -376,19 +380,19 @@ impl ScanoutBuffer {
     /// Its width in pixels.
     #[must_use]
     pub fn width(&self) -> u32 {
-        raw::buffer_width(&self.buffer)
+        raw::buffer_width(self.buffer.object())
     }
 
     /// Its height in pixels.
     #[must_use]
     pub fn height(&self) -> u32 {
-        raw::buffer_height(&self.buffer)
+        raw::buffer_height(self.buffer.object())
     }
 
     /// The bytes from one row to the next.
     #[must_use]
     pub fn stride(&self) -> u32 {
-        raw::buffer_stride(&self.buffer)
+        raw::buffer_stride(self.buffer.object())
     }
 
     /// Its pixel format: XRGB8888, the one its surface is made of.
@@ -406,7 +410,7 @@ impl ScanoutBuffer {
     ///
     /// When GBM cannot export it.
     pub fn share(&self) -> Result<OwnedFd, Error> {
-        raw::buffer_fd(&self.buffer)
+        raw::buffer_fd(self.buffer.object())
     }
 
     /// Its GEM handle on the DRM device the GBM display was made on, which
@@ -414,7 +418,7 @@ impl ScanoutBuffer {
     /// while the buffer lives, and owned by GBM: never close it (GR-13).
     #[must_use]
     pub fn handle(&self) -> u32 {
-        raw::buffer_handle(&self.buffer)
+        raw::buffer_handle(self.buffer.object())
     }
 }
 

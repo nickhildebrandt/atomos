@@ -31,6 +31,12 @@ pub enum ClientCapability {
     /// `DRM_CLIENT_CAP_ATOMIC`: atomic commits, and the properties only
     /// they set.
     Atomic,
+    /// `DRM_CLIENT_CAP_CURSOR_PLANE_HOTSPOT`: the client sets a cursor
+    /// plane's hotspot (`HOTSPOT_X`, `HOTSPOT_Y`), by which a virtual GPU's
+    /// host draws its own pointer; such a driver lists its cursor plane to
+    /// an atomic client only with it (Linux 6.8), and every other driver
+    /// refuses it (`EOPNOTSUPP`).
+    CursorPlaneHotspot,
 }
 
 impl ClientCapability {
@@ -40,6 +46,7 @@ impl ClientCapability {
         match self {
             Self::UniversalPlanes => 2,
             Self::Atomic => 3,
+            Self::CursorPlaneHotspot => 6,
         }
     }
 }
@@ -188,6 +195,10 @@ impl AtomicRequest {
 /// How an atomic commit is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Commit {
+    /// Only asked whether the kernel would take it as a commit that needs
+    /// no mode set -- a flip's, or a plane's alone -- (`TEST_ONLY`):
+    /// nothing changes.
+    Test,
     /// Only asked whether the kernel would take it, a mode set allowed
     /// (`TEST_ONLY | ALLOW_MODESET`): nothing changes.
     TestModeset,
@@ -206,6 +217,7 @@ impl Commit {
     /// The request's flags.
     const fn flags(self) -> u32 {
         match self {
+            Self::Test => ATOMIC_TEST_ONLY,
             Self::TestModeset => ATOMIC_TEST_ONLY | ATOMIC_ALLOW_MODESET,
             Self::Modeset => ATOMIC_ALLOW_MODESET,
             Self::Flip(_) => ATOMIC_NONBLOCK | PAGE_FLIP_EVENT,
@@ -216,7 +228,7 @@ impl Commit {
     /// where no event is asked for.
     const fn user_data(self) -> u64 {
         match self {
-            Self::TestModeset | Self::Modeset => 0,
+            Self::Test | Self::TestModeset | Self::Modeset => 0,
             Self::Flip(number) => number,
         }
     }
@@ -772,6 +784,9 @@ mod tests {
         assert_eq!(Commit::Flip(7).user_data(), 7);
         assert_eq!(Commit::Modeset.user_data(), 0);
         assert_eq!(Commit::TestModeset.user_data(), 0);
+        // A test of a commit that needs no mode set: TEST_ONLY alone.
+        assert_eq!(Commit::Test.flags(), 0x0100);
+        assert_eq!(Commit::Test.user_data(), 0);
     }
 
     #[test]
