@@ -278,10 +278,6 @@ atomos-config = { features = ["recommended"], workspace = true }
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).
 atomos-cyclonedx = { workspace = true }
-# The order statistics a measurement of the desktop is said in, the
-# nearest rank's with their distribution-free intervals: its time from the
-# kernel's start to the compositor serving (measurement 0208).
-atomos-frametrace = { workspace = true }
 # A DRM descriptor's fdinfo read by the one reader of drm-usage-stats, and
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
@@ -315,6 +311,10 @@ atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 atomos-signer = { workspace = true }
+# The statistics a measurement of the desktop is said in (decision 0343):
+# its time from the kernel's start to the compositor serving, with each
+# percentile's confidence sequence (measurement 0208).
+atomos-statistics = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,

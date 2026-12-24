@@ -16,6 +16,12 @@
 #   overview-run-2          the overview claim's second run
 #   window-switcher-run-2   the window switcher claim's second run
 #
+# Beside them, first-frames.us is not taken from a capture: it holds the
+# first frame of each of the 20 runs, a line each in microseconds, that the
+# overview and window-switcher claims said in their records of 2026-12-22
+# 07:53 and 07:54 UTC (measurement 0184, after the review), copied by hand
+# from the evidence of the machine's trend.
+#
 #   sh make-fixtures.sh <capture-frames.tar>
 #
 # The capture of 2026-12-23 00:10 CET, on the image 20261222T2255Z, its
