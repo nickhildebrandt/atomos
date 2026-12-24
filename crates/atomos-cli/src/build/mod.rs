@@ -278,7 +278,7 @@ fn own_vault(
 /// building: the daemon the test lays over the image, which it reads again
 /// then. The db key every build needs, and reads before it builds.
 fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
-    if let Wanted::ATest = wanted {
+    if let Wanted::ATest(_) = wanted {
         programs.program(&atomos_programs::TESTD)?;
     }
     Ok(())
@@ -374,6 +374,8 @@ fn ready(
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
     crate::module::needs_met(std::slice::from_ref(place))??;
+    // What owns the links as asked (decision 0338), before anything reads it.
+    read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -507,7 +509,7 @@ fn unbound_refused(
     (display, config): (&str, &atomos_config::schema::Config),
 ) -> Result<(), Error> {
     match wanted {
-        Wanted::ATest => crate::machine::unbound_for_a_test(display, config),
+        Wanted::ATest(_) => crate::machine::unbound_for_a_test(display, config),
         Wanted::WhatShips => Ok(()),
     }
 }

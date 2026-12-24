@@ -75,6 +75,7 @@ struct Declared {
     packages: Vec<String>,
     opens: Vec<String>,
     reach: Reach,
+    preview: Option<String>,
     profile: String,
     undumpable: bool,
     opens_beneath: bool,
@@ -121,7 +122,7 @@ const RELEASE: &str = "release";
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 16] = [
+const FACTS: [&str; 17] = [
     "role",
     "host",
     "identifier",
@@ -132,6 +133,7 @@ const FACTS: [&str; 16] = [
     "data",
     "carried",
     "tested_on_machines",
+    "preview",
     "profile",
     "licence",
     "opens_beneath",
@@ -246,6 +248,7 @@ fn declared(
     }
     let set = set_of(package, text("set")?)?;
     let (carried, tested) = (truth("carried", true)?, truth("tested_on_machines", false)?);
+    let preview = preview_of(package, carried, facts.get("preview"))?;
     let declared = Declared {
         name: name.to_owned(),
         package: package.to_owned(),
@@ -259,6 +262,7 @@ fn declared(
         packages: texts("packages")?,
         opens: Vec::new(),
         reach: reach(package, carried, tested)?,
+        preview,
         profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
         undumpable: truth("undumpable", false)?,
         opens_beneath: truth("opens_beneath", false)?,
@@ -319,6 +323,37 @@ fn reach(package: &str, carried: bool, tested_on_machines: bool) -> Result<Reach
         (true, false) => Ok(Reach::Carried),
         (false, true) => Ok(Reach::TestedOnMachines),
         (false, false) => Ok(Reach::BuiltOnly),
+    }
+}
+
+/// The roadmap row until which only a test image's preview carries
+/// `package`'s program, as its `preview` declares it with the decision that
+/// makes the preview (`preview = { decision = "0338", until = "M21.27" }`);
+/// or why it is refused: a test image's preview lays a program a release
+/// ships beside the command line, so a preview of a program no image
+/// carries is refused. Whether the decision and the row are there, and
+/// what may ask the program, is §5 shipping's rule's (C-SHIPPING-1).
+fn preview_of(package: &str, carried: bool, fact: Option<&Fact>) -> Result<Option<String>, String> {
+    match fact {
+        None => Ok(None),
+        Some(Fact::Pairs(pairs))
+            if pairs.len() == 2
+                && pairs.contains_key("decision")
+                && pairs.contains_key("until") =>
+        {
+            if carried {
+                Ok(pairs.get("until").cloned())
+            } else {
+                Err(format!(
+                    "{package} declares `preview` and is not carried: a test image's preview \
+                     lays a program a release ships beside the command line"
+                ))
+            }
+        }
+        Some(_) => Err(format!(
+            "{package} declares `preview`, which is a table of the `decision` that makes the \
+             preview and the roadmap row it lasts `until`"
+        )),
     }
 }
 
@@ -592,7 +627,8 @@ fn written(derived: &Derived) -> String {
              opens: &[{opens}],
     reach: Reach::{reach:?},
     \
-             profile: {profile:?},
+             preview: {preview},
+    profile: {profile:?},
     undumpable: {undumpable},
     opens_beneath: {opens_beneath},
 }};
@@ -611,6 +647,10 @@ fn written(derived: &Derived) -> String {
             opens = opens.join(", "),
             data = data.join(", "),
             reach = declared.reach,
+            preview = declared
+                .preview
+                .as_ref()
+                .map_or_else(|| "None".to_owned(), |row| format!("Some({row:?})")),
             profile = declared.profile,
             undumpable = declared.undumpable,
             opens_beneath = declared.opens_beneath,
@@ -682,12 +722,14 @@ fn applications_written(text: &mut String, programs: &BTreeMap<String, Declared>
 /// services it takes (`desktop`) and its apps, with what each needs --
 /// but what every image's base carries -- the library's [`every_image`],
 /// which the power service's module tests hold equal to what the modules run on a
-/// machine of no declaration --, `beside` for
-/// every other program an image carries, which a release ships beside the
-/// command line, `tested` for one no root reaches yet that a machine's test
-/// runs and for every tool a machine's test runs, which the effect stage
-/// builds as they would ship, and `none` for every other program no root
-/// reaches yet.
+/// machine of no declaration --, `preview` for a program only a test
+/// image's preview carries until its roadmap row (decision 0338), which a
+/// release ships beside the command line and no other root reaches,
+/// `beside` for every other program an image carries, which a release
+/// ships beside the command line, `tested` for one no root reaches yet that
+/// a machine's test runs and for every tool a machine's test runs, which
+/// the effect stage builds as they would ship, and `none` for every other
+/// program no root reaches yet.
 fn sets(derived: &Derived) -> BTreeMap<&str, &'static str> {
     let Derived { programs, tools } = derived;
     let base: Vec<&str> = every_image().iter().map(|program| program.name).collect();
@@ -714,6 +756,7 @@ fn sets(derived: &Derived) -> BTreeMap<&str, &'static str> {
                 declared.reach,
             ) {
                 (true, _) => "desktop",
+                (false, Reach::Carried) if declared.preview.is_some() => "preview",
                 (false, Reach::Carried) => "beside",
                 (false, Reach::TestedOnMachines) => "tested",
                 (false, Reach::BuiltOnly) => "none",
@@ -732,7 +775,7 @@ fn lines(derived: &Derived) -> String {
          # every workspace member's [package.metadata.atomos] and @generated by\n\
          # crates/atomos-programs/tests/table.rs, written again by it under\n\
          # ATOMOS_BLESS=1: never edited by hand. A tool has no directory (-).\n\
-         # <program>\t<package>\t<directory>\t<profile>\t<set: desktop, beside, tested, none>\n",
+         # <program>\t<package>\t<directory>\t<profile>\t<set: desktop, preview, beside, tested, none>\n",
     );
     let sets = sets(derived);
     let rows = derived
@@ -780,8 +823,8 @@ fn the_table_is_what_the_workspace_s_manifests_declare() {
 /// Requirement: the release's shell steps read the same sets the programs
 /// do -- one derivation, two forms. Technique: equivalence of the two
 /// computations, the declarations' here and the library's. Oracle: the
-/// library's `desktop`, `beside`, and the programs and tools tested on
-/// machines, against this file's own closure.
+/// library's `desktop`, `beside` -- the previewed among them -- and the
+/// programs and tools tested on machines, against this file's own closure.
 #[test]
 fn the_sets_the_shell_reads_are_the_library_s() {
     let derived = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
@@ -796,7 +839,11 @@ fn the_sets_the_shell_reads_are_the_library_s() {
         programs.into_iter().map(|program| program.name).collect()
     };
     assert_eq!(named("desktop"), of_the_library(desktop()));
-    assert_eq!(named("beside"), of_the_library(beside()));
+    let (previewed, shipped): (Vec<_>, Vec<_>) = beside()
+        .into_iter()
+        .partition(|program| program.preview.is_some());
+    assert_eq!(named("beside"), of_the_library(shipped));
+    assert_eq!(named("preview"), of_the_library(previewed));
     let mut tested: Vec<&str> = PROGRAMS
         .iter()
         .filter(|program| program.reach == Reach::TestedOnMachines)
@@ -877,7 +924,10 @@ fn every_program_lives_in_its_role_s_directory_under_its_name() {
 /// identifier and its entry; data named by an identifier has one; a
 /// service the Desktop root takes, and whatever a carried program needs, is
 /// carried; a
-/// carried helper is started by a carried program. Technique: invariants
+/// carried helper is started by a carried program; a program only a test
+/// image's preview carries is shipped, and no ordinary image's set takes
+/// it -- neither the Desktop root, nor every image's base, nor a program
+/// that needs it (decision 0338). Technique: invariants
 /// over every row. Oracle: the Desktop Entry Specification (an entry is
 /// named by the identifier) and the definitions of the roles.
 #[test]
@@ -900,6 +950,16 @@ fn the_facts_of_every_program_hold_together() {
                 "{program:?}"
             );
         }
+        if program.preview.is_some() {
+            assert!(program.carried(), "{program:?}");
+            assert!(!desktop().contains(&program), "{program:?}");
+            assert!(!every_image().contains(&program), "{program:?}");
+            assert!(
+                PROGRAMS.iter().all(|other| other.preview.is_some()
+                    || !other.needs.iter().any(|need| need.name == program.name)),
+                "{program:?}"
+            );
+        }
         if program.carried() && program.role == Role::Helper {
             assert!(
                 PROGRAMS.iter().any(|other| other.carried()
@@ -913,7 +973,7 @@ fn the_facts_of_every_program_hold_together() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 22] = [
+const REFUSALS: [(&str, bool, &str); 24] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -999,6 +1059,17 @@ const REFUSALS: [(&str, bool, &str); 22] = [
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",
         true,
         "declares `tested_on_machines` and is carried",
+    ),
+    (
+        "role = \"service\"\npreview = \"M21.27\"\n",
+        true,
+        "`preview`, which is a table of the `decision`",
+    ),
+    (
+        "carried = false\nrole = \"service\"\n\
+         preview = { decision = \"0338\", until = \"M21.27\" }\n",
+        true,
+        "declares `preview` and is not carried",
     ),
     (
         "role = \"app\"\nidentifier = \"org.gnome.Calculator\"\n",
