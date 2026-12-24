@@ -146,7 +146,8 @@ fn key_of(line: &[u8]) -> &[u8] {
 
 /// The UKI's `os-release`, its `.osrel`, which the boot menu names an entry
 /// by: the image's own, `release`, without the fields systemd-boot takes an
-/// entry's version from ([`RANKED`]).
+/// entry's version from: `IMAGE_VERSION`, `VERSION`, `VERSION_ID` and
+/// `BUILD_ID`.
 ///
 /// systemd-boot ranks two entries of one sort key by their versions before
 /// their names (`boot_entry_compare`), and an atomos image's version is its
