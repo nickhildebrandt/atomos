@@ -1116,7 +1116,8 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     let networks = section(Section::Networks)?;
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
-    let fitted = atomos_engine::deliver::fitted_for_a_test(cmdline.trim_end_matches(['\0', '\n']));
+    let fitted =
+        atomos_test_image::fitting::fitted_for_a_test(cmdline.trim_end_matches(['\0', '\n']));
     let system = match image.format {
         Format::Uki => Some(crate::slot::Slot::beside(path, &cmdline)?),
         _ => None,

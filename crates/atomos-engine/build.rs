@@ -4,7 +4,7 @@
 //! module, worked out rather than typed.
 //!
 //! A kept step's result, a compressed block, what was read of an index, a
-//! rescue shell, a recipe's result, a test image: each is kept under a key
+//! rescue shell, a recipe's result: each is kept under a key
 //! that says what it was made of, and not how atomos made it. A change to
 //! that -- how the sandbox runs a step, which candidate a package resolves
 //! to, how a result is written down -- must not be served what the old code
@@ -24,7 +24,7 @@ use std::path::Path;
 /// Each kind of result the engine keeps, by the constant its epoch is
 /// written as, the modules of this crate whose code makes it -- the rest of
 /// what it reaches is worked out -- and what the constant says.
-const KEPT: [(&str, &[&str], &str); 6] = [
+const KEPT: [(&str, &[&str], &str); 5] = [
     (
         "STEPS",
         &["run"],
@@ -57,12 +57,6 @@ const KEPT: [(&str, &[&str], &str); 6] = [
         "What a kept recipe's result is named by besides the recipe's own key \
          (decision 0056): the engine's code that ran it -- the facility, its \
          environment and its sandbox.",
-    ),
-    (
-        "TESTED",
-        &["deliver"],
-        "What a kept test image is named by besides the image it is made from \
-         and the test daemon: the code that fits it for a test.",
     ),
 ];
 

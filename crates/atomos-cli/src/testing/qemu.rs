@@ -1002,7 +1002,7 @@ pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<
 /// Whether `said` shows a start after the stand-in for atomos Setup staged
 /// the vault's seal: `atomos-init` speaking after its line.
 pub(crate) fn started_again_after_staging(said: &str) -> bool {
-    said.find(atomos_engine::deliver::SETUP_STAGED)
+    said.find(atomos_test_image::fitting::SETUP_STAGED)
         .is_some_and(|at| said[at..].contains("atomos-init: "))
 }
 
@@ -1742,7 +1742,7 @@ pub(super) mod tests {
     fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
         use std::io::{BufRead as _, BufReader, Write as _};
 
-        use atomos_engine::deliver::SETUP_STAGED;
+        use atomos_test_image::fitting::SETUP_STAGED;
 
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = deep_run(&temporary);
@@ -1923,7 +1923,7 @@ pub(super) mod tests {
 
     #[test]
     fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_its_line() {
-        use atomos_engine::deliver::SETUP_STAGED;
+        use atomos_test_image::fitting::SETUP_STAGED;
 
         use super::started_again_after_staging;
 
