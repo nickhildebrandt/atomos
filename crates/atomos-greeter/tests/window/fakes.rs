@@ -28,6 +28,8 @@ use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::message::{self, Message};
 use serde_json::{Value, json};
 
@@ -443,11 +445,28 @@ impl Drop for Rig {
     }
 }
 
-/// The accounts the real daemon reads: two persons, the greeter's, root.
-pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                                 atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-                                 bob:x:1001:1001:Bob Example:/home/bob:/bin/bash\n\
-                                 alice:x:1000:1000:Alice Example:/home/alice:/bin/bash\n";
+/// The accounts the real daemon finds in the user database: two persons,
+/// the greeter's, root -- as systemd's multiplexer answers them (decision
+/// 0317).
+fn accounts() -> Records {
+    let account = |name: &str, uid: u32, real_name: &str, shell: &str| {
+        let mut record = user(name, uid);
+        if !real_name.is_empty() {
+            record["realName"] = real_name.into();
+        }
+        record["shell"] = shell.into();
+        record
+    };
+    Records {
+        users: vec![
+            account("root", 0, "root", "/bin/bash"),
+            account("atomos-greeter", 990, "", "/usr/sbin/nologin"),
+            account("bob", 1001, "Bob Example", "/bin/bash"),
+            account("alice", 1000, "Alice Example", "/bin/bash"),
+        ],
+        ..Records::default()
+    }
+}
 
 /// A stack that authenticates by a checker's verdict: `pam_exec` runs the
 /// shell with the password on its standard input and a NUL after it, told
@@ -492,6 +511,8 @@ pub(crate) struct Daemon {
     pub(crate) directory: tempfile::TempDir,
     pub(crate) started: Arc<Started>,
     served: Arc<Served>,
+    /// The user database the daemon asks, served for as long as it is.
+    database: Multiplexer,
 }
 
 impl Drop for Daemon {
@@ -528,14 +549,16 @@ impl Daemon {
                 panic!("{}: {}", path.display(), atomos_error::said(&error))
             });
         };
-        write(&root.join("passwd"), PASSWD);
+        let database =
+            Multiplexer::serving(&root.join("userdb/io.systemd.Multiplexer"), accounts())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let pam = root.join("pam.d");
         std::fs::create_dir(&pam).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         write(&pam.join("atomos-login"), stack);
         write(&root.join("attempts"), attempts);
         let started = Arc::new(Started::default());
         let daemon = Arc::new(Served {
-            passwd: root.join("passwd"),
+            accounts: server::Lookup::new(Database::at(database.socket().to_path_buf(), WITHIN)),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&root.join("attempts"), NOW).0),
             list: Blocklist::common()
@@ -544,7 +567,7 @@ impl Daemon {
             clock: || NOW,
             answer_within: Timeout::Answer.duration(),
             step_within: Timeout::Answer.duration(),
-            identify: Box::new(|_, _, _| Caller::Greeter),
+            identify: Box::new(|_, _| Caller::Greeter),
             served: Places::new(),
             running: Arc::new(Places::new()),
         });
@@ -556,7 +579,27 @@ impl Daemon {
             directory,
             started,
             served: daemon,
+            database,
         }
+    }
+
+    /// The user database answering the daemon, or failing every lookup
+    /// as systemd's multiplexer does with no service behind it
+    /// (`ServiceNotAvailable`).
+    pub(crate) fn answering(&self, answers: bool) {
+        self.database.answer(if answers {
+            accounts()
+        } else {
+            Records {
+                failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+                ..accounts()
+            }
+        });
+    }
+
+    /// How many lookups the daemon asked of the user database.
+    pub(crate) fn asked(&self) -> usize {
+        self.database.calls()
     }
 
     /// A connection to it, as the compositor makes one for the greeter.

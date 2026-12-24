@@ -41,6 +41,7 @@ use atomos_journal::Priority;
 use atomos_polkit_agent_model::accounts::{self, Identity};
 use atomos_polkit_agent_model::conversation::Outcome;
 use atomos_polkit_agent_model::request::Request;
+use atomos_user_database::Database;
 use gio::prelude::*;
 
 use crate::authentication::{Authentication, Journal};
@@ -62,8 +63,8 @@ pub struct Settings {
     pub helper: PathBuf,
     /// Where processes and sessions are read.
     pub places: Places,
-    /// The account database.
-    pub accounts: PathBuf,
+    /// The user database.
+    pub accounts: Database,
     /// The locale polkitd translates the messages it sends in.
     pub locale: String,
     /// Where the agent says what happened.
@@ -372,8 +373,26 @@ impl Inner {
             .await
             .and_then(|answer| answer.get::<(String,)>())
             .map(|(owner,)| owner);
-        let passwd = std::fs::read_to_string(&self.settings.accounts).unwrap_or_default();
-        let authority = accounts::uid(&passwd, &self.settings.authority);
+        // A database that does not answer names no authority: nothing is
+        // carried out, and why is said.
+        let authority = match self
+            .settings
+            .accounts
+            .user_by_name(&self.settings.authority)
+        {
+            Ok(user) => user.map(|user| user.uid),
+            Err(error) => {
+                self.say(
+                    Priority::Error,
+                    &format!(
+                        "{} is not looked up, so no call is taken for polkitd's: {}",
+                        self.settings.authority,
+                        atomos_error::said(&error)
+                    ),
+                );
+                None
+            }
+        };
         user.is_some()
             && user == authority
             && owner.as_deref() == Some(sender)
@@ -447,8 +466,25 @@ impl Inner {
                 atomos_error::said(&foreign)
             ));
         }
-        let passwd = std::fs::read_to_string(&self.settings.accounts).unwrap_or_default();
-        let identities = accounts::identities(&passwd, &request.users);
+        let identities: Vec<Identity> = match self
+            .settings
+            .accounts
+            .users_by_uid(request.users.iter().copied())
+        {
+            Ok(listing) => {
+                if let Some(left_out) = listing.left_out() {
+                    self.say(Priority::Warning, &left_out);
+                }
+                listing.users.iter().map(Identity::of).collect()
+            }
+            Err(unanswered) => {
+                return refused(format!(
+                    "{}: {}",
+                    request.action,
+                    atomos_error::said(&unanswered)
+                ));
+            }
+        };
         if identities.is_empty() {
             return refused(format!(
                 "{}: no user offered has an account here",

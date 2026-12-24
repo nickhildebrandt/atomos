@@ -44,7 +44,7 @@
 
 use atomos_peer::{InSession, SessionKind};
 
-use crate::people::Account;
+use crate::people::Listed;
 
 /// The greeter's account, a service user of its own (CONTRIBUTING §12b).
 pub const GREETER_ACCOUNT: &str = "atomos-greeter";
@@ -133,20 +133,24 @@ pub fn session_unit(account: &str) -> String {
 }
 
 /// The caller a process is, found `in` a session of one of [`SESSIONS`]
-/// and running as `uid`: `greeter` is the greeter's account's uid, where
-/// the image has the account, and `people` the persons who may log in.
+/// and running as `uid`, as `listed` names the greeter's account and the
+/// persons who may log in: asked only of a session's leader of a kind
+/// answered, so that no other process makes the daemon ask the user
+/// database.
 #[must_use]
-pub fn of(found: &InSession, uid: u32, greeter: Option<u32>, people: &[Account]) -> Caller {
+pub fn of(found: &InSession, uid: u32, listed: &dyn Fn() -> Listed) -> Caller {
     if !found.leader {
         return Caller::Other;
     }
     match found.kind {
-        0 if greeter == Some(uid) => Caller::Greeter,
-        1 => people
-            .iter()
+        0 if listed().greeter == Some(uid) => Caller::Greeter,
+        1 => listed()
+            .people
+            .unwrap_or_default()
+            .into_iter()
             .find(|person| person.uid == uid)
             .map_or(Caller::Other, |person| Caller::Session {
-                account: person.person.account.clone(),
+                account: person.person.account,
             }),
         _ => Caller::Other,
     }
@@ -157,17 +161,26 @@ mod tests {
     use atomos_peer::InSession;
 
     use super::{Caller, DESKTOP_SESSION, GREETER_SESSION, SESSIONS, of, session_unit};
-    use crate::people::Account;
+    use crate::people::{Account, Listed};
     use crate::protocol::Person;
 
-    fn people() -> Vec<Account> {
-        vec![Account {
-            person: Person {
-                account: "alice".to_owned(),
-                name: "Alice".to_owned(),
-            },
-            uid: 1000,
-        }]
+    /// alice, a person, listed; the greeter's account's uid `greeter`.
+    fn people(greeter: Option<u32>) -> impl Fn() -> Listed {
+        move || Listed {
+            people: Some(vec![Account {
+                person: Person {
+                    account: "alice".to_owned(),
+                    name: "Alice".to_owned(),
+                },
+                uid: 1000,
+            }]),
+            greeter,
+        }
+    }
+
+    /// A listing the test holds is never asked.
+    fn unasked() -> Listed {
+        panic!("asked of the user database")
     }
 
     /// Found in a session of the kind `kind`, as its leader or not.
@@ -210,49 +223,45 @@ mod tests {
     #[test]
     fn the_greeter_is_its_account_leading_a_greeter_s_session() {
         assert_eq!(
-            of(&found(0, true), 990, Some(990), &people()),
+            of(&found(0, true), 990, &people(Some(990))),
             Caller::Greeter
         );
         // Another account leading it, an image without the greeter's
-        // account, and a process the leader started.
-        assert_eq!(
-            of(&found(0, true), 1000, Some(990), &people()),
-            Caller::Other
-        );
-        assert_eq!(of(&found(0, true), 990, None, &people()), Caller::Other);
-        assert_eq!(
-            of(&found(0, false), 990, Some(990), &people()),
-            Caller::Other
-        );
+        // account, and a process the leader started -- which asks nothing.
+        assert_eq!(of(&found(0, true), 1000, &people(Some(990))), Caller::Other);
+        assert_eq!(of(&found(0, true), 990, &people(None)), Caller::Other);
+        assert_eq!(of(&found(0, false), 990, &unasked), Caller::Other);
+        // A database that does not answer, the greeter's uid kept from its
+        // last answer: the greeter still.
+        let kept = || Listed {
+            people: None,
+            greeter: Some(990),
+        };
+        assert_eq!(of(&found(0, true), 990, &kept), Caller::Greeter);
     }
 
     #[test]
     fn a_lock_screen_is_a_person_leading_a_desktop_session() {
         assert_eq!(
-            of(&found(1, true), 1000, Some(990), &people()),
+            of(&found(1, true), 1000, &people(Some(990))),
             Caller::Session {
                 account: "alice".to_owned()
             }
         );
         // Somebody who is no person of this machine; a role, an input
-        // method or an app the session started; the greeter's account.
-        assert_eq!(
-            of(&found(1, true), 1001, Some(990), &people()),
-            Caller::Other
-        );
-        assert_eq!(
-            of(&found(1, false), 1000, Some(990), &people()),
-            Caller::Other
-        );
-        assert_eq!(
-            of(&found(1, true), 990, Some(990), &people()),
-            Caller::Other
-        );
-        // A kind of no index answered.
-        assert_eq!(
-            of(&found(2, true), 1000, Some(990), &people()),
-            Caller::Other
-        );
+        // method or an app the session started, which asks nothing; the
+        // greeter's account.
+        assert_eq!(of(&found(1, true), 1001, &people(Some(990))), Caller::Other);
+        assert_eq!(of(&found(1, false), 1000, &unasked), Caller::Other);
+        assert_eq!(of(&found(1, true), 990, &people(Some(990))), Caller::Other);
+        // A kind of no index answered, which asks nothing.
+        assert_eq!(of(&found(2, true), 1000, &unasked), Caller::Other);
+        // A database that does not answer names no person.
+        let unlisted = || Listed {
+            people: None,
+            greeter: Some(990),
+        };
+        assert_eq!(of(&found(1, true), 1000, &unlisted), Caller::Other);
     }
 
     #[test]

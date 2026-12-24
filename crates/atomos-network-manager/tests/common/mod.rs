@@ -47,6 +47,7 @@ use atomos_network_plan::{
     OrderedPlan, Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
 };
 use atomos_syscall::event::PollFd;
+use atomos_user_database::multiplexer::{Multiplexer, Records};
 use atomos_varlink::message::Call;
 use serde_json::{Map, Value};
 
@@ -542,6 +543,17 @@ pub(crate) const EVERYTHING: Scope = Scope {
     administers: true,
 };
 
+/// A user database in `directory` that holds none of the table's
+/// accounts: an image without its agents, whose start says nothing of
+/// them.
+pub(crate) fn no_agents(directory: &Path) -> Multiplexer {
+    Multiplexer::serving(
+        &directory.join("io.systemd.Multiplexer"),
+        Records::default(),
+    )
+    .expect("the multiplexer serving")
+}
+
 /// A server on a socket in `directory`, the test's own account holding
 /// `scope`, and the socket's path.
 pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
@@ -549,13 +561,17 @@ pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
     // The image has a firewall's writer, of another uid: enforcement is
     // asked for at all only where one holds it.
     let firewall = uid.wrapping_add(1).max(1);
-    let passwd = format!(
-        "tester:x:{uid}:{uid}::/:/bin/false\natomos-firewall:x:{firewall}:{firewall}::/:/bin/false\n"
-    );
     let path = directory.join("socket");
     let server = Server::bind(
         &path,
-        Scopes::of(&passwd, &[("tester", scope), ("atomos-firewall", ANYONE)]),
+        Scopes::of(
+            &[("tester", scope), ("atomos-firewall", ANYONE)],
+            |account| match account {
+                "tester" => Some(uid),
+                "atomos-firewall" => Some(firewall),
+                _ => None,
+            },
+        ),
     )
     .expect("the socket");
     (server, path)

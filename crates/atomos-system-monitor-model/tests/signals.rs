@@ -19,6 +19,16 @@ use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source as _;
 use atomos_system_monitor_model::signal::{Action, Error, Target};
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::{Database, WITHIN};
+
+/// A user database these tests never ask: a signal names no account, and
+/// a test never asks the machine's own (§7).
+fn never_asked() -> Database {
+    Database::at(
+        std::path::PathBuf::from("/nonexistent/io.systemd.Multiplexer"),
+        WITHIN,
+    )
+}
 
 /// A process of this user's that waits, long enough for any test.
 fn sleeper() -> Child {
@@ -65,7 +75,7 @@ fn reaches(child: &Child, options: WaitIdOptions) -> State {
 
 #[test]
 fn end_pause_and_resume_reach_the_person_s_own_process() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     reader.send(&target, Action::Pause).expect("paused");
@@ -89,7 +99,7 @@ fn end_pause_and_resume_reach_the_person_s_own_process() {
 
 #[test]
 fn force_stop_ends_the_process_at_once() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     reader.send(&target, Action::ForceStop).expect("stopped");
@@ -99,7 +109,7 @@ fn force_stop_ends_the_process_at_once() {
 
 #[test]
 fn another_user_s_process_is_refused_before_any_signal() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let mut target = target_of(&child, &reader);
     target.uid = reader.own_uid().wrapping_add(1);
@@ -118,7 +128,7 @@ fn another_user_s_process_is_refused_before_any_signal() {
 
 #[test]
 fn a_process_whose_start_differs_is_gone_and_untouched() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let mut target = target_of(&child, &reader);
     target.start_ticks += 1;
@@ -134,7 +144,7 @@ fn a_process_whose_start_differs_is_gone_and_untouched() {
 
 #[test]
 fn a_process_that_ended_is_gone() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     child.kill().expect("killed");
@@ -151,7 +161,7 @@ fn a_process_that_ended_is_gone() {
 
 #[test]
 fn the_kernel_refuses_another_user_s_process_the_model_let_through() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let owner = status::read(&std::fs::read("/proc/1/status").expect("the first process's status"))
         .expect("a status")
         .real_uid;

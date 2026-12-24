@@ -62,6 +62,9 @@ atomos-journal = { workspace = true }
 # The model: the processes, the resources and the file systems, read from
 # the kernel and signalled, without a screen.
 atomos-system-monitor-model = { workspace = true }
+# The machine's user database, which the model names the accounts by
+# (decision 0317).
+atomos-user-database = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
@@ -77,6 +80,8 @@ atomos-desktop-testkit = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database the tests' source names its accounts by.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }
 
