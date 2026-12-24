@@ -30,6 +30,7 @@
 //! -- and its UTF-8 is asked for where it matters ([`Text::to_str`]).
 
 use std::fmt;
+use std::str::FromStr;
 
 /// The deepest a POD nests: a container -- a struct, an object, a
 /// sequence -- inside another at most this many times. What PipeWire's
@@ -292,10 +293,10 @@ impl Text {
     }
 }
 
-impl TryFrom<&str> for Text {
-    type Error = Error;
+impl FromStr for Text {
+    type Err = Error;
 
-    fn try_from(text: &str) -> Result<Self, Error> {
+    fn from_str(text: &str) -> Result<Self, Error> {
         Self::new(text)
     }
 }
@@ -1368,7 +1369,7 @@ mod tests {
         let latin = text(&[b'n', 0xE9]);
         assert_eq!(latin.to_str(), None);
         assert_eq!(latin.to_string(), "n\u{FFFD}");
-        let utf = Text::try_from("caf\u{E9}").expect("no zero");
+        let utf: Text = "caf\u{E9}".parse().expect("no zero");
         assert_eq!(utf.to_str(), Some("caf\u{E9}"));
         assert_eq!(utf.as_bytes(), "caf\u{E9}".as_bytes());
     }
