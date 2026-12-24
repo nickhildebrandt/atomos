@@ -40,8 +40,10 @@
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
 //! And a run of the acceptance tests [`measured`] for coverage, each
-//! machine's programs counting onto a share of its own; and the directory
-//! of the run of the CI driver a test is part of, [`driver_run`].
+//! machine's programs counting onto a share of its own; the directory of
+//! the run of the CI driver a test is part of, [`driver_run`]; and a
+//! directory of atomos's programs a test hands `--programs`, each a link:
+//! [`programs`].
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And whether a run compares with its golden files or blesses them, the
 //! one reading of `ATOMOS_BLESS`: [`golden`].
@@ -119,6 +121,7 @@ pub mod peers;
 mod polled;
 pub mod prefaced;
 pub mod processes;
+pub mod programs;
 pub mod properties;
 pub mod published;
 pub mod qemu;

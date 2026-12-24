@@ -1982,10 +1982,18 @@ fn vaulted_gw(name: &str) -> Workspace {
 /// `atomos build` of `gw` in `at`, made by [`vaulted_gw`]: a build that
 /// stops before anything is fetched, with what it said.
 fn built_to_its_init(at: &Path) -> String {
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(at, &["atomos-init"]);
     let (ok, said) = run(
         at,
-        &common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT]),
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[PHRASE],
     );
     assert!(!ok, "{said}");
@@ -2018,7 +2026,7 @@ fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writ
     assert!(
         said.contains("holds passphrase_gw, so the machine gw was built before")
             && said.contains("Nothing has been written. Bring the machine's keys directory")
-            && !said.contains("not-there"),
+            && !said.contains("atomos-init is not in"),
         "{said}"
     );
     assert!(!keys.exists(), "nothing made where the keys were: {said}");
@@ -2029,10 +2037,19 @@ fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writ
     );
     // Held by the vault's names, which need no key: a build without an
     // administrator's key -- an automatic one -- is held to it as well.
+    let programs = common::stand_ins_but(&at, &["atomos-init"]);
     let (ok, said) = run_as(
         &at,
         &at.join("no-administrator-key"),
-        &common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT]),
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[],
     );
     assert!(
@@ -2045,7 +2062,7 @@ fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writ
     let said = built_to_its_init(&at);
     assert!(
         said.contains("Bring the machine's vault")
-            && said.contains("not-there")
+            && said.contains("atomos-init is not in")
             && !said.contains("were made by this build"),
         "{said}"
     );
@@ -2085,7 +2102,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     // Held to the vault, the build goes on past it, to the init it lacks.
     let said = built_to_its_init(&at);
     assert!(
-        said.contains("Bring the machine's vault") && said.contains("not-there"),
+        said.contains("Bring the machine's vault") && said.contains("atomos-init is not in"),
         "{said}"
     );
 

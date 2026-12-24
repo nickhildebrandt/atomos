@@ -92,8 +92,6 @@ pub(crate) const LOOKED_AT: usize = 4096;
 pub(crate) struct Asked<'a> {
     /// The image's memory, in mebibytes, where the command line says.
     pub(crate) memory: Option<NonZeroU64>,
-    /// The daemon laid over the image and over the prober.
-    pub(crate) testd: Option<&'a PathBuf>,
     /// The record of the run every report is written from, where a report
     /// is asked for: one for every machine the command tests.
     pub(crate) recording: Option<&'a record::Recording>,
@@ -639,7 +637,7 @@ fn built_for_a_test(
             command,
         ),
         Inputs::NOW,
-        Wanted::ATest(asked.testd),
+        Wanted::ATest,
         (output, asked.asking),
         Afterwards::Told,
     )?;
@@ -2045,7 +2043,6 @@ mod tests {
     pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
         super::Asked {
             memory: None,
-            testd: None,
             recording: None,
             vault: None,
             opened: None,

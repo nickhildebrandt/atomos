@@ -14,7 +14,6 @@ use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
 use atomos_output::Output;
-use atomos_programs::every_image;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 
 use super::enrolling::Enrolled;
@@ -89,8 +88,7 @@ pub(super) fn prober(
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
-    let carried = asked.building.programs.only(&every_image());
-    let building = prober_where(&asked.building, (&carried, &named), &cache, &keys);
+    let building = prober_where(&asked.building, &named, &cache, &keys);
     let made = prober_made(
         (root, &at),
         (&config, &lock, &building),
@@ -126,7 +124,7 @@ where
         &crate::reading::Place,
         (&Where<'_>, &crate::cache::Commanding),
         crate::program::Inputs<'_>,
-        Wanted<'_>,
+        Wanted,
         (&Output, &crate::vault::Asking),
         Afterwards,
     ) -> Result<crate::build::Made, Error>,
@@ -208,20 +206,19 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
 
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,
-/// only the programs every image carries, `carried`
-/// ([`every_image`]),
-/// and how much the cache may keep. Never the project's keys, nor its
-/// settings or the other programs: the prober is no machine of the project
-/// ([`own_keys`]).
+/// only where atomos's programs are, of which its configuration asks for
+/// the init and the time service every image carries, and how much the
+/// cache may keep. Never the project's keys, nor its settings: the prober
+/// is no machine of the project ([`own_keys`]).
 fn prober_where<'a>(
     building: &Where<'a>,
-    (carried, named): (&'a [crate::command_line::arguments::ProgramAt], &'a PathBuf),
+    named: &'a PathBuf,
     cache: &'a PathBuf,
     keys: &'a PathBuf,
 ) -> Where<'a> {
     Where {
         output: Some(named),
-        programs: crate::program::Given(carried),
+        programs: building.programs,
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
@@ -753,8 +750,7 @@ pub(super) mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        around, consoles_kept, every_image, kept_for_a_test, laid_in, over, shared_with, taken,
-        workspace,
+        around, consoles_kept, kept_for_a_test, laid_in, over, shared_with, taken, workspace,
     };
 
     #[test]
@@ -1613,40 +1609,24 @@ pub(super) mod tests {
 
         use crate::program::Where;
 
-        let (project, named, cache, keys, init, time, other) = (
+        let (project, named, cache, keys, programs, other) = (
             PathBuf::from("/project/keys"),
             PathBuf::from("/cache/prober/prober"),
             PathBuf::from("/cache/prober/cache"),
             PathBuf::from("/cache/prober/prober.atomos.keys"),
-            PathBuf::from("/bin/init"),
-            PathBuf::from("/bin/time"),
+            PathBuf::from("/release"),
             PathBuf::from("/project/elsewhere"),
         );
-        // Every program elsewhere, the init and the time service where each is.
-        let programs: Vec<_> = crate::program::every_program_at(&other)
-            .into_iter()
-            .map(|mut given| {
-                if given.program == &atomos_programs::INIT {
-                    given.path.clone_from(&init);
-                } else if given.program == &atomos_programs::TIME {
-                    given.path.clone_from(&time);
-                }
-                given
-            })
-            .collect();
         let building = Where {
             output: Some(&other),
-            programs: crate::program::Given(&programs),
-            manual: Some(&other),
-            desktop: Some(&other),
+            programs: crate::shipped::Directory::named(&programs),
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
             settings: Some(&other),
             new_policy_key: true,
         };
-        let carried = building.programs.only(&every_image());
-        let prober = super::prober_where(&building, (&carried, &named), &cache, &keys);
+        let prober = super::prober_where(&building, &named, &cache, &keys);
         assert_eq!(
             prober.keys,
             Some(&keys),
@@ -1654,23 +1634,13 @@ pub(super) mod tests {
         );
         assert_eq!(prober.cache, Some(&cache));
         assert_eq!(prober.output, Some(&named));
+        // atomos's programs where the test takes them from: the prober's
+        // configuration asks for the init and the time service alone.
         assert_eq!(
-            (
-                prober.program(atomos_programs::INIT.name),
-                prober.program(atomos_programs::TIME.name),
-                prober.cache_size
-            ),
-            (Some(&init), Some(&time), Some(7))
+            (prober.programs, prober.cache_size),
+            (crate::shipped::Directory::named(&programs), Some(7))
         );
-        for program in atomos_programs::beside() {
-            if !every_image().contains(&program) {
-                assert_eq!(prober.program(program.name), None, "{}", program.name);
-            }
-        }
-        assert_eq!(
-            (prober.manual, prober.desktop, prober.settings),
-            (None, None, None)
-        );
+        assert_eq!(prober.settings, None);
         assert!(!prober.new_policy_key);
     }
 
@@ -1710,7 +1680,7 @@ pub(super) mod tests {
             move |place: &crate::reading::Place,
                   (_, command): (&crate::program::Where<'_>, &crate::cache::Commanding),
                   inputs: crate::program::Inputs<'_>,
-                  wanted: crate::program::Wanted<'_>,
+                  wanted: crate::program::Wanted,
                   _: (&atomos_output::Output, &crate::vault::Asking),
                   afterwards: crate::build::Afterwards| {
                 assert_eq!(place.file(), named);
