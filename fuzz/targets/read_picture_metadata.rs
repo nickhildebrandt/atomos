@@ -1,14 +1,13 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-//! A photo's metadata, read by `atomos-image-viewer-model` through its
+//! A photo's metadata, read by `atomos-metadata` through its
 //! allow-list from a JPEG, PNG or TIFF a person opens, which anyone may
 //! have made (§7: every parser boundary). The reading ends in a record or
 //! a refusal, never in a panic; a record written without its location
 //! reads back without it, and a JPEG given its metadata afresh -- the
 //! lossless save of a turned photo -- reads back with that orientation.
 
-use atomos_image_viewer_model::metadata::{self, Privacy, exif, jpeg};
-use atomos_image_viewer_model::saving::Location;
+use atomos_metadata::{Location, Privacy, exif, jpeg};
 
 /// One run: the bytes read as metadata; the record written again without
 /// its location, its public entries read back unchanged and fitting a
@@ -16,13 +15,15 @@ use atomos_image_viewer_model::saving::Location;
 /// for a JPEG, written into the bytes as the lossless save of a turned
 /// photo, which reads back with that orientation.
 fn exercise(data: &[u8]) {
-    let Ok(record) = metadata::read(data) else {
+    let Ok(record) = atomos_metadata::read(data) else {
         return;
     };
     let public: Vec<&exif::Entry> = record
         .entries
         .iter()
-        .filter(|entry| metadata::privacy(entry.directory, entry.tag) == Some(Privacy::Public))
+        .filter(|entry| {
+            atomos_metadata::privacy(entry.directory, entry.tag) == Some(Privacy::Public)
+        })
         .collect();
     let written = record
         .exif(Location::Removed, 1)
@@ -31,7 +32,7 @@ fn exercise(data: &[u8]) {
         written.len() <= jpeg::LARGEST_BLOCK,
         "a record read fits its segment"
     );
-    let again = exif::read(&written).expect("a block the model wrote reads back");
+    let again = exif::read(&written).expect("a block the writer wrote reads back");
     assert_eq!(
         again.entries.iter().collect::<Vec<_>>(),
         public,
@@ -43,7 +44,7 @@ fn exercise(data: &[u8]) {
             .exif(Location::Kept, 6)
             .expect("a record read is written"),
     )
-    .expect("a block the model wrote");
+    .expect("a block the writer wrote");
     assert_eq!(
         kept.entries, record.entries,
         "every entry stays with the location"
@@ -56,7 +57,7 @@ fn exercise(data: &[u8]) {
                 .expect("a record read is written"),
         )
         .expect("a JPEG whose metadata was read is written");
-        let read = metadata::read(&turned).map(|record| record.orientation);
+        let read = atomos_metadata::read(&turned).map(|record| record.orientation);
         assert_eq!(read, Ok(Some(6)), "a turned JPEG says its orientation");
     }
 }

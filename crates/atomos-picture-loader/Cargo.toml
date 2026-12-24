@@ -31,7 +31,7 @@ name = "confined"
 # system calls (decision 0139).
 atomos-confinement = { workspace = true }
 # The one metadata reader (decision 0233), run beside the decoder.
-atomos-image-viewer-model = { workspace = true }
+atomos-metadata = { workspace = true }
 # The protocol the helper answers in.
 atomos-picture = { workspace = true }
 # A frame's memory made, filled and sealed, and sent beside its header.
