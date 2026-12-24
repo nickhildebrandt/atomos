@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The window: a header bar, the tabs of its pages, the Vim status bar, the
-//! folder it opened at the start (`crate::folder_pane`), and
-//! the visible page's properties beside or below the text (GNOME Text
-//! Editor 51.0's `EditorWindow`, `src/editor-window.c`,
-//! `src/editor-window-actions.c`, `src/editor-window-dnd.c`).
+//! folder it opened at the start (`crate::folder_pane`), and the visible
+//! page's properties at the end, both in the kit's utility panes
+//! (`atomos_desktop_kit::utility_pane`), beside the text, over it, or as
+//! bottom sheets, as the width asks (GNOME Text Editor 51.0's
+//! `EditorWindow`, `src/editor-window.c`, `src/editor-window-actions.c`,
+//! `src/editor-window-dnd.c`).
 //!
 //! The window is a view: the [`Session`] owns its documents, and
 //! [`Windows`] opens them in it; the window shows the visible page's title,
@@ -19,6 +21,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
+use atomos_desktop_kit::utility_pane::UtilityPane;
 use sourceview5::prelude::BufferExt as _;
 
 use crate::application::Windows;
@@ -213,24 +216,8 @@ impl Window {
             .sync_create()
             .build();
 
-        self.bind_property("show-properties", &*imp.properties_button, "active")
-            .bidirectional()
-            .sync_create()
-            .build();
-        imp.bottom_sheet.connect_open_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |sheet| window.set_show_properties(sheet.is_open())
-        ));
-        imp.split_view.connect_show_sidebar_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |split| {
-                if window.imp().multi_layout.layout_name().as_deref() == Some("wide") {
-                    window.set_show_properties(split.shows_sidebar());
-                }
-            }
-        ));
+        // The pane's own action: Alt+Return and the header's toggle.
+        self.add_action(&imp.properties_utility_pane.action("toggle-properties"));
 
         self.set_up_folder();
         self.follow_tab_view();
@@ -245,17 +232,12 @@ impl Window {
     /// over the text closed once it has opened one.
     fn set_up_folder(&self) {
         let imp = self.imp();
-        self.bind_property("show-folder", &*imp.folder_button, "active")
-            .bidirectional()
+        let utility = &imp.folder_utility_pane;
+        self.add_action(&utility.action("toggle-folder"));
+        utility
+            .bind_property("available", &*imp.folder_button, "visible")
             .sync_create()
             .build();
-        for split in [&*imp.folder_split, &*imp.narrow_folder_split] {
-            split.connect_show_sidebar_notify(glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |split| window.set_show_folder(split.shows_sidebar())
-            ));
-        }
         imp.folder_pane.connect_folder_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -268,9 +250,7 @@ impl Window {
                 if let Some(windows) = window.windows() {
                     windows.open(&window, file, None);
                 }
-                if window.imp().multi_layout.layout_name().as_deref() == Some("narrow") {
-                    window.set_show_folder(false);
-                }
+                window.imp().folder_utility_pane.close_after_use();
             }
         ));
         self.folder_changed(&imp.folder_pane);
@@ -279,9 +259,9 @@ impl Window {
     /// The window opened a folder, or closed it: the pane shows with it.
     fn folder_changed(&self, pane: &FolderPane) {
         let opened = pane.folder().is_some();
-        self.imp().folder_button.set_visible(opened);
-        self.action_set_enabled("win.toggle-folder", opened);
-        self.set_show_folder(opened);
+        let utility = &self.imp().folder_utility_pane;
+        utility.set_available(opened);
+        utility.set_open(opened);
     }
 
     /// The folder pane.
@@ -290,11 +270,24 @@ impl Window {
         self.imp().folder_pane.clone()
     }
 
+    /// The kit's utility pane that shows the folder.
+    #[must_use]
+    pub fn folder_utility_pane(&self) -> UtilityPane {
+        self.imp().folder_utility_pane.get()
+    }
+
+    /// The kit's utility pane that shows the visible document's
+    /// properties.
+    #[must_use]
+    pub fn properties_utility_pane(&self) -> UtilityPane {
+        self.imp().properties_utility_pane.get()
+    }
+
     /// Opens `folder` in the window's folder pane, in place of the one it
     /// had.
     pub fn open_folder(&self, folder: &gio::File) {
         self.imp().folder_pane.set_folder(Some(folder));
-        self.set_show_folder(true);
+        self.imp().folder_utility_pane.set_open(true);
     }
 
     /// Asks for a folder, and opens it in the pane.
@@ -825,10 +818,8 @@ impl Window {
         let imp = self.imp();
         let fullscreen = self.is_fullscreen();
         imp.restore_button.set_visible(fullscreen);
-        for toolbar in [&*imp.wide_toolbar, &*imp.narrow_toolbar] {
-            toolbar.set_reveal_top_bars(!fullscreen);
-            toolbar.set_extend_content_to_top_edge(fullscreen);
-        }
+        imp.toolbar.set_reveal_top_bars(!fullscreen);
+        imp.toolbar.set_extend_content_to_top_edge(fullscreen);
         let motion = imp.fullscreen_motion.get_or_init(|| {
             let motion = gtk::EventControllerMotion::new();
             let hide: std::rc::Rc<std::cell::RefCell<Option<glib::SourceId>>> =
@@ -842,15 +833,14 @@ impl Window {
                     }
                     let imp = window.imp();
                     let height = f64::from(imp.header_bar.height()) * 2.0;
-                    let reveal = y <= REVEAL_DISTANCE
-                        || (imp.wide_toolbar.reveals_top_bars() && y <= height);
+                    let reveal =
+                        y <= REVEAL_DISTANCE || (imp.toolbar.reveals_top_bars() && y <= height);
                     if let Some(source) = hide.borrow_mut().take() {
                         source.remove();
                     }
                     if reveal {
-                        imp.wide_toolbar.set_reveal_top_bars(true);
-                        imp.narrow_toolbar.set_reveal_top_bars(true);
-                    } else if imp.wide_toolbar.reveals_top_bars()
+                        imp.toolbar.set_reveal_top_bars(true);
+                    } else if imp.toolbar.reveals_top_bars()
                         && !imp.primary_menu.is_active()
                         && !imp.open_button.is_active()
                     {
@@ -861,8 +851,7 @@ impl Window {
                             if let Some(window) = weak.upgrade()
                                 && window.is_fullscreen()
                             {
-                                window.imp().wide_toolbar.set_reveal_top_bars(false);
-                                window.imp().narrow_toolbar.set_reveal_top_bars(false);
+                                window.imp().toolbar.set_reveal_top_bars(false);
                             }
                         })));
                     }

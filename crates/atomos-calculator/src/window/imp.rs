@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
+use atomos_desktop_kit::utility_pane::UtilityPane;
 
 use crate::preferences::Preferences;
 use crate::session::Session;
@@ -56,10 +57,10 @@ pub struct Window {
     /// The tabs, each a [`crate::sheet::Sheet`].
     #[template_child]
     pub(super) tab_view: TemplateChild<adw::TabView>,
-    /// The history pane beside the tabs, and over them where the window is
-    /// narrower than the two-column width.
+    /// The history pane beside the tabs, over them, or a bottom sheet, as
+    /// the window's width asks: the kit's utility pane.
     #[template_child]
-    pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
+    pub(super) history_pane: TemplateChild<UtilityPane>,
     /// The history panes of the tabs, the selected tab's shown: it follows
     /// the tab, which changes at once.
     #[template_child]
@@ -112,6 +113,7 @@ impl ObjectSubclass for Window {
 
     fn class_init(class: &mut Self::Class) {
         crate::sheet::Sheet::ensure_type();
+        UtilityPane::ensure_type();
         class.bind_template();
         super::actions::install(class);
     }

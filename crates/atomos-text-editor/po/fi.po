@@ -279,15 +279,6 @@ msgstr "Täsmää vain kokonaisiin sanoi_hin"
 msgid "Clear Entry"
 msgstr "Tyhjennä tietue"
 
-msgid "Open a Document"
-msgstr "Avaa asiakirja"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Luo uusi asiakirja (Ctrl+N), tai avaa olemassa oleva (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Uusi tyhjä tiedosto"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Päävalikko"
 
 msgid "Document Properties"
 msgstr "Asiakirjan ominaisuudet"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Avaa asiakirja"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Luo uusi asiakirja (Ctrl+N), tai avaa olemassa oleva (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Uusi tyhjä tiedosto"
 
 msgid "_New Window"
 msgstr "_Uusi ikkuna"

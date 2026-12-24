@@ -279,15 +279,6 @@ msgstr "Khớp T_oàn Từ"
 msgid "Clear Entry"
 msgstr "Xoá Entry"
 
-msgid "Open a Document"
-msgstr "Mở một Tài liệu"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Tạo một tài liệu mới (Ctrl+N), hoặc mở một tài liệu có sẵn (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Tạo Tập tin Trống"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Trình đơn"
 
 msgid "Document Properties"
 msgstr "Thuộc tính Tài liệu"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Mở một Tài liệu"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Tạo một tài liệu mới (Ctrl+N), hoặc mở một tài liệu có sẵn (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Tạo Tập tin Trống"
 
 msgid "_New Window"
 msgstr "_Cửa sổ mới"
