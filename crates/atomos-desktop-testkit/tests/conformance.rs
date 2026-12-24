@@ -113,6 +113,10 @@ fn main() -> ExitCode {
             unreachable,
         ),
         Test::new(
+            "an_app_whose_desktop_entry_the_specification_does_not_allow_is_said",
+            invalid_entry,
+        ),
+        Test::new(
             "an_app_shows_a_window_when_activated_and_refuses_files_it_cannot_open",
             answering,
         ),
@@ -1554,9 +1558,9 @@ fn unreachable() {
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kept = crate_with(Some(
-        "[Desktop Entry]\n# DBusActivatable=false\nDBusActivatable = true\n\
-         Actions=new-window;\nMimeType=text/plain;\n\n\
-         [Desktop Action new-window]\nDBusActivatable=false\nActions=other;\n",
+        "[Desktop Entry]\nType=Application\nName=Activated\n# DBusActivatable=false\n\
+         DBusActivatable = true\nActions=new-window;\nMimeType=text/plain;\n\n\
+         [Desktop Action new-window]\nName=New Window\nDBusActivatable=false\nActions=other;\n",
     ));
     assert_eq!(
         activation::violations(&ACTIVATED, &application, kept.path()),
@@ -1569,7 +1573,9 @@ fn unreachable() {
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let broken = crate_with(Some(
-        "[Desktop Entry]\nDBusActivatable=false\nActions=new-tab;\nMimeType=text/plain;\n",
+        "[Desktop Entry]\nType=Application\nName=Other\nExec=other\nDBusActivatable=false\n\
+         Actions=new-tab;\nMimeType=text/plain;\n\
+         [Desktop Action new-tab]\nName=New Tab\nExec=other --new-tab\n",
     ));
     assert_eq!(
         activation::violations(&ACTIVATED, &plain, broken.path()),
@@ -1627,6 +1633,32 @@ fn unreachable() {
             "the identifier atomos is no well-known name a launcher reaches on the bus",
             "the application is Some(\"de.ts13.atomos.TestkitActivated\"), and is atomos: a \
              launcher reaches it by its desktop file ID",
+        ]
+    );
+}
+
+/// Verifies: REQ-SEC-20. Technique: partition. Oracle: specification.
+fn invalid_entry() {
+    // An entry the specification does not allow: said, with why.
+    let unregistered = gtk::gio::Application::new(
+        Some(ACTIVATED.identifier),
+        gtk::gio::ApplicationFlags::empty(),
+    );
+    let invalid = crate_with(Some(
+        "[Desktop Entry]\nType=Application\nDBusActivatable=yes\n",
+    ));
+    assert_eq!(
+        activation::violations(&ACTIVATED, &unregistered, invalid.path()),
+        [
+            "the application is not registered on the bus".to_owned(),
+            format!(
+                "its desktop entry {} is none the Desktop Entry Specification allows: \
+                 DBusActivatable in [Desktop Entry] is \"yes\", and a boolean is true or false",
+                invalid
+                    .path()
+                    .join("data/de.ts13.atomos.TestkitActivated.desktop.in")
+                    .display()
+            ),
         ]
     );
 }
