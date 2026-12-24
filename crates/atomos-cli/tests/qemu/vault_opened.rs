@@ -7,6 +7,10 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_config::requirements::{
+    FEEDS, INGRESS, INGRESS_ATTACHED, JOURNAL, KEYRING, Measured, NFTABLES, PUSHES, THE_REST,
+    UNBOUND, UPDATER,
+};
 use atomos_provider_simulator::{Concentrator, Proof};
 use atomos_qemu::machine::{self, Card, Credential};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
@@ -16,14 +20,31 @@ use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
-use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
+use crate::acceptance::building::{
+    enrolled_firmware, its_raw_disk, on_its_floor, output, started_from,
+};
 use crate::acceptance::kept::said_times;
+use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, VAULTED_CLAIMS, its_provider, named,
     the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
     vaulted_built, vaulted_card, vaulted_office,
 };
 use crate::common::fixtures::edited;
+
+/// The parts the vaulted machine runs, each of which its readout judges.
+const VAULTED: &[Measured] = &[
+    THE_REST,
+    UNBOUND,
+    NFTABLES,
+    INGRESS,
+    INGRESS_ATTACHED,
+    FEEDS,
+    JOURNAL,
+    KEYRING,
+    UPDATER,
+    PUSHES,
+];
 
 #[test]
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
@@ -49,13 +70,17 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &behind(
-            &at,
-            &provider,
-            std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&behind_the_provider))
-                .collect(),
-        ),
+        &machine::Machine {
+            // Asked on its line what each part of it held.
+            ports: vec![qemu::asked(&at)],
+            ..behind(
+                &at,
+                &provider,
+                std::iter::once(credential("atomos.vault", &own))
+                    .chain(qemu::failing(&behind_the_provider))
+                    .collect(),
+            )
+        },
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -96,11 +121,22 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "the machine sent its password in the clear: {seen:?}"
     );
     built_without_an_ordering_cycle(&said);
+    // What each part of it held at most, once every claim was answered,
+    // within what the requirements count it by (measurement 0240).
+    let uki = its_uki(&output(&at, "manifest.json"));
+    every_part_held_within_its_share(&mut machine, "vaulted", VAULTED, uki);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 
-    // The same disk, and a credential that is not the passphrase.
+    a_credential_not_the_passphrase_halts_it(&at);
+
+    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
+
+/// The same disk as the vaulted machine's in `at`, and a credential that is
+/// not the passphrase: the machine stops, says why, and answers no claim.
+fn a_credential_not_the_passphrase_halts_it(at: &Path) {
     let wrong = at.join("wrong");
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
     let machine = Machine::start(
@@ -108,7 +144,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         &wrong,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
+            disks: vec![booted_from(&started_from(at))],
             cards: vec![vaulted_card()],
             credentials: vec![credential("atomos.vault", "not the passphrase")],
             ..described(&wrong)
@@ -138,8 +174,6 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Halted, it holds its memory until it is gone: gone before the test
     // boots two more.
     drop(machine);
-
-    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
 }
 
 /// What the vaulted machine `said` as it booted holds no ordering cycle:

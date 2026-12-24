@@ -277,6 +277,12 @@ pub struct Image {
     /// ([`LoadOption::atomos`]). Nothing for a UKI, or a disk the firmware
     /// starts from its fallback path by itself.
     pub entry: Option<LoadOption>,
+    /// The manifest that proves the version the disk starts, beside its UKI
+    /// on the ESP ([`crate::disk::boot_manifest`], decision 0078): what the
+    /// machine holds its hardware to (decision 0099). Nothing for a UKI,
+    /// beside which its build writes it, a disk that starts no version
+    /// under `EFI/Linux/`, or one whose version nobody proved.
+    pub proof: Option<Vec<u8>>,
 }
 
 /// How a disk's ESP starts the version whose UKI it holds under
@@ -374,6 +380,7 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
                 members: None,
                 partitions: Vec::new(),
                 entry: None,
+                proof: None,
             })
         }
         Held::Disk(format, mut disk) => {
@@ -592,6 +599,10 @@ fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable>
     let (uki, started) = fat.boot_file()?;
     let members = fat.members()?;
     let entry = fat.entry(partition)?;
+    let proof = match &started {
+        Some(started) => fat.file(&crate::disk::boot_manifest(&started.version))?,
+        None => None,
+    };
     Ok(Image {
         format,
         uki,
@@ -599,6 +610,7 @@ fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable>
         members,
         partitions,
         entry,
+        proof,
     })
 }
 

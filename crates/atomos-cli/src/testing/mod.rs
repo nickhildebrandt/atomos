@@ -1061,6 +1061,28 @@ fn held(image: &mut read::Image) -> Result<Vec<atomos_pools::members::Listed>, E
     Ok(own)
 }
 
+/// The memory the manifest `proof` of the image `of` signs the version's
+/// minimum as, which the machine holds its hardware to (decision 0099):
+/// none where there is no manifest.
+///
+/// # Errors
+///
+/// A manifest that does not read.
+fn proven(of: &impl std::fmt::Display, proof: Option<&[u8]>) -> Result<Option<u64>, Error> {
+    proof
+        .map(|proof| {
+            atomos_update::manifest::read(proof)
+                .map(|signed| signed.manifest.requirements.minimum.memory)
+                .map_err(|why| {
+                    anyhow!(
+                        "{of}: the manifest that proves its version: {}",
+                        atomos_error::said(&why)
+                    )
+                })
+        })
+        .transpose()
+}
+
 /// What `path` carries: its format, its UKI, and the UKI's claims, networks,
 /// world and command line, with the wires its networks need.
 fn carried(path: &Path) -> Result<Carried, Error> {
@@ -1085,6 +1107,13 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     // does: none is stood in for them, and the list the machine starts from
     // keeps only theirs of the image's (Q-370).
     let own = held(&mut image).map_err(|why| anyhow!("{display}: {why}"))?;
+    let proof = system
+        .as_ref()
+        .map_or(image.proof.as_deref(), crate::slot::Slot::proof);
+    // The minimum the manifest that proves the version signs, and else the
+    // one the build's record beside a UKI says: a disk that carries neither
+    // is booted in what the system itself needs.
+    let minimum = proven(&display, proof)?.or(system.as_ref().and_then(crate::slot::Slot::minimum));
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let stood_in = atomos_config::expectations::wire::world_read(&world)
@@ -1092,7 +1121,12 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     let (floor, nvme) = stood_in
         .floor
         .map_or((0, 0), |floor| (floor.memory, floor.nvme));
-    let memory = plan::memory(image.uki.len() as u64, floor);
+    // Raised to the floor its world holds the machine to, where that is
+    // more (Q-513).
+    let memory = plan::memory(
+        image.uki.len() as u64,
+        minimum.unwrap_or_default().max(floor),
+    );
     let (on_radios, on_wires): (Vec<_>, Vec<_>) = bindings.into_iter().partition(|binding| {
         stood_in
             .radios
@@ -1248,6 +1282,7 @@ mod tests {
                 members: None,
                 partitions: Vec::new(),
                 entry: None,
+                proof: None,
             },
             system: None,
             memory: super::plan::memory(0, 0),
@@ -2106,6 +2141,43 @@ mod tests {
     }
 
     #[test]
+    fn a_proven_version_is_booted_in_the_memory_its_manifest_signs_as_its_minimum() {
+        // Requirement: decision 0099 -- a machine holds its hardware to the
+        // minimum the manifest that proves its version signs, and a test
+        // boots it in that. Technique: oracle, a manifest signed here.
+        use atomos_hardware::requirements::{Level, Requirements};
+        let mut manifest = crate::brake::tests::manifest(
+            "20261209T0130Z",
+            &[crate::brake::tests::administrator("ada")],
+        );
+        manifest.requirements = Requirements::new(
+            &Level {
+                memory: 1792 << 20,
+                ..Level::default()
+            },
+            &Level::default(),
+        );
+        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+        let signed = manifest.signed(&key).expect("signed");
+        assert_eq!(
+            super::proven(&"gw.efi", Some(signed.as_bytes())).expect("read"),
+            Some(1792 << 20)
+        );
+        assert_eq!(
+            super::proven(&"gw.efi", None).expect("nothing to read"),
+            None
+        );
+        let unread = super::proven(&"gw.efi", Some(b"no manifest")).expect_err("refused");
+        let said = atomos_error::said(unread.as_ref());
+        assert!(
+            said.starts_with(
+                "gw.efi: the manifest that proves its version: line 1 of the manifest is not "
+            ),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
         let directory = tempfile::tempdir().expect("a directory");
@@ -2150,13 +2222,43 @@ mod tests {
         // Its command line names its slot, whose system is read from beside
         // it; and a disk, which carries its own slots, is handed no system
         // beside it (decision 0061).
-        assert_eq!(carried.memory, super::plan::memory(uki.len() as u64, 0));
+        // Booted in the minimum its build's record says, every part it
+        // carries counted, where no manifest proves its version (Q-289,
+        // decision 0099) -- a record that asks half a gibibyte more than
+        // the system alone needs, all of it; held to no floor, and given no
+        // NVMe disk.
+        let recorded = carried
+            .system
+            .as_ref()
+            .and_then(crate::slot::Slot::minimum)
+            .expect("its record's minimum");
+        assert_eq!(
+            carried.memory,
+            super::plan::memory(uki.len() as u64, recorded)
+        );
         assert_eq!(carried.nvme, 0);
         assert_eq!(
             carried
                 .floored(directory.path(), "image", "image")
                 .expect("nothing"),
             None
+        );
+        let system = super::plan::memory(uki.len() as u64, 0).get();
+        let mut more = crate::slot::tests::a_record(
+            "image",
+            crate::slot::tests::RECORDED,
+            (&crate::slot::tests::stub(), &verity),
+            Vec::new(),
+        );
+        let asked = atomos_hardware::requirements::Level {
+            memory: (system + 512) << 20,
+            ..more.requirements.minimum.clone()
+        };
+        more.requirements = atomos_hardware::requirements::Requirements::new(&asked, &asked);
+        std::fs::write(directory.path().join("image.manifest.json"), more.json()).expect("written");
+        assert_eq!(
+            super::carried(&path).expect("carried").memory.get(),
+            system + 512
         );
         assert_eq!(
             carried

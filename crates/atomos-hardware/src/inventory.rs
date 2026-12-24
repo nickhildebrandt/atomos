@@ -344,7 +344,7 @@ impl Inventory {
         let said = text(&online)?;
         let cores = crate::cpulist::read(&said).map_err(|_| malformed(&online, &said))?;
         Ok(Self {
-            memory: memory(&root.join(MEMORY))?,
+            memory: memory(root)?,
             cores,
             capabilities,
             secure_boot,
@@ -554,13 +554,21 @@ fn number(text: &str) -> Option<u64> {
     canonical.then(|| text.parse().ok()).flatten()
 }
 
-/// The memory the blocks under `memory` hold that are online.
-fn memory(memory: &Path) -> Result<u64, Unread> {
+/// The memory the machine whose root is `root` was given: what the blocks
+/// under its `/sys/devices/system/memory` hold that are online -- the
+/// memory its hardware is judged by, which the acceptance runs read too
+/// (measurement 0240).
+///
+/// # Errors
+///
+/// [`Unread`], naming the file.
+pub fn memory(root: &Path) -> Result<u64, Unread> {
+    let memory = root.join(MEMORY);
     let size_at = memory.join("block_size_bytes");
     let said = text(&size_at)?;
     let size = crate::sysfs::block_size(&said).ok_or_else(|| malformed(&size_at, &said))?;
     let mut online: u64 = 0;
-    for block in entries(memory, false)? {
+    for block in entries(&memory, false)? {
         let Some(number) = block.to_str().and_then(|name| name.strip_prefix("memory")) else {
             continue;
         };

@@ -731,6 +731,7 @@ air on
 full
 way 9.9.9.9
 tracked
+memory
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -874,6 +875,32 @@ and after it asks the prober each `synproxied` claim once more, and holds
 the rise to a sixteenth of the table: what the SYN proxy's thresholds keep
 a flood below every one of them to (measurement 0097). The prober sees what
 answers a flood; only the machine sees what it kept.
+
+**`memory`** says what each part of the machine held at most, a line for
+each number and `TESTD memory done` after the last: each unit systemd has
+loaded -- every service, slice and scope, active or not, as `systemctl show
+--all --property=Id,MemoryPeak,MemoryCurrent,ControlGroup -- '*.service'
+'*.slice' '*.scope'` says it -- with its memory peak, `TESTD memory unit
+atomos-kea@private.service 14680064`, a oneshot's among them, whose peak
+systemd keeps while the unit stays loaded, and none for a unit with no peak;
+each with what it holds now, `TESTD memory now unbound.service 20971520`;
+each whose control group holds anything with what of it the kernel cannot
+take back -- its processes' memory, shared memory and the kernel's objects
+but the caches the kernel reclaims, read from its group's `memory.stat`
+(`anon`, `shmem` and `kernel` less `slab_reclaimable`) --, `TESTD memory
+used unbound.service 18874368`; each counter of OpenZFS's ARC, `TESTD
+memory arc c_min 67108864`, on a machine that loaded ZFS; each line of the
+kernel's `/proc/meminfo`, in bytes where it says kB, `TESTD memory meminfo
+MemTotal 2074849280`; what each cache of the kernel's slab allocator holds,
+its slabs' pages in bytes, as `/proc/slabinfo` says them, `TESTD memory
+slab kmalloc-1k 2097152`, none for a cache that holds none; and the memory
+the machine was given, its online
+memory blocks as the hardware is judged by them, `TESTD memory machine
+given 2147483648`. What could not be read is said as `TESTD memory failed`
+and after a tab why -- the ARC's counters too, where they are there and
+cannot be read -- and the rest said all the same. The acceptance runs ask it once every
+claim was answered, and hold each part of the machine to the memory [the
+hardware requirements](../requirements.md) count it by (decision 0099).
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is

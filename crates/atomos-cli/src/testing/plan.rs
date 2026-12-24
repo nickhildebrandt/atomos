@@ -440,16 +440,20 @@ pub(crate) fn world(
     world
 }
 
-/// How many mebibytes an image of a UKI of `uki` bytes gets: the memory
-/// every image needs at its minimum (`atomos_config::requirements`), or the
-/// `floor` its machine is held to in bytes where that is more (Q-513), in
-/// whole mebibytes rounded up -- so that every test boots an image in
-/// exactly what its running version holds the machine to
-/// (`updates:hardware`), and a machine held to no floor, `0`, in what its
-/// UKI needs.
-pub(crate) fn memory(uki: u64, floor: u64) -> std::num::NonZeroU64 {
+/// How many mebibytes an image of a UKI of `uki` bytes gets: the memory its
+/// image needs at its minimum (`atomos_config::requirements`), raised to
+/// `at_least` bytes where that is more, in whole mebibytes rounded up -- so
+/// that every test boots an image in exactly what its version needs and its
+/// running version holds the machine to. `at_least` is the larger of the
+/// minimum the manifest that proves its version signs, which the machine
+/// holds its hardware to (decision 0099), or else the one its build's
+/// record says, every built part it carries counted, and the `floor` its
+/// machine is held to (Q-513, `updates:hardware`); `0` for a disk that
+/// carries none of them, which boots in what the system itself needs.
+pub(crate) fn memory(uki: u64, at_least: u64) -> std::num::NonZeroU64 {
     // What the UKI needs is whole quarters of a gibibyte already.
-    let mebibytes = (atomos_config::requirements::memory(uki) >> 20).max(floor.div_ceil(1 << 20));
+    let mebibytes =
+        (atomos_config::requirements::memory(uki) >> 20).max(at_least.div_ceil(1 << 20));
     // Never none -- every image needs what it runs in -- and said so by
     // the type rather than by a branch no image takes.
     std::num::NonZeroU64::MIN.saturating_add(mebibytes.saturating_sub(1))
@@ -838,19 +842,37 @@ mod tests {
     }
 
     #[test]
-    fn an_image_gets_its_uki_three_times_and_a_gibibyte_in_quarters() {
+    fn an_image_gets_its_uki_three_times_and_the_rest_of_the_machine_in_quarters() {
         // Decision 0061: the system is read from its disk, and the UKI is a
-        // kernel, a small initramfs and a command line.
+        // kernel, a small initramfs and a command line; beside it three
+        // times, the rest of the machine as measured (measurement 0240), in
+        // quarters of a gibibyte. Technique: boundary values at a quarter's
+        // edge.
         let memory = |uki| memory(uki, 0).get();
-        assert_eq!(memory(0), 1024, "a gibibyte, a quarter already");
-        assert_eq!(memory(1), 1280, "anything at all is another quarter");
-        assert_eq!(memory(40_100_000), 1280, "a UKI as measured: 40.1 MB");
-        assert_eq!(memory(150_000_000), 1536, "at the plausible worst");
+        let rest = atomos_config::requirements::THE_REST.share(1);
+        let quarters = |bytes: u64| bytes.div_ceil(256 << 20) * 256;
+        assert_eq!(memory(0), quarters(rest), "the rest alone");
+        // The most a UKI three times fits in the rest's last quarter, and a
+        // byte more, which needs another.
+        let room = (quarters(rest) << 20) - rest;
+        assert_eq!(memory(room / 3), quarters(rest));
+        assert_eq!(memory(room / 3 + 1), quarters(rest) + 256);
+        assert_eq!(
+            memory(40_100_000),
+            quarters(rest + 3 * 40_100_000),
+            "a UKI as measured: 40.1 MB"
+        );
         assert_eq!(
             memory(u64::MAX),
             (1 << 44) - 1,
             "saturated, never wrapped round"
         );
+        // A proven version: what its manifest signs, every part it carries
+        // counted -- never less than the system's own.
+        let system = memory(40_100_000);
+        let more = (system + 512) << 20;
+        assert_eq!(super::memory(40_100_000, more).get(), system + 512);
+        assert_eq!(super::memory(40_100_000, 1 << 20).get(), system);
     }
 
     /// Verifies: REQ-PLANE-20. Technique: boundary-value. Oracle: specification.

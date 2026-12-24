@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What each part of the machine held at most (`memory` on the daemon's
+//! line, docs/boot/testd.md): every unit's memory peak as systemd keeps it
+//! -- a oneshot's too, which systemd keeps while the unit stays loaded --
+//! ZFS's ARC as OpenZFS counts it, and the kernel's account of the whole.
+//! Read once a test has asked everything of the machine, it is what the
+//! hardware requirements count each built part by (decision 0099,
+//! `atomos_config::requirements`): measured where the part runs, never
+//! estimated.
+
+use std::time::Duration;
+
+use crate::answer::output_within;
+
+/// How long systemd is given to say every unit's peak.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// Every unit of `shown` -- what `systemctl show
+/// --property=Id,MemoryPeak,MemoryCurrent` says, a record a unit -- with
+/// what systemd says of it as `property`, `MemoryPeak` or `MemoryCurrent`,
+/// in bytes: none for a unit that has none, `[not set]` where its memory is
+/// not counted, or a unit that never ran.
+pub(crate) fn units(shown: &str, property: &str) -> Vec<(String, u64)> {
+    said_of_each(shown, property)
+        .filter_map(|(unit, said)| Some((unit.to_owned(), said.parse().ok()?)))
+        .collect()
+}
+
+/// Each unit of `shown`, as [`units`] reads it, with what systemd says of
+/// it as `property`, where it says one.
+fn said_of_each<'a>(
+    shown: &'a str,
+    property: &'a str,
+) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
+    shown.split("\n\n").filter_map(move |record| {
+        let field = |name: &str| {
+            record
+                .lines()
+                .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+        };
+        Some((field("Id")?, field(property)?))
+    })
+}
+
+/// What a control group's `memory.stat`, `stat`, says it holds that the
+/// kernel does not count as available (`MemAvailable`): its anonymous and
+/// its shared memory, and what the kernel keeps for it but the slabs it
+/// may take back -- `anon + shmem + kernel - slab_reclaimable`, in bytes;
+/// nothing where one of them is not said. Its cache of files, which the
+/// kernel takes back as it needs, is not in it.
+pub(crate) fn used(stat: &str) -> Option<u64> {
+    let of = |name: &str| {
+        stat.lines().find_map(|line| {
+            let (key, value) = line.split_once(' ')?;
+            (key == name).then(|| value.trim().parse::<u64>().ok())?
+        })
+    };
+    Some(
+        of("anon")?
+            .saturating_add(of("shmem")?)
+            .saturating_add(of("kernel")?)
+            .saturating_sub(of("slab_reclaimable")?),
+    )
+}
+
+/// Every counter of `arcstats` -- OpenZFS's kstat of its ARC: a header,
+/// a line of column names, then `<name> <type> <value>` -- whose value is a
+/// number, by its name.
+pub(crate) fn arc(arcstats: &str) -> Vec<(String, u64)> {
+    arcstats
+        .lines()
+        .skip(2)
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let (name, _, value) = (fields.next()?, fields.next()?, fields.next()?);
+            Some((name.to_owned(), value.parse().ok()?))
+        })
+        .collect()
+}
+
+/// Every line of `meminfo` -- the kernel's `/proc/meminfo` -- in bytes,
+/// where it is said in kB, and as it is where it is a count.
+pub(crate) fn meminfo(meminfo: &str) -> Vec<(String, u64)> {
+    meminfo
+        .lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(':')?;
+            let mut words = rest.split_whitespace();
+            let value: u64 = words.next()?.parse().ok()?;
+            let value = match words.next() {
+                Some("kB") => value.saturating_mul(1024),
+                Some(_) => return None,
+                None => value,
+            };
+            Some((name.to_owned(), value))
+        })
+        .collect()
+}
+
+/// What each cache of the kernel's slab allocator holds, by its name, in
+/// bytes: of `slabinfo` -- the kernel's `/proc/slabinfo`, two lines of
+/// header, then `<name> <active> <objects> <size> <per slab> <pages per
+/// slab> : tunables ... : slabdata <active slabs> <slabs> <shared>` -- its
+/// slabs, each as many pages as it says; none for a cache that holds none.
+pub(crate) fn slabs(slabinfo: &str) -> Vec<(String, u64)> {
+    slabinfo
+        .lines()
+        .skip(2)
+        .filter_map(|line| {
+            let (cache, data) = line.split_once(": slabdata ")?;
+            let mut cache = cache.split_whitespace();
+            let name = cache.next()?;
+            let pages: u64 = cache.nth(4)?.parse().ok()?;
+            let slabs: u64 = data.split_whitespace().nth(1)?.parse().ok()?;
+            let bytes = slabs.saturating_mul(pages).saturating_mul(PAGE);
+            (bytes > 0).then(|| (name.to_owned(), bytes))
+        })
+        .collect()
+}
+
+/// The bytes of a page, as the kernel counts a slab's.
+const PAGE: u64 = 4096;
+
+/// The lines that say `read`: one for each number, `TESTD memory <kind>
+/// <name> <value>`, where the kind is `unit`, `now`, `used`, `arc`,
+/// `meminfo`, `slab` or `machine`.
+pub(crate) fn said(read: &[(&str, Vec<(String, u64)>)]) -> Vec<String> {
+    read.iter()
+        .flat_map(|(kind, numbers)| {
+            numbers
+                .iter()
+                .map(move |(name, value)| format!("TESTD memory {kind} {name} {value}"))
+        })
+        .collect()
+}
+
+/// Where the machine says what it holds: the command that says every
+/// unit's peak and what it holds now, OpenZFS's kstat of its ARC, the
+/// kernel's account and its slab allocator's, and the memory the machine
+/// was given.
+pub(crate) struct Machine<'a> {
+    /// The command that says each unit's peak and what it holds now, as
+    /// `systemctl show --property=Id,MemoryPeak,MemoryCurrent` does.
+    pub(crate) showing: &'a [&'a str],
+    /// OpenZFS's kstat of its ARC, which a machine without a pool has not.
+    pub(crate) arcstats: &'a str,
+    /// The kernel's account of the memory.
+    pub(crate) meminfo: &'a str,
+    /// The kernel's account of its slab allocator's caches.
+    pub(crate) slabinfo: &'a str,
+    /// The root whose `/sys/devices/system/memory` says the memory the
+    /// machine was given, as its hardware is judged by.
+    pub(crate) root: &'a str,
+    /// Where the control groups are, whose `memory.stat` says what each
+    /// unit's holds that is not available.
+    pub(crate) groups: &'a str,
+}
+
+/// The machine the daemon runs on: every service, slice and scope systemd
+/// has loaded, active or not -- what the control groups of the machine are,
+/// and a oneshot's that ended, which a pattern alone leaves out.
+pub(crate) const MACHINE: Machine<'static> = Machine {
+    showing: &[
+        "systemctl",
+        "show",
+        "--all",
+        "--property=Id,MemoryPeak,MemoryCurrent,ControlGroup",
+        "--",
+        "*.service",
+        "*.slice",
+        "*.scope",
+    ],
+    arcstats: "/proc/spl/kstat/zfs/arcstats",
+    meminfo: "/proc/meminfo",
+    slabinfo: "/proc/slabinfo",
+    root: "/",
+    groups: "/sys/fs/cgroup",
+};
+
+/// What `machine` held, a line each: each unit's peak and what it holds
+/// now, the ARC's counters where ZFS is loaded, the kernel's account and its
+/// slab allocator's, the
+/// memory the machine was given -- a line `TESTD memory failed` and after a
+/// tab why, for what could not be read -- and `TESTD memory done` after the
+/// last.
+pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
+    let mut failed = Vec::new();
+    let shown = match output_within(machine.showing, PATIENCE) {
+        Ok(ran) if ran.worked => ran.printed,
+        Ok(ran) => {
+            failed.push(format!(
+                "{}: {}",
+                machine.showing.join(" "),
+                ran.said.trim()
+            ));
+            String::new()
+        }
+        Err(why) => {
+            failed.push(format!("{}: {why}", machine.showing.join(" ")));
+            String::new()
+        }
+    };
+    let given = match atomos_hardware::inventory::memory(std::path::Path::new(machine.root)) {
+        Ok(given) => vec![("given".to_owned(), given)],
+        Err(error) => {
+            failed.push(atomos_error::said(&error));
+            Vec::new()
+        }
+    };
+    let mut read = |path: &str, absent: bool| match std::fs::read_to_string(path) {
+        Ok(read) => Some(read),
+        Err(error) if absent && error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            failed.push(format!("{path}: {}", atomos_error::said(&error)));
+            None
+        }
+    };
+    // A machine without a pool loads no ZFS, and has no ARC to say.
+    let arcstats = read(machine.arcstats, true).map_or_else(Vec::new, |read| arc(&read));
+    let kernel = read(machine.meminfo, false).map_or_else(Vec::new, |read| meminfo(&read));
+    let caches = read(machine.slabinfo, false).map_or_else(Vec::new, |read| slabs(&read));
+    // A unit whose group is gone since systemd said it holds nothing.
+    let unavailable: Vec<(String, u64)> = said_of_each(&shown, "ControlGroup")
+        .filter(|(_, group)| !group.is_empty())
+        .filter_map(|(unit, group)| {
+            let stat = read(&format!("{}{group}/memory.stat", machine.groups), true)?;
+            Some((unit.to_owned(), used(&stat)?))
+        })
+        .collect();
+    failed
+        .into_iter()
+        .map(|why| format!("TESTD memory failed\t{why}"))
+        .chain(said(&[
+            ("unit", units(&shown, "MemoryPeak")),
+            ("now", units(&shown, "MemoryCurrent")),
+            ("used", unavailable),
+            ("arc", arcstats),
+            ("meminfo", kernel),
+            ("slab", caches),
+            ("machine", given),
+        ]))
+        .chain(std::iter::once("TESTD memory done".to_owned()))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Machine, arc, meminfo, said, slabs, told, units, used};
+
+    #[test]
+    fn every_unit_with_a_peak_is_said_by_its_name_and_none_without() {
+        // As systemd 257 says them: a running service, a oneshot whose
+        // control group is gone and whose peak it kept, a unit whose memory
+        // is not counted, and a unit that never ran.
+        let shown = "Id=atomos-kea@private.service\nMemoryPeak=14680064\n\
+                     MemoryCurrent=9437184\n\n\
+                     Id=nftables.service\nMemoryPeak=5242880\nMemoryCurrent=[not set]\n\n\
+                     Id=init.scope\nMemoryPeak=[not set]\nMemoryCurrent=[not set]\n\n\
+                     Id=never.service\nMemoryPeak=infinity\nMemoryCurrent=infinity\n";
+        assert_eq!(
+            units(shown, "MemoryPeak"),
+            [
+                ("atomos-kea@private.service".to_owned(), 14_680_064),
+                ("nftables.service".to_owned(), 5_242_880)
+            ]
+        );
+        // What each holds now: a oneshot that ended holds nothing.
+        assert_eq!(
+            units(shown, "MemoryCurrent"),
+            [("atomos-kea@private.service".to_owned(), 9_437_184)]
+        );
+        // A record without either field says nothing.
+        assert_eq!(
+            units("Id=lonely.service\n\nMemoryPeak=1\n", "MemoryPeak"),
+            []
+        );
+    }
+
+    #[test]
+    fn a_group_holds_what_is_not_available_of_it_and_nothing_where_a_field_is_unsaid() {
+        // Technique: oracle -- the sum by hand; boundary: each field left
+        // out once.
+        let stat = "anon 1000\nfile 9999\nkernel 300\nshmem 20\nslab_reclaimable 100\n\
+                    slab_unreclaimable 150\n";
+        assert_eq!(used(stat), Some(1000 + 20 + 300 - 100));
+        for unsaid in ["anon", "shmem", "kernel", "slab_reclaimable"] {
+            let without: String = stat
+                .lines()
+                .filter(|line| !line.starts_with(&format!("{unsaid} ")))
+                .flat_map(|line| [line, "\n"])
+                .collect();
+            assert_eq!(used(&without), None, "{unsaid}");
+        }
+        assert_eq!(
+            used("anon many\nshmem 0\nkernel 0\nslab_reclaimable 0\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_arc_s_counters_are_read_below_its_header() {
+        let arcstats = "13 1 0x01 147 39984 4815162342 4815162343\n\
+                        name                            type data\n\
+                        hits                            4    1907\n\
+                        c_min                           4    67108864\n\
+                        size                            4    5523456\n\
+                        broken\n";
+        assert_eq!(
+            arc(arcstats),
+            [
+                ("hits".to_owned(), 1907),
+                ("c_min".to_owned(), 67_108_864),
+                ("size".to_owned(), 5_523_456)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_kernel_s_account_is_said_in_bytes_and_its_counts_as_they_are() {
+        let said = meminfo(
+            "MemTotal:        2026220 kB\nHugePages_Total:       0\nOdd:   1 pages\nNone:\n",
+        );
+        assert_eq!(
+            said,
+            [
+                ("MemTotal".to_owned(), 2_026_220 * 1024),
+                ("HugePages_Total".to_owned(), 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn each_slab_cache_is_said_by_the_pages_of_its_slabs_and_none_that_holds_none() {
+        // As Linux 6.12 says it: version, column names, then a cache that
+        // holds two slabs of two pages, one that holds none, and a line cut
+        // short.
+        let slabinfo = "slabinfo - version: 2.1\n\
+             # name <active_objs> <num_objs> <objsize> <objperslab> <pagesperslab> \
+             : tunables <limit> <batchcount> <sharedfactor> \
+             : slabdata <active_slabs> <num_slabs> <sharedavail>\n\
+             kmalloc-1k 30 32 1024 16 2 : tunables 0 0 0 : slabdata 2 2 0\n\
+             dm_bufio 0 0 64 64 1 : tunables 0 0 0 : slabdata 0 0 0\n\
+             cut 1 1\n";
+        assert_eq!(slabs(slabinfo), [("kmalloc-1k".to_owned(), 4 * 4096)]);
+    }
+
+    #[test]
+    fn each_number_is_a_line_of_its_kind() {
+        assert_eq!(
+            said(&[
+                ("unit", vec![("unbound.service".to_owned(), 1)]),
+                ("arc", Vec::new()),
+                ("meminfo", vec![("MemTotal".to_owned(), 2)])
+            ]),
+            [
+                "TESTD memory unit unbound.service 1",
+                "TESTD memory meminfo MemTotal 2"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_machine_says_each_number_and_why_it_could_not_say_one_and_ends() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
+        let (arcstats, kernel, slabinfo) = (at("arcstats"), at("meminfo"), at("slabinfo"));
+        std::fs::write(&arcstats, "13 1\nname type data\nc_min 4 33554432\n").expect("written");
+        std::fs::write(&kernel, "MemTotal: 1 kB\n").expect("written");
+        std::fs::write(
+            &slabinfo,
+            "slabinfo - version: 2.1\n# name\nkmalloc-64 1 64 64 64 1 : tunables 0 0 0 \
+             : slabdata 1 1 0\n",
+        )
+        .expect("written");
+        // Two blocks of 128 MiB, one of them online: the memory given.
+        let blocks = directory.path().join("sys/devices/system/memory");
+        for (block, online) in [("memory0", "1"), ("memory1", "0")] {
+            std::fs::create_dir_all(blocks.join(block)).expect("a block");
+            std::fs::write(blocks.join(block).join("online"), format!("{online}\n"))
+                .expect("written");
+        }
+        std::fs::write(blocks.join("block_size_bytes"), "8000000\n").expect("written");
+        let root = at("");
+        // A group that says what it holds, and one gone since systemd
+        // named it.
+        let group = directory.path().join("groups/system.slice/unbound.service");
+        std::fs::create_dir_all(&group).expect("a group");
+        std::fs::write(
+            group.join("memory.stat"),
+            "anon 4\nfile 8\nkernel 2\nshmem 0\nslab_reclaimable 1\n",
+        )
+        .expect("written");
+        let groups = at("groups");
+        let shown = "Id=unbound.service\nMemoryPeak=7\nMemoryCurrent=5\n\
+                     ControlGroup=/system.slice/unbound.service\n\n\
+                     Id=gone.service\nMemoryPeak=1\nControlGroup=/system.slice/gone.service\n\n\
+                     Id=dead.service\nMemoryPeak=[not set]\nControlGroup=\n";
+        assert_eq!(
+            told(&Machine {
+                showing: &["printf", shown],
+                arcstats: &arcstats,
+                meminfo: &kernel,
+                slabinfo: &slabinfo,
+                root: &root,
+                groups: &groups,
+            }),
+            [
+                "TESTD memory unit unbound.service 7",
+                "TESTD memory unit gone.service 1",
+                "TESTD memory now unbound.service 5",
+                "TESTD memory used unbound.service 5",
+                "TESTD memory arc c_min 33554432",
+                "TESTD memory meminfo MemTotal 1024",
+                "TESTD memory slab kmalloc-64 4096",
+                "TESTD memory machine given 134217728",
+                "TESTD memory done"
+            ]
+        );
+        // An ARC that is there and cannot be read is said, as ZFS loaded.
+        let unreadable = told(&Machine {
+            showing: &["printf", shown],
+            arcstats: &at(""),
+            meminfo: &kernel,
+            slabinfo: &slabinfo,
+            root: &root,
+            groups: &groups,
+        });
+        assert!(
+            unreadable[0].starts_with(&format!("TESTD memory failed\t{}: ", at(""))),
+            "{unreadable:?}"
+        );
+        assert_eq!(unreadable.len(), 9, "{unreadable:?}");
+        // systemd refusing, no program to ask, no memory said, no ZFS and no
+        // account: each said but the ARC, which a machine without a pool has
+        // not, and the readout ended all the same.
+        let missing = at("missing");
+        for (showing, why) in [
+            (&["false"][..], "false: "),
+            (&["/nonexistent/systemctl"][..], "/nonexistent/systemctl: "),
+        ] {
+            let said = told(&Machine {
+                showing,
+                arcstats: &missing,
+                meminfo: &missing,
+                slabinfo: &missing,
+                root: &missing,
+                groups: &missing,
+            });
+            assert_eq!(said.len(), 5, "{said:?}");
+            assert!(
+                said[0].starts_with(&format!("TESTD memory failed\t{why}")),
+                "{said:?}"
+            );
+            assert!(
+                said[1].starts_with(&format!(
+                    "TESTD memory failed\t{missing}/sys/devices/system/memory/block_size_bytes"
+                )),
+                "{said:?}"
+            );
+            // The kernel's account, and its slab allocator's.
+            for line in &said[2..4] {
+                assert!(
+                    line.starts_with(&format!("TESTD memory failed\t{missing}: ")),
+                    "{said:?}"
+                );
+            }
+            assert_eq!(said[4], "TESTD memory done");
+        }
+    }
+}

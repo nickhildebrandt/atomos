@@ -324,7 +324,7 @@ pub fn enclosing(directories: &[&Path]) -> PathBuf {
 }
 
 /// The line to the daemon of the machine of `workspace`, which
-/// [`Machine::ask_again`] asks on (docs/boot/testd.md, "Asked on its
+/// [`Machine::told`] asks on (docs/boot/testd.md, "Asked on its
 /// line").
 #[must_use]
 pub fn asked(workspace: &Path) -> Port {
@@ -494,15 +494,16 @@ impl Machine {
         self.told("full", filled_in, patience)
     }
 
-    /// `line` told the daemon on its line, and what the machine said from
-    /// then that `answered` finds the whole answer in -- once it does,
-    /// within `patience`.
-    fn told(
-        &mut self,
-        line: &str,
-        answered: fn(&str) -> Option<&str>,
-        patience: Duration,
-    ) -> String {
+    /// `line` told the daemon on its line (docs/boot/testd.md, "Asked on its
+    /// line"), and what the machine said from then that `answered` finds the
+    /// whole answer in -- once it does, within `patience`: what each part of
+    /// the machine held, `memory` told it ([`memory`]), among them.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or no
+    /// answer ended within `patience`.
+    pub fn told(&mut self, line: &str, answered: Answered, patience: Duration) -> String {
         let from = self.said().len();
         std::io::Write::write_all(
             self.asked
@@ -1459,22 +1460,37 @@ fn connected(
     }
 }
 
+/// What finds the whole answer to a line told a machine's daemon in what the
+/// machine said after it, once the answer has ended ([`Machine::told`]).
+pub type Answered = fn(&str) -> Option<&str>;
+
 /// What the daemon said of the places it filled in `said`: from its first
 /// `TESTD full ` line to its `TESTD full done` line, once that has ended.
 fn filled_in(said: &str) -> Option<&str> {
-    let from = said.find("TESTD full ")?;
-    let done = from + said[from..].find("TESTD full done")?;
-    let to = done + said[done..].find('\n')? + 1;
-    Some(&said[from..to])
+    between(said, "TESTD full ", "TESTD full done")
 }
 
 /// The first round of answers in `said` that has ended: from the line that
 /// starts it to the end of its summary's, wherever on a line of a console
 /// either stands.
 fn round_in(said: &str) -> Option<&str> {
-    let from = said.find("TESTD round ")?;
-    let summary = from + said[from..].find("TESTD summary ")?;
-    let to = summary + said[summary..].find('\n')? + 1;
+    between(said, "TESTD round ", "TESTD summary ")
+}
+
+/// What each part of the machine held, `memory` told the daemon, once it
+/// has ended: from its first line to the end of `TESTD memory done`,
+/// wherever on a line of a console either stands.
+#[must_use]
+pub fn memory(said: &str) -> Option<&str> {
+    between(said, "TESTD memory ", "TESTD memory done")
+}
+
+/// `said` from the first `first` to the end of the line of the first `last`
+/// after it.
+fn between<'a>(said: &'a str, first: &str, last: &str) -> Option<&'a str> {
+    let from = said.find(first)?;
+    let ended = from + said[from..].find(last)?;
+    let to = ended + said[ended..].find('\n')? + 1;
     Some(&said[from..to])
 }
 
@@ -2721,7 +2737,7 @@ mod tests {
     }
 
     mod rounds {
-        use crate::qemu::round_in;
+        use crate::qemu::{memory, round_in};
 
         #[test]
         fn a_round_is_read_from_its_line_to_its_summary_s_once_that_has_ended() {
@@ -2737,6 +2753,20 @@ mod tests {
                 )
             );
             assert_eq!(round_in("TESTD summary 1 answered\n"), None, "no round");
+        }
+
+        #[test]
+        fn a_memory_readout_is_read_from_its_first_line_to_its_end_once_that_has_ended() {
+            let said = "[ 50.0] TESTD round 2\n[ 50.1] TESTD memory unit a.service 7\n\
+                        TESTD memory meminfo MemTotal 2048\nTESTD memory do";
+            assert_eq!(memory(said), None, "not ended");
+            assert_eq!(
+                memory(&format!("{said}ne\nafter\n")),
+                Some(
+                    "TESTD memory unit a.service 7\nTESTD memory meminfo MemTotal 2048\nTESTD memory done\n"
+                )
+            );
+            assert_eq!(memory("TESTD memory done"), None, "no line's end");
         }
     }
 }

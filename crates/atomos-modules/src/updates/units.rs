@@ -258,6 +258,9 @@ fn slot_writer(slot: &'static str) -> Service {
     service.writable = vec!["/efi".to_owned()];
     service.clock = ClockAccess::Read;
     service.limits.time = Some(A_PUSH.to_owned());
+    // What it wrote and held at most, said as it stops: the one account
+    // of a writer the reboot after it leaves (measurement 0240).
+    service.limits.io_counted = true;
     service
 }
 
@@ -1202,10 +1205,13 @@ mod tests {
     /// wanting the hardware and the velocity brake's clock without requiring
     /// them, never held back by a unit failed since the version was marked
     /// good; alone in a PID namespace, `/dev` read-only by a bind of its own,
-    /// stopped at once, a day at most, `/efi` the one path it writes, and the
-    /// clock's discipline its to read, as it asks the kernel itself.
+    /// stopped at once, a day at most, `/efi` the one path it writes, the
+    /// clock's discipline its to read, as it asks the kernel itself, and its
+    /// reads and writes counted so that it says what it held as it stops
+    /// (measurement 0240).
     /// Technique: specification-based checks of the lists and directives.
-    /// Oracle: decisions 0078 and 0098, systemd.unit(5) (`Wants=` against
+    /// Oracle: decisions 0078 and 0098, systemd.resource-control(5)
+    /// (`IOAccounting=`), systemd.unit(5) (`Wants=` against
     /// `Requires=`), and stage 3 at 0ee0371e (a PID namespace mounts `/dev`
     /// writable over `ReadOnlyPaths=/dev`).
     #[test]
@@ -1233,6 +1239,7 @@ mod tests {
             "KillSignal=SIGKILL",
             "TimeoutStartSec=1d",
             "ReadWritePaths=/efi",
+            "IOAccounting=yes",
         ] {
             assert!(has(&pushed, line), "{line}:\n{pushed}");
         }
