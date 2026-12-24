@@ -17,6 +17,9 @@ kind = "own"
 [dependencies]
 # How the harness shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
+# The statistics every measure is said in, defined once (decision 0343):
+# percentiles, medians and the latency's confidence sequence.
+atomos-statistics = { workspace = true }
 # The compositor's frame records: a JSON object each, as its debug Varlink
 # interface serves them (desktop-quality FL-15, decision 0225).
 serde = { features = ["derive"], workspace = true }
@@ -29,7 +32,7 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The statistics' properties, and the reader over every line it is handed.
+# The reader's properties over every line it is handed.
 proptest = { workspace = true }
 
 [lints]
