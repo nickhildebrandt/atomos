@@ -1,11 +1,12 @@
 # 0136 -- Varlink, synchronous, for the Network Manager's model, and its transactions
 
-**Date:** 2026-12-20 · **Status:** proposed (roadmap M21.4 and M21.5,
+**Date:** 2026-12-20 · **Status:** proposed; amended by 0317 on 2026-12-23 (roadmap M21.4 and M21.5,
 within the owner's decisions A-2 and A-10 of 2026-12-18; numbered 0136 for
 QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/atomos-network-manager.md` sections 4.6, 4.7, 4.9, 4.12, 4.13,
 6.5, 7.1 and 11.1 · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+[0317](0317-programs-ask-systemd-s-user-database.md) (2026-12-23: the network manager's agents by their system accounts)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -69,7 +70,11 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
 6. **Who the caller is, by the kernel's word.** The peer's uid from
    `SO_PEERCRED` (fixed at `connect`, so not subject to the reuse of a
    process id), looked up in a table compiled into the program, each row an
-   account the image may have, resolved through `/etc/passwd` at the start:
+   account the image may have, resolved at the start by asking systemd's
+   user database, a service account of a system disposition alone
+   (amended 2026-12-23 by
+   [decision 0317](0317-programs-ask-systemd-s-user-database.md); it read
+   `/etc/passwd` before):
 
    | Account | Reads | Tells, asks |
    | --- | --- | --- |

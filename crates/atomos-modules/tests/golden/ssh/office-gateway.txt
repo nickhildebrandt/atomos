@@ -17,6 +17,7 @@ IgnoreRhosts yes
 UsePAM yes
 RequiredRSASize 3072
 AuthorizedKeysFile /etc/atomos/ssh/%u
+AuthorizedKeysCommand none
 DisableForwarding yes
 AllowTcpForwarding no
 AllowAgentForwarding no
@@ -269,6 +270,9 @@ enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
+
+# The units the nss module runs:
+enable systemd-userdbd.socket
 
 # The units the ssh module runs:
 enable ssh.service

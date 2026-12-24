@@ -227,3 +227,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-pki | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
+| atomos-user-database | yes | yes | yes | yes |

@@ -817,7 +817,10 @@ mod tests {
         Service::new(
             Cache::new(
                 directory.to_owned(),
-                Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+                Accounts::of(&crate::accounts::tests::users(&[
+                    r#"{"userName":"user","uid":1000}"#,
+                    r#"{"userName":"other","uid":2000}"#,
+                ])),
             ),
             fetcher,
             Arc::new(|| NOW),
@@ -862,7 +865,10 @@ mod tests {
         );
         let state = Cache::new(
             directory.path().to_owned(),
-            Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+            Accounts::of(&crate::accounts::tests::users(&[
+                r#"{"userName":"user","uid":1000}"#,
+                r#"{"userName":"other","uid":2000}"#,
+            ])),
         )
         .state()
         .expect("the state");
@@ -1047,7 +1053,10 @@ mod tests {
         let said = Said::default();
         let cache = Cache::new(
             directory.path().to_owned(),
-            Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+            Accounts::of(&crate::accounts::tests::users(&[
+                r#"{"userName":"user","uid":1000}"#,
+                r#"{"userName":"other","uid":2000}"#,
+            ])),
         );
         let full = State {
             waits: (0..ENTRIES)

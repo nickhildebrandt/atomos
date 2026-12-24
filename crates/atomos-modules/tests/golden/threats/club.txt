@@ -485,6 +485,9 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the systemd-unit module runs:
 enable getty@.service tty1
 enable remote-fs.target

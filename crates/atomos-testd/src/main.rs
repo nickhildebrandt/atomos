@@ -50,6 +50,7 @@
 
 #![forbid(unsafe_code)]
 
+mod account;
 mod admission;
 mod answer;
 mod arc;
@@ -335,6 +336,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             printers::serve(rest, std::io::stdin().lock()),
         ),
         Some(asked @ ("print" | "job")) => printing(asked, rest),
+        // The name and disposition the machine's user database gives a
+        // user ID, as a test asks it (decision 0317).
+        Some("account") => account(rest),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),
@@ -443,6 +447,23 @@ fn setting_assigned(rest: &[String]) -> ExitCode {
         "set-kernel-setting",
         atomos_testd::setting::assigned(std::path::Path::new(atomos_testd::setting::ROOT), rest)
             .map_err(|error| atomos_error::said(&error)),
+    )
+}
+
+/// The name and disposition the machine's user database gives the user
+/// ID `rest` names, on standard output ([`account::named`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn account(rest: &[String]) -> ExitCode {
+    exited(
+        "account",
+        account::named(
+            rest,
+            &atomos_user_database::Database::machine(),
+            &mut std::io::stdout(),
+        ),
     )
 }
 
@@ -914,6 +935,7 @@ mod tests {
             "ask-time",
             "ask-nts",
             "set-kernel-setting",
+            "account",
             "confinement",
             "audit-tls",
             "air",

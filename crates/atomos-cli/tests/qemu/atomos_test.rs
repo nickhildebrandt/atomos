@@ -452,8 +452,15 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             said.contains("\u{2713} ssh:logs_in/root ["),
             "{unlock}: root did not log in:\n{said}"
         );
-        // And the name service switch's accounts systemd makes up (Q-232).
-        for claim in ["nss:installed", "nss:asked"] {
+        // And the name service switch's accounts systemd makes up (Q-232),
+        // and the user database every atomos program asks (decision 0317).
+        for claim in [
+            "nss:installed",
+            "nss:asked",
+            "nss:multiplexer",
+            "nss:multiplexer_confined",
+            "nss:multiplexer_capabilities",
+        ] {
             assert!(
                 said.contains(&format!("\u{2713} {claim} [")),
                 "{unlock}: {claim} did not hold:\n{said}"

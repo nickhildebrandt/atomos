@@ -264,6 +264,8 @@ fn keys_are_the_only_way_in() {
         // One file of keys, root's, the one `users` writes: never the
         // account's home, and not `authorized_keys2`.
         "AuthorizedKeysFile /etc/atomos/ssh/%u\n",
+        // And no program asked for keys beside it.
+        "AuthorizedKeysCommand none\n",
         "PermitRootLogin no",
     ] {
         assert!(written.contains(line), "{line} is missing:\n{written}");

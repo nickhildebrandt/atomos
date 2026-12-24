@@ -1095,6 +1095,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use atomos_user_database::multiplexer::{Multiplexer, Records};
+    use atomos_user_database::{Database, WITHIN};
+
     use super::{
         BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, applied, broken,
         by_its_kind, declared, keymap_broken, run_over, set_otherwise,
@@ -1712,18 +1715,21 @@ mod tests {
         // it can run in maps: a group of another's is nobody where the
         // namespace does not map it, and the kernel refuses an entry naming
         // it with EINVAL, as it maps the entry's ID in (acl(5),
-        // user_namespaces(7)). Said as `getfacl` says it, by its name
-        // where the group database gives one.
+        // user_namespaces(7)). Said as `getfacl` says it, by its name where
+        // the user database gives one: the test's own names none, so by its
+        // number.
         let group = atomos_syscall::process::getegid().as_raw();
-        let entry = format!(
-            "group:{}:r-x",
-            answer::name_in(atomos_accounts::Database::Group, group)
-                .unwrap_or_else(|| group.to_string())
-        );
+        let entry = format!("group:{group}:r-x");
         let claim = claim("file-acl", &[&said, &entry]);
+        let multiplexer =
+            Multiplexer::serving(&at.join("io.systemd.Multiplexer"), Records::default())
+                .expect("the multiplexer serving");
+        let accounts = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
+        let manager = Manager::forgetting();
+        let ask = |claim: &Claim| answer::about_in(claim, &accounts);
         // The breaker: with no list to take away, nothing is broken, and
         // the claim it breaks is said to be one whose breaker is wrong.
-        let Broken::Unmended(why) = quick(&claim, None) else {
+        let Broken::Unmended(why) = broken(&claim, None, QUICK, manager.machine(), &ask) else {
             panic!("a list taken away where there is none");
         };
         assert!(
@@ -1749,7 +1755,7 @@ mod tests {
         atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
             .expect("an access control list: a filesystem that keeps one");
         assert_eq!(
-            quick(&claim, None),
+            broken(&claim, None, QUICK, manager.machine(), &ask),
             Broken::Failed(format!("{said} has no access control list"))
         );
         let back =

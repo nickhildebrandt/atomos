@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	326286b6ce8c7809
+inputs	913a127753e1cc48
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -207,6 +207,7 @@ workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-usb 0.1.0	-
+workspace	atomos-user-database 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
@@ -712,6 +713,7 @@ workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
+workspace-tests	atomos-user-database 0.1.0	multiplexer
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
@@ -1106,6 +1108,7 @@ atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
+atomos-cli	atomos-user-database 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
@@ -1280,6 +1283,7 @@ atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
+atomos-manual-build	atomos-user-database 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-

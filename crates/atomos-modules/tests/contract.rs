@@ -299,7 +299,10 @@ const ROWS: &[Row] = &[
     Row {
         id: "nss",
         claims: Claimed::Ids(&["nss:"]),
-        oracle: Not("it installs Debian's package and writes nothing of its own"),
+        oracle: Not(
+            "it installs Debian's packages and enables the socket one of them ships, writing \
+             nothing of its own",
+        ),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
     },

@@ -189,6 +189,9 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the reflect module runs:
 enable atomos-reflect@.service mdns ssdp
 

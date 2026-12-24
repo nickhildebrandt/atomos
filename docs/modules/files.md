@@ -138,8 +138,8 @@ For a single file:
 | `files:present<to>` | L1 | Is `<to>` there? — asked of the filesystem | The file is there |
 | `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace |
 | `files:mode<to>` | L1 | The declared bits — or, with no `mode`, `0755` where the source's owner may execute it and `0644` otherwise (`mode-from-source`, answered where the source is) | The filesystem holds the permissions asked for |
-| `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
-| `files:group<to>` | L2 | The group's name, in the image's `/etc/group` | The same, for the group |
+| `files:owner<to>` | L2 | The owner's name, as the machine's user database names it (decision 0317) | The copy belongs to who it should, by the image's own numbering |
+| `files:group<to>` | L2 | The group's name, as the database names it | The same, for the group |
 
 For a recursive copy, instead:
 

@@ -416,7 +416,8 @@ breaking run, while broken and once mended -- it
    nothing renamed meanwhile moves the file elsewhere. The directories
    missing are made, root's, `0755`. The file is written unnamed in its
    directory (`O_TMPFILE`), its contents and mode as the layer has them, its
-   owner the account named -- by `/etc/passwd` -- and its group root's, the
+   owner the account named -- as systemd's user database names it, asked
+   over its multiplexer (decision 0317) -- and its group root's, the
    mode set after the owner, which would take a set-user-ID bit away; and
    only then is it linked at its name (`linkat`), which fails where anything
    is there by then -- a file, a directory, a link: what watches the place

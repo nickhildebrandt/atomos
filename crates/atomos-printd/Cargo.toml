@@ -28,12 +28,15 @@ atomos-journal = { workspace = true }
 # this machine's own, decided once for every service (roadmap M12.75).
 atomos-mdns = { workspace = true }
 # Who connected, named by the kernel (decision 0216), and the account the
-# user is, as the machine's accounts name it.
+# user is, as systemd's user database names it by atomos's rule of a name.
 atomos-peer = { workspace = true }
 # The kernel: the socket systemd handed it, and the wait on it.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# systemd's user database, which the account a caller's user is asked of
+# (decision 0317).
+atomos-user-database = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # A job's UUID written as hexadecimal (decision 0053).
@@ -47,6 +50,9 @@ ureq = { workspace = true }
 atomos-ipp-simulator = { workspace = true }
 # How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database a test's callers are asked of, answering as the test
+# has it answer.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The readers of a request and of the directory held to any input (§7);
 # the afl target is fuzz/targets/read_print_request.rs.
 proptest = { workspace = true }

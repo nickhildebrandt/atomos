@@ -183,6 +183,10 @@ mod plane_floor;
 // confinement broken from inside its unit, and its end (decision 0310).
 #[path = "qemu/admitted.rs"]
 mod admitted;
+// The accounts a running machine's programs find, asked of systemd's user
+// database as `userdbctl` asks it (decision 0317).
+#[path = "qemu/user_database.rs"]
+mod user_database;
 
 use std::path::Path;
 

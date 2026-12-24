@@ -13,17 +13,20 @@
 
 use std::path::Path;
 
-use atomos_accounts::Database;
 use atomos_error::said;
+use atomos_user_database::Database;
 
 use crate::claim::Claim;
+use ownership::{acl_holds, in_group, owned_by};
 use running::{dated, output_of};
 
+pub(crate) use ownership::ACL;
 pub(crate) use running::{
     PATIENCE, Ran, Running, output_within, patience_of, ran_once, start, talk_to,
 };
 
 mod kernel_setting;
+mod ownership;
 mod running;
 mod suite;
 mod systemd_setting;
@@ -185,6 +188,12 @@ impl Answer {
 
 /// Ask the machine about one claim.
 pub(crate) fn about(claim: &Claim) -> Answer {
+    about_in(claim, &Database::machine())
+}
+
+/// Ask the machine about one claim, its accounts and groups named by
+/// `accounts`: the machine's user database, or a test's.
+pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
 
@@ -199,14 +208,14 @@ pub(crate) fn about(claim: &Claim) -> Answer {
             fields: rest.to_vec(),
             ..claim.clone()
         };
-        return if about(&inside).holds() {
+        return if about_in(&inside, accounts).holds() {
             Answer::Ok
         } else {
             Answer::Unbuilt(why.clone())
         };
     }
 
-    if let Some(answer) = about_a_file(kind, &fields) {
+    if let Some(answer) = about_a_file(kind, &fields, accounts) {
         return answer;
     }
     if let Some(answer) = about_a_command(kind, &fields) {
@@ -282,7 +291,7 @@ pub(crate) fn about(claim: &Claim) -> Answer {
 }
 
 /// The claims that are about something in the filesystem.
-fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
+fn about_a_file(kind: &str, fields: &[&str], accounts: &Database) -> Option<Answer> {
     Some(match (kind, fields) {
         ("file-equals", [path, content]) => {
             let Some(found) = read(path) else {
@@ -356,17 +365,11 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             }
         },
 
-        ("file-owner", [path, owner]) => match owner_of(path) {
-            None => missing(path),
-            Some((uid, _)) => named(uid, Database::Passwd, owner, path, "owned by"),
-        },
+        ("file-owner", [path, owner]) => owned_by(path, owner, accounts),
 
-        ("file-acl", [path, entry]) => acl_holds(path, entry),
+        ("file-acl", [path, entry]) => acl_holds(path, entry, accounts),
 
-        ("file-group", [path, group]) => match owner_of(path) {
-            None => missing(path),
-            Some((_, gid)) => named(gid, Database::Group, group, path, "in group"),
-        },
+        ("file-group", [path, group]) => in_group(path, group, accounts),
 
         ("no-private-keys", [root, own @ ..]) => match private_key_under(Path::new(root), own) {
             Ok(Some(found)) => Answer::Failed(format!("{found} looks like a private key")),
@@ -804,144 +807,6 @@ fn read(path: &str) -> Option<String> {
 fn mode(path: &str) -> Option<u32> {
     use std::os::unix::fs::PermissionsExt as _;
     Some(std::fs::metadata(path).ok()?.permissions().mode() & 0o7777)
-}
-
-/// Where the kernel keeps a path's access control list.
-pub(crate) const ACL: &str = "system.posix_acl_access";
-
-/// Whether a path's access control list holds this entry.
-fn acl_holds(path: &str, entry: &str) -> Answer {
-    match acl_of(path) {
-        Err(why) => Answer::Failed(why),
-        Ok(entries) if entries.iter().any(|held| held == entry) => Answer::Ok,
-        Ok(entries) if entries.is_empty() => {
-            Answer::Failed(format!("{path} has no access control list"))
-        }
-        Ok(entries) => Answer::Failed(format!(
-            "{path}'s access control list is {}",
-            entries.join(",")
-        )),
-    }
-}
-
-/// A path's access control list, an entry each as `getfacl` writes it --
-/// none where it has none.
-fn acl_of(path: &str) -> Result<Vec<String>, String> {
-    match atomos_syscall::fs::getxattr(path, ACL) {
-        Ok(value) => entries(&value)
-            .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
-        Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
-        Err(atomos_syscall_process::Errno::NOENT) => Err(format!("{path} is not there")),
-        Err(error) => Err(format!(
-            "{path}'s access control list cannot be read: {}",
-            said(&error)
-        )),
-    }
-}
-
-/// The entries of an access control list as the kernel keeps it (a version
-/// of 2, then eight bytes an entry: tag, permissions, id), as `getfacl`
-/// writes them, named from the account databases where they can be.
-fn entries(value: &[u8]) -> Option<Vec<String>> {
-    let (whole, rest) = value.strip_prefix(&2u32.to_le_bytes())?.as_chunks::<8>();
-    if !rest.is_empty() {
-        return None;
-    }
-    whole
-        .iter()
-        .map(|entry| {
-            let tag = u16::from_le_bytes([entry[0], entry[1]]);
-            let bits = u16::from_le_bytes([entry[2], entry[3]]);
-            let id = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
-            let named = |database| name_in(database, id).unwrap_or_else(|| id.to_string());
-            let who = match tag {
-                0x01 => "user:".to_owned(),
-                0x02 => format!("user:{}", named(Database::Passwd)),
-                0x04 => "group:".to_owned(),
-                0x08 => format!("group:{}", named(Database::Group)),
-                0x10 => "mask:".to_owned(),
-                0x20 => "other:".to_owned(),
-                _ => return None,
-            };
-            let may = |bit: u16, letter: char| if bits & bit == 0 { '-' } else { letter };
-            Some(format!(
-                "{who}:{}{}{}",
-                may(4, 'r'),
-                may(2, 'w'),
-                may(1, 'x')
-            ))
-        })
-        .collect()
-}
-
-/// The name an account database gives an id, if it gives one.
-pub(crate) fn name_in(database: Database, id: u32) -> Option<String> {
-    name_among(database, &read(database.path())?, id)
-}
-
-/// The name the database's text `contents` gives an id: that of its first
-/// entry with the id.
-fn name_among(database: Database, contents: &str, id: u32) -> Option<String> {
-    database
-        .identities(contents)
-        .find(|identity| identity.id == id)
-        .map(|identity| identity.name.to_owned())
-}
-
-/// The numeric owner and group of a path.
-fn owner_of(path: &str) -> Option<(u32, u32)> {
-    use std::os::unix::fs::MetadataExt as _;
-    let metadata = std::fs::metadata(path).ok()?;
-    Some((metadata.uid(), metadata.gid()))
-}
-
-/// Whether a numeric id is the one the named account or group has.
-///
-/// The names are looked up in the file that holds them rather than through the
-/// C library: this binary is static and has no name service to ask, and the
-/// two files are the name service on a machine like this one. A configuration
-/// may give an owner as a number, and then the number is the answer: the build
-/// took it as it was, whether or not anything names it.
-fn named(id: u32, database: Database, wanted: &str, path: &str, relation: &str) -> Answer {
-    let owner = Owner { id, path, relation };
-    owner.judged(database, read(database.path()).as_deref(), wanted)
-}
-
-/// A path's owner or group as the file system gives it: its id, the path
-/// and the relation a refusal names (`owned by`, `in group`).
-struct Owner<'a> {
-    /// The numeric id.
-    id: u32,
-    /// The path.
-    path: &'a str,
-    /// The relation, in a refusal's words.
-    relation: &'a str,
-}
-
-impl Owner<'_> {
-    /// Whether the id is `wanted`, a number or a name the database's text
-    /// `contents` gives it; no text where the database could not be read.
-    fn judged(&self, database: Database, contents: Option<&str>, wanted: &str) -> Answer {
-        let Self { id, path, relation } = *self;
-        if let Ok(number) = wanted.parse::<u32>() {
-            return if number == id {
-                Answer::Ok
-            } else {
-                Answer::Failed(format!("{path} is {relation} {id}, not {number}"))
-            };
-        }
-        let file = database.path();
-        let Some(contents) = contents else {
-            return Answer::Failed(format!("{file} is not readable, so {wanted:?} is a guess"));
-        };
-        match name_among(database, contents, id) {
-            Some(name) if name == wanted => Answer::Ok,
-            Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
-            None => Answer::Failed(format!(
-                "{path} is {relation} {id}, which {file} does not name"
-            )),
-        }
-    }
 }
 
 /// Whether this machine's own idea of local time is that zone's.

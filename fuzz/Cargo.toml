@@ -388,9 +388,11 @@ atomos-places = { path = "../crates/atomos-places" }
 atomos-weather-model = { path = "../crates/atomos-weather-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
-# The kernel's files under /proc and the accounts the System Monitor reads
-# (`read_proc`).
+# The kernel's files under /proc the System Monitor reads (`read_proc`).
 atomos-system-monitor-model = { path = "../crates/atomos-system-monitor-model" }
+# A user's and a group's record as systemd's user database answers them
+# (`read_user_record`, `check_polkit_request`).
+atomos-user-database = { path = "../crates/atomos-user-database" }
 # The power service's state, the Network Manager's answers, XKB's list of
 # layouts and a search of the panels, as the Settings read them
 # (`read_settings_answers`).
@@ -2090,3 +2092,7 @@ path = "targets/read_ctrf_report.rs"
 [[bin]]
 name = "read_tap_report"
 path = "targets/read_tap_report.rs"
+
+[[bin]]
+name = "read_user_record"
+path = "targets/read_user_record.rs"

@@ -1258,6 +1258,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "flate2",
@@ -1357,6 +1358,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "atomos-wayland",
@@ -1686,7 +1688,6 @@ dependencies = [
 name = "atomos-login"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
@@ -1698,6 +1699,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "proptest",
@@ -1929,7 +1931,6 @@ dependencies = [
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-dns",
@@ -1943,6 +1944,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -2183,12 +2185,13 @@ dependencies = [
 name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "proptest",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -2304,6 +2307,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "gio",
  "glib",
@@ -2318,11 +2322,11 @@ dependencies = [
 name = "atomos-polkit-agent-model"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-error",
  "atomos-gettext",
  "atomos-secret",
  "atomos-testkit",
+ "atomos-user-database",
  "proptest",
  "thiserror",
 ]
@@ -2424,6 +2428,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "hex",
  "proptest",
@@ -3027,6 +3032,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "gio",
  "glib",
@@ -3039,7 +3045,6 @@ dependencies = [
 name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -3047,6 +3052,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "proptest",
  "tempfile",
  "thiserror",
@@ -3121,7 +3127,6 @@ dependencies = [
 name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-config",
  "atomos-confinement",
  "atomos-cryptography",
@@ -3158,6 +3163,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-time",
  "atomos-time-interface",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -3403,6 +3409,21 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-user-database"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-user-database",
+ "atomos-varlink",
+ "proptest",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]

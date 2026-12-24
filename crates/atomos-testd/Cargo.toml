@@ -16,9 +16,6 @@ libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 role = "service"
 
 [dependencies]
-# The machine's /etc/passwd and /etc/group read by the one reader of
-# them (decision 0290): an owner named by its account or group.
-atomos-accounts = { workspace = true }
 # The Landlock ABI a helper of the desktop's needs, which the claim that
 # the kernel speaks it holds the kernel to: the confinement crate's one
 # value (decision 0139).
@@ -140,6 +137,11 @@ atomos-test-world = { workspace = true }
 # library is no other program's dependency (§5d rule 4); and its one
 # client, which asks a source's part in the clock (`time-source-answers`).
 atomos-time-interface = { workspace = true }
+# Who owns a file, is in a group or an access control list's entry, and
+# who a test's file is placed for, asked of systemd's user database
+# (decision 0317) -- every account, the build's and a service's
+# `DynamicUser=` alike; and the name it gives a user ID (`account`).
+atomos-user-database = { workspace = true }
 # The scan service asked as an app asks it, its pages taken as the
 # descriptors beside its replies (`ask-scanner`): Varlink's one client
 # (decision 0136).
@@ -195,6 +197,8 @@ atomos-testkit = { workspace = true }
 # without being a service manager. A development dependency alone: the
 # daemon links nothing of it.
 atomos-time = { workspace = true }
+# The user database a test's machine names its accounts with.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

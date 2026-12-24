@@ -233,6 +233,7 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
         "Alias=dbus-org.freedesktop.nm-dispatcher.service",
     ),
     ("unbound.service", "", "WantedBy=multi-user.target"),
+    ("systemd-userdbd.socket", "", "WantedBy=sockets.target"),
     ("unbound-resolvconf.service", "", "WantedBy=unbound.service"),
     (
         "kea-dhcp4-server.service",

@@ -59,6 +59,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     // Unbound's configuration, as the resolver itself reads it.
     ("unbound-checkconf", "unbound"),
     ("unshare", "util-linux"),
+    // systemd's Varlink client: the user database's multiplexer asked.
+    ("varlinkctl", "systemd"),
     ("wg", "wireguard-tools"),
 ];
 

@@ -856,6 +856,9 @@ enable keyboard-setup.service
 enable atomos-ask-password-serial.service
 enable atomos-keyring.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the storage module runs:
 enable atomos-device-errors-system.timer
 enable atomos-pool-create-system.service

@@ -1368,9 +1368,11 @@ const fn unprofiled(unit: &'static str) -> Debt {
 /// claims' own questions start over the bus, and systemd's password agents,
 /// its `.path` units start wherever a passphrase is asked (the wall's and
 /// the console's; the serial line's is [`UNHELD`]'s
-/// `atomos-ask-password-serial.service`). A unit that is none of them fails
-/// the claim, named; this crate's tests hold every unit [`holding`] knows to
-/// a row here.
+/// `atomos-ask-password-serial.service`), and a daemon added to every image
+/// since, whose profile waits for M4.9 as every other's does:
+/// `systemd-userdbd.service`, systemd's user database (decision 0317 point
+/// 6). A unit that is none of them fails the claim, named; this crate's
+/// tests hold every unit [`holding`] knows to a row here.
 pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-keyring.service"),
     unprofiled("atomos-feeds.service"),
@@ -1419,6 +1421,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("systemd-hostnamed.service"),
     unprofiled("systemd-localed.service"),
     unprofiled("systemd-timedated.service"),
+    unprofiled("systemd-userdbd.service"),
     unprofiled("systemd-ask-password-wall.service"),
     unprofiled("systemd-ask-password-console.service"),
     unprofiled("atomos-pool-*.service"),

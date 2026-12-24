@@ -46,7 +46,7 @@ kernel's files for it; the port reads them itself (section 3).
 |---|---|---|
 | libgtop's `procstate`, `proctime`, `procmem`, `procuid`, `procio`, `procargs` | `proc::stat`, `proc::statm`, `proc::status`, `proc::io`, `proc::cmdline` | a process's files under `/proc/<pid>/`, each read by a pure `read` |
 | libgtop's `cpu`, `mem`, `swap`, `netload`, `fsusage`, `uptime` | `proc::cpu`, `proc::meminfo`, `proc::uptime`, `proc::net_dev`, `proc::diskstats` | the system's files under `/proc` |
-| libgtop's user lookup (`getpwuid`) | `accounts` | the accounts of `/etc/passwd`, a uid's name |
+| libgtop's user lookup (`getpwuid`) | `accounts` | a uid's name, asked of systemd's user database over its multiplexer (`atomos-user-database`, decision 0317) for the uids a look found unnamed, and kept while their processes run |
 | `src/proctable.cpp` `refresh_list`, `update_info` | `sample`, `reader` | one look at the kernel: every file read through atomos-syscall, relative to one descriptor of `/proc` and one of each process's directory |
 | `src/proctable.cpp` (`update_info`, `iter_matches_search_key`, the sort functions), `src/util.cpp` (`format_process_state`, `format_duration_for_display`) | `processes` | the table from two looks: CPU per cent, memory, disk rates; which processes are shown; the search; the order of each column |
 | `src/procactions.cpp`, `src/procdialogs.cpp`, `src/action-impls/gsm-kill.c` | `signal` | the four actions, who may be signalled, and the signal sent through a pidfd |
@@ -112,7 +112,6 @@ replaced, never trusted to be text. The parsers are fuzzed by one target,
 | `/proc/net/dev` | the kernel's `Documentation/networking/statistics.rst` | each interface's bytes received and sent |
 | `/proc/diskstats` | `Documentation/admin-guide/iostats.rst` | each device's sectors read and written, a sector 512 bytes whatever the device's |
 | `/proc/self/mountinfo` | proc_pid_mountinfo(5) | through `atomos-mounts`; the source, which whoever mounts a FUSE file system names, made text lossily |
-| `/etc/passwd` | passwd(5) | a uid's account name; a line that names no account (`compat`'s `+`) passed over |
 | `/sys/class/net/<name>/device`, `/sys/block/<name>` | sysfs-class-net, sysfs-block | whether an interface is a device and a block device a whole disk |
 
 A process's CPU share is its `utime + stime` between two looks over all
@@ -255,8 +254,10 @@ Upstream has no tests of its own. The port's:
   purpose, none left to what the live `/proc` does while a test runs;
   the signal path against a child the test starts -- ended, stopped,
   continued -- and a reused pid refused by its start time.
-- **Fuzz**: `read_proc`, every parser of `proc` and the accounts, a
+- **Fuzz**: `read_proc`, every parser of `proc`, a
   descriptor's link and a control group's name, the first byte choosing.
+  The user database's records are fuzzed with its reader,
+  `read_user_record`.
 - **Window**: every template constructed; the pages driven by a source of
   the test's own (sorting, searching, the three views of whose processes,
   a selected process kept through an update, the confirmation's responses,

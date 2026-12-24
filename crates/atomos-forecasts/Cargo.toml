@@ -36,6 +36,9 @@ atomos-syscall = { workspace = true }
 # file and the state replaced whole, the one way
 # (atomos_syscall_process::replacement::Replacement).
 atomos-syscall-process = { workspace = true }
+# The machine's accounts, asked of systemd's user database (decision
+# 0317).
+atomos-user-database = { workspace = true }
 # Its interface, de.ts13.atomos.Forecasts, on atomos's own Varlink (decision
 # 0136; one protocol for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }
@@ -60,6 +63,8 @@ ureq = { workspace = true }
 atomos-cryptography = { workspace = true }
 # How long a test waits, and the publisher MET is stood for by.
 atomos-testkit = { workspace = true }
+# The user database a test's machine answers for its accounts with.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are
 # fuzz/targets/read_forecasts_*.rs.
 proptest = { workspace = true }
