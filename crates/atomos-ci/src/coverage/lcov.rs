@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// A count at or above this is one below zero, as LLVM's lcov export prints
-/// it: a process's profile that ended inside a call, summed where it is to
-/// be set apart (`cargo xtask conservation`).
+/// it: a function a process never left, summed where it is to be set aside
+/// (`cargo xtask conservation`).
 pub const BELOW_ZERO: u64 = 1 << 63;
 
 /// An lcov export, read.
