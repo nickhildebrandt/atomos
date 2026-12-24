@@ -200,6 +200,7 @@ members = [
     "crates/atomos-openssl",
     "crates/atomos-realtime",
     "crates/atomos-toolchain-file",
+    "crates/atomos-metrics",
     "crates/atomos-netlink",
     "crates/atomos-publicsuffix",
     "crates/atomos-bluetooth",
@@ -476,6 +477,7 @@ atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
 atomos-clocks-interface = { path = "crates/atomos-clocks-interface", version = "0.1.0" }
 atomos-clocks-alarms = { path = "crates/atomos-clocks-alarms", version = "0.1.0" }
+atomos-metrics = { path = "crates/atomos-metrics", version = "0.1.0" }
 atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", version = "0.1.0" }
 atomos-system-settings-model = { path = "crates/atomos-system-settings-model", version = "0.1.0" }
 atomos-camera-model = { path = "crates/atomos-camera-model", version = "0.1.0" }

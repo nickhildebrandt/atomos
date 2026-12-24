@@ -516,18 +516,23 @@ for it to derive from the configuration:
 | `repelled.<feed>` | packets and bytes a listed address sent to the machine itself (input chain) | Unsolicited traffic from listed networks to the gateway, per feed |
 | `narrowed.<service>` | packets from outside a service's countries, and over IPv6 | Share of a public service's traffic dropped by country, per service |
 
-And each set says what it holds, once `nft` committed it, in
-`/run/atomos-feeds-sets/sets.prom` -- the Prometheus text format, read as
-it is by VictoriaMetrics -- with the label
-`set`:
+And each set says what it holds, once `nft` committed it, by
+`io.systemd.Metrics` ([decision 0324](../decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md),
+roadmap M7.2): `atomos-feeds load` keeps the figures as a record in
+`/run/atomos-feeds-sets/metrics`, and the sets' provider -- `atomos-feeds
+metrics`, an instance for each reading at
+`/run/systemd/report/de.ts13.atomos.FeedsSets`, as the feeds' account, seeing
+that directory of `/run` alone -- answers them to `atomos-node`, which
+ships them to the project's receiver ([telemetry](telemetry.md)). Each
+family is by the field `set`:
 
-| Gauge | Says | Panel for M7 |
-| --- | --- | --- |
-| `atomos_feeds_set_elements` | the prefixes the set is loaded with | Size of each list over time; a list emptied stands out |
-| `atomos_feeds_set_addresses` | the addresses it holds | Reach of each list, and of each set of countries |
-| `atomos_feeds_set_version_timestamp_seconds` | when its version was last confirmed by its publisher, or made by the build | Age of each list's belief (`time() -` it), against its feed's 7 or 92 days |
-| `atomos_feeds_set_loaded_timestamp_seconds` | when it was last loaded | Whether the loader runs |
-| `atomos_feeds_set_source{source="believed\|floor\|open\|unchanged"}` | what it was loaded from, `1` for the one that holds; a set left `unchanged` says nothing else | A feed failed open (`open`), a set on the image's floor (`floor`), or one no table could be loaded into (`unchanged`): the alert the journal alone said before |
+| Family | Type | Says | Panel for M7 |
+| --- | --- | --- | --- |
+| `de.ts13.atomos.FeedsSets.Elements` | gauge | the prefixes the set is loaded with | Size of each list over time; a list emptied stands out |
+| `de.ts13.atomos.FeedsSets.Addresses` | gauge | the addresses it holds | Reach of each list, and of each set of countries |
+| `de.ts13.atomos.FeedsSets.VersionTimestamp` | gauge | when its version was last confirmed by its publisher, or made by the build, in seconds since 1970 | Age of each list's belief (`time() -` it), against its feed's 7 or 92 days |
+| `de.ts13.atomos.FeedsSets.LoadedTimestamp` | gauge | when it was last loaded, in seconds since 1970 | Whether the loader runs |
+| `de.ts13.atomos.FeedsSets.Source` | string: `believed`, `floor`, `open` or `unchanged` | what it was loaded from; a set left `unchanged` says nothing else | A feed failed open (`open`), a set on the image's floor (`floor`), or one no table could be loaded into (`unchanged`): the alert the journal alone said before |
 
 Nothing of it exists on a machine that loads no set. And from the
 fetcher's and the loader's journal: what each run fetched, refused and
