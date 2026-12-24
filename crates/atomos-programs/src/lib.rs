@@ -49,8 +49,11 @@
 //! would ship ([`Program::built_for_machines`]). A component of the atomos
 //! Management Plane says so too ([`Program::plane`]): the plane's machine
 //! carries it alone, and the build refuses to lay it anywhere else (Q-511,
-//! roadmap M9.61). A tool of the build host's has no role and no image
-//! carries it; one a machine's test runs declares `tested_on_machines`
+//! roadmap M9.61). A program a release ships beside the command line that
+//! only a test image's preview lays says that ([`Program::preview`],
+//! decision 0338): no ordinary image's root reaches it until the roadmap
+//! row that ends the preview. A tool of the build host's has no role and no
+//! image carries it; one a machine's test runs declares `tested_on_machines`
 //! beside `host = "tool"`, and the table holds it apart from the programs
 //! ([`Tool`], [`TESTED_TOOLS`]), built by the effect stage as they are.
 //!
@@ -267,6 +270,13 @@ pub struct Program {
     /// machine's of an image project, which has no plane -- the build lays
     /// it nowhere else (roadmap M9.61, `plane:consumers-lean`).
     pub plane: bool,
+    /// The roadmap row until which only a test image's preview carries it
+    /// (decision 0338's parameter of the test world), its set `preview`: a
+    /// release ships it beside the command line ([`beside`]), and no
+    /// ordinary image's root reaches it -- a program an ordinary image
+    /// carries `waits` for it, never `needs` it (C-SHIPPING-1). `None` for
+    /// every other program.
+    pub preview: Option<&'static str>,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
@@ -657,6 +667,7 @@ mod tests {
         carried: true,
         tested_on_machines: false,
         plane: false,
+        preview: None,
         profile: "release",
     };
 
