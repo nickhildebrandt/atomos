@@ -12,6 +12,15 @@
 crates/atomos-engine/src/manifest.rs	Duration::from_secs(1_796_779_859)	a moment, 2026-12-09T01:30:59Z, which a build is dated and versioned by
 crates/atomos-cache/src/lease.rs	Duration::from_hours(48)	a lease's age, set as its modification time
 crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age, set as its modification time
+crates/atomos-cache/tests/content.rs	Duration::from_hours(48)	an entry's age, set as its modification time
+crates/atomos-cache/tests/content.rs	Duration::from_secs(1_000)	a moment a tree was made at, far from the one it is made at again
+crates/atomos-cache/tests/content.rs	Duration::from_nanos(1_700_000_000_123_456_789)	a moment a source's file was made at, to the nanosecond, which its tree keeps
+crates/atomos-cache/tests/content.rs	Duration::from_secs(190)	how long an action took, as the output index records it
+crates/atomos-cache/tests/content.rs	Duration::from_secs(185)	how long an action took when it ran again, which the index does not record
+crates/atomos-cache/tests/content.rs	Duration::from_secs(1)	how long an action took, as the output index records it
+crates/atomos-cache/tests/content.rs	Duration::from_secs(3)	how long an action took, as the output index records it
+crates/atomos-cache/tests/content_properties.rs	Duration::from_hours(48)	an entry's age, set as its modification time
+crates/atomos-cache/tests/content_properties.rs	Duration::from_secs(1)	how long an action took, as the output index records it
 crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as its modification time
 crates/atomos-cli/src/scan.rs	Duration::from_hours(48)	a feed's age, set as its modification time
 crates/atomos-calculator-model/tests/number_paths.rs	Duration::from_secs(2)	the claim: a million digits are read within it of the test's own time
