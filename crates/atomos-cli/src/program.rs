@@ -119,7 +119,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     ) {
         brake::alerts_first(output);
     }
-    named_only_where_a_device_is_written(cli)?;
+    named_only_where_a_name_confirms(cli)?;
     let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
@@ -136,7 +136,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             Ok(())
         }
         Command::Manual { directory } => manual(directory),
-        Command::Vault { what } => secrets(what, yes, output),
+        Command::Vault { what } => secrets(what, (yes, cli.yes_to()), output),
         Command::Admin { what } => administrators(what, yes, output),
         Command::Ssh { what } => ssh_hosts(what, output),
         Command::Init(arguments) => founded(arguments, yes, output),
@@ -167,15 +167,25 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     ran.map(|()| ExitCode::SUCCESS)
 }
 
-/// Refused where `--yes` is given a name and the command writes over no
-/// device it would confirm by one: a name nothing reads is a confirmation
-/// nobody checked.
-fn named_only_where_a_device_is_written(cli: &Cli) -> Result<(), Error> {
+/// Refused where `--yes` is given a name and the command confirms nothing
+/// by one -- a device written over, a machine's vault removed: a name
+/// nothing reads is a confirmation nobody checked.
+fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
     match (cli.yes_to(), &cli.command) {
-        (Some(name), command) if !matches!(command, Command::Installer { .. }) => anyhow::bail!(
-            "--yes={name} names a device to write over, and this command writes over none: \
-             --yes alone says nobody is there"
-        ),
+        (Some(name), command)
+            if !matches!(
+                command,
+                Command::Installer { .. }
+                    | Command::Vault {
+                        what: Secrets::Remove { .. }
+                    }
+            ) =>
+        {
+            anyhow::bail!(
+                "--yes={name} names a device to write over, or a machine whose vault is removed, \
+                 and this command confirms neither: --yes alone says nobody is there"
+            )
+        }
         _ => Ok(()),
     }
 }
@@ -316,8 +326,13 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
 
 /// `atomos vault <verb>`: each verb, with the project it names -- by its
 /// file, its directory or one of its machines' -- or the one in the working
-/// directory.
-fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
+/// directory; `yes` where nobody is there, and `named` the name `--yes` was
+/// given, which confirms a machine's vault removed.
+fn secrets(
+    what: &Secrets,
+    (yes, named): (bool, Option<&str>),
+    output: &Output,
+) -> Result<(), Error> {
     let asking = vault::Asking::new(yes);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
@@ -344,7 +359,7 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
         }
         Secrets::Remove { words } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::remove(&config, &words[0], &asking, output)
+            vault::remove(&config, &words[0], named, &asking, output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
         Secrets::Rotate { words, at_once } => {
@@ -386,8 +401,8 @@ fn build_and_test(
     // machine's own of a project, opened by the passphrase the build had.
     let beside = vault::beside(place.home());
     let (carried, opened) = match &made.vault {
-        Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
-        None => (beside.as_path(), None),
+        Some((own, passphrase)) => (vault::BuiltWith::Written(own), Some(passphrase)),
+        None => (vault::BuiltWith::File(&beside), None),
     };
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
@@ -483,7 +498,7 @@ fn tested(
         testd: programs.program(atomos_programs::TESTD.name),
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
-        vault: vault.as_deref(),
+        vault: vault.as_deref().map(vault::BuiltWith::File),
         opened: None,
         root: keys.as_deref(),
         asking,

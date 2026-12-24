@@ -50,24 +50,37 @@ those, into a vault of the machine's own, which the image carries. A stolen
 image gives away what one machine uses, sealed; never the project's other
 secrets.
 
-The machine's vault is kept in the machine's keys directory,
-`atomos.project.keys/<machine>/vault`, beside the keys its images are signed
-with. The first build makes it, and every later build keeps it, sealing it
-again only where what it holds changed. It has to be kept: the machine's
-state on its pool is opened by a key derived from it. So the keys directory is
-an input of the image like the configuration and the packages, and the same
-project and the same keys directory build the same image, bit for bit.
+The machine's vault and the passphrase it opens with are kept in the
+project's vault, in a compartment of the machine's own, `machines/<machine>`:
+sealed with the project's vault key, its name in the clear and nothing of what
+it holds. The project's vault is the only one; no file beside the machine's
+keys holds a private key of it. The first build makes the machine's vault,
+and every later build keeps it, sealing it again only where what it holds
+changed. It has to be kept: the machine's state on its pool, and its backups,
+are opened by keys derived from it, and so the project's vault and an
+administrator's key alone open a machine's backups again. So the project's
+vault is an input of the image like the configuration and the packages, and
+the same project, vault and keys directory build the same image, bit for bit.
+A build that made the machine's vault or sealed it again says so; the
+project's vault it wrote is committed with what changed.
 
-The vault and its passphrase, which the project's vault keeps as
-`passphrase_<machine>`, are one pair: the first build makes both, and every
-later build needs both; the build that makes them says so. To build a
-machine on another computer, bring its keys directory from the computer that
-built it, whole, to `atomos.project.keys/<machine>/` beside the project file:
-git keeps no copy of it. A build that finds the passphrase but not the vault
-stops before it writes anything and says so: a new vault would be a machine
-that cannot open what it keeps on its pool. Only a machine that is set up
-anew, and keeps nothing, starts over with `atomos vault remove <project>
-passphrase_<machine>`; the next build then makes a new pair.
+To build a machine on another computer, nothing of its vault is brought: the
+project's vault, which the repository keeps, holds it. What is brought is the
+keys directory, for the keys its images are signed with. A build leaves a
+witness of the vault beside the project,
+`atomos.project.keys/<machine>/vault.kept`, which names the compartment and
+the vault's identity, a digest that says nothing of its secret. On that
+computer, a project's vault that lost the compartment -- put back to one
+before it, or written over -- or keeps another vault of the machine in it --
+a merge that kept another computer's first one -- stops the build before it
+writes anything: a vault made anew, or another one, would be one the machine
+opens neither its pools nor its backups with. The witness is that computer's
+alone: a fresh clone has none, so commit the project's vault after every
+build that says it wrote it. Where the machine was set up anew from the
+vault the project's vault keeps now, take the old witness away. Only a
+machine that is installed anew, and keeps nothing, starts over with `atomos
+vault remove <project> machines/<machine>`, confirmed by typing the
+machine's name; the next build then makes a new vault.
 
 Where a person types the key that opens a vault, atomos stretches it with
 Argon2id (RFC 9106) at 128 MiB of memory and three passes, so that every guess

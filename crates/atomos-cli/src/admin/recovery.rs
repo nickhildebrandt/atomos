@@ -32,7 +32,7 @@ use atomos_vault::project;
 
 use super::{
     ADMITTING, READABLE, RECOVERY, Undoing, acting, admitted_in, admittee, appended, applied,
-    armoured, armoured_text, checked_write, document, put, read, readable, recipients_of, rotation,
+    armoured, armoured_text, checked_write, document, put, read, readable, recipients_of,
     same_recipients, set, taken_away, today, together,
 };
 use crate::vault::{self, Asking};
@@ -248,10 +248,6 @@ pub(crate) fn rotated_with(
             .context("opening the vault encrypted anew")?;
         super::renew::alike(&opened, &again)?;
     }
-    let held: Vec<(String, bool)> = rekeyed
-        .names()
-        .map(|entry| (entry.to_owned(), rekeyed.is_generated(entry)))
-        .collect();
     let kept = put_in_place(project, (&original, changed), &sealed, (file, &key))?;
 
     let mut summary = Summary::new("Recovery key replaced");
@@ -275,12 +271,7 @@ pub(crate) fn rotated_with(
     ]);
     kept_safe(&mut summary, kept.is_some());
     summary.section("To rotate, where the old key may have been seen");
-    if held.is_empty() {
-        summary.row(["", "nothing: the vault holds no entry"]);
-    }
-    for (entry, generated) in held {
-        summary.row([entry.clone(), rotation(&entry, generated)]);
-    }
+    super::to_rotate(&mut summary, &rekeyed);
     output.summary(&summary);
     Ok(())
 }

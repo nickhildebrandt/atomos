@@ -658,8 +658,7 @@ fn scanned_text(
     if path.starts_with(KEY_DIRECTORY) || path.contains(&format!("/{KEY_DIRECTORY}")) {
         found.push(Suspect {
             line: 0,
-            what: "a file of a project's key directory, which holds its vault and passphrase"
-                .to_owned(),
+            what: "a file of a project's keys directory, which holds its signing keys".to_owned(),
             found: path.to_owned(),
         });
     }
@@ -1194,17 +1193,16 @@ mod tests {
     fn a_file_of_a_project_s_key_directory_is_found_as_a_whole() {
         // Partition of paths, oracle: in_key_directory.
         for path in [
-            "atomos.project.keys/vault",
-            "a/b/atomos.project.keys/passphrase",
+            "atomos.project.keys/gw/secure-boot-db.key",
+            "a/b/atomos.project.keys/gw/pcr-policy.key",
         ] {
-            let suspects = scan(path, b"atomos vault\n");
+            let suspects = scan(path, b"a key\n");
             assert_eq!(
                 suspects,
                 [Suspect {
                     line: 0,
-                    what:
-                        "a file of a project's key directory, which holds its vault and passphrase"
-                            .to_owned(),
+                    what: "a file of a project's keys directory, which holds its signing keys"
+                        .to_owned(),
                     found: path.to_owned(),
                 }]
             );

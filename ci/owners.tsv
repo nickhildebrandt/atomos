@@ -134,7 +134,7 @@ method	tempfile::TempPath::persist_noclobber	-	where-depended	a file's content i
 # -- each keep what the other wrote. The format's own tests seal a vault to
 # read it back, and the CLI's tests lay down a vault by hand that a command
 # is then held to.
-method	atomos_vault::project::Vault::written	crates/atomos-cli/src/vault.rs,crates/atomos-cli/tests/admin.rs,crates/atomos-vault/src/project.rs	where-depended	a project's vault is sealed for writing only through atomos-cli's vault::Guard, under the vault's lock (REQ-VAULT-287)
+method	atomos_vault::project::Vault::written	crates/atomos-cli/src/vault/mod.rs,crates/atomos-cli/tests/admin.rs,crates/atomos-vault/src/project.rs	where-depended	a project's vault is sealed for writing only through atomos-cli's vault::Guard, under the vault's lock (REQ-VAULT-287)
 # §6b, the command line speaks one way: a handle to standard output or
 # standard error is taken only where a reason is written -- the output
 # crates, a daemon inside an image answering its unit, a channel handed
