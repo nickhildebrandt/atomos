@@ -22,6 +22,13 @@ name = "rustix"
 source = "crates.io"
 version = "1.1.6"
 
+# The stack limit a process lowers for itself, on the test binary as the
+# probe it starts: the limit bounds the main thread, which a libtest harness,
+# running each test on a thread of its own, would not use.
+[[test]]
+harness = false
+name = "stack"
+
 [dependencies]
 # A process's own calls -- the error number, its signals, the process
 # groups and children it ends and waits for, its mask, its terminal --
@@ -39,9 +46,15 @@ libc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# What a test that cannot start its probe says, every cause under it (§5d
+# rule 39).
+atomos-error = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104).
+libtest-mimic = { workspace = true }
 # The kernel's own constants and structures, generated from its UAPI
 # headers by bindgen: what every constant and layout of libc's this crate
 # hands the kernel is held to (decision 0125) -- the PTP clock's requests

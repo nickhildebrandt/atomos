@@ -8,6 +8,8 @@
 //! socket is handed exactly where the protocol says: `LISTEN_PID` this
 //! process's in its digits, `LISTEN_FDS` a count of one, and as many names
 //! as sockets where any are named.
+//!
+//! Checksums: none.
 
 use atomos_bus::launcher::listening;
 
@@ -38,22 +40,7 @@ fn exercise(data: &[u8]) {
     );
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_listen_fds: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

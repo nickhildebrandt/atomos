@@ -37,7 +37,6 @@ read_picture_metadata	until: 2027-03-24	row: M0.398	its target hands the reader 
 read_png	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_rar	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_rar_headers	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
-read_recovery_key	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_tar	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_variables	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_vulnerability_feeds	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names

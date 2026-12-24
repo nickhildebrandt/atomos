@@ -33,5 +33,10 @@ atomos-testkit = { workspace = true }
 # fuzz/targets/read_recovery_code.rs.
 proptest = { workspace = true }
 
+[features]
+# The fuzz target's way past the three check words (`harness`): no
+# program enables it.
+harness = []
+
 [lints]
 workspace = true

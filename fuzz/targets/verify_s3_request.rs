@@ -9,6 +9,9 @@
 //! query parameter `X-Amz-*` -- is never answered as anonymous.
 //! The one key it knows is AWS's examples', at their time, so that a
 //! seed of AWS's own examples reaches the comparison of signatures.
+//!
+//! Checksums: none: its layer is the SigV4 signature, a code under a key,
+//! no checksum.
 
 use atomos_s3::signature::{Keys, Query, Verified, verify};
 use atomos_secret::SecretString;
@@ -80,22 +83,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("verify_s3_request: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

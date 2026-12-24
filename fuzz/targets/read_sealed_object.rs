@@ -16,6 +16,9 @@
 //! it: the object's slice where those bytes did not change, refused
 //! otherwise; and any length a `u64` counts, its layout and a span of it
 //! within it. The reads come in pieces as long as the second byte says.
+//!
+//! Checksums: none: its layers are AES-256-GCM's tags, a code under a key,
+//! no checksum.
 
 use std::io::{Read, Write};
 
@@ -80,11 +83,7 @@ fn exercise(data: &[u8]) {
         .filter(|pattern| !pattern.is_empty())
         .unwrap_or(b"-");
     let plain: Vec<u8> = pattern.iter().copied().cycle().take(length).collect();
-    let (mut writer, wrapped) = Sealer::new(&key(CALLER), b"fuzz", Vec::new()).expect("a writer");
-    for chunk in plain.chunks(piece) {
-        writer.write_all(chunk).expect("written");
-    }
-    let sealed = writer.finish().expect("sealed");
+    let (sealed, wrapped) = sealed(&plain, piece);
     let unwrapped = Unwrapped::new(&key(CALLER), &wrapped, b"fuzz").expect("unwrapped");
     if way % 3 == 1 {
         let changed = changed(&sealed, way, rest);
@@ -127,6 +126,19 @@ fn exercise(data: &[u8]) {
             assert!(part.starts_with(&handed));
         }
     }
+}
+
+/// The object `plain`, written in pieces of `piece`, with the layer its
+/// opener checks applied as the product applies it -- each segment's
+/// AES-256-GCM tag under the object's own key -- and that key sealed under
+/// the caller's: so that the run's change, never the layer, decides what
+/// the opener is handed.
+fn sealed(plain: &[u8], piece: usize) -> (Vec<u8>, Vec<u8>) {
+    let (mut writer, wrapped) = Sealer::new(&key(CALLER), b"fuzz", Vec::new()).expect("a writer");
+    for chunk in plain.chunks(piece) {
+        writer.write_all(chunk).expect("written");
+    }
+    (writer.finish().expect("sealed"), wrapped)
 }
 
 /// `rest` opened as an object under the key of the bytes `OBJECT`: refused,
@@ -196,21 +208,7 @@ fn changed(sealed: &[u8], way: u8, rest: &[u8]) -> Vec<u8> {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_sealed_object: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

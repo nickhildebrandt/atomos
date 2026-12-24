@@ -65,6 +65,8 @@ mod check;
 mod code;
 mod event;
 mod field;
+#[cfg(feature = "harness")]
+pub mod harness;
 mod kind;
 mod presentation;
 mod proposal;

@@ -65,6 +65,10 @@
 //! may decode to another codeword, which a correct reader does with the
 //! small chance the code leaves; such a symbol is held only by its damaged
 //! copy reading the same or being refused as beyond its correction.
+//!
+//! Checksums: the Reed-Solomon code of each block's codewords, by which the
+//! reader corrects them before it reads the data, and the BCH codes of the
+//! format and the version information, recomputed by `protected`.
 
 use atomos_qr::{
     CharacterSet, Code, Error, ErrorCorrectionLevel, Grey, Mode, Part, Run, Segment, Symbol,
@@ -571,12 +575,7 @@ fn exercise(input: &[u8]) {
         .chain([0xEC, 0x11].into_iter().cycle())
         .take(count)
         .collect();
-    let Ok(all) = atomos_qr::codewords(version, level, &codewords) else {
-        panic!("{count} data codewords of version {version} at {level} are refused");
-    };
-    let Ok(clean) = atomos_qr::placed(version, level, mask, &all) else {
-        panic!("the codewords of version {version} at {level} are not placed");
-    };
+    let (all, clean) = protected(version, level, mask, &codewords);
     let read_clean = read_back(&clean);
     hold_to_the_standard(
         &read_clean,
@@ -607,22 +606,30 @@ fn exercise(input: &[u8]) {
     hold_the_damaged_copy(&read_clean, &read_back(&damaged_symbol), version, damaged);
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
-fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
+/// The symbol of the data codewords `codewords`, and the codewords with
+/// their code, every layer the reader checks recomputed by atomos-qr's own
+/// encoder -- each block's Reed-Solomon code, and the format and the
+/// version information with their BCH codes -- so that the run's damage,
+/// never the layer, decides what the reader is handed.
+fn protected(
+    version: u8,
+    level: ErrorCorrectionLevel,
+    mask: u8,
+    codewords: &[u8],
+) -> (Vec<u8>, Symbol) {
+    let Ok(all) = atomos_qr::codewords(version, level, codewords) else {
+        panic!(
+            "{} data codewords of version {version} at {level} are refused",
+            codewords.len()
+        );
+    };
+    let Ok(clean) = atomos_qr::placed(version, level, mask, &all) else {
+        panic!("the codewords of version {version} at {level} are not placed");
+    };
+    (all, clean)
 }
 
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("decode_qr_symbol: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

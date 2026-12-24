@@ -9,6 +9,9 @@
 //! refusal, never in a panic; and a coverage read writes as a tracefile that
 //! reads back as itself. Its seeds are what coverage.py 7.6 wrote of a small
 //! service, every record of geninfo(1)'s grammar once, and a file cut short.
+//!
+//! Checksums: none: the checksum a `DA` record may carry of its line's
+//! source is passed over, its form alone held.
 
 /// One run: the input read as a tracefile.
 fn exercise(data: &[u8]) {
@@ -28,22 +31,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_lcov: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

@@ -180,7 +180,7 @@ atomos-error = { path = "../crates/atomos-error" }
 atomos-hardware = { path = "../crates/atomos-hardware" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
-# (`read_partition_table`; archreview-r28 R28-8).
+# (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
 atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
@@ -479,8 +479,9 @@ atomos-camera-model = { path = "../crates/atomos-camera-model" }
 # its one encoder and read back (`decode_qr_symbol`, decision 0333).
 atomos-qr = { path = "../crates/atomos-qr" }
 # A recovery code of every kind as a person types it back from paper, read
-# by the one engine of every recovery code (`read_recovery_code`).
-atomos-recovery = { path = "../crates/atomos-recovery" }
+# by the one engine of every recovery code (`read_recovery_code`), and
+# with its check words recomputed by the harness, past them.
+atomos-recovery = { path = "../crates/atomos-recovery", features = ["harness"] }
 # The messages between the Archive Manager's engine and its reader
 # (`read_archive_answer`, `serve_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -848,6 +849,10 @@ name = "read_partition_table"
 path = "targets/read_partition_table.rs"
 
 [[bin]]
+name = "hold_the_fixed_stack"
+path = "targets/hold_the_fixed_stack.rs"
+
+[[bin]]
 name = "verify_signed"
 path = "targets/verify_signed.rs"
 
@@ -1055,6 +1060,18 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 
 [profile.release]
 debug = true
+
+# The build the `replay` stage runs, and a person reproducing a crash, is
+# optimised at level 1: its frames are then near the instrumented build's,
+# which `cargo afl build` optimises at level 3 -- AFL's needs from a third
+# less to a quarter more stack, reader by reader -- so that the one fixed
+# stack every input runs on (`atomos_fuzz::STACK_BYTES`, C-FUZZ-1) holds
+# every reader at its bound in both with room to spare; a crash AFL saves
+# at the margin is reproduced with AFL's own build. Unoptimised, a reader
+# at its depth bound took four times the stack; level 1 costs a cold build
+# 15 s more (measurement 0249).
+[profile.dev]
+opt-level = 1
 
 # The template engine optimised, as the workspace builds it for its tests and
 # as `cargo afl` builds every target: unoptimised, its frames are so much

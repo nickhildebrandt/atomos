@@ -30,23 +30,9 @@ use atomos_calculator_model::number::AngleUnit;
 /// The names the symbols are written with in the Calculator's language.
 const NAMES: [&str; 8] = ["x", "y", "z", "a", "b", "c", "t", "s"];
 
-/// One run, on a thread of the stack every evaluation has: an answer is
-/// read as deep as `DEEPEST`, and each pass over what is read goes as deep.
-fn exercise(data: &[u8]) {
-    let data = data.to_vec();
-    let run = std::thread::Builder::new()
-        .stack_size(STACK_BYTES)
-        .spawn(move || exercise_answer(&data));
-    match run.map(std::thread::JoinHandle::join) {
-        Ok(Ok(())) => {}
-        Ok(Err(panic)) => std::panic::resume_unwind(panic),
-        Err(error) => panic!("the reading thread starts: {error}"),
-    }
-}
-
 /// The answer read, written in both languages, read back and checked
 /// against itself.
-fn exercise_answer(data: &[u8]) {
+fn exercise(data: &[u8]) {
     let [selector, rest @ ..] = data else {
         return;
     };
@@ -84,22 +70,14 @@ fn exercise_answer(data: &[u8]) {
     );
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the stack the calculator evaluates on, its program's
+/// 16 MiB (`budget::STACK_BYTES`): the reading of Giac's answers, whose
+/// bound (`DEEPEST`, 2,048) needs more than the fixed stack (measurement
+/// 0249), runs on no more than in the program.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the calculator's readers run on the stack its program declares for them (C-FUZZ-1, ci/owners.tsv)"
+)]
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_giac_answer: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run_on(STACK_BYTES, exercise);
 }

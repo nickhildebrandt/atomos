@@ -8,6 +8,10 @@
 //! 10,000 parts numbered 1 to 10,000, one to 1,000 objects, at most ten
 //! tags with no key twice, an owner's full control in every policy, and a
 //! region of letters, digits and `-`.
+//!
+//! Checksums: none: a body is read where its request is anonymous or its
+//! payload unsigned, and the SHA-256 a signed request names of it is
+//! checked by its caller as it comes, not by this reader.
 
 use atomos_s3::bodies::{
     access_control_policy, bucket_configuration, completion, deletion, tagging,
@@ -60,22 +64,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_s3_bodies: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

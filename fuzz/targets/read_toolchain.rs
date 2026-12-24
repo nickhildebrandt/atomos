@@ -13,6 +13,8 @@
 //! - the sysroot's links come first and the proof last, and every pass is
 //!   configured for the machines its place says: the tools for the target,
 //!   the rest for it as their host -- never natively.
+//!
+//! Checksums: none.
 
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::Step;
@@ -72,27 +74,15 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
-fn main() {
-    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data, &recipes);
-    });
+/// The line's recipes every input is read against, or the end of the run.
+fn recipes() -> Vec<atomos_recipe::Recipe> {
+    line::toolchain_recipes().unwrap_or_else(|error| {
+        eprintln!("read_toolchain: the line's recipes are refused: {error}");
+        std::process::exit(3);
+    })
 }
 
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_toolchain: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    let Ok(recipes) = line::toolchain_recipes() else {
-        eprintln!("read_toolchain: the line's recipes are refused");
-        std::process::exit(3);
-    };
-    exercise(&data, &recipes);
+    atomos_fuzz::run_with(recipes, |recipes, data| exercise(data, recipes));
 }

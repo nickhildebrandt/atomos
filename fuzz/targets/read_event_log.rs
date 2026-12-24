@@ -19,9 +19,18 @@
 //! and db's, a small log of PCR 7's policy built by the crate's writer,
 //! and three forged from it whose types lie: `SecureBoot` relabelled, an
 //! action relabelled an authority, the option ROM's driver relabelled.
+//!
+//! Checksums: the SHA-256 digest an event of a variable, an authority, an
+//! action or a separator records of its own data, which `Log::verify`
+//! holds before a prediction is made -- recomputed by `recomputed`, which
+//! writes a log that reads again with each such digest taken anew over its
+//! event's data, so that the verifier and the prediction are reached past
+//! them.
 
 use atomos_attestation::event_log::prediction::{Change, Components, Database};
-use atomos_attestation::event_log::{Event, Kind, read, variable};
+use atomos_attestation::event_log::{Event, Kind, Log, read, variable};
+use atomos_cryptography::digest::sha256;
+use atomos_image::pcr::SHA256_BANK;
 use atomos_image::signature_list::GLOBAL_VARIABLE;
 
 /// The PCRs the PFP allots the firmware (its table 1).
@@ -57,8 +66,44 @@ fn predictable(events: &[Event]) -> bool {
     believed && matches!(&secure_boot[..], [value] if matches!(&value[..], [] | [0] | [1]))
 }
 
-/// One run: the bytes as a log.
+/// The log `data` reads as, written again with the SHA-256 digest of each
+/// event that measures its own data -- a variable, an authority, an action
+/// or a separator -- taken anew over it; none where it does not read.
+fn recomputed(data: &[u8]) -> Option<Vec<u8>> {
+    let log = read(data).ok()?;
+    let mut written = Log::new(log.specification().clone()).ok()?;
+    for event in log.events() {
+        let mut event = event.clone();
+        if matches!(
+            event.kind,
+            Kind::VariableDriverConfiguration
+                | Kind::VariableAuthority
+                | Kind::EfiAction
+                | Kind::Separator
+        ) {
+            let digest = sha256(&event.data);
+            for held in &mut event.digests {
+                if held.algorithm == SHA256_BANK {
+                    held.value = digest.to_vec();
+                }
+            }
+        }
+        written.push(event).ok()?;
+    }
+    Some(written.bytes())
+}
+
+/// One run: the bytes as a log, and the log they read as with its digests
+/// taken anew.
 fn exercise(data: &[u8]) {
+    exercised(data);
+    if let Some(recomputed) = recomputed(data) {
+        exercised(&recomputed);
+    }
+}
+
+/// The bytes `data` as a log.
+fn exercised(data: &[u8]) {
     let Ok(log) = read(data) else {
         return;
     };
@@ -144,22 +189,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_event_log: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

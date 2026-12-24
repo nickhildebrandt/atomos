@@ -435,45 +435,28 @@ fn exercise_editor(selector: u8, presses: &[u8]) {
     }
 }
 
-/// One run, on a thread of the engine's stack, as the program evaluates.
+/// One run: the input as an expression, as the program evaluates it, as
+/// worksheets and as presses on an editor.
 fn exercise(data: &[u8]) {
     let Some((&selector, rest)) = data.split_first() else {
         return;
     };
-    let presses = rest.to_vec();
-    let text = String::from_utf8_lossy(rest).into_owned();
-    let run = std::thread::Builder::new()
-        .stack_size(STACK_BYTES)
-        .spawn(move || {
-            exercise_expression(selector, &text);
-            evaluate_as_the_program(selector, &text);
-            exercise_worksheets(&text);
-            exercise_converter_value(selector, &text);
-            exercise_editor(selector, &presses);
-        });
-    match run.map(std::thread::JoinHandle::join) {
-        Ok(Ok(())) => {}
-        Ok(Err(panic)) => std::panic::resume_unwind(panic),
-        Err(error) => panic!("the engine's thread starts: {error}"),
-    }
+    let text = String::from_utf8_lossy(rest);
+    exercise_expression(selector, &text);
+    evaluate_as_the_program(selector, &text);
+    exercise_worksheets(&text);
+    exercise_converter_value(selector, &text);
+    exercise_editor(selector, rest);
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the stack the calculator evaluates on, its program's
+/// 16 MiB (`budget::STACK_BYTES`): the evaluation's bounds
+/// (`Limits::interactive`'s depth of a thousand) need more than the fixed
+/// stack (measurement 0249), and run on no more than in the program.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the calculator's readers run on the stack its program declares for them (C-FUZZ-1, ci/owners.tsv)"
+)]
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("evaluate_expression: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run_on(STACK_BYTES, exercise);
 }

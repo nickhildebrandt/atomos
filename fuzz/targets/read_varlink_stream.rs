@@ -13,6 +13,8 @@
 //! at its place; a refusal is the limit's or the bound on what is held
 //! ahead; a stream read to its end leaves exactly the bytes after its last
 //! NUL held.
+//!
+//! Checksums: none.
 
 use atomos_varlink::framer::{AHEAD, Error, Framer};
 
@@ -75,22 +77,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_varlink_stream: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

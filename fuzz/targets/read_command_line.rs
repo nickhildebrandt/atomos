@@ -12,6 +12,8 @@
 //! its status is the tree's usage status. The input is the words, each
 //! ended by a zero byte; a first byte of 1 sets `POSIXLY_CORRECT`. A seed is
 //! a command line of each command, with a refusal among them.
+//!
+//! Checksums: none.
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
@@ -172,24 +174,8 @@ fn checked() {
     assert!(!surface(&PROGRAM).is_empty(), "a surface that says nothing");
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1), the
+/// tree checked once before the first.
 fn main() {
-    checked();
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    checked();
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_command_line: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run_with(checked, |_, data| exercise(data));
 }

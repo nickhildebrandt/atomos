@@ -7,6 +7,8 @@
 //! service's main process's end, or a unit's object path; the rest is the
 //! message, or the path. Anything is read or refused, never a panic; a
 //! unit's object read names its unit, which named again is the same.
+//!
+//! Checksums: none.
 
 use std::os::fd::OwnedFd;
 
@@ -80,22 +82,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_systemd_answers: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

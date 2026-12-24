@@ -10,10 +10,17 @@
 //! code, it is read again to the same code, a corrected position is one of
 //! the 27, and its key is derived. What is typed is anyone's: a mistake, or
 //! a paper someone else wrote.
+//!
+//! Checksums: the three check words, a Reed-Solomon code over GF(2048)
+//! bound to the kind's header, by which the reader corrects one word and
+//! refuses two -- recomputed by `recomputed`, which takes the text's bytes
+//! as 24 words, writes them with their check words and puts one word
+//! wrong where the input asks, so that the reader reaches the kind's byte,
+//! the correction and the key behind the check.
 
 use atomos_recovery::{
     KeyName, Kind, Language, PersonalRecoveryCode, ProjectRecoveryKey, Reading, ReleaseRoot, Scope,
-    WORDS, read,
+    WORDS, harness, read,
 };
 
 /// The text read as a code of the kind `K`, in `language` where one is
@@ -37,12 +44,44 @@ fn exercised<K: Kind>(text: &str, language: Option<Language>) {
     }
 }
 
-/// One run: the first byte the kind and language, the rest the text.
+/// The words `bytes` say, two bytes each, as a code of the kind `K` in
+/// `language` writes them: 24 words, their three check words, and, where
+/// the bytes after the 48 say so, one word put wrong -- the position and
+/// the word it becomes.
+fn recomputed<K: Kind>(language: Language, bytes: &[u8]) -> String {
+    let mut data = [0_u16; WORDS - 3];
+    for (word, pair) in data.iter_mut().zip(bytes.chunks(2)) {
+        *word = pair
+            .iter()
+            .rev()
+            .fold(0_u16, |word, byte| (word << 8) | u16::from(*byte));
+    }
+    let mut words = harness::checked::<K>(language, &data);
+    if let [position, high, low, ..] = bytes.get(48..).unwrap_or_default() {
+        words[usize::from(*position) % WORDS] = u16::from_be_bytes([*high, *low]);
+    }
+    words
+        .iter()
+        .map(|symbol| harness::word(language, *symbol))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The text read as a code of the kind `K`: as typed, or, where the choice
+/// says so, the input's bytes written as such a code by [`recomputed`].
+fn chosen<K: Kind>(text: &[u8], language: Option<Language>, written: bool) {
+    if written {
+        let words = recomputed::<K>(language.unwrap_or(Language::English), text);
+        exercised::<K>(&words, language);
+    } else if let Ok(text) = std::str::from_utf8(text) {
+        exercised::<K>(text, language);
+    }
+}
+
+/// One run: the first byte the kind, the language and whether the rest is
+/// the text or the words to write as a code; the rest the text.
 fn exercise(data: &[u8]) {
     let Some((choice, rest)) = data.split_first() else {
-        return;
-    };
-    let Ok(text) = std::str::from_utf8(rest) else {
         return;
     };
     let language = match choice / 3 % 3 {
@@ -50,29 +89,15 @@ fn exercise(data: &[u8]) {
         1 => Some(Language::English),
         _ => Some(Language::German),
     };
+    let written = choice / 9 % 2 == 1;
     match choice % 3 {
-        0 => exercised::<ProjectRecoveryKey>(text, language),
-        1 => exercised::<PersonalRecoveryCode>(text, language),
-        _ => exercised::<ReleaseRoot>(text, language),
+        0 => chosen::<ProjectRecoveryKey>(rest, language, written),
+        1 => chosen::<PersonalRecoveryCode>(rest, language, written),
+        _ => chosen::<ReleaseRoot>(rest, language, written),
     }
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_recovery_code: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

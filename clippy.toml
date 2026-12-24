@@ -216,6 +216,20 @@ disallowed-methods = [
     { path = "gtk4::Picture::set_filename", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
     { path = "gtk4::Image::from_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
     { path = "gtk4::Image::set_from_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    # Every fuzz target runs its input through the fuzz workspace's one
+    # harness, on its one fixed small stack (CONTRIBUTING.md §7, C-FUZZ-1):
+    # AFL's loop is called there alone, after the harness has limited the
+    # process's stack, so that no input runs on whatever stack its runner left.
+    # The fuzz workspace's Clippy lints the configuration AFL builds, where the
+    # loop is compiled.
+    { path = "afl::fuzz", reason = "a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
+    { path = "afl::fuzz_with_reset", reason = "a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
+    # The calculator's two targets alone run on more than the fixed stack:
+    # its evaluation's bounds need about 1 MiB, and its program evaluates on a
+    # thread of atomos_calculator_model::budget::STACK_BYTES, so the targets
+    # run on that and never more, until roadmap M0.291's item ends it; a third
+    # caller is refused (C-FUZZ-1, measurement 0249).
+    { path = "atomos_fuzz::run_on", reason = "a fuzz target runs its input on the one fixed stack; the calculator's two alone, whose program declares a larger one, run on that until roadmap M0.291's item ends it (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
 ]
 
 disallowed-types = [
@@ -250,5 +264,13 @@ disallowed-macros = [
     # nothing.
     { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)" },
     { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)", allow-invalid = true },
+    # AFL's loop as its crate's macros write it is refused as its function is,
+    # by the macro's path: a lint of a call inside another crate's macro is
+    # not reported, so the function's row alone would let a target written
+    # with the macro skip the harness (C-FUZZ-1).
+    { path = "afl::fuzz", reason = "a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
+    { path = "afl::fuzz_nohook", reason = "a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
+    { path = "afl::fuzz_with_reset", reason = "a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
+    { path = "afl::fuzz_with_reset_nohook", reason = "a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
 ]
 # END ci/owners.tsv

@@ -7,6 +7,10 @@
 //! every namespace against one key, down to OpenSSL's ML-DSA-87 verifier
 //! and its DER reader of the ECDSA half in atomos-openssl's binding. What
 //! reads is written again as itself, and nothing a run makes up verifies.
+//!
+//! Checksums: none: the signature read is the layer itself, which nothing
+//! a run makes up passes, as the target holds; what it signs is read by
+//! the targets of those files.
 
 use std::sync::OnceLock;
 
@@ -66,22 +70,7 @@ fn exercise(data: &[u8]) {
     let _ = key().verify(Namespace::Ledger, data, data);
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_composite_signature: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

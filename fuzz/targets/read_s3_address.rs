@@ -7,6 +7,9 @@
 //! What is read names a bucket S3's rules allow and a key of at most 1,024
 //! bytes; and a key read, its `%` escaped again and addressed both ways,
 //! reads as the same key.
+//!
+//! Checksums: none: a request is read whether it is signed or anonymous,
+//! and SigV4's signature, where it has one, is `verify`'s to hold.
 
 use atomos_s3::address::{self, Address, Domain, LONGEST_KEY};
 
@@ -52,22 +55,7 @@ fn exercise(data: &[u8]) {
     );
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_s3_address: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

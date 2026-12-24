@@ -8,6 +8,8 @@
 //! YAML file holds; the key's halves down to OpenSSL's ML-DSA-87 and P-384
 //! decoders. What reads is written again in each form, which must read as
 //! the same key, and its fingerprint is the SHA-512 of its DER.
+//!
+//! Checksums: none.
 
 use atomos_cryptography::signature::{PUBLIC_KEY_INFO_LEN, PublicKey};
 
@@ -49,22 +51,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_composite_key: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

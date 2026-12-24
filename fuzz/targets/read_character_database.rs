@@ -7,6 +7,8 @@
 //! input as each of the five files, and the table generated or refused, for
 //! an input of at most `LINES` lines: each line marks its range in one fill,
 //! and the table is a pass over every code point.
+//!
+//! Checksums: none.
 
 /// The most lines an input is generated from: a bound on the work of one
 /// run, so that AFL takes no run for a hang.
@@ -31,22 +33,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_character_database: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

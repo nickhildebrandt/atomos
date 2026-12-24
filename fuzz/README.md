@@ -33,6 +33,7 @@ parser boundary):
 | `read_dpkg_status` | dpkg's status file: each package's want, flag and state, version, architecture, source, relationships and virtual packages | A tree the build made, and the host the CI's preflight checks |
 | `read_release_file` | A suite's release file, its signature checked: one paragraph, its `Date`, `Valid-Until` and every line of its `SHA256` | Debian's archive |
 | `read_packages_index` | The archive's `Packages` index as Debian's formats read it: each package's name, version, architecture, file, SHA-256, size, source and whether it is essential, each fact the line its paragraph writes | Debian's archive |
+| `derive_index` | A `Packages` index as the build derives the table the cache keeps from it: each package's name, version, architecture, SHA-256 and file, derived and read back as one catalogue whatever the index held, never a panic | Debian's archive, through a mirror |
 | `read_dbus_message` | A D-Bus message as `atomos-dbus` reads it (decision 0150): any bytes read or refused; a message read whole, its length the bytes', written again with its serial as a message that reads and is written as the same bytes again, and written in the other byte order and read back, as those bytes in its own. Its seeds are messages `atomos-dbus` writes -- a `Hello`, an answer, an error, a signal of every type in each byte order, one carrying a descriptor -- and one cut short | A bus, or any peer of a connection, over its socket |
 | `read_dbus_values` | The values of a signature in a message's body, in a byte order and for a number of descriptors the input's first byte names: a signature read written as its text; values read of their signature's types and written as the very bytes they were read from -- the wire has one writing of each -- also by way of the other byte order. Its seeds are every type in each order, and a descriptor beside nested arrays | A bus, or any peer of a connection |
 | `read_dbus_names` | A text as each of D-Bus's five names and as a signature: what is read written as its very text, a unique bus name the one beginning with `:`, an interface's name a bus name, a member's name without a dot, a path inside itself and the root. Its seeds are one of each, the root and the empty text | Every message's header, and every match rule |
@@ -60,6 +61,7 @@ parser boundary):
 | `check_boot_entry` | The entry systemd-boot says it started, read by PID 1 from its EFI variables: a version's UKI, or one of its profiles' entries (`<file>@<ID>`, decision 0260) | Whoever reaches the ESP, who names its files |
 | `read_boot_count` | A UKI's boot count in its file name, read by PID 1 as atomos Setup gives back its try and by the updater, and every transition of the state machine over it: written back, started, given back, failed (roadmap M8.32) | Whoever reaches the ESP, who names its files |
 | `read_partition_table` | What `atomos install --beside` reads of a disk that holds another system: the front of its GPT, its partitions, its backup, and the table with the slots added, read in sectors of 512 bytes and of 4096 (decisions 0061, 0133) -- each as it is, and with the header's and the entry array's CRC32 taken anew, so that the header's usable sectors and every entry's range behind them are reached (archreview-r28 R28-8). Its seeds are a table `sfdisk` wrote, one of 4096-byte sectors, and one whose entry ends on the largest sector number | The disk, another system's tool |
+| `hold_the_fixed_stack` | The harness itself (C-FUZZ-1, REQ-CI-609): the stack limit an input runs under, soft and hard, is the harness's `STACK_BYTES`, and a recursion of half of it passes; a harness that ran an input on another stack fails the `replay` stage here. Its seeds are one byte and the deepest input it recurses for | Whoever runs a target: AFL, the `replay` stage, a person reproducing a crash |
 | `read_esp` | What PID 1 reads to find the ESP and the machine's ID: the firmware's variable, a GPT, the ID's file; and what `atomos-pools` reads of a member -- an input beginning with `Z` laid into four ZFS labels, each block sealed with its SHA-256 as ZFS seals it, so that the labels' reading behind the checksums is reached (archreview-r28 R28-8). Its seeds include the labels of a creation cut short and of a pool | The firmware, the disk, the image |
 | `repair_esp` | The ESP as PID 1 reads and repairs it before it is mounted, and `atomos install --beside` writes it: FAT32's boot sector, tables, directories and long names, the names a cut power left on one chain, and what of each is forgotten (decision 0067) -- each as it is, and with every long name's pieces carrying the checksum of the entry they come before (archreview-r28 R28-8) | The disk, a power cut, another system's tool |
 | `read_dns_answer` | What a DNS server answers `atomos-dyndns`: the SOA a zone is found by, and the signed answer to an update | The zone's primary server, over a network anybody between can write to |
@@ -255,7 +257,7 @@ parser boundary):
 | `read_position` | A place in a document as a person names it, `12` or `12:4`: read from digits and one colon alone, and written again as read | The person typing, or whatever launches the Text Editor with arguments |
 | `read_system_calls` | A desktop helper's seccomp allow-list as `atomos-confinement` reads it (decision 0139): one Linux 6.12 x86-64 system call a line, each with its reason or none, comments and blank lines -- read or refused naming the line, never a panic; a list read names no call of the project-wide refused set (`system_calls::REFUSED`) and writes itself back to the same list, its filter is the fixed head (the architecture checked, `restart_syscall` let run) and two instructions a call, and its calls are in order of their names. Its seeds are the probe's list, a list at its margins, an unknown call, a malformed line, a call twice and a call no helper may make | The helper's crate, written by `ATOMOS_BLESS=1` from a trace and reviewed |
 | `read_archive_answer` | A message between the Archive Manager's engine and its reader (decision 0114 as amended 2026-12-20): any bytes read as a message of the reader's answers back to back -- a format, a member with its name and link cut at `MAXIMUM_NAME` and their whole lengths, progress, an entry's beginning, data and end, a ZIP entry's record, a failure -- or as the engine's request, or refused naming why, never a panic; whatever reads is written back as the same bytes, and holds to the protocol's bounds. Its seeds are one message of each kind, one of several answers and one of no kind | The reader, once a hostile archive has taken it over |
-| `serve_archive` | An archive as the Archive Manager's reader serves it (`atomos-archive-reader`): identified by its bytes, listed, every entry read decoded, checked and, for a ZIP archive, as it is stored -- the reader's own work in a thread over a channel of its own; it answers or refuses each request, never panics, and every answer reads and comes in its turn. Its seeds are a tar as GNU tar writes it, bare and under each compression, a gzip of one file, a ZIP, and a tar and a ZIP cut short | A file a person opens in the Archive Manager |
+| `serve_archive` | An archive as the Archive Manager's reader serves it (`atomos-archive-reader`): identified by its bytes, listed, every entry read decoded, checked and, for a ZIP archive, as it is stored -- the reader's own work on the main thread, the one fixed stack, over a channel of its own to a client on a thread beside it; it answers or refuses each request, never panics, and every answer reads and comes in its turn. Its seeds are a tar as GNU tar writes it, bare and under each compression, a gzip of one file, a ZIP, and a tar and a ZIP cut short | A file a person opens in the Archive Manager |
 | `analyse_graph` | Any graph as the dependency model's engine reads it (decision 0159): up to twelve nodes, every relation, groups within groups that need one to all of their members -- every analysis run on it, none panicking, each answer holding what it claims: an order puts each node after what it depends on, each cycle goes round from its first node back to it, a closure holds its start and a chain to everything in it, every cut set takes its target down where no single cause of a pair does. Its seeds are a graph of every relation, one with a cycle and what waits for it, and one of groups within groups | Every graph atomos builds from what a person wrote: a project, a module's `after` list, the manifests of the workspace |
 | `drive_migrations` | The deterministic simulation of migrations (roadmap M16.12): the input's first eight bytes the seed -- the fleet and the adversary's rates drawn from it -- the rest a tape of the adversary's choices, a byte each: crashes, held, reordered and repeated observations, failed and hanging steps, partitions, the reconciler taken down between its effects or taken for dead while it decides on. The reference planner's plan, carried out by the reference reconciler under it, breaks none of the ten invariants -- no budget exceeded for one tick, no irreversible step before its group's finalisation, no finalisation while a member runs an older binary, no effect that is not idempotent repeated after a resume, every wait ended by its deadline, repair admitted first, no isolation without an admission, complete only when carried out, no effect under a lease its sender does not hold, no halt without a cause. Its seeds are a quiet fleet, a tape of early crashes and failures, one that takes the reconciler down at once, and one of every kind of fault | No one outside: the input is the schedule, which the router's continuous fuzzing explores by the million |
 | `read_graph` | Any text as `atomos-graph` reads a graph's canonical form (roadmap M3.108): never a panic, and whatever is read is written back as exactly the bytes it was read from, so that a digest of the bytes names one graph. Its seed is a group, its members and texts the form escapes | A kept graph: a build's composition record, a plan signed by its digest |
@@ -373,6 +375,32 @@ They are a cargo project of their own rather than workspace members, because
 AFL builds its targets with instrumentation the rest of the tree must not
 inherit.
 
+## One fixed stack
+
+Every target's `main` is one call of the harness, `atomos_fuzz::run(exercise)`
+(`src/lib.rs`; `run_with` where something is made once before the loop), which
+lowers the process's `RLIMIT_STACK` to `atomos_fuzz::STACK_BYTES`, 512 KiB,
+before anything else and runs each input on the main thread within it, whoever
+runs the target -- AFL, the replay, AFL's minimisation, or you with a crash on
+standard input (CONTRIBUTING.md §7, C-FUZZ-1). A recursion a reader does not
+count against its bound (C-DEPTH-1) is then a crash AFL saves -- the program
+ends with `SIGSEGV`, the limit being the process's own and not Rust's guard page
+-- and it reproduces the same way everywhere: under whatever limit the runner
+left, a template of 10,000 chained `elif` passed every fuzzer. The size and the
+build it holds in are measured (measurement 0249): every committed input, and
+each reader's input at its depth bound (`at-the-depth-bound-*` in its corpus),
+passes on it in the instrumented build and in the replay's, which this workspace
+optimises at level 1 so that its frames are near the instrumented build's: AFL's
+needs from a third less to a quarter more, reader by reader, so a crash AFL
+saves at the margin may pass the replay, and is reproduced with AFL's own build
+(`fuzz/target-afl/debug/<target> < crash`). The calculator's two targets alone
+run on the stack its program evaluates on (`atomos_fuzz::run_on`, a grant of
+`ci/owners.tsv` to those two files, until roadmap M0.291's item ends it), and
+nothing else may call AFL's loop, its function or its macros.
+`hold_the_fixed_stack` is the harness's own target: it reads the limit its input
+runs under, so that the replay fails a harness that sets none; and the lint
+stage holds every target's `main` to one call of the harness.
+
 ## Running
 
 ```sh
@@ -416,7 +444,9 @@ cargo run --manifest-path fuzz/Cargo.toml --bin check_machine < fuzz/out/check_m
 ```
 
 That is the form to use under a debugger, and the form the `replay` stage runs
-every committed input in, on a machine that has no fuzzer installed.
+every committed input in, on a machine that has no fuzzer installed. The input
+runs on the harness's fixed stack there too, so a stack overflow AFL found is
+one here, `SIGSEGV`.
 
 ## The corpus is committed
 

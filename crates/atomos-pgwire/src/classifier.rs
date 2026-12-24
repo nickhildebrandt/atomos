@@ -77,7 +77,9 @@ pub enum Pin {
     /// A function of the database's own that may take a lock or change a
     /// setting (the catalogue's verdict).
     Opaque,
-    /// SQL the lexer refused, whose effects are therefore not known.
+    /// SQL the lexer refused, or a statement held deeper than PostgreSQL's
+    /// grammar lets one hold another ([`DEEPEST`]), whose effects are
+    /// therefore not known.
     Unclassified,
     /// A fast-path function call, which names its function by number.
     FunctionCall,
@@ -232,7 +234,7 @@ pub fn classify(
         .map(|tokens| Statement {
             start: tokens.first().map_or(0, |token| token.start),
             end: tokens.last().map_or(0, |token| token.end),
-            effects: effects(sql, tokens, standard_conforming_strings),
+            effects: effects(sql, tokens, standard_conforming_strings, 0),
         })
         .collect())
 }
@@ -277,10 +279,33 @@ fn split<'t>(sql: &[u8], tokens: &'t [Token]) -> Vec<&'t [Token]> {
         .collect()
 }
 
-/// What one statement leaves behind.
-fn effects(sql: &[u8], tokens: &[Token], standard: bool) -> Effects {
-    if let Some(explained) = explained(sql, tokens) {
-        return effects(sql, explained, standard);
+/// How deep a statement the classifier reads may be held in another by
+/// `PREPARE ... AS`: the classifier's one depth bound (CONTRIBUTING.md
+/// §7, C-DEPTH-1). PostgreSQL's grammar lets a prepared statement be a
+/// query alone (`PreparableStmt`), never a `PREPARE`, so one level is
+/// every statement the server runs; a statement held deeper is a syntax
+/// error there, whose effects the pooler does not know, and pins the
+/// session ([`Pin::Unclassified`]). The `EXPLAIN` in front of a statement
+/// is taken off in a loop, and counts nothing.
+pub const DEEPEST: usize = 1;
+
+/// What the statement a `PREPARE ... AS` holds leaves behind, the
+/// `PREPARE` held in `depth` others: past [`DEEPEST`], effects not known.
+fn held(sql: &[u8], tokens: &[Token], standard: bool, depth: usize) -> Effects {
+    if depth == DEEPEST {
+        Effects {
+            pins: BTreeSet::from([Pin::Unclassified]),
+            ..Effects::default()
+        }
+    } else {
+        effects(sql, tokens, standard, depth + 1)
+    }
+}
+
+/// What one statement leaves behind, held in `depth` others.
+fn effects(sql: &[u8], mut tokens: &[Token], standard: bool, depth: usize) -> Effects {
+    while let Some(explained) = explained(sql, tokens) {
+        tokens = explained;
     }
     let mut effects = Effects::default();
     calls(sql, tokens, standard, &mut effects);
@@ -324,7 +349,7 @@ fn effects(sql: &[u8], tokens: &[Token], standard: bool) -> Effects {
         b"prepare" if !is(1, "transaction") => {
             effects.prepared = true;
             if let Some(body) = tokens.iter().position(|token| token.is(sql, "as")) {
-                effects.merge(self::effects(sql, &tokens[body + 1..], standard));
+                effects.merge(held(sql, &tokens[body + 1..], standard, depth));
             }
         }
         b"deallocate" => {
@@ -667,7 +692,7 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{Clear, Effects, Pin, classify, effects_of, names_utf8, reads_as_utf8};
+    use super::{Clear, DEEPEST, Effects, Pin, classify, effects_of, names_utf8, reads_as_utf8};
 
     fn of(sql: &str) -> Effects {
         effects_of(sql.as_bytes())
@@ -925,6 +950,36 @@ mod tests {
         assert!(of("DEALLOCATE ALL").clears(Clear::PreparedStatements));
         assert!(of("DEALLOCATE PREPARE ALL").clears(Clear::PreparedStatements));
         assert_eq!(of("PREPARE TRANSACTION 'x'"), Effects::default());
+    }
+
+    /// Verifies: C-DEPTH-1. Technique: boundary value analysis of the
+    /// nesting, and a chain far past it. Oracle: PostgreSQL's grammar -- a
+    /// prepared statement holds a query, never a `PREPARE`: the query at
+    /// the bound is read as itself, one held deeper pins the session, and
+    /// a chain of `EXPLAIN` in front of a statement, taken off in a loop,
+    /// is read without a recursion however long it is.
+    #[test]
+    fn a_statement_is_held_as_deep_as_the_bound_and_no_deeper() {
+        let held = |depth: usize, query: &str| format!("{}{query}", "PREPARE p AS ".repeat(depth));
+        assert_eq!(
+            pins(&held(DEEPEST, "SELECT pg_advisory_lock(1)")),
+            [Pin::AdvisoryLock]
+        );
+        let deeper = of(&held(DEEPEST + 1, "SELECT 1"));
+        assert!(deeper.prepared);
+        assert_eq!(deeper.pins, BTreeSet::from([Pin::Unclassified]));
+        assert_eq!(
+            pins(&held(100_000, "SELECT 1")),
+            [Pin::Unclassified],
+            "a chain of any length is refused at the bound"
+        );
+        assert_eq!(
+            pins(&format!(
+                "{}SELECT pg_advisory_lock(1)",
+                "EXPLAIN ".repeat(100_000)
+            )),
+            [Pin::AdvisoryLock]
+        );
     }
 
     #[test]

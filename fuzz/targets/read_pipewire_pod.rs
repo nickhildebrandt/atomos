@@ -7,6 +7,8 @@
 //! that is written as the very same bytes -- padding, which reading passes
 //! over, written as zeros -- no longer than the input; and a value read as
 //! a dictionary is that again once written.
+//!
+//! Checksums: none.
 
 use atomos_pipewire::pod;
 use atomos_pipewire::properties::Properties;
@@ -37,22 +39,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_pipewire_pod: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

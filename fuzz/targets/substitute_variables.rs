@@ -75,24 +75,10 @@ fn project() -> (Vec<Spanned<Variable>>, Values) {
     (declared, shared)
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1), with
+/// the project's variables read once before AFL's loop.
 fn main() {
-    let (declared, shared) = project();
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data, &declared, &shared);
+    atomos_fuzz::run_with(project, |(declared, shared), data| {
+        exercise(data, declared, shared);
     });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("substitute_variables: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    let (declared, shared) = project();
-    exercise(&data, &declared, &shared);
 }
