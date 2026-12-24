@@ -160,7 +160,15 @@ unescaped is part of the field it is in.
 the machine the ids of the claims `--leave-out` left out, a line each, as the
 system credential `atomos.left-out`, which systemd keeps in
 `/run/credentials/@system`: the daemon drops each before it asks anything,
-and says nothing of it. The run reports it as left out.
+and says nothing of it. The run reports it as left out. An acceptance test
+hands a machine the same credential for the claims it cannot hold where the
+test boots it, each with why (`left_out_of` in the acceptance tests), and
+judges every other; or, judging some claims alone, every other claim its
+image carries (`judged_alone`). The gateway built without its settings,
+whose networks, the world past them and the clock it reaches by them
+cannot hold, took 195 seconds from its daemon's start to its summary,
+waiting for them; left out, 0.3 seconds for the claims it judged then
+(measured 2026-12-23).
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
@@ -197,13 +205,19 @@ every machine with such a claim the whole sixty seconds (PF-1: 360 of the
 **A claim a test says fails where it runs is not waited for.** A test that
 boots a machine where part of what it claims cannot hold -- its way out is
 the real world, which no prober stands for, or a world with no resolver
-past its provider -- names those claims, each an id or, ending in `/` or
-`:`, the beginning of ids, apart by spaces or lines, as the system
-credential `atomos.failing`,
+past its provider, or another TPM than the one its key is sealed to --
+names those claims, each an id or, ending in `/` or `:`, the beginning of
+ids, apart by spaces or lines, as the system credential `atomos.failing`,
 which systemd keeps in `/run/credentials/@system`. Each is asked and said
-as any other, and checked by the test to have failed; only the machine is
-not given the rest of its sixty seconds for it, which every round of such
-a machine would otherwise wait out.
+as any other, and checked by the test to have failed on every boot whose
+round it reads to the summary (`failed_as_told` in the acceptance tests) --
+a version on trial that its check restarts at once ends before its round
+does; only the machine is not given the rest of its sixty seconds for it,
+which every round of such a machine would otherwise wait out. The daemon and the test read a name by
+one rule, `atomos-test-world`'s `selection`: read two ways -- the test
+taking `dns:threats/feodo` for the beginning of
+`dns:threats/feodo/version`, the daemon for that one claim -- a failure the
+test excused was one the daemon had waited the whole window for.
 
 Sixty seconds is measured ([measurement
 0084](../measurements/0084-how-long-a-machine-settles.md)): the latest claim
