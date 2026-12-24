@@ -193,6 +193,9 @@ dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
 | `/usr/share/lintian/overrides/*`, `/usr/share/linda/*` | Packaging metadata, meaningless on a machine that never builds a package |
 | `/usr/share/doc/kde/HTML/*/*`, `/usr/share/gnome/help/*/*`, `/usr/share/omf/*/*-*.emf` | The help of desktops no image runs; GNOME's own help is in `/usr/share/help`, which stays |
 | `/usr/lib/modules/*/<module>.ko*`, for every module of the blocklist | The kernel modules no atomos machine loads are not shipped either (the owner, 2026-12-20; [kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+| `/etc/init.d/*`, `/usr/lib/init/init-d-script` | The packages' SysV init scripts and sysvinit-utils' interpreter of them: an atomos machine runs none. A service runs only through a module, by a unit ([Q-398](../QUESTIONS.md#settled)), and systemd 263 reads no init script at all; on systemd 257 a unit of the script's name hides it, and a package whose service only a script starts would start by its `rc?.d` links past Q-398. debhelper's maintainer scripts call `update-rc.d` and `invoke-rc.d` only where the script is there (`[ -x "/etc/init.d/<name>" ]`), so no `rc?.d` link is made either. No shell program ships (the owner, D-20261223-0745) |
+| `/etc/update-motd.d`, `/etc/update-motd.d/*` | base-files' scripts of the message of the day, and their directory: Debian's `pam_motd` runs `run-parts /etc/update-motd.d` through `system()`, a shell, as root, at every console and SSH login wherever the directory is (pam 1.7.0-5, `debian/patches/update-motd`). The one script printed the kernel, which the image fixes and `atomos status` names. The static `/etc/motd` is still shown (`pam_motd.so noupdate`) |
+| `/etc/X11/Xsession`, `/etc/X11/Xsession.d/*`, `/etc/X11/Xsession.options`, `/etc/X11/Xreset`, `/etc/X11/Xreset.d/*`, `/etc/X11/xinit/*` | The scripts of an X session, x11-common's, xinit's and the input methods': only an X display manager or `xinit` runs them, and no atomos machine has an X server; a desktop's session is atomos's own compositor, which the greeter starts. x11-common's data stays: `rgb.txt`, `app-defaults`, `Xresources` |
 
 **Every package's translations are kept**, on every image (the owner,
 2026-12-20, amending [Q-055](../QUESTIONS.md#settled)): a machine speaks the
@@ -319,7 +322,9 @@ and what it checks is what the module decides:
 | `the_packages_are_installed_by_dpkg_from_what_the_build_handed_it` | `/usr/bin/dpkg --install --force-confold`, from `/var/cache/atomos/packages`, each the work alone — a command, not a shell line |
 | `the_extractor_chooses_the_build_fetches_and_dpkg_installs_in_that_order` | For the root: fetched, the essential packages laid, then dpkg; for an install: resolved, fetched, then dpkg (§15.5) |
 | `what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either` | What the extractor lays is held to dpkg's filters: lintian's overrides and old desktop help left out, translations, manual pages and documentation kept |
-| `how_a_package_is_installed_is_this_projects_decision` | The filters name no translation, and every blocked kernel module by a `path-exclude` of its own |
+| `how_a_package_is_installed_is_this_projects_decision` | The filters name no translation, and every blocked kernel module by a `path-exclude` of its own; the whole file is held to its golden copy, `tests/golden/apt/dpkg-settings.txt` |
+| `apt::tests::the_scripts_no_machine_runs_are_left_out_and_their_neighbours_kept` (unit), `apt::tests::any_name_inside_a_left_out_directory_is_left_out_and_beside_it_kept` (property) | Each filter of the scripts no machine runs leaves out the paths inside it, keeps those beside and above it, and keeps the directory but the message of the day's |
+| `a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_before_it` (QEMU, `crates/atomos-cli/tests/qemu.rs`) | An SSH login on a terminal begins with the image's `/etc/motd`; neither `/etc/update-motd.d` nor what pam_motd's shell writes, `/run/motd.dynamic` and `/run/motd.dynamic.new`, is there after the logins; the console's PAM stack reaches pam_motd by the same lines as SSH's. The console login itself and the logins' process sets are M4.174's |
 | `no_service_starts_while_dpkg_runs_and_no_image_forbids_one_to` | The policy is there, `exit 101`, during every run of dpkg, and gone after it |
 | `what_no_caller_can_ask_for_is_on_every_command_line`, `nothing_may_ask_a_question` | The fixed arguments and environment |
 | `how_a_package_is_installed_is_this_projects_decision` | Ours are there; the manual pages are not excluded |
@@ -371,8 +376,14 @@ identity, that `pipewire`'s maintainer script keeps the user unit it enables,
 that the shared package pool works, that real dpkg keeps every package's
 translations -- coreutils' in the root, a catalogue in a package atomos
 built -- and unpacks no blocked kernel module of such a package while the
-module beside it arrives, and that the same request twice gives the same
-tree. `tests/machine_unique.rs` builds a whole configuration with
+module beside it arrives, that every package of the reference images that
+ships a script no atomos machine runs -- base-files' message of the day, the
+SysV init scripts of chrony, console-setup-linux, dbus,
+kea-dhcp4-server, openssh-server, procps, smartmontools, unbound and
+x11-common, and x11-common's scripts of an X session -- is finished by real
+dpkg with the script named by the filters and its files in the image
+exactly its list less the filters (`the_scripts_left_out`), and that the
+same request twice gives the same tree. `tests/machine_unique.rs` builds a whole configuration with
 `postgresql-17` as a plain package, whose dependency ssl-cert makes the
 snakeoil pair as it is installed: the build succeeds, the audit finds
 nothing, and neither the key, the certificate, a link to it nor a unit that
