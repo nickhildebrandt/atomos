@@ -126,6 +126,14 @@ impl Client {
         }
     }
 
+    /// How many bytes the replies received so far were on the wire, each's
+    /// NUL among them -- however much white space a service padded them
+    /// with: what a reader bounds a service's answers by.
+    #[must_use]
+    pub const fn received_bytes(&self) -> u64 {
+        self.connection.consumed()
+    }
+
     /// The connection after the reply to a call that asked to `upgrade`:
     /// the socket, and the bytes read past that reply, the first of the
     /// protocol it carries from then on ([`Connection::upgraded`]).

@@ -1327,6 +1327,7 @@ can test.
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
+| `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding |
@@ -1347,7 +1348,7 @@ can test.
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
-| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
+| `atomos-node` | The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base (decision 0324) |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
@@ -1581,7 +1582,12 @@ inherited from the workspace, each by the crate it is:
   module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
-  chains the ledger and names a statement, and on `atomos-error`. It is
+  chains the ledger and names a statement, on `atomos-error`, and on
+  `atomos-metrics`, by whose family type and checked names it says its
+  counts as the brake's provider answers them (decision 0324) -- and so,
+  through it, on `atomos-varlink` and `serde_json`: `atomos-cli` and
+  `atomos-config`, which read the brake, link Varlink's messages, server
+  and client with it, though neither serves nor reads a provider. It is
   pure -- no process, no file, no clock read -- so that every executor, on
   the target or beside it, counts and decides by one function, and the
   command line signs what they check: `atomos-update` executes it on the
@@ -1757,7 +1763,20 @@ inherited from the workspace, each by the crate it is:
   (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision 0148).
   `atomos-modules` reads its writer of the shipper's settings and the name
   of its credential -- pure functions and data -- so that what the build
-  writes and what the shipper reads are one format.
+  writes and what the shipper reads are one format. It depends on
+  `atomos-metrics` and `atomos-varlink`, by which it reads the providers of
+  the machine's metrics, and on `atomos-power`, whose reader of the power
+  supplies doubles its interval on the battery.
+- `atomos-metrics` depends on `atomos-varlink`, whose messages and client
+  it speaks `io.systemd.Metrics` with; on `atomos-namespace`, from which
+  `metric_name!` builds the interface of every family atomos names and by
+  whose standard `io.systemd` systemd's interface is named (decision
+  0319); and on `serde_json`. Every program
+  that is a provider -- `atomos-update` for the brake (`atomos-brake` writes
+  the brake's families with it), `atomos-feeds` for the firewall's sets --
+  and `atomos-node`, the one reader, depend on it; `atomos-modules` reads
+  its path of a provider's socket, so that the socket the build writes and
+  the one the shipper connects to are one name.
 - `atomos-hotplug` depends on `atomos-init`, whose decision of which
   interface of a USB device gets its driver and whose reading and writing
   of the kernel's switches PID 1 makes too, so that one decision holds
@@ -5061,6 +5080,7 @@ asking is mandatory:
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
 | A DNS update signed with TSIG over DNS over TLS, and the answers believed ([decision 0038](docs/decisions/0038-the-dyndns-program.md)) | BIND's `nsupdate -S` — the update `atomos-dyndns` signs carries the MAC nsupdate's carries, byte for byte, and an answer nsupdate refuses is refused |
 | OpenTelemetry's logs as `atomos-node` writes them ([decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md)) | Debian's `protoc` (`protobuf-compiler`), Google's C++ runtime, over opentelemetry-proto's own `.proto` files pinned by SHA-256 — every request decoded field by field, encoded again to the same bytes, and read without a schema to the same numbers |
+| OpenTelemetry's metrics as `atomos-node` writes them ([decision 0324](docs/decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md)) | The same `protoc` over opentelemetry-proto v1.12.0's `metrics_service.proto` and `metrics.proto`, pinned by SHA-256 — every request decoded, encoded again to the same bytes, read without a schema to the same numbers |
 | A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
@@ -9262,16 +9282,24 @@ journald could not learn from a datagram sent as it ends.
 
 **What a program measures is no log line** (Q-461): a state the monitoring
 charts -- what a firewall's set holds, when its list was last confirmed --
-is written by the program that knows it as gauges in the Prometheus text
-exposition format, which VictoriaMetrics reads as it is: one file, `<unit>/<what>.prom` in the unit's runtime
-directory, written beside its place and renamed over it, readable by
-every user, kept past the run (`RuntimeDirectoryPreserve=yes`) -- and so
-by an account of the unit's own, never a user of the moment (§12b). A
-moment is said as a time, `_timestamp_seconds`, never as an age, so that
-a file left unchanged says the truth; a state of several values as one
-gauge per value, `1` for the one that holds. A machine without the
-feature writes no file. The journal says what happened; the file says
-what is. The first is the firewall's sets' (decision 0092).
+is answered by the program that knows it as a provider of
+`io.systemd.Metrics` over Varlink, the one way a program's metrics are read
+(decision 0324): no metrics file and no text exposition. The program
+declares itself once, a row of `atomos_config::schema::telemetry::PROVIDERS`
+-- its interface, unit, command, account and what of `/run` it reads --
+from which the telemetry module writes its socket in
+`/run/systemd/report/<interface>`, its instance service in a sandbox of its
+own and the line of `atomos-node`'s settings that names it; it writes and
+answers its families through `atomos-metrics`, their names and labels
+checked by construction, and runs no clock of its own: `atomos-node` reads
+every provider at its one clock. A program whose families are known only
+while it runs keeps their record (`atomos_metrics::record`), which its
+provider answers from. A moment is said as a time, never as an age, so
+that a reading of an unchanged state says the truth; a state of several
+values as a string, or as one gauge per value, `1` for the one that holds.
+No metric names a person (decision 0324, item 7). A machine without the
+feature declares no provider. The journal says what happened; the
+provider says what is. The first are the brake's and the firewall's sets'.
 
 **Enforcement:** the audit of the finished tree refuses an image with an
 installed package that provides `system-log-daemon`, or `logrotate`; every

@@ -668,6 +668,21 @@ crates/atomos-realtime/src/canary.rs	Duration::from_secs(3600)	a cheep no test r
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(60)	the brief's window of no wakeup with nothing held, observed after the kernel lists both threads waiting with no timer, so that no load or clock speed changes the verdict: the canary's subject
+crates/atomos-metrics/src/collecting.rs	Duration::from_secs(10)	a provider's time handed to the reader, which a provider that answers keeps well within
+crates/atomos-metrics/src/collecting.rs	Duration::from_secs(1)	a provider's time handed to the reader, for a socket that is not there
+crates/atomos-metrics/src/collecting.rs	Duration::from_millis(300)	a provider's time handed to the reader, at which one that does not answer, or trickles, is to be given up
+crates/atomos-metrics/src/collecting.rs	Duration::from_secs(5)	a provider's time handed to the reader, for one that ends the connection; and a bound asserted on what the reader took for one that never answers, well past its time
+crates/atomos-metrics/src/collecting.rs	Duration::from_secs(30)	a provider's time handed to the reader, which the bound in bytes is to end first
+crates/atomos-metrics/src/collecting.rs	Duration::from_secs(2)	a bound asserted on what the reader took of a provider that trickles, well past its time
+crates/atomos-node/src/sampling.rs	Duration::from_secs(3600)	a moment handed to the draining that no test's draining reaches
+crates/atomos-node/src/sampling.rs	Duration::from_millis(300)	a provider's time handed to the sampler, so that one that does not answer is given up soon
+crates/atomos-node/src/sampling.rs	Duration::from_secs(5)	a bound asserted on what a reading took while a provider held its connection: its time and a second, with room
+crates/atomos-node/src/sampling.rs	Duration::from_secs(30)	the receiver's Retry-After handed to the code, and the wait it is to come to
+crates/atomos-node/src/sampling.rs	Duration::from_secs(2)	the backoff's doubled wait at its draw, which the drain is to come to
+crates/atomos-node/src/sampling.rs	Duration::from_secs(60)	the interval handed to the code, which the battery doubles
+crates/atomos-node/src/sampling.rs	Duration::from_millis(600)	an interval handed to the serving loop, so that its readings come soon
+crates/atomos-node/src/sampling.rs	Duration::from_millis(1200)	a bound asserted on what the serving loop took: two intervals between three readings at the least
+crates/atomos-node/tests/sampled.rs	Duration::from_secs(3600)	a moment handed to the draining that the test's draining does not reach
 crates/atomos-oci/src/fetch/mod.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
 crates/atomos-output/src/board.rs	Duration::from_millis(250)	a window: no draw of the board is to arrive within it, two ticks and a half
 crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(200)	a window: the server is not to end within it, which a failure would at once
