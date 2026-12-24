@@ -224,7 +224,7 @@ pub fn read_file(path: &Path) -> Result<Vec<Row>, Error> {
 /// directory made at `0700`, as the XDG Base Directory Specification asks
 /// of one made for a user's state; one already there is left as it is. The
 /// driver makes it before any job runs, so that a stage's own writer of
-/// times (`ci/legacy.sh`, `ci/test-programs.py`) finds it made rather than
+/// times (`ci/legacy.sh`, [`crate::programs`]) finds it made rather than
 /// make it at the mask the jobs run with.
 ///
 /// # Errors

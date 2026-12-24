@@ -31,10 +31,13 @@ of CONDITIONS a round, in turn:
   test that maps the machine's subordinate IDs through `newuidmap` and
   `newgidmap` -- the build sandbox's, decision 0055 -- or that needs the
   machine's own owners or interfaces is named in MACHINE_BOUND's list, the
-  gate's (test-programs.py), and runs that row on the machine's network (a
-  whole binary, `*`) or not at all (a test of libtest's). The namespaces are
-  the gate's too: test-programs.py's `own_network`, run in the child that
-  `timeout`, and in it the binary, is executed in.
+  gate's (ci/machine-bound.tsv), and runs that row on the machine's network
+  (a whole binary, `*`) or not at all (a test of libtest's). The namespaces
+  are the gate's too, made as the gate's runner makes them
+  (atomos_ci::programs::network): util-linux's `unshare`, the driver's own
+  stage `programs enter`, which brings the loopback up and keeps the ports,
+  and `setpriv`, which gives every capability up, each replacing the one
+  before in the process `timeout` starts.
 
 Every binary of a round runs beside others, `--jobs` at a time, in an order
 drawn from `--seed` and the round's number: the load of the others is part
@@ -85,7 +88,6 @@ fails, and nothing else.
 """
 
 import argparse
-import importlib.util
 import json
 import os
 import random
@@ -116,14 +118,43 @@ CONDITIONS = [
 # that open and close hundreds of connections (measurement 0154).
 OWN_PORTS = (40000, 41023)
 
-# The gate's runner of test programs, whose network of a binary's own and
-# list of the tests that cannot run in one (MACHINE_BOUND) are this stage's.
-_LOADED = importlib.util.spec_from_file_location(
-    "test_programs", os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-programs.py"))
-TEST_PROGRAMS = importlib.util.module_from_spec(_LOADED)
-_LOADED.loader.exec_module(TEST_PROGRAMS)
-MACHINE_BOUND = TEST_PROGRAMS.MACHINE_BOUND
-machine_bound = TEST_PROGRAMS.machine_bound
+# The list of the tests that cannot run in a network of their own, the
+# gate's: `<crate>\t<target>\t<test, or * for the whole binary>\t<why>`.
+MACHINE_BOUND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "machine-bound.tsv")
+
+
+def machine_bound(path):
+    """MACHINE_BOUND's list at `path`, as the gate's runner reads it
+    (atomos_ci::programs::bound): (crate, target) to the tests named, None
+    for the whole binary; `target` as cargo names it, `<kind>/<name>`.
+    A second reader of the list, a debt of 01-foreignreds' until it ports
+    this stage (roadmap M0.87, until 2027-01-07)."""
+    bound = {}
+    with open(path, encoding="utf-8") as rows:
+        for row in rows:
+            if row.startswith("#") or not row.strip():
+                continue
+            crate, target, test, why = (row.rstrip("\n").split("\t") + ["", "", "", ""])[:4]
+            if not why:
+                raise ValueError(f"{path}: a row says no why: {row!r}")
+            if test == "*":
+                bound[(crate, target)] = None
+            elif bound.get((crate, target), []) is not None:
+                bound.setdefault((crate, target), []).append(test)
+    return bound
+
+
+def in_own_network(command, ports):
+    """`command` run in a network of its own, made as the gate's runner
+    makes it, its ephemeral ports `ports`, `(low, high)`: the words of the
+    one command `timeout` starts. The driver's own program is the stage
+    between the namespace and the program, named by the run (the driver's
+    ATOMOS_CI_DRIVER)."""
+    driver = os.environ.get("ATOMOS_CI_DRIVER", "")
+    if not driver:
+        raise SystemExit("flakes: ATOMOS_CI_DRIVER names no driver, whose stage makes a binary's network")
+    return ["/usr/bin/unshare", "--user", "--map-current-user", "--net", "--keep-caps", "--",
+            driver, "programs", "enter", "-", "own", "%d-%d" % ports, "--"] + command
 
 # The processors' pressure stall information (some, over 10 s) from which a
 # failure is marked as under overload: nine tenths of the time at least one
@@ -457,10 +488,10 @@ def run_round(number, units, arguments, took):
                         command += ["--skip", test]
                 with open(log_path, "wb") as log:
                     process = subprocess.Popen(
-                        ["timeout", "-k", str(arguments.grace), str(bound)] + command, cwd=cwd, stdout=log,
+                        ["timeout", "-k", str(arguments.grace), str(bound)]
+                        + (in_own_network(command, OWN_PORTS) if own else command), cwd=cwd, stdout=log,
                         stderr=subprocess.STDOUT, env=environment(crate, cwd, zone, added),
-                        start_new_session=True,
-                        preexec_fn=TEST_PROGRAMS.own_network(OWN_PORTS) if own else None)
+                        start_new_session=True)
                 RUNNING.append(process)
                 running.append([process, log_path, unit, key, bound, time.monotonic(), pressure()])
             time.sleep(0.2)

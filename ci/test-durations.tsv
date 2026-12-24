@@ -593,6 +593,12 @@ crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause wh
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(25)	until: 2027-01-31	row: M0.162	GDBus's default call timeout, which a launcher's Open waits by (decision 0239): the measured start of an app by the bus must answer within it
 crates/atomos-ci/tests/release.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	the lane's patience with a signer that is not there, which the test asks it to give up and say so
 crates/atomos-ci/tests/release.rs	Duration::from_secs(1)	until: 2027-01-31	row: M0.162	a release build's deadline, which the test's build sleeps past to be ended
+crates/atomos-ci/src/programs/kept.rs	Duration::from_secs(5)	the floor of the deadline rule a program's history is held to: the subject of the test
+crates/atomos-ci/src/programs/kept.rs	Duration::from_mins(30)	the ceiling a hang raises a program's deadline to: the subject of the test
+crates/atomos-ci/src/programs/kept.rs	Duration::from_secs(600)	the step's deadline, a program's where it never ran: the subject of the test
+crates/atomos-ci/src/programs/schedule.rs	Duration::from_secs(60)	the oracle: a step's deadline, as its line names it in seconds
+crates/atomos-ci/src/programs/schedule.rs	Duration::from_millis(1500)	the oracle: a step's deadline, as its line names it in a fraction of seconds
+crates/atomos-ci/src/programs/schedule.rs	Duration::from_millis(1)	the boundary: a run a moment shorter than the room a program never measured is given before the next starts, which has not settled
 crates/atomos-camera/tests/common/provider.rs	Duration::from_secs(10)	the longest a test camera's source waits in its start: the subject, a start held longer than the test looks for the window's main loop to turn
 crates/atomos-camera/tests/window/rest.rs	Duration::from_millis(10)	the interval of a timer of the window's main loop: the subject, ticks counted while a camera's source waits in its start
 crates/atomos-compositor/tests/interfaces.rs	Duration::from_millis(1_500)	how long the test's manager is stalled before it answers: past the second a judgment was once given, the subject of the test

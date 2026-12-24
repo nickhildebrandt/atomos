@@ -1,0 +1,1630 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The runner of a test step's programs (decision 0144), end to end through
+//! the driver's own program, `cargo xtask programs`: planted programs
+//! recorded as cargo records them, run side by side, each in the network
+//! the rules give it. Each test is one of the rules 0144's "Status" section
+//! names, which the first runner's breakers held: the order of the output,
+//! a failure named, a program past its deadline ended with its group, the
+//! slowest first, a binary built again refused, the times and cores kept,
+//! the history's lock, the tree's deadline, a history that cannot be
+//! written, the bond to the runner, the networks, a signal ending every
+//! group, and each failure of the machine the runner tells apart, made by
+//! the kernel refusing a call (`strace -e inject`) or a file in the way.
+//! Each is a scenario over its requirement, one cause each.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::os::fd::AsRawFd as _;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, Instant};
+
+use atomos_ci::programs::kept::keys_of;
+use atomos_ci::programs::recorded::{self, Recorded};
+use atomos_syscall_process::locked::{self, Locked};
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+use common::Said;
+
+/// The driver's program, as cargo built it for these tests.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
+
+/// A directory of the test's own.
+fn directory() -> tempfile::TempDir {
+    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
+}
+
+/// The environment a planted program is recorded with: its name, the
+/// path, and where an instrumented driver writes its counters.
+fn environment(name: &str) -> BTreeMap<String, String> {
+    let mut environment = BTreeMap::from([
+        ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+        ("PLANTED".to_owned(), name.to_owned()),
+    ]);
+    if let Ok(profile) = std::env::var("LLVM_PROFILE_FILE") {
+        environment.insert("LLVM_PROFILE_FILE".to_owned(), profile);
+    }
+    environment
+}
+
+/// `scripts`, each a program `/bin/sh -c <script> <name><index>` in
+/// `directory`, recorded as the step `name`.
+fn plant(directory: &Path, name: &str, scripts: &[&str]) -> PathBuf {
+    let programs: Vec<Recorded> = scripts
+        .iter()
+        .enumerate()
+        .map(|(index, script)| {
+            Recorded::new(
+                "/bin/sh".to_owned(),
+                vec![
+                    "-c".to_owned(),
+                    (*script).to_owned(),
+                    format!("{name}{index}"),
+                ],
+                directory.display().to_string(),
+                environment(&format!("{name}{index}")),
+            )
+        })
+        .collect();
+    let path = directory.join(format!("{name}.recorded"));
+    recorded::write(&path, &programs).expect("recorded");
+    path
+}
+
+/// A step of a run: its deadline in seconds, its recording, its network.
+struct Step<'a> {
+    deadline: u32,
+    recorded: &'a Path,
+    network: &'a str,
+}
+
+/// The step `recorded`, of a deadline of a minute, in networks of its
+/// programs' own.
+fn step(recorded: &Path) -> Step<'_> {
+    Step {
+        deadline: 60,
+        recorded,
+        network: "own",
+    }
+}
+
+/// What a run says of its steps.
+struct StepsRan {
+    said: Said,
+    /// Each step's `.done`, its words, and its `.ran`.
+    steps: Vec<(Vec<String>, String)>,
+}
+
+/// The words of `programs run`: `jobs` at once, the deadlines between
+/// `floor` and `ceiling`, the histories `history` and `times`, writing to
+/// `results`, with the list `bound`, each by its name.
+fn run_words(
+    jobs: &str,
+    floor: &str,
+    ceiling: &str,
+    [history, times, results, bound]: [&str; 4],
+) -> Vec<String> {
+    [
+        "programs",
+        "run",
+        "--jobs",
+        jobs,
+        "--floor",
+        floor,
+        "--ceiling",
+        ceiling,
+        "--history",
+        history,
+        "--times",
+        times,
+        "--tier",
+        "feature",
+        "--commit",
+        "planted",
+        "--results",
+        results,
+        "--machine-bound",
+        bound,
+    ]
+    .iter()
+    .map(|word| (*word).to_owned())
+    .collect()
+}
+
+/// The words of `programs run` for `jobs` at once over the histories
+/// `history` and `times`, writing to `results`, with the list `bound`.
+fn arguments(
+    jobs: &str,
+    history: &Path,
+    times: &Path,
+    results: &Path,
+    bound: &Path,
+) -> Vec<String> {
+    let [history, times, results, bound] =
+        [history, times, results, bound].map(|path| path.display().to_string());
+    run_words(jobs, "1", "1800", [&history, &times, &results, &bound])
+}
+
+/// What the driver said, handed `arguments` and the input `input`.
+fn driven(arguments: &[String], input: &str) -> Said {
+    Run::new(PROGRAM)
+        .args(arguments)
+        .stdin(input.to_owned())
+        .output()
+        .expect("ran")
+        .into()
+}
+
+/// `words` as the driver is handed them.
+fn owned(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+/// The steps' lines, as `ci/legacy.sh` hands them.
+fn lines(steps: &[Step<'_>]) -> String {
+    let mut lines = String::new();
+    for (number, step) in steps.iter().enumerate() {
+        let _ = writeln!(
+            lines,
+            "{number}\t{}\t{}\t{}",
+            step.deadline,
+            step.recorded.display(),
+            step.network
+        );
+    }
+    lines
+}
+
+/// `steps` run `jobs` at once, the machine's history at `history`, the
+/// list of the tests bound to the machine `bound`.
+fn steps_ran(root: &Path, jobs: &str, history: &Path, steps: &[Step<'_>], bound: &str) -> StepsRan {
+    let results = tempfile::tempdir_in(root).expect("a directory of the run's");
+    let list = results.path().join("machine-bound.tsv");
+    std::fs::write(&list, bound).expect("the list");
+    let said: Said = Run::new(PROGRAM)
+        .args(arguments(
+            jobs,
+            history,
+            &results.path().join("times"),
+            results.path(),
+            &list,
+        ))
+        .stdin(lines(steps))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the run")
+        .into();
+    let steps = (0..steps.len())
+        .map(|number| {
+            let done = std::fs::read_to_string(results.path().join(format!("{number}.done")))
+                .unwrap_or_default();
+            let log = std::fs::read_to_string(results.path().join(format!("{number}.ran")))
+                .unwrap_or_default();
+            (done.split_whitespace().map(str::to_owned).collect(), log)
+        })
+        .collect();
+    StepsRan { said, steps }
+}
+
+/// The ID a planted program wrote to the named pipe `pipe`.
+fn told(pipe: &Path) -> u32 {
+    atomos_testkit::told::told("a planted program's ID", pipe, Timeout::Start)
+        .trim()
+        .parse()
+        .expect("an ID")
+}
+
+/// Whether the process `process` ends within a minute.
+fn ends(process: u32) -> bool {
+    atomos_testkit::processes::ended_within(process, Timeout::Start.duration()).expect("waited")
+}
+
+/// The deadline, in seconds, of the steps whose programs run past it:
+/// long enough that a planted program has written its child's ID by then
+/// on a loaded machine.
+const PAST: u32 = 3;
+
+/// The key the runner keeps a planted program `/bin/sh` handed
+/// `arguments` under.
+fn kept_key(arguments: &[String]) -> String {
+    keys_of(&[("/bin/sh", arguments, None)])
+        .expect("keyed")
+        .remove(0)
+}
+
+/// The ID a planted program wrote to the file `file`, read once the run
+/// that started it has ended.
+fn written_id(file: &Path) -> u32 {
+    std::fs::read_to_string(file)
+        .unwrap_or_else(|error| {
+            panic!(
+                "the planted program wrote no ID to {}: {}",
+                file.display(),
+                atomos_error::said(&error)
+            )
+        })
+        .trim()
+        .parse()
+        .expect("an ID")
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// Two steps, one passing and one failing: each program's output in
+/// cargo's order, the failure named as cargo names it, and each run kept.
+#[test]
+fn every_program_runs_as_recorded_its_output_in_cargo_s_order_and_a_failure_named() {
+    let root = directory();
+    let passing = plant(
+        root.path(),
+        "passing",
+        &[
+            "echo \"test result: ok. 2 passed; $PLANTED in $(pwd)\"",
+            "echo \"test result: ok. 1 passed; $PLANTED\"",
+        ],
+    );
+    let failing = plant(
+        root.path(),
+        "failing",
+        &["echo 'test result: FAILED. 0 passed; 1 failed'; exit 101"],
+    );
+    let run = steps_ran(
+        root.path(),
+        "4",
+        &root.path().join("history"),
+        &[step(&passing), step(&failing)],
+        "",
+    );
+    assert_eq!(run.said.code, Some(0), "{}", run.said.all());
+    let (done, log) = &run.steps[0];
+    assert_eq!(
+        (
+            done[0].as_str(),
+            done[3].as_str(),
+            done[5].as_str(),
+            done[6].as_str(),
+            done[7].as_str()
+        ),
+        ("ok", "2", "-", "0", "-")
+    );
+    assert_eq!(
+        log,
+        &format!(
+            "     Running /bin/sh\ntest result: ok. 2 passed; passing0 in {}\n     Running /bin/sh\ntest result: ok. 1 passed; passing1\n",
+            root.path().display()
+        )
+    );
+    let (done, log) = &run.steps[1];
+    assert_eq!(done[0], "failed");
+    assert!(
+        log.ends_with("error: test failed: /bin/sh of its package ended with status 101\n"),
+        "{log}"
+    );
+    // Both programs' runs and the failure kept, a line each.
+    let kept = std::fs::read_to_string(root.path().join("history")).expect("the history");
+    let results: Vec<&str> = kept
+        .lines()
+        .filter_map(|line| line.split('\t').nth(4))
+        .collect();
+    assert_eq!(results.iter().filter(|result| **result == "ok").count(), 2);
+    assert_eq!(
+        results.iter().filter(|result| **result == "failed").count(),
+        1
+    );
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A program past its deadline: the step hung, the program's log named,
+/// the deadline said, and a process of its group deaf to the end asked of
+/// it -- the program itself ended by it -- killed with it.
+#[test]
+fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
+    let root = directory();
+    let orphan = root.path().join("orphan");
+    let hanging = plant(
+        root.path(),
+        "hanging",
+        &[&format!(
+            "(trap '' TERM; exec sleep 600) & echo $! > {}; echo 'test hangs ... '; wait",
+            orphan.display()
+        )],
+    );
+    let run = steps_ran(
+        root.path(),
+        "4",
+        &root.path().join("history"),
+        &[Step {
+            deadline: PAST,
+            recorded: &hanging,
+            network: "own",
+        }],
+        "",
+    );
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "hung", "{log}");
+    assert_ne!(done[7], "-");
+    assert_eq!(done[4], PAST.to_string());
+    assert!(
+        ends(written_id(&orphan)),
+        "a process of the ended program's group ran on"
+    );
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// Two programs of one step past their deadlines, one at a time: the
+/// step names the first that was late.
+#[test]
+fn of_two_programs_past_their_deadlines_the_first_late_is_named() {
+    let root = directory();
+    let hanging = plant(
+        root.path(),
+        "hanging",
+        &["exec sleep 600", "exec sleep 600"],
+    );
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[Step {
+            deadline: PAST,
+            recorded: &hanging,
+            network: "machine",
+        }],
+        "",
+    );
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "hung", "{log}");
+    assert_eq!(done[3], "2", "{log}");
+    assert!(done[7].ends_with("/0.0.program"), "{done:?}");
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A program deaf to `SIGTERM`: killed with its group no sooner than a
+/// grace after its deadline, and not long after.
+#[test]
+fn a_program_deaf_to_its_end_is_killed_with_its_group_a_grace_later() {
+    let root = directory();
+    let orphan = root.path().join("orphan");
+    let stubborn = plant(
+        root.path(),
+        "stubborn",
+        &[&format!(
+            "trap '' TERM; sleep 600 & echo $! > {}; wait",
+            orphan.display()
+        )],
+    );
+    let began = Instant::now();
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[Step {
+            deadline: PAST,
+            recorded: &stubborn,
+            network: "machine",
+        }],
+        "",
+    );
+    let took = began.elapsed();
+    assert_eq!(run.steps[0].0[0], "hung", "{}", run.steps[0].1);
+    // Its deadline, then the grace (atomos_ci::process::GRACE) it ignored:
+    // never sooner, and not half a minute later.
+    let killed = Duration::from_secs(u64::from(PAST)) + atomos_ci::process::GRACE;
+    assert!(
+        took >= killed && took < killed + Timeout::Answer.duration(),
+        "the run took {took:?}"
+    );
+    assert!(ends(written_id(&orphan)), "a process deaf to TERM ran on");
+}
+
+/// Verifies: REQ-CI-611. Technique: scenario. Oracle: specification.
+/// Three programs of known medians, one at a time: the slowest first.
+#[test]
+fn the_slowest_starts_first() {
+    let root = directory();
+    let order = root.path().join("order");
+    let scripts: Vec<String> = (0..3)
+        .map(|index| format!("echo ordered{index} >> {}", order.display()))
+        .collect();
+    let history = root.path().join("timed");
+    let mut kept = String::new();
+    for (index, seconds) in [1.0, 9.0, 5.0].iter().enumerate() {
+        let key = kept_key(&[
+            "-c".to_owned(),
+            scripts[index].clone(),
+            format!("ordered{index}"),
+        ]);
+        let _ = writeln!(kept, "1\tfeature\tplanted\t{seconds}\tok\t0.10\t{key}");
+    }
+    std::fs::write(&history, kept).expect("the history");
+    let ordered = plant(
+        root.path(),
+        "ordered",
+        &scripts.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    let run = steps_ran(root.path(), "1", &history, &[step(&ordered)], "");
+    assert_eq!(run.said.code, Some(0), "{}", run.said.all());
+    let started = std::fs::read_to_string(&order).expect("the order");
+    assert_eq!(
+        started.split_whitespace().collect::<Vec<_>>(),
+        ["ordered1", "ordered2", "ordered0"]
+    );
+}
+
+/// Verifies: REQ-CI-610. Technique: scenario. Oracle: observation.
+/// A binary of the crate linked anew after its program was recorded:
+/// `stale` names the recording, `again` refuses it, and `run` starts no
+/// stage of the program and keeps no time of it.
+#[test]
+fn a_binary_built_again_since_it_was_recorded_is_refused_and_its_program_not_started() {
+    let root = directory();
+    let binary = root.path().join("binary");
+    std::fs::write(&binary, "the first build\n").expect("a build");
+    let linked = root.path().join("linked");
+    let said: Said = Run::new(PROGRAM)
+        .args(["programs", "record"])
+        .args([&linked, Path::new("/bin/true")])
+        .env("CARGO_BIN_EXE_binary", &binary)
+        .current_dir(root.path())
+        .output()
+        .expect("recorded")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let stale = |paths: &[&Path]| -> Said {
+        Run::new(PROGRAM)
+            .args(["programs", "stale"])
+            .args(paths)
+            .output()
+            .expect("asked")
+            .into()
+    };
+    assert_eq!(stale(&[&linked]).output, "");
+    std::fs::write(root.path().join("binary.next"), "another build\n").expect("a build");
+    atomos_syscall_process::replacement::moved(
+        atomos_syscall_process::replacement::Name::path(&root.path().join("binary.next")),
+        atomos_syscall_process::replacement::Name::path(&binary),
+        atomos_syscall_process::replacement::Existing::Replaced,
+    )
+    .expect("linked anew");
+    assert_eq!(stale(&[&linked]).output, format!("{}\n", linked.display()));
+    let nothing = root.path().join("nothing");
+    std::fs::write(&nothing, "").expect("no arguments");
+    let refused = root.path().join("refused");
+    let said: Said = Run::new(PROGRAM)
+        .args(["programs", "again"])
+        .args([&linked, &nothing, &refused, &nothing])
+        .output()
+        .expect("asked")
+        .into();
+    assert_eq!(said.code, Some(1));
+    assert!(
+        said.errors.contains("was built again since"),
+        "{}",
+        said.all()
+    );
+    assert!(!refused.exists());
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[step(&linked)],
+        "",
+    );
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "failed");
+    assert!(
+        log.contains(&format!(
+            "not started: {} was built again",
+            binary.display()
+        )),
+        "{log}"
+    );
+    assert!(log.ends_with("ended with status 126\n"), "{log}");
+    // Refused before it started: no run of it is kept.
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("history")).unwrap_or_default(),
+        ""
+    );
+    let unreadable = stale(&[&root.path().join("none")]);
+    assert_eq!(unreadable.code, Some(1), "{}", unreadable.all());
+}
+
+/// Verifies: REQ-CI-610. Technique: scenario. Oracle: specification.
+/// What cargo hands its runner noted whole, taken again with other
+/// arguments, and a recording that cannot be written refused.
+#[test]
+fn what_cargo_hands_its_runner_is_noted_whole_and_taken_again_with_other_arguments() {
+    let root = directory();
+    let noted = root.path().join("noted");
+    let said: Said = Run::new(PROGRAM)
+        .args(["programs", "record"])
+        .args([
+            noted.as_os_str(),
+            "/bin/true".as_ref(),
+            "--exact".as_ref(),
+            "a".as_ref(),
+        ])
+        .env("PLANTED", "noted")
+        .current_dir(root.path())
+        .output()
+        .expect("recorded")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let seen = recorded::read(&noted).expect("read back");
+    assert_eq!(seen[0].program, "/bin/true");
+    assert_eq!(seen[0].arguments, ["--exact", "a"]);
+    assert_eq!(Path::new(&seen[0].directory), root.path());
+    assert_eq!(
+        seen[0].environment.get("PLANTED").map(String::as_str),
+        Some("noted")
+    );
+    let handed = root.path().join("handed");
+    std::fs::write(&handed, b"--exact\0a\0").expect("handed");
+    let handing = root.path().join("handing");
+    std::fs::write(&handing, b"b\0").expect("handing");
+    let to = root.path().join("to");
+    let said: Said = Run::new(PROGRAM)
+        .args(["programs", "again"])
+        .args([&noted, &handed, &to, &handing])
+        .output()
+        .expect("taken again")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    assert_eq!(recorded::read(&to).expect("read back")[0].arguments, ["b"]);
+    // What cargo handed, or hands, not there; and nowhere to write to.
+    let nowhere = root.path().join("no-such");
+    let beneath = root.path().join("to").join("again");
+    for (handed, handing, to, named) in [
+        (&nowhere, &handing, &to, &nowhere),
+        (&handed, &nowhere, &to, &nowhere),
+        (&handed, &handing, &beneath, &beneath),
+    ] {
+        let said: Said = Run::new(PROGRAM)
+            .args(["programs", "again"])
+            .args([&noted, handed, to, handing])
+            .output()
+            .expect("taken again")
+            .into();
+        assert_eq!(said.code, Some(1), "{}", said.all());
+        assert!(
+            said.errors
+                .contains(&format!("{} could not be", named.display())),
+            "{}",
+            said.all()
+        );
+    }
+    let said: Said = Run::new(PROGRAM)
+        .args(["programs", "record", "/proc/no-such/noted", "/bin/true"])
+        .output()
+        .expect("asked")
+        .into();
+    assert_eq!(said.code, Some(1));
+    assert!(
+        said.errors.contains("could not be written"),
+        "{}",
+        said.all()
+    );
+}
+
+/// Verifies: REQ-CI-614. Technique: scenario. Oracle: observation.
+/// A program that keeps a core busy: the processor time kept against the
+/// ticks the kernel counted for it.
+#[test]
+fn the_cores_a_program_kept_busy_are_kept_with_its_time() {
+    let root = directory();
+    // Its own processor time, as the kernel counts it, in clock ticks.
+    let busy = plant(
+        root.path(),
+        "busy",
+        &["i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done; \
+           read -r stat < /proc/$$/stat; set -- ${stat#*) }; echo \"ticks $((${12} + ${13}))\""],
+    );
+    let history = root.path().join("busy");
+    let run = steps_ran(root.path(), "1", &history, &[step(&busy)], "");
+    let ticks: f64 = run.steps[0]
+        .1
+        .lines()
+        .find_map(|line| line.strip_prefix("ticks "))
+        .and_then(|ticks| ticks.parse().ok())
+        .expect("the program's ticks");
+    let kept = std::fs::read_to_string(&history).expect("the history");
+    let fields: Vec<&str> = kept.trim_end().split('\t').collect();
+    let seconds: f64 = fields[3].parse().expect("seconds");
+    let cores: f64 = fields[5].parse().expect("cores");
+    // The shell's own ticks, against the program's whole processor time:
+    // the shell is all of it, but the namespace's stages, a few
+    // milliseconds, a clock tick each side, and the history's rounding --
+    // the seconds to a tenth, the cores to a hundredth of the seconds.
+    let measured = seconds * cores;
+    let own = ticks / 100.0;
+    assert!(
+        (measured - own).abs() <= 0.05 + own * 0.25 + 0.005 * seconds,
+        "kept {measured:.3} s of the processor, the program counted {own:.3} s: {kept}"
+    );
+}
+
+/// Verifies: REQ-CI-610. Technique: partition. Oracle: specification.
+/// A program file that is not there, on either network, and a directory
+/// that is not there: the step failed with the shell's 126, why said, no
+/// stage started and no time kept -- as Python's runner kept none.
+#[test]
+fn a_program_that_cannot_be_started_fails_its_step_saying_why() {
+    let root = directory();
+    let missing = root.path().join("missing.recorded");
+    let program = Recorded::new(
+        root.path().join("no-such-program").display().to_string(),
+        Vec::new(),
+        root.path().display().to_string(),
+        environment("missing"),
+    );
+    recorded::write(&missing, std::slice::from_ref(&program)).expect("recorded");
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[
+            Step {
+                deadline: 60,
+                recorded: &missing,
+                network: "machine",
+            },
+            step(&missing),
+        ],
+        "",
+    );
+    for (number, network) in [
+        (0, "on the machine's network"),
+        (1, "in a network of its own"),
+    ] {
+        let (done, log) = &run.steps[number];
+        assert_eq!(done[0], "failed");
+        assert!(
+            log.contains(&format!(
+                "the program could not be started {network}: {} is no file this user may run",
+                program.program
+            )),
+            "{log}"
+        );
+        assert!(log.ends_with("ended with status 126\n"), "{log}");
+    }
+    // Not started: no run of it is kept.
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("history")).unwrap_or_default(),
+        ""
+    );
+    // A directory no program can start in fails before any stage of its.
+    let nowhere = root.path().join("nowhere.recorded");
+    let mut elsewhere = program;
+    elsewhere.program = "/bin/true".to_owned();
+    elsewhere.directory = root.path().join("none").display().to_string();
+    recorded::write(&nowhere, &[elsewhere]).expect("recorded");
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[step(&nowhere)],
+        "",
+    );
+    assert!(
+        run.steps[0]
+            .1
+            .contains("the program could not be started in a network of its own"),
+        "{}",
+        run.steps[0].1
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("history")).unwrap_or_default(),
+        ""
+    );
+}
+
+/// Verifies: REQ-CI-614. Technique: state-transition. Oracle: observation.
+/// The history's lock held by another: the steps' files written, the
+/// history not, until the lock is let go.
+#[test]
+fn the_machine_s_history_is_written_under_its_lock() {
+    let root = directory();
+    let history = root.path().join("locked");
+    let quick = plant(root.path(), "quick", &["true"]);
+    let results = root.path().join("results");
+    std::fs::create_dir(&results).expect("results");
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, "").expect("the list");
+    let lock = Locked::exclusive(
+        locked::opened(Path::new(&format!("{}.lock", history.display())), true).expect("opened"),
+    )
+    .expect("held");
+    let mut writer = atomos_testkit::run::command(PROGRAM)
+        .args(arguments(
+            "1",
+            &history,
+            &results.join("times"),
+            &results,
+            &list,
+        ))
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("started");
+    writer
+        .stdin
+        .take()
+        .expect("its input")
+        .write_all(lines(&[step(&quick)]).as_bytes())
+        .expect("written");
+    // The steps' files are written before the histories.
+    assert!(atomos_testkit::watched::made(
+        &results.join("0.done"),
+        Timeout::Start.duration()
+    ));
+    assert_eq!(
+        writer.try_wait().expect("asked"),
+        None,
+        "it did not wait for the lock"
+    );
+    assert_eq!(std::fs::read_to_string(&history).unwrap_or_default(), "");
+    drop(lock);
+    assert!(atomos_testkit::run::ended(&writer, Timeout::Start).expect("waited"));
+    assert!(writer.wait().expect("waited").success());
+    assert_eq!(
+        std::fs::read_to_string(&history)
+            .expect("written")
+            .lines()
+            .count(),
+        1
+    );
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A program the machine's history knows as quick, in a tree that never
+/// ran it: its step's deadline, not one drawn from another tree's runs.
+#[test]
+fn a_program_s_deadline_is_its_tree_s_not_the_machine_s() {
+    let root = directory();
+    let script = "sleep 3; echo 'test result: ok. 1 passed;'";
+    let slow = plant(root.path(), "slow", &[script]);
+    let history = root.path().join("elsewhere");
+    let key = kept_key(&["-c".to_owned(), script.to_owned(), "slow0".to_owned()]);
+    std::fs::write(
+        &history,
+        format!("1\tfeature\tplanted\t0.1\tok\t0.10\t{key}\n").repeat(5),
+    )
+    .expect("the history");
+    let run = steps_ran(root.path(), "1", &history, &[step(&slow)], "");
+    assert_eq!(run.steps[0].0[0], "ok", "{}", run.steps[0].1);
+}
+
+/// Verifies: REQ-CI-614. Technique: scenario. Oracle: specification.
+/// A history beneath a file: said, and no step failed for it.
+#[test]
+fn a_history_that_cannot_be_written_fails_no_step_and_is_said() {
+    let root = directory();
+    let passing = plant(root.path(), "passing", &["true"]);
+    let blocked = root.path().join("a-file");
+    std::fs::write(&blocked, "").expect("a file");
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &blocked.join("history"),
+        &[step(&passing)],
+        "",
+    );
+    assert_eq!(run.said.code, Some(0), "{}", run.said.all());
+    assert_eq!(run.steps[0].0[0], "ok");
+    assert!(
+        run.said
+            .errors
+            .contains("the programs' times could not be kept in"),
+        "{}",
+        run.said.all()
+    );
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: observation.
+/// The runner killed with `SIGKILL` while a program runs, on either
+/// network: the program ends with it.
+#[test]
+fn a_runner_killed_outright_leaves_no_program_running() {
+    let root = directory();
+    let pipe = root.path().join("alive");
+    atomos_testkit::told::pipe(&pipe);
+    for network in ["own", "machine"] {
+        let lone = plant(
+            root.path(),
+            &format!("lone-{network}"),
+            &[&format!("echo $$ > {}; exec sleep 600", pipe.display())],
+        );
+        let results = tempfile::tempdir_in(root.path()).expect("results");
+        let list = results.path().join("machine-bound.tsv");
+        std::fs::write(&list, "").expect("the list");
+        let mut runner = atomos_testkit::run::command(PROGRAM)
+            .args(arguments(
+                "1",
+                &root.path().join("killed"),
+                &results.path().join("times"),
+                results.path(),
+                &list,
+            ))
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("started");
+        runner
+            .stdin
+            .take()
+            .expect("its input")
+            .write_all(
+                lines(&[Step {
+                    deadline: 60,
+                    recorded: &lone,
+                    network,
+                }])
+                .as_bytes(),
+            )
+            .expect("written");
+        let program = told(&pipe);
+        runner.kill().expect("killed");
+        assert!(atomos_testkit::run::ended(&runner, Timeout::Answer).expect("waited"));
+        runner.wait().expect("reaped");
+        assert!(
+            ends(program),
+            "the program outlived its runner on the {network} network"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// `SIGTERM` to the runner while one program, deaf to it, runs and another
+/// waits: both steps said as ended, the waiting one as not started, every
+/// group ended -- the deaf one killed a grace after it was asked -- no time
+/// kept, and the run's status 128 and the signal's number.
+#[test]
+fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
+    let root = directory();
+    let pipe = root.path().join("orphan");
+    atomos_testkit::told::pipe(&pipe);
+    let sleeping = plant(
+        root.path(),
+        "sleeping",
+        &[&format!(
+            "trap '' TERM; sleep 600 & echo $! > {}; wait",
+            pipe.display()
+        )],
+    );
+    let waiting = plant(root.path(), "waiting", &["true"]);
+    let results = root.path().join("results");
+    std::fs::create_dir(&results).expect("results");
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, "").expect("the list");
+    let history = root.path().join("history");
+    // One at a time: the sleeping program first, as cargo started it,
+    // and the other waits for it.
+    let mut runner = atomos_testkit::run::command(PROGRAM)
+        .args(arguments(
+            "1",
+            &history,
+            &results.join("times"),
+            &results,
+            &list,
+        ))
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("started");
+    runner
+        .stdin
+        .take()
+        .expect("its input")
+        .write_all(lines(&[step(&sleeping), step(&waiting)]).as_bytes())
+        .expect("written");
+    let orphan = told(&pipe);
+    let pid = Pid::from_child(runner.id()).expect("an ID");
+    kill_process(pid, Signal::TERM).expect("signalled");
+    assert!(atomos_testkit::run::ended(&runner, Timeout::Start).expect("waited"));
+    let status = runner.wait().expect("reaped");
+    assert_eq!(status.code(), Some(128 + 15));
+    for number in [0, 1] {
+        let done = std::fs::read_to_string(results.join(format!("{number}.done"))).expect("said");
+        assert!(done.starts_with("ended "), "{done}");
+    }
+    // The waiting step's words: nothing ran, nothing named, its one
+    // program never started.
+    assert_eq!(
+        std::fs::read_to_string(results.join("1.done")).expect("said"),
+        "ended 0.0 0.0 1 60 - 1 -\n"
+    );
+    let log = std::fs::read_to_string(results.join("1.ran")).expect("said");
+    assert_eq!(
+        log,
+        "     Running /bin/sh\n(not started: the run was ended first)\n"
+    );
+    assert!(ends(orphan), "a program's group outlived the signal");
+    // Cut short: no run of either is kept.
+    assert_eq!(std::fs::read_to_string(&history).unwrap_or_default(), "");
+}
+
+/// A probe's report of where it ran: its network namespace, its arguments,
+/// its cards, whether its loopback is up and its capabilities.
+const PROBE: &str = "printf 'probe network=%s arguments=%s cards=%s loopback=%s capabilities=%s\\n' \
+    \"$(readlink /proc/self/ns/net)\" \"$*\" \
+    \"$(tail -n +3 /proc/self/net/dev | cut -d: -f1 | tr -d ' ' | tr '\\n' ',')\" \
+    \"$(/usr/sbin/ip -o link show lo | grep -c 'LOOPBACK,UP')\" \
+    \"$(grep CapEff /proc/self/status | cut -f2)\"";
+
+/// What the probes of `log` said: a map of each field, a probe each.
+fn probed(log: &str) -> Vec<BTreeMap<String, String>> {
+    log.lines()
+        .filter_map(|line| line.strip_prefix("probe "))
+        .map(|line| {
+            let mut fields = BTreeMap::new();
+            let mut rest = line;
+            for (name, next) in [
+                ("network", " arguments="),
+                ("arguments", " cards="),
+                ("cards", " loopback="),
+                ("loopback", " capabilities="),
+            ] {
+                let start = rest.find('=').map_or(0, |at| at + 1);
+                let end = rest.find(next).unwrap_or(rest.len());
+                fields.insert(name.to_owned(), rest[start..end].to_owned());
+                rest = &rest[end..];
+            }
+            let capabilities = rest.rsplit('=').next().unwrap_or_default();
+            fields.insert("capabilities".to_owned(), capabilities.to_owned());
+            fields
+        })
+        .collect()
+}
+
+/// Verifies: REQ-CI-613. Technique: partition. Oracle: observation.
+/// A probe of where it runs, in a network of its own, on the machine's,
+/// bound whole and bound by one test: its namespace, cards, loopback and
+/// capabilities, as the kernel says them.
+#[test]
+fn each_program_runs_in_a_network_of_its_own_but_what_needs_the_machine() {
+    let root = directory();
+    let machine = std::fs::read_link("/proc/self/ns/net")
+        .expect("this network")
+        .display()
+        .to_string();
+    // A test program of its own, as cargo names one: `probe-<hash>`.
+    let file = root.path().join("probe-0123abcd");
+    atomos_testkit::executable::write(&file, format!("#!/bin/sh\n{PROBE}\n"), 0o755);
+    let probe = |name: &str, arguments: &[&str]| -> PathBuf {
+        let words: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
+        let mut environment = environment(name);
+        environment.insert("CARGO_PKG_NAME".to_owned(), "planted".to_owned());
+        let program = Recorded::new(
+            file.display().to_string(),
+            words,
+            root.path().display().to_string(),
+            environment,
+        );
+        let path = root.path().join(format!("{name}.recorded"));
+        recorded::write(&path, &[program]).expect("recorded");
+        path
+    };
+    let history = root.path().join("history");
+    // Its own: another namespace, the loopback alone and up, no capability.
+    let own = steps_ran(root.path(), "2", &history, &[step(&probe("own", &[]))], "");
+    let seen = probed(&own.steps[0].1);
+    assert_eq!(seen.len(), 1, "{}", own.steps[0].1);
+    assert_ne!(seen[0]["network"], machine);
+    assert_eq!(seen[0]["cards"], "lo,");
+    assert_eq!(seen[0]["loopback"], "1");
+    assert_eq!(seen[0]["capabilities"], "0000000000000000");
+    // A step on the machine's network runs there.
+    let on = steps_ran(
+        root.path(),
+        "2",
+        &history,
+        &[Step {
+            deadline: 60,
+            recorded: &probe("machine", &[]),
+            network: "machine",
+        }],
+        "",
+    );
+    assert_eq!(probed(&on.steps[0].1)[0]["network"], machine);
+    // The binary `probe` of `planted`, bound whole, and bound by one test.
+    let whole = steps_ran(
+        root.path(),
+        "2",
+        &history,
+        &[step(&probe("whole", &[]))],
+        "planted\ttest/probe\t*\tneeds the machine\n",
+    );
+    assert_eq!(probed(&whole.steps[0].1)[0]["network"], machine);
+    let one = steps_ran(
+        root.path(),
+        "2",
+        &history,
+        &[step(&probe("one", &[]))],
+        "planted\ttest/probe\tfirst\tneeds the machine\n",
+    );
+    let seen = probed(&one.steps[0].1);
+    assert_eq!(seen.len(), 2, "{}", one.steps[0].1);
+    let (inside, outside): (Vec<_>, Vec<_>) =
+        seen.iter().partition(|probe| probe["network"] != machine);
+    assert_eq!(inside[0]["arguments"], "--skip first");
+    assert_eq!(outside[0]["arguments"], "first --exact");
+    assert_eq!(one.steps[0].0[3], "2", "two runs of the one program");
+}
+
+/// Verifies: REQ-CI-613. Technique: partition. Oracle: observation.
+/// The namespace's stage alone: the ports kept to their range, and each
+/// reason it starts nothing said with the shell's 126.
+#[test]
+fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
+    let root = directory();
+    let entered = |prefix: &[&str], rest: &[&str]| -> Said {
+        let words: Vec<&str> = prefix
+            .iter()
+            .copied()
+            .chain([PROGRAM, "programs", "enter"])
+            .chain(rest.iter().copied())
+            .collect();
+        Run::new(words[0])
+            .args(&words[1..])
+            .current_dir(root.path())
+            .output()
+            .expect("ran")
+            .into()
+    };
+    let unshare = [
+        "/usr/bin/unshare",
+        "--user",
+        "--map-current-user",
+        "--net",
+        "--keep-caps",
+        "--",
+    ];
+    let ports = entered(
+        &unshare,
+        &[
+            "-",
+            "own",
+            "40000-41023",
+            "--",
+            "/bin/cat",
+            "/proc/sys/net/ipv4/ip_local_port_range",
+        ],
+    );
+    assert_eq!(ports.code, Some(0), "{}", ports.all());
+    assert_eq!(
+        ports.output.split_whitespace().collect::<Vec<_>>(),
+        ["40000", "41023"]
+    );
+    // A range the kernel refuses, the stage bound to this test as its
+    // runner, its parent.
+    let runner = std::process::id().to_string();
+    let refused = entered(&unshare, &[&runner, "own", "41023-1", "--", "/bin/true"]);
+    assert_eq!(refused.code, Some(126), "{}", refused.all());
+    assert!(
+        refused
+            .output
+            .contains("ip_local_port_range could not be written"),
+        "{}",
+        refused.all()
+    );
+    // The kernel refusing a program of the stage's, which a mount namespace
+    // of this test's own covers with a file nobody can run: `ip`, which
+    // brings the loopback up, and the last stage, `setpriv`, every stage
+    // before it having run.
+    for (file, said) in [
+        ("/usr/sbin/ip", "network of its own: /usr/sbin/ip"),
+        ("/usr/bin/setpriv", "network of its own: Permission denied"),
+    ] {
+        let script = format!("/usr/bin/mount --bind /dev/null {file} && exec \"$0\" \"$@\"");
+        let covered = entered(
+            &[
+                "/usr/bin/unshare",
+                "--user",
+                "--map-root-user",
+                "--net",
+                "--mount",
+                "--",
+                "/bin/sh",
+                "-c",
+                &script,
+            ],
+            &["-", "own", "-", "--", "/bin/true"],
+        );
+        assert_eq!(covered.code, Some(126), "{}", covered.all());
+        assert!(covered.output.contains(said), "{file}: {}", covered.all());
+    }
+    // Outside a namespace of its own the loopback is not its to bring up.
+    let outside = entered(&[], &["-", "own", "-", "--", "/bin/true"]);
+    assert_eq!(outside.code, Some(126), "{}", outside.all());
+    assert!(
+        outside
+            .output
+            .contains("could not be started in a network of its own: /usr/sbin/ip link set lo up ended with status"),
+        "{}",
+        outside.all()
+    );
+    // A runner that is not its parent: it ended first.
+    let orphaned = entered(&[], &["1", "machine", "-", "--", "/bin/true"]);
+    assert_eq!(orphaned.code, Some(126));
+    assert!(
+        orphaned
+            .output
+            .contains("its runner ended before it started"),
+        "{}",
+        orphaned.all()
+    );
+    let missing = entered(&[], &["-", "machine", "-", "--", "/no-such-program"]);
+    assert_eq!(missing.code, Some(126));
+    assert!(
+        missing
+            .output
+            .contains("could not be started on the machine's network"),
+        "{}",
+        missing.all()
+    );
+    let misused = entered(&[], &["-", "world", "-", "--", "/bin/true"]);
+    assert_eq!(misused.code, Some(3), "{}", misused.all());
+}
+
+/// Verifies: REQ-CI-611. Technique: partition. Oracle: specification.
+/// Each input the runner cannot read -- a count, the list, a step's
+/// line, a recording -- refused, saying why.
+#[test]
+fn the_runner_refuses_what_it_cannot_read_saying_why() {
+    let root = directory();
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, "").expect("the list");
+    let list = list.display().to_string();
+    let history = root.path().join("history").display().to_string();
+    let results = root.path().display().to_string();
+    let run = |jobs: &str, list: &str, input: &str| {
+        driven(
+            &run_words(jobs, "1", "1800", [&history, &history, &results, list]),
+            input,
+        )
+    };
+    let many = run("many", &list, "");
+    assert_eq!(many.code, Some(1));
+    assert!(
+        many.errors
+            .contains("the programs at once is \"many\", not a count of at least 1"),
+        "{}",
+        many.all()
+    );
+    let unread = run("1", "/no-such-list", "");
+    assert_eq!(unread.code, Some(1));
+    assert!(
+        unread.errors.contains("/no-such-list could not be read"),
+        "{}",
+        unread.all()
+    );
+    let line = run("1", &list, "0\t60\n");
+    assert_eq!(line.code, Some(1));
+    assert!(line.errors.contains("names no step"), "{}", line.all());
+    let recording = run("1", &list, "0\t60\t/no-such-recording\n");
+    assert_eq!(recording.code, Some(1));
+    assert!(
+        recording
+            .errors
+            .contains("/no-such-recording could not be read"),
+        "{}",
+        recording.all()
+    );
+    assert_eq!(run("1", &list, "").code, Some(0));
+    let usage = driven(&owned(&["programs", "nothing"]), "");
+    // The run's values each named: one positional, as before, is refused.
+    let positional = driven(&owned(&["programs", "run", "1"]), "");
+    assert_eq!(positional.code, Some(3), "{}", positional.all());
+    assert_eq!(usage.code, Some(3));
+    assert!(
+        usage
+            .errors
+            .contains("cargo xtask programs run --jobs <count>"),
+        "{}",
+        usage.all()
+    );
+    let again = driven(
+        &owned(&["programs", "again", "/none", "/none", "/none", "/none"]),
+        "",
+    );
+    assert_eq!(again.code, Some(1));
+    // The deadline of a history's floor and ceiling held: counts refused.
+    for (floor, ceiling) in [("soon", "1800"), ("1", "-1")] {
+        let refused = driven(
+            &run_words("1", floor, ceiling, [&history, &history, &results, &list]),
+            "",
+        );
+        assert_eq!(refused.code, Some(1), "{}", refused.all());
+    }
+}
+
+/// Verifies: REQ-CI-610. Technique: partition. Oracle: specification.
+/// What cargo's runner cannot note as text -- a variable, a directory --
+/// and a directory that no longer has a name: refused, saying which,
+/// and nothing recorded.
+#[test]
+fn what_is_no_text_or_has_no_name_is_not_recorded() {
+    let root = directory();
+    let noted = root.path().join("noted");
+    let record = |run: Run| -> Said {
+        run.args(["programs", "record"])
+            .args([noted.as_os_str(), "/bin/true".as_ref()])
+            .output()
+            .expect("asked")
+            .into()
+    };
+    let variable = record(
+        Run::new(PROGRAM)
+            .env("PLANTED", std::ffi::OsStr::from_bytes(b"\xff"))
+            .current_dir(root.path()),
+    );
+    assert_eq!(variable.code, Some(1), "{}", variable.all());
+    assert!(
+        variable
+            .errors
+            .contains("the variable PLANTED is no UTF-8 text, and a recording holds text"),
+        "{}",
+        variable.all()
+    );
+    let unnamed = root.path().join(std::ffi::OsStr::from_bytes(b"\xff"));
+    std::fs::create_dir(&unnamed).expect("a directory");
+    let directory_said = record(Run::new(PROGRAM).current_dir(&unnamed));
+    assert_eq!(directory_said.code, Some(1), "{}", directory_said.all());
+    assert!(
+        directory_said.errors.contains("is no UTF-8 text"),
+        "{}",
+        directory_said.all()
+    );
+    // A directory removed while held open: the runner is started in it
+    // through this process's descriptor of it, and the kernel names it
+    // no more (getcwd(3): ENOENT).
+    let gone = root.path().join("gone");
+    std::fs::create_dir(&gone).expect("a directory");
+    let held = std::fs::File::open(&gone).expect("held");
+    std::fs::remove_dir(&gone).expect("removed");
+    let nameless =
+        record(Run::new(PROGRAM).current_dir(format!("/proc/self/fd/{}", held.as_raw_fd())));
+    assert_eq!(nameless.code, Some(1), "{}", nameless.all());
+    assert!(
+        nameless
+            .errors
+            .contains(". could not be named as the directory cargo started its runner in"),
+        "{}",
+        nameless.all()
+    );
+    assert!(!noted.exists());
+}
+
+/// Verifies: REQ-CI-613. Technique: scenario. Oracle: observation.
+/// A runner started with a descriptor left open across its start, as
+/// ci/legacy.sh is with the CI's jobserver: the runner holds it, its
+/// program does not.
+#[test]
+fn a_program_is_handed_no_descriptor_its_runner_was_started_with() {
+    let root = directory();
+    let probe = plant(
+        root.path(),
+        "inheriting",
+        &[
+            "[ -e /proc/$PPID/fd/7 ] && echo runner-holds; [ -e /proc/$$/fd/7 ] || echo program-apart",
+        ],
+    );
+    let results = root.path().join("results");
+    std::fs::create_dir(&results).expect("results");
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, "").expect("the list");
+    let said: Said = Run::new("/bin/sh")
+        .args(["-c", "exec \"$0\" \"$@\" 7</dev/null", PROGRAM])
+        .args(arguments(
+            "1",
+            &root.path().join("history"),
+            &results.join("times"),
+            &results,
+            &list,
+        ))
+        .stdin(lines(&[Step {
+            deadline: 60,
+            recorded: &probe,
+            network: "machine",
+        }]))
+        .output()
+        .expect("the run")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let log = std::fs::read_to_string(results.join("0.ran")).expect("said");
+    assert!(log.contains("runner-holds\nprogram-apart\n"), "{log}");
+}
+
+/// Verifies: REQ-CI-611. Technique: fault-injection. Oracle: specification.
+/// A step's files that cannot be written -- a program's log, its output
+/// once its programs ran -- fail the run, saying which.
+#[test]
+fn a_step_s_files_that_cannot_be_written_fail_the_run_saying_which() {
+    let root = directory();
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, "").expect("the list");
+    let list = list.display().to_string();
+    let history = root.path().join("history").display().to_string();
+    // A step's output that cannot be written, its programs having run.
+    let blocked = tempfile::tempdir_in(root.path()).expect("results");
+    std::fs::create_dir(blocked.path().join("0.ran")).expect("in the way");
+    let in_the_way = blocked.path().display().to_string();
+    let unsaid = driven(
+        &run_words("1", "1", "1800", [&history, &history, &in_the_way, &list]),
+        &format!(
+            "0\t60\t{}\n",
+            plant(root.path(), "said", &["true"]).display()
+        ),
+    );
+    assert_eq!(unsaid.code, Some(1), "{}", unsaid.all());
+    assert!(
+        unsaid
+            .errors
+            .contains(&format!("{in_the_way}/0.ran could not be written")),
+        "{}",
+        unsaid.all()
+    );
+    // Results beneath a file: a program's log cannot be made.
+    let quick = plant(root.path(), "quick", &["true"]);
+    let beneath = root.path().join("a-file");
+    std::fs::write(&beneath, "").expect("a file");
+    let beneath = beneath.join("results").display().to_string();
+    let unwritten = driven(
+        &run_words("1", "1", "1800", [&history, &history, &beneath, &list]),
+        &format!("0\t60\t{}\n", quick.display()),
+    );
+    assert_eq!(unwritten.code, Some(1), "{}", unwritten.all());
+    assert!(
+        unwritten
+            .errors
+            .contains(&format!("{beneath}/0.0.program could not be written")),
+        "{}",
+        unwritten.all()
+    );
+}
+
+/// util-linux's neighbour `strace`, which makes the kernel refuse a system
+/// call of a traced program (`-e inject`), as a failure of the machine
+/// would.
+const STRACE: &str = "/usr/bin/strace";
+
+/// Which of the calls that name a marker the kernel refuses.
+#[derive(Debug, Clone, Copy)]
+enum Which {
+    /// The first.
+    First,
+    /// The last of a run that is not refused.
+    Last,
+}
+
+/// The driver handed `input` and the words `arguments` gives for a
+/// directory of the run's own, the kernel refusing with `errno` the call
+/// `which` of its calls `calls` that name `marker`. Which call of its
+/// name that is, is read from a traced run first: the standard library
+/// makes calls of the same names before the driver's own.
+fn refused(
+    ([marker, calls, errno], which): ([&str; 3], Which),
+    input: &[u8],
+    arguments: impl Fn(&Path) -> Vec<String>,
+) -> (Said, tempfile::TempDir) {
+    let traced = directory();
+    let trace = traced.path().join("trace");
+    let words = |root: &Path, injected: Option<String>| -> Vec<String> {
+        let mut words = owned(&["-qq", "-s", "256", "-o"]);
+        words.push(trace.display().to_string());
+        words.extend(["-e".to_owned(), format!("trace={calls}")]);
+        words.extend(
+            injected
+                .into_iter()
+                .flat_map(|inject| ["-e".to_owned(), inject]),
+        );
+        words.extend(["--".to_owned(), PROGRAM.to_owned()]);
+        words.extend(arguments(root));
+        words
+    };
+    let started = |words: Vec<String>| -> Said {
+        Run::new(STRACE)
+            .args(words)
+            .stdin(input.to_vec())
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the driver traced")
+            .into()
+    };
+    let _: Said = started(words(traced.path(), None));
+    let lines = std::fs::read_to_string(&trace).expect("the trace");
+    let named = |line: &&str| line.contains(marker);
+    let at = match which {
+        Which::First => lines.lines().position(|line| named(&line)),
+        Which::Last => lines
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| named(line))
+            .map(|(at, _)| at)
+            .last(),
+    }
+    .unwrap_or_else(|| panic!("no call of {calls} names {marker}:\n{lines}"));
+    let call = lines
+        .lines()
+        .nth(at)
+        .and_then(|line| line.split_once('('))
+        .map_or(calls, |(call, _)| call);
+    let nth = lines
+        .lines()
+        .take(at + 1)
+        .filter(|line| line.starts_with(&format!("{call}(")))
+        .count();
+    let root = directory();
+    let said = started(words(
+        root.path(),
+        Some(format!("inject={call}:error={errno}:when={nth}")),
+    ));
+    (said, root)
+}
+
+/// Verifies: REQ-CI-612. Technique: fault-injection. Oracle: specification.
+/// Each failure of the machine the runner tells apart before or as it
+/// starts a program -- its signals, a waiting thread, its own program's
+/// name, the descriptors it was started with, its input, its keys' digest
+/// and their scratch directory: the run ends with status 1 saying which,
+/// and no step is said as run.
+#[test]
+fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
+    let root = directory();
+    let passing = plant(root.path(), "passing", &["true"]);
+    let input = format!("0\t60\t{}\n", passing.display());
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, "").expect("the list");
+    let words = |results: &Path| {
+        arguments(
+            "1",
+            &results.join("history"),
+            &results.join("times"),
+            results,
+            &list,
+        )
+    };
+    let unrun = |run: &Said, results: &Path, said: &str, case: &str| {
+        assert_eq!(run.code, Some(1), "{case}: {}", run.all());
+        assert!(run.errors.contains(said), "{case}: {}", run.all());
+        assert!(
+            !results.join("0.done").exists(),
+            "{case}: a step said as run"
+        );
+    };
+    for (refusal, said) in [
+        (
+            (["SIGINT", "rt_sigaction", "EINVAL"], Which::First),
+            "the run's signals could not be noted",
+        ),
+        // The standard library's own threads, which read what `sha256sum`
+        // says, start before; the waiting thread is the run's last.
+        (
+            (["CLONE_THREAD", "clone,clone3", "EAGAIN"], Which::Last),
+            "no thread could be started to wait for a program's end",
+        ),
+        (
+            (
+                ["/proc/self/exe", "readlink,readlinkat", "ENOENT"],
+                Which::First,
+            ),
+            "the driver's own program cannot be named",
+        ),
+        (
+            (["close_range", "close_range", "EINVAL"], Which::First),
+            "the descriptors the runner was started with could not be kept from its programs",
+        ),
+    ] {
+        let (run, results) = refused(refusal, input.as_bytes(), words);
+        unrun(&run, results.path(), said, &format!("{refusal:?}"));
+    }
+    // Input that is no text, and a scratch directory or a `sha256sum` that
+    // is not there.
+    for (case, bytes, variable, said) in [
+        (
+            "no text",
+            b"\xff\n".to_vec(),
+            None,
+            "the steps could not be read",
+        ),
+        (
+            "no scratch",
+            input.clone().into_bytes(),
+            Some("TMPDIR"),
+            "the programs' keys could not be taken",
+        ),
+        (
+            "no digest",
+            input.clone().into_bytes(),
+            Some("PATH"),
+            "the programs' keys could not be taken",
+        ),
+    ] {
+        let results = directory();
+        let mut started = Run::new(PROGRAM).args(words(results.path()));
+        if let Some(variable) = variable {
+            started = started.env(variable, "/proc/no-such");
+        }
+        let run: Said = started
+            .stdin(bytes)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the run")
+            .into();
+        unrun(&run, results.path(), said, case);
+    }
+}
+
+/// Verifies: REQ-CI-612. Technique: fault-injection. Oracle: specification.
+/// The kernel refusing a write to a step's log -- its first line, and the
+/// line that says why its program was not started: the run ends with
+/// status 1 saying which.
+#[test]
+fn a_step_s_log_the_kernel_refuses_ends_the_run_saying_which() {
+    let root = directory();
+    let passing = plant(root.path(), "passing", &["true"]);
+    let missing = root.path().join("missing.recorded");
+    let program = Recorded::new(
+        root.path().join("no-such-program").display().to_string(),
+        Vec::new(),
+        root.path().display().to_string(),
+        environment("missing"),
+    );
+    recorded::write(&missing, std::slice::from_ref(&program)).expect("recorded");
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, "").expect("the list");
+    let words = |results: &Path| {
+        arguments(
+            "1",
+            &results.join("history"),
+            &results.join("times"),
+            results,
+            &list,
+        )
+    };
+    for (refusal, recorded) in [
+        (
+            (["     Running ", "write", "ENOSPC"], Which::First),
+            &passing,
+        ),
+        (
+            (
+                ["is no file this user may run", "write", "ENOSPC"],
+                Which::First,
+            ),
+            &missing,
+        ),
+    ] {
+        let input = format!("0\t60\t{}\tmachine\n", recorded.display());
+        let (run, _results) = refused(refusal, input.as_bytes(), words);
+        assert_eq!(run.code, Some(1), "{refusal:?}: {}", run.all());
+        assert!(
+            run.errors.contains("0.0.program could not be written"),
+            "{refusal:?}: {}",
+            run.all()
+        );
+    }
+}
+
+/// Verifies: REQ-CI-613. Technique: fault-injection. Oracle: specification.
+/// The namespace's stage refused the bond to its runner: it starts
+/// nothing, saying so with the shell's 126.
+#[test]
+fn a_stage_that_cannot_be_bound_to_its_runner_starts_nothing() {
+    let (entered, _) = refused(
+        (["PR_SET_PDEATHSIG", "prctl", "EINVAL"], Which::First),
+        b"",
+        |_| owned(&["programs", "enter", "1", "machine", "-", "--", "/bin/true"]),
+    );
+    assert_eq!(entered.code, Some(126), "{}", entered.all());
+    assert!(
+        entered
+            .all()
+            .contains("it could not be bound to its runner"),
+        "{}",
+        entered.all()
+    );
+}

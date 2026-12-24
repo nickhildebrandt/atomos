@@ -59,7 +59,7 @@ pub const REPETITION_WITHIN: Duration = Duration::from_mins(5);
 pub const JUDGING_SHARE: u32 = 4;
 
 /// The directory of a run where `ci/legacy.sh` keeps each test program's
-/// start, as `ci/test-programs.py record` wrote it: a file of JSON lines a
+/// start, as `cargo xtask programs record` wrote it: a file of JSON lines a
 /// batch of steps.
 pub const STARTS: &str = "programs";
 
@@ -1191,7 +1191,7 @@ mod tests {
 
     /// Verifies: REQ-CI-602. Technique: scenario over a run's directory --
     /// starts in two files, a line that does not read, no directory.
-    /// Oracle: `ci/test-programs.py record`'s line form.
+    /// Oracle: `cargo xtask programs record`'s line form.
     #[test]
     fn the_starts_kept_in_a_run_are_read_by_their_program() {
         let run = tempfile::tempdir().expect("a directory");
