@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use crate::resource::Access;
 use crate::subject::Subject;
-use crate::table::Key;
+use crate::table::{Coarsenable, Key};
 
 /// The grants that last while an instance runs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -31,9 +31,10 @@ impl Once {
     }
 
     /// Grants `access` of `key` to instance `instance` of its subject, in
-    /// place of any before: for a resource that does not coarsen, whole.
-    pub fn allow(&mut self, key: Key, instance: u64, access: Access) {
-        let access = key.resource().given(access);
+    /// place of any before. The person's reply alone grants it, through
+    /// [`crate::decision::replied`], which refuses an approximate reply of
+    /// a resource given whole or not at all.
+    pub(crate) fn allow(&mut self, key: Key, instance: u64, access: Access) {
         self.grants.insert((key, instance), access);
     }
 
@@ -60,6 +61,19 @@ impl Once {
         before - self.grants.len()
     }
 
+    /// Makes every grant of `key` approximate, whichever instance holds it:
+    /// the person narrowed the location in Settings; how many it holds.
+    pub(crate) fn coarsen(&mut self, key: &Coarsenable) -> usize {
+        let mut held = 0;
+        for ((granted, _), access) in &mut self.grants {
+            if granted == key.key() {
+                *access = Access::Approximate;
+                held += 1;
+            }
+        }
+        held
+    }
+
     /// The grants held, each with its instance: what the indicator and the
     /// privacy pages show as "only this time".
     pub fn grants(&self) -> impl Iterator<Item = (&Key, u64, Access)> {
@@ -76,7 +90,7 @@ mod tests {
     use super::Once;
     use crate::resource::{Access, Resource};
     use crate::subject::Subject;
-    use crate::table::Key;
+    use crate::table::{Coarsenable, Key};
 
     fn key(subject: &str, resource: Resource) -> Key {
         Key::new(Subject::from_str(subject).unwrap(), resource, None).unwrap()
@@ -124,11 +138,21 @@ mod tests {
     }
 
     #[test]
-    fn a_resource_that_does_not_coarsen_is_held_whole() {
+    fn a_location_coarsened_is_approximate_in_every_instance_and_nothing_else_changes() {
         let mut once = Once::new();
-        let camera = key("app:org.gnome.Snapshot", Resource::Camera);
-        once.allow(camera.clone(), 1, Access::Approximate);
+        let location = key("app:org.gnome.Maps", Resource::Location);
+        let camera = key("app:org.gnome.Maps", Resource::Camera);
+        once.allow(location.clone(), 1, Access::Whole);
+        once.allow(location.clone(), 7, Access::Approximate);
+        once.allow(camera.clone(), 1, Access::Whole);
+        let coarsenable = Coarsenable::new(location.clone()).unwrap();
+        assert_eq!(once.coarsen(&coarsenable), 2);
+        assert_eq!(once.access(&location, 1), Some(Access::Approximate));
+        assert_eq!(once.access(&location, 7), Some(Access::Approximate));
         assert_eq!(once.access(&camera, 1), Some(Access::Whole));
+        let other = Coarsenable::new(key("app:org.example.Chat", Resource::Location)).unwrap();
+        assert_eq!(once.coarsen(&other), 0);
+        assert_eq!(once.grants().count(), 3);
     }
 
     #[test]

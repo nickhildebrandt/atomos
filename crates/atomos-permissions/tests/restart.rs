@@ -8,13 +8,13 @@
 //! a restart ends.
 
 use atomos_permissions::decision::{
-    Narrowing, Reply, Source, Tables, Verdict, decide, narrowed, replied,
+    Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed, replied,
 };
 use atomos_permissions::history::{History, Record};
 use atomos_permissions::once::Once;
 use atomos_permissions::resource::{Access, Resource};
 use atomos_permissions::subject::Subject;
-use atomos_permissions::table::{Key, Machine, Origin, Table};
+use atomos_permissions::table::{Coarsenable, Key, Machine, Origin, Table};
 
 /// What the build writes into the image of a machine with persons: what the
 /// project grants the image's services that is no person's privacy.
@@ -101,8 +101,17 @@ fn first_run(project: &Table) -> (Table, Once, History) {
         }
     }
     let [maps, ..] = asked();
-    narrowed(&mut person, &mut once, maps, Narrowing::Approximate)
-        .expect("a precise location made approximate");
+    let maps = Coarsenable::new(maps).expect("the location has an approximate form");
+    assert_eq!(
+        narrowed(
+            project,
+            &mut person,
+            &mut once,
+            Narrowing::Approximate(maps)
+        ),
+        Ok(Outcome::Kept),
+        "a precise location made approximate"
+    );
     (person, once, history)
 }
 
