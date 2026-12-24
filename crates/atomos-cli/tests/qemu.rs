@@ -85,6 +85,12 @@ mod asked;
 #[path = "qemu/rollback.rs"]
 mod rollback;
 
+// Which UKI systemd-boot starts: the one its signed `.osrel` says is the
+// latest moment, whatever release built it and whatever its name
+// (decisions 0078, 0067).
+#[path = "qemu/ranked.rs"]
+mod ranked;
+
 // The vm target: a disk the installer writes, in each format and sector
 // size, started by a hypervisor (decision 0141).
 #[path = "qemu/vm_target.rs"]
