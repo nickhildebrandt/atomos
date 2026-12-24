@@ -1037,6 +1037,13 @@ pub struct TestParts<'a> {
     /// the ESP, and the machine started again, so that `atomos-init` reads
     /// it there and hands it on as it hands on what Setup staged.
     pub setup: bool,
+    /// Files the test's layer lays over the image, each an absolute path
+    /// and its text, `0644` -- what a scenario stands in for that no configuration
+    /// says: a device that comes late, a file broken in the version on
+    /// trial (decision 0078's checks, each judged on its first start).
+    /// Laid after the test's own parts, as every other file of the layer
+    /// is; none where a test asks for none.
+    pub laid_over: &'a [(&'a str, &'a str)],
 }
 
 /// The credential the test hands a machine whose TPM opens its vault, which
@@ -1861,16 +1868,18 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 /// the time service, beside every authority the machine trusts (Q-150); and
 /// the test's own devices, which the daemon keeps in the machine's tunnels
 /// (Q-251).
+/// And what the test lays over the image besides ([`TestParts::laid_over`]).
 ///
 /// # Errors
 ///
-/// [`Error::Initramfs`], which the fixed paths here never meet, and
+/// [`Error::Initramfs`], which the fixed paths here never meet -- nor a
+/// path the test lays over, unless it is one of the layer's own -- and
 /// [`Error::World`] where OpenSSL could not make the world's authority.
 fn test_layer(
     testd: &[u8],
     testable: Testable<'_>,
     (shadow, fixtures, setup): (Option<&str>, &[Fixture<'_>], bool),
-    (aired, update): (&[Aired<'_>], bool),
+    (aired, update, laid_over): (&[Aired<'_>], bool, &[(&str, &str)]),
 ) -> Result<Initramfs, Error> {
     let unit = format!(
         "[Unit]\n\
@@ -1943,7 +1952,14 @@ fn test_layer(
         )
     });
     let said: Vec<(String, String)> = if update { said.collect() } else { Vec::new() };
-    for (path, content) in trusting_the_world(testable.world)?.into_iter().chain(said) {
+    let laid_over = laid_over
+        .iter()
+        .map(|(path, content)| ((*path).to_owned(), (*content).to_owned()));
+    for (path, content) in trusting_the_world(testable.world)?
+        .into_iter()
+        .chain(said)
+        .chain(laid_over)
+    {
         layer.add(
             &format!("{TEST_LAYER}{path}"),
             0o644,
@@ -2073,7 +2089,7 @@ fn fitted(
             breakers,
         },
         (parts.shadow, &testd.fixtures, parts.setup),
-        (parts.aired, update),
+        (parts.aired, update, parts.laid_over),
     )?;
     // The test's line over the image's own, where `atomos-init` reads it:
     // the test image's kernel is given the test's line, and held to it.
