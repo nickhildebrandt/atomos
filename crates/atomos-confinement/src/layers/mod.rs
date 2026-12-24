@@ -17,8 +17,10 @@
 //!    undumpable, so that no other process of its user can trace it or read
 //!    its memory -- what it decoded, a password it was handed.
 //! 3. [`restrict_access`]: a Landlock domain that handles every right of
-//!    ABI 6 and grants none -- no file opened or made, no TCP port -- and
-//!    scopes abstract Unix sockets and signals to the domain. A kernel
+//!    ABI 6 and grants none -- no file opened or made, no TCP port -- but
+//!    the rights a helper is granted beneath the descriptors it was
+//!    handed ([`Beneath`]), and scopes abstract Unix sockets and signals
+//!    to the domain. A kernel
 //!    below ABI 6 is refused, never confined by less. UDP, a Unix socket
 //!    by its path and a file's metadata are not Landlock's in ABI 6; the
 //!    seccomp list stops them.
@@ -37,6 +39,7 @@
 //! and its parent ends it (`launch::Helper`'s drop).
 
 use std::io::{self, Write as _};
+use std::os::fd::BorrowedFd;
 
 use atomos_journal::Priority;
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
@@ -96,6 +99,9 @@ pub enum Error {
     /// The Landlock domain could not be made or entered.
     #[error("the helper's Landlock domain could not be made")]
     Domain(#[source] Errno),
+    /// A grant beneath a descriptor could not be added to the domain.
+    #[error("the helper's grant beneath a descriptor it was handed could not be made")]
+    Grant(#[source] Errno),
     /// The seccomp filter could not be installed.
     #[error("the helper's seccomp filter could not be installed")]
     Filter(#[source] Errno),
@@ -147,6 +153,20 @@ pub struct Confinement<'a> {
     pub limits: Limits,
     /// The calls it may make, once confined.
     pub system_calls: &'a AllowList,
+    /// What it may do beneath the folders and files it was handed: for
+    /// most helpers nothing, as they read what they were handed and open
+    /// nothing.
+    pub beneath: &'a [Beneath<'a>],
+}
+
+/// Rights granted beneath a descriptor a helper was handed: everything
+/// below a folder, or a file itself (`LANDLOCK_RULE_PATH_BENEATH`).
+#[derive(Debug, Clone, Copy)]
+pub struct Beneath<'a> {
+    /// The folder or file.
+    pub descriptor: BorrowedFd<'a>,
+    /// What may be done there.
+    pub access: AccessFs,
 }
 
 /// The process's threads, counted by the kernel's list of them.
@@ -235,14 +255,14 @@ pub fn forbid_privileges() -> Result<(), Error> {
 }
 
 /// The third layer: a Landlock domain that handles every right of ABI 6
-/// and grants none. Needs `no_new_privs`.
+/// and grants none but `beneath`'s. Needs `no_new_privs`.
 ///
 /// # Errors
 ///
 /// [`Error::Landlock`] for a kernel without it, [`Error::LandlockAbi`] for
 /// one below ABI 6, [`Error::Domain`] where the domain could not be made
-/// or entered.
-pub fn restrict_access() -> Result<(), Error> {
+/// or entered, [`Error::Grant`] where a grant was refused.
+pub fn restrict_access(beneath: &[Beneath<'_>]) -> Result<(), Error> {
     supported(landlock::landlock_abi_version().map_err(Error::Landlock)?)?;
     let ruleset = landlock::landlock_create_ruleset(Handled {
         fs: AccessFs::all(),
@@ -250,6 +270,10 @@ pub fn restrict_access() -> Result<(), Error> {
         scoped: Scope::all(),
     })
     .map_err(Error::Domain)?;
+    for grant in beneath {
+        landlock::landlock_add_path_beneath(&ruleset, grant.access, grant.descriptor)
+            .map_err(Error::Grant)?;
+    }
     landlock::landlock_restrict_self(&ruleset).map_err(Error::Domain)
 }
 
@@ -295,7 +319,7 @@ fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
     single_threaded()?;
     limit_resources(&confinement.limits)?;
     forbid_privileges()?;
-    restrict_access()?;
+    restrict_access(confinement.beneath)?;
     restrict_system_calls(confinement.system_calls)
 }
 

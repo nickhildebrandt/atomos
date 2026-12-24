@@ -230,6 +230,10 @@ atomos-objects = { path = "../crates/atomos-objects" }
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
+# What the operations service reads (`read_operations_input`, decision
+# 0335): a piece of work's journal, an app's call, and what a job's helper
+# says and is told.
+atomos-operations = { path = "../crates/atomos-operations" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
@@ -1066,6 +1070,10 @@ path = "targets/read_link_fdinfo.rs"
 [[bin]]
 name = "read_wake_request"
 path = "targets/read_wake_request.rs"
+
+[[bin]]
+name = "read_operations_input"
+path = "targets/read_operations_input.rs"
 
 [[bin]]
 name = "read_signer_request"

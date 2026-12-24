@@ -1997,6 +1997,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-operations",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
@@ -2076,6 +2077,29 @@ dependencies = [
  "bitflags",
  "hex",
  "libc",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-operations"
+version = "0.1.0"
+dependencies = [
+ "atomos-confinement",
+ "atomos-crc",
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "libtest-mimic",
  "proptest",
  "tempfile",
  "thiserror",

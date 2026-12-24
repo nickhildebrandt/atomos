@@ -86,7 +86,7 @@ entered by the block that adds it.
 | [0065](../decisions/0065-the-signed-pcr-policy.md) | amended 2026-12-23 | in force | REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-100, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-LOGIN-102, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-TPM-1, REQ-TPM-2, REQ-TPM-3, REQ-TPM-4, REQ-TPM-6, REQ-TPM-8, REQ-TPM-10, REQ-TPM-13, REQ-TPM-15, REQ-TPM-16, REQ-VAULT-92, REQ-VAULT-97, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124 |
 | [0066](../decisions/0066-post-quantum-key-exchange.md) | amended 2026-12-20 | in force in part; superseded in part by [0074](../decisions/0074-the-cryptography-crate.md), Q-362 | REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-94; owed: CRYPTO, NET |
 | [0067](../decisions/0067-atomos-writes-its-own-updates.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force in part; superseded in part by [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-81, REQ-BOOT-112, REQ-BOOT-113, REQ-SIGN-89, REQ-SIGN-90, REQ-SIGN-91, REQ-SIGN-92, REQ-SIGN-96, REQ-SIGN-97, REQ-SIGN-98, REQ-SIGN-99, REQ-SIGN-100, REQ-SIGN-101, REQ-SIGN-102, REQ-SIGN-105, REQ-UPDATE-1, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-7, REQ-UPDATE-8, REQ-UPDATE-9, REQ-UPDATE-10, REQ-UPDATE-12, REQ-UPDATE-13, REQ-UPDATE-14, REQ-UPDATE-15, REQ-UPDATE-17, REQ-UPDATE-18, REQ-UPDATE-19, REQ-UPDATE-20, REQ-UPDATE-22, REQ-UPDATE-26, REQ-UPDATE-27, REQ-UPDATE-28, REQ-UPDATE-29, REQ-UPDATE-30, REQ-UPDATE-31, REQ-UPDATE-32, REQ-UPDATE-33, REQ-UPDATE-34, REQ-UPDATE-35, REQ-UPDATE-36, REQ-UPDATE-37, REQ-UPDATE-38, REQ-UPDATE-39, REQ-UPDATE-40, REQ-UPDATE-41, REQ-UPDATE-42, REQ-UPDATE-43, REQ-UPDATE-45, REQ-UPDATE-46, REQ-UPDATE-50, REQ-UPDATE-51, REQ-UPDATE-55, REQ-UPDATE-61, REQ-UPDATE-62, REQ-UPDATE-63, REQ-UPDATE-64, REQ-UPDATE-77, REQ-UPDATE-116, REQ-UPDATE-117, REQ-UPDATE-118, REQ-UPDATE-142, REQ-UPDATE-184, REQ-VAULT-85 |
-| [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
+| [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-PERIPHERAL-19, REQ-OPS-17, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
 | [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-BUILD-693, REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
 | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-21 | in force | REQ-CI-530; owed: DOCS |
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | owed: DOCS, CLI |
@@ -151,7 +151,7 @@ entered by the block that adds it.
 | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
-| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md) | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: SEC, SYSCALL, DESKTOP |
+| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md) | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-OPS-5; owed: SEC, SYSCALL, DESKTOP |
 | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) | amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | in force | owed: DESKTOP |
 | [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | - | in force | owed: INSTALL, IMAGE |
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |
@@ -177,7 +177,7 @@ entered by the block that adds it.
 | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | - | in force | owed: DESKTOP |
-| [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70 |
+| [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70, REQ-OPS-13 |
 | [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | in force | owed: DESKTOP |
 | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98; owed: DESKTOP |
 | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-22 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
@@ -231,6 +231,7 @@ entered by the block that adds it.
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5, REQ-BUILD-15, REQ-BUILD-694 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
+| [0335](../decisions/0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md) | - | in force | REQ-OPS-1, REQ-OPS-2, REQ-OPS-3, REQ-OPS-4, REQ-OPS-5, REQ-OPS-6, REQ-OPS-7, REQ-OPS-8, REQ-OPS-9, REQ-OPS-10, REQ-OPS-11, REQ-OPS-12, REQ-OPS-13, REQ-OPS-14, REQ-OPS-15, REQ-OPS-16, REQ-OPS-17; owed: DESKTOP |
 
 ## Settled questions
 
@@ -812,7 +813,7 @@ entered by the block that adds it.
 | Q-599 | - | in force | owed: BUILD, STORAGE |
 | Q-600 | - | in force | REQ-BOOT-150, REQ-BOOT-165; owed: BUILD, INSTALL, IMAGE |
 | Q-601 | amended by Q-627, Q-628 | in force | owed: DESKTOP |
-| Q-602 | amended by Q-629, Q-637 | in force | owed: DESKTOP |
+| Q-602 | amended by Q-629, Q-637 | in force | REQ-OPS-8; owed: DESKTOP |
 | Q-603 | - | in force | REQ-MIGRATIONS-15, REQ-MIGRATIONS-16, REQ-UPDATE-178; owed: CONTAINER |
 | Q-604 | - | in force | REQ-UPDATE-174 |
 | Q-605 | - | in force | owed: DATABASE |
@@ -839,7 +840,7 @@ entered by the block that adds it.
 | Q-626 | - | in force | REQ-CI-341, REQ-CI-353, REQ-CI-354, REQ-CI-361, REQ-CI-379, REQ-CI-381, REQ-CI-411 |
 | Q-627 | - | in force | owed: DESKTOP |
 | Q-628 | - | in force | owed: DESKTOP |
-| Q-629 | - | in force | REQ-PERM-97; owed: DESKTOP |
+| Q-629 | - | in force | REQ-PERM-97, REQ-OPS-3, REQ-OPS-6, REQ-OPS-7, REQ-OPS-10, REQ-OPS-13, REQ-OPS-15; owed: DESKTOP |
 | Q-630 | amended 2026-12-22 | in force | REQ-PERM-104, REQ-PERM-105, REQ-PERM-106; owed: DESKTOP, CONFIG |
 | Q-631 | - | in force | none: carried by 0202 |
 | Q-632 | - | in force | owed: NET, DEP |

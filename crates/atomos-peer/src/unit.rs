@@ -731,8 +731,15 @@ pub fn holder(pidfd: &impl AsFd, processes: &Path) -> Result<Option<Placement>, 
 }
 
 /// What `reading` says of the group of the process `pidfd` names, its
-/// files read under `processes`, the process still there once it is said.
-fn grouped<T>(
+/// files read under `processes`, the process still there once it is said:
+/// how a service that tells its callers by more than one place reads them
+/// -- a session's scope ([`Group::session`]) and the person's manager
+/// ([`Group::manager`]), say.
+///
+/// # Errors
+///
+/// As [`placed`]'s, and what `reading` says.
+pub fn grouped<T>(
     pidfd: &impl AsFd,
     processes: &Path,
     reading: impl FnOnce(&Group<'_>) -> Result<T, Refusal>,

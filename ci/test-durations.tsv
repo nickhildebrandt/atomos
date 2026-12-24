@@ -753,3 +753,7 @@ crates/atomos-suite-report/tests/specifications.rs	Duration::from_secs(1)	a case
 crates/atomos-suite-report/tests/specifications.rs	Duration::from_secs(5)	a case's duration a report says, which the reader is to read as it is written
 crates/atomos-suite-report/tests/specifications.rs	Duration::from_secs(8)	a case's duration a report says, which the reader is to read as it is written
 crates/atomos-testd/src/answer/suite.rs	Duration::from_millis(900)	the time a suite claim took, said on its answer line
+crates/atomos-operations/tests/confined.rs	Duration::from_millis(1)	the barrier's interval handed to the traced helper, so that its reference work takes a checkpoint and the list holds the calls one makes; its end fails nothing
+crates/atomos-operations/tests/crash.rs	Duration::from_micros(50)	the barrier's interval handed to the copy, so that its checkpoints fall between the model's steps; its end fails nothing
+crates/atomos-operations/tests/disk.rs	Duration::from_millis(1)	the barrier's interval handed to the copy, so that a copy on the disk takes checkpoints; its end fails nothing
+crates/atomos-operations/tests/service.rs	Duration::from_millis(20)	the barrier's interval the service hands its runs, so that a run takes checkpoints while a test holds it; its end fails nothing

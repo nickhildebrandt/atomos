@@ -39,6 +39,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The operations service's notification, taken as the service sends it
+# (decision 0335): an Apache crate, which this GPL one may use.
+atomos-operations = { workspace = true }
 # The program run, and a session bus of the test's own.
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

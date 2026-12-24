@@ -102,6 +102,17 @@ pub const QUEUED_BYTES: usize = 16 << 20;
 /// The most descriptors those messages may carry, beyond the first's.
 pub const QUEUED_FDS: usize = 256;
 
+/// What the bus says of a connection: who it runs as and which process
+/// it is ([`Connection::credentials`]).
+#[derive(Debug)]
+pub struct Credentials {
+    /// Its user.
+    pub user: u32,
+    /// A pidfd of its process: a descriptor that names that process
+    /// whatever reuses its number.
+    pub process: OwnedFd,
+}
+
 /// Why the connection could not be opened, or failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -360,6 +371,24 @@ impl Connection {
             Err(Error::Refused { name, .. }) if name == NAME_HAS_NO_OWNER => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// What the bus says of the connection `sender` (`GetConnectionCredentials`):
+    /// its user and a pidfd of its process (`ProcessFD`, which
+    /// `dbus-daemon` 1.16 and atomos's own broker hand over) -- the one
+    /// reader of that answer for a service that tells its callers by the
+    /// kernel, never by what they say.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`]; [`Error::Unexpected`] where the answer
+    /// names no user or no process.
+    pub fn credentials(&mut self, sender: &str, within: Duration) -> Result<Credentials, Error> {
+        let mut answer = self.call(
+            &driver("GetConnectionCredentials", vec![sender.into()])?,
+            within,
+        )?;
+        credentials_of(&mut answer)
     }
 
     /// Asks the bus for `name`, with the flags of `RequestName`: what it
@@ -849,6 +878,34 @@ fn connect(unix: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> 
     Ok(socket)
 }
 
+/// The user and the process the bus's `answer` to
+/// `GetConnectionCredentials` names, its descriptor taken out of it.
+fn credentials_of(answer: &mut Message) -> Result<Credentials, Error> {
+    let unexpected = || Error::Unexpected {
+        method: "GetConnectionCredentials",
+    };
+    let (user, index) = {
+        let credentials = answer.body()?.first().and_then(Value::array);
+        let field = |key| {
+            credentials
+                .and_then(|credentials| credentials.entry(key))
+                .and_then(Value::variant)
+        };
+        (
+            field("UnixUserID").and_then(Value::uint32),
+            field("ProcessFD").and_then(Value::unix_fd),
+        )
+    };
+    let process = index
+        .and_then(|index| usize::try_from(index).ok())
+        .and_then(|index| answer.take_fds().into_iter().nth(index))
+        .ok_or_else(unexpected)?;
+    Ok(Credentials {
+        user: user.ok_or_else(unexpected)?,
+        process,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
@@ -862,7 +919,10 @@ mod tests {
     use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
     use atomos_syscall_process::Errno;
 
-    use super::{Deadline, Error, Wire, connect, peer_closed};
+    use super::{Deadline, Error, Wire, connect, credentials_of, peer_closed};
+    use crate::message::Message;
+    use crate::signature::Type;
+    use crate::value::{Array, Value};
 
     /// A Unix stream socket that listens at `path` with a backlog of
     /// nought, its queue of connections filled: clients connected to it,
@@ -1030,6 +1090,61 @@ mod tests {
     fn only_a_reset_and_a_broken_pipe_are_the_peer_s_close() {
         for other in [Errno::IO, Errno::AGAIN, Errno::BADF, Errno::NOBUFS] {
             assert!(!peer_closed(other), "{other:?}");
+        }
+    }
+
+    /// The bus's answer to `GetConnectionCredentials` of `entries`, with
+    /// `fds` beside it, as one that came.
+    fn answer(entries: Vec<(&str, Value)>, fds: Vec<OwnedFd>) -> Message {
+        let call = Message::method_call("/org/freedesktop/DBus", "GetConnectionCredentials")
+            .and_then(|call| call.encode(std::num::NonZeroU32::MIN))
+            .and_then(|bytes| Message::read(&bytes))
+            .expect("a call");
+        let dictionary = Array::dictionary(
+            Type::String,
+            Type::Variant,
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
+                .collect(),
+        )
+        .expect("a dictionary");
+        Message::method_return(&call)
+            .and_then(|answer| answer.with_body(vec![Value::Array(dictionary)]))
+            .map(|answer| answer.with_fds(fds))
+            .expect("an answer")
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_answer_that_names_no_user_or_no_process_is_unexpected() {
+        let descriptor = || OwnedFd::from(std::fs::File::open("/dev/null").expect("opened"));
+        let told = credentials_of(&mut answer(
+            vec![
+                ("UnixUserID", Value::Uint32(7)),
+                ("ProcessFD", Value::UnixFd(0)),
+            ],
+            vec![descriptor()],
+        ))
+        .expect("told");
+        assert_eq!(told.user, 7);
+        for (entries, fds) in [
+            (vec![("UnixUserID", Value::Uint32(7))], vec![descriptor()]),
+            (vec![("ProcessFD", Value::UnixFd(0))], vec![descriptor()]),
+            (
+                vec![
+                    ("UnixUserID", Value::Uint32(7)),
+                    ("ProcessFD", Value::UnixFd(1)),
+                ],
+                vec![descriptor()],
+            ),
+        ] {
+            assert!(matches!(
+                credentials_of(&mut answer(entries, fds)),
+                Err(Error::Unexpected {
+                    method: "GetConnectionCredentials"
+                })
+            ),);
         }
     }
 }

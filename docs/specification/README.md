@@ -81,6 +81,7 @@ source that owes them named in the inventory.
 | SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit/src/simulation.rs` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
+| OPS | The operations service: every app's long work of a person's, run beyond the app in one service, each job in a confined helper, journaled, staged and published whole | `REQ-OPS-<n>` | [operations.md](operations.md) | `atomos-operations` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 
 ## The integrity level of every module
@@ -1449,6 +1450,20 @@ at the rates that measurement assumes.
 | crates/atomos-openssl/ | major | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | OpenSSL's binding, the one crate whose unsafe touches OpenSSL |
 | crates/atomos-openssl/src/lib.rs | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | the binding's surface every cryptographic call passes through |
 | crates/atomos-openssl/src/raw/ | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md); CONTRIBUTING §3 | the generated bindings and their unsafe calls into OpenSSL |
+| crates/atomos-operations/ | major | [0335](../decisions/0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md) | the operations service; a fault stops a person's long work, visibly, and the person is asked |
+| crates/atomos-operations/src/copying.rs | critical | REQ-OPS-4; REQ-OPS-11; REQ-OPS-12 | a copy's walk, its checkpoints and what it writes; a fault leaves a person's files half written or written twice |
+| crates/atomos-operations/src/executor.rs | major | REQ-OPS-7 | which work runs when, one after another per device; a fault costs time, visibly |
+| crates/atomos-operations/src/interface.rs | critical | REQ-OPS-6 | the interface's calls read as a stranger's; a fault takes a call that is not of its signature |
+| crates/atomos-operations/src/journal.rs | critical | REQ-OPS-2; REQ-OPS-3 | each work's journal framed and read back; a fault loses where a work stood after a crash |
+| crates/atomos-operations/src/journal_store.rs | critical | REQ-OPS-2; REQ-OPS-14; REQ-OPS-15 | the service's own folder of journals; a fault loses a work's record or keeps one of no work |
+| crates/atomos-operations/src/lib.rs | critical | REQ-OPS-1 | the crate's surface |
+| crates/atomos-operations/src/main.rs | major | REQ-OPS-17 | the program's start, its descriptors and its version |
+| crates/atomos-operations/src/recovery.rs | critical | REQ-OPS-3; REQ-OPS-15 | what a work cut short does at the next start; a fault goes on with work the person was to be asked about |
+| crates/atomos-operations/src/running.rs | critical | REQ-OPS-5; REQ-OPS-16 | each job's helper, confined before it reads a byte; a fault lets a job reach beyond the folders it was handed |
+| crates/atomos-operations/src/service.rs | critical | REQ-OPS-10; REQ-OPS-13; REQ-OPS-14; REQ-OPS-15; REQ-OPS-16 | who may ask for work and act on it, and each work's states; a fault lets an app see or act on another's work |
+| crates/atomos-operations/src/serving.rs | critical | REQ-OPS-6; REQ-OPS-14; REQ-OPS-17 | the service on the bus until the session ends it; a fault ends running work out of order |
+| crates/atomos-operations/src/storage/ | critical | REQ-OPS-8; REQ-OPS-9; REQ-OPS-11; REQ-OPS-12 | what the work does to files, by the descriptors it was handed; a fault leaves a part under a name of the destination |
+| crates/atomos-operations/src/work.rs | critical | REQ-OPS-1 | a piece of work described and checked before anything is done; a fault takes work out of its bounds |
 | crates/atomos-output/ | major | CONTRIBUTING §6b; [0023](../decisions/0023-the-command-line-shows-and-says.md) | how every tool shows its route, log and summary; an error misleads an operator, visibly and recoverably |
 | crates/atomos-palette/ | minor | M22.109 | the desktop's colours drawn without a stylesheet |
 | crates/atomos-password-policy/ | major | [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md) | the one password policy; the crate as a whole decides nothing alone |
