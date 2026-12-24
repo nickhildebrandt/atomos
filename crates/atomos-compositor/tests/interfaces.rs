@@ -28,7 +28,6 @@ use atomos_compositor::interfaces::{
     self, INTROSPECTION, Interfaces, JUDGED_WITHIN, JUDGING, NAME, PATH,
 };
 use atomos_compositor::session::Session;
-use atomos_compositor::time::now_us;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
@@ -268,7 +267,7 @@ impl Place {
     /// moment for the whole judgment, which a loaded machine's turns never
     /// stretch past its bound.
     fn answer(&mut self, serial: NonZeroU32) -> Message {
-        self.answer_at(serial, now_us().expect("the clock"))
+        self.answer_at(serial, self.world.now())
     }
 
     /// [`Place::answer`], the session's clock read as `at_us`.
@@ -566,7 +565,7 @@ fn an_area_off_the_screen_and_a_capture_too_soon_are_refused() {
         format!("the area of 10x10 at (315, 0) is not wholly on the output of {WIDTH}x{HEIGHT}")
     );
     // Both on one clock: the second at the moment of the first.
-    let at_us = now_us().expect("the clock");
+    let at_us = place.world.now();
     let first = place.client.send(&screen(false), PATIENCE).expect("sent");
     let _first = picture(place.answer_at(first, at_us));
     let second = place.client.send(&screen(false), PATIENCE).expect("sent");
@@ -588,7 +587,7 @@ fn a_capture_that_fails_is_answered_as_failed() {
     let mut place = Place::in_unit(&ASKING);
     // The whole judgment at one moment, which no turn stretches past its
     // bound.
-    let at_us = now_us().expect("the clock");
+    let at_us = place.world.now();
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     // Read and judged, not yet run: the compositor's screen is away.
     let start = Instant::now();
@@ -620,7 +619,7 @@ fn a_capture_that_fails_is_answered_as_failed() {
 fn one_call_of_a_sender_and_a_bounded_number_in_all_are_judged_at_once() {
     let mut place = Place::in_unit(&ASKING);
     // Every judgment at one moment, which no turn stretches past its bound.
-    let at_us = now_us().expect("the clock");
+    let at_us = place.world.now();
     // Two calls of one sender, both passed on before either is read: the
     // second is refused at once, the first runs once judged.
     let first = place.client.send(&screen(false), PATIENCE).expect("sent");
@@ -1000,7 +999,7 @@ fn an_answer_of_another_connection_to_the_manager_s_question_is_passed_over() {
     );
     place.manager().answering = false;
     the_bus_drops_a_reply_nobody_asked_for(&place);
-    let at_us = now_us().expect("the clock");
+    let at_us = place.world.now();
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);
     let mut forger = place.client();
@@ -1038,7 +1037,7 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
     // unit is installed.
     let mut place = Place::in_unit(&ASKING);
     place.manager().answering = false;
-    let at_us = now_us().expect("the clock");
+    let at_us = place.world.now();
     let sender = place.client.unique_name().to_string();
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);
@@ -1091,9 +1090,9 @@ fn judged_by_a_stalled_manager(
     unit: Unit,
     stalled: Duration,
 ) -> (Message, Vec<(Priority, String)>) {
-    let at_us = now_us().expect("the clock");
     let stalled_us = i64::try_from(stalled.as_micros()).expect("microseconds");
     let mut place = Place::managed(&ASKING, Some(unit));
+    let at_us = place.world.now();
     place.manager().answering = false;
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);
@@ -1158,8 +1157,8 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
 /// `unit`, every answer in within milliseconds but read only at the
 /// bound, by a turn of a loaded machine; and the lines it said.
 fn judged_by_a_late_turn(unit: Unit) -> (Message, Vec<(Priority, String)>) {
-    let at_us = now_us().expect("the clock");
     let mut place = Place::managed(&ASKING, Some(unit));
+    let at_us = place.world.now();
     place.manager().answering = false;
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);
@@ -1211,7 +1210,7 @@ fn a_caller_that_left_its_unit_while_the_manager_was_asked_is_refused() {
     // stopped and the image's started in its place.
     let mut place = Place::in_unit(&ASKING);
     place.manager().answering = false;
-    let at_us = now_us().expect("the clock");
+    let at_us = place.world.now();
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);
     place.moved(&ASKING, &OTHER);
@@ -1239,8 +1238,9 @@ fn a_caller_that_left_its_unit_while_the_manager_was_asked_is_refused() {
 /// messages one read takes, so that the read that sends the question reads
 /// nothing after it, whenever the bus answers; the answer is then waited
 /// for on the socket.
-fn the_bus_s_answer_unread(at_us: i64) -> Place {
+fn the_bus_s_answer_unread() -> (Place, i64) {
     let mut place = Place::in_unit(&ASKING);
+    let at_us = place.world.now();
     // What the bus sent the interfaces before the client's first call --
     // the names' acquisition -- read with that call's answer.
     let ping = call(PATH, Some("org.freedesktop.DBus.Peer"), "Ping", Vec::new());
@@ -1271,15 +1271,14 @@ fn the_bus_s_answer_unread(at_us: i64) -> Place {
             .contains(atomos_syscall::event::PollFlags::IN),
         "the bus did not answer"
     );
-    place
+    (place, at_us)
 }
 
 #[test]
 fn a_bus_gone_while_a_call_is_judged_stops_the_interfaces_at_their_next_question() {
     // The call read, the bus asked about its sender; then the bus's answer
     // waits on the socket, and the bus is gone before it is read.
-    let at_us = now_us().expect("the clock");
-    let mut place = the_bus_s_answer_unread(at_us);
+    let (mut place, at_us) = the_bus_s_answer_unread();
     // A call of the client's behind the answer, which the interfaces do
     // not come to.
     let ping = call(PATH, Some("org.freedesktop.DBus.Peer"), "Ping", Vec::new());

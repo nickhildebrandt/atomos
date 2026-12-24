@@ -24,6 +24,7 @@ use crate::frame_clock::extrapolate_next_interval_boundary;
 use crate::monitor::Scale;
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen};
+use crate::time::Clock;
 
 /// The headless output's name.
 pub const NAME: &str = "HEADLESS-1";
@@ -37,6 +38,8 @@ pub struct Headless {
     composer: Composer,
     size: Size,
     refresh_millihertz: u32,
+    /// The clock it presents on.
+    clock: Clock,
     epoch_us: i64,
     last_shown_us: i64,
     /// Whether it was turned off for want of input.
@@ -44,14 +47,19 @@ pub struct Headless {
 }
 
 impl Headless {
-    /// An output of `size`, refreshing at `refresh_millihertz`, whose
-    /// vertical blanks fall on `epoch_us` plus whole refreshes.
+    /// An output of `size`, refreshing at `refresh_millihertz` on `clock`,
+    /// whose vertical blanks fall on `epoch_us` plus whole refreshes.
     ///
     /// # Errors
     ///
     /// When EGL has no surfaceless display, or no renderer or framebuffer
     /// can be made on it.
-    pub fn new(size: Size, refresh_millihertz: u32, epoch_us: i64) -> Result<Self, Error> {
+    pub fn new(
+        size: Size,
+        refresh_millihertz: u32,
+        clock: Clock,
+        epoch_us: i64,
+    ) -> Result<Self, Error> {
         let display = Display::surfaceless()?;
         let mut renderer = Renderer::new(&display)?;
         let target = renderer.offscreen(size)?;
@@ -64,6 +72,7 @@ impl Headless {
             composer: Composer::new(size),
             size,
             refresh_millihertz,
+            clock,
             epoch_us,
             last_shown_us: 0,
             blanked: false,
@@ -129,6 +138,11 @@ impl Screen for Headless {
         &mut self.renderer
     }
 
+    /// The clock it was made on.
+    fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
     /// Draws what of `area` of `desktop` changed and waits until the GPU
     /// is done, so that the time this takes is the frame's whole cost; it
     /// is shown at the first vertical blank after, and never two frames at
@@ -147,7 +161,7 @@ impl Screen for Headless {
             return Ok(Rendered::Unchanged);
         }
         self.renderer.finish()?;
-        let done_us = crate::time::now_us()?;
+        let done_us = self.clock.now_us()?;
         let shown = extrapolate_next_interval_boundary(
             self.epoch_us,
             done_us.saturating_add(1),

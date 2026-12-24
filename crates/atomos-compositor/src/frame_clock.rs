@@ -42,6 +42,11 @@
 //!   Mutter turns into an infinite interval cast to an integer (undefined
 //!   behaviour in C), counts as 60 Hz.
 //! - No frame pool with reference counts: a frame in flight is a value.
+//! - The next presentation is after now, never at it: Mutter takes the
+//!   first boundary not before now, which is now itself where now falls on
+//!   one, and so aims a frame not yet drawn at a blank that is passing --
+//!   two frames for one refresh, where frames that change nothing follow
+//!   each other at the boundaries their presentations are.
 //! - Not ported yet: variable refresh, the passive mode, timelines,
 //!   deferred update times and inhibition (`docs/desktop/ports/compositor.md`).
 
@@ -609,10 +614,11 @@ impl FrameClock {
         };
         // The last presentation may lie several refreshes back (an idle
         // screen, or missed deadlines): the next one is the first boundary
-        // after half a refresh before the smooth one, and not in the past.
+        // after half a refresh before the smooth one, and after now -- a
+        // boundary that is now has passed for a frame not yet drawn.
         let mut presentation_time_us = extrapolate_next_interval_boundary(
             last_us,
-            (next_smooth_us - interval_us / 2).max(now_us),
+            (next_smooth_us - interval_us / 2).max(now_us.saturating_add(1)),
             interval_us,
         );
         if !throttle && self.should_update_now(presented, presentation_time_us, next_smooth_us) {
@@ -782,6 +788,28 @@ mod tests {
             clock.schedule_update(shown);
         }
         runs
+    }
+
+    #[test]
+    fn after_an_idle_while_ending_on_a_boundary_the_next_presentation_is_the_one_after() {
+        // Requirement: a frame is aimed at a blank still to come. Technique:
+        // boundary value -- an update asked for exactly at a vertical blank
+        // of the last presentation's grid, a refresh before it and after
+        // it; oracle: the first boundary after now.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        clock.schedule_update(0);
+        let (_, shown) = run_frame(&mut clock, 0, 1_000);
+        assert_eq!(shown, INTERVAL);
+        for (now, next) in [
+            (shown + 5 * INTERVAL - 1, shown + 5 * INTERVAL),
+            (shown + 5 * INTERVAL, shown + 6 * INTERVAL),
+            (shown + 5 * INTERVAL + 1, shown + 6 * INTERVAL),
+        ] {
+            let mut idle = clock.clone();
+            idle.schedule_update(now);
+            let target = idle.dispatch(idle.ready_time().unwrap()).unwrap();
+            assert_eq!(target.presentation_time_us, Some(next), "asked at {now}");
+        }
     }
 
     #[test]

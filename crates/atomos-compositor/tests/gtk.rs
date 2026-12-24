@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, now_us};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
 use gtk::prelude::{
@@ -86,6 +86,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
             height: 240,
         },
         60_000,
+        Clock::Monotonic,
         now_us().expect("the clock"),
     )
     .expect("a headless screen");
@@ -577,6 +578,7 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     let screen = Headless::new(
         atomos_graphics::Size { width, height },
         60_000,
+        Clock::Monotonic,
         now_us().expect("the clock"),
     )
     .expect("a headless screen");

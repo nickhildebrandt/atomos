@@ -92,7 +92,7 @@ use crate::monitor::edid;
 use crate::paint::{BACKGROUND, HANDOVER_BLACK};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
-use crate::time::now_us;
+use crate::time::{Clock, now_us};
 use crate::timing::Timing;
 use plan::{Assignment, Carried, Inventory, Object, PlaneKind};
 
@@ -892,6 +892,11 @@ impl Screen for Kms {
 
     fn renderer(&mut self) -> &mut Renderer {
         &mut self.renderer
+    }
+
+    /// `CLOCK_MONOTONIC`, which the device stamps its page flips on.
+    fn clock(&self) -> &Clock {
+        &Clock::Monotonic
     }
 
     /// Draws what of `area` of `desktop` changed on the head at `head`

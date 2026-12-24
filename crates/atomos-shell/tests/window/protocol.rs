@@ -19,7 +19,9 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_shell::connection::{self, Request, Shell};
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Changes, Desktop};
+use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{ChildStatus, waitid_pidfd};
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::WaitIdOptions;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
@@ -176,12 +178,17 @@ type Told = Rc<RefCell<Vec<(Desktop, Changes)>>>;
 /// A client on `world`, what it was told recorded, and whether its
 /// connection ended.
 fn client(world: &mut World) -> (Shell, Told, Rc<Cell<bool>>) {
+    client_on(world.socket())
+}
+
+/// A client on `socket`, as [`client`] makes one.
+fn client_on(socket: UnixStream) -> (Shell, Told, Rc<Cell<bool>>) {
     let told = Rc::new(RefCell::new(Vec::new()));
     let lost = Rc::new(Cell::new(false));
     let recorded = told.clone();
     let ended = lost.clone();
     let shell = Shell::connect(
-        world.socket(),
+        socket,
         Box::new(move |desktop, changes| recorded.borrow_mut().push((desktop.clone(), changes))),
         Box::new(move |_| ended.set(true)),
     )
@@ -310,7 +317,12 @@ fn every_request_arrives() {
 
 fn an_ended_connection() {
     let mut world = World::new();
-    let (shell, _, lost) = client(&mut world);
+    let socket = world.socket();
+    // The component's end of its socket, watched beside its connection.
+    let watched = socket
+        .try_clone()
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let (shell, _, lost) = client_on(socket);
     world.pump();
     assert!(shell.is_bound());
     // A request out of range -- an area of a negative size -- ends the
@@ -323,13 +335,15 @@ fn an_ended_connection() {
     };
     shell.request(&Request::OverviewAreas(negative, Area::default()));
     world.pump();
-    for _ in 0..50 {
-        if lost.get() {
-            break;
-        }
-        world.pump();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // The session read it and ended the connection: the socket holds its
+    // error and its end, readable at once; the harness's patience bounds
+    // the wait, and the component reads them at the next pump.
+    let mut polled = [PollFd::new(&watched, PollFlags::IN | PollFlags::HUP)];
+    let patience = Timespec::from(Timeout::Answer.duration());
+    let ready = poll(&mut polled, Some(&patience))
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    assert_eq!(ready, 1, "the connection's end never came");
+    world.pump();
     assert!(lost.get(), "the connection's end was not heard");
     // Ended, a request goes nowhere.
     shell.request(&Request::SetOverview(true));

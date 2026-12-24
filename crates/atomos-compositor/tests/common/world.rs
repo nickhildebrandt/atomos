@@ -2,8 +2,14 @@
 
 //! A session and a Wayland client of it in one thread: the client speaks
 //! the protocol through `wayland-client`, the session runs its frames on
-//! the real clock, and the screen -- headless, unless a test brings its own
-//! -- is read back.
+//! the clock of its screen, and the screen -- headless, unless a test
+//! brings its own -- is read back.
+//!
+//! A headless world's screen presents on a manual clock
+//! ([`ManualClock`]), which the world moves on to each time the session
+//! names as its next ([`World::until`]): what it draws when follows from
+//! the steps the test takes alone, never from how fast the machine runs
+//! them, and nothing waits for real time to pass.
 
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
@@ -16,7 +22,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{Screen, Seat, Session};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, ManualClock};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::socket::Accepted;
@@ -50,6 +56,29 @@ pub(crate) const HEIGHT: u32 = 240;
 /// The longest a test waits for anything: the session, in the test's own
 /// thread, answers.
 const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// Where a headless world's manual clock starts, in microseconds: an
+/// hour, so that every time a test counts back from it is still after
+/// the clock's start.
+pub(crate) const START_US: i64 = 3_600_000_000;
+
+/// How many steps in a row [`World::step`] lets the session name a time
+/// its clock already reached: work due at one instant takes a few turns at
+/// the most, a frame and its presentation.
+const UNMOVED_STEPS: u32 = 64;
+
+/// A headless screen of `width` x `height` at `refresh_millihertz` on a
+/// manual clock of its own standing at [`START_US`], its vertical blanks
+/// falling on it.
+pub(crate) fn manual_headless(width: u32, height: u32, refresh_millihertz: u32) -> Headless {
+    Headless::new(
+        atomos_graphics::Size { width, height },
+        refresh_millihertz,
+        Clock::Manual(ManualClock::new(START_US)),
+        START_US,
+    )
+    .expect("a headless screen")
+}
 
 /// An empty memfd, as a client makes a pool's file: the only kind of file
 /// the compositor takes as a pool.
@@ -177,6 +206,9 @@ pub(crate) struct World<S: Screen = Headless> {
     pub(crate) queue: EventQueue<Told>,
     /// What it was told.
     pub(crate) told: Told,
+    /// How many steps in a row found the session's time already reached
+    /// ([`World::step`]).
+    unmoved: u32,
 }
 
 /// A window of the client: its surface, roles and buffer.
@@ -211,12 +243,7 @@ impl World {
     /// A headless session of `width` x `height` at `refresh_millihertz`, on
     /// `seat` where it is logind's, and a client.
     fn headless(width: u32, height: u32, refresh_millihertz: u32, seat: Option<Seat>) -> Self {
-        let screen = Headless::new(
-            atomos_graphics::Size { width, height },
-            refresh_millihertz,
-            now_us().expect("the clock"),
-        )
-        .expect("a headless screen");
+        let screen = manual_headless(width, height, refresh_millihertz);
         let session = Session::new(screen, us(), seat).expect("a session");
         Self::serving(session)
     }
@@ -244,7 +271,8 @@ impl<S: Screen> World<S> {
     /// `session` made a kiosk's as `kiosk` says, and a client connected to
     /// it as the kiosk's program connects.
     pub(crate) fn kiosk(mut session: Session<S>, kiosk: Kiosk) -> Self {
-        session.set_kiosk(kiosk, now_us().expect("the clock"));
+        let now_us = session.now_us().expect("the clock");
+        session.set_kiosk(kiosk, now_us);
         let (client, server) = UnixStream::pair().expect("a socket pair");
         session.accept(Accepted::Client(server));
         let connection = Connection::from_socket(client).expect("a connection");
@@ -259,6 +287,7 @@ impl<S: Screen> World<S> {
             connection,
             queue,
             told: Told::default(),
+            unmoved: 0,
         };
         world.introduce();
         world
@@ -326,6 +355,47 @@ impl<S: Screen> World<S> {
         self.queue.handle()
     }
 
+    /// Now, on the clock of the session's screen.
+    pub(crate) fn now(&self) -> i64 {
+        self.session.now_us().expect("the clock")
+    }
+
+    /// The manual clock the session's screen presents on, where it does.
+    pub(crate) fn manual(&mut self) -> Option<ManualClock> {
+        match self.session.screen().clock() {
+            Clock::Manual(clock) => Some(clock.clone()),
+            Clock::Monotonic => None,
+        }
+    }
+
+    /// Moves the manual clock on to the next time the session names as its
+    /// own -- a frame, its presentation, a list to show -- and does there
+    /// only what is due, as its own loop does with no client and no input
+    /// to wake it: whether it named one. A session that names none while
+    /// something still moves would sleep for ever; one that names a time
+    /// already reached, turn after turn, and does nothing there would spin
+    /// for ever: after [`UNMOVED_STEPS`] such steps in a row, it fails.
+    pub(crate) fn step(&mut self) -> bool {
+        let clock = self.manual().expect("a world on a manual clock");
+        let Some(deadline) = self.session.deadline() else {
+            return false;
+        };
+        self.unmoved = if deadline > clock.now_us() {
+            0
+        } else {
+            self.unmoved + 1
+        };
+        assert!(
+            self.unmoved < UNMOVED_STEPS,
+            "the session names {deadline} again and again and does nothing there"
+        );
+        clock.advance_to(deadline);
+        self.session
+            .advance(clock.now_us())
+            .expect("the session's frame");
+        true
+    }
+
     /// One exchange: the client's requests to the session, the session's
     /// work due now, its events back to the client.
     pub(crate) fn pump(&mut self) {
@@ -334,10 +404,10 @@ impl<S: Screen> World<S> {
             self.told.ended = true;
         }
         self.session
-            .dispatch_clients(now_us().expect("the clock"))
+            .dispatch_clients(self.now())
             .expect("the clients read");
         self.session
-            .advance(now_us().expect("the clock"))
+            .advance(self.now())
             .expect("the session's frame");
         if let Some(guard) = self.connection.prepare_read() {
             // Nothing to read is not an error here.
@@ -349,8 +419,8 @@ impl<S: Screen> World<S> {
         }
     }
 
-    /// Pumps until `done` holds, sleeping until the session's next deadline
-    /// between pumps; panics after the harness's patience, naming `what`.
+    /// Pumps until `done` holds, resting between pumps ([`World::rest`]);
+    /// panics after the harness's patience, naming `what`.
     pub(crate) fn until(&mut self, done: impl Fn(&Told) -> bool, what: &str) {
         self.wait(|world| done(&world.told), what);
     }
@@ -368,29 +438,42 @@ impl<S: Screen> World<S> {
                 return;
             }
             assert!(start.elapsed() < PATIENCE, "waited in vain for {what}");
-            let wait = self
-                .session
-                .deadline()
-                .map_or(Duration::from_millis(2), |deadline| {
-                    Duration::from_micros(
-                        u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0),
-                    )
-                    .min(Duration::from_millis(2))
-                });
-            thread::sleep(wait);
+            self.rest();
         }
+    }
+
+    /// Waits until the session's next deadline -- on a manual clock, moved
+    /// on to it at once: nothing else is due before it, so no time passes
+    /// between that the session could tell -- or, where it names none, a
+    /// little for what a client or another thread sends, the time standing.
+    /// So while a peer's answer is on its way -- an input method's, a
+    /// bus's --, the manual clock runs on from deadline to deadline as fast
+    /// as the session meets them: a test may judge what the session did
+    /// with an answer, never how much of its time passed before it came.
+    pub(crate) fn rest(&mut self) {
+        let deadline = self.session.deadline();
+        if let (Some(clock), Some(deadline)) = (self.manual(), deadline) {
+            clock.advance_to(deadline);
+            return;
+        }
+        let wait = deadline.map_or(Duration::from_millis(2), |deadline| {
+            Duration::from_micros(u64::try_from(deadline - self.now()).unwrap_or(0))
+                .min(Duration::from_millis(2))
+        });
+        thread::sleep(wait);
     }
 
     /// Hands the session `event`, and pumps.
     pub(crate) fn input(&mut self, event: Event) {
-        self.session.input(event, now_us().expect("the clock"));
+        let now_us = self.now();
+        self.session.input(event, now_us);
         self.pump();
     }
 
     /// The key `code` pressed or released.
     pub(crate) fn key(&mut self, code: u32, pressed: bool) {
         self.input(Event::Key {
-            time_us: now_us().expect("the clock"),
+            time_us: self.now(),
             code,
             pressed,
         });
@@ -405,7 +488,7 @@ impl<S: Screen> World<S> {
     /// The pointer placed at `x`, `y`.
     pub(crate) fn point(&mut self, x: f64, y: f64) {
         self.input(Event::Position {
-            time_us: now_us().expect("the clock"),
+            time_us: self.now(),
             x,
             y,
         });
@@ -414,7 +497,7 @@ impl<S: Screen> World<S> {
     /// The button `button` pressed or released.
     pub(crate) fn button(&mut self, button: u32, pressed: bool) {
         self.input(Event::Button {
-            time_us: now_us().expect("the clock"),
+            time_us: self.now(),
             button,
             pressed,
         });
