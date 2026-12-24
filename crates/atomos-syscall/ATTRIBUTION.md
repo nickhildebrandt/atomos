@@ -103,8 +103,8 @@ in `raw`, each under a SAFETY comment that names its preconditions
 - `fs::xattr` -- `src/fs/xattr.rs` (every answer read whole: atomos's own).
 - `io` -- `src/io/dup.rs`, `src/io/fcntl.rs`, `src/io/read_write.rs`,
   `src/stdio.rs`.
-- `mount` -- `src/mount/mount_unmount.rs`, `src/mount/types.rs`,
-  `src/backend/libc/mount/types.rs`.
+- `mount` -- `src/mount/mount_unmount.rs`, `src/mount/fsopen.rs`,
+  `src/mount/types.rs`, `src/backend/libc/mount/types.rs`.
 - `net` -- `src/net/socket.rs`, `src/net/send_recv/mod.rs`,
   `src/net/types.rs` (every socket made close-on-exec; `recvmsg` with the
   kernel's receive time read from its control message: atomos's own).
