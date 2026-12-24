@@ -121,6 +121,14 @@ impl ShellHandler for Server {
     fn set_overview_areas(&mut self, windows: Option<ServerArea>, strip: Option<ServerArea>) {
         self.asked.push(format!("areas {windows:?} {strip:?}"));
     }
+
+    fn click_switcher_application(&mut self, window: u32) {
+        self.asked.push(format!("click application {window}"));
+    }
+
+    fn click_switcher_window(&mut self, window: u32) {
+        self.asked.push(format!("click window {window}"));
+    }
 }
 
 atomos_wayland::delegate_shell!(Server);

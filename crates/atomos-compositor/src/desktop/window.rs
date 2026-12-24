@@ -368,6 +368,11 @@ impl Desktop {
             self.lay_out(index);
         }
         self.tell_window(index);
+        // A dialog of a window asked to close from the overview: its client
+        // asks something before it goes.
+        if let Some(parent) = self.windows[index].toplevel.parent() {
+            self.dialog_shown(&parent.id());
+        }
         // Mutter's `smart` focus gives a new window the focus.
         self.activate(id);
         self.settle_workspaces();
@@ -663,10 +668,14 @@ impl Desktop {
         self.move_to_workspace(window, index, true);
     }
 
-    /// Asks the client of the window of `window` to close it.
-    pub fn close(&self, window: &ObjectId) {
+    /// Asks the client of the window of `window` to close it; asked while
+    /// the overview shows it, it departs from the overview's layout at
+    /// once, without waiting for its client, and comes back where its
+    /// client has not taken it away by the end of its fade.
+    pub fn close(&mut self, window: &ObjectId) {
         if let Some(index) = self.index_of(window) {
             self.windows[index].toplevel.send_close();
+            self.depart(window);
         }
     }
 

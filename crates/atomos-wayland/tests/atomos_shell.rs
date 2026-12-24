@@ -96,6 +96,14 @@ impl ShellHandler for Server {
     fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>) {
         self.asked.push(format!("areas {windows:?} {strip:?}"));
     }
+
+    fn click_switcher_application(&mut self, window: u32) {
+        self.asked.push(format!("click application {window}"));
+    }
+
+    fn click_switcher_window(&mut self, window: u32) {
+        self.asked.push(format!("click window {window}"));
+    }
 }
 
 atomos_wayland::delegate_shell!(Server);
@@ -948,6 +956,9 @@ fn every_request_is_handed_on_with_its_values_checked() {
     shell.move_window_to_workspace(4, 9);
     shell.set_overview_areas(0, 100, 1920, 800, 0, 60, 1920, 40);
     shell.set_overview_areas(0, 100, 1920, 800, 0, 0, 0, 0);
+    // A click on the switcher's list is reported, never decided here.
+    shell.click_switcher_application(6);
+    shell.click_switcher_window(7);
     world.pump(&mut component);
     assert_eq!(
         world.server.asked,
@@ -964,6 +975,8 @@ fn every_request_is_handed_on_with_its_values_checked() {
             "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) \
              Some(Area { x: 0, y: 60, width: 1920, height: 40 })",
             "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) None",
+            "click application 6",
+            "click window 7",
         ]
     );
     assert!(component.connection.protocol_error().is_none());

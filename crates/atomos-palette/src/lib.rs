@@ -2,7 +2,7 @@
 
 //! The atomos Desktop's colours that no stylesheet carries: what the
 //! compositor draws without GTK -- the background where no window is, the
-//! overview's backdrop, the outline of a window highlighted in it -- and
+//! overview's backdrop, the border of the workspace shown in its strip -- and
 //! libadwaita's accent colours, which the portal tells apps by their
 //! names. Each is a colour's red, green and blue in sRGB, a byte each, as
 //! a screen's picture holds it.
@@ -32,9 +32,8 @@ pub const ACCENTS: [(&str, [u8; 3]); 9] = [
 ];
 
 /// GNOME's default accent colour, `#3584e4`, the first of [`ACCENTS`]: the
-/// outline of the window highlighted in the overview, the border of the
-/// workspace shown in its strip, and the place a window dragged to an edge
-/// would take.
+/// border of the workspace shown in the overview's strip, and the place a
+/// window dragged to an edge would take.
 pub const ACCENT: [u8; 3] = ACCENTS[0].1;
 
 /// The overview's own colour beneath its workspace, `#222226`:
