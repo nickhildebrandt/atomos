@@ -214,7 +214,7 @@ pub(crate) fn only_the_portal_takes_a_picture(
     );
     println!(
         "{}",
-        compositor_line(port, root, "is in none of the units that may ask")
+        compositor_line(port, root, "is admitted by none of the rules")
     );
     // The portal's name, from a unit file of hers that shadows the image's.
     let shadowed = as_ada(
