@@ -184,6 +184,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TPM-9. Technique: property. Oracle: relation.
         /// Any admissions are read back as written.
         #[test]

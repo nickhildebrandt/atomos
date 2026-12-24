@@ -497,6 +497,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_logical_coordinate_maps_onto_a_pixel_and_back_without_loss(
             value in 120_u32..=480,

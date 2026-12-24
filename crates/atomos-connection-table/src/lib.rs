@@ -414,6 +414,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever the memory and the share, the size lies between the
         /// least and the most, and the buckets are its whole pages: never
         /// fewer than the entries, nor a page more.

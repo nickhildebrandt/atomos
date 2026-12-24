@@ -714,6 +714,7 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
             width: common::world::WIDTH,
             height: common::world::HEIGHT,
         },
+        atomos_wayland::output::Scale::ONE,
         60_000,
         atomos_compositor::time::Monotonic,
     )

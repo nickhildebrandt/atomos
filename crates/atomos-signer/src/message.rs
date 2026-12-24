@@ -49,6 +49,7 @@ mod tests {
     use crate::protocol::{BootStart, LARGEST_EPOCH_KEY};
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TPM-8. Technique: property. Oracle: invariant.
         /// Every message is the prefix and the typed fields in their
         /// layout, and nothing else: no field reaches the prefix, and the

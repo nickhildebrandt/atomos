@@ -555,6 +555,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TPM-4. Technique: property over any two non-zero
         /// integers. Oracle: the integers read back from the DER apart from
         /// the writer.

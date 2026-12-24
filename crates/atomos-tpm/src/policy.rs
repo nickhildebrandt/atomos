@@ -422,6 +422,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TPM-2. Technique: metamorphic. Oracle: relation.
         /// The digest changes with PCR 7's value, and with the key -- a
         /// moment of another Secure Boot state, or another image's key, is

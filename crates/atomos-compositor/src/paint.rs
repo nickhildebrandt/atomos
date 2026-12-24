@@ -556,6 +556,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_chosen_scale_maps_an_output_s_area_onto_its_pixels_and_back_without_loss(
             width in 640_u16..8000,

@@ -29,7 +29,7 @@ use atomos_wayland::geometry::{Logical, Rectangle};
 use common::clock::Stepped;
 use common::desktop::frame;
 use common::keyboard::us;
-use common::logind::{Bus, LogindStandIn, Keeping, Say, seat};
+use common::logind::{Bus, Keeping, LogindStandIn, Say, seat};
 use common::world::{HEIGHT, WIDTH, World, stepped_headless};
 
 /// The frames a screen drew, each as RGBA rows from the top.

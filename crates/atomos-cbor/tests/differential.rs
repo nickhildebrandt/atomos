@@ -137,6 +137,7 @@ fn beyond_ciborium(value: &Value) -> bool {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Any serialisation of a value ciborium's data model holds is read by
     /// both as the same value.
     ///

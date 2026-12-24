@@ -386,7 +386,7 @@ fn an_instance_failed(verdict: bool) -> String {
     let answered = format!(
         "[  435.74] atomos-testd[1102]: TESTD failed updates:writer_clock [o:1]\ttimeout 270 \
          bash -c mkdir -p '/run/systemd/system/{unit}.d' && printf %s x > \
-         '/run/systemd/system/{unit}.d'/atomos-asked.conf && systemctl start {unit}\n"
+         '/run/systemd/system/{unit}.d/atomos-asked.conf' && systemctl start {unit}\n"
     );
     if verdict { failed + &answered } else { failed }
 }
@@ -420,8 +420,9 @@ fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() 
 }
 
 /// The units whose transient instances the claims `declared` were asked
-/// in, as their verdicts in `said` name them: `'/run/systemd/system/<unit>.d'`
-/// before [`ASKED_DROP_IN`].
+/// in, as their verdicts in `said` name them: the drop-in's path
+/// `'/run/systemd/system/<unit>.d/`[`ASKED_DROP_IN`]`'`, as
+/// `atomos_config::expectations::DropIn` writes it.
 fn declared_instances(said: &str, declared: &[(&str, &str)]) -> Vec<String> {
     reported(said)
         .into_iter()
@@ -436,8 +437,10 @@ fn declared_instances(said: &str, declared: &[(&str, &str)]) -> Vec<String> {
                 .split("'/run/systemd/system/")
                 .skip(1)
                 .filter_map(|rest| {
-                    rest.split_once(".d'/")
-                        .filter(|(_, after)| after.starts_with(ASKED_DROP_IN))
+                    rest.split_once(".d/")
+                        .filter(|(unit, after)| {
+                            !unit.contains(['\'', ' ']) && after.starts_with(ASKED_DROP_IN)
+                        })
                         .map(|(unit, _)| unit.to_owned())
                 })
                 .collect::<Vec<_>>()

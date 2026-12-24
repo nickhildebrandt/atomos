@@ -29,6 +29,5 @@ updates:
 
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
-journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
 sleep: never  # a server of the cluster works through the night
 file_cache: 25%  # of the memory left once what the machine runs has its share

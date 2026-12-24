@@ -402,6 +402,7 @@ name = "atomos-cbor"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
  "ciborium",
  "hex",
  "proptest",
@@ -2682,6 +2683,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-error",
+ "atomos-testkit",
  "hex",
  "jiff",
  "proptest",
