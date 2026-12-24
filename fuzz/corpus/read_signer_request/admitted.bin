@@ -1,0 +1,2 @@
+atomos-journal-anchor.service journal-anchor.create
+atomos-journal-anchor.service journal-anchor.sign-boot-start

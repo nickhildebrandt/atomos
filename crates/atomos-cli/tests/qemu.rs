@@ -42,6 +42,11 @@ mod installed;
 // across reboots, another TPM and none (decision 0065).
 #[path = "qemu/sealed.rs"]
 mod sealed;
+// The device signer on a booted machine: the journal's anchor key signed in
+// the moment and refused after it, a unit it does not admit refused
+// (roadmap M4.69, decision 0065 as amended).
+#[path = "qemu/signer.rs"]
+mod signer;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;

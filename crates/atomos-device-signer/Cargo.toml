@@ -1,0 +1,53 @@
+[package]
+name = "atomos-device-signer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+# Not carried yet: no module asks the signer, so no image holds it, its
+# units or its admissions; the journal's sealer, the first that asks, lays
+# it (03-sealer). Until then the workspace builds it and the tests run it,
+# and no package or release ships it.
+carried = false
+role = "service"
+
+[dependencies]
+# The socket each read and write of which is bounded (§5d rule 38), and a
+# key's curve as the TPM's keys are on it.
+atomos-cryptography = { features = ["tpm"], workspace = true }
+atomos-error = { workspace = true }
+# Where atomos-init hands on the image's PCR public key and its signature.
+atomos-init = { workspace = true }
+# Its journal lines' priorities, and a run of failed accepts waited out.
+atomos-journal = { workspace = true }
+# Who connected judged by its pidfd, the one way every system service
+# judges it (decision 0216).
+atomos-peer = { workspace = true }
+# Its protocol, its admissions and the messages it builds.
+atomos-signer = { workspace = true }
+# The kernel: its socket's receive timeout.
+atomos-syscall = { workspace = true }
+# The TPM's objects and the moment they are bound to.
+atomos-tpm = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# A boot's ID as the kernel writes it, read as bytes (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Every wait of a test bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

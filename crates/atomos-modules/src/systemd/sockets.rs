@@ -45,14 +45,22 @@ impl Service {
 
 /// The `.socket` unit of a service [`Service::listening`] on `listening`:
 /// one socket of records, its directory everyone's to enter, the socket
-/// handed whole to the one process it starts.
+/// handed whole to the one process it starts. A service [`Service::early`]
+/// has its socket listening before `sysinit.target`, without systemd's
+/// default dependencies, which would order it after.
 fn socket_unit(service: &Service, listening: &Listening) -> String {
     let owned = listening.owner.as_ref().map_or_else(String::new, |owner| {
         format!("SocketUser={owner}\nSocketGroup={owner}\n")
     });
+    let early = if service.early {
+        "DefaultDependencies=no\nBefore=sysinit.target sockets.target\n"
+    } else {
+        ""
+    };
     format!(
         "[Unit]\n\
          Description=The socket of: {}\n\
+         {early}\
          \n\
          [Socket]\n\
          ListenSequentialPacket={}\n\
@@ -62,9 +70,10 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
          Accept=no\n\
          \n\
          [Install]\n\
-         WantedBy=sockets.target\n",
+         WantedBy={}\n",
         service.description.replace('%', "%%"),
         listening.path,
-        listening.mode
+        listening.mode,
+        super::socket_target(service)
     )
 }

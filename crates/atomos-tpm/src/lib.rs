@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's own objects in the TPM, and what they mean: the storage parent
+//! they are made under, taken as the machine keeps it ([`parent`]); the
+//! moment of decision 0065 as a policy ([`policy`]) -- its digest worked out
+//! without a TPM, and a session walked through it from the signature the
+//! image carries; and the journal's anchor key ([`key`]), a signing key that
+//! signs in that moment alone and never leaves the TPM it was made in
+//! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123).
+//!
+//! The TPM itself is reached through `atomos_cryptography::tpm` -- the one
+//! place atomos's code talks to it (decision 0074): a context on the
+//! kernel's resource manager, `/dev/tpmrm0`, never on a device or a stack's
+//! configuration taken from the environment.
+
+#![forbid(unsafe_code)]
+
+pub mod key;
+pub mod parent;
+pub mod policy;
+
+/// Why a TPM object of atomos's could not be made, read or used.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// The TPM, or the stack in front of it, refused.
+    #[error(transparent)]
+    Tpm(#[from] atomos_cryptography::tpm::Error),
+    /// What is kept at the storage parent's handle is no storage key.
+    #[error(
+        "the object at {handle:#010x} is no storage key ({what}): atomos makes its keys only under \
+         a restricted decryption key that is fixedTPM, fixedParent and noDA"
+    )]
+    NoStorageKey {
+        /// The handle.
+        handle: u32,
+        /// What is there, and what it lacks.
+        what: String,
+    },
+    /// The image's PCR public key could not be read, or is no RSA-2048 key
+    /// of the exponent 65537.
+    #[error("the image's PCR public key is unfit: {0}")]
+    PolicyKey(String),
+    /// The image's signature of PCR 11 could not be read, or names another
+    /// key or PCR.
+    #[error("the image's PCR signature is unfit: {0}")]
+    PolicySignature(String),
+    /// PCR 12 holds something: this boot configured the kernel from outside
+    /// its image, and nothing is bound to it (decision 0065).
+    #[error(
+        "PCR 12 holds {0}, not noughts: this boot configured the kernel from outside its image, and \
+         no key is bound to it"
+    )]
+    Configured(String),
+    /// A key kept outside the TPM is no key atomos makes.
+    #[error("the key is not the journal's anchor key: {0}")]
+    NotTheKey(String),
+    /// Bytes given as a key kept outside the TPM are none.
+    #[error("the bytes are no kept key: {0}")]
+    Unread(&'static str),
+}
