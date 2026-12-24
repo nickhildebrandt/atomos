@@ -4,9 +4,10 @@
 //!
 //! There is no block in the configuration for this and there will not be one:
 //! [§12] says hardening is the default and not switchable, so what this module
-//! does is decided here and the configuration decides exactly one thing about
-//! it — whether the machine forwards packets, which follows from whether it
-//! runs a network of its own rather than from a field.
+//! does is decided here and the configuration decides two things about it,
+//! neither by a field: whether the machine forwards packets, which follows
+//! from whether it runs a network of its own, and whether udisks's mount
+//! options are laid, which follows from whether it installs udisks.
 //!
 //! Every setting here is already claimed by the derived expectations, which is
 //! the order this project works in: the claim exists, and this is what makes
@@ -52,12 +53,17 @@
 //!
 //! UDF is not blocked (Q-636): DVDs, Blu-ray discs and Windows' installation
 //! media are UDF, and the kernel loads its driver only when somebody mounts
-//! such a medium. A person mounts one through udisks, and udisks mounts UDF
+//! such a medium. Where a person mounts one through udisks, udisks mounts UDF
 //! read-only and refuses a caller that asks for `rw`, whatever type the
 //! caller names ([`udisks_mount_options`]; decision 0203, measurement 0153), which
 //! removes UDF's write path from what a crafted medium reaches. What reading
 //! it parses stays reachable when the person opens the medium, never by an
 //! automount -- the caveat given to the owner with the decision.
+//!
+//! The file goes with its one reader: it is laid where the configuration
+//! installs udisks ([`atomos_config::expectations::udisks_declared`]), the one way
+//! udisks enters an image, and nowhere else -- a machine without udisks
+//! carries no file only udisks reads.
 //!
 //! [§12]: ../../../CONTRIBUTING.md
 
@@ -65,7 +71,8 @@ use std::fmt::Write as _;
 
 use atomos_config::expectations::{
     CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES, MASKED_GENERATORS, MASKED_UNITS,
-    UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, udisks_mount_options,
+    UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, udisks_declared,
+    udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -206,11 +213,15 @@ impl Module for Hardening {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        // The one thing the configuration decides, and it decides it without a
-        // field: a machine that runs a network of its own is a router, and one
-        // that only joins other people's networks is not. A consumer-only
-        // machine that forwards is a router nobody asked for.
+        // The two things the configuration decides, neither by a field of its
+        // own. Whether the machine forwards: a machine that runs a network of
+        // its own is a router, and one that only joins other people's
+        // networks is not. A consumer-only machine that forwards is a router
+        // nobody asked for.
         let routes = config.provides_a_network();
+        // And whether udisks is there, which its package's declaration says:
+        // its mount options go with it.
+        let mounts = udisks_declared(config).is_some();
 
         let step = apt::installing(
             Step::new(
@@ -225,11 +236,16 @@ impl Module for Hardening {
             [PROCPS],
         )
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(UDISKS_MOUNT_OPTIONS))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
+        let step = if mounts {
+            step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
+        } else {
+            step
+        };
         let step = masked()
             .fold(step, |step, (link, _)| step.writes(Place::path(link)))
-            .with("forwards", routes.to_string());
+            .with("forwards", routes.to_string())
+            .with("udisks", mounts.to_string());
         let step = MASKED_UNITS
             .iter()
             .fold(step, |step, (unit, _)| step.writes(systemd::masking(unit)));
@@ -244,11 +260,13 @@ impl Module for Hardening {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let image = &mut *build.image;
 
-        let Some(forwards) = step.inputs.get("forwards") else {
+        let (Some(forwards), Some(mounts)) =
+            (step.inputs.get("forwards"), step.inputs.get("udisks"))
+        else {
             return Err(Error::Unsupported {
                 module: ID,
-                problem: "a step with no forwarding answer in it, which the planner does not \
-                          produce"
+                problem: "a step with no forwarding or udisks answer in it, which the planner \
+                          does not produce"
                     .to_owned(),
             });
         };
@@ -275,15 +293,18 @@ impl Module for Hardening {
             },
         )?;
 
-        // The text the claim holds the machine to, its header in it.
-        systemfile::install_value(
-            image,
-            &SystemFile {
-                path: UDISKS_MOUNT_OPTIONS.to_owned(),
-                contents: udisks_mount_options(),
-                because: "§12 and Q-636: UDF is mounted read-only alone".to_owned(),
-            },
-        )?;
+        // The text the claim holds the machine to, its header in it -- where
+        // udisks is, which reads it.
+        if mounts == "true" {
+            systemfile::install_value(
+                image,
+                &SystemFile {
+                    path: UDISKS_MOUNT_OPTIONS.to_owned(),
+                    contents: udisks_mount_options(),
+                    because: "§12 and Q-636: UDF is mounted read-only alone".to_owned(),
+                },
+            )?;
+        }
 
         // The text the claim holds the machine to, its header in it.
         systemfile::install_value(
