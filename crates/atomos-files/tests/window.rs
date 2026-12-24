@@ -3,8 +3,8 @@
 //! Files on a headless display: its window over a folder, as a person and
 //! a screen reader meet it; the places walked, the views, the search, every
 //! operation run and undone, the trash, the starred files, the files opened
-//! with their apps, the thumbnails, the settings, the translations and the
-//! command line.
+//! with their apps, the thumbnails, the settings, the translations, the
+//! command line and the actions the person's search service activates.
 //!
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew. Every folder
@@ -31,6 +31,8 @@ use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 use atomos_files_model::trash::Trash;
 
+#[path = "window/actions.rs"]
+mod actions;
 #[path = "window/application.rs"]
 mod application;
 #[path = "window/browsing.rs"]
@@ -41,8 +43,6 @@ mod drawn;
 mod file_actions;
 #[path = "window/operations.rs"]
 mod operations;
-#[path = "window/provider.rs"]
-mod provider;
 
 /// The thumbnailer's name: this program, started under it, is the
 /// thumbnailer.
@@ -60,9 +60,9 @@ fn main() -> ExitCode {
     tests.extend(operations::operation_tests());
     tests.extend(application::application_tests());
     tests.extend(file_actions::file_action_tests());
-    // After the command line's one run, whose settings a window the
-    // provider opens is made with.
-    tests.extend(provider::provider_tests());
+    // After the command line's one run, whose settings a window an action
+    // opens is made with.
+    tests.extend(actions::action_tests());
     Harness::new(tests)
         .language(atomos_files::application::translate_from)
         .schemas(fixture("settings"))

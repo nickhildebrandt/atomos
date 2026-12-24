@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The search's latency at a million names, held to measurement 0151's
+//! figures (roadmap M22.48): a query of three characters or more in about
+//! 5 ms, a single character in 60 to 75 ms. A latency on the wall clock is
+//! a measurement, run on a machine reserved for it and recorded, never a
+//! gate (CONTRIBUTING §7a): ignored here, run by hand on a build VM in
+//! release, its median and 99th percentile recorded in measurement 0151.
+
+use std::time::Instant;
+
+use atomos_matching::Pattern;
+use atomos_search::names::{Kind, Names, ROOT};
+use atomos_search::provider::RESULTS;
+
+/// The words names are made of: measurement 0151's forty, five of them
+/// with accents or `\u{DF}`, so that one name in four or so takes the
+/// folding's slow path.
+const WORDS: &[&str] = &[
+    "report",
+    "invoice",
+    "photo",
+    "holiday",
+    "budget",
+    "draft",
+    "final",
+    "notes",
+    "meeting",
+    "project",
+    "atlas",
+    "garden",
+    "recipe",
+    "letter",
+    "contract",
+    "scan",
+    "music",
+    "album",
+    "track",
+    "video",
+    "backup",
+    "config",
+    "module",
+    "index",
+    "test",
+    "main",
+    "library",
+    "paper",
+    "thesis",
+    "chapter",
+    "Stra\u{df}e",
+    "caf\u{e9}",
+    "R\u{e9}sum\u{e9}",
+    "\u{fc}bersicht",
+    "na\u{ef}ve",
+    "plan",
+    "map",
+    "data",
+    "export",
+    "import",
+];
+
+/// Measurement 0151's twelve extensions.
+const EXTENSIONS: &[&str] = &[
+    "txt", "pdf", "odt", "jpg", "png", "rs", "md", "flac", "mp4", "json", "c", "h",
+];
+
+/// A xorshift generator from a fixed seed: the same corpus every run.
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 >> 11).unwrap_or(usize::MAX)
+    }
+
+    fn word(&mut self) -> &'static str {
+        WORDS[self.next() % WORDS.len()]
+    }
+}
+
+/// An index of `count` names shaped like a home: measurement 0151's
+/// corpus, one name in eight a directory.
+fn corpus(count: usize) -> Names {
+    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut names = Names::new();
+    let mut directories = vec![ROOT];
+    let mut made = 0;
+    while made < count {
+        let parent = directories[random.next() % directories.len()];
+        let name = if random.next().is_multiple_of(8) {
+            format!("{} {}", random.word(), random.next() % 1000)
+        } else {
+            format!(
+                "{}_{}-{}.{}",
+                random.word(),
+                random.word(),
+                random.next() % 10000,
+                EXTENSIONS[random.next() % EXTENSIONS.len()]
+            )
+        };
+        let kind = if name.contains('.') {
+            Kind::File
+        } else {
+            Kind::Directory
+        };
+        if let Some(node) = names.insert(parent, name.as_bytes(), kind) {
+            if kind == Kind::Directory {
+                directories.push(node);
+            }
+            made += 1;
+        }
+    }
+    names
+}
+
+/// The median and the 99th percentile of `samples`, in milliseconds.
+fn quantiles(mut samples: Vec<f64>) -> (f64, f64) {
+    samples.sort_by(f64::total_cmp);
+    // The nearest rank (Hyndman and Fan's definition 1): the smallest
+    // sample with at least `percent` per cent at or below it.
+    let at = |percent: usize| {
+        let rank = (percent * samples.len()).div_ceil(100).max(1);
+        samples[rank.min(samples.len()) - 1]
+    };
+    (at(50), at(99))
+}
+
+/// The latency of each of `typed`, `runs` times over, at the result set's
+/// bound: every sample, in milliseconds.
+fn latencies(names: &Names, typed: &[&str], runs: usize) -> Vec<f64> {
+    let mut samples = Vec::new();
+    for _ in 0..runs {
+        for text in typed {
+            let pattern = Pattern::new(text).expect("a pattern");
+            let started = Instant::now();
+            let hits = names.search(&pattern, RESULTS);
+            samples.push(started.elapsed().as_secs_f64() * 1e3);
+            assert!(hits.len() <= RESULTS);
+        }
+    }
+    samples
+}
+
+/// Requirement: a keystroke's search of a million names within measurement
+/// 0151's figures (roadmap M22.48; decision 0205). Technique: a
+/// measurement over a seeded corpus, 320 samples of queries of three
+/// characters or more and 300 of single characters. Oracle: 0151's
+/// recorded figures as the bound -- a median of 5 ms and of 75 ms, a 99th
+/// percentile within a frame (16 ms) and twice the median's bound.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the names index's search changes, in release on a build VM"]
+fn a_search_of_a_million_names_is_within_measurement_0151_s_figures() {
+    let names = corpus(1_000_000);
+    let words = latencies(
+        &names,
+        &[
+            "rep",
+            "report",
+            "report 2026",
+            "caf",
+            "strasse",
+            "resume final",
+            "xyzq",
+            "invoice draft",
+        ],
+        40,
+    );
+    let characters = latencies(&names, &["a", "e"], 150);
+    let (words_median, words_99) = quantiles(words);
+    let (characters_median, characters_99) = quantiles(characters);
+    println!(
+        "a million names: three characters or more, median {words_median:.2} ms, 99th percentile \
+         {words_99:.2} ms (320 samples); one character, median {characters_median:.2} ms, 99th \
+         percentile {characters_99:.2} ms (300 samples)"
+    );
+    assert!(words_median <= 5.0, "{words_median} ms");
+    assert!(words_99 <= 16.0, "{words_99} ms");
+    assert!(characters_median <= 75.0, "{characters_median} ms");
+    assert!(characters_99 <= 150.0, "{characters_99} ms");
+}

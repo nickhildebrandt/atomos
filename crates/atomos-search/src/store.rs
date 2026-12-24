@@ -30,6 +30,7 @@
 //! name twice in one directory, more records than an index holds.
 
 use std::io::Write as _;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use crate::names::{Kind, Names, Node, ROOT, is_name};
@@ -152,7 +153,9 @@ pub fn read(bytes: &[u8]) -> Result<Names, Error> {
 }
 
 /// The index written to `path`, whole or not at all: into a file beside
-/// it, synced, renamed over it, and the directory synced.
+/// it, the person's alone (mode 0600: the names of every file of the home,
+/// those in folders no one else may open among them), synced, renamed
+/// over it, and the directory synced.
 ///
 /// # Errors
 ///
@@ -166,6 +169,7 @@ pub fn keep(names: &Names, path: &Path) -> Result<(), std::io::Error> {
         .write(true)
         .create(true)
         .truncate(true)
+        .mode(0o600)
         .open(&partial)?;
     file.write_all(&written(names))?;
     file.sync_all()?;
@@ -291,6 +295,12 @@ mod tests {
         let bytes = std::fs::read(&path).expect("read");
         assert_eq!(paths(&read(&bytes).expect("an index")), paths(&sample()));
         assert!(!directory.path().join("names.partial").exists());
+        let mode = std::fs::metadata(&path).expect("kept").permissions();
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&mode) & 0o777,
+            0o600,
+            "the person's alone"
+        );
         let refused = keep(&sample(), &directory.path().join("missing").join("names"));
         assert!(refused.is_err());
     }
