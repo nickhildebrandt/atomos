@@ -35,7 +35,9 @@ atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 # atomos's own D-Bus broker, driven by what its connections send
 # (`drive_dbus_broker`).
 atomos-bus = { path = "../crates/atomos-bus" }
-# A root of the cache, and a step's references (`read_cache_root`).
+# A root of the cache, and a step's references (`read_cache_root`); a
+# manifest of the base's store and a record of its output index
+# (`read_cache_manifest`).
 atomos-cache = { path = "../crates/atomos-cache" }
 # The CI's driver (decision 0200): a run's times judged against a machine's
 # history (`judge_ci_times`), the list of the host's tools
@@ -960,6 +962,10 @@ path = "targets/read_threat_collection.rs"
 [[bin]]
 name = "read_cache_root"
 path = "targets/read_cache_root.rs"
+
+[[bin]]
+name = "read_cache_manifest"
+path = "targets/read_cache_manifest.rs"
 
 [[bin]]
 name = "read_world"
