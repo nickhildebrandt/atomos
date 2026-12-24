@@ -801,9 +801,32 @@ pub fn manufactured(workspace: &Path) -> Tpm {
     tpm
 }
 
-/// `tpm` manufactured, as [`manufactured`] says.
+/// What [`manufactured`], and every machine's start, write to a TPM's log
+/// after each run of `swtpm_setup`, before the seconds it took: the one
+/// time of a machine's TPM manufacture a test reads ([`manufacturing_took`]),
+/// measured where it runs, once (measurement 0349).
+pub const MANUFACTURING_TOOK: &str = "atomos-testkit: swtpm_setup took";
+
+/// Every time `swtpm_setup` took on a TPM, in the order its runs wrote them
+/// to `log`, the TPM's log ([`Tpm::log`]): the first one's manufacture, the
+/// later ones a run that found the state there.
+#[must_use]
+pub fn manufacturing_took(log: &str) -> Vec<Duration> {
+    log.lines()
+        .filter_map(|line| {
+            let seconds = line.strip_prefix(MANUFACTURING_TOOK)?.trim();
+            let seconds = seconds.strip_suffix(" s")?.parse::<f64>().ok()?;
+            Duration::try_from_secs_f64(seconds).ok()
+        })
+        .collect()
+}
+
+/// `tpm` manufactured, as [`manufactured`] says, and the time
+/// `swtpm_setup` took written to its log ([`MANUFACTURING_TOOK`]).
 fn manufacture(tpm: &Tpm) {
+    use std::io::Write as _;
     tpm.readied().expect("a writable workspace");
+    let began = Instant::now();
     let setup = crate::run::cleared(SWTPM_SETUP)
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
@@ -823,6 +846,12 @@ fn manufacture(tpm: &Tpm) {
         tpm.state().display(),
         std::fs::read_to_string(tpm.log()).unwrap_or_default()
     );
+    writeln!(
+        logged(tpm),
+        "{MANUFACTURING_TOOK} {:.6} s",
+        began.elapsed().as_secs_f64()
+    )
+    .expect("a writable workspace");
 }
 
 /// How `program` ended, waited for at most `patience` of its own time
@@ -1484,7 +1513,8 @@ mod tests {
     use super::{
         Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
         deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-        named_for, plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
+        manufacturing_took, named_for, plain, prepared, socket_opened, stopped, user_network,
+        waited, whole_lines,
     };
 
     /// A caller in a source file of its own, beside this one: the name of a
@@ -1798,6 +1828,27 @@ mod tests {
         socket_opened("swtpm", &temporary.path().join("tpm.sock"), Duration::ZERO);
     }
 
+    /// Technique: syntax. Oracle: specification.
+    #[test]
+    fn a_tpm_s_manufacturing_times_are_read_from_its_log_in_order() {
+        // Each run's time, in the order written (measurement 0349); a line
+        // of another program, or one whose seconds are no number, is none:
+        // `swtpm_setup`'s own lines between the times, and lines that only
+        // look like one.
+        let log = "Starting vTPM manufacturing as nick:nick\n\
+                   Successfully authored TPM state.\n\
+                   atomos-testkit: swtpm_setup took 0.271500 s\n\
+                   swtpm: some line of the emulator\n\
+                   atomos-testkit: swtpm_setup took many s\n\
+                   atomos-testkit: swtpm_setup took 0.009000 s\n\
+                   said: atomos-testkit: swtpm_setup took 1.000000 s\n";
+        assert_eq!(
+            manufacturing_took(log),
+            [Duration::from_micros(271_500), Duration::from_micros(9_000)]
+        );
+        assert_eq!(manufacturing_took(""), Vec::<Duration>::new());
+    }
+
     #[test]
     fn a_machine_s_tpm_is_swtpm_on_a_socket_of_its_own_and_qemu_is_told_of_it() {
         // Decision 0063: every PC atomos runs on has a TPM, a virtual one's
@@ -1822,6 +1873,10 @@ mod tests {
         // Manufactured as a PC's TPM is, what it said in its log.
         let said = std::fs::read_to_string(at.join("tpm.log")).expect("its log");
         assert!(said.contains("Successfully authored TPM state."), "{said}");
+        // And the one time its manufacture took, after what it said.
+        let took = manufacturing_took(&said);
+        assert_eq!(took.len(), 1, "{said}");
+        assert!(took[0] > Duration::ZERO, "{said}");
         let seeds = std::fs::read(at.join("tpm/tpm2-00.permall")).expect("manufactured");
         // The machine's own, as a machine of the workspace is described.
         assert_eq!(described(at).tpm.as_ref(), Some(&tpm));
@@ -1830,12 +1885,15 @@ mod tests {
             emulator.try_wait().expect("asked").is_some(),
             "gone once stopped"
         );
-        // Started again, as the machine is: the TPM it had, not made again.
+        // Started again, as the machine is: the TPM it had, not made again,
+        // and the run that found it there timed after the first.
         let mut again = emulated(&tpm);
         assert_eq!(
             std::fs::read(at.join("tpm/tpm2-00.permall")).expect("kept"),
             seeds
         );
+        let said = std::fs::read_to_string(at.join("tpm.log")).expect("its log");
+        assert_eq!(manufacturing_took(&said).len(), 2, "{said}");
         stopped(&mut again);
         // Served to a tool instead: both its sockets there, and the tool
         // started in its directory, told where to ask it.

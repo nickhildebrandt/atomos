@@ -8,6 +8,7 @@
 
 pub(crate) mod alarms;
 pub(crate) mod atomos_test;
+pub(crate) mod boot_phases;
 pub(crate) mod booted;
 pub(crate) mod building;
 pub(crate) mod desktop;
