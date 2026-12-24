@@ -47,8 +47,8 @@ pub fn place(times: impl IntoIterator<Item = i64>, time: i64) -> u32 {
 /// name holds every word of the query, in any order, by the desktop's one
 /// matching ([`atomos_matching::Pattern::contained`], decision 0205) --
 /// case, accents and compatibility forms aside, as the Archive Manager's
-/// filter finds; a query with no word --
-/// empty, white space or marks alone -- finds every recording.
+/// filter finds; a query with no word -- empty, white space, or marks and
+/// default-ignorable code points alone -- finds every recording.
 #[must_use]
 pub fn found(name: &str, query: &str) -> bool {
     Pattern::new(query).is_none_or(|pattern| pattern.contained(&Candidate::new(name)).is_some())
