@@ -5,7 +5,8 @@
 
 //! Files by their names and by their descriptors: opened, made, linked,
 //! removed, asked about, their extended attributes, a directory's entries,
-//! their handles ([`FileHandle`]), inotify(7) and fanotify(7). A file's
+//! their handles ([`FileHandle`]), inotify(7) and fanotify(7); and a place
+//! a unit was handed, judged by the object mounted there ([`handed`]). A file's
 //! content replaced whole, a name moved and a program's temporary
 //! directory are atomos-syscall-process's
 //! ([`atomos_syscall_process::replacement`],
@@ -23,6 +24,7 @@ mod descriptor;
 mod directory;
 pub mod fanotify;
 mod flags;
+mod handed;
 mod handle;
 pub mod inotify;
 mod status;
@@ -50,6 +52,7 @@ pub use flags::{
     Access, Advice, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, ResolveFlags,
     SealFlags, SeekFrom, StatxAttributes, StatxFlags,
 };
+pub use handed::{Unfit, handed};
 pub use handle::FileHandle;
 pub use status::{
     Stat, StatFs, StatVfs, Statx, fstat, fstatfs, fstatvfs, stat, statat, statfs, statvfs, statx,

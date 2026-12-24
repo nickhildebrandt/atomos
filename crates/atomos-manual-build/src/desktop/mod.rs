@@ -447,6 +447,49 @@ pub(crate) mod tests {
                 .expect("written");
             }
         }
+        // Each other program's schema -- the shell's -- as an app's.
+        for laid in desktop()
+            .into_iter()
+            .filter(|laid| laid.role != Role::App && laid.carries(Datum::Schema))
+        {
+            let data = workspace
+                .path()
+                .join("crates")
+                .join(laid.package)
+                .join("data");
+            std::fs::create_dir_all(&data).expect("made");
+            std::fs::write(
+                data.join(format!(
+                    "{}.gschema.xml",
+                    laid.identifier.expect("an identifier")
+                )),
+                "<schemalist/>",
+            )
+            .expect("written");
+        }
+        // Each other program with messages of its own -- the shell -- its
+        // catalogues as an app's.
+        for laid in desktop()
+            .into_iter()
+            .filter(|laid| laid.role != Role::App && laid.carries(Datum::Catalogue))
+        {
+            let po = workspace
+                .path()
+                .join("crates")
+                .join(laid.package)
+                .join("po");
+            std::fs::create_dir_all(&po).expect("made");
+            std::fs::write(po.join("LINGUAS"), "de\n").expect("written");
+            std::fs::write(
+                po.join("de.po"),
+                format!(
+                    "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
+                     msgid \"{0}\"\nmsgstr \"de {0}\"\n",
+                    laid.name
+                ),
+            )
+            .expect("written");
+        }
         for laid in desktop()
             .into_iter()
             .filter(|laid| laid.carries(Datum::Activation))
@@ -544,11 +587,33 @@ pub(crate) mod tests {
                 b"<schemalist/>"
             );
         }
-        // Every program, four files more of each app and each activation
-        // file: nothing else.
+        // Each other program's German catalogue, under its own domain.
+        let catalogued: Vec<&Program> = desktop()
+            .into_iter()
+            .filter(|laid| laid.role != Role::App && laid.carries(Datum::Catalogue))
+            .collect();
+        for laid in &catalogued {
+            let place = laid.catalogue("de").expect("a catalogue's place");
+            assert_eq!(tree[&PathBuf::from(&place[1..])].mode, DATA);
+        }
+        // And its schema.
+        let schemaed: Vec<&Program> = desktop()
+            .into_iter()
+            .filter(|laid| laid.role != Role::App && laid.carries(Datum::Schema))
+            .collect();
+        for laid in &schemaed {
+            let schema = format!("{}.gschema.xml", laid.identifier.expect("an identifier"));
+            assert_eq!(tree[&schemas.join(schema)].contents, b"<schemalist/>");
+        }
+        // Every program, four files more of each app, each other program's
+        // catalogue and schema, and each activation file: nothing else.
         assert_eq!(
             tree.len(),
-            desktop().len() + apps().len() * 4 + activated.len()
+            desktop().len()
+                + apps().len() * 4
+                + catalogued.len()
+                + schemaed.len()
+                + activated.len()
         );
     }
 

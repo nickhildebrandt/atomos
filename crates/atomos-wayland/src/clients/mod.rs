@@ -418,6 +418,11 @@ impl Clients {
         self.waker.descriptor()
     }
 
+    /// The clients served, by their ids.
+    pub fn ids(&self) -> impl Iterator<Item = &ClientId> {
+        self.served.iter().map(|served| &served.id)
+    }
+
     /// How many clients are served.
     #[must_use]
     pub fn len(&self) -> usize {

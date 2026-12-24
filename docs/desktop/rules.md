@@ -999,7 +999,13 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
     `GDK_DISABLE`, `GDK_DEBUG`, `GSK_DEBUG` or `GDK_VULKAN_DISABLE`, and no
     code picks a renderer with `gsk::Renderer::realize`.
   - dmabuf import and `GtkGraphicsOffload` stay on (R22.17).
-  - Window tests are the one exception: the harness sets
+  - The shell's parts on a machine that draws in software are the one
+    exception in the product: `atomos-drawing.service` starts them with
+    `GSK_RENDERER=cairo` where the machine has no GPU Mesa draws on, as
+    GSK's GL renderer on softpipe costs each part some 190 MiB and seconds
+    a frame (measurement 0193; the coordinator's ruling of 2026-12-24).
+    On a GPU they start with no renderer variable, as every app does.
+  - Window tests are the test kit's exception: the harness sets
     `GSK_RENDERER=cairo`, and `picture::rendered` draws with
     `gsk::CairoRenderer`, so that a reference picture is the same on every
     machine (R15.4). A fluidity test never uses it.

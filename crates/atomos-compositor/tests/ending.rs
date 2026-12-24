@@ -30,6 +30,7 @@ use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
+use atomos_wayland_protocols::role::ShellRole;
 
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
@@ -239,6 +240,38 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
              with the compositor: the session's bus failed: the call was refused as \
              org.freedesktop.DBus.Error.ServiceUnknown"
         ),
+        "{said:?}"
+    );
+}
+
+/// Requirement: a session's end waits for its apps alone; the shell's
+/// components are not waited for, their units stopping them as the
+/// compositor says it stops (`STOPPING=1`) (roadmap M0.209;
+/// D-20261222-2030, the coordinator's ruling of 2026-12-23 22:15). Technique:
+/// a component that never leaves beside an app the manager stops. Oracle:
+/// the end's own line, counting the app alone, within the bound.
+#[test]
+fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
+    if !in_its_child("a_component_of_the_shell_is_not_waited_for_and_the_app_is") {
+        return;
+    }
+    let mut serving = a_display_server();
+    let (_component, served) = UnixStream::pair().expect("a socket pair");
+    serving
+        .session
+        .insert_shell_client(served, ShellRole::Panel)
+        .expect("the component served");
+    let app = a_paired_client(&mut serving);
+    assert_eq!(serving.session.app_count(), 1);
+    let bus = Bus::start("compositor-ending");
+    let asked = manager(&bus, serving.socket.clone(), app);
+    let (said, took) = the_end_said(serving, &bus);
+    first_asked(&asked);
+    assert!(took < ending::ENDING, "{took:?}: {said:?}");
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(said[1].0, Priority::Info, "{said:?}");
+    assert!(
+        said[1].1.starts_with("its 1 client(s) left within ") && said[1].1.ends_with(" ms"),
         "{said:?}"
     );
 }

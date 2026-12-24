@@ -24,8 +24,9 @@
 //!   `locked`. A lock whose client dies, or that is destroyed without
 //!   unlocking, leaves the session locked, its surfaces gone and the solid
 //!   colour shown (SE-21); a new lock client's lock is then accepted and may
-//!   unlock it. Starting that client again, with its backoff, is the
-//!   shell's supervisor's.
+//!   unlock it. Starting that client again is not the compositor's: the
+//!   lock client's start is the lock screen's integration (roadmap
+//!   M22.109).
 //! - **Kept across a restart.** Each change is recorded before the lock
 //!   engages and after it is released ([`crate::lock_record`]), and a
 //!   compositor that comes back to a session not known to be unlocked --

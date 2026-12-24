@@ -53,7 +53,7 @@ derived from its configuration, never a label (Q-465), and tuned per image
 | What the services are guaranteed of it | `system.slice.d/20-atomos-services.conf`, `MemoryMin=` | — (the floor is theirs by the bound alone) | 8 % of the memory |
 | Each login, an SSH login among them | `session-.scope.d/20-atomos-login.conf` | A fifth, none of it in swap | The same |
 | Each account, its logins and its service manager | `user-.slice.d/20-atomos-account.conf` | A quarter, none of it in swap | The same, but the person's |
-| The desktop session's person's account | `user-<uid>.slice.d/30-atomos-person.conf`, by the id the image gives it | — | What every login together may: three fifths, three twentieths in swap, three tenths protected |
+| The desktop session's person's account, and its session slice, where the shell's parts run | `user-<uid>.slice.d/30-atomos-person.conf` and `user-<uid>-session.slice.d/30-atomos-person.conf`, by the id the image gives it | — | What every login together may: three fifths, three twentieths in swap, three tenths protected |
 | Each service that must survive: logind, the journal, NetworkManager, the time service's synchronising process and its steerer, the consoles | `<unit>.d/20-atomos-survives.conf`, `MemoryMin=` — over a template's slice too, as much for each instance at once | — | Its measured working set with a quarter to spare, to a power of two: 4, 16, 16, 8 and 8, and 4 MiB -- the time service's two not measured yet, each kept the 8 MiB the clock's former keeper, one process for both, was given; the consoles' slice 24 MiB for logind's six |
 | Each login's `/tmp`, `/var/tmp` and `/dev/shm` | `pam_namespace` | A tenth each | The same |
 
@@ -64,7 +64,10 @@ run in; what is cold of the session goes to compressed swap before the
 kernel kills anything, and a program of the session that grows past it all
 is killed inside `user.slice` -- the kernel kills the largest by its
 badness score, size and `oom_score_adj` together, which an app shares
-with every unit of the person's service manager. The services'
+with every unit of the person's service manager: 200, where the session's
+own processes -- the compositor and the shell's parts, units of the
+system's -- are weighed at 0, `OOMScoreAdjust=` of their units, so that an
+app falls before the session it runs in. The services'
 guarantee is not reclaimed from them as long as it holds what they use; the logins' protection is reclaimed
 only once nothing unprotected is left — so an update writing the other slot,
 or the journal, does not push the person's session out of memory first.

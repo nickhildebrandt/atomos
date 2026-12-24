@@ -2,26 +2,34 @@
 
 //! The component's end of `atomos_shell_v1`, the compositor's private
 //! protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`,
-//! its code generated and checked in), on the socket the compositor
-//! connected for it and handed on at descriptor 3, the first after the
-//! standard streams, which `ATOMOS_SHELL_SOCKET=3` says.
+//! its code generated and checked in), on a connection of its own to the
+//! compositor's socket, which `WAYLAND_DISPLAY` names as it does GTK's
+//! ([`connected`]). The compositor grants the connection its role by the
+//! unit the process runs in -- the component's own, started with the
+//! session by the system's service manager (decision D-20261222-2030) --
+//! and to no other process.
 //!
-//! The socket is watched on GLib's main loop: what arrives is read and
+//! The socket is watched on GLib's main loop: what arrived is read and
 //! dispatched there, each event held by the engine's
 //! [`Client`] until its group's
 //! `done`, and only then handed to the component, the desktop whole with
 //! what changed (the protocol: "a component applies a group only at its
 //! done"). The global is bound when the registry names it, without a
-//! roundtrip that would block the main loop (R12.4).
+//! roundtrip that would block the main loop (R12.4); the registry's first
+//! answer is complete once the compositor answers the `wl_display.sync`
+//! asked after it, and a registry that named no `atomos_shell_v1` by then
+//! is a compositor that granted the process no role.
 //!
-//! A connection the compositor ended, a read that failed or a group that
-//! broke the protocol ends the component: the compositor starts it again
-//! (rules R22.38), and a component that went on would show a desktop that is
-//! no longer so.
+//! A connection the compositor ended, a read that failed, a group that
+//! broke the protocol or a role not granted ends the component: its unit
+//! starts it again (rules R22.38), and a component that went on would show
+//! a desktop that is no longer so.
 
 use std::cell::RefCell;
-use std::os::fd::{AsRawFd as _, OwnedFd};
+use std::ffi::OsStr;
+use std::os::fd::AsRawFd as _;
 use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use atomos_desktop_kit::journal;
@@ -30,35 +38,32 @@ use atomos_shell_model::desktop::{Area, Changes, Client, Desktop, Event};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_client::backend::{ReadEventsGuard, WaylandError};
+use wayland_client::protocol::wl_callback::{self, WlCallback};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
 
-/// The variable the compositor names the socket's number in.
-pub const VARIABLE: &str = "ATOMOS_SHELL_SOCKET";
+/// The variable the compositor's socket is named in, as libwayland reads
+/// it: an absolute path, or a name in [`RUNTIME`].
+pub const DISPLAY: &str = "WAYLAND_DISPLAY";
 
-/// The one number the variable may name: where `atomos-syscall`'s
-/// `take_inherited` takes the first descriptor a process inherited, and
-/// where the compositor places the socket.
-pub const NUMBER: &str = "3";
+/// The variable of the directory a [`DISPLAY`] that is a name is in.
+pub const RUNTIME: &str = "XDG_RUNTIME_DIR";
 
 /// The protocol's version the component speaks.
 const VERSION: u32 = 1;
 
-/// Why the socket could not be taken or spoken on.
+/// Why the socket could not be reached or spoken on.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The variable named another number than [`NUMBER`], or none.
-    #[error("{VARIABLE}={value:?} names no descriptor the compositor hands on: it is {NUMBER}")]
-    Number {
-        /// What it said.
-        value: String,
-    },
-    /// The descriptor could not be taken.
-    #[error("the descriptor {NUMBER} could not be taken")]
-    Taken(#[source] std::io::Error),
-    /// The descriptor is no socket of the Unix domain.
-    #[error("the descriptor {NUMBER} is no Unix socket")]
-    Socket,
+    /// No socket is named: [`DISPLAY`] unset or empty.
+    #[error("{DISPLAY} names no socket of the compositor's")]
+    Unnamed,
+    /// A name of a socket without the directory it is in.
+    #[error("{DISPLAY}={0:?} is a name in {RUNTIME}, which is unset or no absolute path")]
+    NoRuntime(String),
+    /// The compositor's socket could not be connected to.
+    #[error("the compositor's socket {0} could not be connected to")]
+    Reached(String, #[source] std::io::Error),
     /// The socket could not be made a connection.
     #[error("the compositor's socket could not be connected")]
     Connect(#[source] wayland_client::ConnectError),
@@ -71,42 +76,52 @@ pub enum Error {
     /// A group of events broke the protocol's bounds.
     #[error("the compositor broke the protocol")]
     Broken(#[source] atomos_shell_model::desktop::Error),
+    /// The registry's first answer named no `atomos_shell_v1`: the
+    /// compositor granted the process no role, as it grants one only to a
+    /// component's own unit.
+    #[error(
+        "the compositor granted this process no role of the shell's: it grants one to a \
+         component's own unit alone"
+    )]
+    Ungranted,
 }
 
-/// The socket the variable's `value` names, taken by `take_inherited`:
-/// the descriptor becomes this process's, closed on `exec` so that no app
-/// it launches inherits it, and is checked to be a Unix socket. Called
-/// once, before GTK opens anything.
+/// The path of the compositor's socket, as libwayland finds it
+/// (`wl_display_connect`): `display` where it is an absolute path, else
+/// `display` in `runtime`.
 ///
 /// # Errors
 ///
-/// [`Error::Number`], [`Error::Taken`] or [`Error::Socket`].
-pub fn taken(value: &str) -> Result<UnixStream, Error> {
-    if value != NUMBER {
-        return Err(Error::Number {
-            value: value.to_owned(),
-        });
+/// [`Error::Unnamed`] for no `display`, or an empty one;
+/// [`Error::NoRuntime`] for a name with no absolute `runtime`.
+pub fn socket_path(display: Option<&OsStr>, runtime: Option<&OsStr>) -> Result<PathBuf, Error> {
+    let display = display
+        .filter(|display| !display.is_empty())
+        .map(Path::new)
+        .ok_or(Error::Unnamed)?;
+    if display.is_absolute() {
+        return Ok(display.to_owned());
     }
-    let descriptors =
-        atomos_syscall::io::take_inherited(1).map_err(|errno| Error::Taken(errno.into()))?;
-    socket(descriptors)
+    runtime
+        .map(Path::new)
+        .filter(|runtime| runtime.is_absolute())
+        .map(|runtime| runtime.join(display))
+        .ok_or_else(|| Error::NoRuntime(display.display().to_string()))
 }
 
-/// The one descriptor taken, where it is a socket of the Unix domain.
+/// A connection of the process's own to the compositor's socket, as the
+/// process's environment names it ([`socket_path`]).
 ///
 /// # Errors
 ///
-/// [`Error::Socket`] for any other descriptor, or for none or more.
-pub fn socket(descriptors: Vec<OwnedFd>) -> Result<UnixStream, Error> {
-    match <[OwnedFd; 1]>::try_from(descriptors) {
-        Ok([descriptor])
-            if atomos_syscall::net::sockopt::socket_domain(&descriptor)
-                .is_ok_and(|family| family == atomos_syscall::net::AddressFamily::UNIX) =>
-        {
-            Ok(UnixStream::from(descriptor))
-        }
-        _ => Err(Error::Socket),
-    }
+/// As [`socket_path`]'s, and [`Error::Reached`] where the socket cannot
+/// be connected to.
+pub fn connected() -> Result<UnixStream, Error> {
+    let path = socket_path(
+        std::env::var_os(DISPLAY).as_deref(),
+        std::env::var_os(RUNTIME).as_deref(),
+    )?;
+    UnixStream::connect(&path).map_err(|error| Error::Reached(path.display().to_string(), error))
 }
 
 /// What the component asks of the compositor.
@@ -142,6 +157,9 @@ struct Heard {
     shell: Option<AtomosShellV1>,
     changes: Changes,
     broken: Option<atomos_shell_model::desktop::Error>,
+    /// Whether the registry's first answer is complete without the
+    /// global: the role not granted.
+    ungranted: bool,
 }
 
 /// One connection to the compositor.
@@ -175,6 +193,8 @@ impl Shell {
         let connection = Connection::from_socket(socket).map_err(Error::Connect)?;
         let queue = connection.new_event_queue();
         let _registry = connection.display().get_registry(&queue.handle(), ());
+        // Answered after every global the registry names first.
+        let _synced = connection.display().sync(&queue.handle(), ());
         connection.flush().map_err(Error::Connection)?;
         let inner = Rc::new(Inner {
             connection,
@@ -184,6 +204,7 @@ impl Shell {
                 shell: None,
                 changes: Changes::default(),
                 broken: None,
+                ungranted: false,
             }),
             told,
             lost,
@@ -311,6 +332,9 @@ impl Inner {
         if let Some(broken) = heard.broken.take() {
             return Err(Error::Broken(broken));
         }
+        if heard.ungranted {
+            return Err(Error::Ungranted);
+        }
         // The global's binding goes out at once.
         settled(self.connection.flush())
     }
@@ -342,6 +366,21 @@ impl Dispatch<WlRegistry, ()> for Heard {
         {
             state.shell = Some(registry.bind::<AtomosShellV1, (), Self>(name, VERSION, queue, ()));
         }
+    }
+}
+
+impl Dispatch<WlCallback, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        _callback: &WlCallback,
+        // `done`, the callback's one event: the sync asked after the
+        // registry is answered, and every global it named first was heard.
+        _event: wl_callback::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.ungranted = state.shell.is_none();
     }
 }
 

@@ -31,6 +31,7 @@ pub mod compose;
 pub mod console;
 pub mod cursor;
 pub mod desktop;
+pub mod drawing;
 pub mod ending;
 pub mod firmware_logo;
 pub mod frame_clock;

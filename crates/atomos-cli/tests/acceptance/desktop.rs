@@ -16,7 +16,7 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_palette::{BACKDROP, BACKGROUND};
+use atomos_palette::BACKGROUND;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::screen::{Picture, Recent};
@@ -235,8 +235,10 @@ pub(crate) fn first_screen_that(
 /// System Monitor's file systems show their sizes, what is free and what is
 /// used, with its bar, and these follow what the image holds -- the EFI
 /// partition's use changes with every kernel -- so its columns Total,
-/// Available and Used are left out, and the rest of the window is held.
-const MEASURED: &[(&str, [usize; 4])] = &[("atomos-system-monitor", [750, 114, 1040, 160])];
+/// Available and Used are left out, and the rest of the window is held. The
+/// window is centred in the work area beneath the top bar, so the part is
+/// where its two rows are with the bar's room taken.
+const MEASURED: &[(&str, [usize; 4])] = &[("atomos-system-monitor", [750, 130, 1040, 176])];
 
 /// What the compositor says once it serves, on the machine's screen.
 pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
@@ -1678,7 +1680,7 @@ fn said_on_the_console(machine: &Machine, what: &str) {
 
 /// A value of a person's setting, as dconf keeps it.
 #[derive(Debug, Clone, Copy)]
-enum Setting {
+pub(crate) enum Setting {
     /// A boolean, `b`.
     Boolean(bool),
     /// A string, `s` -- an enumeration's too, by its nick.
@@ -1745,25 +1747,31 @@ const FOR_THE_PICTURES: [(&str, Setting); 3] = [
 pub(crate) fn her_settings_for_the_pictures(machine: &Machine, port: u16, key: &Path) {
     until_logged_in(machine, port, key);
     for (setting, value) in FOR_THE_PICTURES {
-        let change = changeset(setting, value);
-        let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
-        let tag = as_ada(
-            port,
-            key,
-            &format!(
-                "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
-                 ca.desrt.dconf.Writer Change ay {} {}",
-                change.len(),
-                bytes.join(" ")
-            ),
-            &format!("ada's {setting} could not be set"),
-        );
-        // The writer answers the change's tag, a string, once it is written.
-        assert!(
-            tag.starts_with("s \""),
-            "dconf's writer answered {setting}'s change other than with its tag: {tag}"
-        );
+        her_setting(port, key, setting, value);
     }
+}
+
+/// Sets `ada`'s `setting`, a key by its dconf path, to `value`, as a
+/// settings app writes it: through dconf's service on her bus.
+pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting) {
+    let change = changeset(setting, value);
+    let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
+    let tag = as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
+             ca.desrt.dconf.Writer Change ay {} {}",
+            change.len(),
+            bytes.join(" ")
+        ),
+        &format!("ada's {setting} could not be set"),
+    );
+    // The writer answers the change's tag, a string, once it is written.
+    assert!(
+        tag.starts_with("s \""),
+        "dconf's writer answered {setting}'s change other than with its tag: {tag}"
+    );
 }
 
 /// A change of one key, as dconf's writer takes it
@@ -1910,12 +1918,27 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
         "the apps could not be stopped",
     );
     let empty = settled(machine, "no app on the screen");
+    let below = below_the_bar(&empty);
     assert!(
-        empty.share_of(BACKGROUND, 2) > 0.99,
-        "the screen is not the compositor's background alone: mostly {:?}",
-        empty.commonest()
+        below.share_of(BACKGROUND, 2) > 0.99,
+        "the screen below the bar is not the compositor's background alone: mostly {:?}",
+        below.commonest()
     );
     empty
+}
+
+/// The rows the top bar takes, the work area's top: the bar's own height,
+/// at the Desktop's 11 pt Cantarell.
+pub(crate) const BAR_HEIGHT: usize = 32;
+
+/// `picture` without the top bar's rows: the desktop below it.
+fn below_the_bar(picture: &Picture) -> Picture {
+    let rows = BAR_HEIGHT.min(picture.height);
+    Picture {
+        width: picture.width,
+        height: picture.height - rows,
+        pixels: picture.pixels[picture.width * rows..].to_vec(),
+    }
 }
 
 /// Every app of the kit, started alone in the session by `ada`'s service
@@ -2088,7 +2111,7 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
     );
     let empty = settled(machine, "no app on the screen");
     assert!(
-        empty.share_of(BACKGROUND, 2) > 0.99,
+        below_the_bar(&empty).share_of(BACKGROUND, 2) > 0.99,
         "a window is on the screen"
     );
     let id = "a1a2a3a4a5a6a7a8a9aaabacadaeafb0";
@@ -2466,19 +2489,56 @@ fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
     }
 }
 
-/// `shown`, the picture `name`, with the part [`MEASURED`] names for it
-/// painted black.
+/// The top bar's clock, `[left, top, right, bottom)` on the screen: the
+/// date and the time of day, centred in the bar, which every picture shows
+/// and no reference can hold. Left out of every picture, painted black on
+/// the black bar.
+const CLOCK: [usize; 4] = [520, 0, 760, 32];
+
+/// `shown`, the picture `name`, with the bar's [`CLOCK`] and the part
+/// [`MEASURED`] names for it painted black.
 fn unmeasured(mut shown: Picture, name: &str) -> Picture {
-    if let Some((_, [left, top, right, bottom])) =
-        MEASURED.iter().find(|(measured, _)| *measured == name)
-    {
-        for row in *top..(*bottom).min(shown.height) {
-            for column in *left..(*right).min(shown.width) {
+    let measured = MEASURED
+        .iter()
+        .filter(|(measured, _)| *measured == name)
+        .map(|(_, part)| *part);
+    for [left, top, right, bottom] in std::iter::once(CLOCK).chain(measured) {
+        for row in top..bottom.min(shown.height) {
+            for column in left..right.min(shown.width) {
                 shown.pixels[row * shown.width + column] = [0, 0, 0];
             }
         }
     }
     shown
+}
+
+/// `picture` without the bar's [`CLOCK`]: what two screens taken a minute
+/// apart are compared by.
+pub(crate) fn timeless(picture: &Picture) -> Picture {
+    unmeasured(picture.clone(), "")
+}
+
+/// Where `one` and `other` differ, the clock left out: the smallest
+/// rectangle `[left, top, right, bottom]` holding every pixel that does,
+/// and how many; none where none does.
+pub(crate) fn differ_where(one: &Picture, other: &Picture) -> Option<([usize; 4], usize)> {
+    let (one, other) = (timeless(one), timeless(other));
+    let mut found: Option<([usize; 4], usize)> = None;
+    for (at, (mine, theirs)) in one.pixels.iter().zip(&other.pixels).enumerate() {
+        if mine
+            .iter()
+            .zip(theirs)
+            .any(|(have, want)| have.abs_diff(*want) > 2)
+        {
+            let (x, y) = (at % one.width, at / one.width);
+            let ([left, top, right, bottom], count) = found.unwrap_or(([x, y, x, y], 0));
+            found = Some((
+                [left.min(x), top.min(y), right.max(x), bottom.max(y)],
+                count + 1,
+            ));
+        }
+    }
+    found
 }
 
 /// The screen's size, as the compositor serves it ([`SERVING`]).
@@ -2509,7 +2569,7 @@ struct Arranged {
 /// desktop the site shows, so that it is never other than what the machine
 /// draws. Every app is stopped first ([`every_app_stopped`]), whatever the
 /// claims before left open. Answers the screen so held.
-fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
+pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
     let mut before = every_app_stopped(machine, port, key);
     // Each app started, drawn, then dragged by an empty part of its header
     // bar -- the Clocks' between its + button and its tabs, the
@@ -2574,7 +2634,7 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let arranged = settled(machine, "the two apps");
+    let arranged = unmeasured(settled(machine, "the two apps"), "arranged");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
     let differing = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -2588,256 +2648,6 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
     );
     arranged
 }
-
-/// The longest the overview may take from Super to resting wholly open on
-/// a build VM's software rasteriser, its passage of 200 ms drawn at the
-/// two or three frames that rasteriser manages in that time. It bounds the
-/// time to rest; it does not reproduce the stall the passage had before
-/// block shellpolish (porting record D-34), which the window test
-/// `the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session`
-/// shows: here other clients' commits may wake the compositor as well.
-const OVERVIEW_WITHIN: Duration = Duration::from_secs(5);
-
-/// The least share of the screen a window lifted under the pointer takes
-/// from the workspace's background round it: grown by 5 pixels each side
-/// at its longer side, a slot of some 360 by 300 pixels covers about 6,000
-/// pixels more of the 1,024,000 at 1280x800, where its close button alone,
-/// three quarters of its disc of 38 pixels outside the window's corner,
-/// covers about 850.
-const LIFTED_SHARE: f64 = 0.002;
-
-/// The screen, taken as often as QEMU answers, from `since` until it shows
-/// what `done` looks for or `within` passed: answers each picture's time
-/// after `since` with the share of it changed from `from`, and whether it
-/// got there.
-fn watched(
-    machine: &Machine,
-    from: &Picture,
-    since: Instant,
-    within: Duration,
-    done: impl Fn(&Picture) -> bool,
-) -> (Vec<(Duration, f64)>, bool) {
-    let mut taken = Vec::new();
-    while since.elapsed() < within {
-        let now = machine
-            .screen()
-            .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
-        let changed = now.differing(from, 2).unwrap_or(now.pixels.len());
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a count of a screen's pixels, far below 2^52"
-        )]
-        let share = changed as f64 / now.pixels.len().max(1) as f64;
-        taken.push((since.elapsed(), share));
-        if done(&now) {
-            return (taken, true);
-        }
-    }
-    (taken, false)
-}
-
-/// Each picture of [`watched`] as its time in milliseconds and the share
-/// of the screen changed, for the test's output: the passage's first
-/// frame, its course and its end as the monitor saw them.
-fn course(taken: &[(Duration, f64)]) -> String {
-    taken
-        .iter()
-        .map(|(at, share)| format!("{}ms:{share:.3}", at.as_millis()))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The activities overview and the window switcher as a person meets them,
-/// on two windows of the claim's own: it arranges them first
-/// ([`two_apps_arranged`], held to its reference picture), so that they
-/// are on the screen, as the overview's places and the pointer's are
-/// measured for, whatever the claims before it left open. Super alone
-/// opens the overview, which comes to rest wholly open with no other input
-/// to drive it (the owner's "nothing happens, then the overview appears",
-/// 2026-12-22); the pointer on a window highlights it: it grows, with no
-/// outline (the owner, 2026-12-23 07:42);
-/// Escape leaves; Alt held, Tab steps through the applications and letting
-/// Alt go raises and focuses the one chosen ([`the_switcher`]). Switched
-/// back and the pointer returned, the screen is the one it found.
-///
-/// The monitor's pictures are taken some 40 ms apart and the key's press
-/// is QEMU's `sendkey`, held 100 ms before it is let go, which opens the
-/// overview: the course printed shows when the passage began and ended as
-/// the monitor saw it, not each frame -- frame timing is the window tests'
-/// and M22.31's.
-pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &Path) {
-    let desktop = two_apps_arranged(machine, port, key);
-    assert!(
-        desktop.share_of(BACKDROP, 2) < 0.01,
-        "the overview is not open yet"
-    );
-    let pressed = Instant::now();
-    machine
-        .press(&["meta_l"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Wholly open, the overview's own colour covers the output round its
-    // workspace: a fifth of it and more at 1280x800.
-    let (taken, open) = watched(machine, &desktop, pressed, OVERVIEW_WITHIN, |now| {
-        now.share_of(BACKDROP, 2) > 0.15
-    });
-    println!(
-        "the overview, Super pressed to wholly open, each picture: {}",
-        course(&taken)
-    );
-    assert!(
-        open,
-        "the overview did not come to rest open within {OVERVIEW_WITHIN:?}\n{}",
-        tail(&plain(&machine.said()))
-    );
-    let overview = settled(machine, "the overview");
-    assert!(overview.share_of(BACKDROP, 2) > 0.15);
-    // The pointer on the left half of the workspace: on the first window,
-    // which lifts -- grows by 5 pixels each side at its longer side -- with
-    // its close button on its top right corner, and no outline.
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (358, 400), SCREEN)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let highlighted = settled(machine, "the window under the pointer");
-    let (unlit, lit) = (
-        overview.share_of(BACKGROUND, 2),
-        highlighted.share_of(BACKGROUND, 2),
-    );
-    println!(
-        "the workspace's background: {unlit:.4} of the overview, {lit:.4} with a window \
-         highlighted"
-    );
-    assert!(
-        unlit - lit > LIFTED_SHARE,
-        "no window grew under the pointer: {unlit} of the screen the workspace's background \
-         before, {lit} after"
-    );
-    machine
-        .press(&["esc"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let left = settled(machine, "the overview left");
-    assert!(
-        left.share_of(BACKDROP, 2) < 0.01,
-        "the overview was not left"
-    );
-    the_switcher(machine, &left);
-    // The pointer back where [`two_apps_arranged`] left it: the screen is
-    // the one the claim arranged, for the overview and the switcher leave
-    // nothing behind them.
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let found = settled(machine, "the pointer back");
-    assert_eq!(
-        found.differing(&desktop, 2),
-        Some(0),
-        "the overview and the switcher left the screen other than they found it"
-    );
-}
-
-/// The switcher on the desktop the overview left, `left`, the Calculator
-/// above the Clocks and focused: Alt held, Tab steps through the
-/// applications in the order they were last used, Shift+Tab is a step as
-/// well, and letting Alt go raises and focuses the application chosen --
-/// each switch proven by the screen it leaves: the Calculator's is `left`
-/// to the pixel, the Clocks' is held to its reference picture
-/// ([`SWITCHED`]). With two applications a step back lands where a step
-/// on does: which way Shift+Tab steps is proven by the compositor's own
-/// tests (`the_switcher_goes_back_with_shift_and_the_arrows_and_ends_by_escape_return_or_space`).
-/// No list shows while Alt is held until the image runs the shell's
-/// switcher component (roadmap M22.152): the list is the component's to
-/// draw, and the compositor draws none of its own.
-fn the_switcher(machine: &Machine, left: &Picture) {
-    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(SWITCHED);
-    // Two steps on from the Calculator: to the Clocks, then round the end
-    // of the two applications back to the Calculator, which stays above
-    // and focused. A switch that did nothing would leave the same screen:
-    // the step to the Clocks below tells the two apart.
-    let round = switched_by(machine, &[Step::On, Step::On], "round the applications");
-    assert_eq!(
-        round.differing(left, 2),
-        Some(0),
-        "two steps on with Alt held did not come round to the Calculator: the screen is not \
-         the one before the switch"
-    );
-    // One step: the Clocks, the application used before, raised over the
-    // Calculator's corner and focused, the Calculator behind it.
-    let clocks = switched_by(machine, &[Step::On], "the switch to the Clocks");
-    let changed = clocks.differing(left, 2).unwrap_or(usize::MAX);
-    println!("the switch to the Clocks: {changed} pixels changed");
-    assert!(
-        changed > 1000,
-        "letting Alt go raised and focused no other app: {changed} pixels changed"
-    );
-    let differing = atomos_testkit::screen::held_to(&clocks, &reference, SLACK)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    println!("the Clocks switched to: {differing:?} pixel(s) differ from the reference");
-    assert_eq!(
-        differing,
-        Some(0),
-        "the switch to the Clocks drew other than {}: look at the screen with ATOMOS_BLESS=1",
-        reference.display()
-    );
-    // The Clocks now used last: a step on chooses the Calculator, a step
-    // back the Clocks again, which stays above and focused.
-    let back_again = switched_by(machine, &[Step::On, Step::Back], "a step on and one back");
-    assert_eq!(
-        back_again.differing(&clocks, 2),
-        Some(0),
-        "a step on and one back with Alt held did not stay on the Clocks: the screen is not \
-         the one the switch to the Clocks left"
-    );
-    // One step: the Calculator raised and focused again, nothing else
-    // moved.
-    let back = switched_by(machine, &[Step::On], "the switch back");
-    assert_eq!(
-        back.differing(left, 2),
-        Some(0),
-        "switched back, the screen is not the one before the switch"
-    );
-}
-
-/// A step of the switcher while Alt is held.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Step {
-    /// Tab: the next application.
-    On,
-    /// Shift+Tab: the one before.
-    Back,
-}
-
-/// Alt held, each of `steps` pressed and let go in turn, then Alt let go;
-/// answers the screen settled after it, `what` naming it. Every key goes
-/// over one connection to the monitor by QMP's `input-send-event`, which
-/// QEMU hands the guest at once and in order: `send-key` queues each
-/// release behind its hold time, and Alt's release, sent at once, would
-/// overtake the steps still queued.
-fn switched_by(machine: &Machine, steps: &[Step], what: &str) -> Picture {
-    let mut qmp = machine.monitor().expect("QMP");
-    let mut key = |name: &str, down: bool| {
-        atomos_testkit::screen::hold(&mut qmp, name, down)
-            .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
-    };
-    key("alt", true);
-    for &step in steps {
-        let shifted = step == Step::Back;
-        if shifted {
-            key("shift", true);
-        }
-        key("tab", true);
-        key("tab", false);
-        if shifted {
-            key("shift", false);
-        }
-    }
-    key("alt", false);
-    drop(qmp);
-    settled(machine, what)
-}
-
-/// The reference picture of the switch to the Clocks in [`the_switcher`]:
-/// the two apps [`two_apps_arranged`] arranged, the Clocks raised over the
-/// Calculator's corner and focused -- its header bar drawn active, the
-/// Calculator's in its backdrop state, so that the picture holds the focus
-/// as well as the order.
-const SWITCHED: &str = "tests/golden/desktop/switched.ppm.gz";
 
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).

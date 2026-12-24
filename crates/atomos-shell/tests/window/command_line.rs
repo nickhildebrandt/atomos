@@ -2,15 +2,14 @@
 
 //! The command line, through the built binary: one role, named exactly;
 //! anything else refused with a clear message and exit code 1, as is a
-//! socket the compositor's variable does not name or that is not there.
+//! compositor's socket `WAYLAND_DISPLAY` does not name or that is not
+//! there.
 
 use std::ffi::{CStr, CString};
-use std::io::Read as _;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 
 use atomos_desktop_testkit::harness::Test;
-use atomos_shell::connection;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
@@ -26,12 +25,16 @@ pub(crate) fn command_line_tests() -> Vec<Test> {
             an_unknown_role_is_refused,
         ),
         test(
+            "command_line::a_wrong_command_line_is_refused_before_anything_opens",
+            a_wrong_command_line_is_refused_before_anything_opens,
+        ),
+        test(
             "command_line::a_socket_not_named_is_refused",
             a_socket_not_named_is_refused,
         ),
         test(
-            "command_line::a_socket_not_handed_on_is_refused",
-            a_socket_not_handed_on_is_refused,
+            "command_line::a_socket_not_there_is_refused",
+            a_socket_not_there_is_refused,
         ),
         test(
             "command_line::the_program_says_its_version",
@@ -73,20 +76,29 @@ fn an_unknown_role_is_refused() {
     );
 }
 
-/// The binary started as the compositor starts a component, by
-/// `pidfd_spawn` with `arguments`: standard input `/dev/null`, standard
-/// output the test's, standard error `said`, `socket` at descriptor 3
-/// where there is one and nothing else; the test's environment with
-/// `ATOMOS_SHELL_SOCKET=3`. Its pidfd.
+/// A command line that names no role is refused before anything starts:
+/// with no compositor's socket named, it is the role the program says is
+/// wrong, in its one line and nothing else -- no display, font or bus
+/// opened, whose messages a unit failing at every start would put in the
+/// journal at each start.
+fn a_wrong_command_line_is_refused_before_anything_opens() {
+    let (code, said) = run(&["dock"], &[("WAYLAND_DISPLAY", "")]);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        said,
+        "atomos-shell: \"dock\" is no role of the shell: it is one of panel, overview or switcher\n"
+    );
+}
+
+/// The binary started as a component's unit starts it, by `pidfd_spawn`
+/// with `arguments`: standard input `/dev/null`, standard output the
+/// test's, standard error `said`, and nothing else; the test's environment,
+/// which names the headless display's socket. Its pidfd.
 #[expect(
     clippy::disallowed_methods,
-    reason = "starts the shell as the compositor's supervisor starts a component (ci/owners.tsv); the component inherits the test's standard output, as the compositor hands on its own; nothing is written to it here (CONTRIBUTING.md \u{a7}6b)"
+    reason = "starts the shell as a component's unit starts it (ci/owners.tsv); the component inherits the test's standard output, as a unit's process inherits the one its unit gives it (CONTRIBUTING.md \u{a7}6b)"
 )]
-pub(crate) fn started_as_a_component(
-    arguments: &[&str],
-    socket: Option<BorrowedFd<'_>>,
-    said: BorrowedFd<'_>,
-) -> OwnedFd {
+pub(crate) fn started_as_a_component(arguments: &[&str], said: BorrowedFd<'_>) -> OwnedFd {
     let program = CString::new(env!("CARGO_BIN_EXE_atomos-shell")).expect("a path");
     let arguments: Vec<CString> = arguments
         .iter()
@@ -94,20 +106,15 @@ pub(crate) fn started_as_a_component(
         .collect();
     let mut argv: Vec<&CStr> = vec![&program];
     argv.extend(arguments.iter().map(CString::as_c_str));
-    let mut environment: Vec<CString> = std::env::vars_os()
-        .filter(|(name, _)| name.as_bytes() != connection::VARIABLE.as_bytes())
+    let environment: Vec<CString> = std::env::vars_os()
         .map(|(name, value)| {
             CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).expect("a variable")
         })
         .collect();
-    environment.push(
-        CString::new(format!("{}={}", connection::VARIABLE, connection::NUMBER))
-            .expect("the variable"),
-    );
     let environment: Vec<&CStr> = environment.iter().map(CString::as_c_str).collect();
     let null = std::fs::File::open("/dev/null").expect("/dev/null");
     let output = std::io::stdout();
-    let mut descriptors = vec![
+    let descriptors = [
         Descriptor {
             source: null.as_fd(),
             number: 0,
@@ -121,7 +128,6 @@ pub(crate) fn started_as_a_component(
             number: 2,
         },
     ];
-    descriptors.extend(socket.map(|source| Descriptor { source, number: 3 }));
     pidfd_spawn(&program, &argv, &environment, &descriptors)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
@@ -139,54 +145,45 @@ pub(crate) fn ended_within(pidfd: &OwnedFd, within: Timeout) -> ChildStatus {
         .unwrap_or_else(|| panic!("the component's pidfd was readable before it ended"))
 }
 
-/// The binary started as a component with `socket` at descriptor 3: how it
-/// ended, and what it said on standard error.
-fn run_as_a_component(socket: Option<BorrowedFd<'_>>) -> (ChildStatus, String) {
-    let (mut reader, writer) =
-        std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let process = started_as_a_component(&["panel"], socket, writer.as_fd());
-    drop(writer);
-    let status = ended_within(&process, Timeout::Start);
-    let mut said = String::new();
-    reader
-        .read_to_string(&mut said)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    (status, said)
-}
-
 fn a_socket_not_named_is_refused() {
-    let (code, said) = run(&["panel"], &[("ATOMOS_SHELL_SOCKET", "none")]);
+    let (code, said) = run(&["panel"], &[("WAYLAND_DISPLAY", "")]);
+    assert_eq!(code, Some(1));
+    assert!(
+        said.contains("atomos-shell: WAYLAND_DISPLAY names no socket of the compositor's"),
+        "{said}"
+    );
+    // A name without the directory it is in.
+    let (code, said) = run(
+        &["panel"],
+        &[
+            ("WAYLAND_DISPLAY", "wayland-9"),
+            ("XDG_RUNTIME_DIR", "run/user"),
+        ],
+    );
     assert_eq!(code, Some(1));
     assert!(
         said.contains(
-            "ATOMOS_SHELL_SOCKET=\"none\" names no descriptor the compositor hands on: it is 3"
+            "atomos-shell: WAYLAND_DISPLAY=\"wayland-9\" is a name in XDG_RUNTIME_DIR, which is \
+             unset or no absolute path"
         ),
-        "{said}"
-    );
-    // A number the compositor does not place the socket at is refused,
-    // whatever the process holds there.
-    let (code, said) = run(&["panel"], &[("ATOMOS_SHELL_SOCKET", "0")]);
-    assert_eq!(code, Some(1));
-    assert!(
-        said.contains("ATOMOS_SHELL_SOCKET=\"0\" names no descriptor"),
         "{said}"
     );
 }
 
-fn a_socket_not_handed_on_is_refused() {
-    // Named, but nothing at 3.
-    let (status, said) = run_as_a_component(None);
-    assert_eq!(status, ChildStatus::Exited(1), "{said}");
-    assert!(
-        said.contains("atomos-shell: the descriptor 3 could not be taken: Bad file descriptor"),
-        "{said}"
+fn a_socket_not_there_is_refused() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let socket = directory.path().join("wayland-9");
+    let (code, said) = run(
+        &["panel"],
+        &[("WAYLAND_DISPLAY", socket.to_str().expect("a path"))],
     );
-    // A file at 3 that is no socket.
-    let file = std::fs::File::open("/dev/null").expect("/dev/null");
-    let (status, said) = run_as_a_component(Some(file.as_fd()));
-    assert_eq!(status, ChildStatus::Exited(1), "{said}");
+    assert_eq!(code, Some(1));
     assert!(
-        said.contains("atomos-shell: the descriptor 3 is no Unix socket"),
+        said.contains(&format!(
+            "atomos-shell: the compositor's socket {} could not be connected to: No such file or \
+             directory",
+            socket.display()
+        )),
         "{said}"
     );
 }

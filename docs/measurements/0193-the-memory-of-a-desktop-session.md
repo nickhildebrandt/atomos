@@ -279,3 +279,148 @@ service manager to the kills its bound makes. The persons' own service
 managers go (Nick, 2026-12-23 08:22), and the work that removes them takes
 this up: the main manager, outside every login's bound, starts a person's
 programs.
+
+## Amendment of 2026-12-24: the shell's parts in the person's account
+
+**Where they are counted.** The shell's three parts -- the top bar, the
+overview and the switcher -- are system units of the person's session
+since block 00-shellinimage (D-20261222-2030): `atomos-shell-<part>.service`,
+`User=` the person, in `user-<uid>-session.slice` under the person's
+account's slice; the compositor stays in logind's scope for the session.
+Both count in the person's account, which holds what every login together
+may.
+
+**The account's quarter reached the parts' slice by its name.** systemd
+applies a drop-in of `user-.slice.d/` to every slice whose name begins
+`user-`, and `user-<uid>-session.slice` is one: the parts' own slice was
+held to an account's quarter, none of it in swap (`memory.max` 753,369,088
+bytes in the guest), while the account above it held three fifths. The
+first run of the shell's memory through a session (atomos-build14,
+2026-12-24) met that bound at its two hundredth opening of the overview:
+the kernel killed the top bar, `oom_memcg` the session slice, and its unit
+started it again. The session slice now has a drop-in of its own,
+`user-<uid>-session.slice.d/30-atomos-person.conf`, the account's three
+shares again; drop-ins sort by their file's name across the directories, so
+it comes after the account's quarter, `20-atomos-account.conf`, and wins. The desktop's QEMU
+test reads both slices' `memory.max`, `memory.swap.max` and `memory.low`
+from the running machine and holds them equal (atomos-build15: the session
+slice's `DropInPaths` names the file, and the values are the account's).
+
+**What a part holds: Mesa's softpipe.** The parts and the compositor run
+with `MemoryDenyWriteExecute=yes`, which refuses llvmpipe's compiled
+shaders, so they draw with Mesa's softpipe (`GALLIUM_DRIVER=softpipe`).
+Mesa 25.0.7's softpipe allocates, for every GL context, a texture tile
+cache for each of the 6 shader stages' 128 sampler views
+(`sp_context.c`, lines 244 to 246): 768 caches of 16 tiles of 32 x 32
+pixels of four floats, 262,368 bytes each, 201.5 MB (192 MiB) of address space per
+context whatever the window's size, made resident as it is touched. GTK
+makes a context for each surface it draws. Read from the running parts
+(heap profile of one part: 604,495,872 bytes from that one site, three
+contexts):
+
+| Part | At its first frame | Later |
+| --- | --- | --- |
+| the top bar | 287 MiB | 421 MiB once its quick settings opened: one surface more, 145 MiB; then flat over 24 openings |
+| the overview | 7.7 MiB until opened | 309 MiB at its first opening; flat after |
+| the switcher | 7.7 MiB | never drawn in the run |
+
+A program of GTK 4.18.6 alone, one window on a headless compositor, holds
+295 MiB of anonymous memory on softpipe, 87 to 101 MiB on llvmpipe, 33 MiB
+with GTK's cairo renderer -- the same at 1280 x 32 as at 1280 x 800.
+
+**Growth over time is the kernel's, not a leak.** Transparent huge pages
+are `always`, and `khugepaged` (`max_ptes_none` 511) fills the parts'
+sparse heaps into huge pages over minutes: the overview went from 309 to
+447 MiB with 422 MiB of it in huge pages, the compositor from 80 to 236 MiB
+idle, and the top bar rose 0.34 MiB with each opening of the overview.
+With huge pages off the top bar held 275,784 kB at the second opening of
+the overview and 275,716 kB at the 146th.
+
+**Weighed below the apps.** The kernel kills, under a bound, the process
+with the highest badness: its resident set and swap, plus `oom_score_adj`
+thousandths of the bound. The apps run with 200 (the person's manager's
+100 and their own 100); the compositor and the parts now say
+`OOMScoreAdjust=0` (the coordinator's ruling of 2026-12-24), read back
+from `/proc/<pid>/oom_score_adj` by the test. Under the person's bound of
+1,808,084,992 bytes (1,724 MiB) an app scores its memory -- its anonymous memory, its file pages and its
+swap -- and 345 MiB more; a part, its memory alone:
+
+| Process | Anonymous memory | Badness, at least |
+| --- | --- | --- |
+| the smallest app, Files, reclaimed under pressure | 44 MiB | 389 MiB |
+| the largest app, the Calculator | 107 MiB | 452 MiB |
+| the top bar on softpipe, its quick settings opened | 421 MiB | 421 MiB |
+| the overview on softpipe, its huge pages filled | 447 MiB | 447 MiB |
+| a part on llvmpipe | 71 to 123 MiB | 71 to 123 MiB |
+| the compositor on softpipe | 80 to 236 MiB | 80 to 236 MiB |
+
+On softpipe a part can outweigh an app, and the kernel would kill the part
+-- whose unit starts it again at its first wait, 0.1 s -- before that app.
+On llvmpipe every part weighs less than every app.
+The desktop's QEMU test that fills the session's memory reads each weight
+and each process's size from the running machine before it fills
+(`READ memory the session's processes and their weights`).
+
+**What draws the shell where the machine draws in software: GTK's cairo
+renderer** (the coordinator's ruling of 2026-12-24). softpipe costs some
+192 MiB of address space per surface; llvmpipe needs memory both written
+and executed, which `MemoryDenyWriteExecute=` refuses; GTK's cairo
+renderer needs neither: it draws the same widgets on the processor,
+without GL. Each run below is the desktop's QEMU guest (bochs-drm's card,
+no render node) on a shared Azure build machine, the shell's memory
+measured through a session (`desktop_session::the_shell_s_memory_through_a_session_*`);
+memory is each part's anonymous memory, the times the median of ten
+openings from the key or the click to the part on the screen, each run
+named by its machine and the time it ended (2026-12-24, CET):
+
+| The parts draw with | The compositor draws with | The parts' memory | The compositor's processor | Search shown | Quick settings shown | Run |
+| --- | --- | --- | --- | --- | --- | --- |
+| GSK's GL on softpipe | softpipe | top bar 287 to 421 MiB, overview 309 to 447 MiB | 97 to 99 % | not timed | not timed | atomos-build14, 05:19 |
+| GSK's GL on llvmpipe, `MemoryDenyWriteExecute=no` | softpipe | top bar 71 to 123 MiB, overview 87 MiB | 98 to 99 % | 1.38 s | 4.67 s | atomos-build14, 05:50 |
+| GSK's GL on llvmpipe, `MemoryDenyWriteExecute=no` | llvmpipe, `MemoryDenyWriteExecute=no` | top bar 72 to 159 MiB, overview 87 MiB | 28 to 31 % idle, 50 to 121 % at work | 0.38 s | 0.18 s | atomos-build13, 07:50 |
+| GTK's cairo | softpipe | top bar 9 to 10 MiB, overview 8 to 11 MiB, switcher 8 MiB | 98 to 99 % | 1.15 s | 1.88 s | atomos-build13, 08:40 |
+
+With cairo the session slice holds 43 MiB at rest and 52 MiB at most
+through the run, where it held some 324 MiB on softpipe. The compositor
+stays on softpipe, under `MemoryDenyWriteExecute=`: security ranks above
+the frame times here (the coordinator's ruling), and the slow software
+path is roadmap M22.356's. On a GPU nothing of this applies: the parts and
+the compositor draw on it with no renderer variable (the laptop, Iris Xe,
+2026-12-24: the compositor, the top bar and the Calculator on
+`renderD128`, the shell's slice 83 MiB, at most 85).
+
+**Who says which.** `atomos-drawing.service` finds, before each start of
+the session, whether the machine draws on a GPU, and writes the parts'
+and the compositor's environment: none, or exactly `GALLIUM_DRIVER=softpipe`
+and `GSK_RENDERER=cairo` (the desktop module's page).
+
+## Amendment of 2026-12-25: the parts' own row among the desktop's memory budgets
+
+**Where the budgets met them.** The desktop's memory budgets
+(`crates/atomos-cli/tests/fixtures/desktop/memory-budgets.tsv`, measurement
+0186) were measured on images without the shell, and counted every process
+of the person's outside the compositor's login session as "the person's
+other processes", 40 MiB. With the parts in the image, units of her
+session, that sum held 87.1 and 87.4 MiB, past it. The parts are now a row
+of their own, `shell-parts`, judged apart as the compositor's login session
+is, and the person's other processes hold what they held before.
+
+**What they hold.** The proportional set size of each part's unit with the
+session idle and no app, in the person's second login, on the desktop's
+QEMU guest (bochs-drm's card, no render node: the parts draw with GTK's
+cairo renderer), each run named by its machine and the time it ended
+(2026-12-25, CET):
+
+| Run | The top bar | The overview | The switcher | The parts | The person's other processes |
+| --- | --- | --- | --- | --- | --- |
+| atomos-build8, 05:42 (block laptopround6) | 25.3 MiB | 15.9 MiB | 15.7 MiB | 57.0 MiB | 30.5 MiB |
+| atomos-build13, 05:48 | 24.9 MiB | 15.5 MiB | 16.1 MiB | 56.6 MiB | 30.6 MiB |
+
+Each part's own anonymous memory is the 8 to 11 MiB of the amendment
+before; the rest is its share of the pages of GTK's, GLib's and the C
+library's files it maps, which a part holds more of than an app's share
+because fewer processes share them at rest. The budget is the table's
+rule: the largest run plus a tenth, rounded up to the next 5 MiB -- 65 MiB,
+a regression budget of today's state, as the other processes' (M22.322).
+The test's breaker moves its ballast into the top bar's unit and reads the
+row refused.

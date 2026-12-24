@@ -21,15 +21,15 @@
 //! 0252's amendment).
 //!
 //! **Where a program lives is its role's** ([`Role::path`]), atomos's rule
-//! (the coordinator's ruling of 2026-12-22, archreview-r16 A-3): a program a
-//! unit, D-Bus activation, the session's supervisor or systemd as a
-//! generator (systemd.generator(7)) starts is a service, in
-//! `/usr/lib/atomos`; one only another program of atomos's starts is a
-//! helper, in `/usr/libexec/atomos` -- the Filesystem Hierarchy Standard 3.0
-//! (§4.7) gives `/usr/libexec` to "internal binaries that are not intended
-//! to be executed directly by users or shell scripts", and the split between
-//! the two is atomos's, not the standard's --; one a person starts by name
-//! is an app, in `/usr/bin`. Every place is [`Program::path`], derived from
+//! (the coordinator's ruling of 2026-12-22, archreview-r16 A-3): a program
+//! a unit, D-Bus activation or systemd as a generator
+//! (systemd.generator(7)) starts is a service, in `/usr/lib/atomos`; one
+//! only another program of atomos's starts is a helper, in
+//! `/usr/libexec/atomos` -- the Filesystem Hierarchy Standard 3.0 (§4.7)
+//! gives `/usr/libexec` to "internal binaries that are not intended to be
+//! executed directly by users or shell scripts", and the split between the
+//! two is atomos's, not the standard's --; one a person starts by name is
+//! an app, in `/usr/bin`. Every place is [`Program::path`], derived from
 //! the role and the name; none is written a second time.
 //!
 //! **What an image carries is the closure of its roots** (decision 0264,
@@ -54,8 +54,8 @@ pub use table::*;
 /// Who starts a program, which decides where it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
-    /// Started by a unit, by D-Bus activation, by the session's supervisor
-    /// or by systemd as a generator: `/usr/lib/atomos`, with the command line that lays it
+    /// Started by a unit, by D-Bus activation or by systemd as a generator:
+    /// `/usr/lib/atomos`, with the command line that lays it
     /// (decision 0069).
     Service,
     /// Started only by another program of atomos's, never by a person or a
@@ -187,6 +187,93 @@ pub struct Program {
 /// Specification's fallback theme).
 pub const ICONS: &str = "/usr/share/icons/hicolor";
 
+/// The shell's parts, the roles [`SHELL`] plays, by their words: one
+/// process each, started by a system unit of its own with the person's
+/// session -- `atomos-shell-<word>.service` -- and granted its role by that
+/// unit (the compositor's `shell::grant`, D-20261222-2030): the top bar;
+/// the overview's search, workspaces, window captions and dock; and the
+/// window switcher's popup, a process of its own so that Alt+Tab is shown
+/// while the overview's process is down. The image's units and the
+/// compositor's grant are each written from this list; each word is a role
+/// of the private protocol's (`atomos_wayland_protocols::role::ShellRole`).
+pub const SHELL_PARTS: [&str; 3] = ["panel", "overview", "switcher"];
+
+/// The base directory of the XDG Base Directory Specification a place of a
+/// person's home is below ([`HomePlace`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HomeBase {
+    /// The person's settings: `$XDG_CONFIG_HOME`, `~/.config`.
+    Config,
+    /// The person's caches: `$XDG_CACHE_HOME`, `~/.cache`.
+    Cache,
+}
+
+impl HomeBase {
+    /// Its directory in a home, the specification's default.
+    #[must_use]
+    pub const fn directory(self) -> &'static str {
+        match self {
+            Self::Config => ".config",
+            Self::Cache => ".cache",
+        }
+    }
+
+    /// The variable a program finds it by.
+    #[must_use]
+    pub const fn variable(self) -> &'static str {
+        match self {
+            Self::Config => "XDG_CONFIG_HOME",
+            Self::Cache => "XDG_CACHE_HOME",
+        }
+    }
+
+    /// Its word: the directory a program that sees a person's places below
+    /// a directory of its own finds it as.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Config => "config",
+            Self::Cache => "cache",
+        }
+    }
+}
+
+/// A place of a person's home a program of the person's session reads or
+/// writes: a directory, `<home>/<base's directory>/<name>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HomePlace {
+    /// The base it is below.
+    pub base: HomeBase,
+    /// Its name below the base.
+    pub name: &'static str,
+    /// Whether the program writes there, not only reads.
+    pub writes: bool,
+}
+
+impl HomePlace {
+    /// Where it is in `home`.
+    #[must_use]
+    pub fn path(self, home: &str) -> String {
+        format!("{home}/{}/{}", self.base.directory(), self.name)
+    }
+}
+
+/// The places of the person's home [`SHELL_PARTS`] see: dconf's database of
+/// the person's settings, read, which the bar follows as the person changes
+/// it -- and no other: the fonts the parts draw with are the image's, and no
+/// cache of the home, which every process of the person's may fill, is read
+/// by a part (the coordinator's ruling of 2026-12-24 on review finding 4);
+/// until the image ships its own font cache (roadmap M22.390), each part
+/// reads the image's fonts as it starts. The units' binds and the rule that
+/// makes each place, the person's and `0700`, before the session starts are
+/// each written from this list (the coordinator's ruling (b) of
+/// 2026-12-23), so that no place is bound that is not made.
+pub const SHELL_HOME_PLACES: [HomePlace; 1] = [HomePlace {
+    base: HomeBase::Config,
+    name: "dconf",
+    writes: false,
+}];
+
 impl Program {
     /// Whether it carries data of `kind`.
     #[must_use]
@@ -304,7 +391,10 @@ pub fn every_image() -> [&'static Program; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLOCKS, Datum, Program, Role, beside, closure, desktop, program};
+    use super::{
+        CLOCKS, Datum, HomeBase, Program, Role, SHELL_HOME_PLACES, beside, closure, desktop,
+        program,
+    };
 
     /// A program of the test's own: an internal service of the session with
     /// an identifier, a catalogue, a schema and an activation file.
@@ -351,6 +441,37 @@ mod tests {
         assert!(CLOCKS.names_icon("de.ts13.atomos.Clocks-symbolic.svg"));
         assert!(!CLOCKS.names_icon("de.ts13.atomos.ClocksOther.svg"));
         assert!(!CLOCKS.names_icon("de.ts13.atomos.Clock.svg"));
+    }
+
+    /// Requirement: each place of a person's home the shell's parts see is
+    /// where the XDG Base Directory Specification has it, and found by its
+    /// variable. Technique: one case a base, each place of the list.
+    /// Oracle: the specification's defaults and variables.
+    #[test]
+    fn each_place_of_the_home_is_below_its_base_directory() {
+        assert_eq!(
+            SHELL_HOME_PLACES.map(|place| (
+                place.path("/home/ada"),
+                place.base.variable(),
+                place.base.word(),
+                place.writes
+            )),
+            [(
+                "/home/ada/.config/dconf".to_owned(),
+                "XDG_CONFIG_HOME",
+                "config",
+                false
+            ),]
+        );
+        assert_eq!(HomeBase::Config.directory(), ".config");
+        assert_eq!(
+            (
+                HomeBase::Cache.directory(),
+                HomeBase::Cache.variable(),
+                HomeBase::Cache.word()
+            ),
+            (".cache", "XDG_CACHE_HOME", "cache")
+        );
     }
 
     /// Requirement: the three directories of atomos's rule. Technique: one

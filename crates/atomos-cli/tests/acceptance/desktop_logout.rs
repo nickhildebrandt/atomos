@@ -562,7 +562,8 @@ impl Readout {
 }
 
 /// The session `logout` left ended as `said` shows: the compositor learnt
-/// of the logout, concealed its content in one frame, ended the person's
+/// of the logout, concealed its content as it judged its screen's pace
+/// ([`judgments`]), ended the person's
 /// graphical session -- every app stopped by its manager -- waited for the
 /// apps to leave, and exited with status 0, every step of its end said
 /// ([`ENDING_STEPS`]); then [`it_left_nothing`].
@@ -635,27 +636,37 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
     );
     println!("{READ} the compositor ended {took:?} after the logout");
     // The concealing judged by the compositor's own reason, not by this
-    // machine's speed: where it said its whole frames are slower than the
-    // passage, in its one frame; where it did not, through the passage.
+    // machine's speed: drawn at once as it started, in its one frame;
+    // judged to fade, through the passage -- or, judged too slow at one of
+    // its frames, ended there, in two frames or more.
     let concealed = lines
         .iter()
         .find_map(|line| line.strip_prefix(CONCEALED))
         .unwrap_or_else(|| panic!("the compositor did not say its concealing:\n{compositor}"));
-    let at_once = lines
-        .iter()
-        .find(|line| line.starts_with("the content is concealed at once: "));
-    if let Some(at_once) = at_once {
-        println!("{READ} {at_once}");
-        assert_eq!(
+    let judged = judgments(&lines);
+    for line in &judged {
+        println!("{READ} {line}");
+    }
+    println!("{READ} the content was concealed over {concealed}");
+    match judged.as_slice() {
+        [started] if started.starts_with(DRAWN_AT_ONCE) => assert_eq!(
             concealed, "0 ms in 1 frames",
             "the concealing took more than its one frame:\n{compositor}"
-        );
-    } else {
-        println!("{READ} the content was concealed over {concealed}");
-        assert!(
+        ),
+        [_] => assert!(
             faded_through_the_passage(concealed),
             "the concealing did not fade through the passage:\n{compositor}"
-        );
+        ),
+        [started, cut] if started.starts_with(FADES) && cut.starts_with(DRAWN_AT_ONCE) => {
+            assert!(
+                frames(concealed).is_some_and(|frames| frames >= 2),
+                "the concealing was not ended at a frame of its own:\n{compositor}"
+            );
+        }
+        _ => panic!(
+            "the compositor did not judge its concealing once as it started, and at most once \
+             more as a frame ended it:\n{compositor}"
+        ),
     }
     it_left_nothing(&logout.first, said);
 }
@@ -663,6 +674,37 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
 /// What the compositor says of a concealing that ended, before its time
 /// and frames.
 const CONCEALED: &str = "the content was concealed over ";
+
+/// What the compositor says of a passage it judged too slow for its
+/// screen, as it starts or at one of its frames, before why
+/// (`atomos_compositor::desktop::handover::Judged`).
+const DRAWN_AT_ONCE: &str = "the passage is drawn at once: ";
+
+/// What it says of one it judged to fade, as it starts.
+const FADES: &str = "the passage fades through its ";
+
+/// How the compositor said it judged its concealing, among its `lines`:
+/// every judgment after it was first asked to stop, the one as the
+/// concealing started first, and the one of a frame that ended it after.
+fn judgments<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    lines
+        .iter()
+        .copied()
+        .skip_while(|line| !line.starts_with("stopping, as "))
+        .filter(|line| line.starts_with(DRAWN_AT_ONCE) || line.starts_with(FADES))
+        .collect()
+}
+
+/// The frames of `concealed`, what the compositor said after
+/// [`CONCEALED`].
+fn frames(concealed: &str) -> Option<u32> {
+    concealed
+        .split_once(" ms in ")?
+        .1
+        .strip_suffix(" frames")?
+        .parse()
+        .ok()
+}
 
 /// What the compositor says as logind's SIGHUP asks it to stop.
 const STOPPING_AT_SIGHUP: &str = "stopping, as SIGHUP asked";
@@ -692,15 +734,11 @@ fn asked<'a>(lines: &[&'a str]) -> Vec<&'a str> {
 /// fade through the passage: its 200 ms or more, in two frames or more --
 /// its start and its end.
 fn faded_through_the_passage(concealed: &str) -> bool {
-    let Some((took, frames)) = concealed.split_once(" ms in ") else {
-        return false;
-    };
     let passage = atomos_motion::MICROSECONDS / 1000;
-    took.parse::<i64>().is_ok_and(|took| took >= passage)
-        && frames
-            .strip_suffix(" frames")
-            .and_then(|frames| frames.parse::<u32>().ok())
-            .is_some_and(|frames| frames >= 2)
+    concealed
+        .split_once(" ms in ")
+        .is_some_and(|(took, _)| took.parse::<i64>().is_ok_and(|took| took >= passage))
+        && frames(concealed).is_some_and(|frames| frames >= 2)
 }
 
 /// The session `first` left nothing, as `said` shows: its scope holds no
@@ -763,8 +801,8 @@ fn the_signals_that_stop_the_compositor_are_read_wherever_they_stand() {
     // at once in a slow frame, SIGHUP read after it.
     let apart = [
         STOPPING_AT_SIGTERM,
-        "the content is concealed at once: a frame of the whole screen takes 438 ms to draw, \
-         longer than the passage's 200 ms",
+        "the passage is drawn at once: a frame of the whole screen takes 438 ms to draw, the \
+         median of the last 5, the passage's 200 ms or longer",
         "the content was concealed over 0 ms in 1 frames",
         STOPPING_AT_SIGHUP,
         "the handover frame is left on the screen for its next holder",
@@ -789,4 +827,32 @@ fn a_concealing_fades_through_the_passage_in_its_time_and_two_frames_or_more() {
     assert!(!faded_through_the_passage("200 ms"));
     assert!(!faded_through_the_passage("a ms in 2 frames"));
     assert!(!faded_through_the_passage("200 ms in two frames"));
+}
+
+#[test]
+fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
+    // The figures of the desktop image's logout on build13 (2026-12-24):
+    // a reveal at the login cut by a late frame, then the concealing judged
+    // to fade as it started, by too few whole frames, and drawn at once at
+    // a frame that came late.
+    let lines = [
+        "the passage is drawn at once: a frame came 812 ms after the one before, the passage's \
+         200 ms or longer",
+        STOPPING_AT_SIGTERM,
+        "the passage fades through its 200 ms: the screen's pace is not known: 2 frame(s) of \
+         the whole screen timed, 3 wanted, and 5 of a part, none of which tells it too slow",
+        STOPPING_AT_SIGHUP,
+        "the passage is drawn at once: a frame came 1965 ms after the one before, the \
+         passage's 200 ms or longer",
+        "the content was concealed over 1972 ms in 3 frames",
+    ];
+    let judged = judgments(&lines);
+    assert_eq!(judged, [lines[2], lines[4]]);
+    assert_eq!(frames("1972 ms in 3 frames"), Some(3));
+    assert_eq!(frames("1972 ms"), None);
+    assert_eq!(
+        judgments(&lines[..1]),
+        Vec::<&str>::new(),
+        "not asked to stop"
+    );
 }

@@ -8,9 +8,10 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Device, Network, PersonBus, RENDER_NODES, Recovery, Restart, Screen, Service, Session,
-    User,
+    self, Device, Network, PersonBus, PersonsOwn, RENDER_NODES, Recovery, Restart, Screen, Service,
+    Session, User,
 };
+use atomos_programs::{HomeBase, HomePlace};
 
 use common::units::{directives, plain, unit_of};
 
@@ -367,4 +368,137 @@ fn a_program_in_front_of_a_person_sees_no_process_but_its_own() {
         ..program
     });
     assert!(!shared.contains("PrivatePIDs"), "{shared}");
+}
+
+/// The places of the home the test's program sees: one read, one written,
+/// and a second below a base another is below, whose variable is said once.
+const PLACES: [HomePlace; 3] = [
+    HomePlace {
+        base: HomeBase::Config,
+        name: "dconf",
+        writes: false,
+    },
+    HomePlace {
+        base: HomeBase::Cache,
+        name: "fontconfig",
+        writes: true,
+    },
+    HomePlace {
+        base: HomeBase::Config,
+        name: "thing",
+        writes: true,
+    },
+];
+
+/// A program of a person's session -- a system unit of the person's, as
+/// the shell's parts are -- in the person's session slice, seeing of the
+/// person's own what it is given.
+fn of_the_person_s_session() -> Service {
+    let mut service = Service {
+        user: User::Fixed("ada".to_owned()),
+        slice: Some("user-1000-session.slice".to_owned()),
+        oom_score_adjust: Some(0),
+        persons_own: Some(PersonsOwn {
+            uid: 1000,
+            home: "/home/ada".to_owned(),
+            places: &PLACES,
+        }),
+        ..plain()
+    };
+    service.directories.runtime.push("thing".to_owned());
+    service
+}
+
+/// Requirement: a program of a person's session runs in the person's
+/// session slice and sees the person's runtime directory -- the bus, the
+/// settings' notification file -- and the places of the home it is given,
+/// read-only where it only reads, and nothing else of the home the baseline
+/// hides (D-20261222-2030, D-20261223-0720-3); and it is weighed for
+/// memory as it is told, where nothing else says a weight. Technique: the
+/// unit read back, directive by directive; a base two places are below
+/// said once.
+/// Oracle: systemd.exec(5)'s binds and systemd.resource-control(5)'s
+/// `Slice=`, and the variables GLib, GDBus and dconf read
+/// (`XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_CONFIG_HOME`,
+/// `XDG_CACHE_HOME`).
+#[test]
+fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own() {
+    let unit = unit_of(&of_the_person_s_session());
+    let rendered = directives(&unit);
+    assert_eq!(rendered["Slice"], "user-1000-session.slice");
+    assert_eq!(rendered["OOMScoreAdjust"], "0");
+    assert!(
+        !unit_of(&plain()).contains("OOMScoreAdjust="),
+        "a service told no weight says one"
+    );
+    assert_eq!(rendered["User"], "ada");
+    // Its own runtime directory, the person's below it.
+    assert_eq!(rendered["RuntimeDirectory"], "thing");
+    for line in [
+        "BindPaths=/run/user/1000:/run/thing/runtime",
+        "BindReadOnlyPaths=-/home/ada/.config/dconf:/run/thing/config/dconf",
+        "BindPaths=-/home/ada/.cache/fontconfig:/run/thing/cache/fontconfig",
+        "BindPaths=-/home/ada/.config/thing:/run/thing/config/thing",
+        "Environment=XDG_RUNTIME_DIR=/run/thing/runtime",
+        "Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/thing/runtime/bus",
+        "Environment=XDG_CONFIG_HOME=/run/thing/config",
+        "Environment=XDG_CACHE_HOME=/run/thing/cache",
+        // The rest of the home stays hidden.
+        "ProtectHome=yes",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}: {unit}"
+        );
+    }
+    assert_eq!(
+        unit.lines()
+            .filter(|written| written.starts_with("Environment=XDG_CONFIG_HOME="))
+            .count(),
+        1,
+        "{unit}"
+    );
+}
+
+/// Requirement: a program of a person's session is said one way only: as
+/// the person, below one runtime directory of its own, told what it sees
+/// by the writer alone. Technique: equivalence partitioning of the ways it
+/// could be written otherwise. Oracle: the refusal names the service and
+/// what it is to be.
+#[test]
+fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() {
+    let mut dynamic = of_the_person_s_session();
+    dynamic.user = User::Dynamic;
+    let mut none = of_the_person_s_session();
+    none.directories.runtime.clear();
+    let mut two = of_the_person_s_session();
+    two.directories.runtime.push("other".to_owned());
+    let mut set = of_the_person_s_session();
+    set.environment
+        .insert("XDG_CONFIG_HOME".to_owned(), "/x".to_owned());
+    for (service, said) in [
+        (
+            dynamic,
+            "thing sees a person's own, and runs as no named account: it runs as the person",
+        ),
+        (
+            none,
+            "thing sees a person's own below its runtime directory, and has 0 of them: it has one",
+        ),
+        (
+            two,
+            "thing sees a person's own below its runtime directory, and has 2 of them: it has one",
+        ),
+        (
+            set,
+            "thing sets XDG_CONFIG_HOME, which it is told as it sees a person's own: said once",
+        ),
+    ] {
+        let error = systemd::install(&mut Rootfs::new(), &service).expect_err(said);
+        assert!(
+            atomos_error::said(&error).contains(said),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
 }

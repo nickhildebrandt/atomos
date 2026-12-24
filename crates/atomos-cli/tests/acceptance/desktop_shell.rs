@@ -1,0 +1,1497 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The shell on a booted desktop (roadmap M22.12, M22.13; decisions
+//! D-20261222-2030, D-20261223-0720-3, D-20261223-0822): each of its
+//! components a system unit of its own, run as the person in the person's
+//! session slice, started by the system's service manager with the session
+//! and granted its role by the compositor by that unit -- and by nothing a
+//! process of the person's can take: the person's own process may not
+//! join a component's group. Its top bar drawn, its quick settings opened
+//! and closed from the bar; a component killed started again at its wait, a
+//! crash loop's waits growing and never given up, a component that fails at
+//! once at every start started again at a bounded pace and back once it
+//! runs, and a new session's starts counted afresh (the coordinator's ruling of 2026-12-23 22:15). A
+//! setting she changes in her first session on a fresh account followed by
+//! the bar, as the places of her home it reads are made hers before it;
+//! and settings a link of hers hands the bar that are not hers not read.
+//!
+//! Everything read is printed under lines that start [`READ`], so that a
+//! run is read back, not only judged.
+
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md \u{a7}6b)"
+)]
+
+use std::cell::RefCell;
+use std::io::BufRead as _;
+use std::path::Path;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
+
+use atomos_testkit::qemu::Machine;
+use atomos_testkit::screen::{Button, Picture};
+use atomos_testkit::timeout::Timeout;
+
+use super::desktop::SCREEN;
+use super::pooled::as_root;
+
+/// What starts every line that names a part of the readout.
+pub(crate) const READ: &str = "READ shell";
+
+/// The top bar's colour, `#000000`, as the shell's stylesheet draws it
+/// (`atomos-shell`'s `data/style.css`, `.panel`, gnome-shell's
+/// `_panel.scss`).
+const BAR: [u8; 3] = [0, 0, 0];
+
+/// The rows of the screen the bar takes at the least: `min-height: 2.2em`
+/// at the Desktop's 11 pt Cantarell is some 30 pixels.
+const BAR_ROWS: usize = 24;
+
+/// Where the system area of the bar is on the 1280x800 screen, which opens
+/// the quick settings: the right end of the bar, at its middle.
+const SYSTEM_AREA: (u32, u32) = (1250, 12);
+
+/// The first wait of a part's unit before it starts the part again
+/// (`RestartSec=`), in seconds.
+const FIRST_WAIT: f64 = 0.1;
+
+/// The steps a part's unit's waits grow in to the longest
+/// (`RestartSteps=`).
+const STEPS: f64 = 6.0;
+
+/// How much later than its wait a restart may be scheduled, in seconds:
+/// systemd's timer for it is given no accuracy, which sd-event takes as
+/// its default of 250 ms, to wake together with others; and the journal's
+/// stamps on top.
+const WAIT_SLACK: f64 = 0.3;
+
+/// How many times a component is killed in a row for its unit's waits to
+/// grow: seven, the last of which waits the longest, 5 s (100 ms growing in
+/// six steps).
+const LOOP: usize = 7;
+
+/// The longest wait of a part's unit before it starts the part again
+/// (`RestartMaxDelaySec=`), and what a start and its end take on top of
+/// it on a loaded machine.
+const LONGEST_WAIT: f64 = 5.0;
+
+/// The margin a start of the shell takes beyond its unit's wait, in
+/// seconds: GTK's start in software on a loaded build machine.
+const START_MARGIN: f64 = 3.0;
+
+/// The unit of the shell's part `part`.
+fn unit(part: &str) -> String {
+    atomos_peer::unit::session_part(atomos_programs::SHELL.name, part)
+}
+
+/// One property of a unit, as systemd says it.
+fn property(port: u16, root: &Path, unit: &str, name: &str) -> String {
+    as_root(
+        port,
+        root,
+        &format!("systemctl show --property={name} --value {unit}"),
+    )
+    .trim()
+    .to_owned()
+}
+
+/// Every component runs in its unit, as `ada`, directly in her session
+/// slice -- and so in her account's, `user-<uid>.slice`, under her bound
+/// (Q-229) --, started again whenever it ends by itself and never given up,
+/// and upheld by the session's unit; the compositor served each its role,
+/// twice (the private protocol's connection and GTK's); and a process of
+/// hers may not join a component's group: the kernel refuses her the
+/// write, as the group is root's.
+pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path, &Path)) {
+    let uid = as_root(port, root, "id -u ada").trim().to_owned();
+    let uid: u32 = uid
+        .parse()
+        .unwrap_or_else(|_| panic!("ada's id is no number: {uid}"));
+    let slice = atomos_peer::unit::session_slice(uid);
+    let served = as_root(
+        port,
+        root,
+        // By its process, as the logout's readout reads it: the session
+        // logind opens for it is its scope's, not its unit's.
+        "journalctl --no-pager --quiet -b -o cat \
+         _PID=$(systemctl show --property=MainPID --value atomos-desktop.service)",
+    );
+    let upheld = property(port, root, "atomos-desktop.service", "Upholds");
+    println!("{READ} the session's unit upholds: {upheld}");
+    // What the session holds beside its parts, for the parts' share of it.
+    let session = as_root(
+        port,
+        root,
+        &format!(
+            "systemctl show --property=MemoryCurrent,MemoryPeak atomos-desktop.service \
+             user-{uid}.slice"
+        ),
+    );
+    println!("{READ} the session's and her slice's memory:\n{session}");
+    her_session_slice_is_held_as_her_account(port, root, uid, &slice);
+    for part in atomos_programs::SHELL_PARTS {
+        let unit = unit(part);
+        assert!(
+            upheld.split_whitespace().any(|held| held == unit),
+            "{unit} is not upheld: {upheld}"
+        );
+        let shown = as_root(
+            port,
+            root,
+            &format!(
+                "systemctl show --property=ActiveState,User,ControlGroup,Slice,MainPID,Restart,\
+                 StartLimitIntervalUSec,MemoryCurrent,MemoryPeak {unit}"
+            ),
+        );
+        let parts_of = as_root(
+            port,
+            root,
+            &format!(
+                "grep -E '^(anon|file|kernel|shmem) ' \
+                 /sys/fs/cgroup/user.slice/user-{uid}.slice/{slice}/{unit}/memory.stat"
+            ),
+        );
+        println!("{READ} {unit}\n{shown}\nits memory, by kind:\n{parts_of}");
+        for wanted in [
+            "ActiveState=active".to_owned(),
+            "User=ada".to_owned(),
+            format!("Slice={slice}"),
+            format!("ControlGroup=/user.slice/user-{uid}.slice/{slice}/{unit}"),
+            "Restart=on-failure".to_owned(),
+            "StartLimitIntervalUSec=0".to_owned(),
+        ] {
+            assert!(
+                shown.lines().any(|line| line == wanted),
+                "{wanted}: {shown}"
+            );
+        }
+        // Its process now, whose two connections were each served so.
+        let pid = property(port, root, &unit, "MainPID");
+        let line = format!("the shell's {part} is served, process {pid} of its unit {unit}");
+        let lines: Vec<&str> = served.lines().filter(|said| *said == line).collect();
+        println!("{READ} the compositor on {unit}\n{}", lines.join("\n"));
+        assert!(
+            lines.len() >= 2,
+            "the compositor did not serve both connections of {unit} in its role"
+        );
+    }
+    // No process of hers may reach into a part's memory to act as it
+    // (Yama's mode 2, the hardening's): the grant by unit rests on it.
+    let traced = as_root(port, root, "cat /proc/sys/kernel/yama/ptrace_scope");
+    println!("{READ} Yama's ptrace scope: {}", traced.trim());
+    assert_eq!(traced.trim(), "2");
+    // The person's own process, asked to join the panel's group: refused by
+    // the kernel, the group being root's.
+    let group = format!(
+        "/sys/fs/cgroup/user.slice/user-{uid}.slice/{slice}/{}/cgroup.procs",
+        unit("panel")
+    );
+    let joined = super::desktop::as_ada(
+        port,
+        key,
+        &format!("(echo $$ > {group}) 2>&1 || echo refused"),
+        "her login could not ask to join the panel's group",
+    );
+    println!("{READ} her process asked to join the panel's group\n{joined}");
+    assert!(
+        joined.contains("Permission denied") && joined.trim_end().ends_with("refused"),
+        "{joined}"
+    );
+    no_part_waits_for_a_service_the_image_lacks(port, root);
+}
+
+/// What GLib says of a D-Bus call that waited its whole deadline for an
+/// answer (`G_IO_ERROR_TIMED_OUT`): the providers' second
+/// (`atomos_shell::providers::DEADLINE_MILLISECONDS`), or GDBus's 25 s.
+const WAITED_IN_VAIN: &str = "Timeout was reached";
+
+/// Where the person's bus finds the owners it can start, each by its name.
+const ACTIVATABLE: &str = "/usr/share/dbus-1/services";
+
+/// A service the image does not carry -- the settings daemon, the
+/// notification daemon, the network's half -- leaves the parts' controls
+/// of it unavailable, and nothing waits for it (the brief's Do 2): the
+/// parts ask their owners only by watching their names and by calls that
+/// return as they are answered, so a name with no owner and no activation
+/// is refused by the bus at once. Read here: which of those names the
+/// person's bus could start, each part's calls the bus refused for want of
+/// an owner, and every call of a part's that waited its deadline out --
+/// each to an owner the image carries, one the bus can start: an app still
+/// starting that answered late, never one the image lacks.
+fn no_part_waits_for_a_service_the_image_lacks(port: u16, root: &Path) {
+    let activatable = as_root(
+        port,
+        root,
+        &format!(
+            "ls {ACTIVATABLE} | grep -E 'SettingsDaemon|Notifications1|NetworkManager' || echo none"
+        ),
+    );
+    println!("{READ} the owners of the quick settings the person's bus can start:\n{activatable}");
+    for part in atomos_programs::SHELL_PARTS {
+        let unit = unit(part);
+        let journal = format!("journalctl --no-pager --quiet -b -o cat -u {unit}");
+        let refused = as_root(
+            port,
+            root,
+            &format!("{journal} | grep -E 'ServiceUnknown|NameHasNoOwner'; true"),
+        );
+        let waited = as_root(
+            port,
+            root,
+            &format!("{journal} | grep '{WAITED_IN_VAIN}'; true"),
+        );
+        println!(
+            "{READ} {unit}: its calls the bus refused for want of an owner:\n{refused}\nits calls \
+             that waited their deadline out:\n{waited}"
+        );
+        for line in waited.lines() {
+            let owner = owner_waited_for(line)
+                .unwrap_or_else(|| panic!("{unit} waited for an owner it does not name: {line}"));
+            assert!(
+                carried(port, root, owner),
+                "{unit} waited for {owner}, which the image does not carry: {line}"
+            );
+        }
+    }
+    // The breaker: a deadline run out on the settings daemon, which the
+    // image does not carry, is judged one the check refuses.
+    let absent = "de.ts13.atomos.SettingsDaemon";
+    let line =
+        format!("the brightness could not be read: {absent} did not answer: {WAITED_IN_VAIN}");
+    assert_eq!(owner_waited_for(&line), Some(absent));
+    assert!(
+        !carried(port, root, absent),
+        "the breaker's owner is one the image carries: {absent}"
+    );
+}
+
+/// The bus name a part's line of a call that ran out its deadline names:
+/// its first word of three dotted parts or more, made of a name's letters
+/// alone.
+fn owner_waited_for(line: &str) -> Option<&str> {
+    line.split_whitespace().find(|word| {
+        word.matches('.').count() >= 2
+            && word
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
+    })
+}
+
+/// Whether the image carries `owner`: the person's bus can start it, by
+/// its file in [`ACTIVATABLE`].
+fn carried(port: u16, root: &Path, owner: &str) -> bool {
+    let file = format!("{ACTIVATABLE}/{owner}.service");
+    as_root(port, root, &format!("ls {file} 2>&1; true")).trim() == file
+}
+
+/// Her session slice, the parts', held as her account and within it: its
+/// bounds the kernel's own are her slice's -- not an account's quarter,
+/// which a drop-in over `user-.slice` reaches by the name's prefix.
+fn her_session_slice_is_held_as_her_account(port: u16, root: &Path, uid: u32, slice: &str) {
+    let account = format!("/sys/fs/cgroup/user.slice/user-{uid}.slice");
+    let bounds = as_root(
+        port,
+        root,
+        &format!(
+            "for group in {account} {account}/{slice}; do \
+             echo $(cat $group/memory.max $group/memory.swap.max $group/memory.low); done"
+        ),
+    );
+    println!("{READ} her slice's and her session slice's max, swap max and low:\n{bounds}");
+    // What systemd read for the session slice: the drop-ins it took, and
+    // the files beside them.
+    let read = as_root(
+        port,
+        root,
+        &format!(
+            "systemctl show --property=DropInPaths,MemoryMax,MemorySwapMax,MemoryLow {slice}; \
+             ls -la /etc/systemd/system/{slice}.d /etc/systemd/system/user-.slice.d"
+        ),
+    );
+    println!("{READ} what systemd read for her session slice:\n{read}");
+    let bounds: Vec<&str> = bounds.lines().collect();
+    assert!(
+        bounds.len() == 2 && bounds[0] == bounds[1] && !bounds[0].starts_with("max "),
+        "her session slice is not held as her account: {bounds:?}"
+    );
+}
+
+/// The share of the top `rows` rows of `picture` in `colour`, give or take
+/// `slack`.
+fn top_share(picture: &Picture, rows: usize, colour: [u8; 3], slack: u8) -> f64 {
+    let top = &picture.pixels[..picture.width * rows];
+    let near = |pixel: &&[u8; 3]| {
+        pixel
+            .iter()
+            .zip(colour)
+            .all(|(have, want)| have.abs_diff(want) <= slack)
+    };
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a share of some ten thousand pixels"
+    )]
+    let share = top.iter().filter(near).count() as f64 / top.len() as f64;
+    share
+}
+
+/// The smallest rectangle, `[left, top, right, bottom]`, holding every
+/// pixel in which `before` and `after` differ, and how many differ: what
+/// moved between them, or nothing.
+fn moving(before: &Picture, after: &Picture) -> Option<([usize; 4], usize)> {
+    let mut found: Option<([usize; 4], usize)> = None;
+    for (at, (one, other)) in before.pixels.iter().zip(&after.pixels).enumerate() {
+        if one != other {
+            let (x, y) = (at % before.width, at / before.width);
+            let ([left, top, right, bottom], count) = found.unwrap_or(([x, y, x, y], 0));
+            found = Some((
+                [left.min(x), top.min(y), right.max(x), bottom.max(y)],
+                count + 1,
+            ));
+        }
+    }
+    found
+}
+
+/// The part of the screen the quick settings cover once open, `[left,
+/// top, right, bottom)`: inside the menu, which hangs from the right end of
+/// the bar, 455 pixels wide and some 130 high on the 1280x800 screen with
+/// its toggles. The apps' windows behind it move -- the System Monitor's
+/// graphs redraw every second -- so the menu is judged here alone.
+const MENU: [usize; 4] = [840, 50, 1270, 130];
+
+/// How many pixels of `region` differ between `one` and `other`, give or
+/// take `slack`, and how many it holds.
+fn differing_in(
+    one: &Picture,
+    other: &Picture,
+    [left, top, right, bottom]: [usize; 4],
+) -> (usize, usize) {
+    let mut differ = 0;
+    for y in top..bottom {
+        for x in left..right {
+            let at = y * one.width + x;
+            if one.pixels[at]
+                .iter()
+                .zip(other.pixels[at])
+                .any(|(a, b)| a.abs_diff(b) > 2)
+            {
+                differ += 1;
+            }
+        }
+    }
+    (differ, (right - left) * (bottom - top))
+}
+
+/// The first screen with the bar drawn across the top and its clock in
+/// it: a frame the bar committed whole, whatever the apps below it redraw.
+/// Each screen looked at as [`super::desktop::first_screen_that`] looks;
+/// within [`Timeout::Answer`].
+fn bar_drawn(machine: &Machine, what: &str) -> Picture {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    super::desktop::first_screen_that(machine, what, |now| {
+        assert!(Instant::now() < deadline, "{what}: the bar was not drawn");
+        top_share(now, BAR_ROWS, BAR, 8) > 0.85 && clock_width(now) > 0
+    })
+}
+
+/// The top bar is drawn across the top of the screen, and the quick
+/// settings open from its system area, cover a part of the screen below
+/// the bar, and close again by Escape, leaving the screen as it was.
+pub(crate) fn the_bar_is_drawn_and_its_quick_settings_open_and_close(machine: &Machine) {
+    let desktop = bar_drawn(machine, "the desktop with its bar");
+    let bar = top_share(&desktop, BAR_ROWS, BAR, 8);
+    println!("{READ} the bar's colour in the top {BAR_ROWS} rows: {bar:.4}");
+    // The bar's text and icons are white on it: most of it is black.
+    assert!(bar > 0.85, "no top bar is drawn: {bar:.4} of the top rows");
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::click(&mut qmp, SYSTEM_AREA, SCREEN, Button::Left, 1)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    // The menu covers its part of the screen: most of it differs.
+    let open = super::desktop::first_screen_that(machine, "the quick settings open", |now| {
+        let (differ, all) = differing_in(&desktop, now, MENU);
+        differ * 2 > all
+    });
+    let (covered, all) = differing_in(&desktop, &open, MENU);
+    println!("{READ} the quick settings opened: {covered} of the menu's {all} pixels changed");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the menu's rest, the case's subject: what still moves on the screen a second after it opened is read after that span, and no event says that nothing moves"
+    )]
+    std::thread::sleep(Duration::from_secs(1));
+    let later = machine
+        .screen()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    println!(
+        "{READ} what moves on the screen within a second, the quick settings open: {:?}",
+        moving(&open, &later)
+    );
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The pointer away from the bar, where it hovers over nothing.
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (640, 700), SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // What was behind the menu is shown again: little of it differs.
+    let closed = super::desktop::first_screen_that(machine, "the quick settings closed", |now| {
+        let (differ, all) = differing_in(&desktop, now, MENU);
+        differ * 20 < all
+    });
+    let (left_over, _) = differing_in(&desktop, &closed, MENU);
+    let left = top_share(
+        &bar_drawn(machine, "the bar, the quick settings closed"),
+        BAR_ROWS,
+        BAR,
+        8,
+    );
+    println!(
+        "{READ} the quick settings closed: {left_over} of the menu's {all} pixels differ from \
+         before, the bar {left:.4}"
+    );
+    assert!(
+        left > 0.85,
+        "the bar went with the quick settings: {left:.4}"
+    );
+}
+
+/// The columns of the bar's middle, where its clock is: the screen's middle
+/// half, wide of the activities' button and the system area.
+const CLOCK_COLUMNS: std::ops::Range<usize> = 320..960;
+
+/// The setting the bar is seen to follow: whether its clock shows the
+/// weekday, which gnome-desktop's schema has off and which adds a word of
+/// some 25 pixels in front of the date.
+const WEEKDAY: &str = "/org/gnome/desktop/interface/clock-show-weekday";
+
+/// How many columns wider the clock is with its weekday at the least:
+/// the columns its word lights vary with the day -- 14 for a Friday's
+/// "Fri", the run of 2026-12-25 on build13, its letters narrow --, and 10
+/// holds every day's word with room, well clear of [`CLOCK_SLACK`].
+const WEEKDAY_COLUMNS: usize = 10;
+
+/// How many columns the clock's width may change by itself: a minute's
+/// digits drawn wider or narrower than the last's.
+const CLOCK_SLACK: usize = 4;
+
+/// The runtime drop-in that hides the person's settings from the bar: it
+/// empties the unit's binds -- systemd keeps `BindPaths=` and
+/// `BindReadOnlyPaths=` in one list, which an empty assignment of either
+/// resets -- and binds the person's runtime directory again, so that the
+/// bar still has her bus, and her settings alone are not there.
+const UNBOUND: &str = "50-unbound.conf";
+
+/// The width of the bar's clock in `picture`: the columns of
+/// [`CLOCK_COLUMNS`] with a light pixel in the bar's rows, as its text is
+/// white on the black bar.
+fn clock_width(picture: &Picture) -> usize {
+    CLOCK_COLUMNS
+        .filter(|x| {
+            (0..BAR_ROWS).any(|y| {
+                picture.pixels[y * picture.width + x]
+                    .iter()
+                    .all(|channel| *channel > 128)
+            })
+        })
+        .count()
+}
+
+/// The bar's clock widths seen until one is `ends`, within
+/// [`Timeout::Answer`]: each screen's width, the ending one last. dconf's
+/// writer tells GSettings on the bus, and the clock is drawn anew at the
+/// next frame -- within some 2.5 s on a loaded build machine, drawn in
+/// software.
+fn clock_until(machine: &Machine, what: &str, ends: impl Fn(usize) -> bool) -> Vec<usize> {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let seen = RefCell::new(Vec::new());
+    super::desktop::first_screen_that(machine, what, |now| {
+        let width = clock_width(now);
+        let mut seen = seen.borrow_mut();
+        seen.push(width);
+        assert!(
+            Instant::now() < deadline,
+            "{what}: never followed: {seen:?}"
+        );
+        ends(width)
+    });
+    seen.into_inner()
+}
+
+/// The runtime drop-in that holds the top bar's start while [`HELD`] is
+/// there.
+const HOLD: &str = "60-held.conf";
+
+/// The file whose being there holds the top bar's start.
+const HELD: &str = "/run/atomos-shell-panel-held";
+
+/// The panel's unit started anew, after `prepared`, where given, is run as
+/// root: the clock's width once the compositor served the new process and
+/// its bar is drawn still. The unit's start is held while it is stopped,
+/// by a runtime drop-in's condition on [`HELD`] -- the compositor's unit
+/// upholds it (`Upholds=`) and would start it again at once, and a runtime
+/// mask does not hide a unit of `/etc/systemd/system` -- so that a frame
+/// without the bar is drawn before the new bar: a restart takes some
+/// 100 ms, less than the frame a machine drawing in software may take, and
+/// the new bar's clock may be as wide as the old one's.
+fn the_bar_again(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    prepared: Option<&str>,
+    what: &str,
+) -> usize {
+    let unit = unit("panel");
+    let drop_ins = format!("/run/systemd/system/{unit}.d");
+    if let Some(script) = prepared {
+        as_root(port, root, script);
+    }
+    let now = as_root(port, root, "date +%s.%N");
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    let asked = Instant::now();
+    as_root(
+        port,
+        root,
+        &format!(
+            "mkdir -p {drop_ins} && printf '[Unit]\\nConditionPathExists=!{HELD}\\n' > \
+             {drop_ins}/{HOLD} && touch {HELD} && systemctl daemon-reload && systemctl stop {unit}"
+        ),
+    );
+    let stopped = Instant::now();
+    // The old bar gone first: a frame without a bar across the top, the
+    // time from the stop to it, and each frame's bar and clock, read.
+    let deadline = stopped + Timeout::Answer.duration();
+    let frames = RefCell::new(Vec::new());
+    super::desktop::first_screen_that(machine, what, |now| {
+        let share = top_share(now, BAR_ROWS, BAR, 8);
+        let width = clock_width(now);
+        let mut frames = frames.borrow_mut();
+        frames.push(format!(
+            "{:.2}s {share:.2} {width}",
+            stopped.elapsed().as_secs_f64()
+        ));
+        assert!(
+            Instant::now() < deadline,
+            "{what}: the old bar stayed: {frames:?}"
+        );
+        share < 0.85 || width == 0
+    });
+    let gone = asked.elapsed().as_secs_f64();
+    let frames = frames.into_inner();
+    as_root(
+        port,
+        root,
+        &format!(
+            "rm {drop_ins}/{HOLD} {HELD} && rmdir --ignore-fail-on-non-empty {drop_ins} && \
+             systemctl daemon-reload && systemctl start {unit}"
+        ),
+    );
+    // The panel's process ended, by the machine's clock from just before
+    // the stop was asked: the time from its end to the first frame
+    // without its bar is the screen's lag behind the kill (block
+    // 00-ghostframe), read across the two clocks within the one SSH
+    // answer between them.
+    let ended = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("Stopped {unit}"),
+        Timeout::Answer.duration(),
+    );
+    println!(
+        "{READ} {what}: the panel's process ended {:.2} s after the restart was asked; the first \
+         frame without its bar {:.2} s after its end",
+        ended - since,
+        gone - (ended - since)
+    );
+    let served = said_in_the_journal(
+        port,
+        root,
+        since,
+        "the shell's panel is served, process",
+        Timeout::Answer.duration(),
+    );
+    let width = clock_width(&bar_drawn(machine, what));
+    println!(
+        "{READ} {what}: frames from its restart until the old bar was gone (time, bar, clock): \
+         {frames:?}; served {:.2} s after the restart began; drawn still after {:.2} s",
+        served - since,
+        stopped.elapsed().as_secs_f64()
+    );
+    width
+}
+
+/// The place of her home the bar reads -- her settings' -- and its base
+/// are hers, 0700, before any setting is made.
+fn her_home_places_are_hers(port: u16, root: &Path) {
+    let places = as_root(
+        port,
+        root,
+        "stat -c '%n %U %a %F' /home/ada/.config /home/ada/.config/dconf; ls -A \
+         /home/ada/.config/dconf",
+    );
+    println!("{READ} the places of her home the bar sees, before any setting:\n{places}");
+    for place in [".config", ".config/dconf"] {
+        assert!(
+            places
+                .lines()
+                .any(|line| line == format!("/home/ada/{place} ada 700 directory")),
+            "{place}: {places}"
+        );
+    }
+    a_link_of_hers_is_not_followed_out_of_her_home(port, root);
+}
+
+/// The image's rule of her home's places, applied by systemd-tmpfiles as
+/// root, as the boot applies it, to a home of hers -- a directory of a
+/// root's one, `/var/tmp`, made hers -- whose `.config` she made a link to
+/// a directory of root's: systemd refuses the path's passing from her
+/// directory to root's ("unsafe path transition"), makes nothing through
+/// the link, and ends with `EX_CANTCREAT`, which
+/// `systemd-tmpfiles-setup.service` counts a success (tmpfiles.d(5)).
+fn a_link_of_hers_is_not_followed_out_of_her_home(port: u16, root: &Path) {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "home=$(mktemp -d /var/tmp/atomos-home-XXXXXX) && target=$(mktemp -d \
+             /var/tmp/atomos-root-XXXXXX) && chown ada:ada \"$home\" && ln -s \"$target\" \
+             \"$home/.config\" && chown -h ada:ada \"$home/.config\" && sed \"s|/home/ada|$home|\" \
+             {rules} > \"$home.conf\"; systemd-tmpfiles --create \"$home.conf\" 2>&1; echo \"exit \
+             $?\"; ls -A \"$target\" | sed 's/^/through the link: /'; rm -rf \"$home\" \
+             \"$home.conf\" \"$target\"",
+            rules = atomos_modules::storage::SESSION_PLACES
+        ),
+    );
+    println!("{READ} a link of hers out of her home, as the boot applies the rule:\n{said}");
+    assert!(said.contains("Detected unsafe path transition"), "{said}");
+    assert!(said.lines().any(|line| line == "exit 73"), "{said}");
+    assert!(!said.contains("through the link: "), "{said}");
+}
+
+/// A setting changed in her first session on a fresh account is followed
+/// by the bar in that session (the coordinator's ruling (b) of 2026-12-23): the places of her home
+/// the bar reads were made hers before the session, empty, so that the bar
+/// sees the settings' database dconf's writer makes there. The clock shows
+/// the weekday as she turns it on and hides it as she turns it off; and
+/// the bar whose unit no longer binds her settings -- the breaker --
+/// follows neither, until the bind is back. Settings a link of hers hands
+/// it that are not hers it does not read
+/// ([`settings_not_hers_are_not_read`]).
+pub(crate) fn the_bar_follows_a_setting_she_changes_in_her_first_session(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    use super::desktop::{Setting, her_setting};
+
+    her_home_places_are_hers(port, root);
+    let narrow = clock_width(&bar_drawn(machine, "the bar before her setting"));
+    her_setting(port, key, WEEKDAY, Setting::Boolean(true));
+    let widened = clock_until(machine, "her weekday turned on", |width| {
+        width >= narrow + WEEKDAY_COLUMNS
+    });
+    println!("{READ} the clock {narrow} columns wide, its weekday turned on: {widened:?}");
+    assert!(
+        widened
+            .last()
+            .is_some_and(|width| *width >= narrow + WEEKDAY_COLUMNS),
+        "the bar did not follow her setting: {narrow} -> {widened:?}"
+    );
+    her_setting(port, key, WEEKDAY, Setting::Boolean(false));
+    let narrowed = clock_until(machine, "her weekday turned off", |width| {
+        width.abs_diff(narrow) <= CLOCK_SLACK
+    });
+    println!("{READ} its weekday turned off: {narrowed:?}");
+    assert!(
+        narrowed
+            .last()
+            .is_some_and(|width| width.abs_diff(narrow) <= CLOCK_SLACK),
+        "the bar did not follow her setting back: {narrow} -> {narrowed:?}"
+    );
+    // The breaker: the bar started without her settings bound sees neither
+    // the change nor the database, the whole time it is watched.
+    let unit = unit("panel");
+    let path = format!("/run/systemd/system/{unit}.d");
+    let uid = as_root(port, root, "id -u ada").trim().to_owned();
+    let own = unit.trim_end_matches(".service");
+    let unbound = the_bar_again(
+        machine,
+        (port, root),
+        Some(&format!(
+            "mkdir -p {path} && printf '[Service]\\nBindPaths=\\nBindPaths=/run/user/{uid}:/run/{own}/runtime\\n' \
+             > {path}/{UNBOUND} && systemctl daemon-reload"
+        )),
+        "the bar without her settings",
+    );
+    her_setting(port, key, WEEKDAY, Setting::Boolean(true));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the breaker's subject: that the bar does not follow is read after a span, four times the 2.5 s it took to follow where it could, and no event says that nothing is drawn"
+    )]
+    std::thread::sleep(Duration::from_secs(10));
+    let ignored = clock_width(&bar_drawn(machine, "the bar without her settings"));
+    println!(
+        "{READ} the bar without her settings bound, {unbound} columns, her weekday turned on: \
+         {ignored} columns 10 s later"
+    );
+    assert!(
+        ignored.abs_diff(unbound) <= CLOCK_SLACK,
+        "the breaker did not break: the bar followed a setting it cannot read: {unbound} -> \
+         {ignored}"
+    );
+    let bound = the_bar_again(
+        machine,
+        (port, root),
+        Some(&format!("rm -r {path} && systemctl daemon-reload")),
+        "the bar with her settings again",
+    );
+    let seen = as_root(
+        port,
+        root,
+        &format!(
+            "ls -la /home/ada/.config/dconf; grep -c -a clock-show-weekday \
+             /home/ada/.config/dconf/user; systemctl show --property=BindPaths \
+             --property=BindReadOnlyPaths {unit}; nsenter --target=$(systemctl show \
+             --property=MainPID --value {unit}) --mount ls -la /run/{own}/config/dconf; \
+             journalctl --no-pager --quiet -b -o cat -u {unit} -n 5"
+        ),
+    );
+    println!(
+        "{READ} the bar with her settings bound again: {bound} columns; what it sees:\n{seen}"
+    );
+    assert!(
+        bound >= narrow + WEEKDAY_COLUMNS,
+        "the bar did not read her setting as it started: {narrow} -> {bound}"
+    );
+    her_setting(port, key, WEEKDAY, Setting::Boolean(false));
+    let back = clock_until(machine, "her weekday turned off again", |width| {
+        width.abs_diff(narrow) <= CLOCK_SLACK
+    });
+    assert!(
+        back.last()
+            .is_some_and(|width| width.abs_diff(narrow) <= CLOCK_SLACK),
+        "{back:?}"
+    );
+    settings_not_hers_are_not_read(machine, (port, key, root), narrow);
+}
+
+/// The words the bar says, once it was handed settings that are not hers.
+const NOT_HERS: &str = "are not the person's own, and the part runs on their defaults: ";
+
+/// Requirement: the coordinator's ruling on the bind of a part's settings
+/// (block shellinimage, 2026-12-25) -- nothing she could not read herself
+/// is read by a part. systemd binds her settings' directory as root,
+/// following a link she lays where it would be; the bar judges the
+/// directory mounted, not the path. Technique: a link of hers, to two
+/// directories she cannot reach -- root's, below `/root`, and another
+/// person's (the next uid's), below a home of theirs that is `0700` --,
+/// each holding her own database with the weekday turned on, readable
+/// once reached; the bar started anew over each. Oracle: the bar shows
+/// the clock `narrow`, her own setting's, never the weekday the foreign
+/// database holds; it says so in one line, by the owner it found; and the
+/// place stands read-only in its mount table. Her own directory back, the
+/// bar reads hers again and says nothing of it.
+fn settings_not_hers_are_not_read(
+    machine: &Machine,
+    (port, key, root): (u16, &Path, &Path),
+    narrow: usize,
+) {
+    use super::desktop::{Setting, as_ada, her_setting};
+
+    let unit = unit("panel");
+    let own = unit.trim_end_matches(".service");
+    let place = format!("/run/{own}/config/dconf");
+    let uid: u32 = as_root(port, root, "id -u ada")
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("ada's uid"));
+    let other = uid + 1;
+    her_setting(port, key, WEEKDAY, Setting::Boolean(true));
+    let laid = as_root(
+        port,
+        root,
+        &format!(
+            "install -d -m 700 /root/foreign && install -d -m 755 /root/foreign/dconf && \
+             install -m 644 /home/ada/.config/dconf/user /root/foreign/dconf/user && \
+             install -d -m 700 -o {other} -g {other} /var/tmp/other && \
+             install -d -m 755 -o {other} -g {other} /var/tmp/other/dconf && \
+             install -m 644 -o {other} -g {other} /home/ada/.config/dconf/user \
+             /var/tmp/other/dconf/user && stat -c '%n %u %a' /root/foreign/dconf \
+             /var/tmp/other/dconf"
+        ),
+    );
+    println!("{READ} the directories she cannot reach, each with her weekday on:\n{laid}");
+    her_setting(port, key, WEEKDAY, Setting::Boolean(false));
+    for (foreign, owner) in [("/root/foreign/dconf", 0), ("/var/tmp/other/dconf", other)] {
+        as_ada(
+            port,
+            key,
+            &format!("mv ~/.config/dconf ~/.config/dconf.hers && ln -s {foreign} ~/.config/dconf"),
+            "her link laid",
+        );
+        let since = as_root(port, root, "date +%s.%N");
+        let width = the_bar_again(
+            machine,
+            (port, root),
+            None,
+            &format!("the bar over her link to {foreign}"),
+        );
+        let seen = as_root(
+            port,
+            root,
+            &format!(
+                "pid=$(systemctl show --property=MainPID --value {unit}); awk '$5 == \"{place}\" \
+                 {{print $6}}' /proc/$pid/mountinfo; journalctl --no-pager --quiet -o cat -u \
+                 {unit} --since=@{}",
+                since.trim()
+            ),
+        );
+        println!("{READ} the bar over her link to {foreign}: {width} columns; it says:\n{seen}");
+        assert!(
+            width.abs_diff(narrow) <= CLOCK_SLACK,
+            "the bar read the settings of {foreign}: {narrow} -> {width}"
+        );
+        let mut lines = seen.lines();
+        assert!(
+            lines
+                .next()
+                .is_some_and(|options| options.split(',').any(|option| option == "ro")),
+            "{place} is not read-only in the bar's namespace:\n{seen}"
+        );
+        let said: Vec<&str> = lines.filter(|line| line.contains(NOT_HERS)).collect();
+        assert_eq!(
+            said,
+            [format!(
+                "the settings handed at {place} {NOT_HERS}it is uid {owner}'s, not uid {uid}'s"
+            )],
+            "the bar did not say once whose settings it was handed:\n{seen}"
+        );
+        as_ada(
+            port,
+            key,
+            "rm ~/.config/dconf && mv ~/.config/dconf.hers ~/.config/dconf",
+            "her own directory back",
+        );
+    }
+    let since = as_root(port, root, "date +%s.%N");
+    let back = the_bar_again(
+        machine,
+        (port, root),
+        None,
+        "the bar over her own settings again",
+    );
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --no-pager --quiet -o cat -u {unit} --since=@{}; rm -r /root/foreign \
+             /var/tmp/other",
+            since.trim()
+        ),
+    );
+    assert!(
+        back.abs_diff(narrow) <= CLOCK_SLACK && !said.contains(NOT_HERS),
+        "the bar over her own settings again: {narrow} -> {back}:\n{said}"
+    );
+}
+
+/// A microsecond time from the start of a line of `journalctl -o
+/// short-unix`, in seconds.
+fn journal_seconds(line: &str) -> Option<f64> {
+    line.split_whitespace().next()?.parse().ok()
+}
+
+/// The time of the first line of the journal from `since` (a `short-unix`
+/// stamp) that contains `words`, waited for until `within`: the journal
+/// followed over one login, each line read as journald writes it, and the
+/// follow ended by the machine's own `timeout` at `within` should the line
+/// not come.
+fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: Duration) -> f64 {
+    let mut follow = super::login::ssh_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "timeout {} journalctl --no-pager --quiet -b -o short-unix --since=@{since:.6} \
+             --follow",
+            within.as_secs().max(1)
+        ),
+    )
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn()
+    .expect("ssh runs; the effect stage checks that it is installed");
+    let said = follow.stdout.take().expect("its output");
+    let mut last = std::collections::VecDeque::new();
+    let found = std::io::BufReader::new(said)
+        .lines()
+        .map_while(Result::ok)
+        .find_map(|line| {
+            let at = line
+                .contains(words)
+                .then(|| journal_seconds(&line))
+                .flatten();
+            if last.len() == 40 {
+                last.pop_front();
+            }
+            last.push_back(line);
+            at
+        });
+    let _killed = follow.kill();
+    let _ = follow.wait();
+    found.unwrap_or_else(|| {
+        panic!(
+            "{words:?} was not said within {within:?} from {since}:\n{}",
+            Vec::from(last).join("\n")
+        )
+    })
+}
+
+/// The wait of a part's unit before its `restart`-th restart in a
+/// session, in seconds: systemd's `RestartSteps=`, growing from
+/// [`FIRST_WAIT`] to [`LONGEST_WAIT`] by the same factor at each step.
+fn wait_before(restart: u32) -> f64 {
+    let step = f64::from(restart.saturating_sub(1)).min(STEPS);
+    FIRST_WAIT * (LONGEST_WAIT / FIRST_WAIT).powf(step / STEPS)
+}
+
+/// A killed panel's way back, in seconds from its unit's word of its end:
+/// when its unit scheduled its restart, when the compositor served its
+/// first connection; and the unit's count of restarts then.
+struct Back {
+    /// Its unit's wait: the end to the restart scheduled.
+    waited: f64,
+    /// The end to the new process's first connection served.
+    served: f64,
+    /// `NRestarts` once it is back.
+    restarts: u32,
+}
+
+/// The panel killed, and back ([`Back`]), its restart scheduled at its
+/// wait ([`wait_before`]) and its process served within
+/// [`Timeout::Answer`], a liveness bound: how long a start takes is the
+/// laptop's to measure (M22.12), not a loaded build machine's.
+fn killed_and_back(port: u16, root: &Path) -> Back {
+    let unit = unit("panel");
+    let now = as_root(port, root, "date +%s.%N");
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    as_root(
+        port,
+        root,
+        &format!("systemctl kill --signal=SIGKILL --kill-whom=main {unit}"),
+    );
+    let ended = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("{unit}: Main process exited, code=killed, status=9/KILL"),
+        Timeout::Answer.duration(),
+    );
+    let scheduled = said_in_the_journal(
+        port,
+        root,
+        ended,
+        &format!("{unit}: Scheduled restart job, restart counter is at"),
+        Timeout::Answer.duration(),
+    );
+    let served = said_in_the_journal(
+        port,
+        root,
+        scheduled,
+        "the shell's panel is served, process",
+        Timeout::Answer.duration(),
+    );
+    let restarts = property(port, root, &unit, "NRestarts");
+    let restarts: u32 = restarts
+        .parse()
+        .unwrap_or_else(|_| panic!("NRestarts of {unit}: {restarts}"));
+    let back = Back {
+        waited: scheduled - ended,
+        served: served - ended,
+        restarts,
+    };
+    let wait = wait_before(restarts);
+    println!(
+        "{READ} the panel killed: its restart {restarts} scheduled after {:.3} s (its wait \
+         {wait:.3} s), served after {:.3} s",
+        back.waited, back.served
+    );
+    assert!(
+        back.waited > wait - 0.02 && back.waited < wait + WAIT_SLACK,
+        "restart {restarts} was scheduled after {:.3} s, not at its wait of {wait:.3} s",
+        back.waited
+    );
+    back
+}
+
+/// A component killed [`LOOP`] times in a row comes back every time, each
+/// restart scheduled at its wait -- 0.1 s growing to 5 s in six steps, never
+/// given up -- and served once started: the panel's, as the one each person
+/// sees. That it is back within its wait and 0.9 s (M22.12) is measured on
+/// the laptop. Answers the unit's count of restarts after the loop.
+pub(crate) fn a_killed_component_comes_back(port: u16, root: &Path) -> u32 {
+    let first = killed_and_back(port, root).restarts;
+    let mut counted = first;
+    let mut backs = Vec::new();
+    for _ in 1..LOOP {
+        let back = killed_and_back(port, root);
+        backs.push(format!("{:.3}/{:.3}", back.waited, back.served));
+        counted = back.restarts;
+    }
+    println!(
+        "{READ} the panel killed {LOOP} times in a row, scheduled/served after (s): {}; \
+         {counted} restarts counted",
+        backs.join(", ")
+    );
+    assert_eq!(counted, first + u32::try_from(LOOP - 1).unwrap_or(u32::MAX));
+    // The last wait the longest: the loop costs the machine one start in
+    // five seconds at most.
+    assert!(
+        (wait_before(counted) - LONGEST_WAIT).abs() < 0.001,
+        "the waits did not grow to 5 s by restart {counted}"
+    );
+    counted
+}
+
+/// A new session's components: each running again, started anew by the
+/// session's start -- which systemd counts afresh, so that the first
+/// restart of the new session's panel is its first, scheduled after
+/// 100 ms again.
+pub(crate) fn a_new_session_starts_every_component_afresh(port: u16, root: &Path, before: u32) {
+    for part in atomos_programs::SHELL_PARTS {
+        let unit = unit(part);
+        let state = property(port, root, &unit, "ActiveState");
+        let restarts = property(port, root, &unit, "NRestarts");
+        println!("{READ} the new session's {unit}: {state}, {restarts} restart(s) counted");
+        assert_eq!(state, "active", "{unit}");
+        assert_eq!(restarts, "0", "{unit}: the count was not begun afresh");
+    }
+    let back = killed_and_back(port, root);
+    println!(
+        "{READ} the new session's panel killed: restart {} (the session before: {before})",
+        back.restarts
+    );
+    assert_eq!(back.restarts, 1);
+}
+
+/// What the drawing unit writes on a machine that draws in software, as
+/// the test's does -- bochs-drm's card, with no render node: the
+/// compositor's `drawing::SOFTWARE`, which its own tests hold.
+const DRAWN_IN_SOFTWARE: &str = "GALLIUM_DRIVER=softpipe\nGSK_RENDERER=cairo\n";
+
+/// The variables of `unit`'s main process that say what it draws with.
+fn renderer_variables(port: u16, root: &Path, unit: &str) -> String {
+    as_root(
+        port,
+        root,
+        &format!(
+            "tr '\\0' '\\n' < /proc/$(systemctl show --property=MainPID --value {unit})/environ \
+             | grep -E '^(GALLIUM_DRIVER|GSK_RENDERER)=' | sort"
+        ),
+    )
+}
+
+/// The drawing unit (the coordinator's ruling of 2026-12-24) runs again
+/// when the session's unit restarts by itself, not only when somebody
+/// restarts it: the compositor killed, the session's `Restart=` starts it
+/// again directly (`RestartMode=direct`), and that start job runs the
+/// exited drawing unit anew -- a new invocation, whose word is said before
+/// the new compositor's of what it draws with -- and the panel is served
+/// again. Its file is the software environment, read by systemd into the
+/// compositor and each of the shell's parts, and nothing else.
+pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
+    port: u16,
+    root: &Path,
+) {
+    use atomos_modules::desktop::{DRAWING, DRAWING_FILE};
+    let drawing = format!("{DRAWING}.service");
+    let session = "atomos-desktop.service";
+    let written = as_root(port, root, &format!("cat {DRAWING_FILE}"));
+    assert_eq!(written, DRAWN_IN_SOFTWARE);
+    for drawn in std::iter::once(session.to_owned())
+        .chain(atomos_programs::SHELL_PARTS.iter().map(|part| unit(part)))
+    {
+        let variables = renderer_variables(port, root, &drawn);
+        println!("{READ} {drawn} draws with:\n{variables}");
+        assert_eq!(variables, DRAWN_IN_SOFTWARE, "{drawn}");
+    }
+    let before = property(port, root, &drawing, "InvocationID");
+    let pid = property(port, root, session, "MainPID");
+    let now = as_root(port, root, "date +%s.%N");
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    as_root(
+        port,
+        root,
+        &format!("systemctl kill --signal=SIGKILL --kill-whom=main {session}"),
+    );
+    let ended = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("{session}: Main process exited, code=killed, status=9/KILL"),
+        Timeout::Answer.duration(),
+    );
+    let found = said_in_the_journal(
+        port,
+        root,
+        ended,
+        "the machine draws ",
+        Timeout::Start.duration(),
+    );
+    let drawn = said_in_the_journal(port, root, found, "draws with ", Timeout::Start.duration());
+    said_in_the_journal(
+        port,
+        root,
+        drawn,
+        "the shell's panel is served, process",
+        Timeout::Start.duration(),
+    );
+    let after = property(port, root, &drawing, "InvocationID");
+    let result = property(port, root, &drawing, "Result");
+    let again = property(port, root, session, "MainPID");
+    println!(
+        "{READ} the compositor {pid} killed: {drawing} ran again ({before} -> {after}, {result}) \
+         {:.3} s after its end, the compositor {again} drawing {:.3} s after",
+        found - ended,
+        drawn - ended
+    );
+    assert!(
+        !before.is_empty() && !after.is_empty(),
+        "{before:?} {after:?}"
+    );
+    assert_ne!(before, after, "{drawing} did not run again");
+    assert_eq!(result, "success");
+    assert_ne!(pid, again, "the compositor was not started again");
+    assert_eq!(renderer_variables(port, root, session), DRAWN_IN_SOFTWARE);
+}
+
+/// The runtime drop-in that makes a part fail at every start: it starts the
+/// program with a role it refuses, which ends it with status 1 at once.
+const FAILING: &str = "50-failing.conf";
+
+/// A drawing unit that fails -- a GPU's driver that crashes or hangs as the
+/// unit makes its renderer -- gives the screen to the consoles (decision
+/// 0269), never leaves the firmware's logo standing: the session's start
+/// job fails by dependency, which systemd answers with the session's own
+/// `OnFailure=` (src/core/job.c, `job_finish_and_invalidate`), read here
+/// from its journal line, and that starts the consoles' unit; the
+/// compositor never runs. Here the unit's program is made to fail as
+/// the session is started anew after it failed for good
+/// ([`super::desktop::a_session_that_cannot_start_gives_the_screen_to_the_consoles`]):
+/// the compositor's own program asked to write its file where no directory
+/// is, which ends it with status 1.
+pub(crate) fn a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+) {
+    use atomos_modules::desktop::DRAWING;
+    let drawing = format!("{DRAWING}.service");
+    let session = "atomos-desktop.service";
+    let consoles = "atomos-consoles.service";
+    let path = format!("/run/systemd/system/{drawing}.d");
+    let ran = |port, root| -> u64 {
+        let at = property(port, root, consoles, "ExecMainExitTimestampMonotonic");
+        at.parse()
+            .unwrap_or_else(|_| panic!("ExecMainExitTimestampMonotonic of {consoles}: {at}"))
+    };
+    let before = ran(port, root);
+    let now = as_root(
+        port,
+        root,
+        &format!(
+            "mkdir -p {path} && printf '[Service]\\nExecStart=\\nExecStart={} --drawing \
+             /nonexistent/atomos-drawing/drawing.env\\n' > {path}/{FAILING} && systemctl \
+             daemon-reload && systemctl reset-failed {session} && date +%s.%N && systemctl \
+             start --no-block {session}",
+            atomos_programs::COMPOSITOR.path
+        ),
+    );
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    let failed = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("{drawing}: Failed with result 'exit-code'"),
+        Timeout::Start.duration(),
+    );
+    let answered = said_in_the_journal(
+        port,
+        root,
+        failed,
+        &format!("{session}: Triggering OnFailure= dependencies."),
+        Timeout::Start.duration(),
+    );
+    let finished = said_in_the_journal(
+        port,
+        root,
+        answered,
+        &format!("Finished {consoles}"),
+        Timeout::Start.duration(),
+    );
+    let after = ran(port, root);
+    let state = property(port, root, session, "ActiveState");
+    let compositor = property(port, root, session, "MainPID");
+    let result = property(port, root, &drawing, "Result");
+    let put_back = property(port, root, consoles, "Result");
+    println!(
+        "{READ} {drawing} failed ({result}): {consoles} ran {:.3} s after ({put_back}, \
+         {before} -> {after}); {session} {state}, its main process {compositor}",
+        finished - failed
+    );
+    assert_eq!(result, "exit-code");
+    assert_eq!(put_back, "success");
+    assert!(
+        after > before,
+        "{consoles} did not run again: {before} -> {after}"
+    );
+    assert!(
+        state != "active" && compositor == "0",
+        "the compositor ran: {session} {state}, {compositor}"
+    );
+    let screen = machine
+        .screen()
+        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+    let console = screen.share_of([0, 0, 0], 0);
+    assert!(
+        console > 0.5,
+        "the screen shows no console: {console:.3} of it black, the commonest colour {:?}",
+        screen.commonest()
+    );
+    as_root(
+        port,
+        root,
+        &format!("rm -r {path} && systemctl daemon-reload"),
+    );
+}
+
+/// The starts of `unit` that ended with status 1 from `since` on, by the
+/// times of its unit's word of each.
+fn failures(port: u16, root: &Path, unit: &str, since: f64) -> Vec<f64> {
+    as_root(
+        port,
+        root,
+        &format!("journalctl --no-pager --quiet -b -o short-unix --since=@{since:.6} -u {unit}"),
+    )
+    .lines()
+    .filter(|line| line.contains("Main process exited, code=exited, status=1/FAILURE"))
+    .filter_map(journal_seconds)
+    .collect()
+}
+
+/// A part that fails at once at every start, while the compositor serves:
+/// started again at a bounded pace -- the waits between its starts growing
+/// to the longest, never shorter than the first, never given up --, each
+/// end counted (`NRestarts`) and said by its unit, and running again once
+/// it no longer fails: the switcher's, as Alt+Tab's list waits for it.
+pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
+    port: u16,
+    root: &Path,
+) {
+    let unit = unit("switcher");
+    let path = format!("/run/systemd/system/{unit}.d");
+    let before: u32 = property(port, root, &unit, "NRestarts")
+        .parse()
+        .unwrap_or_else(|_| panic!("NRestarts of {unit}"));
+    let now = as_root(port, root, "date +%s.%N");
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    as_root(
+        port,
+        root,
+        &format!(
+            "mkdir -p {path} && printf '[Service]\\nExecStart=\\nExecStart={} refused\\n' \
+             > {path}/{FAILING} && systemctl daemon-reload && systemctl kill \
+             --signal=SIGKILL --kill-whom=main {unit}",
+            atomos_programs::SHELL.path
+        ),
+    );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the subject is a while: the part fails at every start for 20 s, and its unit's starts within that span are counted and their gaps measured"
+    )]
+    std::thread::sleep(Duration::from_secs(20));
+    let failed = failures(port, root, &unit, since);
+    let counted: u32 = property(port, root, &unit, "NRestarts")
+        .parse()
+        .unwrap_or_else(|_| panic!("NRestarts of {unit}"));
+    let gaps: Vec<f64> = failed.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    let shown: Vec<String> = gaps.iter().map(|gap| format!("{gap:.3}")).collect();
+    let scheduled = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --no-pager --quiet -b -o cat --since=@{since:.6} -u {unit} \
+             --grep='restart counter is at'"
+        ),
+    );
+    println!(
+        "{READ} {unit} failing at every start for 20 s: {} failures, {before} -> \
+         {counted} restarts counted, between them (s): {}\n{scheduled}",
+        failed.len(),
+        shown.join(", ")
+    );
+    // Some eight starts in 20 s: 0.1, 0.2, 0.4, 0.7, 1.4, 2.6 and 5 s apart,
+    // and each start's own time.
+    assert!(failed.len() >= 6, "it was not started again: {failed:?}");
+    assert!(
+        counted >= before + u32::try_from(failed.len()).unwrap_or(u32::MAX) - 1,
+        "its ends were not counted: {before} -> {counted}"
+    );
+    assert!(
+        scheduled.lines().count() >= failed.len() - 1,
+        "its unit did not say each restart:\n{scheduled}"
+    );
+    assert!(
+        gaps.iter()
+            .all(|gap| *gap > 0.09 && *gap < LONGEST_WAIT + START_MARGIN),
+        "its starts were not paced: {shown:?}"
+    );
+    assert!(
+        gaps.last().is_some_and(|last| *last > LONGEST_WAIT / 2.0),
+        "its waits did not grow: {shown:?}"
+    );
+    the_journal_holds_a_day_of_it(port, root, &unit, since, failed.len());
+    // It no longer fails: its unit starts it again within its longest wait,
+    // and it runs on.
+    let mended = as_root(
+        port,
+        root,
+        &format!("rm -r {path} && systemctl daemon-reload && date +%s.%N"),
+    );
+    let mended: f64 = mended
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {mended}"));
+    let started = said_in_the_journal(
+        port,
+        root,
+        mended,
+        &format!("Started {unit}"),
+        Duration::from_secs_f64(LONGEST_WAIT + START_MARGIN) * 2,
+    );
+    let restarts = property(port, root, &unit, "NRestarts");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the part's run, the case's subject: that it runs on and is not started again is read after a span, and no event says that nothing ends"
+    )]
+    std::thread::sleep(Duration::from_secs(2));
+    let state = property(port, root, &unit, "SubState");
+    let running = property(port, root, &unit, "NRestarts");
+    println!(
+        "{READ} {unit} started again {:.2} s after it was mended, {state} 2 s later, \
+         {restarts} -> {running} restarts counted",
+        started - mended
+    );
+    assert!(
+        state == "running" && running == restarts,
+        "{unit} did not run on: {state}, {restarts} -> {running} restarts"
+    );
+}
+
+/// The most lines a part says of its own as it fails at once at a start:
+/// what failed, and nothing more.
+const OWN_LINES: u64 = 2;
+
+/// The starts of a part failing at the longest wait in a day: one in 5 s.
+const A_DAY_OF_FAILURES: u64 = 24 * 60 * 60 / 5;
+
+/// The bytes `size` says -- journald's `4.0G`, `512.0M`, `8.0K` or plain
+/// bytes -- where it says some.
+fn bytes(size: &str) -> Option<u64> {
+    let (number, unit) = size.split_at(size.find(|c: char| c.is_ascii_alphabetic())?);
+    let number: f64 = number.parse().ok()?;
+    let scale = match unit {
+        "B" => 1.0,
+        "K" => 1024.0,
+        "M" => 1024.0 * 1024.0,
+        "G" => 1024.0 * 1024.0 * 1024.0,
+        "T" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a size journald said, far below 2^52 and never negative"
+    )]
+    let bytes = (number * scale) as u64;
+    Some(bytes)
+}
+
+/// What a part failing at every start costs the journal, read, and what
+/// of it is the part's own: the entries of its failures watched -- every
+/// entry of the part's unit, of systemd's about it and of the compositor's
+/// in their span, exported whole, which is more than journald stores -- a
+/// failure's share of them, a day's at the longest wait, and the hours
+/// until it fills what journald said it keeps (its `max` at the start),
+/// printed: a part that fails all day pushes the oldest entries out
+/// (the coordinator's ruling of 2026-12-23 22:15, its second condition; reported by
+/// 04-restartloops). Held: each failure says what failed in at most
+/// [`OWN_LINES`] lines of the part's own, and no core is kept anywhere
+/// (`kernel.core_pattern`, the hardening's).
+fn the_journal_holds_a_day_of_it(port: u16, root: &Path, unit: &str, since: f64, failed: usize) {
+    let counted = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --no-pager -b -o export --since=@{since:.6} _SYSTEMD_UNIT={unit} + \
+             UNIT={unit} + _PID=$(systemctl show --property=MainPID --value \
+             atomos-desktop.service) | wc -c; journalctl --no-pager -b -o cat \
+             --since=@{since:.6} _SYSTEMD_UNIT={unit} + UNIT={unit} + _PID=$(systemctl show \
+             --property=MainPID --value atomos-desktop.service) | wc -l; journalctl --no-pager \
+             -b -o cat --since=@{since:.6} _SYSTEMD_UNIT={unit} | wc -l"
+        ),
+    );
+    let numbers: Vec<u64> = counted
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect();
+    let [exported, entries, own] = numbers[..] else {
+        panic!("the journal's counts: {counted}");
+    };
+    let failures = u64::try_from(failed.max(1)).unwrap_or(1);
+    let each = exported / failures;
+    let day = each * A_DAY_OF_FAILURES;
+    let kept = as_root(
+        port,
+        root,
+        "journalctl --no-pager -b -o cat -u systemd-journald --grep=' max ' | tail -n 1; \
+         cat /proc/sys/kernel/core_pattern",
+    );
+    let most = kept
+        .lines()
+        .next()
+        .and_then(|line| line.split(" max ").nth(1))
+        .and_then(|rest| rest.split(',').next())
+        .and_then(bytes)
+        .unwrap_or_else(|| panic!("journald did not say what it keeps: {kept}"));
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "sizes of the journal, far below 2^52"
+    )]
+    let hours = most as f64 / (each.max(1) as f64 * 720.0);
+    println!(
+        "{READ} {failed} failures of {unit}: {entries} entries, {own} of its own, {exported} \
+         bytes exported; a failure {each} bytes at most, a day of them at 5 s {day} bytes, \
+         the journal's {most} bytes filled in {hours:.1} h; journald and the kernel say:\n{kept}"
+    );
+    assert!(
+        own <= OWN_LINES * failures,
+        "{unit} said {own} lines of its own in {failed} failures"
+    );
+    assert_eq!(kept.lines().nth(1), Some("|/bin/false"), "{kept}");
+}

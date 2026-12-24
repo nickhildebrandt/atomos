@@ -485,7 +485,7 @@ prints nothing, with `administrator_key: Ctrl+Alt+F12` and `blank_after:
 
 - **the program, full screen, alone**: the screen is the program's colour at
   every corner but the cursor's and over 99 % of it; the compositor runs with
-  `--kiosk` last and no `--shell` and no program, no process of the shell's
+  `--kiosk` last and no program, no process of the shell's
   or the notifications' runs, the one Wayland socket is the compositor's,
   `/run/atomos-kiosk/wayland-0`, and a second client on it -- root's `foot`
   -- is refused and the compositor says so, the program unchanged; the

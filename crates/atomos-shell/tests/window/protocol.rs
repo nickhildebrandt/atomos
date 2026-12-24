@@ -3,13 +3,13 @@
 //! The protocol's client against the compositor's own server
 //! (`atomos-wayland`'s `ShellState`), over a socket pair: the global bound
 //! when the registry names it, each group reaching the state only at its
-//! `done`, every request arriving as sent, and an ended connection ending
-//! the component.
+//! `done`, every request arriving as sent, and an ended connection or a
+//! role not granted ending the component.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::{Read as _, Seek as _, Write as _};
-use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
+use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -17,11 +17,10 @@ use std::sync::Arc;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::waited;
-use atomos_shell::connection::{self, Request, Shell};
+use atomos_shell::connection::{Request, Shell};
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Changes, Desktop};
-use atomos_syscall::process::{ChildStatus, waitid_pidfd};
-use atomos_syscall_process::process::WaitIdOptions;
+use atomos_syscall::process::ChildStatus;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::shell::{
@@ -46,8 +45,8 @@ pub(crate) fn protocol_tests() -> Vec<Test> {
             an_ended_connection,
         ),
         test(
-            "protocol::the_socket_is_taken_by_its_number",
-            the_socket_is_taken,
+            "protocol::a_connection_granted_no_role_ends_the_component",
+            a_connection_granted_no_role_ends_the_component,
         ),
         test(
             "protocol::a_started_component_speaks",
@@ -66,8 +65,8 @@ pub(crate) fn protocol_tests() -> Vec<Test> {
             dropped_unbound,
         ),
         test(
-            "protocol::a_component_process_ends_with_its_connection",
-            a_component_process_ends_with_its_connection,
+            "protocol::a_component_process_on_a_display_that_grants_no_role_ends",
+            a_component_process_on_a_display_that_grants_no_role_ends,
         ),
         test(
             "protocol::a_closed_socket_ends_the_component",
@@ -168,14 +167,22 @@ impl World {
         }
     }
 
-    /// A client of the display: the socket's other end.
+    /// A client of the display, served as the switcher -- as the
+    /// compositor serves a connection whose process its unit judged the
+    /// switcher's: the socket's other end.
     fn socket(&mut self) -> UnixStream {
+        self.served_as(ClientAccess::shell(ShellRole::Switcher))
+    }
+
+    /// A client of the display, served with `access`: the socket's other
+    /// end.
+    fn served_as(&mut self, access: ClientAccess) -> UnixStream {
         let (theirs, ours) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let _ = self
             .display
             .handle()
-            .insert_client(theirs, Arc::new(ClientAccess::shell(ShellRole::Switcher)))
+            .insert_client(theirs, Arc::new(access))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         ours
     }
@@ -396,44 +403,36 @@ fn an_ended_connection() {
     shell.request(&Request::SetOverview(true));
 }
 
-fn the_socket_is_taken() {
-    // A number other than 3 is refused before anything is taken: the
-    // process's descriptors are as they were.
-    for value in ["seven", "2", "03"] {
-        assert!(matches!(
-            connection::taken(value),
-            Err(connection::Error::Number { .. })
-        ));
-    }
-    // The one descriptor taken is kept where it is a Unix socket.
-    let (ours, theirs) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let kept = connection::socket(vec![theirs.into()])
-        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
-    drop(ours);
-    let mut byte = [0_u8; 1];
-    assert_eq!((&kept).read(&mut byte).ok(), Some(0));
-    // Any other descriptor is refused, and closed; and so are none and
-    // two.
-    let file = std::fs::File::open("/dev/null")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let refused = connection::socket(vec![file.into()]);
-    assert_eq!(
-        refused
-            .map(drop)
-            .map_err(|error| atomos_error::said(&error)),
-        Err("the descriptor 3 is no Unix socket".to_owned())
+/// Requirement: a component the compositor grants no role -- a process
+/// of no component's unit, served as a public client -- ends, said, rather
+/// than showing a desktop it is never told (D-20261222-2030,
+/// D-20261222-2030). Technique: state transition, the registry's
+/// first answer completed without the global. Oracle: the access table,
+/// which shows a public client no `atomos_shell_v1`.
+fn a_connection_granted_no_role_ends_the_component() {
+    let mut world = World::new();
+    let lost = Rc::new(RefCell::new(None));
+    let recorded = lost.clone();
+    let shell = Shell::connect(
+        world.served_as(ClientAccess::public()),
+        Box::new(|_, _| panic!("a component granted no role was told the desktop")),
+        Box::new(move |error| *recorded.borrow_mut() = Some(atomos_error::said(error))),
+    )
+    .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    world.pumped_until(
+        "the registry's first answer did not end the component:",
+        Timeout::Answer,
+        |_| lost.borrow().is_some(),
     );
-    assert!(matches!(
-        connection::socket(Vec::new()),
-        Err(connection::Error::Socket)
-    ));
-    let (one, two) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(matches!(
-        connection::socket(vec![one.into(), two.into()]),
-        Err(connection::Error::Socket)
-    ));
+    assert!(!shell.is_bound());
+    assert_eq!(
+        lost.borrow().as_deref(),
+        Some(
+            "the compositor granted this process no role of the shell's: it grants one to a \
+             component's own unit alone"
+        )
+    );
+    assert_eq!(world.server.bound, 0);
 }
 
 /// A wire message of the Wayland protocol: `object`'s event or request
@@ -508,8 +507,10 @@ fn a_group_out_of_bounds() {
     )
     .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     assert_eq!(format!("{shell:?}"), "Shell { .. }");
-    // wl_display.get_registry.
+    // wl_display.get_registry, the new object 2, and wl_display.sync, the
+    // callback 3, which answers whether a role was granted.
     assert_eq!(read_message(&mut compositor), (1, 1));
+    assert_eq!(read_message(&mut compositor), (1, 0));
     // Another interface is passed over; the shell's first global is bound,
     // its second is not.
     let mut said = global(1, "wl_output");
@@ -519,11 +520,11 @@ fn a_group_out_of_bounds() {
         .write_all(&said)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     until("the global bound", || shell.is_bound());
-    // wl_registry.bind, the new object 3.
+    // wl_registry.bind, the new object 4.
     assert_eq!(read_message(&mut compositor), (2, 0));
-    let mut group = message(3, 1, &5_u32.to_ne_bytes());
-    group.extend(message(3, 3, &2_u32.to_ne_bytes()));
-    group.extend(message(3, 7, &[]));
+    let mut group = message(4, 1, &5_u32.to_ne_bytes());
+    group.extend(message(4, 3, &2_u32.to_ne_bytes()));
+    group.extend(message(4, 7, &[]));
     compositor
         .write_all(&group)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -596,6 +597,7 @@ fn a_started_component_speaks() {
         atomos_shell::role::Role::Switcher,
         Some(socket),
         &crate::fixture("data"),
+        atomos_shell::handed::Handed::HERS,
     );
     world.pump();
     assert_eq!(
@@ -620,48 +622,35 @@ fn a_started_component_speaks() {
     }
 }
 
-fn a_component_process_ends_with_its_connection() {
-    // The binary, started as the compositor starts it: the socket at 3,
-    // which the variable names.
-    let mut world = World::new();
-    world.server.shell.workspaces(2, 0);
-    let socket: OwnedFd = world.socket().into();
+/// Requirement: the program, started as its unit starts it, connects to
+/// the compositor's socket `WAYLAND_DISPLAY` names, and ends failed, said,
+/// where the compositor there grants it no role -- its unit starts it again
+/// after its waits, as after every end of its connection (D-20261222-2030).
+/// Technique: the binary end to end on the headless display, a compositor
+/// that serves no `atomos_shell_v1` to anybody. Oracle: the exit status,
+/// and the line of the role not granted.
+fn a_component_process_on_a_display_that_grants_no_role_ends() {
     let mut said =
         tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let child = crate::command_line::started_as_a_component(
-        &["switcher"],
-        Some(socket.as_fd()),
-        said.as_fd(),
-    );
-    // The child's copy is its alone from here on.
-    drop(socket);
-    // The component connects -- it binds the global its registry names,
-    // which it asks for before GTK opens a window -- and runs while the
-    // compositor's end is open; it ends when the end is closed, said to the
-    // journal.
-    world.pumped_until(
-        "the component binding the global",
-        Timeout::Start,
-        |world| world.server.bound > 0,
-    );
-    assert_eq!(
-        world.server.bound, 1,
-        "the component bound the global more than once"
-    );
-    let running = waitid_pidfd(&child, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drop(world);
+    let child = crate::command_line::started_as_a_component(&["switcher"], said.as_fd());
     let status = crate::command_line::ended_within(&child, Timeout::Answer);
     let mut text = String::new();
     said.seek(std::io::SeekFrom::Start(0))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     said.read_to_string(&mut text)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(running, None, "the component ended early: {text}");
-    assert_eq!(status, ChildStatus::Exited(0), "{text}");
-    assert!(text.contains("the compositor's connection ended"), "{text}");
+    assert_eq!(status, ChildStatus::Exited(1), "{text}");
+    assert!(
+        text.contains("the compositor granted this process no role of the shell's"),
+        "{text}"
+    );
 }
 
+/// Requirement: a component whose connection to the compositor ended ends
+/// failed, so that its unit (`Restart=on-failure`) starts it again
+/// (D-20261222-2030). Technique: fault injection, a socket whose other end
+/// is closed. Oracle: the process's end is a failure whatever its
+/// application said.
 fn a_closed_socket_ends_the_component() {
     let application = crate::quitting();
     let (ours, theirs) =
@@ -674,9 +663,16 @@ fn a_closed_socket_ends_the_component() {
         atomos_shell::role::Role::Switcher,
         Some(ours),
         &crate::fixture("data"),
+        atomos_shell::handed::Handed::HERS,
     );
     state.switch_workspace(1);
     for window in application.windows() {
         window.destroy();
     }
+    // Ended failed: the process ends with status 1 whatever its application
+    // said, so that its unit (`Restart=on-failure`) starts it again.
+    assert_eq!(
+        atomos_shell::application::ended(glib::ExitCode::SUCCESS),
+        glib::ExitCode::FAILURE
+    );
 }

@@ -9,10 +9,10 @@
 //! it is. Every monitor connected to it is shown, side by side, the
 //! built-in panel first, and a monitor plugged in or out is followed.
 //! `--device PATH` names the DRM device; `--headless` draws on a
-//! 1920x1080 framebuffer at 60 Hz instead, with no seat. `--shell PATH`
-//! starts the shell's components from the program at `PATH` --
-//! `/usr/lib/atomos/atomos-shell` on a desktop -- and keeps them running;
-//! without it the compositor shows windows alone. `--kiosk` makes it a
+//! 1920x1080 framebuffer at 60 Hz instead, with no seat. A desktop's
+//! compositor starts no program: the shell's components are units of their
+//! own, started with the session, and a client is given a component's
+//! role by its unit (`shell::grant`). `--kiosk` makes it a
 //! kiosk's (`kiosk`): it serves one client at a time on `wayland-0` -- the
 //! program its own unit starts -- full screen on the primary monitor,
 //! keeps no key but the chord `--administrator-key CHORD` names, and turns
@@ -40,7 +40,8 @@
 //! once it is ready, when it also tells systemd it is
 //! (`READY=1`, where `NOTIFY_SOCKET` names where), and that it is alive
 //! (`WATCHDOG=1`, every half of `WATCHDOG_USEC`, where systemd watches it); it
-//! stops cleanly on SIGTERM, SIGINT or SIGHUP -- as its session's display
+//! stops cleanly on SIGTERM, SIGINT or SIGHUP, telling systemd it stops
+//! (`STOPPING=1`) once its content is concealed -- as its session's display
 //! server, the person's graphical session ended first (`ending`). Before it,
 //! it says what a failure in one client's request
 //! ends: that client alone, built to unwind as the `release-compositor`
@@ -52,11 +53,9 @@
 //! (`interfaces`), which comes after the screen; and once it serves, as its
 //! session's display server, a desktop's starts on that bus the session's
 //! target `--session-target UNIT` names, which comes after the bus
-//! (`starting`). The shell's components are
-//! told the same runtime directory and bus (`shell::supervisor`). A
-//! desktop's keeps whether its session is locked in its unit's file
-//! descriptor store, and one that comes back after a crash starts locked
-//! where the session was locked (`lock_record`). It says
+//! (`starting`). A desktop's keeps whether its session is locked in its
+//! unit's file descriptor store, and one that comes back after a crash
+//! starts locked where the session was locked (`lock_record`). It says
 //! its entries through atomos-journal (`journal`, decision 0256): by
 //! journald's native protocol where its standard error is journald's
 //! stream, as `sd-daemon(3)` text elsewhere; Mesa may write its own lines on
@@ -71,6 +70,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_compositor::console;
+use atomos_compositor::drawing;
 use atomos_compositor::ending;
 use atomos_compositor::firmware_logo;
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
@@ -101,13 +101,13 @@ enum Screen {
     Device(PathBuf),
 }
 
-/// What the compositor is: a desktop's, with the shell's program where the
-/// command line named one; a kiosk's; or a greeter's, with the greeter's
-/// program and the login daemon's socket -- `Login` its path as asked, the
-/// connection made to it as served.
+/// What the compositor is: a desktop's, whose shell's components connect
+/// to it from their own units; a kiosk's; or a greeter's, with the
+/// greeter's program and the login daemon's socket -- `Login` its path as
+/// asked, the connection made to it as served.
 #[derive(Debug, PartialEq, Eq)]
 enum Profile<Login = PathBuf> {
-    Desktop { shell: Option<PathBuf> },
+    Desktop,
     Kiosk(Kiosk),
     Greeter { program: PathBuf, login: Login },
 }
@@ -118,7 +118,7 @@ impl Profile {
     /// ([`login_daemon::connected`]).
     fn connected(self) -> Result<Profile<UnixStream>, Unreachable> {
         Ok(match self {
-            Self::Desktop { shell } => Profile::Desktop { shell },
+            Self::Desktop => Profile::Desktop,
             Self::Kiosk(kiosk) => Profile::Kiosk(kiosk),
             Self::Greeter { program, login } => Profile::Greeter {
                 program,
@@ -150,7 +150,7 @@ enum Error {
     #[error(
         "unknown argument {0:?}; known: --headless, --device PATH, --bus ADDRESS, \
          --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --shell PATH, --kiosk, --greeter PATH"
+         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
     )]
     Unknown(String),
     /// `--device` without the path after it.
@@ -187,17 +187,11 @@ enum Error {
          RuntimeDirectory= entries with ':': the compositor's unit names one"
     )]
     JoinedRuntimeDirectories(PathBuf),
-    /// `--shell` without the path after it.
-    #[error("--shell needs the path of the shell's program")]
-    NoShellPath,
-    /// `--shell` with a path that is not absolute: the program is never
-    /// looked for along `PATH` (CONTRIBUTING.md §15.16).
-    #[error("--shell needs an absolute path, not {0:?}")]
-    RelativeShellPath(PathBuf),
     /// `--greeter` without the path after it.
     #[error("--greeter needs the path of the greeter's program")]
     NoGreeterPath,
-    /// `--greeter` with a path that is not absolute, as `--shell`.
+    /// `--greeter` with a path that is not absolute: the program is never
+    /// looked for along `PATH` (CONTRIBUTING.md §15.16).
     #[error("--greeter needs an absolute path, not {0:?}")]
     RelativeGreeterPath(PathBuf),
     /// `--login-socket` without the path after it.
@@ -276,10 +270,39 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
+    if let [option, path] = words.as_slice()
+        && option == "--drawing"
+    {
+        return drawn_as_found(Path::new(path));
+    }
     match run() {
         Ok(status) => ExitCode::from(status),
         Err(error) => {
             say(Priority::Error, &atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `--drawing PATH`, `atomos-drawing.service`'s: what the machine draws
+/// with, decided as the compositor decides it ([`drawing::decided`]), said,
+/// and written to `PATH` as the environment the session's drawing units
+/// start with -- none for the GPU, [`drawing::SOFTWARE`] otherwise.
+fn drawn_as_found(path: &Path) -> ExitCode {
+    let uevents = kms::udev::open(kms::udev::DRM).ok();
+    let drawing = drawing::decided(Path::new(drawing::CARD), drawing::AWAITED, uevents.as_ref());
+    say(Priority::Info, &drawing.said());
+    match drawing::write_environment(path, drawing.environment()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            say(
+                Priority::Error,
+                &format!(
+                    "{} could not be written: {}",
+                    path.display(),
+                    atomos_error::said(&error)
+                ),
+            );
             ExitCode::FAILURE
         }
     }
@@ -338,7 +361,7 @@ fn run() -> Result<u8, Error> {
     // compositor ends with the screen and the seat as they are -- a record
     // that cannot be kept takes no screen at each restart only to let it go.
     let record = match &profile {
-        Profile::Desktop { .. } => Some(Record::kept(
+        Profile::Desktop => Some(Record::kept(
             std::env::var("NOTIFY_SOCKET").ok().as_deref(),
             std::env::var("FDSTORE").ok().as_deref(),
             handed,
@@ -367,6 +390,20 @@ fn run() -> Result<u8, Error> {
             serve(screen, serving, None)
         }
         Screen::Device(path) => {
+            // What it draws with, waited for where the card is not there
+            // yet; told where it is not what the session's units were
+            // started for (`atomos-drawing.service`) -- a desktop's, whose
+            // units read that unit's file. A kiosk's units read none until
+            // the kiosk is given the drawing unit too (roadmap M22.389):
+            // there is nothing to compare with.
+            let uevents = kms::udev::open(kms::udev::DRM).ok();
+            let drawing = drawing::decided(&path, drawing::AWAITED, uevents.as_ref());
+            let told = std::env::var(drawing::MESA_VARIABLE).ok();
+            if matches!(serving.profile, Profile::Desktop)
+                && let Some((priority, line)) = drawing.differs_from(told.as_deref())
+            {
+                say(priority, &line);
+            }
             let seat = Seat::new(Logind::connect(None)?)?;
             let (card, number) = seat.take_device(&path)?;
             // The screen was the firmware's, or another session's.
@@ -374,7 +411,7 @@ fn run() -> Result<u8, Error> {
                 firmware: Some(PathBuf::from(firmware_logo::DIRECTORY)),
                 ..serving
             };
-            serve(Kms::new(card, &path, number)?, serving, Some(seat))
+            serve(Kms::new(card, &path, number, drawing)?, serving, Some(seat))
         }
     }
 }
@@ -415,15 +452,14 @@ struct Serving {
 
 /// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
 /// `seat`'s devices where it has one, as the desktop's -- its lock kept
-/// across a restart, the shell's components started from `serving`'s shell
-/// where it names a program --, as a kiosk's, or as a greeter's, and its
-/// privileged interfaces served on `serving`'s bus where it names one,
-/// until SIGTERM, SIGINT or SIGHUP -- or a greeter's end --, then ended
-/// ([`ending`]); a desktop's session's target started once it serves
-/// ([`starting`]), where it names one, locked or not; says that it serves
-/// first, and the outputs it serves on -- what the screen found of its
-/// monitors follows among the session's lines -- and tells systemd. Its
-/// exit status: a greeter's where it served one.
+/// across a restart --, as a kiosk's, or as a greeter's, and its
+/// privileged interfaces served on `serving`'s bus where it names one and
+/// it is the person's own, until SIGTERM, SIGINT or SIGHUP -- or a
+/// greeter's end --, then ended ([`ending`]); a desktop's session's target
+/// started once it serves ([`starting`]), where it names one, locked or
+/// not; says that it serves first, and the outputs it serves on -- what
+/// the screen found of its monitors follows among the session's lines --
+/// and tells systemd. Its exit status: a greeter's where it served one.
 fn serve<S: session::Screen + 'static>(
     screen: S,
     serving: Serving,
@@ -460,13 +496,12 @@ fn serve<S: session::Screen + 'static>(
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
     // The screen is taken through the handover frame (decision 0269), which
-    // waits for the shell or the greeter, a client of the compositor's own;
-    // a desktop without a shell, and a kiosk, whose program its own unit
-    // starts, start none, and reveal the content from the first frame.
-    let awaits_a_client = matches!(
-        &profile,
-        Profile::Desktop { shell: Some(_) } | Profile::Greeter { .. }
-    );
+    // waits for the shell or the greeter -- the shell's components started
+    // by their units once the compositor serves, the greeter by the
+    // compositor itself, and the frame's deadline holding where none comes
+    // --; a kiosk, whose program is no shell, reveals the content from the
+    // first frame.
+    let awaits_a_client = matches!(&profile, Profile::Desktop | Profile::Greeter { .. });
     session.take_screen_from(firmware.as_deref(), awaits_a_client, session.now_us()?);
     let (socket, serving) = bound(
         &mut session,
@@ -481,41 +516,35 @@ fn serve<S: session::Screen + 'static>(
         Some(socket) => Some(session::listen(&event_loop.handle(), socket)?),
         None => None,
     };
+    let bus = handed_bus(
+        locations.bus.clone(),
+        atomos_syscall::process::geteuid(),
+        session_target.as_deref(),
+    )
+    .unwrap_or_else(|not_hers| {
+        say(Priority::Error, &atomos_error::said(&not_hers));
+        None
+    });
     // A greeter's serves nobody but its greeter: no interface either.
     if matches!(&profile, Profile::Greeter { .. }) {
         say(Priority::Info, NO_INTERFACE_FOR_A_GREETER);
     } else {
-        serve_interfaces(&event_loop.handle(), locations.bus.clone())?;
+        serve_interfaces(&event_loop.handle(), bus.clone())?;
     }
     say(Priority::Info, &session.machine().said());
     // Said at once: what starts the compositor waits for this line, or for
     // systemd to be told.
     say(Priority::Info, &serving);
-    let told = std::env::var("NOTIFY_SOCKET").ok();
-    if let Err(error) = atomos_journal::notify::notify(told.as_deref(), "READY=1") {
-        say(
-            Priority::Warning,
-            &format!(
-                "systemd could not be told the compositor is ready: {}",
-                atomos_error::said(&error)
-            ),
-        );
-    }
-    // After the loop, which watches each component's pidfd from its first
-    // turn on.
-    match profile {
-        Profile::Desktop {
-            shell: Some(program),
-        } => session.start_shell(&program, &locations, session.now_us()?),
-        Profile::Greeter { program, login } => {
-            session.start_greeter(&program, login, &locations);
-        }
-        Profile::Desktop { shell: None } | Profile::Kiosk(_) => {}
+    told("READY=1", "ready");
+    // After the loop, which watches the greeter's pidfd from its first turn
+    // on.
+    if let Profile::Greeter { program, login } = profile {
+        session.start_greeter(&program, login, &locations);
     }
     // Once it serves: the apps the session's target starts connect to it.
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
-    if let (Some(address), Some(target)) = (locations.bus.clone(), session_target) {
+    if let (Some(address), Some(target)) = (bus.clone(), session_target) {
         starting::begin(&session, (address, target), start.clone(), say)
             .map_err(Error::Starting)?;
     }
@@ -525,12 +554,16 @@ fn serve<S: session::Screen + 'static>(
         say,
         &mut atomos_journal::notify::Systemd::of_the_process(),
     )?;
-    // Asked to stop: the session ends before the screen is given back.
+    // Asked to stop, its content concealed: systemd is told it stops, so
+    // that the units bound to it -- the shell's parts -- are stopped now,
+    // behind the handover frame, and not found ended later while it still
+    // looked up; then the session ends.
+    told("STOPPING=1", "stopping");
     ending::end(
         &mut session,
         &mut event_loop,
         listening,
-        (locations.bus.as_deref(), &start),
+        (bus.as_deref(), &start),
         say,
     )?;
     Ok(session
@@ -570,7 +603,7 @@ fn bound<S: session::Screen + 'static, Login>(
     shown: &str,
 ) -> Result<(Option<ListeningSocketSource>, String), Error> {
     Ok(match profile {
-        Profile::Desktop { .. } => {
+        Profile::Desktop => {
             let socket =
                 ListeningSocketSource::bind_free(runtime_directory).map_err(Error::Socket)?;
             let serving = format!("serving {} on {shown}", socket.name());
@@ -599,6 +632,82 @@ fn bound<S: session::Screen + 'static, Login>(
 /// answered.
 const NO_INTERFACE_FOR_A_GREETER: &str =
     "the privileged interfaces are not served: a greeter's compositor answers its greeter alone";
+
+/// Tells systemd `state`, where `NOTIFY_SOCKET` names where; says that it
+/// could not be told the compositor is `what`, where it could not.
+fn told(state: &str, what: &str) {
+    let socket = std::env::var("NOTIFY_SOCKET").ok();
+    if let Err(error) = atomos_journal::notify::notify(socket.as_deref(), state) {
+        say(
+            Priority::Warning,
+            &format!(
+                "systemd could not be told the compositor is {what}: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+}
+
+/// The session's bus at `address`, where the unit was handed the person's
+/// own: the object bound at its path a socket, and `user`'s, the
+/// compositor's own ([`atomos_syscall::fs::handed`]). systemd binds the bus
+/// in as root from her runtime directory, where she may lay a link to a
+/// socket that is not hers; once the unit's namespace is made the bind no
+/// longer changes, and the connection reaches what was judged. An address
+/// of no path -- an abstract socket, or one not read -- names nothing
+/// bound, and is kept.
+///
+/// # Errors
+///
+/// [`NotHers`]: a bus that is not hers, which is not reached.
+fn handed_bus(
+    address: Option<String>,
+    user: atomos_syscall::process::Uid,
+    target: Option<&str>,
+) -> Result<Option<String>, NotHers> {
+    let path = address
+        .as_deref()
+        .and_then(|address| atomos_dbus::address::read(address).ok())
+        .and_then(|addresses| {
+            addresses.iter().find_map(|one| match one.place() {
+                Ok(atomos_dbus::address::Place::Path(path)) => Some(path),
+                Ok(atomos_dbus::address::Place::Abstract(_)) | Err(_) => None,
+            })
+        });
+    let Some(path) = path else {
+        return Ok(address);
+    };
+    atomos_syscall::fs::handed(&path, atomos_syscall::fs::FileType::Socket, user)
+        .map(|()| address)
+        .map_err(|unfit| NotHers {
+            started: target.map_or_else(String::new, |target| {
+                format!(", and does not start {target}: none of the session's apps starts")
+            }),
+            path,
+            unfit,
+        })
+}
+
+/// A bus the unit was handed that is not the person's own: said as an
+/// error, as the compositor then serves its privileged interfaces on no
+/// bus, and the session's target, where it was to start one, is not
+/// started -- so that none of the session's apps is.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the bus handed at {} is not the person's own socket, so the compositor serves its \
+     privileged interfaces on no bus{started}",
+    path.display()
+)]
+struct NotHers {
+    /// Where it was bound.
+    path: PathBuf,
+    /// What is not started on it, said after the interfaces: nothing where
+    /// no session's target was to be.
+    started: String,
+    /// Why it is not hers.
+    #[source]
+    unfit: atomos_syscall::fs::Unfit,
+}
 
 /// Serves the privileged interfaces on the session's bus at `address`, in
 /// the loop of `handle`, once a thread of their own opened them. Without a
@@ -669,9 +778,9 @@ impl Preceding {
 /// screen first, where they name one; then the session's bus, where they
 /// name one, and the session's target after it, where they name one -- a
 /// desktop's alone; then a kiosk's or a greeter's options, each once, where
-/// they name them; then the shell, the kiosk or the greeter, where they
-/// name one; by systemd, the unit's `runtime` directory
-/// (`$RUNTIME_DIRECTORY`), which it needs.
+/// they name them; then the kiosk or the greeter, where they name one; by
+/// systemd, the unit's `runtime` directory (`$RUNTIME_DIRECTORY`), which it
+/// needs.
 fn asked(
     arguments: impl Iterator<Item = String>,
     runtime: Option<OsString>,
@@ -730,16 +839,7 @@ fn asked(
         options.push(option);
     }
     let profile = match arguments.next().as_deref() {
-        None => Profile::Desktop { shell: None },
-        Some("--shell") => {
-            let program = PathBuf::from(arguments.next().ok_or(Error::NoShellPath)?);
-            if !program.is_absolute() {
-                return Err(Error::RelativeShellPath(program));
-            }
-            Profile::Desktop {
-                shell: Some(program),
-            }
-        }
+        None => Profile::Desktop,
         Some("--kiosk") => Profile::Kiosk(kiosk),
         Some("--greeter") => {
             let program = PathBuf::from(arguments.next().ok_or(Error::NoGreeterPath)?);
@@ -765,7 +865,7 @@ fn asked(
     match (&profile, &session_target) {
         (Profile::Kiosk(_), Some(_)) => return Err(Error::KioskSessionTarget),
         (Profile::Greeter { .. }, Some(_)) => return Err(Error::GreeterSessionTarget),
-        (Profile::Desktop { .. }, _) | (_, None) => {}
+        (Profile::Desktop, _) | (_, None) => {}
     }
     if let Some(extra) = arguments.next() {
         return Err(unread(&extra));
@@ -802,7 +902,6 @@ fn unread(argument: &str) -> Error {
         "--device",
         "--bus",
         "--session-target",
-        "--shell",
         "--kiosk",
         "--greeter",
     ];
@@ -824,7 +923,7 @@ mod tests {
     use atomos_compositor::session::SessionLocations;
     use atomos_kiosk_options::Chord;
 
-    use super::{Asked, Error, Preceding, Profile, Screen, asked};
+    use super::{Asked, Error, Preceding, Profile, Screen, asked, handed_bus};
 
     /// The runtime directory the tests' systemd names.
     const RUNTIME: &str = "/run/atomos-desktop";
@@ -851,12 +950,10 @@ mod tests {
         )
     }
 
-    fn desktop(screen: Screen, shell: Option<&str>) -> Asked {
+    fn desktop(screen: Screen) -> Asked {
         Asked {
             screen,
-            profile: Profile::Desktop {
-                shell: shell.map(PathBuf::from),
-            },
+            profile: Profile::Desktop,
             locations: located(None),
             session_target: None,
         }
@@ -865,11 +962,8 @@ mod tests {
     #[test]
     fn no_argument_draws_on_the_first_drm_device() {
         let card = Screen::Device(PathBuf::from("/dev/dri/card0"));
-        assert_eq!(read(&[]).ok(), Some(desktop(card, None)));
-        assert_eq!(
-            read(&["--headless"]).ok(),
-            Some(desktop(Screen::Headless, None))
-        );
+        assert_eq!(read(&[]).ok(), Some(desktop(card)));
+        assert_eq!(read(&["--headless"]).ok(), Some(desktop(Screen::Headless)));
     }
 
     #[test]
@@ -879,20 +973,12 @@ mod tests {
             (
                 &["--bus", bus][..],
                 Screen::Device(PathBuf::from("/dev/dri/card0")),
-                Profile::Desktop { shell: None },
+                Profile::Desktop,
             ),
             (
-                &[
-                    "--headless",
-                    "--bus",
-                    bus,
-                    "--shell",
-                    "/usr/lib/atomos/atomos-shell",
-                ][..],
+                &["--headless", "--bus", bus][..],
                 Screen::Headless,
-                Profile::Desktop {
-                    shell: Some(PathBuf::from("/usr/lib/atomos/atomos-shell")),
-                },
+                Profile::Desktop,
             ),
             (
                 &["--headless", "--bus", bus, "--kiosk"][..],
@@ -933,31 +1019,15 @@ mod tests {
     fn the_session_s_target_follows_the_session_s_bus_on_a_desktop() {
         let bus = "unix:path=/run/atomos-desktop/bus";
         let target = "atomos-desktop.target";
-        for (arguments, shell) in [
-            (&["--bus", bus, "--session-target", target][..], None),
-            (
-                &[
-                    "--bus",
-                    bus,
-                    "--session-target",
-                    target,
-                    "--shell",
-                    "/usr/lib/atomos/atomos-shell",
-                ][..],
-                Some(PathBuf::from("/usr/lib/atomos/atomos-shell")),
-            ),
-        ] {
-            assert_eq!(
-                read(arguments).ok(),
-                Some(Asked {
-                    screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
-                    profile: Profile::Desktop { shell },
-                    locations: located(Some(bus)),
-                    session_target: Some(target.to_owned()),
-                }),
-                "{arguments:?}"
-            );
-        }
+        assert_eq!(
+            read(&["--bus", bus, "--session-target", target]).ok(),
+            Some(Asked {
+                screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
+                profile: Profile::Desktop,
+                locations: located(Some(bus)),
+                session_target: Some(target.to_owned()),
+            })
+        );
         for (arguments, said) in [
             (
                 &["--bus", bus, "--session-target"][..],
@@ -1043,44 +1113,19 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_s_program_follows_the_screen_or_stands_alone() {
-        let shell = Some("/usr/lib/atomos/atomos-shell");
+    fn a_desktop_s_device_is_the_one_named_and_nothing_follows_it() {
         assert_eq!(
-            read(&[
-                "--device",
-                "/dev/dri/card1",
-                "--shell",
-                "/usr/lib/atomos/atomos-shell"
-            ])
-            .ok(),
-            Some(desktop(
-                Screen::Device(PathBuf::from("/dev/dri/card1")),
-                shell
-            ))
-        );
-        assert_eq!(
-            read(&["--shell", "/usr/lib/atomos/atomos-shell"]).ok(),
-            Some(desktop(
-                Screen::Device(PathBuf::from("/dev/dri/card0")),
-                shell
-            ))
+            read(&["--device", "/dev/dri/card1"]).ok(),
+            Some(desktop(Screen::Device(PathBuf::from("/dev/dri/card1"))))
         );
         for (arguments, said) in [
-            (
-                &["--shell"][..],
-                "--shell needs the path of the shell's program",
-            ),
-            (
-                &["--shell", "atomos-shell"][..],
-                "--shell needs an absolute path, not \"atomos-shell\"",
-            ),
             (&["--device"][..], "--device needs the path of a DRM device"),
             (
                 &["--headless", "--headless"][..],
                 "unexpected argument \"--headless\"",
             ),
             (
-                &["--headless", "--shell", "/x", "more"][..],
+                &["--headless", "--kiosk", "more"][..],
                 "unexpected argument \"more\"",
             ),
             (&["--headless", "word"][..], "unexpected argument \"word\""),
@@ -1088,7 +1133,7 @@ mod tests {
                 &["--window"][..],
                 "unknown argument \"--window\"; known: --headless, --device PATH, --bus ADDRESS, \
                  --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-                 --login-socket PATH, --shell PATH, --kiosk, --greeter PATH",
+                 --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH",
             ),
         ] {
             assert_eq!(refused(arguments), said, "{arguments:?}");
@@ -1166,7 +1211,7 @@ mod tests {
                 "--blank-after is a kiosk's, and needs --kiosk after it",
             ),
             (
-                &["--administrator-key", "Ctrl+Alt+F2", "--shell", "/x"][..],
+                &["--administrator-key", "Ctrl+Alt+F2"][..],
                 "--administrator-key is a kiosk's, and needs --kiosk after it",
             ),
         ] {
@@ -1248,10 +1293,6 @@ mod tests {
                 "--login-socket is a greeter's, and needs --greeter after it",
             ),
             (
-                &["--login-socket", "/s", "--shell", "/x"][..],
-                "--login-socket is a greeter's, and needs --greeter after it",
-            ),
-            (
                 &[
                     "--blank-after",
                     "5",
@@ -1303,10 +1344,7 @@ mod tests {
             Profile::Kiosk(Kiosk::default()).connected(),
             Ok(Profile::Kiosk(_))
         ));
-        assert!(matches!(
-            Profile::Desktop { shell: None }.connected(),
-            Ok(Profile::Desktop { shell: None })
-        ));
+        assert!(matches!(Profile::Desktop.connected(), Ok(Profile::Desktop)));
     }
 
     proptest::proptest! {
@@ -1330,5 +1368,69 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Requirement: the session's bus the unit was handed is reached only
+    /// where the socket bound there is the person's own -- the
+    /// compositor's user's. Technique: equivalence classes. Oracle: a
+    /// socket of its own is kept, and so is a place with nothing there --
+    /// nothing was bound, and connecting says so; a link to it, or another
+    /// kind, is not; an address that names no path, or none, is kept as it
+    /// is.
+    #[test]
+    fn the_bus_is_reached_only_where_the_socket_handed_is_the_person_s_own() {
+        let directory = tempfile::tempdir().expect("a test's directory");
+        let own = atomos_syscall::process::geteuid();
+        let socket = directory.path().join("bus");
+        let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(&socket, &link).expect("a link");
+        let at = |path: &std::path::Path| Some(format!("unix:path={}", path.display()));
+        assert_eq!(handed_bus(at(&socket), own, None), Ok(at(&socket)));
+        let absent = directory.path().join("absent");
+        assert_eq!(handed_bus(at(&absent), own, None), Ok(at(&absent)));
+        for place in [&link, directory.path()] {
+            assert!(
+                handed_bus(at(place), own, None).is_err(),
+                "{}",
+                place.display()
+            );
+        }
+        let abstract_ = Some("unix:abstract=atomos-test".to_owned());
+        assert_eq!(handed_bus(abstract_.clone(), own, None), Ok(abstract_));
+        assert_eq!(handed_bus(None, own, None), Ok(None));
+    }
+
+    /// Requirement: a bus not the person's that is dropped drops what the
+    /// compositor starts on it -- the session's target, its apps -- and
+    /// says both as an error. Technique: the line read, with a target to
+    /// start and without. Oracle: the line names the bus, the interfaces
+    /// served on no bus, the target not started where there is one, and
+    /// why the socket is not hers.
+    #[test]
+    fn a_bus_not_hers_is_said_as_an_error_naming_what_is_not_started_on_it() {
+        let directory = tempfile::tempdir().expect("a test's directory");
+        let own = atomos_syscall::process::geteuid();
+        let place = directory.path().join("bus");
+        std::fs::create_dir(&place).expect("a directory where the socket would be");
+        let address = Some(format!("unix:path={}", place.display()));
+        assert_eq!(
+            handed_bus(address.clone(), own, Some("atomos-desktop.target"))
+                .map_err(|error| atomos_error::said(&error)),
+            Err(format!(
+                "the bus handed at {} is not the person's own socket, so the compositor serves \
+                 its privileged interfaces on no bus, and does not start atomos-desktop.target: \
+                 none of the session's apps starts: it is a Directory, not a Socket",
+                place.display()
+            ))
+        );
+        assert_eq!(
+            handed_bus(address, own, None).map_err(|error| atomos_error::said(&error)),
+            Err(format!(
+                "the bus handed at {} is not the person's own socket, so the compositor serves \
+                 its privileged interfaces on no bus: it is a Directory, not a Socket",
+                place.display()
+            ))
+        );
     }
 }

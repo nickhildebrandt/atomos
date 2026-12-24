@@ -177,6 +177,20 @@ fn windows_captions_and_the_dock() {
         [(1, "Home".to_owned()), (2, "World Clocks".to_owned())]
     );
     looks(&overview, "overview");
+    // Its search stands below the top bar, which stays over the overview,
+    // as gnome-shell lays the overview in the work area the panel leaves.
+    let (panel, _, _) = crate::panel::panel(&state);
+    until("the bar laid out", || panel.height() > 0);
+    let entry = search
+        .compute_bounds(&overview)
+        .unwrap_or_else(|| panic!("the search is not laid out"));
+    assert!(
+        f64::from(entry.y()) >= f64::from(panel.height()),
+        "the search at {} is under the bar of {}",
+        entry.y(),
+        panel.height()
+    );
+    panel.destroy();
     let texts = texts(&overview.captions());
     assert_eq!(texts, ["Home", "World Clocks"]);
     // The compositor was told the windows' area and the strip's, and the
@@ -489,6 +503,7 @@ fn overview_started_hidden() {
         Role::Overview,
         None,
         &crate::fixture("data"),
+        atomos_shell::handed::Handed::HERS,
     );
     until("the apps read", || state.dock().n_items() == 6);
     let shown: Vec<Overview> = application

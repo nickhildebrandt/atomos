@@ -15,14 +15,18 @@ notification list is a later slice.
 
 gnome-shell is one process inside Mutter, drawing with St and Clutter. The
 atomos Desktop's compositor is its own program; the shell is one program,
-`atomos-shell <role>`, which the compositor starts once per role, each a
-process of its own (R22.38), each with one undecorated GTK 4 toplevel under
-the application identifier `de.ts13.atomos.Shell` (`NON_UNIQUE`). The
-compositor starts each by `pidfd_spawn` with two sockets and nothing else
-of its own: the private protocol's at descriptor 3 (`ATOMOS_SHELL_SOCKET=3`,
-taken by `atomos-syscall`'s `take_inherited` before GTK opens anything,
-`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`) and GTK's at 4
-(`WAYLAND_SOCKET=4`); the private protocol tells the
+`atomos-shell <role>`, run once per role, each a process of its own
+(R22.38), each with one undecorated GTK 4 toplevel under the application
+identifier `de.ts13.atomos.Shell` (`NON_UNIQUE`). Each role is a system
+unit of the person's session, `atomos-shell-<role>.service`, run as the
+person in `user-<uid>-session.slice` and started by the system's service
+manager once the compositor serves -- never by the compositor
+(D-20261222-2030, D-20261223-0720-3, D-20261223-0822). It connects twice
+to the socket `WAYLAND_DISPLAY` names: for GTK, and for the private
+protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`),
+whose global the compositor offers only to a connection whose process
+runs in that unit, in that slice (`atomos-compositor`'s `shell::grant`, by
+`atomos-peer`); the private protocol tells the
 desktop -- windows, focus, workspaces, slots, the overview's and the
 switcher's state -- and carries the shell's requests back.
 
@@ -64,13 +68,16 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
 - Bounds: 4096 windows, an app identifier of 255 bytes, a title of 1024,
   at most `2 * 4096 + 4` pending events in a group; an overview state other
   than 0 or 1 is a broken protocol. A broken group ends the component,
-  which the compositor starts again; a component going on would show a
+  which its unit starts again; a component going on would show a
   desktop that is not so.
 - Window 0 is ignored, a slot of an unknown window is ignored, an empty
   slot removes it; strings are cut at a character boundary.
-- The socket is taken by `atomos_syscall::io::take_inherited`, before GTK
-  opens anything, checked to be a Unix socket, and closed on `exec`. The
-  shell starts no process, so no app can inherit it (section 3a).
+- The connection is the compositor's socket `WAYLAND_DISPLAY` names, made
+  before GTK opens anything and closed on `exec`; the compositor grants it
+  the part's role by the unit of the process that connected
+  (`shell::grant`), and the first round trip's answer says which role it
+  was given. The shell starts no process, so no app can inherit it
+  (section 3a).
 
 ## 3. Windows
 
@@ -264,9 +271,14 @@ The shell writes none.
 
 ## 5. Command line
 
-`atomos-shell panel|overview|switcher`. Anything else, `ATOMOS_SHELL_SOCKET`
-naming another number than 3, or no Unix socket at descriptor 3, is refused on standard error with exit code 1. A
-component whose connection ends says so to the journal and quits.
+`atomos-shell panel|overview|switcher`. Anything else, a `WAYLAND_DISPLAY`
+that names no socket, a socket that cannot be reached, or a compositor
+that grants the process no role, is refused on standard error or in the
+journal with exit code 1. A component whose connection ends says so to
+the journal and ends with exit code 1, as GDK ends it where its own
+connection ends first: every end a component comes to by itself is a
+failure, which its unit starts it again after (100 ms growing to 5 s,
+never given up); at a session's end its unit is stopped first.
 
 ## 6. Tests
 
@@ -285,8 +297,8 @@ component whose connection ends says so to the journal and quits.
   window tests on the harness's headless display -- the switcher, the
   overview and its strip's threshold, the top bar and date menu, the
   protocol against the compositor's own server and spoken by hand, the
-  binary on its command line and started as the compositor starts it, with
-  its socket at 3, with none and with a file there, launcher entries
+  binary on its command line and started as its unit starts it, against a
+  display that grants it no role, launcher entries
   leaving with their sender over the test's bus, the German catalogue,
   the kit's conformance call, and every launch against the testkit's fake
   activatable app on the test's bus (`Activate` with the token under both
@@ -373,8 +385,8 @@ Legend: **F** = fixed without asking (a bug), **D** = a change a person
 sees, which needs a product decision.
 
 1. **F** A component of the shell crashing takes no other with it, and
-   the compositor starts it again (R22.38); upstream's shell crashing took
-   the session.
+   its unit starts it again (R22.38; the coordinator's ruling of 2026-12-23 22:15); upstream's shell
+   crashing took the session.
 2. **F** The clock is woken by the kernel on the minute, and at once when
    the time or the zone is set, rather than by a timeout that drifts
    (R21.1).

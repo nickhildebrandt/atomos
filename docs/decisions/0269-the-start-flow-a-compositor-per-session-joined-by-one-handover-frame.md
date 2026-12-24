@@ -193,6 +193,25 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      single frame a little late leaves it a fade, its lateness counted
      out of the passage. The stop says the pace it conceals by: the
      median whole frame, or that too few were timed. The bound stays.
+     **Amended 2026-12-25** (a coordinator's amendment, not the
+     owner's: the coordinator's ruling (a) on block shellinimage,
+     roadmap M22.12; the desktop image's logout on build13 timed two
+     whole frames, its shell's parts drawn in about a second each,
+     faded by a pace not known, and was cut at its third frame, 4.0 s
+     after the stop): one judgment answers whether a passage can be
+     shown at the screen's pace, asked as it starts and at each of its
+     frames. It judges by the whole frames once three were timed; with
+     fewer, by the median of the last five frames that repainted a part
+     of an output -- a part never takes longer to draw than the whole at
+     the same pace, so parts as slow as the passage prove the whole is,
+     but fast ones say nothing of it: they only ever say "too slow" --;
+     and at a frame, by how long after the one before it came. A passage
+     judged too slow is drawn at once in the frame being drawn; one with
+     fast parts and too few whole frames has a pace not known, and fades
+     as before. Each outcome is one line, the same as it starts and at a
+     frame, naming the frames it judged by. The bound stays; it is read
+     at the session's turns, so a frame in progress as it passes can
+     show the concealing's end up to a frame later.
    - The passages are the desktop's one motion (decision 0257,
      `atomos-motion`): a fade, the reveal and the conceal alike over its
      one duration, 200 ms, on libadwaita's `ease` -- not gnome-shell's

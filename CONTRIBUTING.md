@@ -463,14 +463,17 @@ mechanism: one primitive starts a helper, `atomos-syscall`'s `pidfd_spawn`
 -- the C library's pidfd_spawn(3), an explicit map of descriptors and no
 other, an environment the caller writes whole, no `PATH` -- and two modules
 call it: `atomos-confinement`'s launcher (`launch.rs`), and, the second
-caller, `atomos-compositor`'s `shell::supervisor`, which starts the shell's
-components under §15.16 with their two sockets at 3 and 4 and nothing else
-of the compositor's, and, as §15.16 was widened, the input method's front
-end, `/usr/bin/fcitx5`, with its one socket at 3 and no network; in both,
-`Command` and the `exec` family stay refused -- inside the very function
-whose `#[expect]` lifts Clippy's refusal of `pidfd_spawn` as everywhere
-else, for the `lint` stage's rule of §7a rule 17 holds what a lift names to
-the rows that grant its file. Past that one front end it is
+caller, `atomos-compositor`'s `shell::greeter`, which in greeter mode
+starts the greeter under §15.16 with its two sockets at 3 and 4 and
+nothing else of the compositor's, an interim form until 01-greeterunit
+makes the greeter a unit; in both, `Command` and the `exec` family stay
+refused -- inside the very function whose `#[expect]` lifts Clippy's
+refusal of `pidfd_spawn` as everywhere else, for the `lint` stage's rule
+of §7a rule 17 holds what a lift names to the rows that grant its file.
+The compositor's `shell::supervisor`, which started the shell's
+components under §15.16 and was to start the input method's front end,
+`/usr/bin/fcitx5`, as well, ended on 2026-12-24 (D-20261222-2030), when
+the shell's components became units of the person's session. It is
 not a way to run a program of the machine's, a shell or another's binary,
 and a third caller is a change to this paragraph and to the check that
 holds it. Which crates may start a
@@ -527,7 +530,7 @@ refuses `nix`, whose `exec` family is safe to call. Each refusal is a row of
 the one owner table, `ci/owners.tsv` (§7a rule 17), which names the files
 granted to lift it -- the handover's `exec` in `atomos-init` and
 `atomos-syscall`, the helpers' launcher of `atomos-confinement`, the
-compositor's shell supervisor (§15.16), the exceptions of §15 and the test
+compositor's start of the greeter (§15.16), the exceptions of §15 and the test
 kit's one way, `atomos_testkit::run` -- each lifting it by an `#[expect]`
 with its reason; the `lint` stage's rule of §7a rule 17 holds every lift to a
 granted file and every grant to a lift, and what each lift names to what its
@@ -1276,7 +1279,7 @@ can test.
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
 | `atomos-shell-interface` | What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run |
-| `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts |
+| `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own |
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
@@ -8153,9 +8156,14 @@ a place of the state model (decision 0094) whose service may not start on
 this boot, as a network's Kea does not where its card is absent, it is given
 them as well by a `d` rule of `tmpfiles.d(5)`, derived from the model's one
 declaration of the place and never written by hand: one file,
-`/etc/tmpfiles.d/atomos-state.conf`, the storage module's. No module writes
-another `tmpfiles.d` rule (held by the modules' contract test
-`only_the_storage_module_writes_a_tmpfiles_rule`).
+`/etc/tmpfiles.d/atomos-state.conf`, the storage module's. The places of a
+person's home the programs of their session see -- each a unit of the
+system's that cannot make what is hidden from it -- are made the same way,
+from the one list the units bind them from (`atomos_programs::SHELL_HOME_PLACES`,
+the coordinator's ruling (b) of 2026-12-23): `/etc/tmpfiles.d/atomos-session.conf`, the storage
+module's too, each place the person's, `0700`, only where it is not there.
+No module writes another `tmpfiles.d` rule (held by the modules' contract
+test `only_the_storage_module_writes_a_tmpfiles_rule`).
 
 Where a service of atomos's own owns nothing that outlasts it, it runs as a
 **user of the moment** (`DynamicUser=yes`), and such a user **leaves nothing
@@ -9560,55 +9568,27 @@ when apt left:
     scan of the rest: one construction holds every crate.
 16. **The compositor may start the shell's components** ([Q-641](docs/QUESTIONS.md),
     granted by the owner on 2026-12-21; the desktop rulebook's R22.34 and
-    R22.38) -- only `atomos-compositor`'s `shell::supervisor`, and only one
-    program: `/usr/lib/atomos/atomos-shell`, or the absolute path the
-    compositor's `--shell` names, with its component's name as its one
-    argument, no `PATH` lookup and no shell, started by `atomos-syscall`'s
-    `pidfd_spawn` -- §3's one primitive, of which this is the second caller
-    -- with an explicit map of descriptors: `/dev/null`, the compositor's
-    standard output and error, and the two sockets the compositor connected
-    itself, the private protocol's at 3 and GTK's at 4, every other
-    descriptor closed; the component is watched and waited for by its
-    pidfd. Its environment is written whole: the variables of a fixed list
-    taken from the compositor's own, and `ATOMOS_SHELL_SOCKET=3` and
-    `WAYLAND_SOCKET=4`, which name the sockets -- the only route by which a
-    component reaches an interface the public socket does not offer. A component that
-    ends is started again after 100 ms, each wait twice the last up to 5 s,
-    and is given up at its sixth end within a minute. Why: the shell's
-    components are processes of their own, so that a crash of one leaves the
-    compositor and the others running (desktop-quality ST-1), and only the
-    compositor can hand a process a socket it connected itself; a systemd
-    service per component, the alternative put to the owner, cannot.
-    **Widened 2026-12-22** ([Q-551](docs/QUESTIONS.md); the owner, voice,
-    about 05:45, "as for the shell: the session supervisor starts the
-    input-method frontend"; [decision 0222](docs/decisions/0222-input-methods.md),
-    roadmap M22.90):
-    the same module may start a second program, the input method's front
-    end -- only `/usr/bin/fcitx5`, Debian's, by that absolute path, with a
-    fixed argument list the supervisor writes (the Wayland front ends and
-    the engines the desktop module enables, nothing else loaded), no `PATH`
-    lookup and no shell, by the same `pidfd_spawn` with the same map of
-    descriptors, but one socket: the one the compositor connected itself
-    and serves in the input-method role, at 3, every other descriptor
-    closed. Its environment is written whole, as a component's, with
-    `WAYLAND_SOCKET=3` the only route to the input method's globals. It
-    reaches no network: it is started in a network namespace of its own
-    with loopback alone, laid before the program runs. It is restarted and
-    given up as a component is. Why: an input method reads every key typed
-    into a field and types into it, so only a client the compositor
-    connected itself may be one (SE-16, SE-17), which only the compositor
-    starting it can give.
-    **Changed 2026-12-22 ~20:30** ([Q-641](docs/QUESTIONS.md) as changed;
-    the owner, voice): the shell's parts are to be "user units started by
-    the session's service manager", not started by the compositor; by the
-    coordinator's reading (archreview-r17, [Q-551](docs/QUESTIONS.md) as
-    changed) the input method's front end with them. **Answered
-    2026-12-23 07:20** (the owner, voice): atomos has no launcher of its
-    own beside systemd, and a person's session -- apps, sound and helpers
-    -- always lives in the person's user slice, the forgery the person's
-    user units were measured open to solved inside it. Until that is
-    built, this paragraph stays the state as built, and admits no further
-    program.
+    R22.38). **Ended 2026-12-24** (D-20261222-2030, D-20261223-0720-3,
+    D-20261223-0822; block 00-shellinimage): the shell's components are
+    system units of the person's session, started by the system's service
+    manager and granted their roles by the compositor by their units, and
+    `shell::supervisor` is gone, with its restart budget of at most five
+    starts in 60 s -- a part's unit starts it again after waits growing to
+    5 s, never given up. Its widening for the input method's front end
+    (Q-551) was never built, and ends with it: the front end's route is
+    to be decided anew. **What remains, interim** (block greetermode; the
+    coordinator, 2026-12-24 and 2026-12-25, archreview R66-2): in greeter
+    mode `atomos-compositor`'s `shell::greeter` starts one program, the
+    greeter at the absolute path `--greeter` names, with no argument, no
+    `PATH` lookup and no shell, by `pidfd_spawn` with an explicit map of
+    descriptors: `/dev/null`, the compositor's standard output and error,
+    the login daemon's connection the compositor made at 3 and the Wayland
+    socket it connected itself at 4, every other descriptor closed; its
+    environment written whole, a fixed list of the compositor's own and
+    `ATOMOS_LOGIN_SOCKET=3` and `WAYLAND_SOCKET=4`. It is never started
+    again: the compositor ends with it, and its unit decides what follows.
+    01-greeterunit makes the greeter a unit, its role granted by its unit,
+    and ends this exception.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
@@ -9619,7 +9599,7 @@ grants it. Until then, the rule applies.
 **Enforcement:** the `unsafe` stage and the owner table, `ci/owners.tsv`
 (§7a rule 17), whose grants the `lint` stage holds, carry exactly these
 entries and no others -- the sixteenth's is one file,
-`atomos-compositor/src/shell/supervisor.rs` -- and more that are test
+`atomos-compositor/src/shell/greeter.rs` -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its

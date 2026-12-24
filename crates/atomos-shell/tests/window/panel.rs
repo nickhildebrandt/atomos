@@ -10,6 +10,7 @@ use atomos_shell::application;
 use atomos_shell::calendar::Calendar;
 use atomos_shell::connection::Request;
 use atomos_shell::date_menu::DateMenu;
+use atomos_shell::handed::Handed;
 use atomos_shell::panel::Panel;
 use atomos_shell::role::Role;
 use atomos_shell::state::State;
@@ -29,6 +30,10 @@ pub(crate) fn panel_tests() -> Vec<Test> {
         test("panel::the_clock_s_formats", the_clock_s_formats),
         test("panel::the_system_clock_runs", the_system_clock_runs),
         test("panel::started", started),
+        test(
+            "panel::started_on_the_defaults_where_her_settings_are_not_hers",
+            started_on_the_defaults_where_her_settings_are_not_hers,
+        ),
         test(
             "panel::a_refused_clock_ends_the_panel",
             a_refused_clock_ends_the_panel,
@@ -278,7 +283,13 @@ fn started() {
     for window in application.windows() {
         window.destroy();
     }
-    let _state = application::start(&application, Role::Panel, None, &crate::fixture("data"));
+    let _state = application::start(
+        &application,
+        Role::Panel,
+        None,
+        &crate::fixture("data"),
+        atomos_shell::handed::Handed::HERS,
+    );
     let shown: Vec<Panel> = application
         .windows()
         .into_iter()
@@ -300,18 +311,73 @@ fn started() {
     }
 }
 
+/// Requirement: a part handed a settings' place that is not the
+/// person's -- a link where her directory would be, to a directory of her
+/// own here, as the part judges the object and never what it names --
+/// runs on the settings' defaults; one that is hers reads them.
+/// Technique: state against the harness's settings, changed before the
+/// start. Oracle: the clock shows no seconds though her setting says so;
+/// handed her own directory, the settings are hers.
+fn started_on_the_defaults_where_her_settings_are_not_hers() {
+    let directory = tempfile::tempdir().expect("a test's directory");
+    let link = directory.path().join("dconf");
+    std::os::unix::fs::symlink(directory.path(), &link).expect("a link");
+    let own = atomos_syscall::process::geteuid();
+    assert_eq!(Handed::of(directory.path(), own), Handed::HERS);
+    let handed = Handed::of(&link, own);
+    assert_ne!(handed, Handed::HERS);
+    let interface = gio::Settings::new("org.gnome.desktop.interface");
+    interface
+        .set_boolean("clock-show-seconds", true)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let application = registered();
+    for window in application.windows() {
+        window.destroy();
+    }
+    let _state = application::start(
+        &application,
+        Role::Panel,
+        None,
+        &crate::fixture("data"),
+        handed,
+    );
+    let shown: Vec<Panel> = application
+        .windows()
+        .into_iter()
+        .filter_map(|window| window.downcast::<Panel>().ok())
+        .collect();
+    assert_eq!(shown.len(), 1);
+    assert!(!shown[0].clock().format().seconds, "her setting was read");
+    interface.reset("clock-show-seconds");
+    for window in shown {
+        window.destroy();
+    }
+}
+
 fn a_refused_clock_ends_the_panel() {
     let application = crate::quitting();
     let state = State::new();
     let refused = wall_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
-    application::panel(&application, &state, None, Err(refused));
+    application::panel(
+        &application,
+        &state,
+        None,
+        Err(refused),
+        atomos_shell::handed::Handed::HERS,
+    );
     assert!(application.windows().is_empty(), "a panel without a clock");
     // Without the desktop's calendar settings, weeks are not numbered.
     let calendar = application::calendar_of(&clock(), None);
     assert!(!calendar.show_weeks());
     assert_eq!(calendar.date(), "March 5 2024");
     // Without the desktop's settings, the clock keeps its format.
-    application::panel(&application, &state, None, Ok(clock()));
+    application::panel(
+        &application,
+        &state,
+        None,
+        Ok(clock()),
+        atomos_shell::handed::Handed::HERS,
+    );
     let windows = application.windows();
     assert_eq!(windows.len(), 1);
     for window in windows {

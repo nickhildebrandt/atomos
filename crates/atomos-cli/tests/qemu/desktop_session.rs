@@ -63,7 +63,10 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // compositor's cost are said for measurement 0187. Then its compositor
     // is killed once, and comes back as its lock's record kept by systemd
     // says (S3). Then the session is made to fail for good, and the
-    // consoles take the screen: no failure leaves the logo standing.
+    // consoles take the screen: no failure leaves the logo standing -- and
+    // started anew with a drawing unit that fails, as a GPU's driver
+    // crashing in it would, the consoles take it again, the compositor
+    // never run.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let watched = from_power_on(&machine, std::time::Instant::now(), &at);
@@ -72,6 +75,11 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     the_compositor_s_cost(&watched, port, &at.join("keys/ssh-root"));
     a_killed_compositor_takes_its_lock_s_record_back(&machine, port, &key);
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
+    acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
+        &machine,
+        port,
+        &at.join("keys/ssh-root"),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -192,6 +200,68 @@ fn a_desktop_session_s_frames_measured() {
     let at = workspace();
     let (machine, port, key) = a_desktop_machine(&at);
     frames_of_a_session(&machine, port, &key, false);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
+fn the_shell_s_memory_through_a_session_measured() {
+    // The shell's parts', the compositor's and two apps' memory by kind of
+    // mapping, every ten seconds, through ten idle minutes and each action
+    // repeated 200 times, GTK and Mesa drawing as the image sets them.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    acceptance::shell_memory::the_shell_s_memory_measured(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+        &acceptance::shell_memory::AS_THE_IMAGE,
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
+fn the_shell_s_memory_through_a_session_without_huge_pages_measured() {
+    // The same as the image draws, the kernel making no transparent huge
+    // pages: what the actions repeated grow themselves, without khugepaged
+    // filling a sparse heap beside them.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    acceptance::shell_memory::the_shell_s_memory_measured(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+        &acceptance::shell_memory::NO_HUGE_PAGES,
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
+fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measured() {
+    // The compositor and the shell on Mesa's llvmpipe, briefly: the
+    // compositor's processor time and the parts' frames there.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    acceptance::shell_memory::the_shell_s_memory_measured(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+        &acceptance::shell_memory::ALL_ON_LLVMPIPE,
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
+fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
+    // The shell drawn by GSK's GL renderer on Mesa's llvmpipe in place of
+    // softpipe, briefly: what of the shell's memory is softpipe's.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    acceptance::shell_memory::the_shell_s_memory_measured(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+        &acceptance::shell_memory::LLVMPIPE,
+    );
 }
 
 #[test]
@@ -354,8 +424,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // clients, ada logs out with every app open and is logged in again
     // (M0.200): her session ends cleanly; she logs out and in twice more,
     // every app up each time (M0.203), and every step after is of her last
-    // login. Last of all its compositor is killed, and every app runs again
-    // for the one started after it.
+    // login. And the shell before the logout (D-20261222-2030): its
+    // components units of ada's session, the bar drawn and its quick
+    // settings opened and closed, a killed component's restart scheduled at
+    // its wait and the component served again, a crash loop and a component
+    // failing at every start paced and never given up -- and the new
+    // session's components counted afresh. Last of all its compositor is
+    // killed: every app runs again for the one started after it, and the
+    // unit that finds what the machine draws with runs again with its
+    // unit's own restart.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let powered_on = std::time::Instant::now();
@@ -400,6 +477,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         port,
         &at.join("keys/ssh-root"),
     );
+    let shell = the_shell_of_her_first_session(&machine, port, (&key, &at.join("keys/ssh-root")));
     // A logout (M0.200): ada logs out with every app open, the compositor
     // ends cleanly and leaves nothing, and she is logged in again, and
     // twice more -- every step after this one is of her last login.
@@ -408,6 +486,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         port,
         (&key, &at.join("keys/ssh-root")),
         &at,
+    );
+    // The new session's components, started afresh: their restarts counted
+    // from nought again.
+    acceptance::desktop_shell::a_new_session_starts_every_component_afresh(
+        port,
+        &at.join("keys/ssh-root"),
+        shell,
     );
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
@@ -423,7 +508,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         (&key, &at.join("keys/ssh-root")),
     );
     an_alarm_opens_the_clocks(&machine, port, &key);
-    acceptance::desktop::the_overview_and_the_switcher(&machine, port, &key);
+    acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::desktop::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
@@ -432,6 +517,11 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
     the_settings_show_the_sound_card(&machine, port, &key);
     the_graphics_device_is_the_compositor_s_alone(&machine, port, (&key, &root));
+    // What the machine draws with found again as the compositor, killed,
+    // is started again by its unit: last, as her apps go with it.
+    acceptance::desktop_shell::the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
+        port, &root,
+    );
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,
@@ -458,6 +548,33 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &at,
         (&[], &[]),
     );
+}
+
+/// The shell of her first session (D-20261222-2030): each component a
+/// unit of ada's session, granted its role by it; the bar drawn and its
+/// quick settings opened and closed; a setting she changes in this, her
+/// first session, followed by the bar, and not without her settings bound;
+/// a killed component started again at its wait and served, a crash loop's
+/// waits growing to 5 s and never given up, and a component that fails at
+/// every start paced and back once it runs. The restarts counted of the
+/// killed component, which a new session counts afresh.
+fn the_shell_of_her_first_session(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) -> u32 {
+    use acceptance::desktop_shell::{
+        a_killed_component_comes_back,
+        a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace,
+        the_bar_follows_a_setting_she_changes_in_her_first_session,
+        the_bar_is_drawn_and_its_quick_settings_open_and_close, the_parts_are_units_of_her_session,
+    };
+    the_parts_are_units_of_her_session(port, (key, root));
+    the_bar_is_drawn_and_its_quick_settings_open_and_close(machine);
+    the_bar_follows_a_setting_she_changes_in_her_first_session(machine, port, (key, root));
+    let counted = a_killed_component_comes_back(port, root);
+    a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(port, root);
+    counted
 }
 
 /// How many machines the measurement of the desktop's time to serve

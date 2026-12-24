@@ -1099,7 +1099,13 @@ fn each_component_reaches_the_providers_its_own_way() {
         Err(glib::Error::new(gio::IOErrorEnum::NotConnected, "no bus")),
     );
     // The program's own components reach the bus by themselves.
-    let started = application::start(&registered(), Role::Overview, None, &installed());
+    let started = application::start(
+        &registered(),
+        Role::Overview,
+        None,
+        &installed(),
+        atomos_shell::handed::Handed::HERS,
+    );
     until("the overview's providers", || {
         started.provided().providers().len() == 2
     });

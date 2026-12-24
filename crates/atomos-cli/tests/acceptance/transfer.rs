@@ -19,12 +19,15 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::desktop::{PARKED, SCREEN, as_ada, settled};
 
-/// What the Calculator shows as [`super::desktop::the_overview_and_the_switcher`]
+/// What the Calculator shows as [`super::desktop_overview::the_overview_and_the_switcher`]
 /// leaves it: 6 x 7 worked out.
 const ANSWER: &str = "42";
 
-/// Where the Calculator, as that leaves it, shows the answer.
-const THE_ANSWER: (u32, u32) = (862, 320);
+/// Where the Calculator, as that leaves it, shows the answer: the middle of
+/// its two digits, the window centred in the work area beneath the top bar
+/// (its text and caret span rows 323 to 347; the point 16 rows higher, set
+/// before the bar took its room, lay above them).
+const THE_ANSWER: (u32, u32) = (862, 336);
 
 /// The Text Editor's unit.
 const TEXT_EDITOR: &str = "app-de.ts13.atomos.TextEditor.service";
@@ -40,8 +43,10 @@ const RESTORE_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -r
      { [ ! -e \"$d.kept\" ] || mv \"$d.kept\" \"$d\"; }";
 
 /// An empty part of the Text Editor's header bar, its window centred as it
-/// opens, and where it is moved to: off the Calculator, to the lower left.
-const HEADER: (u32, u32) = (500, 276);
+/// opens in the work area beneath the top bar (its header bar from row
+/// 269 down), and where it is moved to: off the Calculator, to the lower
+/// left.
+const HEADER: (u32, u32) = (500, 292);
 const MOVED_TO: (u32, u32) = (200, 500);
 
 /// Points in the Text Editor's text, once moved: the middle button pastes

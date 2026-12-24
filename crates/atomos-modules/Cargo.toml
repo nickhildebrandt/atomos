@@ -118,6 +118,10 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# The slice of a person's session and the name of a part's unit, written
+# by the one function the compositor grants a shell's role by (decision
+# D-20261223-0720-3).
+atomos-peer = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

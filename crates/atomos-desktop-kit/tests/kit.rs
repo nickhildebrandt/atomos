@@ -580,6 +580,17 @@ fn settings_opened() {
     });
     assert_eq!(opened.int("accuracy"), 12);
     assert!(!opened.boolean("show-zeroes"));
+    // At their defaults alone: a memory backend of their own, which holds
+    // nothing of what was set above.
+    let defaults = settings::open_at_defaults("de.ts13.atomos.KitTest")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(defaults.int("accuracy"), 9);
+    assert_eq!(
+        settings::open_at_defaults("de.ts13.atomos.Absent").map(|_| ()),
+        Err(settings::Error::Missing {
+            schema: "de.ts13.atomos.Absent".to_owned()
+        })
+    );
     assert_eq!(
         settings::open("de.ts13.atomos.Absent").map(|_| ()),
         Err(settings::Error::Missing {

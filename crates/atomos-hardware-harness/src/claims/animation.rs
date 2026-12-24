@@ -44,10 +44,10 @@
 //! one that was in front. The durations are the compositor's own
 //! (`desktop/overview.rs`, `desktop/switcher.rs`); the list is the shell's
 //! switcher component's, whose surface the compositor fades (the
-//! coordinator's switcher decision of 2026-12-22), so on an image that
-//! starts no component of the shell's -- until `--shell` is laid, block
-//! 00-sessioncompose -- no list shows and nothing fades, which shows as
-//! frames that stop before the animation's end.
+//! coordinator's switcher decision of 2026-12-22), which a desktop image
+//! starts as a unit of the person's session (D-20261222-2030); where it is
+//! not running, no list shows and nothing fades, which shows as frames
+//! that stop before the animation's end.
 //!
 //! Where a run fails half-way, it is finished rather than escaped: the
 //! keys it held are let go -- which opens the overview, or ends a switch

@@ -23,6 +23,13 @@ crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	a window: the screen is watched for it after the compositor said it reveals the session, the reveal's half second and the pictures after it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(600)	until: 2027-01-31	row: M0.162	the claim: the screen is black at the compositor's mode set on QEMU's standard VGA for less, from the first black picture to the next that is not
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a window: the screen is never to show the colour within it
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(10)	the measurement's interval: each process's memory is read once in it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_millis(1500)	the measurement's pace: one action in it, a person's pace, the same under every renderer compared (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(3)	the measurement's span: an app started runs for it before it is closed (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(200)	the measurement's span: the clock is watched ticking its seconds for it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(60)	the measurement's span: the session is watched idle for it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(120)	the measurement's span: the session is watched idle for it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(600)	the measurement's span: the session is watched idle for it (measurement 0193)
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	until: 2027-01-31	row: M0.162	the claim: a build whose every step is kept takes less
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(10)	the outage's first part: how long the receiver is away before the machine's cable is pulled
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(3)	the outage's second part: how long the machine's cable stays pulled, which NetworkManager writes of
@@ -561,7 +568,7 @@ crates/atomos-camera/tests/window/rest.rs	Duration::from_millis(10)	the interval
 crates/atomos-compositor/tests/interfaces.rs	Duration::from_millis(1_500)	how long the test's manager is stalled before it answers: past the second a judgment was once given, the subject of the test
 crates/atomos-cli/tests/acceptance/frames.rs	Duration::from_millis(120)	the gap between two keys measurement 0155 types, a person typing fast: the pace measured, waited by sleep
 crates/atomos-compositor/src/scene/mod.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	the bound on comparing a frame of 50,000 elements, the test's subject: compared in n log n steps it takes milliseconds, in n squared seconds
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the overview's budget from Super to resting wholly open on a build machine's software rasteriser, its 200 ms passage drawn at the two or three frames it manages: the claim's subject, a bound on the time to rest
+crates/atomos-cli/tests/acceptance/desktop_overview.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the overview's budget from Super to resting wholly open on a build machine's software rasteriser, its 200 ms passage drawn at the two or three frames it manages: the claim's subject, a bound on the time to rest
 crates/atomos-cli/tests/acceptance/kiosk_session.rs	Duration::from_secs(10)	the units' backoff's last step, RECOVERY.last of the kiosk module, the longest systemd waits before it starts the compositor and its program again: the claim a restart is held to
 crates/atomos-compositor/tests/program.rs	Duration::from_millis(500)	a quarter of the watchdog's time handed to the loop, earlier than which two signs of life are too close: half of it is the interval the loop is to keep
 crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart
@@ -661,7 +668,7 @@ crates/atomos-bluetooth/tests/service.rs	Duration::from_millis(20)	the most one 
 crates/atomos-sound-recorder/tests/recorder.rs	Duration::from_millis(3500)	how long a refused start of the microphones is watched for a second one: past the 2 s after which the session starts one of its programs again
 crates/atomos-desktop-testkit/tests/conformance/declared.rs	Duration::from_millis(200)	the bound a window that draws no frame is given, which the test waits out once to see the check say it and end
 crates/atomos-compositor/src/scene/mod.rs	Duration::from_secs(2)	the bound on comparing a frame of 50,000 elements, the test's subject: compared in n log n steps it takes milliseconds, in n squared seconds
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(5)	the overview's budget from Super to resting wholly open on a build machine's software rasteriser, its 200 ms passage drawn at the two or three frames it manages: the claim's subject, a bound on the time to rest
+crates/atomos-cli/tests/acceptance/desktop_overview.rs	Duration::from_secs(5)	the overview's budget from Super to resting wholly open on a build machine's software rasteriser, its 200 ms passage drawn at the two or three frames it manages: the claim's subject, a bound on the time to rest
 crates/atomos-ipp/tests/client.rs	Duration::from_millis(200)	the bound a silent printer is held to, the test's subject
 crates/atomos-printd/tests/common/mod.rs	Duration::from_millis(20)	the service's first pause and its wait to ask after a job made short, so that a job's states pass within the test
 crates/atomos-printd/tests/common/mod.rs	Duration::from_millis(80)	the service's longest pause made short, so that a waiting job is retried within the test

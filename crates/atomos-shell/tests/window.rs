@@ -94,7 +94,7 @@ pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
 
 thread_local! {
     /// The shell's application: one per process.
-    static APPLICATION: adw::Application = application::application(None);
+    static APPLICATION: adw::Application = application::application();
 }
 
 /// The application, registered: its startup, which styles the display,
@@ -133,7 +133,7 @@ pub(crate) fn state() -> (State, Rc<RefCell<Vec<Request>>>) {
     state.set_sink(Box::new(move |request| {
         recorded.borrow_mut().push(request.clone());
     }));
-    application::read_apps(&state);
+    application::read_apps(&state, atomos_shell::handed::Handed::HERS);
     // Apps are activated over the test's bus.
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));

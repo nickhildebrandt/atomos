@@ -15,8 +15,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
-use atomos_compositor::desktop::Desktop;
 use atomos_compositor::desktop::handover::{PASSAGE_US, Pace, REVEAL_DEADLINE_US};
+use atomos_compositor::desktop::{BAR_AWAITED_US, Desktop};
 use atomos_compositor::firmware_logo::{Image, Logo};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::paint::View;
@@ -735,36 +735,72 @@ fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_
     );
 }
 
-#[test]
-fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on_a_slow_one() {
-    // The screen's pace given, the frames' presentations injected: a fast
-    // screen with one slow frame among its last five fades through the
-    // passage, and so does a session that timed no whole frame, or too few
-    // to know -- a pace not known never cuts, even where the few were
-    // slow; one whose whole frames are known to take longer than the
-    // passage draws the concealing at once, in the next frame alone.
-    let fast = [16_000, 900_000, 15_000, 17_000, 16_000];
-    let slow = [1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000];
-    let rows: [(&[i64], Option<&str>); 4] = [
-        (&fast, None),
-        (&[], None),
-        (&[900_000, 900_000], None),
-        (
-            &slow,
-            Some(
-                "the content is concealed at once: a frame of the whole screen takes 1300 ms \
-                 to draw, longer than the passage's 200 ms",
-            ),
-        ),
-    ];
-    let area = Rectangle::<Logical>::new(
+/// The screen's whole logical space, as a frame of its one head draws it.
+fn the_screen() -> Rectangle<Logical> {
+    Rectangle::<Logical>::new(
         atomos_wayland::geometry::Point::new(0, 0),
         atomos_wayland::geometry::Size::new(
             i32::try_from(WIDTH).expect("a width"),
             i32::try_from(HEIGHT).expect("a height"),
         ),
-    );
-    for (times, at_once) in rows {
+    )
+}
+
+#[test]
+fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on_a_slow_one() {
+    // The screen's pace given, the frames' presentations injected: a fast
+    // screen with one slow frame among its last five fades through the
+    // passage, and so does a session that timed no whole frame, or too few
+    // to know, where its frames of a part are fast -- a pace not known
+    // never cuts, even where the few whole ones were slow; one whose whole
+    // frames are known to take longer than the passage, or with too few of
+    // those whose frames of a part do, draws the concealing at once, in the
+    // next frame alone. Each says what it was judged by.
+    let fast = [16_000, 900_000, 15_000, 17_000, 16_000];
+    let slow = [1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000];
+    let few = [640_000, 1_965_000];
+    let rows: [(&[i64], &[i64], &str, bool); 5] = [
+        (
+            &fast,
+            &[],
+            "the passage fades through its 200 ms: a frame of the whole screen takes 16 ms to \
+             draw, the median of the last 5",
+            false,
+        ),
+        (
+            &[],
+            &[],
+            "the passage fades through its 200 ms: the screen's pace is not known: 0 frame(s) \
+             of the whole screen timed, 3 wanted, and 0 of a part, none of which tells it too \
+             slow",
+            false,
+        ),
+        (
+            &few,
+            &[4_000, 3_000, 5_000],
+            "the passage fades through its 200 ms: the screen's pace is not known: 2 frame(s) \
+             of the whole screen timed, 3 wanted, and 3 of a part, none of which tells it too \
+             slow",
+            false,
+        ),
+        (
+            &slow,
+            &[],
+            "the passage is drawn at once: a frame of the whole screen takes 1300 ms to draw, \
+             the median of the last 5, the passage's 200 ms or longer",
+            true,
+        ),
+        (
+            &few,
+            &[980_000, 1_020_000, 1_050_000, 990_000],
+            "the passage is drawn at once: a frame of a part of the screen takes 1020 ms to \
+             draw, the median of the last 4, and the whole screen no less, the passage's 200 ms \
+             or longer",
+            true,
+        ),
+    ];
+    let area = the_screen();
+    for (whole, parts, why, at_once) in rows {
         let (mut world, _frames) = handed_over(Some(logo()));
         let _window = world.shown(100, 80, 0xffff_ffff);
         turn_until(
@@ -773,18 +809,22 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
             "the content revealed",
         );
         world.session.take_said();
-        let mut pace = Pace::default();
-        for time in times {
-            pace.record(*time);
-        }
+        // The pace given alone: none of the frames the session drew so far.
         let desktop = world.session.desktop_mut();
-        desktop.conceal(&pace);
+        *desktop.pace_mut() = Pace::NONE;
+        for time in whole {
+            desktop.pace_mut().record(*time);
+        }
+        for time in parts {
+            desktop.pace_mut().record_part(*time);
+        }
+        desktop.conceal();
         let first = desktop.frame_time_us() + 1_000_000;
         desktop.set_frame_time(frame(first), area);
         let coverage = desktop.handover_frame().map_or(0.0, |cover| cover.coverage);
         let said = desktop.take_said();
         let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
-        if let Some(why) = at_once {
+        if at_once {
             // The next frame is the handover frame alone: the passage
             // ended in it, and nothing of the content is drawn after.
             assert!((coverage - 1.0).abs() < f64::EPSILON, "{coverage}");
@@ -792,7 +832,7 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
             assert_eq!(
                 lines,
                 [why, "the content was concealed over 0 ms in 1 frames"],
-                "{times:?}"
+                "{whole:?} {parts:?}"
             );
         } else {
             // The passage's first frame shows its start -- the curve's
@@ -800,7 +840,7 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
             // passage's time is past, three frames on.
             assert!(coverage < 1e-6, "{coverage}");
             assert!(!desktop.is_concealed());
-            assert_eq!(lines, Vec::<&str>::new());
+            assert_eq!(lines, [why], "{whole:?} {parts:?}");
             desktop.set_frame_time(frame(first + PASSAGE_US / 2), area);
             assert!(!desktop.is_concealed());
             desktop.set_frame_time(frame(first + PASSAGE_US), area);
@@ -831,20 +871,13 @@ fn under_reduced_motion_the_concealing_is_drawn_at_once_with_no_reason_of_the_pa
         "the content revealed",
     );
     world.session.take_said();
-    let mut pace = Pace::default();
-    for time in [1_300_000, 1_250_000, 1_400_000] {
-        pace.record(time);
-    }
     let desktop = world.session.desktop_mut();
+    for time in [1_300_000, 1_250_000, 1_400_000] {
+        desktop.pace_mut().record(time);
+    }
     desktop.set_reduced_motion(true);
-    desktop.conceal(&pace);
-    let area = Rectangle::<Logical>::new(
-        atomos_wayland::geometry::Point::new(0, 0),
-        atomos_wayland::geometry::Size::new(
-            i32::try_from(WIDTH).expect("a width"),
-            i32::try_from(HEIGHT).expect("a height"),
-        ),
-    );
+    desktop.conceal();
+    let area = the_screen();
     desktop.set_frame_time(frame(desktop.frame_time_us() + 1_000_000), area);
     assert!(desktop.is_concealed());
     let said = desktop.take_said();
@@ -995,6 +1028,29 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
     assert!(covered, "taken all the same, black");
 }
 
+/// Requirement: a session that awaits a client of its own -- a desktop's,
+/// its shell -- holds an application's window for its top bar, and one
+/// that awaits none -- a kiosk's -- holds none. Technique: partition, the
+/// two values of `awaits_a_client`. Oracle: the bar's deadline,
+/// [`BAR_AWAITED_US`] after the screen was taken, or none.
+#[test]
+fn only_a_session_that_awaits_its_own_client_awaits_its_bar() {
+    let table = tempfile::tempdir().expect("a directory");
+    let firmware = table.path().join("absent");
+    for (awaits_a_client, held) in [(true, Some(BAR_AWAITED_US)), (false, None)] {
+        let (mut world, _frames) = handed_over(None);
+        let now = world.now_us();
+        world
+            .session
+            .take_screen_from(Some(&firmware), awaits_a_client, now);
+        assert_eq!(
+            world.session.desktop().bar_deadline(),
+            held.map(|wait| now + wait),
+            "awaiting a client: {awaits_a_client}"
+        );
+    }
+}
+
 #[test]
 fn a_screen_nobody_handed_over_is_not_taken() {
     let mut world = World::new(60_000);
@@ -1071,15 +1127,18 @@ fn a_stop_whose_frames_draw_slowly_is_concealed_within_the_bound() {
             world.session.desktop().is_concealed() && stopped < STOP_BOUND_US,
             "pace unknown {unknown}: not concealed within the bound ({stopped} us): {said:?}"
         );
+        // Judged as it starts by the pace before the stop, and drawn at
+        // once by its frame 800 ms after the one before: the same judgment,
+        // said in the same words.
         let pace = if unknown {
-            "the screen's pace is not known"
+            "the passage fades through its 200 ms: the screen's pace is not known"
         } else {
-            "the screen's pace: a frame of the whole screen takes 0 ms"
+            "the passage fades through its 200 ms: a frame of the whole screen takes 0 ms"
         };
-        assert!(said[1].starts_with(pace), "{said:?}");
+        assert!(said.iter().any(|line| line.starts_with(pace)), "{said:?}");
         assert!(
             said.iter()
-                .any(|line| line.starts_with("the passage ends at once: a frame came 8")),
+                .any(|line| line.starts_with("the passage is drawn at once: a frame came 8")),
             "{said:?}"
         );
         // Once its last frame is presented, the handover frame alone is on

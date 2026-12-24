@@ -546,9 +546,9 @@ pub const SHELL: Program = Program {
     path: "/usr/lib/atomos/atomos-shell",
     identifier: Some("de.ts13.atomos.Shell"),
     data: &[Datum::Schema, Datum::Catalogue],
-    desktop: false,
+    desktop: true,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 

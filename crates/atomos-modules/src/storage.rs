@@ -59,6 +59,16 @@
 //!   by a service of atomos's own under the baseline, started by a timer --
 //!   and what ZFS meets meanwhile is said by `zed`, confined, in the journal.
 //!
+//! **And the places of a person's home their session's programs see**
+//! (the coordinator's ruling (b) of 2026-12-23): each place the shell's parts read or write
+//! ([`atomos_programs::SHELL_HOME_PLACES`]), and the base directory it is
+//! below, made for each person of the desktop at every start, before the
+//! session -- the person's, `0700`, and only where it is not there: what is
+//! there is the person's own, kept as the person left it. The units bind
+//! each place from the same list, so that none is bound that is not made.
+//! `systemd-tmpfiles` follows no link a person put in its way to a place
+//! that is not theirs (an "unsafe path transition", refused and said).
+//!
 //! **And `mounts`** (Q-114): a filesystem that exists already, found by its
 //! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
 //! every target. It is the one storage a machine without pools has, and it
@@ -79,7 +89,7 @@ use atomos_config::schema::vault::{
     CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET, RUNTIME_DIRECTORY,
     RUNTIME_MOUNT,
 };
-use atomos_config::schema::{Config, at};
+use atomos_config::schema::{Config, at, home_of};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -122,6 +132,16 @@ const OWNED: &str = "owned:";
 /// so that a place is its service's though the service has not started, as
 /// systemd's own rule gives the journal's dataset its owner.
 pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
+
+/// Where the places of each desktop person's home the session's programs
+/// see are made at every start, by `systemd-tmpfiles-setup.service`, before
+/// any service of the session: each a directory of the person's, `0700`,
+/// only where it is not there (`tmpfiles.d(5)`'s `:`).
+pub const SESSION_PLACES: &str = "/etc/tmpfiles.d/atomos-session.conf";
+
+/// The input a place of a person's home is under: `place:<path>`, saying
+/// the person.
+const PLACE: &str = "place:";
 
 /// The input the early key is under (Q-399), where the state pool is
 /// encrypted: `early:<pool>`, saying the datasets it opens, apart by spaces.
@@ -292,12 +312,19 @@ impl Module for Storage {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(pools(config).into_iter().chain(found(config)).collect())
+        Ok(pools(config)
+            .into_iter()
+            .chain(found(config))
+            .chain(places(config))
+            .collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if step.inputs.keys().any(|key| key.starts_with(FOUND)) {
             return mount_what_is_found(step, build);
+        }
+        if step.inputs.keys().any(|key| key.starts_with(PLACE)) {
+            return make_the_places(step, build);
         }
         set_up_the_pools(step, build)
     }
@@ -469,6 +496,57 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
     step.with(format!("{RESERVE}{}", first.name.value), room)
         .writes(unit(&reserving))
         .writes(unit(&format!("local-fs.target.wants/{reserving}")))
+}
+
+/// The step that makes the places of each desktop person's home the
+/// session's programs see ([`SESSION_PLACES`]): each place and its base
+/// directory, the person's -- the inputs sorted by path, a base before what
+/// is below it.
+fn places(config: &Config) -> Option<Step> {
+    let desktop = config.desktop.as_ref()?;
+    let mut step = Step::new(
+        ID,
+        "Make the places of each desktop person's home their session sees",
+        crate::limits::WRITES,
+    )
+    .reads_nothing()
+    .declared("desktop.users", at(desktop))
+    .writes(Place::path(SESSION_PLACES));
+    for person in &desktop.value.users {
+        let home = home_of(&person.value);
+        for place in atomos_programs::SHELL_HOME_PLACES {
+            for path in [
+                format!("{home}/{}", place.base.directory()),
+                place.path(&home),
+            ] {
+                step = step.with(format!("{PLACE}{path}"), person.value.clone());
+            }
+        }
+    }
+    Some(step)
+}
+
+/// Write the rules of [`SESSION_PLACES`]: each place a directory of its
+/// person's, `0700`, its mode, owner and group given only as it is made.
+fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let mut rules = String::new();
+    let places = step
+        .inputs
+        .iter()
+        .filter_map(|(key, person)| key.strip_prefix(PLACE).map(|path| (path, person)));
+    for (path, person) in places {
+        let _ = writeln!(rules, "d {path} :0700 :{person} :{person} -");
+    }
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: SESSION_PLACES.to_owned(),
+            contents: rules,
+            because: "the places of each person's home the desktop's session sees, the \
+                      person's (desktop.users)"
+                .to_owned(),
+        },
+    )
 }
 
 /// The step that mounts what `mounts` names, found by its UUID or label: no

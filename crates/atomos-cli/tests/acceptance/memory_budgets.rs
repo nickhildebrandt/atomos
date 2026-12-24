@@ -48,9 +48,15 @@ const BUDGETS: &str = include_str!("../fixtures/desktop/memory-budgets.tsv");
 const SESSION: &str = "session-idle";
 
 /// The row of the proportional set size of the person's own processes with
-/// the session idle and no app, the compositor's login session aside: the
-/// sound server, her service manager, the buses.
+/// the session idle and no app, the compositor's login session and the
+/// shell's parts aside: the sound server, her service manager, the buses.
 const SESSION_PROCESSES: &str = "session-processes";
+
+/// The row of the proportional set size of the shell's parts with the
+/// session idle and no app -- the top bar, the overview and the switcher,
+/// each a unit of the person's session (D-20261222-2030), judged apart from
+/// her other processes, so that the shell's growth is seen as its own.
+const SHELL_PARTS: &str = "shell-parts";
 
 /// The row of the proportional set size of the compositor's login session
 /// -- its control group: the compositor and its PAM helper -- with the
@@ -73,8 +79,8 @@ const COMPOSITOR: &str = "atomos-composit";
 /// One row of the budgets.
 #[derive(Debug)]
 pub(crate) struct Budget {
-    /// An app's program, [`SESSION`], [`SESSION_PROCESSES`] or
-    /// [`COMPOSITOR_SESSION`].
+    /// An app's program, [`SESSION`], [`SESSION_PROCESSES`],
+    /// [`SHELL_PARTS`] or [`COMPOSITOR_SESSION`].
     what: String,
     /// The most it may hold, in MiB.
     mebibytes: u32,
@@ -82,8 +88,9 @@ pub(crate) struct Budget {
 
 /// The budgets, read and checked: every row has its budget, the median it
 /// rests on below it, a measurement of `docs/measurements/` that exists,
-/// and a reason; every app of the kit, the session, its processes and the
-/// compositor's login session have one row, and nothing else has any.
+/// and a reason; every app of the kit, the session, its processes, the
+/// shell's parts and the compositor's login session have one row, and
+/// nothing else has any.
 pub(crate) fn budgets() -> Vec<Budget> {
     let measurements = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/measurements");
     let mut rows = Vec::new();
@@ -140,12 +147,12 @@ pub(crate) fn budgets() -> Vec<Budget> {
         .filter(|program| program.role == Role::App)
         .map(|app| app.name)
         .collect();
-    expected.extend([SESSION, SESSION_PROCESSES, COMPOSITOR_SESSION]);
+    expected.extend([SESSION, SESSION_PROCESSES, SHELL_PARTS, COMPOSITOR_SESSION]);
     expected.sort_unstable();
     assert_eq!(
         named, expected,
-        "the budgets name every app of the kit, the session and the compositor, each once, and \
-         nothing else"
+        "the budgets name every app of the kit, the session, the shell's parts and the \
+         compositor, each once, and nothing else"
     );
     rows
 }
@@ -457,8 +464,9 @@ pub(crate) fn an_app_s_memory(
 
 /// What the person's session holds, as a readout says it: the proportional
 /// set size of the compositor's login session -- the processes of the
-/// compositor's control group, the compositor and its PAM helper -- and of
-/// the person's other processes, those of the user the compositor runs as.
+/// compositor's control group, the compositor and its PAM helper --, of the
+/// shell's parts -- the processes of their units -- and of the person's
+/// other processes, those of the user the compositor runs as.
 #[derive(Debug, PartialEq, Eq)]
 struct Person {
     /// The compositor's control group, from the hierarchy's root.
@@ -466,8 +474,24 @@ struct Person {
     /// The compositor's login session's processes' proportional set size,
     /// in KiB.
     compositor: u64,
+    /// The top bar's unit's control group, from the hierarchy's root, where
+    /// it runs.
+    panel: Option<String>,
+    /// The shell's parts' processes' proportional set size, in KiB.
+    shell: u64,
     /// The person's other processes' proportional set size, in KiB.
     others: u64,
+}
+
+/// Whether `cgroup` is the control group of a unit of the shell's parts,
+/// `atomos-shell-<part>.service` (`atomos_peer::unit::session_part`); its
+/// part's name where it is.
+fn shell_part(cgroup: &str) -> Option<&'static str> {
+    let unit = cgroup.rsplit('/').next()?;
+    atomos_programs::SHELL_PARTS
+        .iter()
+        .copied()
+        .find(|part| unit == atomos_peer::unit::session_part(atomos_programs::SHELL.name, part))
 }
 
 /// The person's session in `said` ([`Person`]), the compositor found as
@@ -492,14 +516,28 @@ fn the_person_s(said: &str) -> Person {
             .filter(|process| process.cgroup == scope)
             .collect::<Vec<_>>(),
     );
-    let others = summed(
+    let theirs = |process: &&Process| process.owner == person && process.cgroup != scope;
+    let shell = summed(
         &all.iter()
-            .filter(|process| process.owner == person && process.cgroup != scope)
+            .filter(theirs)
+            .filter(|process| shell_part(&process.cgroup).is_some())
             .collect::<Vec<_>>(),
     );
+    let others = summed(
+        &all.iter()
+            .filter(theirs)
+            .filter(|process| shell_part(&process.cgroup).is_none())
+            .collect::<Vec<_>>(),
+    );
+    let panel = all
+        .iter()
+        .find(|process| shell_part(&process.cgroup) == Some("panel"))
+        .map(|process| process.cgroup.clone());
     Person {
         scope,
         compositor,
+        panel,
+        shell,
         others,
     }
 }
@@ -586,6 +624,7 @@ fn accounted(said: &str, person: &Person) -> (u64, String) {
             "the compositor's login session, proportional",
             person.compositor,
         ),
+        ("the shell's parts, proportional", person.shell),
         ("the person's other processes, proportional", person.others),
     ] {
         let _ = writeln!(account, "  {what}: {kib} KiB ({} MiB)", mib(kib));
@@ -631,14 +670,18 @@ pub(crate) fn the_session_s_memory(
     let rows = [
         ("the idle session's machine", SESSION),
         ("the compositor's login session", COMPOSITOR_SESSION),
+        ("the shell's parts", SHELL_PARTS),
         ("the sum of the person's other processes", SESSION_PROCESSES),
     ];
-    let figures = |held: u64, person: &Person| [held, person.compositor, person.others];
+    let figures =
+        |held: u64, person: &Person| [held, person.compositor, person.shell, person.others];
     println!(
         "{SESSION}: the machine's memory, accounted:\n{account}  budgets: {} MiB held, {} MiB \
-         for the compositor's login session, {} MiB for the person's other processes",
+         for the compositor's login session, {} MiB for the shell's parts, {} MiB for the \
+         person's other processes",
         budget_of(budgets, SESSION) / 1024,
         budget_of(budgets, COMPOSITOR_SESSION) / 1024,
+        budget_of(budgets, SHELL_PARTS) / 1024,
         budget_of(budgets, SESSION_PROCESSES) / 1024
     );
     for ((what, row), kib) in rows.iter().zip(figures(held, &person)) {
@@ -662,7 +705,7 @@ pub(crate) fn the_session_s_memory(
     let loaded_person = the_person_s(&loaded);
     let (heavier, account) = accounted(&loaded, &loaded_person);
     for (index, (what, row)) in rows.iter().enumerate() {
-        if *row == COMPOSITOR_SESSION {
+        if *row == COMPOSITOR_SESSION || *row == SHELL_PARTS {
             continue;
         }
         let kib = figures(heavier, &loaded_person)[index];
@@ -678,23 +721,40 @@ pub(crate) fn the_session_s_memory(
     let moved = read(&format!(
         "the session idle with {ballast_mib} MiB of ballast in the compositor's login session"
     ));
-    ballast_stopped(&pid, ask);
     let moved_person = the_person_s(&moved);
-    let refused = within(
-        "the compositor's login session",
-        moved_person.compositor,
-        budget_of(budgets, COMPOSITOR_SESSION),
-    )
-    .err()
-    .unwrap_or_else(|| {
-        panic!(
-            "the compositor's login session with {ballast_mib} MiB of ballast was within its \
-             budget:\n{moved}"
-        )
-    });
-    println!(
-        "broken: with {ballast_mib} MiB of ballast in the compositor's login session, {refused}"
-    );
+    // Then into the top bar's unit, root's to move it into as well.
+    let panel = person
+        .panel
+        .clone()
+        .unwrap_or_else(|| panic!("the top bar's unit is not in the readout:\n{said}"));
+    let group = format!("/sys/fs/cgroup{panel}/cgroup.procs");
+    as_root(&format!("echo {pid} > {group} && grep -qx {pid} {group}"));
+    let in_the_shell = read(&format!(
+        "the session idle with {ballast_mib} MiB of ballast in the top bar's unit"
+    ));
+    ballast_stopped(&pid, ask);
+    let shell_person = the_person_s(&in_the_shell);
+    for (what, row, kib, readout) in [
+        (
+            "the compositor's login session",
+            COMPOSITOR_SESSION,
+            moved_person.compositor,
+            &moved,
+        ),
+        (
+            "the shell's parts",
+            SHELL_PARTS,
+            shell_person.shell,
+            &in_the_shell,
+        ),
+    ] {
+        let refused = within(what, kib, budget_of(budgets, row))
+            .err()
+            .unwrap_or_else(|| {
+                panic!("{what} with {ballast_mib} MiB of ballast was within its budget:\n{readout}")
+            });
+        println!("broken: with {ballast_mib} MiB of ballast moved into {what}, {refused}");
+    }
 }
 
 #[cfg(test)]
@@ -750,9 +810,13 @@ mod tests {
     }
 
     #[test]
-    fn the_compositor_s_login_session_is_counted_apart_from_the_person_s_other_processes() {
+    fn the_compositor_s_login_session_and_the_shell_are_counted_apart_from_her_other_processes() {
         let scope = "/user.slice/user-1000.slice/session-c1.scope";
         let manager = "/user.slice/user-1000.slice/user@1000.service/init.scope";
+        let panel =
+            "/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-panel.service";
+        let switcher =
+            "/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-switcher.service";
         let readout = String::from("compositor 20\n")
             + &said(20, "atomos-composit", 1000, scope, Some(190_000))
             + &said(21, "(sd-pam)", 1000, scope, Some(1_800))
@@ -765,12 +829,16 @@ mod tests {
                 "/system.slice/systemd-logind.service",
                 Some(3_000),
             )
-            + &said(25, "pipewire", 1000, manager, None);
+            + &said(25, "pipewire", 1000, manager, None)
+            + &said(26, "atomos-shell", 1000, panel, Some(16_000))
+            + &said(27, "atomos-shell", 1000, switcher, Some(9_900));
         assert_eq!(
             the_person_s(&readout),
             Person {
                 scope: scope.to_owned(),
                 compositor: 191_800,
+                panel: Some(panel.to_owned()),
+                shell: 25_900,
                 others: 13_100,
             }
         );

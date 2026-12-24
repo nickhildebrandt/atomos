@@ -262,9 +262,11 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "Environment=XDG_SESSION_CLASS=user\n",
         "Environment=XDG_SESSION_DESKTOP=atomos\n",
         "Environment=XDG_SESSION_TYPE=wayland\n",
-        // Mesa's software path that compiles nothing while it runs, so that
-        // MemoryDenyWriteExecute stays.
-        "Environment=GALLIUM_DRIVER=softpipe\n",
+        // What it draws with, found before each of its starts by the
+        // drawing unit, which it requires: its own restarts' start jobs
+        // run the drawing unit again.
+        "Requires=atomos-drawing.service\n",
+        "EnvironmentFile=/run/atomos-drawing/drawing.env\n",
         // Under the baseline, every line of it: nothing excepted.
         "NoNewPrivileges=yes\n",
         "ProtectHome=yes\n",
@@ -286,12 +288,20 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         unit.contains("BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 "),
         "{unit}"
     );
+    assert!(
+        unit.lines()
+            .any(|line| line.starts_with("After=") && line.contains("atomos-drawing.service")),
+        "{unit}"
+    );
     for absent in [
         "/dev/dri/card",
         "-/dev/dri ",
         "/dev/input",
         "Excepted from the baseline",
         "PrivateNetwork",
+        // Not set for every machine: the drawing unit's file says it.
+        "GALLIUM_DRIVER",
+        "GSK_RENDERER",
     ] {
         assert!(!unit.contains(absent), "{absent:?} in {unit}");
     }
@@ -304,6 +314,93 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         ),
         "{pam}"
     );
+}
+
+#[test]
+fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_account_of_its_own()
+{
+    use atomos_modules::desktop::{DRAWING, DRAWING_FILE};
+
+    // The coordinator's ruling of 2026-12-24: the compositor's own program
+    // finds it, as an account of its own in the render group alone, runs
+    // once and exits -- so that each start job of the session's unit, the
+    // one its own restart queues among them, runs it again -- and keeps its
+    // one file past its run, which systemd reads into the units that draw.
+    let compositor = atomos_programs::COMPOSITOR.path;
+    let image = build(&desktop(""), &Recording::default());
+    assert_eq!(
+        format!("{DRAWING}.service"),
+        atomos_config::expectations::DRAWING_UNIT
+    );
+    let unit = text(&image, &format!("/etc/systemd/system/{DRAWING}.service"));
+    for line in [
+        &format!("ExecStart={compositor} --drawing {DRAWING_FILE}\n"),
+        "Type=oneshot\n",
+        "User=atomos-drawing\n",
+        "SupplementaryGroups=render\n",
+        "RuntimeDirectory=atomos-drawing\n",
+        "RuntimeDirectoryPreserve=yes\n",
+        "Before=atomos-desktop.service\n",
+        // Run by every start of the session, however often: the session's
+        // own start limit ends a crash loop, its unit failed for good
+        // (decision 0269), never this one's first.
+        "StartLimitIntervalSec=0\n",
+        // The renderer it makes to ask Mesa compiles nothing either.
+        "Environment=GALLIUM_DRIVER=softpipe\n",
+        "NoNewPrivileges=yes\n",
+        "SystemCallFilter=@system-service\n",
+        "MemoryDenyWriteExecute=yes\n",
+        // The first GPU's render node, and no other device.
+        "DevicePolicy=closed\n",
+        "DeviceAllow=/dev/dri/renderD128 rw\n",
+        // udev's word that a card came, and nothing else.
+        "RestrictAddressFamilies=AF_NETLINK\n",
+        // Bounded, and never started again by itself.
+        "TimeoutStartSec=30s\n",
+        "Restart=no\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+    for absent in [
+        // Exited, so that a start job runs it again; a part of nothing,
+        // whose restart propagates to it no restart.
+        "RemainAfterExit",
+        "PartOf=",
+        // Its failure fails the session's start job by dependency, which
+        // starts the session's own OnFailure=: one way to the consoles.
+        "OnFailure=",
+        "DynamicUser",
+        "/dev/dri/card",
+        "/dev/input",
+        "Excepted from the baseline",
+    ] {
+        assert!(!unit.contains(absent), "{absent:?} in {unit}");
+    }
+    let passwd = text(&image, "/etc/passwd");
+    assert!(
+        passwd
+            .lines()
+            .any(|line| line.starts_with("atomos-drawing:")
+                && line.ends_with(":/nonexistent:/usr/sbin/nologin")),
+        "{passwd}"
+    );
+    // Each of the shell's parts reads the file as it stands, after the
+    // drawing unit, and starts no drawing unit itself.
+    for part in atomos_programs::SHELL_PARTS {
+        let shell = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-shell-{part}.service"),
+        );
+        assert!(
+            shell.contains(&format!("EnvironmentFile={DRAWING_FILE}\n")),
+            "{shell}"
+        );
+        assert!(!shell.contains("Requires=atomos-drawing"), "{shell}");
+        assert!(!shell.contains("GALLIUM_DRIVER"), "{shell}");
+    }
+    // Without a desktop session, none of it.
+    let bare = build("", &Recording::default());
+    assert!(!bare.exists(&format!("/etc/systemd/system/{DRAWING}.service")));
 }
 
 #[test]
@@ -380,6 +477,71 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
                  SystemdService=app-{identifier}.service\n"
             )),
             "{bus_file}"
+        );
+    }
+}
+
+/// Requirement: each place of the person's home a part of the shell binds
+/// is made at every start, the person's and `0700`, only where it is not
+/// there, its base directory first -- so that a setting the person changes
+/// in their first session is in the place the bar reads (the coordinator's ruling (b) of 2026-12-23).
+/// Technique: the image's rule read back against the units' binds, both
+/// from one list. Oracle: `tmpfiles.d(5)`'s `d` and its `:` prefix, and
+/// systemd.exec(5)'s binds.
+#[test]
+fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
+    let image = build(&desktop(""), &Recording::default());
+    let rules = text(&image, atomos_modules::storage::SESSION_PLACES);
+    assert!(
+        rules.ends_with(
+            "d /home/ada/.config :0700 :ada :ada -
+\
+             d /home/ada/.config/dconf :0700 :ada :ada -
+"
+        ),
+        "{rules}"
+    );
+    for part in atomos_programs::SHELL_PARTS {
+        let unit = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-shell-{part}.service"),
+        );
+        for place in atomos_programs::SHELL_HOME_PLACES {
+            let path = place.path("/home/ada");
+            assert!(
+                unit.contains(&format!("Paths=-{path}:")),
+                "{path} in {unit}"
+            );
+            assert!(rules.contains(&format!("d {path} ")), "{path} in {rules}");
+        }
+    }
+    let bare = build("", &Recording::default());
+    assert!(!bare.exists(atomos_modules::storage::SESSION_PLACES));
+}
+
+/// Requirement: under her account's bound an app falls before the session
+/// it runs in: the compositor's process and each part of the shell are
+/// weighed for memory at the system manager's own 0, below the 200 her
+/// service manager gives each app, and said so in their units (the
+/// coordinator's ruling of 2026-12-24). Technique: the
+/// units read back. Oracle: systemd.exec(5)'s `OOMScoreAdjust=`.
+#[test]
+fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
+    let image = build(&desktop(""), &Recording::default());
+    let units = std::iter::once("atomos-desktop".to_owned()).chain(
+        atomos_programs::SHELL_PARTS
+            .iter()
+            .map(|part| format!("atomos-shell-{part}")),
+    );
+    for unit in units {
+        let written = text(&image, &format!("/etc/systemd/system/{unit}.service"));
+        assert_eq!(
+            written
+                .lines()
+                .filter(|line| line.starts_with("OOMScoreAdjust="))
+                .collect::<Vec<_>>(),
+            ["OOMScoreAdjust=0"],
+            "{unit}: {written}"
         );
     }
 }
@@ -820,11 +982,18 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     let config = common::alone(&desktop(""));
     let planned = atomos_config::accounts::planned(&config.users)["ada"];
     let step = ada_s_bound(&planned.to_string());
-    assert!(
-        step.writes.iter().any(|place| format!("{place:?}")
-            .contains(&format!("user-{planned}.slice.d/30-atomos-person.conf"))),
-        "{step:?}"
-    );
+    for slice in [
+        format!("user-{planned}.slice"),
+        format!("user-{planned}-session.slice"),
+    ] {
+        assert!(
+            step.writes
+                .iter()
+                .any(|place| format!("{place:?}")
+                    .contains(&format!("{slice}.d/30-atomos-person.conf"))),
+            "{step:?}"
+        );
+    }
     // No such account: the bound would be laid over nobody's slice.
     let mut image = common::image();
     let why = held_on(&mut image, &ada_s_bound("1000")).expect_err("no account");
@@ -852,6 +1021,18 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     assert!(
         held.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
         "{held}"
+    );
+    // And her session slice, the shell's parts', as her account, within it:
+    // not an account's own quarter, which `user-.slice` would give it by the
+    // prefix of its name.
+    let session = text(
+        &image,
+        "/etc/systemd/system/user-4242-session.slice.d/30-atomos-person.conf",
+    );
+    assert!(
+        session.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n")
+            && session.contains("# ada's session slice, the shell's parts'"),
+        "{session}"
     );
     // An id that is none, and shares no machine is held to, no planner
     // makes.
@@ -905,6 +1086,48 @@ fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
         "{REALTIME_UNIT} over {REALTIME_EXPOSURE}: {score}\n{said}"
     );
     eprintln!("{REALTIME_UNIT}: {score}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_drawing_unit_under_its_ceiling() {
+    // Technique: an independent oracle -- systemd's own scoring of the unit
+    // as the build writes it. Oracle: the ceiling the booted machine is
+    // held to (`hardening:confined/atomos-drawing.service`).
+    use atomos_config::expectations::{DRAWING_EXPOSURE, DRAWING_UNIT};
+    let image = build(&desktop(""), &Recording::default());
+    let temporary = common::oracle::scratch("atomos-drawing-unit-");
+    let root = temporary.path();
+    common::oracle::laid_out(
+        &image,
+        &["etc/systemd/system/", "etc/passwd", "etc/group"],
+        root,
+    );
+    let program = root.join(&atomos_programs::COMPOSITOR.path[1..]);
+    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+    std::fs::write(&program, b"").expect("laid");
+    let out = atomos_testkit::run::Run::new("systemd-analyze")
+        .args([
+            "security".to_owned(),
+            "--offline=true".to_owned(),
+            format!("--root={}", root.display()),
+            format!("--threshold={DRAWING_EXPOSURE}"),
+            DRAWING_UNIT.to_owned(),
+        ])
+        .env("LANG", "C")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("systemd-analyze runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let score = said
+        .lines()
+        .find(|line| line.contains("Overall exposure level"))
+        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+    assert!(
+        out.status.success(),
+        "{DRAWING_UNIT} over {DRAWING_EXPOSURE}: {score}\n{said}"
+    );
+    eprintln!("{DRAWING_UNIT}: {score}");
 }
 
 #[test]

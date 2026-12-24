@@ -98,7 +98,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
@@ -115,6 +115,7 @@ use atomos_syscall_process::Errno;
 
 use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
+use crate::drawing::Drawing;
 use crate::logind::DeviceNumber;
 use crate::monitor::Candidate;
 use crate::monitor::edid;
@@ -720,13 +721,20 @@ pub struct Kms<C: Card = File, S = GbmTarget> {
 impl Kms {
     /// The monitors of the DRM device `device`, the card node `path` of
     /// device number `number`, which logind opened for the session
-    /// ([`crate::logind::Logind::take_device`]).
+    /// ([`crate::logind::Logind::take_device`]), drawn as `drawing` says
+    /// ([`crate::drawing::decided`]): on the GPU's render node, or on the
+    /// card's own open in software.
     ///
     /// # Errors
     ///
     /// When the device cannot be asked or speaks no atomic KMS, has no
     /// display that can be shown, or the renderer cannot be made on it.
-    pub fn new(device: OwnedFd, path: &Path, number: DeviceNumber) -> Result<Self, Error> {
+    pub fn new(
+        device: OwnedFd,
+        path: &Path,
+        number: DeviceNumber,
+        drawing: Drawing,
+    ) -> Result<Self, Error> {
         let card = File::from(device);
         drm::set_client_capability(&card, ClientCapability::UniversalPlanes)
             .map_err(refused("list every plane"))?;
@@ -738,38 +746,16 @@ impl Kms {
         let _virtual = drm::set_client_capability(&card, ClientCapability::CursorPlaneHotspot);
         let uevents = udev::open(udev::DRM).map_err(refused("be watched for hot plugs"))?;
         let mut said = Vec::new();
-        let (renderer, drawn_on) = match render_node(path) {
-            Some((node_path, node)) => match renderer_on(node) {
-                // Mesa's software rasteriser puts its frames into dumb
-                // buffers, which only the card has: a GPU Mesa has no driver
-                // for -- a virtual one without 3D, virtio-gpu's -- is drawn
-                // for on the card's own open.
-                Ok(renderer) if renderer.is_software() => {
-                    said.push((
-                        Priority::Info,
-                        format!(
-                            "{} has no driver of Mesa's, only the software rasteriser, which \
-                             draws on the card's own open",
-                            node_path.display()
-                        ),
-                    ));
-                    drop(renderer);
-                    (on_the_card(&card)?, path.to_owned())
-                }
-                Ok(renderer) => (renderer, node_path),
-                Err(error) => {
-                    said.push((
-                        Priority::Warning,
-                        format!(
-                            "cannot draw on {}, so draws on the card's own open: {}",
-                            node_path.display(),
-                            atomos_error::said(&error)
-                        ),
-                    ));
-                    (on_the_card(&card)?, path.to_owned())
-                }
-            },
-            None => (on_the_card(&card)?, path.to_owned()),
+        let (renderer, drawn_on) = match drawing {
+            Drawing::Gpu { node, renderer } => (renderer, node),
+            // Mesa's software rasteriser puts its frames into dumb buffers,
+            // which only the card has: a GPU Mesa has no driver for -- a
+            // virtual one without 3D, virtio-gpu's -- is drawn for on the
+            // card's own open.
+            Drawing::Software(why) => {
+                said.extend(why.said());
+                (on_the_card(&card)?, path.to_owned())
+            }
         };
         said.push(drawn_with(
             renderer.name(),
@@ -1629,36 +1615,6 @@ fn framebuffer_of_imported(
     made
 }
 
-/// The render node of the GPU whose card node is `card` (`/dev/dri/card0`),
-/// from `/sys` -- the node itself is never looked at, and is not in the
-/// compositor's `/dev`: its path in `/dev/dri` and an open of it, or none
-/// where the GPU has none or it cannot be opened.
-fn render_node(card: &Path) -> Option<(PathBuf, OwnedFd)> {
-    let nodes = Path::new("/sys/class/drm")
-        .join(card.file_name()?)
-        .join("device/drm");
-    let name = render_name(std::fs::read_dir(nodes).ok()?.filter_map(|entry| {
-        entry
-            .ok()
-            .and_then(|entry| entry.file_name().into_string().ok())
-    }))?;
-    let path = Path::new("/dev/dri").join(name);
-    let node = File::options().read(true).write(true).open(&path).ok()?;
-    Some((path, node.into()))
-}
-
-/// The render node's name among a GPU's DRM nodes, `renderD` and its
-/// number: the first, by name, if a GPU listed several.
-fn render_name(names: impl Iterator<Item = String>) -> Option<String> {
-    names
-        .filter(|name| {
-            name.strip_prefix("renderD").is_some_and(|number| {
-                !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
-            })
-        })
-        .min()
-}
-
 /// A renderer on the DRM node `node`, whose surfaces each head draws into.
 fn renderer_on(node: OwnedFd) -> Result<Renderer, Error> {
     let display = Display::gbm(node)?;
@@ -1752,7 +1708,7 @@ mod tests {
     use atomos_journal::Priority;
     use atomos_syscall_process::Errno;
 
-    use super::{all_or_none, drawn_with, refusal, render_name, still_there};
+    use super::{all_or_none, drawn_with, refusal, still_there};
     use crate::session;
 
     #[test]
@@ -1779,23 +1735,6 @@ mod tests {
                 "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
                     .to_owned()
             )
-        );
-    }
-
-    #[test]
-    fn the_render_node_is_told_from_a_gpu_s_other_nodes() {
-        let named = |names: &[&str]| render_name(names.iter().map(|&name| name.to_owned()));
-        assert_eq!(
-            named(&["card0", "renderD128", "controlD64"]),
-            Some("renderD128".to_owned())
-        );
-        assert_eq!(named(&["card1"]), None, "a GPU with no render node");
-        assert_eq!(named(&[]), None);
-        assert_eq!(named(&["renderD", "renderDx", "render128"]), None);
-        assert_eq!(
-            named(&["renderD129", "renderD128"]),
-            Some("renderD128".to_owned()),
-            "the first by name"
         );
     }
 

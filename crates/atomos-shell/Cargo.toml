@@ -6,14 +6,16 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts"
+description = "The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
-# what it needs, whether an image carries it yet.
+# what it needs. A service of the Desktop's session: each of its parts a
+# system unit in the person's session slice (crates/atomos-modules,
+# desktop.rs).
 [package.metadata.atomos]
-carried = false
 data = ["schema", "catalogue"]
+desktop = true
 identifier = "de.ts13.atomos.Shell"
 role = "service"
 
@@ -44,8 +46,8 @@ atomos-shell-interface = { workspace = true }
 # The engine: the protocol's state, the dock's items, the launcher entries,
 # the calendar and the clock's format, without a screen.
 atomos-shell-model = { workspace = true }
-# The socket the compositor connected, taken from the number it was handed
-# on, and the top bar clock's timerfd on CLOCK_REALTIME with
+# The person's settings judged by the object bound, not its path (fs::handed),
+# and the top bar clock's timerfd on CLOCK_REALTIME with
 # TFD_TIMER_CANCEL_ON_SET (rules R21.1, R22.4).
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's signals (decision

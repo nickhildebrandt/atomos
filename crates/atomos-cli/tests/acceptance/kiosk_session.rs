@@ -333,7 +333,7 @@ pub(crate) fn running(kiosk: &OneProgram) -> Running {
 }
 
 /// The kiosk is the compositor and the program alone: the compositor in
-/// its kiosk profile with no shell and no program of its own, no process of
+/// its kiosk profile with no program of its own, no process of
 /// the shell's anywhere, one socket a client could connect to -- the
 /// compositor's, in the kiosk's runtime directory -- on which a second
 /// client is refused while the program is connected, and the program the
@@ -347,7 +347,6 @@ pub(crate) fn nothing_but_the_program(kiosk: &OneProgram, now: &Running) {
     assert!(
         words.starts_with("/usr/lib/atomos/atomos-compositor ")
             && words.ends_with(" --kiosk")
-            && !words.contains("--shell")
             && !words.contains("foot"),
         "{words}"
     );
