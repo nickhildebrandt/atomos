@@ -599,6 +599,7 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-image",
+ "atomos-image-names",
  "atomos-ingress",
  "atomos-init",
  "atomos-kernel-modules",
@@ -608,10 +609,8 @@ dependencies = [
  "atomos-recipe",
  "atomos-secret",
  "atomos-security-documents",
- "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-yaml",
  "flate2",
@@ -1021,6 +1020,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-image-names"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
@@ -1048,6 +1051,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-image-names",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-syscall",
@@ -2050,6 +2054,7 @@ dependencies = [
  "atomos-escl-simulator",
  "atomos-hardware",
  "atomos-http",
+ "atomos-image-names",
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",

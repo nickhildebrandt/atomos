@@ -182,7 +182,7 @@ fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock
 pub(crate) fn flagship_staged(at: &Path) -> atomos_qemu::machine::Credential {
     atomos_qemu::machine::Credential::kept(
         &at.join("setup.credential"),
-        atomos_engine::deliver::SETUP_CREDENTIAL,
+        atomos_test_image::fitting::SETUP_CREDENTIAL,
         &super::kept::vault_secret(&at.join("office"), "passphrase_gw01"),
     )
     .unwrap_or_else(|why| panic!("the stand-in's credential: {why}"))
@@ -193,11 +193,11 @@ pub(crate) fn flagship_staged(at: &Path) -> atomos_qemu::machine::Credential {
 /// held to its claims.
 pub(crate) fn after_staging(said: &str) -> &str {
     assert!(
-        said.contains(atomos_engine::deliver::SETUP_STAGED),
+        said.contains(atomos_test_image::fitting::SETUP_STAGED),
         "the stand-in for atomos Setup staged nothing:\n{}",
         super::booted::tail(said)
     );
-    super::slots::after_the_last(said, atomos_engine::deliver::SETUP_STAGED)
+    super::slots::after_the_last(said, atomos_test_image::fitting::SETUP_STAGED)
 }
 
 /// That the checkout's flagship example holds nothing a build writes beside
@@ -248,7 +248,7 @@ pub(crate) fn output(at: &Path, ending: &str) -> PathBuf {
 
 /// `atomos build`, as the image ships; and, for a test, the image made from it
 /// for one -- what `atomos test` makes, made by the function it makes it with,
-/// [`atomos_engine::deliver::tested`] (Q-184): the UKI, or the test image.
+/// [`atomos_test_image::tested`] (Q-184): the UKI, or the test image.
 /// What a machine here is started from: for a UKI, the test image's; for a
 /// virtual machine, [`started_from`], an overlay of the disk as the
 /// installer wrote it ([`its_raw_disk`]) that holds its ESP again around the
@@ -471,16 +471,15 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     }
     let fitted = signed_as_built(
         at,
-        &atomos_engine::deliver::tested(
+        &atomos_test_image::tested(
             &bytes,
-            &atomos_engine::deliver::Daemon::alone(
-                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            ),
-            atomos_engine::deliver::TestParts {
+            &atomos_test_image::fitting::TestFitting {
                 // Where its TPM opens its vault, the test stands in for atomos
                 // Setup, as `atomos test` does (decision 0258).
-                setup: atomos_engine::deliver::stands_in_for_setup(its_vault_opens(&source)),
-                ..atomos_engine::deliver::TestParts::default()
+                setup: atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(&source)),
+                ..atomos_test_image::fitting::TestFitting::alone(
+                    &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+                )
             },
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),

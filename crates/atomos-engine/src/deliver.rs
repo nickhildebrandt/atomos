@@ -36,10 +36,10 @@
 //! ## A test image is made from the image that ships
 //!
 //! No build makes a test image (Q-184, Q-185). What a test boots is made from
-//! the UKI a build wrote, whichever machine wrote it ([`tested`]): its
-//! sections as they are, but for a command line with a console on the serial
-//! line, and an archive after the image's own with the daemon that answers
-//! its claims, which `atomos-init` lays over the root. The root a test boots
+//! the UKI a build wrote, by `atomos-test-image`, through the one function
+//! that lays out every UKI ([`laid_out`]): its sections as they are, but for
+//! the command line, and an archive after the image's own, which
+//! `atomos-init` lays over the root ([`TEST_LAYER`]). The root a test boots
 //! is the one that ships, byte for byte, in its slot.
 //!
 //! ## What is checked before anything is assembled
@@ -52,7 +52,6 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
 use atomos_config::schema::KEYGEN;
 use atomos_image::initramfs::{self, Content, Initramfs};
@@ -61,7 +60,6 @@ use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_test_world::TEST_SLICE;
 
 /// Where the kernel and its configuration live in the image.
 const BOOT: &str = "boot/";
@@ -142,16 +140,18 @@ pub fn stated(
 
 /// Where a test's parts are, in the archive written after the image's own:
 /// the paths below it are the root's, and `atomos-init` lays them over the
-/// root before it enters it -- its `boot::TEST_LAYER` (Q-184).
-pub const TEST_LAYER: &str = "atomos/test";
+/// root before it enters it (Q-184): [`atomos_image_names::TEST_LAYER`], as
+/// the archive names it.
+pub const TEST_LAYER: &str = atomos_image_names::TEST_LAYER.split_at(1).1;
 
 /// Where the initramfs carries the image's own command line, the bytes of
 /// its `.cmdline` again: inside the UKI's `.initrd`, which nothing that
 /// starts the image replaces, where a boot entry's load options replace
 /// `.cmdline` on a machine whose Secure Boot is off. `atomos-init` reads the
-/// root and its options from here and holds the kernel's line to it -- its
-/// `boot::COMMAND_LINE` (decision 0102).
-pub const COMMAND_LINE: &str = "atomos/cmdline";
+/// root and its options from here and holds the kernel's line to it
+/// (decision 0102): [`atomos_image_names::COMMAND_LINE`], as the archive
+/// names it.
+pub const COMMAND_LINE: &str = atomos_image_names::COMMAND_LINE.split_at(1).1;
 
 /// Where the initramfs carries `atomos-init`, the program the kernel starts
 /// as PID 1: `/init`, the one place the kernel looks in an initramfs.
@@ -357,39 +357,13 @@ const CRASH_STORE_PARAMETER: &str = "pstore.backend=";
 /// mounts itself, at `/efi` (decision 0061).
 const NO_AUTOMATIC_MOUNTS: &str = " systemd.gpt_auto=0";
 
-/// What a test harness needs and a shipped image does not.
-///
-/// A serial console, and the journal on it. The kernel writes to the screen by
-/// default, which is right for a screen somebody reads and
-/// useless to a test that has only a pipe — and a service that failed says why
-/// in the journal, which a harness cannot log in to read.
-///
-/// And the rescue shell, which every initramfs carries (Q-094): a test boot
-/// that fails before the root is up is one somebody looks into.
-const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 atomos.rescue";
-
-/// What tells the daemon to break what it asked, once it has (Q-230): before
-/// the test fitting, which a test image's command line ends with.
-const BREAKING: &str = " atomos.break";
-
-/// What makes the periods of a machine under test short, for the long run on
-/// the virtual clock (Q-266): systemd gives every unit `ATOMOS_PERIODS=short`,
-/// which the keyring times by -- the keyring's own word, which its tests hold
-/// this to.
-pub const SHORT_PERIODS: &str = " systemd.setenv=ATOMOS_PERIODS=short";
-
-/// Whether an image's command line is a test image's: what `atomos test` asks
-/// of an image it is handed, to know whether a daemon in it will answer.
-#[must_use]
-pub fn fitted_for_a_test(cmdline: &str) -> bool {
-    cmdline.ends_with(TEST_FITTING)
-}
-
 /// Where a virtual machine's console is: the screen, if the hypervisor gives
 /// it one, and the serial line, which is where a pipeline reads it (§14a). The
 /// last one named is the one the kernel calls `/dev/console`, so what systemd
-/// says goes to the serial line.
-const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
+/// says goes to the serial line. The end of a virtual machine's command
+/// line, which a test image's leaves off for the console it names itself
+/// (`atomos_test_image::fitting::Fitting::Console`).
+pub const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
 
 /// The programs of atomos's own handed for an image, by name: the ones its
 /// modules run ([`atomos_modulekit::registry::Registry::runs`]), each the
@@ -556,15 +530,6 @@ pub enum Error {
     #[error("the initramfs")]
     Initramfs(#[from] initramfs::Error),
 
-    /// A file a test lays over the root at a place that is none.
-    #[error("{path:?} is no place of the root's to lay a test's file at: {why}")]
-    Unplaced {
-        /// The place asked for.
-        path: String,
-        /// Why it is none.
-        why: &'static str,
-    },
-
     /// The image could not be assembled.
     #[error("the unified kernel image")]
     Uki(#[from] uki::Error),
@@ -576,16 +541,6 @@ pub enum Error {
          build it again with this atomos"
     )]
     Unbuilt(&'static str),
-
-    /// The authority a test image trusts the world's clock by could not be
-    /// made.
-    #[error("a test's parts")]
-    World(#[from] crate::world::Error),
-
-    /// The test's own device on a network of the machine's could not be
-    /// made (Q-251).
-    #[error("the test's own WireGuard device")]
-    Device(#[from] crate::material::Error),
 
     /// The image's PCR policy could not be signed (decision 0065).
     #[error("the signed PCR policy")]
@@ -1039,379 +994,6 @@ pub struct Testable<'a> {
     pub breakers: &'a str,
 }
 
-/// What a test image is made with beyond the daemon and what the image
-/// carries.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct TestParts<'a> {
-    /// For an image whose vault opens at boot, the vault the test opens
-    /// instead (Q-170): the operator's under a passphrase of the run's own,
-    /// laid over the one the image carries.
-    pub shadow: Option<&'a str>,
-    /// Whether the daemon, once it has asked every claim, breaks each it can
-    /// and asks again (Q-230): `atomos.break` on the command line.
-    pub breaking: bool,
-    /// Whether what the machine times by is made short, for the long run on
-    /// the virtual clock (Q-266): the keyring's periods, by the word on the
-    /// command line that has systemd give its units `ATOMOS_PERIODS=short`.
-    pub short: bool,
-    /// The WLANs the image joins, whose access points the test stands for.
-    pub aired: &'a [Aired<'a>],
-    /// Whether the test stands in for atomos Setup (M8.24), for an image
-    /// whose TPM opens its vault (decision 0258): at the machine's first
-    /// start, the passphrase of the test's copy of the vault, handed as the
-    /// credential [`SETUP_CREDENTIAL`], sealed to the TPM as Setup stages it
-    /// -- the image's signed policy for PCR 11 and PCR 7 by its value -- on
-    /// the ESP, and the machine started again, so that `atomos-init` reads
-    /// it there and hands it on as it hands on what Setup staged.
-    pub setup: bool,
-}
-
-/// A file a test lays over the root at boot ([`tested_laying`]): its
-/// place, an absolute path of the root's, and what lies there -- a file of
-/// a mode, or a link, as a module's units are enabled by one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Laid {
-    /// Where it is laid, absolute.
-    path: String,
-    /// Its mode: a link's is every permission, as a link's always is.
-    mode: u32,
-    /// What lies there.
-    content: Content,
-}
-
-impl Laid {
-    /// The file `bytes` of `mode`, laid at `path`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Unplaced`] where `path` is not absolute, or holds a component
-    /// that is empty, `.` or `..`.
-    pub fn file(path: &str, mode: u32, bytes: Vec<u8>) -> Result<Self, Error> {
-        Self::placed(path, mode, Content::File(bytes))
-    }
-
-    /// A link at `path` to `target`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Laid::file`].
-    pub fn link(path: &str, target: &str) -> Result<Self, Error> {
-        Self::placed(path, 0o777, Content::Symlink(target.to_owned()))
-    }
-
-    /// `content` of `mode` at `path`, a place of the root's.
-    fn placed(path: &str, mode: u32, content: Content) -> Result<Self, Error> {
-        let unplaced = |why| {
-            Err(Error::Unplaced {
-                path: path.to_owned(),
-                why,
-            })
-        };
-        let Some(relative) = path.strip_prefix('/') else {
-            return unplaced("it is not absolute");
-        };
-        if relative
-            .split('/')
-            .any(|component| matches!(component, "" | "." | ".."))
-        {
-            return unplaced("a component of it is empty, `.` or `..`");
-        }
-        Ok(Self {
-            path: path.to_owned(),
-            mode,
-            content,
-        })
-    }
-}
-
-/// The credential the test hands a machine whose TPM opens its vault, which
-/// it stands in for atomos Setup with ([`TestParts::setup`]): the passphrase
-/// of the test's copy of the vault.
-pub const SETUP_CREDENTIAL: &str = "atomos.test.setup";
-
-/// Whether a test stands in for atomos Setup ([`TestParts::setup`]) for an
-/// image whose vault opens `unlock` at boot -- `None` where it opens at none:
-/// where its TPM opens it, which Setup seals it to (decision 0258). Decided
-/// here once, for `atomos test` and the acceptance tests alike.
-#[must_use]
-pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>) -> bool {
-    unlock == Some(atomos_config::schema::vault::Unlock::Tpm)
-}
-
-/// What the stand-in for atomos Setup says once the seal is on the ESP, as
-/// the machine starts again: the line after which a test lets a reboot it
-/// asks for end it again.
-pub const SETUP_STAGED: &str = "atomos-test: the vault is staged for its first start, as atomos \
-                                Setup stages it, and the machine starts again";
-
-/// Where the test's stand-in for atomos Setup goes, in the test's layer.
-const SETUP_UNIT: &str = "/etc/systemd/system/atomos-test-setup.service";
-
-/// The stand-in for atomos Setup ([`setup_stand_in`]) and the link that
-/// starts it with `sysinit.target`: what a test's layer adds for it.
-fn setup_parts() -> Vec<(String, u32, Content)> {
-    vec![
-        (
-            SETUP_UNIT.to_owned(),
-            0o644,
-            Content::File(setup_stand_in().into_bytes()),
-        ),
-        (
-            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service".to_owned(),
-            0o777,
-            Content::Symlink(SETUP_UNIT.to_owned()),
-        ),
-    ]
-}
-
-/// The stand-in for atomos Setup ([`TestParts::setup`]): where the ESP keeps
-/// no sealed passphrase -- the first start -- it seals the passphrase it is
-/// handed exactly as Setup stages it, puts it where Setup puts it, and starts
-/// the machine again, as Setup's installation ends: everything after it is
-/// the machine's own, as it is after Setup -- `atomos-init` reading the
-/// staged seal off the ESP, holding it to its headers and handing it on.
-fn setup_stand_in() -> String {
-    use atomos_config::schema::vault::{CREDENTIAL, OPEN_UNIT, SEALED, SEALED_DIRECTORY, SEALING};
-    format!(
-        "[Unit]\n\
-         Description=Stand in for atomos Setup: stage the vault's passphrase sealed to the TPM\n\
-         DefaultDependencies=no\n\
-         After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
-         systemd-pcrmachine.service systemd-pcrfs-root.service\n\
-         Before={OPEN_UNIT} sysinit.target\n\
-         ConditionPathExists=!{SEALED}\n\
-         # Started again as Setup's installation ends: atomos-init hands the\n\
-         # staged seal on at the start after.\n\
-         SuccessAction=reboot\n\
-         \n\
-         [Service]\n\
-         # Not left active, so that its success is the end that starts the\n\
-         # machine again.\n\
-         Type=oneshot\n\
-         # The test's own, as every unit of the test's is: a shipped image\n\
-         # never carries it.\n\
-         Slice={TEST_SLICE}\n\
-         ImportCredential={SETUP_CREDENTIAL}\n\
-         # Root's, in a PID namespace of its own, as every unit of root's is.\n\
-         PrivatePIDs=yes\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
-         ExecStart=/usr/bin/mkdir -p {SEALED_DIRECTORY}\n\
-         ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
-         --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
-         --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
-         {SEALING}\n\
-         ExecStart=/usr/bin/sync -f {SEALING}\n\
-         ExecStart=/usr/bin/mv -T {SEALING} {SEALED}\n\
-         ExecStart=/usr/bin/sync -f {SEALED}\n\
-         ExecStart=/bin/echo '{SETUP_STAGED}'\n\
-         \n\
-         [Install]\n\
-         WantedBy=sysinit.target\n"
-    )
-}
-
-/// The test daemon a test image is made with, and the files its operator's
-/// tests place (roadmap M3.151): laid in the test's layer, below the
-/// daemon's own directory, for the daemon to copy into place just before it
-/// asks each test.
-#[derive(Debug, Clone, Default)]
-pub struct Daemon<'a> {
-    /// The daemon's program.
-    pub program: &'a [u8],
-    /// The files its tests place.
-    pub fixtures: Vec<Fixture<'a>>,
-}
-
-impl<'a> Daemon<'a> {
-    /// The daemon `program`, of an image whose tests place no file.
-    #[must_use]
-    pub fn alone(program: &'a [u8]) -> Self {
-        Self {
-            program,
-            fixtures: Vec::new(),
-        }
-    }
-}
-
-/// A file an operator's test places (roadmap M3.151), as the test's layer
-/// carries it: at its path on the machine below
-/// [`atomos_test_world::FIXTURES`], with the mode it is placed with. Never in
-/// what ships: the build reads no such file, and only a test's layer holds
-/// one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Fixture<'a> {
-    /// The absolute path on the machine it is placed at.
-    pub to: &'a str,
-    /// The mode it is placed with: the test's, or Git's.
-    pub mode: u32,
-    /// What it holds.
-    pub content: &'a [u8],
-}
-
-/// Where each slot's writer of a machine an administrator pushes versions
-/// to is told to say what it does on the console as well, which the
-/// harness reads: a serial line it cannot log in on.
-fn update_said() -> Vec<String> {
-    atomos_config::schema::update::SLOTS
-        .into_iter()
-        .map(|slot| {
-            format!(
-                "/etc/systemd/system/{}.d/95-atomos-test.conf",
-                atomos_config::schema::update::writer(slot)
-            )
-        })
-        .collect()
-}
-
-/// A WLAN the image joins, as the test stands for its access point: a
-/// simulated radio of the test's own, in a network namespace of its own,
-/// beside the radio the machine is given -- both the kernel's
-/// `mac80211_hwsim`, which shares one air between them -- bridged to a wire
-/// the prober stands on the network at.
-#[derive(Clone, Copy)]
-pub struct Aired<'a> {
-    /// The network, by its name: what the machine's radio is called.
-    pub network: &'a str,
-    /// The radio the image binds the network to, by its hardware address,
-    /// which the machine's simulated one is given; none where it is bound
-    /// by its slot or by nothing, and is only named.
-    pub port: Option<&'a str>,
-    /// The name the access point broadcasts.
-    pub ssid: &'a str,
-    /// What it lets in with: the passphrase the test's copy of the vault
-    /// holds for the network.
-    pub passphrase: &'a str,
-    /// The hardware address of the card the test gives the machine for the
-    /// access point's wire, which the access point takes for its own.
-    pub wire: &'a str,
-}
-
-impl std::fmt::Debug for Aired<'_> {
-    /// Without the passphrase, which is a secret wherever it is printed.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Aired")
-            .field("network", &self.network)
-            .field("port", &self.port)
-            .field("ssid", &self.ssid)
-            .field("wire", &self.wire)
-            .finish_non_exhaustive()
-    }
-}
-
-/// Where the test's layer lists the access points the daemon stands for, a
-/// line each: the network, the name it broadcasts, the passphrase and the
-/// card of its wire, apart by tabs and escaped as the world's fields are.
-/// Root's alone: it holds the passphrases.
-const TEST_RADIOS: &str = "/usr/lib/atomos/test-radios";
-
-/// The unit that stands the access points up before NetworkManager looks
-/// for them.
-const RADIOS_UNIT: &str = "/etc/systemd/system/atomos-test-radios.service";
-
-/// The hardware address `mac80211_hwsim` gives its `index`th radio, which
-/// is how the test tells its radios apart: the machine's first, the
-/// access points' after them.
-#[must_use]
-pub fn simulated_radio(index: usize) -> String {
-    format!(
-        "02:00:00:{:02x}:{:02x}:00",
-        (index >> 8) & 0xff,
-        index & 0xff
-    )
-}
-
-/// What the test's layer holds for the access points it stands for, by
-/// path: the kernel told to load `mac80211_hwsim` with two radios a
-/// network, the machine's named for its networks -- and given the hardware
-/// address each is bound to -- the list the daemon reads, and the unit that
-/// has it stand them up. Nothing where the image joins no WLAN.
-fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
-    use std::fmt::Write as _;
-
-    use atomos_test_world::escape;
-
-    if aired.is_empty() {
-        return Vec::new();
-    }
-    let file =
-        |path: &str, mode, text: String| (path.to_owned(), mode, Content::File(text.into_bytes()));
-    let mut out = vec![
-        file(
-            "/etc/modules-load.d/atomos-test-radios.conf",
-            0o644,
-            "# Written by atomos for a test: the simulated radios the test stands for\n\
-             # the image's WLANs on.\nmac80211_hwsim\n"
-                .to_owned(),
-        ),
-        file(
-            "/etc/modprobe.d/atomos-test-radios.conf",
-            0o644,
-            format!(
-                "# Written by atomos for a test: a radio for each WLAN the machine joins,\n\
-                 # and one for its access point.\noptions mac80211_hwsim radios={}\n",
-                aired.len() * 2
-            ),
-        ),
-    ];
-    let mut listed = String::new();
-    for (index, network) in aired.iter().enumerate() {
-        let given = network
-            .port
-            .map_or_default(|port| format!("MACAddressPolicy=none\nMACAddress={port}\n"));
-        out.push(file(
-            &format!("/etc/systemd/network/05-atomos-test-radio-{index}.link"),
-            0o644,
-            format!(
-                "# Written by atomos for a test: the simulated radio that is the WLAN\n\
-                 # {name}'s, ahead of the image's own file for the card it stands for.\n\
-                 [Match]\nMACAddress={radio}\n\n[Link]\nName={name}\n{given}",
-                name = network.network,
-                radio = simulated_radio(index),
-            ),
-        ));
-        let _ = writeln!(
-            listed,
-            "{}\t{}\t{}\t{}",
-            escape(network.network),
-            escape(network.ssid),
-            escape(network.passphrase),
-            escape(network.wire)
-        );
-    }
-    out.push(file(TEST_RADIOS, 0o600, listed));
-    out.push(file(
-        RADIOS_UNIT,
-        0o644,
-        format!(
-            "[Unit]\n\
-             Description=Stand for the access points of the WLANs this image joins\n\
-             Documentation=file:///usr/share/doc/atomos/testd.md\n\
-             After=systemd-modules-load.service systemd-udevd.service\n\
-             Before=NetworkManager.service wpa_supplicant.service\n\
-             \n\
-             [Service]\n\
-             Type=oneshot\n\
-             RemainAfterExit=yes\n\
-             Slice={TEST_SLICE}\n\
-             StandardOutput=journal+console\n\
-             StandardError=journal+console\n\
-             ExecStart={DAEMON} air {TEST_RADIOS}\n\
-             {MACHINE_PIDS}=its access points outlive it and are stopped by their PID\n\
-             \n\
-             [Install]\n\
-             WantedBy=multi-user.target\n"
-        ),
-    ));
-    out.push((
-        "/etc/systemd/system/multi-user.target.wants/atomos-test-radios.service".to_owned(),
-        0o777,
-        Content::Symlink(RADIOS_UNIT.to_owned()),
-    ));
-    out
-}
-
 /// The file a machine is started from, not yet signed for Secure Boot: the
 /// kernel, an initramfs with the init and the drivers it needs, the command
 /// line naming the system in its slot by `verity` (decision 0061), and its
@@ -1474,7 +1056,7 @@ pub fn bootable(
 
     let mut initrd = Vec::new();
     archive.write(&mut initrd)?;
-    signed_for(
+    laid_out(
         &parts.stub,
         &[
             Payload {
@@ -1507,36 +1089,41 @@ pub fn bootable(
             },
         ],
         ((&kernel.image, &initrd), &setup_line(cmdline.as_bytes())),
-        policy,
+        Some(policy),
     )
 }
 
 /// A UKI laid out from `stub`: the sections `measured`, in order, the public
-/// half of `policy` in `.pcrpkey`, the kernel and initramfs of `booted`, and
-/// every image's two profiles (decision 0260): the system's, with PCR 11 as the stub
-/// will measure the image started in it signed, in `.pcrsig`, and atomos
-/// Setup's, its command line `setup` ([`setup_line`]) and its
-/// `os-release` made from the one `measured` carries
-/// (without its sort key). Laid out twice,
-/// the second time with the signature: `.pcrsig` is the one section the stub
-/// does not measure, so what was signed is what the image with it measures
-/// (decision 0065). One way for the image a build makes, the test image
-/// given a run's own policy ([`with_policy`]), and the UKIs the QEMU tests
-/// start.
+/// half of `policy` in `.pcrpkey` where there is one, the kernel and
+/// initramfs of `booted`, and every image's two profiles (decision 0260):
+/// the system's, with PCR 11 as the stub will measure the image started in
+/// it signed with `policy`, in `.pcrsig`, and atomos Setup's, its command
+/// line `setup` ([`setup_line`]) and its `os-release` made from the one
+/// `measured` carries (without its sort key). With a policy, laid out
+/// twice, the second time with the signature: `.pcrsig` is the one section
+/// the stub does not measure, so what was signed is what the image with it
+/// measures (decision 0065). Without one, neither section: what a test
+/// boots before a run gives it a policy of its own ([`with_policy`]).
+///
+/// The one way every UKI is laid out: the image a build makes, the test
+/// image (`atomos_test_image::tested`) and the same given a run's own
+/// policy, and the UKIs the QEMU tests start.
 ///
 /// # Errors
 ///
 /// [`Error::Uki`] where the stub has no room for the sections, and the
 /// [`Error::Policy`] where the policy key cannot give its public half or
 /// sign.
-pub fn signed_for(
+pub fn laid_out(
     stub: &[u8],
     measured: &[Payload<'_>],
     (booted, setup): ((&[u8], &[u8]), &[u8]),
-    policy: &crate::pcr_policy::PolicyKey,
+    policy: Option<&crate::pcr_policy::PolicyKey>,
 ) -> Result<Vec<u8>, Error> {
     let (linux, initrd) = booted;
-    let public = policy.public_pem()?;
+    let public = policy
+        .map(crate::pcr_policy::PolicyKey::public_pem)
+        .transpose()?;
     let release = measured
         .iter()
         .find(|payload| payload.section == Section::OsRelease)
@@ -1550,10 +1137,10 @@ pub fn signed_for(
                 data: payload.data,
             })
             .collect();
-        payloads.push(Payload {
+        payloads.extend(public.as_deref().map(|data| Payload {
             section: Section::PcrPublicKey,
-            data: &public,
-        });
+            data,
+        }));
         payloads.push(Payload {
             section: Section::Linux,
             data: linux,
@@ -1570,8 +1157,11 @@ pub fn signed_for(
         image.extend_from_slice(initrd);
         Ok(uki.close(image)?)
     };
-    let signature = policy.signed(&laid(None)?)?;
-    laid(Some(&signature))
+    let unsigned = laid(None)?;
+    match policy {
+        Some(policy) => laid(Some(&policy.signed(&unsigned)?)),
+        None => Ok(unsigned),
+    }
 }
 
 /// What a measured image's initramfs carries beyond an unmeasured one's
@@ -1717,615 +1307,36 @@ const MEASURED_SYSTEM_UNITS: &str = "/usr/lib/systemd/system";
 /// the image's own, where every unit of a person's it lays is.
 const MEASURED_USER_UNITS: &str = atomos_config::expectations::PERSON_UNITS;
 
-/// Where the assertion daemon goes in a test image: where a claim's script
-/// runs it.
-const DAEMON: &str = atomos_config::expectations::reading::TESTD;
-
-/// And the claims it answers: the daemon's own `CLAIMS`.
-const CLAIMS: &str = "/usr/lib/atomos/expectations";
-
-/// And the networks the configuration declares, which the prober on the other
-/// end of the wires reads (Q-144).
-const NETWORKS: &str = "/usr/lib/atomos/networks";
-
-/// And what it expects of the world beyond its way out, which the
-/// prober stands for there -- and the files its operator's tests place,
-/// which the daemon reads there.
-const WORLD: &str = atomos_test_world::WORLD;
-
-/// And how each claim is broken where its kind does not say (Q-230).
-const BREAKERS: &str = "/usr/lib/atomos/breakers";
-
-/// The name of the daemon's unit, the one place it is written: every path
-/// of the unit -- [`testd_unit`], [`testd_trusts`], its place among what
-/// `multi-user.target` wants and its measured drop-in -- is made of it.
-const TESTD: &str = "atomos-testd.service";
-
-/// Where a test image lays its own units and their drop-ins: the
-/// administrator's directory, as a test's are no part of the image.
-const TEST_UNITS: &str = "/etc/systemd/system";
-
-/// The daemon's unit.
-fn testd_unit() -> String {
-    format!("{TEST_UNITS}/{TESTD}")
-}
-
-/// The authority the world's servers are certified by, as a test image
-/// keeps it for a program that asks one of them over HTTPS: in a directory
-/// of its own, which `SSL_CERT_DIR` names beside the machine's.
-const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
-
-/// Where the time service's synchronising process is told the authority
-/// the world's clock is certified by (decision 0207): a drop-in of the
-/// test's over its unit, as for every other program of atomos's that asks
-/// the world over TLS -- not the `trust` of its file, so that what the
-/// image ships is the same file whether it is tested or not (Q-184).
-/// Written wherever the world serves a clock: every machine keeps its clock
-/// with the time service, one that serves time to its networks too.
-const TIME_TRUSTS: &str = "/etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf";
-
-/// Where `atomos-dyndns`, asking the world's provider of its domain over
-/// TLS -- dyndns2's update and `address_from` over HTTPS, an RFC 2136
-/// update over DNS over TLS -- is told the authority that provider is
-/// certified by: a drop-in of the test's over its unit (Q-135, Q-169).
-const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atomos-test-world.conf";
-
-/// Where the daemon, whose claims ask the pages the project's tests name
-/// over HTTPS, is told the authority the world that serves them in a test
-/// is certified by (M1.7): a drop-in of the test's over its unit.
-fn testd_trusts() -> String {
-    format!("{TEST_UNITS}/{TESTD}.d/95-atomos-test-world.conf")
-}
-
-/// Where `atomos-feeds`, fetching the DNS threat feeds over HTTPS from
-/// the world that serves them in a test, is told the authority that world
-/// is certified by (decision 0089): a drop-in of the test's over its unit.
-const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atomos-test-world.conf";
-
-/// Where `atomos-node`, shipping the journal to the receiver a test stands
-/// at the address the project names (roadmap M7.5), is told the authority
-/// the world certifies servers by, as its store would hold any other: a
-/// drop-in of the test's over its unit, so that a receiver the world
-/// certified is one the shipper's store would take -- and which it refuses,
-/// taking the receiver by the project's root alone (decision 0122, item 7).
-const TELEMETRY_TRUSTS: &str =
-    "/etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf";
-
-/// Where a test stands the receiver a machine ships its journal to: on the
-/// host, which a guest on QEMU's user network reaches at this address.
-const RECEIVER_AT: &str = "10.0.2.2";
-
-/// The names the shipper resolves in a test, which its drop-in lays over
-/// `/etc/hosts` for its unit alone: the receiver's name, under the
-/// project's domain as the project's CA certifies it (Q-365), at
-/// [`RECEIVER_AT`] -- the world's resolver of a guest on QEMU's user
-/// network is the host's, which knows no name of the project's.
-const TELEMETRY_HOSTS: &str = "/usr/lib/atomos/test-world/hosts";
-
-/// Where the resolver a machine that serves a network runs reads a fragment
-/// of the test's own, after what atomos wrote: Unbound's.
-const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
-
-/// Where that resolver, asking the world's resolvers over TLS (RFC 7858),
-/// is told the authority the world certifies them by: a drop-in of the
-/// test's over its unit.
-const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-test-world.conf";
-
-/// What a test image is told of the world, by each program that asks the
-/// world for something it signs or certifies: the resolver the machine runs
-/// where it serves a network, the key the world's names are signed with
-/// (Q-151, Q-169); the time service, for the world's clock (Q-150),
-/// beside every authority the machine trusts; `atomos-dyndns`, which asks
-/// its domain's provider over TLS alone, for the provider the world stands
-/// for (Q-135);
-/// `atomos-feeds`, for the DNS threat feeds the world serves (decision
-/// 0089); `atomos-node`, as its store would hold another authority than the
-/// project's, which it must not take the receiver it ships the journal to
-/// by (roadmap M7.5), and the receiver's name, at the host the test stands
-/// it on; the daemon, where a claim asks a page the
-/// project's tests name, which the world serves (M1.7), or a resolver over
-/// TLS; and the resolver, where it asks the world's resolvers over TLS
-/// (RFC 7858). OpenSSL, which
-/// the program's HTTPS is (Q-237), the page's client, `dig`'s TLS and
-/// Unbound's, looks a certificate up there by the hash of its subject, and
-/// so finds the authority under that name too.
-///
-/// Unbound checks a resolver against the one bundle `tls-cert-bundle`
-/// names, which `SSL_CERT_DIR` does not reach: told `tls-system-cert`
-/// besides, it also asks OpenSSL's default places, where the variable puts
-/// the world's authority -- beside the bundle the image's own configuration
-/// names, which it still reads, as every other program here trusts the
-/// authority beside the machine's.
-///
-/// Each file a path and what it holds, as the test's layer lays it over
-/// the image -- public for the oracles that stand a machine's resolver in
-/// the world as a test image does.
-///
-/// # Errors
-///
-/// [`Error::World`] where OpenSSL could not make the world's authority.
-pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
-    let authority = crate::world::authority()?;
-    let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
-    let over_tls = read
-        .resolvers
-        .iter()
-        .any(|resolver| resolver.proven.is_some());
-    let mut resolver = format!(
-        "# Written by atomos for a test: the key of the world the prober serves.\n{}",
-        crate::world::ANCHOR
-    );
-    if over_tls {
-        resolver.push_str(
-            "    # And the authority the world's resolvers are certified by, which the\n\
-             \x20   # unit's SSL_CERT_DIR names beside the machine's own.\n\
-             \x20   tls-system-cert: yes\n",
-        );
-    }
-    let mut out = vec![(RESOLVER.to_owned(), resolver)];
-    let keeps = read.keeper.is_some();
-    let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
-    let trusting = |what: &str| {
-        format!(
-            "# Written by atomos for a test: the authority {what} is certified by.\n\
-             [Service]\nEnvironment=SSL_CERT_DIR=/etc/ssl/certs:{directory}\n"
-        )
-    };
-    if keeps {
-        out.push((
-            DYNDNS_TRUSTS.to_owned(),
-            trusting("the world's provider of the domain"),
-        ));
-    }
-    let asked: Vec<&str> = [
-        (!read.pages.is_empty()).then_some("the world that serves the pages the claims ask"),
-        over_tls.then_some("each resolver of the world's a claim asks over TLS"),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    if !asked.is_empty() {
-        out.push((testd_trusts(), trusting(&asked.join(", and "))));
-    }
-    if !read.feeds.is_empty() {
-        out.push((
-            THREATS_TRUSTS.to_owned(),
-            trusting("the world that serves the DNS threat feeds"),
-        ));
-    }
-    let clocked = !read.clocks.is_empty();
-    if clocked {
-        out.push((TIME_TRUSTS.to_owned(), trusting("the world's clock")));
-    }
-    if over_tls {
-        out.push((
-            RESOLVER_TRUSTS.to_owned(),
-            trusting("each resolver of the world's it asks over TLS"),
-        ));
-    }
-    let ships = read.telemetry.is_some();
-    if let Some(to) = &read.telemetry {
-        out.push((
-            TELEMETRY_TRUSTS.to_owned(),
-            format!(
-                "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
-                trusting("a receiver the shipper refuses")
-            ),
-        ));
-        out.push((
-            TELEMETRY_HOSTS.to_owned(),
-            format!(
-                "# Written by atomos for a test: the receiver of the journal, which the test \
-                 stands on the host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
-                atomos_config::schema::telemetry::host_of(to)
-            ),
-        ));
-    }
-    if keeps || ships || clocked || !asked.is_empty() || !read.feeds.is_empty() {
-        out.push((
-            format!("{directory}/{}", crate::world::authority_looked_up_as()?),
-            authority.clone(),
-        ));
-        out.push((CERTIFICATES_AUTHORITY.to_owned(), authority));
-    }
-    Ok(out)
-}
-
-/// The profiles of the machine's tunnels a test image lays over the image's,
-/// each with the test's own device let in (Q-251): on each network of the
-/// machine's own `WireGuard` makes that has room for one and whose profile
-/// the build bound, the profile as the image holds it, byte for byte, and
-/// the device's group after it -- its key made from the network's name, the
-/// same at every run, its address the one the build set aside. What the
-/// prober stands on such a network as where it was handed no file of a
-/// device whose pair the build made. NetworkManager sets a tunnel's peers
-/// from its profile at every start of it, so every start keeps the device,
-/// as it keeps every peer the configuration names. Nothing where the
-/// machine has no such network.
-///
-/// # Errors
-///
-/// [`Error::Device`] where OpenSSL could not make a device's key.
-fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, Error> {
-    let tunnels =
-        atomos_config::expectations::wire::world_read(world).map_or_default(|world| world.tunnels);
-    let mut out = Vec::new();
-    for tunnel in tunnels {
-        let (Some(aside), Some(profile)) = (tunnel.aside, tunnel.profile) else {
-            continue;
-        };
-        let pair = crate::material::WireGuardPair::the_tests(&tunnel.network)?;
-        out.push(atomos_settings::with_peer(
-            &tunnel.network,
-            &profile,
-            &atomos_settings::Peer::device(pair.public(), &aside),
-        ));
-    }
-    Ok(out)
-}
-
-/// A test's parts: the assertion daemon, the claims it answers and its unit
-/// -- an archive of their own, which the kernel unpacks beside the image's
-/// and `atomos-init` lays over the root before it enters it (Q-184).
-///
-/// Not a module, and deliberately: this is not part of the system the
-/// configuration describes. §5 says a shipped image contains neither this
-/// binary nor anything that talks to it, and neither does the root a test
-/// boots: it is the one that ships, byte for byte, and what is tested is what
-/// ships.
-///
-/// The unit is written here rather than through the unit module for the same
-/// reason, and because the hardening baseline is the wrong thing for it: a
-/// checker confined to what the hardening lets it see would be answering a
-/// different question from the one it was asked.
-///
-/// And the test world's trust anchor, for the resolver the machine runs where
-/// it serves a network: what it validates in a test is the world the prober
-/// serves, signed by the test world's key, which only a test image trusts
-/// (Q-151, Q-169). Beside the root's own anchors, which the world the prober
-/// stands for does not sign with; a machine that runs no resolver reads no
-/// such file, and carries it unread. And the authority the world's clock is certified by, for
-/// the time service, beside every authority the machine trusts (Q-150); and
-/// the profiles of the machine's tunnels, each letting the test's own device
-/// in beside the peers it names (Q-251).
-///
-/// # Errors
-///
-/// [`Error::Initramfs`], which the fixed paths here never meet, and
-/// [`Error::World`] where OpenSSL could not make the world's authority.
-fn test_layer(
-    testd: &[u8],
-    testable: Testable<'_>,
-    (shadow, fixtures, setup): (Option<&str>, &[Fixture<'_>], bool),
-    (aired, update, laid): (&[Aired<'_>], bool, &[Laid]),
-) -> Result<Initramfs, Error> {
-    let unit = format!(
-        "[Unit]\n\
-         Description=Answer the claims this image was built from\n\
-         Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         After=multi-user.target\n\
-         \n\
-         [Service]\n\
-         Type=oneshot\n\
-         RemainAfterExit=yes\n\
-         # Apart from every unit of the machine's, as the test's own: what a\n\
-         # claim about the machine's processes passes over.\n\
-         Slice={TEST_SLICE}\n\
-         # On the console as well as in the journal: the harness reads a\n\
-         # serial line and cannot log in to ask.\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
-         ExecStart={DAEMON} {CLAIMS}\n\
-         {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
-         against them\n\
-         \n\
-         [Install]\n\
-         WantedBy=multi-user.target\n"
-    );
-    let testd_unit = testd_unit();
-    let wanted = format!("{TEST_UNITS}/multi-user.target.wants/{TESTD}");
-    let mut layer = Initramfs::new();
-    for (path, mode, content) in [
-        (DAEMON, 0o755, Content::File(testd.to_vec())),
-        (
-            CLAIMS,
-            0o644,
-            Content::File(testable.claims.as_bytes().to_vec()),
-        ),
-        (
-            NETWORKS,
-            0o644,
-            Content::File(testable.networks.as_bytes().to_vec()),
-        ),
-        (
-            WORLD,
-            0o644,
-            Content::File(testable.world.as_bytes().to_vec()),
-        ),
-        (
-            BREAKERS,
-            0o644,
-            Content::File(testable.breakers.as_bytes().to_vec()),
-        ),
-        (testd_unit.as_str(), 0o644, Content::File(unit.into_bytes())),
-        (wanted.as_str(), 0o777, Content::Symlink(testd_unit.clone())),
-    ] {
-        layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
-    }
-    for profile in the_tests_profiles(testable.world)? {
-        layer.add(
-            &format!("{TEST_LAYER}/{}", profile.path),
-            profile.mode,
-            Content::File(profile.contents.into_bytes()),
-        )?;
-    }
-    let drop_ins = tests_drop_ins(update, testable.claims);
-    for (path, content) in trusting_the_world(testable.world)?
-        .into_iter()
-        .chain(drop_ins)
-    {
-        layer.add(
-            &format!("{TEST_LAYER}{path}"),
-            0o644,
-            Content::File(content.into_bytes()),
-        )?;
-    }
-    // Where the image carries its vault: the test's copy of it, under the
-    // run's own passphrase, root's alone as the image's own is.
-    if let Some(shadow) = shadow {
-        layer.add(
-            &format!("{TEST_LAYER}{}", atomos_config::schema::vault::CARRIED),
-            0o600,
-            Content::File(shadow.as_bytes().to_vec()),
-        )?;
-    }
-    let stood_in = if setup { setup_parts() } else { Vec::new() };
-    for (path, mode, content) in radios(aired).into_iter().chain(stood_in) {
-        layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
-    }
-    // Each once: a file laid twice, or where another part lies, is refused
-    // by the archive, never the last one taken.
-    for file in laid {
-        layer.add(
-            &format!("{TEST_LAYER}{}", file.path),
-            file.mode,
-            file.content.clone(),
-        )?;
-    }
-    fixtures_laid(&mut layer, fixtures)?;
-    Ok(layer)
-}
-
-/// The test's drop-ins over the image's units, each a path and its text:
-/// what the updater says, on the console too, where the test updates
-/// (`update`), and the vault opened late where a claim of `claims` asks
-/// ([`vault_opened_late`]).
-fn tests_drop_ins(update: bool, claims: &str) -> impl Iterator<Item = (String, String)> {
-    update_said()
-        .into_iter()
-        .filter(move |_| update)
-        .map(|path| {
-            (
-                path,
-                "# Written by atomos for a test: what the updater says, on the console too.\n\
-                 [Service]\nStandardError=journal+console\n"
-                    .to_owned(),
-            )
-        })
-        .chain(vault_opened_late(claims))
-}
-
-/// Where a test holds the keyring back ([`vault_opened_late`]): a drop-in of
-/// the test's over its unit.
-const KEYRING_HELD_BACK: &str =
-    "/etc/systemd/system/atomos-keyring.service.d/95-atomos-test-world.conf";
-
-/// How long the keyring is held back, in seconds: more than NetworkManager
-/// takes from its start to a `PPPoE` session dialled -- a second and a
-/// half, the session refused twenty times in it (the QEMU run of
-/// 2026-12-25).
-const HELD_BACK: u32 = 5;
-
-/// The vault opened late, where a claim of `claims` -- the claims file, a
-/// claim's id first on each line -- asks that a `PPPoE` session waits for
-/// its password ([`DIALS_WITH_ITS_PASSWORD`]): the keyring's start held
-/// back [`HELD_BACK`] seconds by a drop-in of the test's, as a person types
-/// the passphrase late, or a hypervisor hands it over late -- so that a
-/// session dialled before its password is there is dialled while the
-/// vault is shut, and the claim sees the provider refuse it. The image that
-/// ships opens its vault as soon as it can.
-fn vault_opened_late(claims: &str) -> Option<(String, String)> {
-    use atomos_config::expectations::DIALS_WITH_ITS_PASSWORD;
-    claims
-        .lines()
-        .any(|claim| claim.starts_with(DIALS_WITH_ITS_PASSWORD))
-        .then(|| {
-            (
-                KEYRING_HELD_BACK.to_owned(),
-                format!(
-                    "# Written by atomos for a test: the vault opened late, so that a PPPoE\n\
-                     # session dialled before its password is there is seen\n\
-                     # ({DIALS_WITH_ITS_PASSWORD}).\n\
-                     [Service]\nExecStartPre=/usr/bin/sleep {HELD_BACK}\n"
-                ),
-            )
-        })
-}
-
-/// The files the operator's tests place, laid in the test's layer `layer`
-/// below the daemon's own directory: copied into place by it just before
-/// each test is asked, never laid over the root at boot, where a pool's
-/// dataset mounted on the place would hide them. Root's alone, `0700`: no
-/// other account reads one before or after its test, or runs one whose mode
-/// says it may, from here.
-fn fixtures_laid(layer: &mut Initramfs, fixtures: &[Fixture<'_>]) -> Result<(), Error> {
-    layer.add(
-        &format!("{TEST_LAYER}{}", atomos_test_world::FIXTURES),
-        0o700,
-        Content::Directory,
-    )?;
-    for fixture in fixtures {
-        layer.add(
-            &format!("{TEST_LAYER}{}{}", atomos_test_world::FIXTURES, fixture.to),
-            fixture.mode,
-            Content::File(fixture.content.to_vec()),
-        )?;
-    }
-    Ok(())
-}
+/// The sections every image's UKI carries before its policy and its kernel,
+/// in the order a build lays them out in ([`bootable`]): what an image is
+/// laid out with again, given a policy ([`with_policy`]) or made a test
+/// image (`atomos_test_image::tested`).
+pub const SECTIONS: [Section; 7] = [
+    Section::OsRelease,
+    Section::Cmdline,
+    Section::Uname,
+    Section::Claims,
+    Section::Networks,
+    Section::World,
+    Section::Breakers,
+];
 
 /// What `image` carries in `section`. Every section is one each image this
 /// atomos builds carries: one without it is no image of this atomos.
-fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
+///
+/// # Errors
+///
+/// [`Error::Unbuilt`] for a section the image does not carry, and
+/// [`Error::Uki`] for a file that is not a UKI.
+pub fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
     uki::carried(image, section).map_err(|error| match error {
         uki::Error::Missing(word) => Error::Unbuilt(word),
         other => Error::Uki(other),
     })
 }
 
-/// The image a test boots, made from the image that ships (Q-184): its stub,
-/// its kernel, its root filesystem and everything else it carries, as they
-/// are -- but for the command line, the test fitting's, and the test's parts
-/// in an archive after the image's own, the test's line among them where
-/// the image's archive has its own ([`COMMAND_LINE`]). What the test asks it is what the
-/// image carries; the daemon is `testd`, which needs the C library, the GCC
-/// runtime the C library itself depends on, and OpenSSL's libraries, which
-/// systemd depends on -- and so starts in every image (its `tests/linked.rs`).
-///
-/// Unsigned: a test image is no machine's, and the signature of the one it
-/// was made from covers bytes it no longer has.
-///
-/// With `parts`, what a test stands in for: a copy of the vault, the access
-/// points of the WLANs the image joins, and whether the daemon breaks what it
-/// asked.
-///
-/// # Errors
-///
-/// [`Error::Uki`] for a file that is not a UKI this project made, and
-/// [`Error::Initramfs`], which the fixed paths of a test's parts never meet.
-pub fn tested(shipped: &[u8], testd: &Daemon<'_>, parts: TestParts<'_>) -> Result<Vec<u8>, Error> {
-    fitted(shipped, testd, parts, false, &[])
-}
-
-/// The image a test boots, as [`tested`] makes it, with `laid` laid over
-/// the root at boot as every part of the test's is: the files a test
-/// stands in with for a part the image does not carry yet -- a module no
-/// configuration asks for before its first caller, rendered by that
-/// module's own function. `atomos test` lays none: no option and no key of
-/// a configuration reaches it.
-///
-/// # Errors
-///
-/// As [`tested`]; [`Error::Initramfs`] where a file is laid twice, or where
-/// another part of the test's lies.
-pub fn tested_laying(
-    shipped: &[u8],
-    testd: &Daemon<'_>,
-    parts: TestParts<'_>,
-    laid: &[Laid],
-) -> Result<Vec<u8>, Error> {
-    fitted(shipped, testd, parts, false, laid)
-}
-
-/// The image a test boots, as [`tested`] makes it, of a machine an
-/// administrator pushes versions to (decision 0098): each slot's writer
-/// saying what it does on the console too, where the harness reads it.
-///
-/// # Errors
-///
-/// As [`tested`].
-pub fn tested_pushed_to(
-    shipped: &[u8],
-    testd: &Daemon<'_>,
-    parts: TestParts<'_>,
-) -> Result<Vec<u8>, Error> {
-    fitted(shipped, testd, parts, true, &[])
-}
-
-/// [`tested`], taking its updates in a test where `update` says so, with
-/// `laid` laid over the root.
-fn fitted(
-    shipped: &[u8],
-    testd: &Daemon<'_>,
-    parts: TestParts<'_>,
-    update: bool,
-    laid: &[Laid],
-) -> Result<Vec<u8>, Error> {
-    let stub = uki::stub_of(shipped)?;
-    let carried = |section: Section| section_of(shipped, section);
-    let text = |section: Section| {
-        carried(section).and_then(|bytes| {
-            std::str::from_utf8(bytes).map_err(|_| {
-                Error::Uki(uki::Error::Unreadable(format!(
-                    "its {} section is not text",
-                    section.word()
-                )))
-            })
-        })
-    };
-    let cmdline = text(Section::Cmdline)?;
-    let cmdline = format!(
-        "{}{}{}{TEST_FITTING}",
-        cmdline.strip_suffix(VM_CONSOLE).unwrap_or(cmdline),
-        if parts.breaking { BREAKING } else { "" },
-        if parts.short { SHORT_PERIODS } else { "" }
-    );
-    let breakers = text(Section::Breakers)?;
-    let mut layer = test_layer(
-        testd.program,
-        Testable {
-            claims: text(Section::Claims)?,
-            networks: text(Section::Networks)?,
-            world: text(Section::World)?,
-            breakers,
-        },
-        (parts.shadow, &testd.fixtures, parts.setup),
-        (parts.aired, update, laid),
-    )?;
-    // The test's line over the image's own, where `atomos-init` reads it:
-    // the test image's kernel is given the test's line, and held to it.
-    layer.add(
-        COMMAND_LINE,
-        0o644,
-        Content::File(cmdline.as_bytes().to_vec()),
-    )?;
-    // In the order a build lays them out in: the test image differs from the
-    // one it was made from in the command line and the archive after the
-    // image's, and nowhere else.
-    let mut payloads = Vec::new();
-    for section in [
-        Section::OsRelease,
-        Section::Cmdline,
-        Section::Uname,
-        Section::Claims,
-        Section::Networks,
-        Section::World,
-        Section::Breakers,
-        Section::Linux,
-    ] {
-        payloads.push(Payload {
-            section,
-            data: if section == Section::Cmdline {
-                cmdline.as_bytes()
-            } else {
-                carried(section)?
-            },
-        });
-    }
-    let (release, line) = (
-        setup_release(carried(Section::OsRelease)?),
-        setup_line(cmdline.as_bytes()),
-    );
-    let setup = setup_sections(Some(&release), &line);
-    let profiles = profiles(&[], &setup);
-    let (mut image, open) = uki::open(&stub, &payloads, Section::Initrd, &profiles)?;
-    image.extend_from_slice(carried(Section::Initrd)?);
-    layer.write(&mut image)?;
-    Ok(open.close(image)?)
-}
-
-/// A test image (decision 0065) -- what [`tested`] made, which carries no
-/// signed PCR policy -- laid out again with one: the public half of
+/// A test image (decision 0065) -- what `atomos_test_image::tested` made,
+/// which carries no signed PCR policy -- laid out again with one: the public half of
 /// `policy`, a key of the run's own, in `.pcrpkey`, and PCR 11 as the stub
 /// will measure the image with it signed, in `.pcrsig`. So the machine a
 /// test boots seals to the TPM, and opens again, what a machine seals and
@@ -2333,7 +1344,7 @@ fn fitted(
 /// test makes opens what a machine sealed to its own key. Every other
 /// section of the base is the image's, byte for byte, in the order a build
 /// lays them out in, and the profiles are every image's
-/// ([`signed_for`]): atomos Setup's line made from the image's own, as the
+/// ([`laid_out`]): atomos Setup's line made from the image's own, as the
 /// build makes it, so an image a test laid out without profiles gains
 /// them; the same image and key, the same bytes (§13).
 ///
@@ -2343,24 +1354,16 @@ fn fitted(
 /// [`Error::Unbuilt`] for one without a section every such image carries,
 /// and [`Error::Policy`] where the policy cannot be signed.
 pub fn with_policy(image: &[u8], policy: &crate::pcr_policy::PolicyKey) -> Result<Vec<u8>, Error> {
-    let measured = [
-        Section::OsRelease,
-        Section::Cmdline,
-        Section::Uname,
-        Section::Claims,
-        Section::Networks,
-        Section::World,
-        Section::Breakers,
-    ]
-    .into_iter()
-    .map(|section| {
-        Ok(Payload {
-            section,
-            data: section_of(image, section)?,
+    let measured = SECTIONS
+        .into_iter()
+        .map(|section| {
+            Ok(Payload {
+                section,
+                data: section_of(image, section)?,
+            })
         })
-    })
-    .collect::<Result<Vec<_>, Error>>()?;
-    signed_for(
+        .collect::<Result<Vec<_>, Error>>()?;
+    laid_out(
         &uki::stub_of(image)?,
         &measured,
         (
@@ -2370,7 +1373,7 @@ pub fn with_policy(image: &[u8], policy: &crate::pcr_policy::PolicyKey) -> Resul
             ),
             &setup_line(section_of(image, Section::Cmdline)?),
         ),
-        policy,
+        Some(policy),
     )
 }
 
@@ -2567,8 +1570,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, KEYRING_HELD_BACK, Rootfs, SCREEN_COMMAND_LINE, cmdline, directory,
-        followed, needed, setup_release, stands_in_for_setup, tests_drop_ins, update_said,
+        Booted, Rootfs, SCREEN_COMMAND_LINE, cmdline, directory, followed, needed, setup_release,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -2680,23 +1682,6 @@ mod tests {
         assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);
     }
 
-    #[test]
-    fn what_is_shown_for_debugging_says_no_secret() {
-        let aired = Aired {
-            network: "office",
-            port: Some("02:00:00:00:00:01"),
-            ssid: "atomos",
-            passphrase: "the network's passphrase",
-            wire: "02:00:00:00:00:02",
-        };
-        let shown = format!("{aired:?}");
-        assert_eq!(
-            shown,
-            "Aired { network: \"office\", port: Some(\"02:00:00:00:00:01\"), ssid: \"atomos\", \
-             wire: \"02:00:00:00:00:02\", .. }"
-        );
-    }
-
     fn link(target: &str) -> Entry {
         Entry {
             content: Content::Symlink(target.to_owned()),
@@ -2784,18 +1769,6 @@ mod tests {
     }
 
     #[test]
-    fn the_daemon_s_unit_and_its_drop_ins_are_made_of_its_one_name() {
-        assert_eq!(
-            super::testd_unit(),
-            "/etc/systemd/system/atomos-testd.service"
-        );
-        assert_eq!(
-            super::testd_trusts(),
-            "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf"
-        );
-    }
-
-    #[test]
     fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
         // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
         // else ID= -- after every entry with one, so Setup's never comes
@@ -2823,45 +1796,6 @@ mod tests {
                 said
             );
         }
-    }
-
-    #[test]
-    fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_alone() {
-        use atomos_config::schema::vault::Unlock;
-        assert!(stands_in_for_setup(Some(Unlock::Tpm)));
-        for unlock in [Some(Unlock::Hypervisor), Some(Unlock::Passphrase), None] {
-            assert!(!stands_in_for_setup(unlock), "{unlock:?}");
-        }
-    }
-
-    #[test]
-    fn a_test_image_holds_its_keyring_back_only_where_a_session_waits_for_its_password() {
-        // The claim that a PPPoE session dials with its password holds the
-        // keyring back five seconds by a drop-in, so that the vault opens
-        // late; a test without that claim keeps the keyring's start as the
-        // image has it, and the updater's drop-ins come only where the test
-        // updates.
-        let dials = format!(
-            "time:set\t2\n{}external\t3\n",
-            atomos_config::expectations::DIALS_WITH_ITS_PASSWORD
-        );
-        let held: Vec<(String, String)> = tests_drop_ins(false, &dials).collect();
-        assert_eq!(held.len(), 1, "{held:?}");
-        assert_eq!(held[0].0, KEYRING_HELD_BACK);
-        assert!(
-            held[0]
-                .1
-                .ends_with("[Service]\nExecStartPre=/usr/bin/sleep 5\n"),
-            "{}",
-            held[0].1
-        );
-        assert!(
-            tests_drop_ins(false, "networks:pppoe_user/external\t3\n")
-                .next()
-                .is_none()
-        );
-        let updated: Vec<String> = tests_drop_ins(true, "").map(|(path, _)| path).collect();
-        assert_eq!(updated, update_said());
     }
 
     /// An image's units: `(path, contents)`, each a file of root's.
