@@ -238,6 +238,20 @@ ready descriptor and three for a timer:
   When the end of the wait is the same as the last, as with a timer due
   at one moment, not even that is made.
 
+## Held by tests since 2026-12-23
+
+The system-call counts above are held by `atomos-event-loop`'s
+`tests/cost.rs` (decision 0149's amendment of 2026-12-23, roadmap M0.244):
+each workload runs in a child of the test's own program under `strace -f
+-c`, for 100 and for 200 dispatches, and the difference, divided by 100, is
+a dispatch's own -- one `epoll_pwait2` and one `timerfd_settime` for a ready
+descriptor, a `read` of the timer descriptor besides for a timer, and no
+`timerfd_settime` where the wait ends where the last one did. They are
+oracles of the mechanism stage, as strace is a program. The atomos side of
+the program above is the ignored measurement test of the same file, run by
+hand with `--ignored` on a quiet machine; calloop's side stays here as text,
+never a dependency.
+
 ## Conclusion
 
 The adopted loop keeps calloop's punctuality and halves the cost of a
