@@ -57,7 +57,7 @@ mod user_daemon;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -308,9 +308,14 @@ pub struct Service {
     /// is hidden from a unit by `ProcSubset=pid`.
     pub boot_in: Option<String>,
     /// Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and
-    /// in it these alone, read-only ([`Shown`]): no socket of systemd's or
-    /// of another daemon's is there for it to reach, and none a later
-    /// systemd adds. `None` leaves it the machine's.
+    /// in it these alone ([`Shown`]): no socket of systemd's or of another
+    /// daemon's is there for it to reach, and none a later systemd adds.
+    /// `None` leaves it the machine's -- but to a case of root's that may
+    /// open a local socket, which is given one of its own whatever this
+    /// says (`Root::local_sockets`), and to which the unit module adds
+    /// what its case and its kind need: the manager's notify socket for a
+    /// [`Kind::Notify`] service, the system bus where the case reaches the
+    /// manager over it (`Root::acts_on_the_manager`).
     pub own_run: Option<Vec<Shown>>,
     /// How it sees `/dev` ([`DevSeen`]).
     pub dev: DevSeen,
@@ -356,7 +361,14 @@ pub struct Service {
 }
 
 /// A path of the machine's `/run` a service with a `/run` of its own is
-/// shown, read-only ([`Service::own_run`]).
+/// shown ([`Service::own_run`]): bound where it is, read-only or to write.
+///
+/// Never `/run/systemd` or anything in it but the password agents'
+/// directory ([`PASSWORD_QUESTIONS`]), and never the bus's directory: what
+/// of them a service reaches is the unit module's to show, by the service's
+/// kind and case ([`install`] refuses any other). The manager's own sockets
+/// -- `/run/systemd/private`, its Varlink services -- take a process of
+/// root's for an administrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     /// The path, under `/run`.
@@ -365,7 +377,47 @@ pub struct Shown {
     /// makes, which may not be there yet, is left out where it is not
     /// (systemd's `-`).
     pub needed: bool,
+    /// Whether it writes there (`BindPaths=`) rather than reads
+    /// (`BindReadOnlyPaths=`): a directory it leaves what another reads in.
+    /// A socket is reached either way.
+    pub writable: bool,
 }
+
+impl Shown {
+    /// `path`, read-only, left out where it is not there.
+    #[must_use]
+    pub fn read(path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            needed: false,
+            writable: false,
+        }
+    }
+
+    /// `path`, to write, left out where it is not there.
+    #[must_use]
+    pub fn written(path: &str) -> Self {
+        Self {
+            writable: true,
+            ..Self::read(path)
+        }
+    }
+}
+
+/// Where systemd's password agents read a question for a passphrase, and
+/// what asks one writes it (`systemd-ask-password(1)`): the one path of
+/// `/run/systemd` a caller may show a service with a `/run` of its own.
+pub const PASSWORD_QUESTIONS: &str = "/run/systemd/ask-password";
+
+/// The manager's notify socket (`sd_notify(3)`), which the unit module
+/// shows a [`Kind::Notify`] service with a `/run` of its own: what arrives
+/// there is said of the sender's own unit alone.
+pub const NOTIFY_SOCKET: &str = "/run/systemd/notify";
+
+/// The system bus's directory, which the unit module shows a case of
+/// root's that reaches the manager over it (`Root::acts_on_the_manager`):
+/// the directory rather than its socket, which a restarted bus makes anew.
+pub const BUS_DIRECTORY: &str = "/run/dbus";
 
 /// How a service sees `/dev` ([`Service::dev`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -556,7 +608,10 @@ pub enum User {
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
 /// but a local one where its case answers or asks over one, and never the
-/// network (`Root::local_sockets`).
+/// network (`Root::local_sockets`). Such a case sees a `/run` of its own,
+/// in which the manager's private socket and its Varlink services are not,
+/// and the bus only where its case says why it acts on the manager
+/// (`Root::acts_on_the_manager`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -672,6 +727,13 @@ impl Root {
 
     /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
     /// that answers or asks over one, argued above. Never the network.
+    ///
+    /// Such a case sees a `/run` of its own whatever its caller says
+    /// ([`Service::own_run`]): systemd takes any process of root's that
+    /// reaches `/run/systemd/private` for an administrator and starts what
+    /// it asks outside every confinement, and so it does over each of its
+    /// Varlink services that acts. What it is shown of the machine's
+    /// `/run` is named; what a later systemd adds there is not.
     pub(super) fn local_sockets(self) -> bool {
         match self {
             Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
@@ -681,6 +743,57 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles => false,
+        }
+    }
+
+    /// Why a case that may open a local socket runs in the machine's user
+    /// namespace rather than one of its own (`PrivateUsers=yes`), if it
+    /// does: said in its unit where the directive would be. In one of its
+    /// own, root is still root to everything it reaches -- the kernel maps
+    /// it to root -- but it may trace no process outside it, so that no
+    /// other process's root, working directory or descriptors open to it
+    /// through `/proc/<pid>` (ptrace's access check across user
+    /// namespaces): a process of root's that holds no capability and sees
+    /// the machine's `/run` would otherwise lead it to the manager's
+    /// private socket.
+    pub(super) fn initial_user_namespace(self) -> Option<&'static str> {
+        match self {
+            Self::EarlyKey => Some(
+                "zfs get reads the sealed early key in its start, and OpenZFS shows a pool's \
+                 datasets to the machine's user namespace alone (measured on 257.13: \"dataset \
+                 does not exist\")",
+            ),
+            Self::Vault
+            | Self::PasswordAgent
+            | Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles => None,
+        }
+    }
+
+    /// Why it reaches systemd's manager over the system bus, where systemd
+    /// takes a process of root's for an administrator whatever its
+    /// capabilities: said in its unit as
+    /// [`atomos_config::accounts::MANAGER_BY_BUS`], which the claim
+    /// `hardening:manager_out_of_reach` reads, and the bus's directory
+    /// shown to it ([`BUS_DIRECTORY`]). `None` for a case shown no bus.
+    pub(super) fn acts_on_the_manager(self) -> Option<&'static str> {
+        match self {
+            Self::Vault => Some(
+                "it restarts a unit whose credential it renewed (TryRestartUnit), and answers \
+                 NetworkManager, over the system bus",
+            ),
+            Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles => None,
         }
     }
 
@@ -1783,6 +1896,23 @@ fn who(out: &mut String, service: &Service) {
             let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
             let _ = writeln!(out, "User=root");
             let _ = writeln!(out, "Group=root");
+            // Why it reaches the manager over the bus, where the claim
+            // `hardening:manager_out_of_reach` reads it.
+            if let Some(why) = case.acts_on_the_manager() {
+                let _ = writeln!(out, "{MANAGER_BY_BUS}={why}");
+            }
+            // A user namespace of its own for a case that may open a local
+            // socket: no other process's root opens to it (decision 0327).
+            if case.local_sockets() {
+                match case.initial_user_namespace() {
+                    None => {
+                        let _ = writeln!(out, "PrivateUsers=yes");
+                    }
+                    Some(why) => {
+                        let _ = writeln!(out, "# PrivateUsers= left out: {why}.");
+                    }
+                }
+            }
             match case.shares_processes() {
                 // Among the machine's processes, and why, where the build's
                 // audit reads it.
@@ -1803,12 +1933,17 @@ fn who(out: &mut String, service: &Service) {
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
 fn what_it_sees(out: &mut String, service: &Service) {
-    if let Some(shown) = &service.own_run {
+    if let Some(shown) = run_shown(service) {
         let _ = writeln!(out, "TemporaryFileSystem=/run");
         for path in shown {
             let _ = writeln!(
                 out,
-                "BindReadOnlyPaths={}{}",
+                "{}={}{}",
+                if path.writable {
+                    "BindPaths"
+                } else {
+                    "BindReadOnlyPaths"
+                },
                 if path.needed { "" } else { "-" },
                 path.path
             );
@@ -2177,6 +2312,41 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
         .map_err(doing(format!("enabling {socket} for {target}")))?;
     }
     Ok(())
+}
+
+/// What of the machine's `/run` `service` is shown where it sees one of its
+/// own ([`Service::own_run`]), in the order its unit binds it; `None` where
+/// it sees the machine's.
+///
+/// A case of root's that may open a local socket sees one of its own
+/// whatever its caller says: the one way it cannot reach the manager's
+/// private socket and its Varlink services, and none a later systemd adds
+/// ([`Root::local_sockets`]). The manager's notify socket where systemd
+/// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
+/// directory where its case acts on the manager over the bus
+/// ([`Root::acts_on_the_manager`]); and what its caller shows.
+pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
+    let case = match service.user {
+        User::Root(case) if case.local_sockets() => Some(case),
+        User::Root(_) | User::Dynamic | User::Fixed(_) => None,
+    };
+    if service.own_run.is_none() && case.is_none() {
+        return None;
+    }
+    let notify = (service.kind == Kind::Notify).then(|| Shown {
+        needed: true,
+        ..Shown::read(NOTIFY_SOCKET)
+    });
+    let bus = case
+        .and_then(Root::acts_on_the_manager)
+        .map(|_| Shown::read(BUS_DIRECTORY));
+    Some(
+        notify
+            .into_iter()
+            .chain(bus)
+            .chain(service.own_run.iter().flatten().cloned())
+            .collect(),
+    )
 }
 
 /// Whether `service` runs among the machine's processes and reads them by
