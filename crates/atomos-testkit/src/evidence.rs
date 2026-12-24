@@ -106,6 +106,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::timeline::{Outcome, Timed, Timeline};
 use atomos_secret_patterns::withheld;
+use atomos_syscall_process::replacement;
 
 /// What the CI's driver names the directory of its run's records in, where
 /// a test's record is kept as the run's evidence: the one place the driver,
@@ -899,7 +900,12 @@ fn begin_timed(
         // Its last case failed: kept beside this one.
         Some(true) => {
             removed(&aside)?;
-            std::fs::rename(record, &aside).map_err(at(record))?;
+            replacement::moved(
+                replacement::Name::path(record),
+                replacement::Name::path(&aside),
+                replacement::Existing::Replaced,
+            )
+            .map_err(at(record))?;
         }
         Some(false) => {}
         // The first of this process: what an earlier one set aside goes.
