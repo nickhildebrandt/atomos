@@ -11,7 +11,9 @@ M22.185, M22.16, M22.17 · **Builds on:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (SC-12 gains a load
 of the low half of a call's second argument, rule 2),
 [0203](0203-udf-mounted-read-only.md) (`/etc/udev/rules.d` is a place the
-hardening lives now, rule 1)
+hardening lives now, rule 1) · **Amended 2026-12-24** (displaybushooks,
+roadmap M4.179: rule 3's wait ends in logind's answer, not the session's
+belief)
 
 ## Context
 
@@ -126,14 +128,29 @@ that fails where the rule is broken.
    master can ask for it (the coordinator, 2026-12-23: a refused chord must
    not flash dark). Where logind refuses, nothing on the screen changes;
    where it accepted but has not said the session left within two seconds
-   (`SWITCH_WAIT_US`), the screen is drawn again. The event of a flip whose
+   (`SWITCH_WAIT_US`), logind is asked whether it still has the session in
+   front (its `Active`), and the session follows the answer, said with it:
+   still in front, the screen is drawn again; away, the session leaves the
+   front as at logind's word; no answer within logind's bound (`ANSWER`,
+   5 s), the screen stays let go, nothing is drawn on a guess, logind is
+   asked again after another wait, and the session says the fault once
+   and its answer when it comes; a refusal, an answer of another shape, or
+   a logind gone from the bus ends the session, as where logind left the
+   bus (amended 2026-12-24,
+   displaybushooks, roadmap M4.179: the screen was drawn again on the
+   session's own belief, and a leaving still on its way left two sessions
+   each drawing as shown, the kernel refusing the one that was no longer
+   master). The event of a flip whose
    framebuffer went with the session's picture completes no frame: it never
    removes the framebuffer on the screen. A switch the session did not ask
    for -- root's, the login daemon's, a text session's from behind -- is
    forced: logind gives the master on and then tells the session, which
    lets go as it is told; that window is named under "What waits". *Tests:*
    the session's (a refused switch tells the screen nothing; an accepted
-   one lets go after logind was asked; drawn again after the wait), and the
+   one lets go after logind was asked; after the wait logind asked, and
+   drawn again where it says in front, left where it says away, asked
+   again where it does not answer in time, ended where it is gone), and
+   the
    QEMU test: the person's refused chord leaves the screen lit, and once
    root switched away the device holds none of the session's framebuffers,
    as DRM's debugfs lists them with the process that made each -- that

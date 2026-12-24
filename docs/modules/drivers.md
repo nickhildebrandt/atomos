@@ -295,16 +295,35 @@ What it holds to:
   0094](../decisions/0094-one-state-model.md)); the second drop-in of
   `run_as`, naming the user and handing it the two capabilities the
   hardening keeps; a bus policy, `/etc/dbus-1/system.d/atomos-bluetoothd.conf`,
-  granting that user what Debian's grants root -- `org.bluez`, and the calls
-  it makes of what registered with it: the pairing agent, PipeWire's media
-  endpoints and players, profiles, GATT services, advertisements and their
-  monitors, their object managers and properties. Those clients are known
-  by unique names alone, so the interface grants reach every destination,
-  and a user's grant overrides what another service's policy denies
-  everyone: the policy therefore denies `fi.w1.wpa_supplicant1` by name,
-  last, so that a `bluetoothd` taken over from the radio cannot rewrite
-  the Wi-Fi networks through `org.freedesktop.DBus.Properties`, as the
-  supplicant trusts its bus policy alone. And a udev rule,
+  granting that user BlueZ's name and the calls bluez 5.82 makes of what
+  registered with it on an atomos machine, and nothing more (roadmap
+  M4.179): the pairing agent, PipeWire's media endpoints and headset
+  profiles -- interfaces only BlueZ's clients serve, granted to every
+  destination, since those clients are known by unique names alone; no
+  advertisement, monitor, player or GATT service, which no atomos program
+  registers -- `GattProfile1`'s `Release` on WirePlumber's BLE-MIDI
+  profile, and `GetManagedObjects` at the exact roots PipeWire and
+  WirePlumber register (`/MediaEndpoint`, `/MediaEndpointLE`,
+  `/org/freedesktop/pipewire/battery`, `/midi`).
+  Debian's policy grants root `org.freedesktop.DBus.Properties` and
+  `ObjectManager` on every destination; granted to a user, which overrides
+  what another service's policy denies everyone, that would let a
+  `bluetoothd` taken over from the radio read every service's object tree
+  and rewrite the Wi-Fi networks through `Properties`, as the supplicant
+  trusts its bus policy alone. `bluetoothd` sets no property of
+  PipeWire's or the agent's, and the one it reads elsewhere, the host
+  name's, `hostname1`'s own policy grants everyone. Each grant is held on
+  a running `dbus-daemon`: each call passes from the account and is
+  refused from one outside it, and another service's properties and object
+  tree are refused to the account. WirePlumber's BLE-MIDI server, which
+  offers the machine as a Bluetooth MIDI instrument, is made anew at
+  `/midiserver<N>` each time the person's session comes back to the front,
+  a path no exact grant follows: where a sound server meets Bluetooth,
+  `/etc/wireplumber/wireplumber.conf.d/atomos-bluetooth-midi.conf` empties
+  its list of servers (`override.monitor.bluez-midi.servers = []`), and its
+  device enumeration, `/midi`, stays. That, and `bluetoothctl`'s
+  `advertise`, whose callbacks are refused, are known limits the manual
+  names until the broker (M22.105). And a udev rule,
   `/etc/udev/rules.d/70-atomos-bluetoothd.rules`, giving its group
   `/dev/uhid` and `/dev/uinput` (each also a static node, which the kernel
   names before its module loads) and write access to `/dev/rfkill`, by
@@ -404,7 +423,9 @@ records what it is asked:
 | `tests/apt.rs`, "the one bus policy that names the supplicant is atomos's" | L2 | Over the network, by real dpkg: the wifi image's whole package set -- every package a step of the laptop example's plan installs, NetworkManager and `wpasupplicant` among them -- installed on a root laid from Debian's packages, and its drivers' step run, leave exactly one file among the bus's policies that names `fi.w1.wpa_supplicant1`, atomos's, and the supplicant with its bus activation file arrived. Run by the `mechanism` stage |
 | `bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin`, `bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_consent` | L1 | BlueZ alone, PipeWire's plugin only beside `audio`, and the six firmware packages only under the consent |
 | `bluetooth_pairs_only_securely_and_is_visible_only_for_a_while`, `bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined`, `a_tree_that_will_not_take_bluez_s_policy_says_which_file`, `a_bluetooth_step_is_run_from_its_category_s_word` | L1 | Every setting of the policy as bluetoothd reads it; the two links and the drop-in; the refusal naming the file, with nothing after it |
-| `bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices` | L1 | Its account with no way in and its group; the user's drop-in with the two ambient capabilities; the bus policy granting what Debian's grants root and nothing else; the udev rule for its three devices; none of it without `bluetooth` |
+| `bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices` | L1 | Its account with no way in and its group; the user's drop-in with the two ambient capabilities; one bus policy, its user's; the udev rule for its three devices; none of it without `bluetooth` |
+| `bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other` | L1 | The image's bus policy on a running `dbus-daemon` with Debian's system defaults: BlueZ's name held and each call bluez 5.82 makes of the agent, PipeWire and WirePlumber passing from the account; the same refused to an account outside it; another service's properties and object tree, the BLE-MIDI server's roots, characteristics and descriptors, and the interfaces no atomos program serves refused to the account (M4.179) |
+| `where_a_sound_server_meets_bluetooth_wireplumber_makes_no_ble_midi_server` | L1 | With `audio` and `bluetooth`, WirePlumber's fragment empties its BLE-MIDI servers over whatever was read before; with either alone, no fragment (M4.179) |
 | `desktop_session::a_desktop_session_plays_and_records_sound_through_its_card` (QEMU, `crates/atomos-cli/tests/qemu/desktop_session.rs`) | L3 | REQ-IMAGE-341 as udev reads it, on a desktop whose configuration names `audio`, through `acceptance::sound_cards::the_card_is_initialised_by_the_drivers_rule`: the rule as the booted image holds it is the module's byte for byte, `udevadm verify` passes it, `udevadm test` queues exactly one program as the card's control device is added, `alsactl init 0`, and no `alsactl` as it changes or as a PCM device of the card is added, and the boot's journal says udev ran it. The row of an AMD ACP microphone's card needs that hardware ([media](media.md) has the rest of the test) |
 | `desktop_session::a_sound_card_s_first_sight_measured` (QEMU, ignored) | L3, measurement | REQ-IMAGE-341, through `acceptance::sound_cards::the_card_s_first_sight_measured`: [Measurement 0405](../measurements/0405-a-sound-card-s-first-sight.md): the card's controls, WirePlumber's volume and a tone's level at the boot, and after the card is taken from its driver and given back without and with the rules that initialise it |
 | `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |

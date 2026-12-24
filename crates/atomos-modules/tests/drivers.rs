@@ -826,42 +826,10 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
         )),
         "{policy}"
     );
-    // Every call Debian's policy lets root make of what registered with
-    // BlueZ, and nothing else: no other name, no default context.
-    let granted: Vec<&str> = policy
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("<allow send_interface=\""))
-        .filter_map(|line| line.strip_suffix("\"/>"))
-        .collect();
-    assert_eq!(
-        granted,
-        [
-            "org.bluez.AdvertisementMonitor1",
-            "org.bluez.Agent1",
-            "org.bluez.MediaEndpoint1",
-            "org.bluez.MediaPlayer1",
-            "org.bluez.Profile1",
-            "org.bluez.GattCharacteristic1",
-            "org.bluez.GattDescriptor1",
-            "org.bluez.LEAdvertisement1",
-            "org.freedesktop.DBus.ObjectManager",
-            "org.freedesktop.DBus.Properties",
-            "org.mpris.MediaPlayer2.Player",
-        ]
-    );
+    // One policy, its user's alone: what it grants is held call by call on
+    // a running bus (`bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other`).
     assert_eq!(policy.matches("<policy ").count(), 1, "{policy}");
     assert_eq!(policy.matches("own=").count(), 1, "{policy}");
-    // Those grants reach every destination, a user's grant overriding
-    // what another service's policy denies everyone: wpa_supplicant is
-    // denied by name, after them, as the last rule that matches decides.
-    assert!(
-        policy.contains(
-            "<allow send_interface=\"org.mpris.MediaPlayer2.Player\"/>\n    \
-             <deny send_destination=\"fi.w1.wpa_supplicant1\"/>\n  </policy>"
-        ),
-        "{policy}"
-    );
-    assert_eq!(policy.matches("<deny ").count(), 1, "{policy}");
     let devices = text_of(&image, BLUEZ_DEVICES);
     for node in ["uhid", "uinput"] {
         assert!(
@@ -886,6 +854,264 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
         none.read("/etc/passwd")
             .is_none_or(|accounts| !String::from_utf8_lossy(accounts).contains(BLUETOOTH_ACCOUNT))
     );
+}
+
+/// How long the test's bus is waited for, and each answer on it.
+const BUS_PATIENCE: std::time::Duration = atomos_testkit::timeout::Timeout::Answer.duration();
+
+/// The name BlueZ's daemon owns on the system bus, which its policy
+/// grants it alone.
+const BLUEZ: atomos_namespace::ReverseDomainName =
+    atomos_namespace::ReverseDomainName::standard(atomos_namespace::Standard::BlueZ, "org.bluez");
+
+/// Every call `bluetoothd` 5.82 makes of the programs registered with it
+/// on an atomos machine that the policy grants -- one member of each
+/// interface, at an object the agent, PipeWire or WirePlumber serves it at,
+/// and the object managers at each root they register -- as interface,
+/// member and path.
+const BLUEZ_CALLS: &[(&str, &str, &str)] = &[
+    (
+        "org.bluez.Agent1",
+        "RequestConfirmation",
+        "/de/ts13/atomos/Bluetooth/Agent",
+    ),
+    (
+        "org.bluez.MediaEndpoint1",
+        "ClearConfiguration",
+        "/MediaEndpoint/A2DPSink/sbc",
+    ),
+    ("org.bluez.Profile1", "NewConnection", "/Profile/HFPAG"),
+    ("org.bluez.GattProfile1", "Release", "/midi/profile"),
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/MediaEndpoint",
+    ),
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/MediaEndpointLE",
+    ),
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/org/freedesktop/pipewire/battery",
+    ),
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/midi",
+    ),
+];
+
+/// What the policy grants `bluetoothd` no longer, as [`BLUEZ_CALLS`]: another
+/// service's properties and object tree, the BLE-MIDI server atomos
+/// switches off, a profile no registered program serves, and the
+/// interfaces no program of an atomos machine registers.
+const BLUEZ_REFUSED: &[(&str, &str, &str)] = &[
+    // Another service's state, read or rewritten.
+    (
+        "org.freedesktop.DBus.Properties",
+        "Set",
+        "/fi/w1/wpa_supplicant1",
+    ),
+    (
+        "org.freedesktop.DBus.Properties",
+        "GetAll",
+        "/MediaEndpoint",
+    ),
+    // Another service's object tree.
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/org/freedesktop/NetworkManager",
+    ),
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/",
+    ),
+    // WirePlumber's BLE-MIDI server, switched off -- as first made,
+    // and made again -- and its characteristics and descriptors; and a
+    // profile's release elsewhere than WirePlumber's profile.
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/midiserver0",
+    ),
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/midiserver1",
+    ),
+    (
+        "org.bluez.GattCharacteristic1",
+        "ReadValue",
+        "/midiserver0/service/chr",
+    ),
+    (
+        "org.bluez.GattDescriptor1",
+        "ReadValue",
+        "/midiserver0/service/chr/dsc",
+    ),
+    ("org.bluez.GattProfile1", "Release", "/org/example/profile"),
+    // BlueZ's player is BlueZ's to serve, never to call; what no
+    // program of an atomos machine registers is called on nobody.
+    (
+        "org.bluez.MediaPlayer1",
+        "Play",
+        "/org/bluez/hci0/dev_00/player0",
+    ),
+    (
+        "org.bluez.LEAdvertisement1",
+        "Release",
+        "/org/bluez/advertisement",
+    ),
+    ("org.bluez.AdvertisementMonitor1", "Activate", "/monitor"),
+    ("org.mpris.MediaPlayer2.Player", "Pause", "/media_player0"),
+];
+
+/// Whether the call `caller` makes of `member` of `interface` at `path` of
+/// the connection `to` reaches it: `Ok` where it does -- it answers every
+/// call -- or the name of the bus's refusal.
+fn reaches(
+    caller: &mut atomos_dbus::connection::Connection,
+    to: &str,
+    (interface, member, path): (&str, &str, &str),
+) -> Result<(), String> {
+    let call = atomos_dbus::message::Message::method_call(path, member)
+        .and_then(|call| call.with_interface(interface))
+        .and_then(|call| call.with_destination(to))
+        .expect("a call");
+    match caller.call(&call, BUS_PATIENCE) {
+        Ok(_) => Ok(()),
+        Err(atomos_dbus::connection::Error::Refused { name, .. }) => Err(name),
+        Err(other) => panic!("the call failed: {}", atomos_error::said(&other)),
+    }
+}
+
+/// A program registered with BlueZ, on a thread of its own: a connection
+/// that owns no name, as PipeWire and the pairing agent own none, and
+/// answers every call it is sent until its bus ends.
+fn registered(
+    bus: &atomos_testkit::dbus_daemon::DbusDaemon,
+) -> (String, std::thread::JoinHandle<()>) {
+    let mut program = bus.connect();
+    let name = program.unique_name().to_string();
+    let serving = std::thread::spawn(move || {
+        while let Ok(received) = program.receive(BUS_PATIENCE) {
+            if let Some(call) =
+                received.filter(|message| message.kind() == atomos_dbus::message::Kind::MethodCall)
+            {
+                let answer =
+                    atomos_dbus::message::Message::method_return(&call).expect("an answer");
+                program.send(&answer, BUS_PATIENCE).expect("answered");
+            }
+        }
+    });
+    (name, serving)
+}
+
+#[test]
+fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
+    // Least privilege, on the reader of the policy itself: the image's
+    // policy, its user named as the test's own, on Debian's system bus.
+    // Each call bluez 5.82 makes of a registered program passes, and BlueZ's
+    // name is held; the same calls from an account outside the policy are
+    // refused. And what the policy no longer grants -- another service's
+    // properties and object tree, a path no registered program serves --
+    // is refused to the daemon too.
+    use atomos_config::schema::hardware::BLUETOOTH_ACCOUNT;
+    use atomos_modules::drivers::BLUEZ_POLICY;
+    use atomos_testkit::dbus_daemon::{DbusDaemon, NOBODY};
+
+    const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
+
+    let (image, _) = build_asking("hardware: [bluetooth]\n");
+    let policy = text_of(&image, BLUEZ_POLICY);
+    let named = format!("<policy user=\"{BLUETOOTH_ACCOUNT}\">");
+    assert!(policy.contains(&named), "{policy}");
+    let own = atomos_testkit::peers::own_uid();
+    let as_account = |uid: u32| policy.replace(&named, &format!("<policy user=\"{uid}\">"));
+
+    // The daemon's account.
+    let bus = DbusDaemon::system("bluez-policy", Some(&as_account(own)));
+    let (program, serving) = registered(&bus);
+    let mut daemon = bus.connect();
+    assert_eq!(
+        daemon
+            .request_name(BLUEZ, 4, BUS_PATIENCE)
+            .expect("BlueZ's name"),
+        1
+    );
+    for &call in BLUEZ_CALLS {
+        assert_eq!(reaches(&mut daemon, &program, call), Ok(()), "{call:?}");
+    }
+    for &refused in BLUEZ_REFUSED {
+        assert_eq!(
+            reaches(&mut daemon, &program, refused),
+            Err(ACCESS_DENIED.to_owned()),
+            "{refused:?}"
+        );
+    }
+    drop(daemon);
+    drop(bus);
+    serving.join().expect("the program served");
+
+    // An account outside the policy, one every machine has: `nobody`, or
+    // root where the test runs as `nobody` -- a policy of an account the
+    // machine does not have is one `dbus-daemon` leaves out whole.
+    let outside = if own == NOBODY { 0 } else { NOBODY };
+    let bus = DbusDaemon::system("bluez-policy", Some(&as_account(outside)));
+    let (program, serving) = registered(&bus);
+    let mut outsider = bus.connect();
+    let refused = outsider
+        .request_name(BLUEZ, 4, BUS_PATIENCE)
+        .expect_err("BlueZ's name is its daemon's");
+    assert!(
+        matches!(&refused, atomos_dbus::connection::Error::Refused { name, .. } if name == ACCESS_DENIED),
+        "{refused:?}"
+    );
+    for &call in BLUEZ_CALLS {
+        assert_eq!(
+            reaches(&mut outsider, &program, call),
+            Err(ACCESS_DENIED.to_owned()),
+            "{call:?}"
+        );
+    }
+    drop(outsider);
+    drop(bus);
+    serving.join().expect("the program served");
+}
+
+#[test]
+fn where_a_sound_server_meets_bluetooth_wireplumber_makes_no_ble_midi_server() {
+    // Roadmap M4.179: the server, which offers the machine as a Bluetooth
+    // MIDI instrument, is numbered anew as the session comes back to the
+    // front, past what `bluetoothd`'s exact grants name -- so it is not
+    // made, its list emptied over whatever was read before. Its device
+    // enumeration is no part of the list, and stays. Where nothing plays
+    // through Bluetooth, nothing of WirePlumber's is told anything.
+    use atomos_modules::drivers::MIDI_SERVER;
+
+    let (image, _) = build_asking("hardware: [audio, bluetooth]\n");
+    let fragment = text_of(&image, MIDI_SERVER);
+    assert!(
+        fragment.starts_with("# Written by atomos: no BLE-MIDI server"),
+        "{fragment}"
+    );
+    assert_eq!(
+        fragment
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect::<Vec<_>>(),
+        ["override.monitor.bluez-midi.servers = []"],
+        "{fragment}"
+    );
+    for alone in ["hardware: [bluetooth]\n", "hardware: [audio]\n"] {
+        let (image, _) = build_asking(alone);
+        assert!(!image.exists(MIDI_SERVER), "{alone}");
+    }
 }
 
 #[test]

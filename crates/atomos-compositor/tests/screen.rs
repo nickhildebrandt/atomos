@@ -43,7 +43,7 @@ use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
 use common::logind::{
-    Calls, Keeping, LogindStandIn, Say, said_by_logind, seat, seat_with, system_bus,
+    Calls, Keeping, LogindStandIn, Say, Switch, said_by_logind, seat, seat_with, system_bus,
 };
 use common::screen::headless;
 use common::world::{
@@ -1769,11 +1769,28 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
     );
 }
 
+/// logind's call that asks whether the session is in front, as the test's
+/// logind keeps it.
+const ASKED_ACTIVE: &str = "Get org.freedesktop.login1.Session Active";
+
+/// The calls made of `stand_in` after the switch to the third terminal.
+fn asked_after_the_switch(stand_in: &LogindStandIn) -> Vec<String> {
+    let calls = stand_in.calls();
+    let switched = calls
+        .iter()
+        .position(|call| call == "SwitchTo 3")
+        .unwrap_or_else(|| panic!("no switch asked: {calls:?}"));
+    calls[switched + 1..].to_vec()
+}
+
 #[test]
-fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
+fn a_switch_logind_accepts_but_never_makes_is_asked_of_logind_and_drawn_again_in_front() {
     // Every wait has its deadline: a switch logind accepted, after which it
     // never says the session left -- a kernel that keeps the consoles where
-    // they are -- leaves the screen dark for `SWITCH_WAIT_US` alone.
+    // they are -- leaves the screen dark for `SWITCH_WAIT_US` alone. Then
+    // the session's state is logind's answer, asked, never a guess: logind
+    // says the session is still in front, and so its screen is drawn again
+    // (decision 0293, rule 3, amended 2026-12-24).
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let session =
@@ -1784,11 +1801,7 @@ fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
     world.key(KEY_LEFTALT, true);
     let asked = std::time::Instant::now();
     world.tap(KEY_F3);
-    assert!(
-        stand_in.calls().contains(&"SwitchTo 3".to_owned()),
-        "{:?}",
-        stand_in.calls()
-    );
+    assert_eq!(asked_after_the_switch(&stand_in), Vec::<String>::new());
     assert_eq!(world.session.screen().told, [false]);
     let renders = world.session.screen().renders;
     while world.session.screen().told == [false] {
@@ -1804,14 +1817,16 @@ fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
         waited.as_micros() >= u128::try_from(SWITCH_WAIT_US).expect("positive"),
         "shown again after {waited:?}"
     );
-    let said = world.session.take_said();
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    assert!(
-        said[0]
-            .1
-            .starts_with("logind accepted a switch of the virtual terminal"),
-        "{said:?}"
+    assert_eq!(asked_after_the_switch(&stand_in), [ASKED_ACTIVE]);
+    assert!(world.session.is_in_front());
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Warning,
+            "logind accepted a switch of the virtual terminal, and 2000 ms later it says the \
+             session is still in front: the screen is drawn again"
+                .to_owned()
+        )]
     );
     while world.session.screen().renders == renders {
         world.pump();
@@ -1822,6 +1837,209 @@ fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
     }
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
+}
+
+#[test]
+fn a_switch_logind_made_but_has_not_said_is_asked_of_logind_and_the_session_leaves_the_front() {
+    // The switch was made, and logind's word of it is still on its way
+    // when the wait runs out: asked, logind says the session is away, and
+    // the session leaves the front -- its devices let go, nothing drawn --
+    // rather than drawing on a card whose master is another session's. The
+    // late word changes nothing more, and the way back is logind's as ever.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(
+        &bus,
+        Keeping {
+            switches: Switch::MadeUnsaid,
+            ..Keeping::default()
+        },
+    );
+    let devices = FakeDevices::none();
+    let played = Rc::clone(&devices.played);
+    let session = Session::new(
+        Mastered::reading(&stand_in),
+        us(),
+        Some(seat_with(&bus, devices)),
+    )
+    .expect("a session");
+    let mut world = World::serving(session);
+    let _window = world.shown(30, 20, 0xffff_0000);
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    let before_us = world.now_us();
+    world.tap(KEY_F3);
+    let switched_us = world.now_us();
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    assert_eq!(world.session.screen().told, [false]);
+    let renders = world.session.screen().renders;
+    // Before the wait's end nobody asks, and nothing changes.
+    world
+        .session
+        .advance(before_us + SWITCH_WAIT_US - 1)
+        .expect("nothing due");
+    assert_eq!(asked_after_the_switch(&stand_in), Vec::<String>::new());
+    assert!(world.session.is_in_front());
+    world
+        .session
+        .advance(switched_us + SWITCH_WAIT_US)
+        .expect("logind asked");
+    assert_eq!(asked_after_the_switch(&stand_in), [ASKED_ACTIVE]);
+    assert!(!world.session.is_in_front());
+    assert_eq!(world.session.screen().told, [false, false]);
+    assert_eq!(
+        played
+            .borrow()
+            .calls
+            .iter()
+            .filter(|call| *call == "suspend")
+            .count(),
+        1,
+        "the devices let go once"
+    );
+    assert_eq!(
+        world.session.take_said(),
+        [
+            (
+                Priority::Warning,
+                "logind accepted a switch of the virtual terminal and had not said within 2000 \
+                 ms that the session left the front; asked, it says the session is away"
+                    .to_owned()
+            ),
+            (Priority::Notice, "the session left the front".to_owned()),
+        ]
+    );
+    world.pump();
+    assert_eq!(world.session.screen().renders, renders, "drawn away");
+    // The word that was on its way comes, then the session is in front
+    // again: only the second is a change.
+    stand_in.say(Say::Active(false, true));
+    stand_in.say(Say::Active(true, true));
+    assert_eq!(
+        said_by_logind(&mut world.session),
+        [(Priority::Notice, "the session is in front again".to_owned())]
+    );
+    assert_eq!(world.session.screen().told, [false, false, true]);
+}
+
+#[test]
+fn a_logind_that_does_not_answer_in_time_is_asked_again_and_nothing_is_drawn_meanwhile() {
+    // Hung for a while, not gone: the first two asks after the wait go
+    // unanswered within `logind::ANSWER`; the fault is said once, the
+    // screen stays let go, the session's state untouched, and logind is
+    // asked again after each further wait -- then its answer comes, is
+    // said with the asks it left unanswered, and is followed: away.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(
+        &bus,
+        Keeping {
+            switches: Switch::MadeUnanswered(2),
+            ..Keeping::default()
+        },
+    );
+    let session =
+        Session::new(Mastered::reading(&stand_in), us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::serving(session);
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F3);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    let switched_us = world.now_us();
+    world
+        .session
+        .advance(switched_us + SWITCH_WAIT_US)
+        .expect("a logind that does not answer is asked again");
+    assert_eq!(asked_after_the_switch(&stand_in), [ASKED_ACTIVE]);
+    assert!(world.session.is_in_front(), "nothing followed on a guess");
+    assert_eq!(world.session.screen().told, [false]);
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Warning,
+            "logind accepted a switch of the virtual terminal, had not said within 2000 ms that \
+             the session left the front, and did not answer within 5000 ms whether it is in \
+             front: the screen stays let go, and logind is asked again every 2000 ms until it \
+             answers"
+                .to_owned()
+        )]
+    );
+    // Asked again a whole wait after the unanswered ask, not before; left
+    // unanswered again, and nothing more said of it.
+    let unanswered_us = world.now_us();
+    world
+        .session
+        .advance(switched_us + SWITCH_WAIT_US)
+        .expect("nothing due yet");
+    assert_eq!(asked_after_the_switch(&stand_in), [ASKED_ACTIVE]);
+    world
+        .session
+        .advance(unanswered_us + SWITCH_WAIT_US)
+        .expect("asked again");
+    assert_eq!(
+        asked_after_the_switch(&stand_in),
+        [ASKED_ACTIVE, ASKED_ACTIVE]
+    );
+    assert!(world.session.is_in_front(), "nothing followed on a guess");
+    assert_eq!(world.session.take_said(), Vec::new(), "said once");
+    let unanswered_us = world.now_us();
+    world
+        .session
+        .advance(unanswered_us + SWITCH_WAIT_US)
+        .expect("answered at last");
+    assert_eq!(
+        asked_after_the_switch(&stand_in),
+        [ASKED_ACTIVE, ASKED_ACTIVE, ASKED_ACTIVE]
+    );
+    assert!(!world.session.is_in_front());
+    assert_eq!(world.session.screen().told, [false, false]);
+    assert_eq!(
+        world.session.take_said(),
+        [
+            (
+                Priority::Notice,
+                "logind answered again, after 2 ask(s) it left unanswered".to_owned()
+            ),
+            (
+                Priority::Warning,
+                "logind accepted a switch of the virtual terminal and had not said within 2000 \
+                 ms that the session left the front; asked, it says the session is away"
+                    .to_owned()
+            ),
+            (Priority::Notice, "the session left the front".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_logind_that_cannot_say_whether_the_session_is_in_front_ends_it_said() {
+    // The wait ran out, and logind is gone when asked: the session cannot
+    // know whether its screen is its own, and ends, said, as where logind
+    // left the bus -- never drawing on a guess.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    let session =
+        Session::new(Mastered::reading(&stand_in), us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::serving(session);
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F3);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    let switched_us = world.now_us();
+    // logind's name is let go, and the bus answered so, before the test's
+    // logind is gone.
+    drop(stand_in);
+    let ended = world
+        .session
+        .advance(switched_us + SWITCH_WAIT_US)
+        .expect_err("logind cannot answer");
+    assert_eq!(
+        atomos_error::said(&ended),
+        "logind did not say whether the session is in front: the call was refused as \
+         org.freedesktop.DBus.Error.ServiceUnknown: the name has no owner and is not activatable"
+    );
+    assert_eq!(world.session.screen().told, [false]);
 }
 
 #[test]
@@ -1976,7 +2194,7 @@ fn a_kiosk_s_first_frame_dropped_while_held_is_said_of_the_frame_shown_in_its_pl
     // kiosk's program's first frame is not said of the frame dropped, and
     // is said of the frame that shows it once the session is back.
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let session = Session::new(Mastered::new(), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::kiosk(session, Kiosk::default());
     let window = world.window();
@@ -2007,7 +2225,7 @@ fn a_kiosk_s_first_frame_dropped_while_held_is_said_of_the_frame_shown_in_its_pl
         !said.iter().any(|(_, line)| line.starts_with(first)),
         "{said:?}"
     );
-    fake.say(Say::Active(false, true));
+    stand_in.say(Say::Active(false, true));
     assert_eq!(
         said_by_logind(&mut world.session),
         [(Priority::Notice, "the session left the front".to_owned())]
@@ -2015,7 +2233,7 @@ fn a_kiosk_s_first_frame_dropped_while_held_is_said_of_the_frame_shown_in_its_pl
     let screen = world.session.screen();
     screen.master = true;
     screen.holds = Holds::Not;
-    fake.say(Say::Active(true, false));
+    stand_in.say(Say::Active(true, false));
     assert_eq!(
         said_by_logind(&mut world.session),
         [(Priority::Notice, "the session is in front again".to_owned())]

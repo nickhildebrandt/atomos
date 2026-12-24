@@ -218,6 +218,10 @@ atomos-config = { features = ["recommended"], workspace = true }
 # module carries, whose own reader and places are what the module writes:
 # the two held together, as the dyndns module's are.
 atomos-connection-table = { workspace = true }
+# The client the bus policies the modules write are held to on a running
+# bus with: each call a policy grants made, and refused to an account
+# outside it.
+atomos-dbus = { workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
@@ -232,6 +236,9 @@ atomos-init = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
+# BlueZ's name the bus policy's test asks the bus for, a standard's
+# atomos does not coin (decision 0319).
+atomos-namespace = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
