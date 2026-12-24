@@ -38,6 +38,9 @@ pub enum Verdict {
     Invalid,
     /// Measured and kept, with no bound yet.
     Recorded,
+    /// Measured, and decided neither way: to be run again, its evidence
+    /// combined with the runs before it.
+    Undecided,
 }
 
 impl Verdict {
@@ -50,30 +53,32 @@ impl Verdict {
             Self::Unmet => "unmet",
             Self::Invalid => "invalid",
             Self::Recorded => "recorded",
+            Self::Undecided => "undecided",
         }
     }
 
-    /// What the harness's program ends with for it: 1 failed, 75 invalid,
-    /// and 0 for every other (`atomos_hardware_harness::record::status`).
+    /// What the harness's program ends with for it: 1 failed, 75 invalid
+    /// or undecided, and 0 for every other
+    /// (`atomos_hardware_harness::record::status`).
     #[must_use]
     pub const fn harness_status(self) -> u8 {
         match self {
             Self::Failed => 1,
-            Self::Invalid => 75,
+            Self::Invalid | Self::Undecided => 75,
             Self::Held | Self::Recorded | Self::Unmet => 0,
         }
     }
 
     /// What `cargo xtask hardware` ends with for it: 0 held or recorded, 1
     /// failed, 2 unmet -- a skip, as the CI's 2 is -- and 75
-    /// (`EX_TEMPFAIL`) invalid, to be run again.
+    /// (`EX_TEMPFAIL`) invalid or undecided, to be run again.
     #[must_use]
     pub const fn status(self) -> u8 {
         match self {
             Self::Held | Self::Recorded => 0,
             Self::Failed => 1,
             Self::Unmet => 2,
-            Self::Invalid => 75,
+            Self::Invalid | Self::Undecided => 75,
         }
     }
 }
@@ -416,7 +421,7 @@ mod tests {
     };
 
     /// The records the harness wrote on the test laptop, one of each verdict, a
-    /// line each.
+    /// line each -- `undecided`'s written by hand in its form.
     const WRITTEN: &str = include_str!("../../../atomos-hardware-harness/data/records.jsonl");
 
     #[test]
@@ -435,7 +440,8 @@ mod tests {
                 Verdict::Failed,
                 Verdict::Unmet,
                 Verdict::Invalid,
-                Verdict::Recorded
+                Verdict::Recorded,
+                Verdict::Undecided
             ]
         );
     }
@@ -468,6 +474,7 @@ mod tests {
             (Verdict::Unmet, 2),
             (Verdict::Invalid, 75),
             (Verdict::Recorded, 0),
+            (Verdict::Undecided, 75),
         ] {
             assert_eq!(
                 serde_json::to_string(&verdict).expect("a word"),
@@ -478,7 +485,7 @@ mod tests {
                 verdict.harness_status(),
                 match verdict {
                     Verdict::Failed => 1,
-                    Verdict::Invalid => 75,
+                    Verdict::Invalid | Verdict::Undecided => 75,
                     _ => 0,
                 },
                 "{verdict:?}"

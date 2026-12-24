@@ -20,8 +20,9 @@
 //!   baseline of the last release is given, at most a millisecond above
 //!   it -- slack the compositor gives away is latency (FL-2).
 
+use atomos_statistics::{Level, Sample};
+
 use crate::run::{Run, Verdict};
-use crate::statistics::{median, quantile};
 
 /// The share of a batch's runs that must be valid, in thousandths.
 pub const LEAST_VALID_PER_MILLE: usize = 900;
@@ -161,7 +162,7 @@ pub fn judged(runs: &[Run], policy: Policy, slack_baseline_ns: Option<i64>) -> J
         .collect();
     let slacks: Vec<i64> = animations
         .iter()
-        .filter_map(|animation| animation.slack(500))
+        .filter_map(|animation| animation.slack(Level::MEDIAN))
         .collect();
     let refreshes: Vec<i64> = runs.iter().filter_map(|run| run.refresh_ns).collect();
     let mut judgement = Judgement {
@@ -179,9 +180,17 @@ pub fn judged(runs: &[Run], policy: Policy, slack_baseline_ns: Option<i64>) -> J
             .iter()
             .map(|animation| u64::from(animation.marginal))
             .sum(),
-        first_frame_p95_ns: quantile(&first_frames, 950),
-        slack_median_ns: median(&slacks),
-        refresh_ns: median(&refreshes),
+        first_frame_p95_ns: Sample::of_integers(&first_frames)
+            .ok()
+            .map(|sample| sample.quantile_rounded(Level::percent::<95>())),
+        slack_median_ns: Sample::of_integers(&slacks)
+            .ok()
+            .as_ref()
+            .map(Sample::median_rounded),
+        refresh_ns: Sample::of_integers(&refreshes)
+            .ok()
+            .as_ref()
+            .map(Sample::median_rounded),
         findings: Vec::new(),
     };
     judgement.findings = findings(&judgement, policy, slack_baseline_ns);
