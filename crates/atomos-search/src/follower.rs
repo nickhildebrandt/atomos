@@ -298,19 +298,16 @@ pub fn follow(
             }
             Readable::Asked(source) => {
                 // Read before the changes are: every ask made by then is
-                // met by what is read after.
+                // met by what is read after. One reading takes the
+                // kernel's queue whole ([`atomos_search_feed::READS`]), so
+                // that a home written to without a pause is caught up with
+                // all the same: what is written after the ask is no part
+                // of it.
                 let asks = catching_up.asks();
-                let caught = match source {
-                    Some(source) => loop {
-                        match taken_in(index, source, &mut unmarked, &mut changed_since, say) {
-                            Ok(0) => break Ok(()),
-                            Ok(_) => {}
-                            Err(error) => break Err(error),
-                        }
-                    },
-                    None => Ok(()),
-                };
-                if let Err(error) = caught {
+                if let Some(source) = source
+                    && let Err(error) =
+                        taken_in(index, source, &mut unmarked, &mut changed_since, say)
+                {
                     break Err(error);
                 }
                 catching_up.caught_up(asks);
@@ -325,16 +322,14 @@ pub fn follow(
 
 /// What `source` holds taken into `index`: every change that waits
 /// applied, or the home walked again where changes were lost; `unmarked`
-/// and `changed_since` brought up to date, as the follower keeps them. How
-/// many changes were applied -- none after a walk, which took in all of
-/// them.
+/// and `changed_since` brought up to date, as the follower keeps them.
 fn taken_in(
     index: &RwLock<Index>,
     source: &mut Source,
     unmarked: &mut usize,
     changed_since: &mut Option<Instant>,
     say: Say<'_>,
-) -> Result<usize, Error> {
+) -> Result<(), Error> {
     let followed = index
         .write()
         .unwrap_or_else(PoisonError::into_inner)
@@ -354,7 +349,7 @@ fn taken_in(
         changed_since.get_or_insert_with(Instant::now);
     }
     *unmarked = said_unmarked(index, *unmarked, say);
-    Ok(if followed.lost { 0 } else { followed.events })
+    Ok(())
 }
 
 /// What became readable.

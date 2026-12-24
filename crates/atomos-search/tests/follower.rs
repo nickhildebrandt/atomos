@@ -15,6 +15,7 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
@@ -22,7 +23,7 @@ use std::time::Duration;
 use atomos_journal::Priority;
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
-use atomos_search::index::{Index, OwnGroup};
+use atomos_search::index::{Changes as _, Index, OwnGroup};
 use atomos_search::names::Names;
 use atomos_search::{serving, store};
 use atomos_search_feed::Error as FeedError;
@@ -523,6 +524,79 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
     });
 }
 
+/// Verifies: R21.6. Technique: state-transition, against a stand-in of the
+/// feed's service on the other end of a socket pair whose home never rests:
+/// every `?` but the walk's is answered with a change, three times, then
+/// with nothing. Oracle: the feed's protocol -- one `?` for the ask.
+///
+/// A home written to without a pause is caught up with all the same: one
+/// reading after the ask takes in every change that waited at it, and the
+/// ask is met then, not once the home rests. The change is a real one, read
+/// from a group of the test's own that marks the same home.
+#[test]
+fn a_home_that_never_rests_is_caught_up_with_by_one_reading() {
+    let home = tempfile::tempdir().expect("a home");
+    let mut group = OwnGroup::new().expect("a group of the test's own");
+    let mut marking = Index::new(
+        Home::with_own_marks(opened(home.path()), group.group()),
+        Names::new(),
+        1,
+    );
+    marking.rescan();
+    fs::write(home.path().join("made.txt"), b"").expect("made");
+    let change = group.waiting().expect("the change read");
+    assert!(!change.is_empty(), "the change is read");
+    let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
+    let cache = tempfile::tempdir().expect("a cache");
+    let kept = cache.path().join("names");
+    let stop = serving::stop().expect("a stop");
+    let catching_up = CatchingUp::new().expect("the descriptors of catching up");
+    let (say, heard) = heard();
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let asked = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let following = scope.spawn(|| {
+            follower::follow(
+                &index,
+                Some(Source::Relayed(Feed::new(ours))),
+                stop.as_fd(),
+                &catching_up,
+                &kept,
+                follower::KEPT_AFTER,
+                &say,
+            )
+        });
+        // The service: each `?` answered until the follower is gone.
+        scope.spawn(|| {
+            let mut ask = [0_u8; 1];
+            while (&theirs).read(&mut ask).expect("the ask") == 1 {
+                assert_eq!(&ask, b"?");
+                let number = asked.fetch_add(1, Ordering::SeqCst);
+                if (1..=3).contains(&number) {
+                    for batch in &change {
+                        let length = u32::try_from(batch.len()).expect("a batch's length");
+                        (&theirs)
+                            .write_all(&length.to_le_bytes())
+                            .expect("answered");
+                        (&theirs).write_all(batch).expect("answered");
+                    }
+                }
+                (&theirs).write_all(&0_u32.to_le_bytes()).expect("answered");
+            }
+        });
+        next_starting(&heard, "kept the index");
+        assert_eq!(catching_up.ask(), 1);
+        let met = met(&catching_up);
+        let asked_then = asked.load(Ordering::SeqCst);
+        // Ended before anything is held to the answers, so that a wrong
+        // one fails the test rather than leave the follower waiting.
+        serving::stopped(&stop).expect("stopped");
+        following.join().expect("followed").expect("ended as asked");
+        assert_eq!(met, 1);
+        assert_eq!(asked_then, 2, "the walk's `?` and one for the ask");
+    });
+    assert_eq!(index.read().expect("read").search("made", 8).len(), 1);
+}
 /// Verifies: R21.6. Technique: state-transition. Oracle: specification.
 ///
 /// A home followed by nothing is caught up with by its walk: an ask made
