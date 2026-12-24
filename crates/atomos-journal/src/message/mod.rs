@@ -45,6 +45,7 @@ mod declaration;
 pub mod desktop;
 pub mod device_signer;
 pub mod document_scanner;
+pub mod document_store;
 pub mod exchange_rates;
 pub mod files;
 pub mod forecasts;
@@ -218,6 +219,10 @@ pub static PROGRAMS: &[Program] = &[
         name: "atomos-document-scanner",
         messages: document_scanner::MESSAGES,
         said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-document-store",
+        messages: document_store::MESSAGES,
     },
     Program {
         name: "atomos-exchange-rates",

@@ -1135,3 +1135,5 @@ crates/atomos-setup/src/main.rs	Duration::from_hours(2)	a clock set before 1970,
 crates/atomos-pdf-lab/src/store.rs	Duration::from_millis(400)	the period a lay is handed, at which it says where it stands, and the bound one passes before its first note: the notes a two-second lay says, and the bound it overruns, are the subject
 crates/atomos-pdf-lab/src/store.rs	Duration::from_nanos(1)	the least period a lay's notes are reckoned at, a nanosecond: the next note reckoned at once past it is the subject
 crates/atomos-manual-build/src/pdf_lab.rs	Duration::from_millis(400)	the period the lay task is handed, at which it says where it stands: the note a two-second lay says is the subject
+crates/atomos-document-store/src/protocol.rs	Duration::from_millis(2500)	how long a reply says the kernel may keep an entry, encoded and read back, never waited for
+crates/atomos-document-store/tests/mounted.rs	Duration::from_secs(1_700_000_000)	a moment, 2023-11-14T22:13:20Z, set as a file's modification time through a view
