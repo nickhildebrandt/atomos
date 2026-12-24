@@ -772,15 +772,16 @@ pub(crate) fn platform(
 }
 
 /// The entries of the project's vault `vault` that no machine of the project
-/// refers to -- but for the machines' own passphrases, which the build keeps
-/// there. Read without a passphrase: the names are in the clear.
+/// refers to. Read without a passphrase: the names are in the clear. What
+/// the build keeps there of its own -- a machine's vault and its passphrase
+/// -- is in the vault's compartments, which are no entries.
 fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>, Error> {
     if !vault.exists() {
         return Ok(Vec::new());
     }
     Ok(crate::vault::names(vault)?
         .into_iter()
-        .filter(|name| !referred.contains(name) && !name.starts_with("passphrase_"))
+        .filter(|name| !referred.contains(name))
         .collect())
 }
 

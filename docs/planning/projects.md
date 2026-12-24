@@ -355,41 +355,85 @@ both members. A router built now is `instances: one`.
 - **The runtime vault** on the pool stays the machine's alone (Q-128).
 
 Built so far: a machine of a project whose vault opens at boot carries a
-vault of its own. It is **kept**, as `vault` in the machine's keys directory
-(`atomos.project.keys/<machine>/`), and brought up to date at every build
-rather than made anew: the key its runtime vault is wrapped with is derived
-from its master key, and a new one at every build would be a machine that
-cannot open what it keeps on its pool. At every build it holds exactly the
-entries the machine's configuration refers to, as the project's vault holds
-them now, and is sealed again only when that changed -- an image that carries
-it is the same as the last one built from the same configuration otherwise.
-Its passphrase, `passphrase_<machine>`, is made by its first build and kept
-in the project's vault; `atomos vault show <project> passphrase_<machine>
---reveal` gives it to whoever types it at a machine that asks. The build asks
-the passphrase of the administrator's key, which opens the project's vault
-(decision 0057), before anything takes minutes, and
-`build --test` and `atomos test` open the test's copy by the passphrase the
-build had, asking nothing twice. The vault and its passphrase are one pair,
-made together under the project vault's lock -- the vault written first, so
-that a build stopped between the two leaves a vault on that computer alone,
-which nothing opens -- and afterwards both there: either one alone is refused
-before anything is written, and nothing is made in its place. A kept vault
-whose passphrase the project's vault lacks is refused naming both; a
-passphrase whose vault the keys directory lacks -- a build on another
-computer -- is refused naming the keys directory to bring, whole, and only
-then `atomos vault remove <project> passphrase_<machine>` for a machine set
-up anew, with what that loses.
+vault of its own. **The project's vault is the only one** (Q-489): it keeps
+the machine's vault and its passphrase in the machine's compartment,
+`machines/<machine>` ([the compartments](#the-compartments)), and nothing
+else keeps either -- no file beside the machine's keys. The build brings it
+up to date from there at every build rather than making it anew: the key its
+runtime vault is wrapped with and its pools' keys are derived from its
+master key, and a new one at every build would be a machine that cannot
+open what it keeps on its pool. At every build it holds exactly the entries
+the machine's configuration refers to, as the project's vault holds them
+now, and is sealed again -- and its compartment written -- only when that
+changed: an image that carries it is the same as the last one built from the
+same project's vault otherwise, and a build that wrote it says so, for the
+project's vault to be committed with the change. So the project's vault and an
+administrator's key alone give the machine's vault, and every key derived
+from it, back: a machine's backups open from the vault alone (keys-review
+F-04). Its passphrase is made by its first build; `atomos vault show
+<project> machines/<machine>/passphrase --reveal` gives it to whoever types
+it at a machine that asks. A compartment that keeps the passphrase without
+the vault, or the vault without its passphrase, is refused, and nothing is
+made in its place; so is a compartment gone that a build kept -- the
+project's vault put back to one before it, or a write lost -- which the
+witness a build leaves beside the project,
+`atomos.project.keys/<machine>/vault.kept` whichever keys directory `--keys`
+names, says: held by the vault's names before the build writes anything, an
+automatic build without an administrator's key as well, and again under the
+lock, until `atomos vault remove <project> machines/<machine>`, confirmed by
+the machine's name, takes both away for a vault made anew and the machine
+installed anew from it. The witness also names the identity of the vault it
+kept (a digest of a value derived from its master key that says nothing
+of its secret: [decision 0013](../decisions/0013-generated-key-material.md),
+amended 2026-12-24), so that a compartment that keeps another vault -- a merge that kept
+another computer's first vault of the machine, or the machine set up anew
+elsewhere -- is refused as well, before the build writes anything (the
+project's vault opened with the administrator's key the build asks for
+anyway, and the machine's vault once more: 0.17 to 0.20 s, measurement
+0071) and again under the lock, naming both ways out: the vault the witness
+names put back, or the witness taken away where the machine was set up anew
+from the vault kept now. The witness is the computer's alone: a fresh clone
+has none, and there a vault that lost the compartment, because nobody
+committed it after the first build, is met with a new one. Every writer
+of the project's vault -- `set`, `generate`, `rename`, `remove`, `rotate`,
+the administrators' commands and the build -- writes it under its lock, so
+that none writes over what another kept, and `atomos vault check` opens
+every compartment and the machine's vault it keeps; a machine's vault an
+atomos before kept beside its keys, `atomos.project.keys/<machine>/vault`,
+is refused, naming Q-489 and decision 0082, never read. The build asks the
+passphrase of the administrator's key, which opens the project's vault
+(decision 0057), before anything takes minutes, and `build --test` and
+`atomos test` open the test's copy by the passphrase the build had, asking
+nothing twice.
 Booted: the kept machine's host key, made at its first boot and kept in its
 runtime vault, is the same at the second, its hypervisor handed the
 machine's own passphrase; and `atomos test` of it, by hypervisor and by
 passphrase, opens a copy with the administrator's key opened once. The build says each entry the machine's vault holds with the fields that
 refer to it, a line of the project file named as such; an entry of the
-project's vault no machine refers to -- the machines' passphrases aside -- is
-the warning [`vault-entry-unused`](../warnings/vault-entry-unused.md); and a
+project's vault no machine refers to -- a compartment's, which no
+configuration names, is no entry -- is the warning [`vault-entry-unused`](../warnings/vault-entry-unused.md); and a
 machine claims what its vault holds, each entry by its name, and, as a
 machine of a project, nothing else (`vault:holds/<entry>`,
 `vault:holds_only`). Still to come: a class's vault, which the installer
 makes each device's.
+
+### The compartments
+
+What the project keeps of its own beside the entries a configuration names is
+in the vault's **compartments** (Q-489, roadmap M4.58; research
+project-store §6.9): each a body of entries written as one canonical byte
+string and sealed whole with the vault's key, bound to the compartment's
+name, on one line of the vault, `compartment <name> <sealed>`. Its name is
+in the clear, what it holds -- names and values -- is not. A write of a
+compartment replaces its one line by a new body, whose name, a digest of the
+sealed body (`sha256:`), is what the project's ledger is to record the write
+as (`vault.write`, roadmap M9.43); the wrap of the vault's key to its
+administrators stays the vault's own until it is HPKE's (M4.18), so that each
+of those changes one layer. Built: `machines/<machine>`, a machine's own
+vault and its passphrase. Planned: `signing`, the keys the project signs
+with -- the Secure Boot db key and each machine's PCR policy key, held in the
+keys directory today -- whose move waits for the coordinator's ruling on
+Q-489's amendment R-23 (roadmap M4.58).
 
 ## WireGuard
 

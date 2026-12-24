@@ -430,7 +430,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // Handed its own passphrase as a file's path alone, and built with the
     // project's typed: neither, nor the ISP's password, said on its
     // console.
-    let own = vault_secret(&at.join("office"), "passphrase_gw01");
+    let own = vault_secret(&at.join("office"), "machines/gw01/passphrase");
     assert!(
         ![own.as_str(), PASSPHRASE, "the ISP's password"]
             .iter()
@@ -1263,7 +1263,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .enumerate()
         .map(|(index, (_, mac, slot, _))| card(mac, Some(*slot), wire(&prober_at, index, false)))
         .collect();
-    let own = vault_secret(&gateway_at, "passphrase_gateway");
+    let own = vault_secret(&gateway_at, "machines/gateway/passphrase");
     let gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,

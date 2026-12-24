@@ -414,15 +414,16 @@ pub(crate) enum Update {
 /// What the hypervisor hands the machine of the project in `at`'s `first`
 /// to open its vault: its own passphrase, which the project's vault keeps.
 fn its_vault_s_passphrase(at: &Path) -> String {
-    vault_secret(&at.join("first"), "passphrase_flipped")
+    vault_secret(&at.join("first"), "machines/flipped/passphrase")
 }
 
 /// The project of the build in `first` handed to the build in `later`, as
 /// one project is built again: its file -- wired, its administrator
 /// admitted -- its vault, the public halves beside its keys, and the keys
 /// directory the first build kept ([`the_keys_of`]): the keys it signed with
-/// and the machine's vault. Two builds of one machine carry one receiver's
-/// key and open by one passphrase.
+/// -- and in the project's vault the machine's own, in its compartment
+/// (Q-489). Two builds of one machine carry one receiver's key and open by
+/// one passphrase.
 fn one_project(first: &Path, later: &Path) {
     the_keys_of(first, later);
     for file in [atomos_config::project::FILE, "atomos.project.vault"] {

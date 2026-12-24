@@ -1048,7 +1048,7 @@ fn saved_started(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
 ) -> (Machine, u16, PathBuf, String) {
-    let own = vault_secret(at, "passphrase_saved");
+    let own = vault_secret(at, "machines/saved/passphrase");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),

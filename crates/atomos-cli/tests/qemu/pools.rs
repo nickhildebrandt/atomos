@@ -65,7 +65,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     let file = its_raw_disk(&at);
 
     let boot = |name: &str| {

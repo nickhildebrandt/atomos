@@ -27,7 +27,7 @@ use crate::acceptance::building::{
     atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, shipped, signing_keys,
     started_from, tampered_copy,
 };
-use crate::acceptance::kept::{kept_in_its_project, vault_secret};
+use crate::acceptance::kept::{kept_in_its_project, machine_vault_file, vault_secret};
 use crate::acceptance::prober::gateway_as_it_ships;
 use crate::acceptance::projects::PLACED;
 use crate::acceptance::record::every_file_is_the_one_the_record_names;
@@ -92,7 +92,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // the internal CA's are asked by -- the db certificate the image was
     // signed under beside it ([`gateway_as_it_ships`]).
     let (vault, keys) = (
-        at.join("keys").join("vault").display().to_string(),
+        machine_vault_file(&at, "gateway", &at),
         at.join("atomos.project.keys").display().to_string(),
     );
     let its_vault = ["--yes", "--vault", &vault, "--keys", &keys];
@@ -470,8 +470,8 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         // machine's passphrase, the key its receiver of pushed versions
         // answers with -- a project with an administrator pushes versions
         // (decision 0098) -- and the project's SSH host authority, as SSH
-        // answers on the machine (decision 0268) -- and nothing else; the
-        // machine's own vault is beside its keys.
+        // answers on the machine (decision 0268) -- and nothing else, and
+        // the machine's own vault in its compartment (Q-489).
         assert_ne!(std::fs::read(&vault).expect("the vault"), before);
         let listed = atomos_typed(
             &["vault".as_ref(), "list".as_ref(), project.as_os_str()],
@@ -479,10 +479,14 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         );
         let receiver = atomos_config::schema::vault::receiver_entry("kept");
         assert!(
-            listed.contains("passphrase_kept")
+            listed.contains("machines/kept")
                 && listed.contains(&receiver)
                 && listed.contains(atomos_vault::ssh::ENTRY)
-                && listed.contains("Entries  3"),
+                && listed.lines().any(|line| line
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .any(|words| words == ["Entries", "2"])),
             "{unlock}: {listed}"
         );
         assert!(
@@ -516,7 +520,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_dialing");
+    let own = vault_secret(&at, "machines/dialing/passphrase");
     its_raw_disk(&at);
 
     let provider = its_provider(&at, Proof::EapMd5);
