@@ -3,7 +3,8 @@
 //! What a test of a service that judges its callers by their pidfds stands
 //! the machine in by (atomos-peer, rulebook R22.35, decision 0216): the
 //! files that say who a process is, written under the test's own directory
-//! -- a control group's processes, logind's record of a person, a process's
+//! -- a control group's processes ([`listed`]), logind's record of a person and of a
+//! session ([`session`]), a process's
 //! own control group ([`placed`]) -- and a
 //! run of the test's own binary that connects to a socket and ends, a
 //! process that connected and is gone: started through [`crate::run`],
@@ -80,6 +81,43 @@ pub fn written(
         .expect("a record");
     }
     written
+}
+
+/// Writes, under `written`, logind's record of session `id` of user `uid`
+/// -- its `UID=` and `SCOPE=` lines, then `lines` -- and its scope,
+/// `session-<id>.scope` in the person's slice, listing `pids` as its
+/// processes: a session as logind keeps it (`session_save()`, systemd
+/// 263). Written anew where it was there.
+///
+/// # Panics
+///
+/// Where a file cannot be written: the test's own directory.
+pub fn session(written: &Written, id: &str, uid: u32, lines: &str, pids: &[u32]) {
+    std::fs::write(
+        written.sessions.join(id),
+        format!("UID={uid}\nSCOPE=session-{id}.scope\n{lines}"),
+    )
+    .expect("a record");
+    listed(
+        written,
+        &format!("/user.slice/user-{uid}.slice/session-{id}.scope"),
+        pids,
+    );
+}
+
+/// Writes, under `written`, that the control group `group` (a path from
+/// the hierarchy's root) holds the processes `pids` of its own, as its
+/// `cgroup.procs` lists them: written anew where it was there, so that a
+/// test may move a process from one group to another.
+///
+/// # Panics
+///
+/// Where a file cannot be written: the test's own directory.
+pub fn listed(written: &Written, group: &str, pids: &[u32]) {
+    let directory = written.groups.join(group.trim_start_matches('/'));
+    std::fs::create_dir_all(&directory).expect("a group");
+    let procs: String = pids.iter().map(|pid| pid.to_string() + "\n").collect();
+    std::fs::write(directory.join("cgroup.procs"), procs).expect("its processes");
 }
 
 /// Writes, under `directory` -- a test's own in place of `/proc` --, that
