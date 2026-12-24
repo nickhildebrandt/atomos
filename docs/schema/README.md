@@ -706,6 +706,48 @@ holds a written minimum -- every account's password is locked, and nothing
 sets one -- so a `passwords` block is the held finding
 `unbuilt-password-policy`, acknowledged once in the project's file.
 
+## Roles: what people may use, never who they are
+
+```yaml
+# atomos.project.yaml
+roles:
+  - name: household
+    description: The people who run the house's automation
+  - name: accounting
+```
+
+A role is what the project's people may use, declared once in the
+project's file (Q-356): permissions arise only in configuration, so a role
+is written here and checked with everything else. Who holds it is not: the
+organisation's people and their groups are runtime data (Q-356, Q-392),
+and a person is to hold a role because atomos Identity assigns it to a
+group the person is in, at run time through the management API, recorded
+in the ledger (Q-354; roadmap M6.10). An Identity group permits nothing of
+its own and is never written in a file -- nor is it the `groups` of an
+account a machine declares, which are the machine's Unix groups.
+
+Each role has a `name`, once in the project, by [the grammar of
+names](rules.md#names) and by none of the administrators' rights' words:
+those are the control plane's, atomos's own and the signed administrator
+list's (Q-482, Q-392), and a role is the operational plane's. A
+`description`, one line, says what the role is for to whoever assigns it.
+A machine's file that writes `roles` is refused at the key.
+
+What a role permits is written with it, each kind of thing as its block is
+built: dashboards and an application's data, metrics and logs (the owner,
+2026-12-22; roadmap M7.6), printing (M12.2), a person's SSH access with
+the key Identity holds for them (decision 0096). No role ever permits root
+or a network: elevation is the administrator list's alone, and a device's
+network follows from its certificate or its port -- what a port or a RADIUS
+answer gives a device is its class (Q-487), never a role. How the permissions of
+several roles add up is one rule for every kind ([the
+rules](rules.md#roles-and-groups)).
+
+Until a kind is built and Identity assigns roles, a role is its name alone
+and nothing holds it, so a `roles` block is the held finding
+[`unbuilt-roles`](../warnings/unbuilt-roles.md), acknowledged once in the
+project's file.
+
 ## Why the output block sits last
 
 It is the last thing you want to know when reading a file: first what the system
