@@ -9,9 +9,8 @@
 //! strings and an array of dependencies. A table of any other kind, or a
 //! package without its name or version, is refused with its line.
 
+use crate::Error;
 use crate::toml::{Statement, statements, string, strings};
-
-pub use crate::toml::Error;
 
 /// A package the lock pins.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

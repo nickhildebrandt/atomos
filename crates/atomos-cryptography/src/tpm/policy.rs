@@ -15,8 +15,8 @@ use tss_esapi::structures::{
     SignatureScheme, SymmetricDefinitionObject,
 };
 
-use super::object::Curve;
 use super::{Error, KeyPair, Tpm, refused, refused_in_policy};
+use crate::public_key::Curve;
 
 /// An approved policy's authorization: the policy, and a signature over it
 /// by an RSA key outside the TPM, which the TPM checks

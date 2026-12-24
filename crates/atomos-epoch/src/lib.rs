@@ -50,7 +50,6 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo::Unread;
 use atomos_cargo::fnv::{START, field, hash};
-use atomos_cargo::lock;
 use atomos_cargo::resolved::{self, Resolved};
 use atomos_graph::{Builder, Graph};
 
@@ -91,7 +90,7 @@ pub enum Error {
         path: PathBuf,
         /// Why.
         #[source]
-        why: lock::Error,
+        why: atomos_cargo::Error,
     },
     /// The workspace's members, which cannot be found as Cargo finds them.
     #[error("the members {} names cannot be found as Cargo finds them", path.display())]
