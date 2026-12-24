@@ -2146,15 +2146,10 @@ mod tests {
         super::emptied_within(base);
 
         assert!(base.is_dir(), "the workspace itself is kept");
-        let left: Vec<_> = std::fs::read_dir(base)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        assert_eq!(
-            left,
-            Vec::<std::ffi::OsString>::new(),
-            "nothing is left in it"
-        );
+        // Each entry as read, an error too, so that no line of the test is
+        // one only a failure runs.
+        let left: Vec<_> = std::fs::read_dir(base).unwrap().collect();
+        assert!(left.is_empty(), "nothing is left in it: {left:?}");
         let kept = std::fs::metadata(outside).unwrap().permissions().mode() & 0o777;
         assert_eq!(kept, 0o500, "what the link led to keeps its mode");
         assert_eq!(
