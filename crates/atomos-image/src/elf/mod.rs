@@ -1,52 +1,90 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a program needs to be started: its loader and its libraries, as its
-//! ELF headers say them (the System V ABI, and its x86-64 supplement).
+//! The one reader of ELF files atomos has: what a program or a library
+//! asks of the dynamic loader, as its headers say it (the System V gABI,
+//! its x86-64 supplement, and the extensions glibc's loader reads).
 //!
-//! Every program atomos puts into an image is linked dynamically against
-//! Debian's libraries ([decision 0039](../../../docs/decisions/0039-linked-against-debian.md)).
-//! What it needs comes from the image itself, and `atomos-init`, which runs
-//! before the image is mounted, carries it in the initramfs. Both are worked
-//! out from this: the program's interpreter (`PT_INTERP`), and the names in
-//! its dynamic section's `DT_NEEDED` entries.
+//! Every program atomos puts into an image is linked dynamically (decision
+//! 0039), and what it needs comes from the image itself; `atomos-init`,
+//! which runs before the image is mounted, carries its own in the
+//! initramfs. Both are worked out from this, and so is every edge the
+//! composition draws from a binary (decision 0264, roadmap M15.62):
 //!
-//! And, asked of one program apart ([`measured`]), whether it keeps LLVM's
-//! coverage counters, which its section headers say: a program built for
-//! measuring does, and an image whose `atomos-init` does is a measured image,
-//! which keeps every count its programs make where the machine's measurement
-//! reads it (roadmap M0.101). One built to ship never does. [`read`] reads
-//! no section header: the loader uses none, and a library out of a package
-//! is read as the loader reads it.
+//! - [`read`]: what the loader reads to start it -- its interpreter
+//!   (`PT_INTERP`), its own name (`DT_SONAME`), the libraries it needs
+//!   (`DT_NEEDED`) and where it says to look for them (`DT_RUNPATH`, or
+//!   `DT_RPATH` where it has no `DT_RUNPATH`);
+//! - [`closure`]: everything the loader loads to start a program out of a
+//!   tree, searched as the loader searches ([`Loader`]), `$ORIGIN` said;
+//! - [`dlopen()`]: the libraries it loads itself, as its `.note.dlopen` says
+//!   them (UAPI.12), whose description [`dlopen::read`] reads;
+//! - [`symbols()`]: its interface -- every dynamic symbol it defines and
+//!   takes, each with its version, and the versions it defines and
+//!   requires -- and whether it takes `dlopen` at all
+//!   ([`Symbols::opens_libraries`]);
+//! - [`measured`]: asked of one program apart, whether it keeps LLVM's
+//!   coverage counters, which its section headers say: a program built for
+//!   measuring does, and an image whose `atomos-init` does is a measured
+//!   image (roadmap M0.101). One built to ship never does. Nothing else
+//!   here reads a section header: the loader uses none, and a library out
+//!   of a package is read as the loader reads it;
+//! - [`hardening`]: how it was linked to be hard to exploit -- RELRO,
+//!   `BIND_NOW`, position independence, a stack that is not executable,
+//!   and CET's indirect branch tracking and shadow stack --, as its program
+//!   headers, dynamic section and property note say them to the loader:
+//!   what the recipe's build profile asks of the compiler and the linker
+//!   (decision 0300), read back from what they made.
 //!
-//! And, asked of a program or a library the base line builds
-//! ([`hardening`]), how it was linked to be hard to exploit: its writable
-//! relocations read-only once loaded (RELRO), every symbol bound before it
-//! runs (`BIND_NOW`), position independence, a stack that is not
-//! executable, and the x86 control-flow protection it was built for (CET's
-//! indirect branch tracking and shadow stack), as its program headers,
-//! dynamic section and property note say them to the loader. What the
-//! recipe's build profile asks of the compiler and the linker (decision
-//! 0300), read back from what they made.
+//! No other reader of ELF is written, and no `readelf` is asked
+//! (CONTRIBUTING §3): a question about a binary is a function here.
 //!
-//! A parser of somebody's bytes -- a library out of a package -- and so a pure
-//! function that refuses every way of running out of them.
+//! A parser of somebody's bytes -- a library out of a recipe or a
+//! package -- and so pure functions that refuse every way of running out of
+//! them.
 
-/// What a program asks for to be started.
+pub mod dlopen;
+mod dynamic;
+mod note;
+mod search;
+mod symbols;
+
+use dlopen::{Dlopen, Malformed};
+use dynamic::{
+    DT_BIND_NOW, DT_FLAGS, DT_FLAGS_1, DT_NEEDED, DT_RPATH, DT_RUNPATH, DT_SONAME, Dynamic, Header,
+    PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_NOTE, program_headers, slice,
+    u16_at, u32_at, u64_at,
+};
+
+pub use search::{Closure, Loaded, Loader, Unmet, closure};
+pub use symbols::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
+
+/// What a program or a library asks of the loader.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Program {
-    /// The loader it names, by its absolute path; `None` for a program that
-    /// needs none.
+pub struct Object {
+    /// The loader it names, by its absolute path; `None` for a library,
+    /// and for a program that needs none.
     pub interpreter: Option<String>,
-    /// The libraries it needs, by the names its dynamic section gives them, in
-    /// its order.
+    /// Its own name (`DT_SONAME`), by which another object needs it.
+    pub soname: Option<String>,
+    /// The libraries it needs, by the names its dynamic section gives them,
+    /// in its order.
     pub needed: Vec<String>,
+    /// Where it says to look for what it needs itself (`DT_RUNPATH`), each
+    /// directory as written; `None` where it says nothing.
+    pub runpath: Option<Vec<String>>,
+    /// Where it says to look for what it and every object it loads need
+    /// (`DT_RPATH`), each directory as written; `None` where it says
+    /// nothing, and where it has a `DT_RUNPATH`, beside which the loader
+    /// reads none.
+    pub rpath: Option<Vec<String>>,
 }
 
 /// The section LLVM keeps a program's coverage counters in, on ELF.
 pub const COUNTERS: &str = "__llvm_prf_cnts";
 
-/// Why bytes are not a program for this machine that [`read`] can read: each
-/// a sentence about "it", for a message that names the file.
+/// Why bytes are not a program or a library for this machine that this
+/// can read: each a sentence about "it", for a message that names the
+/// file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// Fewer bytes than ELF's identification.
@@ -73,6 +111,10 @@ pub enum Error {
     /// The program headers point past the file.
     #[error("its program headers are outside the file")]
     HeadersOutside,
+    /// Program headers of another size than ELF64's, which neither the
+    /// kernel nor the loader reads.
+    #[error("its program headers are not 56 bytes each")]
+    HeaderSize,
     /// The interpreter's name points past the file.
     #[error("its interpreter's name is outside the file")]
     InterpreterOutside,
@@ -82,11 +124,8 @@ pub enum Error {
     /// The dynamic section points past the file.
     #[error("its dynamic section is outside the file")]
     DynamicOutside,
-    /// The dynamic section is cut short.
-    #[error("its dynamic section stops in the middle")]
-    DynamicCut,
-    /// Libraries are needed, and no table names them.
-    #[error("it needs libraries and has no table of their names")]
+    /// Names are asked for, and no table holds them.
+    #[error("it names libraries, versions or symbols and has no table of their names")]
     NamesMissing,
     /// The table of names is in no segment that is loaded.
     #[error("its table of names is in no segment it loads")]
@@ -94,8 +133,10 @@ pub enum Error {
     /// The table of names points past the file.
     #[error("its table of names is outside the file")]
     NamesOutside,
-    /// A library is named by something that is not a file's name.
-    #[error("a library it needs is not named by a file's name")]
+    /// A library, its own name or a directory it searches is not named by
+    /// a name its table holds, or a library or its own name by something
+    /// that is not a file's name.
+    #[error("a library it needs, its own name or a directory it searches is not named properly")]
     LibraryUnnamed,
     /// The section headers point past the file ([`measured`]).
     #[error("its section headers are outside the file")]
@@ -112,6 +153,48 @@ pub enum Error {
     /// The property note says a length past its own end ([`hardening`]).
     #[error("its property note stops in the middle")]
     PropertiesCut,
+    /// A segment of notes points past the file ([`dlopen()`]).
+    #[error("its notes are outside the file")]
+    NotesOutside,
+    /// A note says a length past its segment's end ([`dlopen()`]).
+    #[error("a note of it stops in the middle")]
+    NotesCut,
+    /// A dlopen note's description is no list of libraries ([`dlopen()`]).
+    #[error("its dlopen note is no list of libraries")]
+    DlopenMalformed(#[source] Malformed),
+    /// Symbols of another size than ELF64's ([`symbols()`]).
+    #[error("its symbols are not 24 bytes each")]
+    SymbolSize,
+    /// A symbol table without a hash table, which alone says how many
+    /// symbols it holds ([`symbols()`]).
+    #[error("it has symbols and no hash table that counts them")]
+    SymbolsUncounted,
+    /// The hash table is outside what it loads ([`symbols()`]).
+    #[error("its hash table is outside what it loads")]
+    HashOutside,
+    /// The symbol table is outside what it loads ([`symbols()`]).
+    #[error("its symbol table is outside what it loads")]
+    SymbolsOutside,
+    /// A symbol or a version without a name its table holds
+    /// ([`symbols()`]).
+    #[error("a symbol or a version of it has no name its table holds")]
+    SymbolUnnamed,
+    /// The tables of versions are outside what it loads ([`symbols()`]).
+    #[error("its tables of versions are outside what it loads")]
+    VersionsOutside,
+    /// A symbol names a version its tables do not hold ([`symbols()`]).
+    #[error("a symbol of it names a version its tables do not hold")]
+    VersionUnknown,
+}
+
+impl Error {
+    /// Whether it is a binary for another machine, which the loader passes
+    /// by as it searches for a library and looks on (`open_verify`):
+    /// another class or another machine. Every other fault stops it.
+    #[must_use]
+    pub fn foreign(self) -> bool {
+        matches!(self, Self::Not64Bit | Self::NotX86_64)
+    }
 }
 
 /// How a program or a library was linked to be hard to exploit, as the
@@ -148,25 +231,8 @@ pub struct Hardening {
     pub shadow_stack: bool,
 }
 
-/// Program header types.
-const PT_LOAD: u32 = 1;
-const PT_DYNAMIC: u32 = 2;
-const PT_INTERP: u32 = 3;
-const PT_GNU_STACK: u32 = 0x6474_e551;
-const PT_GNU_RELRO: u32 = 0x6474_e552;
-const PT_GNU_PROPERTY: u32 = 0x6474_e553;
-
 /// The program header flag of an executable segment.
 const PF_X: u32 = 1;
-
-/// Dynamic section tags.
-const DT_NULL: u64 = 0;
-const DT_NEEDED: u64 = 1;
-const DT_STRTAB: u64 = 5;
-const DT_STRSZ: u64 = 10;
-const DT_BIND_NOW: u64 = 24;
-const DT_FLAGS: u64 = 30;
-const DT_FLAGS_1: u64 = 0x6fff_fffb;
 
 /// `DT_FLAGS`' and `DT_FLAGS_1`'s bits of binding every symbol at once.
 const DF_BIND_NOW: u64 = 0x8;
@@ -180,13 +246,13 @@ const GNU_PROPERTY_X86_FEATURE_1_AND: u32 = 0xc000_0002;
 const GNU_PROPERTY_X86_FEATURE_1_IBT: u32 = 0x1;
 const GNU_PROPERTY_X86_FEATURE_1_SHSTK: u32 = 0x2;
 
-/// What a program needs, or why `binary` is not a program for this machine
-/// that this can read.
+/// Whether `binary` is ELF64, little-endian, for x86-64, and a program or
+/// a shared library -- what the loader loads.
 ///
 /// # Errors
 ///
-/// [`Error`]: what is wrong with it, for a message that names the file.
-pub fn read(binary: &[u8]) -> Result<Program, Error> {
+/// [`Error`]: what it is instead.
+fn identified(binary: &[u8]) -> Result<(), Error> {
     let magic = binary.get(..4).ok_or(Error::Short)?;
     if magic != b"\x7fELF" {
         return Err(Error::NotElf);
@@ -207,7 +273,22 @@ pub fn read(binary: &[u8]) -> Result<Program, Error> {
     if u16_at(binary, 0x12) != Some(62) {
         return Err(Error::NotX86_64);
     }
+    Ok(())
+}
 
+/// Whether a name is a file's: not empty, and no `/` in it.
+fn a_file_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains('/')
+}
+
+/// What a program or a library asks of the loader, or why `binary` is not
+/// one for this machine that this can read.
+///
+/// # Errors
+///
+/// [`Error`]: what is wrong with it, for a message that names the file.
+pub fn read(binary: &[u8]) -> Result<Object, Error> {
+    identified(binary)?;
     let headers = program_headers(binary)?;
     let interpreter = headers
         .iter()
@@ -223,65 +304,89 @@ pub fn read(binary: &[u8]) -> Result<Program, Error> {
                 .ok_or(Error::InterpreterRelative)
         })
         .transpose()?;
-
-    let Some(dynamic) = headers.iter().find(|header| header.kind == PT_DYNAMIC) else {
-        // A static program: nothing to load.
-        return Ok(Program {
-            interpreter,
-            needed: Vec::new(),
-        });
+    let mut object = Object {
+        interpreter,
+        soname: None,
+        needed: Vec::new(),
+        runpath: None,
+        rpath: None,
     };
-    let mut needed = Vec::new();
-    let (mut table, mut table_size) = (None, None);
-    for (tag, value) in dynamic_entries(binary, dynamic)? {
-        match tag {
-            DT_NEEDED => needed.push(value),
-            DT_STRTAB => table = Some(value),
-            DT_STRSZ => table_size = Some(value),
-            _ => {}
+    let Some(dynamic) = Dynamic::of(binary, &headers)? else {
+        // A static program: nothing to load.
+        return Ok(object);
+    };
+    if !dynamic.has_any(&[DT_NEEDED, DT_SONAME, DT_RUNPATH, DT_RPATH]) {
+        return Ok(object);
+    }
+    let strings = dynamic.strings()?;
+    let name = |offset: u64| strings.at(offset).ok_or(Error::LibraryUnnamed);
+    let file = |offset: u64| {
+        name(offset)
+            .ok()
+            .filter(|name| a_file_name(name))
+            .map(str::to_owned)
+            .ok_or(Error::LibraryUnnamed)
+    };
+    // A search path's directories; one that is empty names none, as the
+    // loader ignores it (`decompose_rpath`), though it is there.
+    let directories = |offset: u64| -> Result<Vec<String>, Error> {
+        let path = name(offset)?;
+        Ok(if path.is_empty() {
+            Vec::new()
+        } else {
+            path.split(':').map(str::to_owned).collect()
+        })
+    };
+    object.needed = dynamic.all(DT_NEEDED).map(file).collect::<Result<_, _>>()?;
+    object.soname = dynamic.value(DT_SONAME).map(file).transpose()?;
+    object.runpath = dynamic.value(DT_RUNPATH).map(directories).transpose()?;
+    // Beside a DT_RUNPATH the loader reads no DT_RPATH (glibc's
+    // get-dynamic-info.h).
+    if object.runpath.is_none() {
+        object.rpath = dynamic.value(DT_RPATH).map(directories).transpose()?;
+    }
+    Ok(object)
+}
+
+/// The libraries `binary`, a program or a library [`read`] reads, loads
+/// itself by `dlopen`, as its dlopen notes say them in their order: none
+/// where it has none.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine; and
+/// [`Error::NotesOutside`], [`Error::NotesCut`] or
+/// [`Error::DlopenMalformed`] for notes that cannot be read.
+pub fn dlopen(binary: &[u8]) -> Result<Vec<Dlopen>, Error> {
+    read(binary)?;
+    let mut out = Vec::new();
+    for segment in program_headers(binary)?
+        .iter()
+        .filter(|header| header.kind == PT_NOTE)
+    {
+        for each in note::notes(binary, segment, (Error::NotesOutside, Error::NotesCut))? {
+            if dlopen::is_dlopen(each.owner, each.kind) {
+                out.extend(dlopen::read(each.description)?);
+            }
         }
     }
-    if needed.is_empty() {
-        return Ok(Program {
-            interpreter,
-            needed: Vec::new(),
-        });
+    Ok(out)
+}
+
+/// The dynamic symbols and versions of `binary`, a program or a library
+/// [`read`] reads: what it defines for others and takes from them.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine; and the errors of
+/// [`symbols()`]' own variants for tables that cannot be read.
+pub fn symbols(binary: &[u8]) -> Result<Symbols, Error> {
+    read(binary)?;
+    let headers = program_headers(binary)?;
+    match Dynamic::of(binary, &headers)? {
+        Some(dynamic) => symbols::read(&dynamic),
+        None => Ok(Symbols::default()),
     }
-    let (Some(table), Some(table_size)) = (table, table_size) else {
-        return Err(Error::NamesMissing);
-    };
-    // The table is named by its address when loaded: where that is in the
-    // file, the segment that loads it says.
-    let at = headers
-        .iter()
-        .filter(|header| header.kind == PT_LOAD)
-        .find(|header| {
-            table >= header.address
-                && table
-                    .checked_add(table_size)
-                    .is_some_and(|end| end <= header.address.saturating_add(header.size))
-        })
-        .and_then(|header| header.offset.checked_add(table - header.address))
-        .ok_or(Error::NamesUnloaded)?;
-    let strings = slice(binary, at, table_size).ok_or(Error::NamesOutside)?;
-    let names = needed
-        .into_iter()
-        .map(|offset| {
-            let start = usize::try_from(offset)
-                .ok()
-                .filter(|start| *start < strings.len())?;
-            let name = strings[start..].split(|byte| *byte == 0).next()?;
-            std::str::from_utf8(name)
-                .ok()
-                .filter(|name| !name.is_empty() && !name.contains('/'))
-                .map(str::to_owned)
-        })
-        .collect::<Option<Vec<String>>>()
-        .ok_or(Error::LibraryUnnamed)?;
-    Ok(Program {
-        interpreter,
-        needed: names,
-    })
 }
 
 /// Whether `binary`, a program [`read`] reads, keeps LLVM's coverage
@@ -315,15 +420,10 @@ pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
     let mut flags = 0;
     let mut flags_1 = 0;
     let mut bind_now = false;
-    if let Some(dynamic) = headers.iter().find(|header| header.kind == PT_DYNAMIC) {
-        for (tag, value) in dynamic_entries(binary, dynamic)? {
-            match tag {
-                DT_BIND_NOW => bind_now = true,
-                DT_FLAGS => flags |= value,
-                DT_FLAGS_1 => flags_1 |= value,
-                _ => {}
-            }
-        }
+    if let Some(dynamic) = Dynamic::of(binary, &headers)? {
+        bind_now = dynamic.value(DT_BIND_NOW).is_some();
+        flags = dynamic.all(DT_FLAGS).fold(0, |all, each| all | each);
+        flags_1 = dynamic.all(DT_FLAGS_1).fold(0, |all, each| all | each);
     }
     let features = headers
         .iter()
@@ -346,83 +446,46 @@ pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
     })
 }
 
-/// The tags and values of the dynamic section `dynamic` says, up to its
-/// `DT_NULL`.
-///
-/// # Errors
-///
-/// [`Error::DynamicOutside`] for a section past the file.
-fn dynamic_entries(binary: &[u8], dynamic: &Header) -> Result<Vec<(u64, u64)>, Error> {
-    let section = slice(binary, dynamic.offset, dynamic.size).ok_or(Error::DynamicOutside)?;
-    let mut entries = Vec::new();
-    for entry in section.as_chunks::<16>().0 {
-        let tag = u64_at(entry, 0).ok_or(Error::DynamicCut)?;
-        let value = u64_at(entry, 8).ok_or(Error::DynamicCut)?;
-        if tag == DT_NULL {
-            break;
-        }
-        entries.push((tag, value));
-    }
-    Ok(entries)
-}
-
 /// The x86 control-flow features the property note `segment` says: the
 /// value of its `GNU_PROPERTY_X86_FEATURE_1_AND`, none where it names none.
-/// Each note is its header -- the lengths of its name and its description,
-/// and its type -- the name, and the description, each padded to eight
-/// bytes; a description of program properties is a run of properties, each
-/// its type, the length of its value, and the value, padded the same way
-/// (the x86-64 psABI and the Linux gABI extension).
+/// A description of program properties is a run of properties, each its
+/// type, the length of its value, and the value, padded to eight bytes
+/// (the x86-64 psABI and the Linux gABI extension). glibc's loader reads
+/// the segment only where it is aligned to eight bytes, as ELF64's
+/// properties are, and so does this.
 ///
 /// # Errors
 ///
 /// [`Error::PropertiesOutside`] for a segment past the file, and
 /// [`Error::PropertiesCut`] for a length past the end of the segment.
 fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
-    let notes = slice(binary, segment.offset, segment.size).ok_or(Error::PropertiesOutside)?;
+    if segment.align != 8 {
+        return Ok(0);
+    }
     let cut = Error::PropertiesCut;
     let mut features = 0;
-    let mut at = 0usize;
-    while at < notes.len() {
-        let name_size = u32_at(notes, at).ok_or(cut)?;
-        let description_size = u32_at(notes, at + 4).ok_or(cut)?;
-        let kind = u32_at(notes, at + 8).ok_or(cut)?;
-        let start = padded(at + 12, name_size).ok_or(cut)?;
-        let end = usize::try_from(description_size)
-            .ok()
-            .and_then(|size| start.checked_add(size))
-            .filter(|end| *end <= notes.len())
-            .ok_or(cut)?;
-        let name = notes.get(at + 12..start).ok_or(cut)?;
-        if kind == NT_GNU_PROPERTY_TYPE_0 && name_size == 4 && name.starts_with(b"GNU\0") {
-            let mut property = start;
-            while property < end {
-                let property_kind = u32_at(notes, property).ok_or(cut)?;
-                let value_size = u32_at(notes, property + 4).ok_or(cut)?;
-                let from = property + 8;
-                let next = padded(from, value_size)
-                    .filter(|next| *next <= end)
-                    .ok_or(cut)?;
-                let value = usize::try_from(value_size)
-                    .ok()
-                    .and_then(|size| notes.get(from..from + size))
-                    .ok_or(cut)?;
-                if property_kind == GNU_PROPERTY_X86_FEATURE_1_AND {
-                    features |= u32_at(value, 0).ok_or(cut)?;
-                }
-                property = next;
-            }
+    for each in note::notes(binary, segment, (Error::PropertiesOutside, cut))? {
+        if each.kind != NT_GNU_PROPERTY_TYPE_0 || each.owner != b"GNU" {
+            continue;
         }
-        at = padded(end, 0).ok_or(cut)?;
+        let properties = each.description;
+        let mut property = 0;
+        while property < properties.len() {
+            let property_kind = u32_at(properties, property).ok_or(cut)?;
+            let value_size = u32_at(properties, property + 4).ok_or(cut)?;
+            let from = property + 8;
+            let to = usize::try_from(value_size)
+                .ok()
+                .and_then(|size| from.checked_add(size))
+                .ok_or(cut)?;
+            let value = properties.get(from..to).ok_or(cut)?;
+            if property_kind == GNU_PROPERTY_X86_FEATURE_1_AND {
+                features |= u32_at(value, 0).ok_or(cut)?;
+            }
+            property = note::padded(to, 8).ok_or(cut)?;
+        }
     }
     Ok(features)
-}
-
-/// Where what begins at `at` and is `size` bytes long ends, rounded up to
-/// eight bytes: the next note's or property's start.
-fn padded(at: usize, size: u32) -> Option<usize> {
-    at.checked_add(usize::try_from(size).ok()?)?
-        .checked_next_multiple_of(8)
 }
 
 /// The name of every section, as the table of section names says it: none
@@ -529,64 +592,14 @@ fn section_header(
     })
 }
 
-/// A program header: what it is, where in the file, where in memory, and how
-/// much of it the file holds.
-struct Header {
-    kind: u32,
-    flags: u32,
-    offset: u64,
-    address: u64,
-    size: u64,
-}
-
-fn program_headers(binary: &[u8]) -> Result<Vec<Header>, Error> {
-    let stops = Error::HeaderCut;
-    let offset = u64_at(binary, 0x20).ok_or(stops)?;
-    let size = u64::from(u16_at(binary, 0x36).ok_or(stops)?);
-    let count = u64::from(u16_at(binary, 0x38).ok_or(stops)?);
-    let outside = Error::HeadersOutside;
-    (0..count)
-        .map(|index| {
-            let at = index
-                .checked_mul(size)
-                .and_then(|from| offset.checked_add(from))
-                .and_then(|at| usize::try_from(at).ok())
-                .ok_or(outside)?;
-            let header = binary
-                .get(at..at.checked_add(56).ok_or(outside)?)
-                .ok_or(outside)?;
-            Ok(Header {
-                kind: u32_at(header, 0).ok_or(outside)?,
-                flags: u32_at(header, 4).ok_or(outside)?,
-                offset: u64_at(header, 8).ok_or(outside)?,
-                address: u64_at(header, 16).ok_or(outside)?,
-                size: u64_at(header, 32).ok_or(outside)?,
-            })
-        })
-        .collect()
-}
-
-fn slice(bytes: &[u8], offset: u64, size: u64) -> Option<&[u8]> {
-    let start = usize::try_from(offset).ok()?;
-    let end = start.checked_add(usize::try_from(size).ok()?)?;
-    bytes.get(start..end)
-}
-
-fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
-}
-
-fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
-}
-
-fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
-    Some(u64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{COUNTERS, Error, Hardening, Program, hardening, measured, read};
+    use atomos_testkit::elf::Builder;
+
+    use super::dlopen::{Dlopen, Malformed, Priority};
+    use super::{
+        COUNTERS, Error, Hardening, Object, Symbols, dlopen, hardening, measured, read, symbols,
+    };
 
     /// A minimal ELF program: the header, the program headers given, and
     /// then `tail` at offset 0x200.
@@ -606,6 +619,10 @@ mod tests {
             out[at + 8..at + 16].copy_from_slice(&offset.to_le_bytes());
             out[at + 16..at + 24].copy_from_slice(&address.to_le_bytes());
             out[at + 32..at + 40].copy_from_slice(&size.to_le_bytes());
+            // ELF64's property notes are aligned to eight bytes.
+            if *kind == PROPERTY {
+                out[at + 48..at + 56].copy_from_slice(&8u64.to_le_bytes());
+            }
         }
         out.extend_from_slice(tail);
         out
@@ -645,9 +662,12 @@ mod tests {
         );
         assert_eq!(
             read(&binary),
-            Ok(Program {
+            Ok(Object {
                 interpreter: Some("/lib64/ld-linux-x86-64.so.2".to_owned()),
+                soname: None,
                 needed: vec!["libgcc_s.so.1".to_owned(), "libc.so.6".to_owned()],
+                runpath: None,
+                rpath: None,
             })
         );
     }
@@ -656,10 +676,18 @@ mod tests {
     fn a_static_program_needs_nothing() {
         assert_eq!(
             read(&elf(&[(1, 0, 0, 0x200)], &[])),
-            Ok(Program {
+            Ok(Object {
                 interpreter: None,
+                soname: None,
                 needed: Vec::new(),
+                runpath: None,
+                rpath: None,
             })
+        );
+        // Without a dynamic segment it neither defines nor takes a symbol.
+        assert_eq!(
+            symbols(&elf(&[(1, 0, 0, 0x200)], &[])),
+            Ok(Symbols::default())
         );
     }
 
@@ -990,5 +1018,252 @@ mod tests {
         for length in 0..whole.len() {
             let _ = read(&whole[..length]);
         }
+        // Program headers of another size, which neither the kernel nor the
+        // loader reads, are not read either.
+        for size in [0u16, 32, 64] {
+            let mut other = whole.clone();
+            other[0x36..0x38].copy_from_slice(&size.to_le_bytes());
+            assert_eq!(read(&other), Err(Error::HeaderSize), "{size}");
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: partition. Oracle: specification.
+    /// `read` says of a library what the loader reads to find it and what it
+    /// needs: its own name, its `DT_RUNPATH` by its directories, and its
+    /// `DT_RPATH` only where it has no `DT_RUNPATH` (glibc's
+    /// get-dynamic-info.h); of a tag given twice, the last. Held to: the gABI's
+    /// dynamic section and glibc's reading of it.
+    #[test]
+    fn a_library_says_its_own_name_and_where_it_looks_and_rpath_yields_to_runpath() {
+        let mut both = Builder::new();
+        both.named(1, "libc.so.6")
+            .named(14, "libz.so.1")
+            .named(29, "$ORIGIN/../lib:/opt/z")
+            .named(15, "/never");
+        assert_eq!(
+            read(&both.bytes()),
+            Ok(Object {
+                interpreter: None,
+                soname: Some("libz.so.1".to_owned()),
+                needed: vec!["libc.so.6".to_owned()],
+                runpath: Some(vec!["$ORIGIN/../lib".to_owned(), "/opt/z".to_owned()]),
+                rpath: None,
+            })
+        );
+        let mut rpath = Builder::new();
+        rpath.named(15, "/opt/a:").named(1, "libc.so.6");
+        let read_rpath = read(&rpath.bytes()).expect("read");
+        assert_eq!(
+            (read_rpath.runpath, read_rpath.rpath),
+            (None, Some(vec!["/opt/a".to_owned(), String::new()]))
+        );
+        // A search path that is empty is there, and names no directory: an
+        // empty `DT_RUNPATH` keeps the `DT_RPATH` beside it unread.
+        let mut empty = Builder::new();
+        empty.named(29, "").named(15, "/opt/a");
+        let read_empty = read(&empty.bytes()).expect("read");
+        assert_eq!(
+            (read_empty.runpath, read_empty.rpath),
+            (Some(Vec::new()), None)
+        );
+        let mut twice = Builder::new();
+        twice.named(14, "liba.so.1").named(14, "libb.so.1");
+        assert_eq!(
+            read(&twice.bytes()).map(|object| object.soname),
+            Ok(Some("libb.so.1".to_owned()))
+        );
+        // A program with an interpreter and nothing else needed.
+        let mut program = Builder::new();
+        program.interpreter("/lib64/ld-linux-x86-64.so.2");
+        assert_eq!(
+            read(&program.bytes()).map(|object| object.interpreter),
+            Ok(Some("/lib64/ld-linux-x86-64.so.2".to_owned()))
+        );
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: boundary. Oracle: specification.
+    /// A name that is no file's name, or that its table does not hold whole, is
+    /// refused rather than read short (CONTRIBUTING section 7: every parser
+    /// boundary). Held to: the error each names.
+    #[test]
+    fn a_name_its_table_does_not_hold_or_no_file_s_name_is_refused() {
+        let refused = |fixture: &Builder| read(&fixture.bytes());
+        let mut path = Builder::new();
+        path.named(14, "/usr/lib/libz.so.1");
+        assert_eq!(refused(&path), Err(Error::LibraryUnnamed));
+        let mut past = Builder::new();
+        past.tag(1, 0x9999);
+        assert_eq!(refused(&past), Err(Error::LibraryUnnamed));
+        // The table said three bytes long: its name runs past its end.
+        let mut cut = Builder::new();
+        cut.named(1, "libc.so.6").tag(10, 3);
+        assert_eq!(refused(&cut), Err(Error::LibraryUnnamed));
+        let mut foreign = Builder::new();
+        let at = foreign.blob(b"\xff\xfe\0");
+        foreign.tag(1, 0).tag(5, at).tag(10, 3);
+        assert_eq!(refused(&foreign), Err(Error::LibraryUnnamed));
+        // A directory that is no text is refused as well.
+        let mut runpath = Builder::new();
+        runpath.tag(29, 0x9999);
+        assert_eq!(refused(&runpath), Err(Error::LibraryUnnamed));
+        // No table at all, and one a segment says is past the file.
+        let section = dynamic(&[(1, 0), (0, 0)]);
+        assert_eq!(
+            read(&elf(&[(2, 0x200, 0, section.len() as u64)], &section)),
+            Err(Error::NamesMissing)
+        );
+        let section = dynamic(&[(1, 0), (5, 0x1_0000), (10, 8), (0, 0)]);
+        assert_eq!(
+            read(&elf(
+                &[
+                    (2, 0x200, 0, section.len() as u64),
+                    (1, 0x9000_0000, 0x1_0000, 0x100)
+                ],
+                &section
+            )),
+            Err(Error::NamesOutside)
+        );
+        // An address so high that the table's end wraps around.
+        let section = dynamic(&[(1, 0), (5, u64::MAX), (10, 8), (0, 0)]);
+        assert_eq!(
+            read(&elf(&[(2, 0x200, 0, section.len() as u64)], &section)),
+            Err(Error::NamesUnloaded)
+        );
+    }
+
+    /// A note of `owner`'s, of the type `kind`, as a segment aligned to
+    /// four bytes lays it.
+    fn note4(owner: &[u8], kind: u32, description: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&u32::try_from(owner.len() + 1).unwrap_or(0).to_le_bytes());
+        out.extend_from_slice(&u32::try_from(description.len()).unwrap_or(0).to_le_bytes());
+        out.extend_from_slice(&kind.to_le_bytes());
+        out.extend_from_slice(owner);
+        out.push(0);
+        out.resize(out.len().next_multiple_of(4), 0);
+        out.extend_from_slice(description);
+        out.resize(out.len().next_multiple_of(4), 0);
+        out
+    }
+
+    /// The type of a dlopen note.
+    const DLOPEN: u32 = 0x407c_0c0a;
+
+    /// Verifies: REQ-IMAGE-2. Technique: partition. Oracle: specification.
+    /// Every dlopen note of every segment of notes is read, in the file's
+    /// order, and every other note passed by (UAPI.12); one feature in several
+    /// notes stays several entries. Held to: UAPI.12 and the gABI's note
+    /// format.
+    #[test]
+    fn every_dlopen_note_of_every_segment_is_read_in_order_and_others_passed_by() {
+        let tpm = |library: &str| {
+            format!(
+                "[{{\"feature\":\"tpm\",\"description\":\"Support for TPM\",\
+                 \"priority\":\"suggested\",\"soname\":[\"{library}\"]}}]\0"
+            )
+        };
+        let mut first = note4(b"GNU", 3, &[0xab; 20]);
+        first.extend(note4(b"FDO", DLOPEN, tpm("libtss2-esys.so.0").as_bytes()));
+        first.extend(note4(b"FDO", 0xcafe_1a7e, b"{\"type\":\"deb\"}\0"));
+        first.extend(note4(b"XYZ", DLOPEN, b"not read"));
+        let second = note4(b"FDO", DLOPEN, tpm("libtss2-rc.so.0").as_bytes());
+        let mut fixture = Builder::new();
+        let (at, at_second) = (fixture.blob(&first), fixture.blob(&second));
+        fixture
+            .segment(4, at, first.len() as u64, 4)
+            .segment(4, at_second, second.len() as u64, 4);
+        let one = |library: &str| Dlopen {
+            feature: Some("tpm".to_owned()),
+            description: Some("Support for TPM".to_owned()),
+            priority: Priority::Suggested,
+            sonames: vec![library.to_owned()],
+        };
+        assert_eq!(
+            dlopen(&fixture.bytes()),
+            Ok(vec![one("libtss2-esys.so.0"), one("libtss2-rc.so.0")])
+        );
+        // None at all.
+        assert_eq!(dlopen(&Builder::new().bytes()), Ok(Vec::new()));
+    }
+
+    /// Verifies: REQ-IMAGE-2. Technique: boundary. Oracle: specification.
+    /// Notes that cannot be read are refused, never read as fewer libraries
+    /// (the owner's 2026-12-23: detect, never repair). Held to: the error each
+    /// names.
+    #[test]
+    fn dlopen_notes_that_cannot_be_read_are_refused() {
+        let with = |notes: &[u8], size: u64| {
+            let mut fixture = Builder::new();
+            let at = fixture.blob(notes);
+            fixture.segment(4, at, size, 4);
+            dlopen(&fixture.bytes())
+        };
+        let good = note4(b"FDO", DLOPEN, b"[{\"soname\":[\"libz.so.1\"]}]\0");
+        assert_eq!(with(&good, 0x10_0000), Err(Error::NotesOutside));
+        assert_eq!(with(&good, 10), Err(Error::NotesCut));
+        assert_eq!(with(&good, 14), Err(Error::NotesCut));
+        let object = note4(b"FDO", DLOPEN, b"{}\0");
+        assert_eq!(
+            with(&object, object.len() as u64),
+            Err(Error::DlopenMalformed(Malformed::NotArray))
+        );
+        // A description longer than its segment.
+        let mut long = good.clone();
+        long[4..8].copy_from_slice(&0x1000u32.to_le_bytes());
+        assert_eq!(with(&long, long.len() as u64), Err(Error::NotesCut));
+        // An owner's name longer than its segment.
+        let mut named = good.clone();
+        named[..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(with(&named, named.len() as u64), Err(Error::NotesCut));
+        assert_eq!(dlopen(b"MZ\0\0"), Err(Error::NotElf));
+        // Every truncation is an answer, never a panic.
+        let mut fixture = Builder::new();
+        let at = fixture.blob(&good);
+        fixture.segment(4, at, good.len() as u64, 4);
+        let whole = fixture.bytes();
+        for length in 0..whole.len() {
+            let _ = dlopen(&whole[..length]);
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
+    /// Only a binary of another class or another machine is one the loader
+    /// passes by as it searches (glibc's `open_verify`); every other fault
+    /// stops it. Held to: glibc's dl-load.c.
+    #[test]
+    fn only_another_class_or_another_machine_is_foreign() {
+        let foreign = [Error::Not64Bit, Error::NotX86_64];
+        for error in [
+            Error::Short,
+            Error::NotElf,
+            Error::Not64Bit,
+            Error::BigEndian,
+            Error::NotProgram,
+            Error::HeaderCut,
+            Error::NotX86_64,
+            Error::HeadersOutside,
+            Error::NamesMissing,
+            Error::DlopenMalformed(Malformed::NotJson),
+        ] {
+            assert_eq!(
+                error.foreign(),
+                foreign.contains(&error),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
+    }
+
+    /// Requirement: a property segment glibc's loader does not read -- one
+    /// not aligned to eight bytes -- says no control-flow feature.
+    /// Technique: boundary value of the alignment. Oracle: glibc's
+    /// `_dl_process_pt_gnu_property`, which reads only one aligned so.
+    #[test]
+    fn a_property_segment_not_aligned_to_eight_bytes_says_no_feature() {
+        let mut library = library(&ALL, (0x8, 0), &[(0xc000_0002, BOTH)]);
+        let align = 0x40 + 3 * 56 + 48;
+        library[align..align + 8].copy_from_slice(&4u64.to_le_bytes());
+        let read = hardening(&library).expect("read");
+        assert!(!read.indirect_branch_tracking && !read.shadow_stack);
     }
 }

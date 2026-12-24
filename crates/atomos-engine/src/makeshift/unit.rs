@@ -6,6 +6,7 @@
 //! (systemd.service(5), systemd.syntax(7), systemd.unit(5)).
 
 use super::{BLANKS, Error, UNKNOWN, file_name};
+use crate::units::STARTS;
 
 /// The kinds of unit that start commands: a service, and a socket before
 /// and after it listens.
@@ -13,7 +14,7 @@ pub(super) const COMMANDING: &[&str] = &[".service", ".socket"];
 
 /// Whether `path` is a unit that starts commands, or a drop-in over one,
 /// in a directory systemd reads units from.
-pub(super) fn a_unit(path: &str) -> bool {
+pub(crate) fn a_unit(path: &str) -> bool {
     let commanding = |name: &str| COMMANDING.iter().any(|kind| name.ends_with(kind));
     atomos_config::schema::UNIT_DIRECTORIES
         .iter()
@@ -85,8 +86,28 @@ pub(super) fn unit_lines(text: &str) -> Vec<String> {
     lines
 }
 
+/// Each line of a unit's `text` that starts commands ([`STARTS`]), its
+/// continuations joined, with its commands as systemd reads them, or why
+/// systemd does not read them as written.
+pub(crate) fn unit_starts(
+    text: &str,
+    unit: &Unit,
+) -> Vec<(String, Result<Vec<UnitCommand>, Error>)> {
+    let mut out = Vec::new();
+    for line in unit_lines(text) {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if STARTS.contains(&key.trim()) {
+            let commands = unit_commands(value.trim(), unit);
+            out.push((line, commands));
+        }
+    }
+    out
+}
+
 /// The unit a unit file or a drop-in is of, as its specifiers need it.
-pub(super) struct Unit {
+pub(crate) struct Unit {
     /// Its name, `name.service` or `name@instance.service`: none for a
     /// drop-in over every unit of a type (`service.d`).
     pub(super) name: Option<String>,
@@ -100,7 +121,7 @@ impl Unit {
     /// by the file systemd loads it from -- an alias's, its target's, whose
     /// name systemd gives the unit -- and a linked unit's, a link to a file
     /// outside the unit directories, by the link.
-    pub(super) fn of(path: &str, at: &str) -> Self {
+    pub(crate) fn of(path: &str, at: &str) -> Self {
         let system = !path.contains("systemd/user");
         let name = match path
             .rsplit('/')
@@ -120,9 +141,9 @@ impl Unit {
 
 /// One command of a unit's line: its prefixes and its words, its program
 /// first.
-pub(super) struct UnitCommand {
-    pub(super) prefixes: String,
-    pub(super) words: Vec<String>,
+pub(crate) struct UnitCommand {
+    pub(crate) prefixes: String,
+    pub(crate) words: Vec<String>,
 }
 
 /// The commands of a unit's `Exec*=` value `value`, as systemd reads them

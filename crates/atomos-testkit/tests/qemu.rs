@@ -1037,50 +1037,46 @@ fn add_the_init(fs: &mut Initramfs) {
 }
 
 /// A program at `path` in the archive, with what it needs to start: its
-/// loader, the libraries it names and the ones those name in turn, the build
-/// machine's -- Debian 13's, as an image's are -- where the loader looks for
-/// them, as an image's initramfs carries them.
+/// loader and every library the loader loads for it, the build machine's --
+/// the base's, as an image's are -- found where the loader finds them
+/// (`atomos_image::elf::closure`, the one search the build lays an
+/// initramfs by), as an image's initramfs carries them.
 fn add_with_its_libraries(fs: &mut Initramfs, path: &str, binary: Vec<u8>) {
     add_with_their_libraries(fs, vec![(path, binary)]);
 }
 
 /// [`add_with_its_libraries`] of each of `programs`, a library they share
-/// added once.
+/// added once: the loader at the path the programs name it by, every
+/// library at the path it really is, below `/usr/lib`, which `/lib` links
+/// to as on the base.
 fn add_with_their_libraries(fs: &mut Initramfs, programs: Vec<(&str, Vec<u8>)>) {
-    let mut wanted = Vec::new();
-    let mut interpreters = std::collections::BTreeSet::new();
-    for (path, binary) in programs {
-        let program = atomos_image::elf::read(&binary).expect("a program");
-        fs.add(path, 0o755, Entry::File(binary)).unwrap();
-        interpreters.insert(
-            program
-                .interpreter
-                .expect("a dynamic program names its loader"),
-        );
-        wanted.extend(program.needed);
-    }
-    for interpreter in interpreters {
-        fs.add(
-            interpreter.trim_start_matches('/'),
-            0o755,
-            Entry::File(std::fs::read(&interpreter).expect("the loader is readable")),
-        )
-        .unwrap();
-    }
     let mut added = std::collections::BTreeSet::new();
-    while let Some(library) = wanted.pop() {
-        if !added.insert(library.clone()) {
-            continue;
-        }
-        let bytes = std::fs::read(format!("/usr/lib/x86_64-linux-gnu/{library}"))
-            .expect("the library is on the build machine");
-        wanted.extend(atomos_image::elf::read(&bytes).expect("a library").needed);
-        fs.add(
-            &format!("usr/lib/x86_64-linux-gnu/{library}"),
-            0o755,
-            Entry::File(bytes),
+    for (path, binary) in programs {
+        let closure = atomos_image::elf::closure(
+            &format!("/{path}"),
+            String::new(),
+            &binary,
+            &atomos_image::elf::Loader::trusted(),
+            |candidate| {
+                let real = std::fs::canonicalize(candidate).ok()?;
+                // Kept for the test's run, as a tree's bytes are for a
+                // build's.
+                let bytes: &'static [u8] = std::fs::read(&real).ok()?.leak();
+                Some((real.to_string_lossy().into_owned(), bytes))
+            },
         )
-        .unwrap();
+        .expect("the build machine has what the program needs");
+        fs.add(path, 0o755, Entry::File(binary)).unwrap();
+        for (at, object) in closure.objects.iter().enumerate().skip(1) {
+            // The loader where the program names it; a library where it is.
+            let named = at == 1 && closure.objects[0].object.interpreter.is_some();
+            let placed = if named { &object.path } else { &object.found };
+            let placed = placed.trim_start_matches('/').to_owned();
+            if added.insert(placed.clone()) {
+                let bytes = std::fs::read(&object.found).expect("the library is readable");
+                fs.add(&placed, 0o755, Entry::File(bytes)).unwrap();
+            }
+        }
     }
     fs.add("lib", 0o777, Entry::Symlink("usr/lib".to_owned()))
         .unwrap();
