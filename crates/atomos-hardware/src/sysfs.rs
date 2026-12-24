@@ -96,6 +96,22 @@ pub fn eui64(text: &str) -> Option<[u8; 8]> {
     bytes.next().is_none().then_some(eui)
 }
 
+/// The product serial number in a SCSI device's Unit Serial Number page,
+/// as its `vpd_pg80` holds the page (SPC-5 7.7.18,
+/// `drivers/scsi/scsi_sysfs.c`): the page's code, `0x80`, in its second
+/// byte, the length of what follows its four bytes of header in the next
+/// two, big-endian, and the serial -- ASCII, aligned right among blanks --
+/// as all the rest, exactly that long. libata answers the page for a SATA
+/// disk with the serial of its IDENTIFY data (`ata_scsiop_inq_80`), which
+/// sysfs shows nowhere else.
+#[must_use]
+pub fn unit_serial_number(page: &[u8]) -> Option<&[u8]> {
+    let [_, 0x80, high, low, serial @ ..] = page else {
+        return None;
+    };
+    (serial.len() == usize::from(u16::from_be_bytes([*high, *low]))).then_some(serial)
+}
+
 /// The value of `digits`, every one lowercase hexadecimal, at most sixteen.
 fn lowercase_hexadecimal(digits: &str) -> Option<u64> {
     (!digits.is_empty()
@@ -187,7 +203,7 @@ pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Opt
 mod tests {
     use super::{
         SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, pci_class,
-        secure_boot, switch,
+        secure_boot, switch, unit_serial_number,
     };
 
     #[test]
@@ -288,6 +304,29 @@ mod tests {
             "",
         ] {
             assert_eq!(eui64(refused), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_unit_serial_number_is_the_page_s_rest_exactly_as_long_as_its_header_says() {
+        // Partition over SPC-5 7.7.18's page: libata's for a SATA disk (its
+        // IDENTIFY serial, twenty bytes among blanks), an empty serial, and
+        // pages refused -- another page's code, a length longer or shorter
+        // than what follows, a header cut short.
+        let libata = b"\x00\x80\x00\x14    1904E1E50870    ";
+        assert_eq!(
+            unit_serial_number(libata),
+            Some(&b"    1904E1E50870    "[..])
+        );
+        assert_eq!(unit_serial_number(b"\x00\x80\x00\x00"), Some(&b""[..]));
+        for refused in [
+            &b"\x00\x83\x00\x04S123"[..],
+            b"\x00\x80\x00\x05S123",
+            b"\x00\x80\x00\x03S123",
+            b"\x00\x80\x00",
+            b"",
+        ] {
+            assert_eq!(unit_serial_number(refused), None, "{refused:?}");
         }
     }
 
