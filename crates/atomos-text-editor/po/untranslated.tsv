@@ -17,6 +17,7 @@
 	Save documents that have a file two seconds after each change and when the window loses focus	new in the port: the subtitle of the preferences row of saving by itself (roadmap M12.22)
 	Document Modified	new in the port: the accessible name of the header bar's modified mark, which upstream left a bare bullet
 	Show Folder	new in the port: the tooltip of the header bar's folder pane toggle (roadmap M12.22)
+	Folder	new in the port: the accessible name of the folder's utility pane, the region that holds the tree (roadmap M12.22, M22.184), the pane being new
 	New _Tab	new in the port: the primary menu's New Tab (the rulebook, R23.2), which upstream offered only as a header button
 	F_ullscreen	new in the port: upstream's "Fullscreen" with the access key every primary menu item has (the rulebook, R23.2)
 	Keyboard Shortcuts	new in the port: the title of the kit's shortcuts dialog, which replaces upstream's AdwShortcutsDialog (libadwaita 1.8)

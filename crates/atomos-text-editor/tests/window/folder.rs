@@ -19,16 +19,21 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::program;
+use atomos_desktop_kit::utility_pane::Presentation;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::layout;
 use atomos_desktop_testkit::wait::until_telling;
+use atomos_desktop_testkit::{layout, picture, translations};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_text_editor::application;
 use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::settings::keys;
 use atomos_text_editor::window::Window;
 
-use super::{activate, descendants, drained, fresh_settings, page, said, scratch, until, window};
+use super::{
+    activate, descendants, drained, fresh_settings, golden, page, said, scratch, until, window,
+};
 
 /// The tests of this part.
 pub(super) fn folder_tests() -> Vec<Test> {
@@ -78,6 +83,14 @@ pub(super) fn folder_tests() -> Vec<Test> {
         Test::new(
             "a_narrow_window_s_folder_pane_fits_and_closes_once_a_file_opens",
             narrow_folder,
+        ),
+        Test::new(
+            "at_half_a_screen_the_folder_leaves_the_properties_room_over_the_text",
+            half_screen,
+        ),
+        Test::new(
+            "the_panes_are_drawn_beside_and_as_sheets_dark_high_contrast_and_in_german",
+            pane_pictures,
         ),
         Test::new("a_folder_that_cannot_be_read_says_why", unreadable_folder),
         Test::new(
@@ -199,7 +212,10 @@ fn tree_shown() {
         "the tree read",
         &["src", "a2.txt", "a10.txt", "b.txt"],
     );
-    assert!(window.show_folder(), "a folder opened shows the pane");
+    assert!(
+        window.folder_utility_pane().open(),
+        "a folder opened shows the pane"
+    );
     let expected = root
         .path()
         .file_name()
@@ -673,8 +689,8 @@ fn activated() {
 /// toggle is off and its header button gone; the folder shown opened again,
 /// or none closed again, changes nothing; closing the folder hides the
 /// pane (requirement: "a start-side utility pane on F9"; technique: state
-/// transition; oracle: the window's `show-folder`, the action's state and
-/// the pane's `folder` told changed once a change).
+/// transition; oracle: the folder's utility pane's `open`, the toggle's
+/// state, and the pane's `folder` told changed once a change).
 fn toggled() {
     let window = window();
     assert!(
@@ -689,16 +705,25 @@ fn toggled() {
     window.open_folder(&gio::File::for_path(root.path()));
     drained();
     assert_eq!(changes.get(), 1, "the folder shown opened again");
-    assert!(window.show_folder());
+    assert!(window.folder_utility_pane().open());
     activate(&window, "win.toggle-folder");
-    assert!(!window.show_folder(), "the toggle hides the pane");
+    assert!(
+        !window.folder_utility_pane().open(),
+        "the toggle hides the pane"
+    );
     activate(&window, "win.toggle-folder");
-    assert!(window.show_folder(), "the toggle shows the pane again");
+    assert!(
+        window.folder_utility_pane().open(),
+        "the toggle shows the pane again"
+    );
     activate(&pane_of(&window), "folder.close");
     pane_of(&window).set_folder(None::<&gio::File>);
     assert_eq!(pane_of(&window).folder(), None);
     assert_eq!(changes.get(), 2, "no folder closed again");
-    assert!(!window.show_folder(), "the pane stays without its folder");
+    assert!(
+        !window.folder_utility_pane().open(),
+        "the pane stays without its folder"
+    );
     assert!(!window.is_action_enabled("win.toggle-folder"));
     window.destroy();
 }
@@ -760,27 +785,161 @@ fn chosen_folder() {
     window.destroy();
 }
 
-/// At the smallest size, 360 by 294, the folder pane lies over the text
-/// with nothing warned of, and closes once it has opened a file, the text
-/// then the window's again (requirement: "a start-side utility pane",
-/// overlaying below the narrow width, R23.7; technique: boundary at the
-/// smallest size; oracle: the rulebook's widths and the testkit's layout
-/// check).
+/// At the smallest size, 360 by 294, the folder pane is a bottom sheet over
+/// the text with nothing warned of: hidden as the window narrows, shown by
+/// its key, and closed once it has opened a file, the text then the
+/// window's again (requirement: "a start-side utility pane", a bottom
+/// sheet from the narrow width down, R23.7, M22.184; technique: boundary
+/// at the smallest size, then state transition; oracle: the rulebook's
+/// widths, the testkit's layout check and the pane's `open`).
 fn narrow_folder() {
     let root = scratch();
     place(root.path(), "notes.txt", "notes\n");
     let (window, pane) = folder_opened(root.path());
     until_rows(&pane, "the tree read", &["notes.txt"]);
     assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
-    assert!(window.show_folder(), "the pane is shown over the text");
+    let utility = window.folder_utility_pane();
+    assert_eq!(utility.presentation(), Presentation::Sheet);
+    assert!(!utility.open(), "hidden as the window narrowed");
+    activate(&window, "win.toggle-folder");
+    assert!(utility.open(), "the key shows it over the text");
     activate_row(&pane, "notes.txt");
-    until("the pane closed after the file opened", || {
-        !window.show_folder()
-    });
+    until("the pane closed after the file opened", || !utility.open());
     for page in window.pages() {
         page.document().set_modified(false);
     }
     window.destroy();
+}
+
+/// A window with a folder named "project" of a file and a folder opened
+/// in its pane, the tree read, and the folder's scratch directory, which
+/// goes with it.
+fn with_project() -> (Window, tempfile::TempDir) {
+    let root = scratch();
+    let folder = root.path().join("project");
+    place(&folder, "notes.txt", "notes\n");
+    place(&folder, "src/main.rs", "fn main() {}\n");
+    let (window, pane) = folder_opened(&folder);
+    until_rows(&pane, "the tree read", &["src", "notes.txt"]);
+    (window, root)
+}
+
+/// `window` drawn, held to the golden `name` of `topic`.
+fn held_to_golden(window: &Window, topic: &str, name: &str) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, name))
+        .unwrap_or_else(|error| panic!("{topic} {name}: {}", said(&error)));
+}
+
+/// Verifies: R23.7 for the folder and the properties at half a 1920-pixel
+/// screen, as M12.22's amendment of 2026-12-24 records them (the
+/// coordinator: text and two panes are three columns, and below that
+/// width the folder pushes the properties over the text). Technique:
+/// equivalence partitioning, one width between the two-column width and
+/// the room of three columns. Oracle: the folder beside the text at the
+/// pane's narrowest, 280 pixels; the text keeping the other 680; the
+/// properties over its end at the pane's widest, 360, as libadwaita
+/// gives a pane over the content; and the golden picture of the window.
+fn half_screen() {
+    let (window, _root) = with_project();
+    assert_eq!(layout::fits(&window, 960, 700), Vec::<String>::new());
+    activate(&window, "win.toggle-properties");
+    let folder = window.folder_utility_pane();
+    let properties = window.properties_utility_pane();
+    assert_eq!(folder.presentation(), Presentation::Beside);
+    assert_eq!(properties.presentation(), Presentation::Overlay);
+    assert!(folder.open() && properties.open(), "both shown");
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let folder_width = folder.split_view().sidebar().map_or(0, |pane| pane.width());
+    assert_eq!(folder_width, 280, "the folder at the pane's narrowest");
+    assert_eq!(properties.width(), 680, "the text keeps the rest");
+    let properties_width = properties
+        .split_view()
+        .sidebar()
+        .map_or(0, |pane| pane.width());
+    assert_eq!(properties_width, 360, "the properties over the text");
+    held_to_golden(&window, "half-screen", "window.png");
+    window.destroy();
+}
+
+/// Sets the look `look` up -- the dark style, the high contrast style or
+/// the German translation -- and gives what sets it back.
+fn looked(look: &str) -> Box<dyn FnOnce()> {
+    match look {
+        "dark" => {
+            let styles = adw::StyleManager::default();
+            styles.set_color_scheme(adw::ColorScheme::ForceDark);
+            until("the dark style", || styles.is_dark());
+            Box::new(move || {
+                styles.set_color_scheme(adw::ColorScheme::Default);
+                drained();
+            })
+        }
+        "high-contrast" => {
+            // Without a portal, libadwaita reads the desktop's own setting.
+            let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
+            desktop
+                .set_boolean("high-contrast", true)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            until("the high contrast style", || {
+                adw::StyleManager::default().is_high_contrast()
+            });
+            Box::new(move || {
+                desktop.reset("high-contrast");
+                until("the default style", || {
+                    !adw::StyleManager::default().is_high_contrast()
+                });
+            })
+        }
+        _ => {
+            let compiled = translations::compiled(
+                &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+                messages::DOMAIN,
+                Path::new(env!("CARGO_TARGET_TMPDIR")),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            application::PROGRAM.translate_from(compiled.path());
+            Box::new(move || {
+                application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+                drop(compiled);
+            })
+        }
+    }
+}
+
+/// Verifies: the brief of M22.184 ("goldens of both apps in light, dark
+/// and high contrast, German") for the folder and the properties, beside
+/// the text and as bottom sheets. Technique: equivalence partitioning
+/// over the looks and the two presentations, one sheet at a time.
+/// Oracle: the golden pictures of each, and the panes' state: both
+/// beside at 1400 pixels, one sheet over the text at 500.
+fn pane_pictures() {
+    for look in ["dark", "high-contrast", "german"] {
+        let restore = looked(look);
+        let topic = format!("panes-{look}");
+        let (window, _root) = with_project();
+        assert_eq!(layout::fits(&window, 1400, 700), Vec::<String>::new());
+        activate(&window, "win.toggle-properties");
+        let folder = window.folder_utility_pane();
+        let properties = window.properties_utility_pane();
+        assert!(folder.open() && properties.open(), "{look}: both beside");
+        assert_eq!(properties.presentation(), Presentation::Beside, "{look}");
+        held_to_golden(&window, &topic, "beside.png");
+        assert_eq!(layout::fits(&window, 500, 700), Vec::<String>::new());
+        assert_eq!(folder.presentation(), Presentation::Sheet, "{look}");
+        activate(&window, "win.toggle-folder");
+        assert!(folder.open() && !properties.open(), "{look}: the folder");
+        held_to_golden(&window, &topic, "folder-sheet.png");
+        activate(&window, "win.toggle-properties");
+        assert!(
+            properties.open() && !folder.open(),
+            "{look}: the properties"
+        );
+        held_to_golden(&window, &topic, "properties-sheet.png");
+        window.destroy();
+        restore();
+    }
 }
 
 /// A folder that cannot be listed shows why in the pane, in GIO's words

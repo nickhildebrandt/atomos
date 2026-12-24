@@ -6,146 +6,153 @@ Window AtomosCalculatorWindow [named]
           Generic AdwBin
             Group AdwToastOverlay
               Group AdwToolbarView
-                Group AdwOverlaySplitView
-                  Generic AdwBin
-                    Group AdwTabView
-                      TabPanel AdwTabPage [named]
-                        Generic AdwBin
-                          Generic AtomosCalculatorSheet
-                            Group AdwClamp
-                              Generic GtkBox
-                                Generic GtkBox
-                                  Generic AtomosCalculatorDisplay
+                Generic AtomosKitUtilityPane
+                  Group AdwMultiLayoutView
+                    Group AdwOverlaySplitView
+                      Generic AdwBin
+                        Group AdwLayoutSlot
+                          Group AdwTabView
+                            TabPanel AdwTabPage [named]
+                              Generic AdwBin
+                                Generic AtomosCalculatorSheet
+                                  Group AdwClamp
                                     Generic GtkBox
-                                      Generic GtkScrolledWindow
-                                        TextBox GtkSourceView [named]
-                                      Button GtkButton [named]
-                                        Presentation GtkImage
-                                    Generic GtkBox
-                                      Status GtkTextView
-                                Generic GtkScrolledWindow
-                                  Generic GtkViewport
-                                    Group AdwViewStack
-                                      TabPanel AdwViewStackPage
-                                      TabPanel AdwViewStackPage
-                                        Generic AtomosCalculatorFinancialPanel
-                                          Group AdwMultiLayoutView
-                                            Generic GtkBox
-                                              Group AdwLayoutSlot
-                                                Generic GtkGrid
-                                                  ToggleButton GtkToggleButton "\u{200e}\u{21e7}\u{207b}\u{b9}" [named]
-                                                    Label GtkLabel "\u{200e}\u{21e7}\u{207b}\u{b9}" [named]
-                                                  Button GtkButton [named]
-                                                    Label GtkLabel "<i>x</i>\u{b2}" [named]
-                                                  Button GtkButton [named]
-                                                    Label GtkLabel "<i>x</i><sup><i>y</i></sup>" [named]
-                                                  Button GtkButton "log" [named]
-                                                    Label GtkLabel "log" [named]
-                                                  Button GtkButton "ln" [named]
-                                                    Label GtkLabel "ln" [named]
-                                                  Generic GtkGrid
-                                                    Button GtkButton "Ctrm" [named]
-                                                      Label GtkLabel "Ctrm" [named]
-                                                    Button GtkButton "Ddb" [named]
-                                                      Label GtkLabel "Ddb" [named]
-                                                    Button GtkButton "Fv" [named]
-                                                      Label GtkLabel "Fv" [named]
-                                                    Button GtkButton "Gpm" [named]
-                                                      Label GtkLabel "Gpm" [named]
-                                                    Button GtkButton "Pmt" [named]
-                                                      Label GtkLabel "Pmt" [named]
-                                                    Button GtkButton "Pv" [named]
-                                                      Label GtkLabel "Pv" [named]
-                                                    Button GtkButton "Rate" [named]
-                                                      Label GtkLabel "Rate" [named]
-                                                    Button GtkButton "Sln" [named]
-                                                      Label GtkLabel "Sln" [named]
-                                                    Button GtkButton "Syd" [named]
-                                                      Label GtkLabel "Syd" [named]
-                                                    Button GtkButton "Term" [named]
-                                                      Label GtkLabel "Term" [named]
-                                              Group AdwLayoutSlot
-                                                Generic AtomosCalculatorKeypad
-                                                  Button GtkButton "C" [named]
-                                                    Label GtkLabel "C" [named]
-                                                  ToggleButton GtkToggleButton "\u{2191}n" [named]
-                                                    Label GtkLabel "\u{2191}n" [named]
-                                                  ToggleButton GtkToggleButton "\u{2193}n" [named]
-                                                    Label GtkLabel "\u{2193}n" [named]
-                                                  Button GtkButton "7" [named]
-                                                    Label GtkLabel "7" [named]
-                                                  Button GtkButton "8" [named]
-                                                    Label GtkLabel "8" [named]
-                                                  Button GtkButton "9" [named]
-                                                    Label GtkLabel "9" [named]
-                                                  Button GtkButton "4" [named]
-                                                    Label GtkLabel "4" [named]
-                                                  Button GtkButton "5" [named]
-                                                    Label GtkLabel "5" [named]
-                                                  Button GtkButton "6" [named]
-                                                    Label GtkLabel "6" [named]
-                                                  Button GtkButton "1" [named]
-                                                    Label GtkLabel "1" [named]
-                                                  Button GtkButton "2" [named]
-                                                    Label GtkLabel "2" [named]
-                                                  Button GtkButton "3" [named]
-                                                    Label GtkLabel "3" [named]
-                                                  Button GtkButton "0" [named]
-                                                    Label GtkLabel "0" [named]
-                                                  Button GtkButton "." [named]
-                                                    Label GtkLabel "." [named]
-                                                  Button GtkMenuButton [named]
-                                                    ToggleButton GtkToggleButton [named]
-                                                      Generic GtkBox
-                                                        Label GtkLabel "x" [named]
-                                                        Generic GtkBuiltinIcon
-                                                  Button GtkMenuButton [named]
-                                                    ToggleButton GtkToggleButton [named]
-                                                      Generic GtkBox
-                                                        Label GtkLabel "f(x)" [named]
-                                                        Generic GtkBuiltinIcon
-                                                  Button GtkButton "\u{f7}" [named]
-                                                    Label GtkLabel "\u{f7}" [named]
-                                                  Button GtkButton "\u{d7}" [named]
-                                                    Label GtkLabel "\u{d7}" [named]
-                                                  Button GtkButton "\u{2212}" [named]
-                                                    Label GtkLabel "\u{2212}" [named]
-                                                  Button GtkButton "+" [named]
-                                                    Label GtkLabel "+" [named]
-                                                  Button GtkButton "mod" [named]
-                                                    Label GtkLabel "mod" [named]
-                                                  Button GtkButton "%" [named]
-                                                    Label GtkLabel "%" [named]
-                                                  Button GtkButton "\u{200e}( )" [named]
-                                                    Label GtkLabel "\u{200e}( )" [named]
-                                                  Button GtkButton "=" [named]
-                                                    Label GtkLabel "=" [named]
-                  Generic AdwBin
-                    Group GtkStack
-                      TabPanel GtkStackPage
-                        Generic AtomosCalculatorHistoryView
-                          Group AdwToolbarView
-                            Group AdwViewStack
-                              TabPanel AdwViewStackPage
-                              TabPanel AdwViewStackPage
-                                Group AdwStatusPage [named] [described]
-                                  Generic GtkScrolledWindow
-                                    Generic GtkViewport
                                       Generic GtkBox
-                                        Group AdwClamp
+                                        Generic AtomosCalculatorDisplay
                                           Generic GtkBox
-                                            Presentation GtkImage
-                                            Label GtkLabel "No History" [named]
-                                            Label GtkLabel "Solved calculations appear here" [named]
-                              TabPanel AdwViewStackPage
-                            Group GtkRevealer
-                              Generic GtkWindowHandle
-                                Generic GtkBox
-                                  Search GtkSearchBar
-                                    Group GtkRevealer
-                            Group GtkRevealer
-                              Generic GtkWindowHandle
-                                Generic GtkBox
+                                            Generic GtkScrolledWindow
+                                              TextBox GtkSourceView [named]
+                                            Button GtkButton [named]
+                                              Presentation GtkImage
+                                          Generic GtkBox
+                                            Status GtkTextView
+                                      Generic GtkScrolledWindow
+                                        Generic GtkViewport
+                                          Group AdwViewStack
+                                            TabPanel AdwViewStackPage
+                                            TabPanel AdwViewStackPage
+                                              Generic AtomosCalculatorFinancialPanel
+                                                Group AdwMultiLayoutView
+                                                  Generic GtkBox
+                                                    Group AdwLayoutSlot
+                                                      Generic GtkGrid
+                                                        ToggleButton GtkToggleButton "\u{200e}\u{21e7}\u{207b}\u{b9}" [named]
+                                                          Label GtkLabel "\u{200e}\u{21e7}\u{207b}\u{b9}" [named]
+                                                        Button GtkButton [named]
+                                                          Label GtkLabel "<i>x</i>\u{b2}" [named]
+                                                        Button GtkButton [named]
+                                                          Label GtkLabel "<i>x</i><sup><i>y</i></sup>" [named]
+                                                        Button GtkButton "log" [named]
+                                                          Label GtkLabel "log" [named]
+                                                        Button GtkButton "ln" [named]
+                                                          Label GtkLabel "ln" [named]
+                                                        Generic GtkGrid
+                                                          Button GtkButton "Ctrm" [named]
+                                                            Label GtkLabel "Ctrm" [named]
+                                                          Button GtkButton "Ddb" [named]
+                                                            Label GtkLabel "Ddb" [named]
+                                                          Button GtkButton "Fv" [named]
+                                                            Label GtkLabel "Fv" [named]
+                                                          Button GtkButton "Gpm" [named]
+                                                            Label GtkLabel "Gpm" [named]
+                                                          Button GtkButton "Pmt" [named]
+                                                            Label GtkLabel "Pmt" [named]
+                                                          Button GtkButton "Pv" [named]
+                                                            Label GtkLabel "Pv" [named]
+                                                          Button GtkButton "Rate" [named]
+                                                            Label GtkLabel "Rate" [named]
+                                                          Button GtkButton "Sln" [named]
+                                                            Label GtkLabel "Sln" [named]
+                                                          Button GtkButton "Syd" [named]
+                                                            Label GtkLabel "Syd" [named]
+                                                          Button GtkButton "Term" [named]
+                                                            Label GtkLabel "Term" [named]
+                                                    Group AdwLayoutSlot
+                                                      Generic AtomosCalculatorKeypad
+                                                        Button GtkButton "C" [named]
+                                                          Label GtkLabel "C" [named]
+                                                        ToggleButton GtkToggleButton "\u{2191}n" [named]
+                                                          Label GtkLabel "\u{2191}n" [named]
+                                                        ToggleButton GtkToggleButton "\u{2193}n" [named]
+                                                          Label GtkLabel "\u{2193}n" [named]
+                                                        Button GtkButton "7" [named]
+                                                          Label GtkLabel "7" [named]
+                                                        Button GtkButton "8" [named]
+                                                          Label GtkLabel "8" [named]
+                                                        Button GtkButton "9" [named]
+                                                          Label GtkLabel "9" [named]
+                                                        Button GtkButton "4" [named]
+                                                          Label GtkLabel "4" [named]
+                                                        Button GtkButton "5" [named]
+                                                          Label GtkLabel "5" [named]
+                                                        Button GtkButton "6" [named]
+                                                          Label GtkLabel "6" [named]
+                                                        Button GtkButton "1" [named]
+                                                          Label GtkLabel "1" [named]
+                                                        Button GtkButton "2" [named]
+                                                          Label GtkLabel "2" [named]
+                                                        Button GtkButton "3" [named]
+                                                          Label GtkLabel "3" [named]
+                                                        Button GtkButton "0" [named]
+                                                          Label GtkLabel "0" [named]
+                                                        Button GtkButton "." [named]
+                                                          Label GtkLabel "." [named]
+                                                        Button GtkMenuButton [named]
+                                                          ToggleButton GtkToggleButton [named]
+                                                            Generic GtkBox
+                                                              Label GtkLabel "x" [named]
+                                                              Generic GtkBuiltinIcon
+                                                        Button GtkMenuButton [named]
+                                                          ToggleButton GtkToggleButton [named]
+                                                            Generic GtkBox
+                                                              Label GtkLabel "f(x)" [named]
+                                                              Generic GtkBuiltinIcon
+                                                        Button GtkButton "\u{f7}" [named]
+                                                          Label GtkLabel "\u{f7}" [named]
+                                                        Button GtkButton "\u{d7}" [named]
+                                                          Label GtkLabel "\u{d7}" [named]
+                                                        Button GtkButton "\u{2212}" [named]
+                                                          Label GtkLabel "\u{2212}" [named]
+                                                        Button GtkButton "+" [named]
+                                                          Label GtkLabel "+" [named]
+                                                        Button GtkButton "mod" [named]
+                                                          Label GtkLabel "mod" [named]
+                                                        Button GtkButton "%" [named]
+                                                          Label GtkLabel "%" [named]
+                                                        Button GtkButton "\u{200e}( )" [named]
+                                                          Label GtkLabel "\u{200e}( )" [named]
+                                                        Button GtkButton "=" [named]
+                                                          Label GtkLabel "=" [named]
+                      Generic AdwBin
+                        Generic GtkScrolledWindow
+                          Generic GtkViewport
+                            Group AdwLayoutSlot
+                              Region AdwBin [named]
+                                Group GtkStack
+                                  TabPanel GtkStackPage
+                                    Generic AtomosCalculatorHistoryView
+                                      Group AdwToolbarView
+                                        Group AdwViewStack
+                                          TabPanel AdwViewStackPage
+                                          TabPanel AdwViewStackPage
+                                            Group AdwStatusPage [named] [described]
+                                              Generic GtkScrolledWindow
+                                                Generic GtkViewport
+                                                  Generic GtkBox
+                                                    Group AdwClamp
+                                                      Generic GtkBox
+                                                        Presentation GtkImage
+                                                        Label GtkLabel "No History" [named]
+                                                        Label GtkLabel "Solved calculations appear here" [named]
+                                          TabPanel AdwViewStackPage
+                                        Group GtkRevealer
+                                          Generic GtkWindowHandle
+                                            Generic GtkBox
+                                              Search GtkSearchBar
+                                                Group GtkRevealer
+                                        Group GtkRevealer
+                                          Generic GtkWindowHandle
+                                            Generic GtkBox
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox
