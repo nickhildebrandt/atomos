@@ -1,0 +1,41 @@
+[package]
+name = "atomos-authority-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed"
+
+[dependencies]
+# Presence, the ordered verdict whose every error is a refusal, and the
+# access record every asker shares (decision 0297 point 6).
+atomos-access = { workspace = true }
+# The image's /etc/passwd, read by the one reader of the account
+# databases (decision 0290): an action's owners and a rule's account
+# named by their uid.
+atomos-accounts = { workspace = true }
+# A subject and its details as the bus carries them, `(sa{sv})` and
+# `a{ss}` (decision 0150's values).
+atomos-dbus = { workspace = true }
+# A refusal said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The actions' files, read at build by the one XML reader.
+atomos-xml = { workspace = true }
+# The compiled table, written by the build and read by the authority as
+# JSON: one format between the two.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The decision, the readers and the temporary authorisations held to any
+# input (§7); the afl targets are fuzz/targets/read_authority_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

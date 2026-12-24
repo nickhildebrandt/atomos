@@ -1,0 +1,10 @@
+// A rule for an account the image does not have, and one for a group the
+// project declares and the image does not have: each grants nobody.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.example.Mechanism.read" && subject.user == "nobody-here") {
+        return polkit.Result.YES;
+    }
+    if (action.id == "org.example.Mechanism.read" && subject.isInGroup("absent-group")) {
+        return polkit.Result.YES;
+    }
+});

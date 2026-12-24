@@ -1,0 +1,29 @@
+[package]
+name = "atomos-access"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output"
+
+[dependencies]
+# An error made a verdict's reason, said with every cause under it (§5d
+# rule 39).
+atomos-error = { workspace = true }
+# A record said as an entry of the journal's one standard (decision 0256):
+# the catalogue's access-decision, written by the journal's one encoder.
+atomos-journal = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Presence and the verdict held to any facts, and a record to any entry
+# (§7); the afl target is fuzz/targets/read_access_record.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
