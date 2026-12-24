@@ -14,8 +14,8 @@
 //! the entry of the key after ([`Administrator::renewed_with`]). The
 //! project's vault is encrypted to it ([`crate::project`]). Beside the
 //! administrators stands the project's one recovery key, [`RecoveryKey`]
-//! (Q-384): printed rather than kept in a file, a recipient of the vault
-//! too, and an admitter -- every use of it recorded, [`RecoveryUse`]. A
+//! (Q-384): kept on paper as the words of a recovery code rather than in a
+//! file, a recipient of the vault too, and an admitter -- every use of it recorded, [`RecoveryUse`]. A
 //! machine admits a connection of `atomos publish` by the certificate an
 //! administrator's key issues for it ([`admission`]). The formats are argued in
 //! [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
@@ -42,7 +42,7 @@ pub use day::Day;
 pub use key::{PrivateKey, PublicKey};
 pub use recovery::{
     Acknowledgement, RECOVERY_ACKNOWLEDGEMENT, RECOVERY_KEY, RECOVERY_ROTATION, RECOVERY_USE,
-    Recovery, RecoveryKey, RecoveryUse, Rotation, covered,
+    Recovery, RecoveryKey, RecoveryUse, Rotation, Typed, covered,
 };
 pub use schemed::{Malformed, Schemed};
 pub use signature::Signature;
@@ -167,10 +167,10 @@ pub enum Error {
         today: Day,
     },
 
-    /// Not a recovery key as atomos prints it.
-    #[error("this is not a recovery key as atomos printed it: {why}")]
-    Printed {
-        /// What about it.
+    /// Words that are not the project's recovery key.
+    #[error("these words are not the project's recovery key: {why}")]
+    Words {
+        /// What about them.
         why: String,
     },
 
@@ -180,6 +180,10 @@ pub enum Error {
         /// What was written.
         written: String,
     },
+
+    /// A recovery code's key could not be derived.
+    #[error("the recovery key's seed could not be derived")]
+    Underived(#[from] atomos_cryptography::derive::Underived),
 
     /// The machine could not do something this needs.
     #[error("{what}")]
