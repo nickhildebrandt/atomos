@@ -2,8 +2,9 @@
 
 //! The places popover's subclass.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 
+use atomos_desktop_kit::search::Search;
 use glib::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -32,6 +33,8 @@ pub struct PlacesPopover {
     pub(super) places: RefCell<Option<gio::ListStore>>,
     /// The places found.
     pub(super) results: gio::ListStore,
+    /// The search entry joined to the table's search.
+    pub(super) search: OnceCell<Search>,
 }
 
 impl Default for PlacesPopover {
@@ -43,6 +46,7 @@ impl Default for PlacesPopover {
             results_list: TemplateChild::default(),
             places: RefCell::default(),
             results: gio::ListStore::new::<PlaceItem>(),
+            search: OnceCell::new(),
         }
     }
 }

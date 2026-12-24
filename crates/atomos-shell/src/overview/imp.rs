@@ -148,18 +148,6 @@ impl ObjectSubclass for Overview {
 
 #[gtk::template_callbacks]
 impl super::Overview {
-    /// The search's text changed: the results follow it.
-    #[template_callback]
-    fn searched(&self, entry: &gtk::SearchEntry) {
-        self.state().search(&entry.text());
-    }
-
-    /// Enter in the search: the first result is launched.
-    #[template_callback]
-    fn entered(&self) {
-        let _ = self.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
-    }
-
     /// Escape in the search: the text is cleared, or with none the
     /// overview is left (`js/ui/searchController.js`, `_onStageKeyPress`).
     #[template_callback]
@@ -194,7 +182,27 @@ impl super::Overview {
 impl ObjectImpl for Overview {
     fn constructed(&self) {
         self.parent_constructed();
-        let sections = self.obj().state().provided().sections();
+        let overview = self.obj().clone();
+        // The results follow the search's text; Enter launches the first
+        // result of what is typed, though GTK says the text changed a
+        // moment later (R23.4).
+        let search = atomos_desktop_kit::search::Search::new(
+            &self.search,
+            glib::clone!(
+                #[weak]
+                overview,
+                move |text: &str| overview.state().search(text)
+            ),
+        );
+        search.on_enter(glib::clone!(
+            #[weak]
+            overview,
+            move || {
+                let _ =
+                    overview.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
+            }
+        ));
+        let sections = overview.state().provided().sections();
         self.sections.bind_model(
             Some(&sections),
             glib::clone!(

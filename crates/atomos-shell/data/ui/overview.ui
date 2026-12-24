@@ -26,8 +26,6 @@
               <object class="GtkSearchEntry" id="search">
                 <property name="halign">center</property>
                 <property name="placeholder-text" translatable="yes">Type to search</property>
-                <signal name="search-changed" handler="searched" swapped="true"/>
-                <signal name="activate" handler="entered" swapped="true"/>
                 <signal name="stop-search" handler="stopped" swapped="true"/>
                 <accessibility>
                   <property name="label" translatable="yes">Type to search</property>

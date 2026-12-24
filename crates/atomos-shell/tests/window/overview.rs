@@ -7,8 +7,8 @@
 //! each of its commands as the request it sends.
 
 use adw::prelude::*;
-use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{activation, typing};
 use atomos_shell::app_item::AppItem;
 use atomos_shell::caption_item::CaptionItem;
 use atomos_shell::connection::Request;
@@ -233,7 +233,7 @@ fn a_search_and_its_results() {
     let clocks = activation::App::served("test.atomos.Clocks")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     asked.borrow_mut().clear();
-    search.emit_by_name::<()>("activate", &[]);
+    assert!(typing::enter(&search));
     until("the app activated", || {
         commands(&asked) == [Request::SetOverview(false)]
     });
@@ -245,15 +245,23 @@ fn a_search_and_its_results() {
         commands(&asked) == [Request::SetOverview(false)]
     });
     assert_eq!(clocks.activated().len(), 2);
-    drop(clocks);
     search.set_text("zzzz");
     until("no results", || state.no_results());
     assert!(texts(&overview).contains(&"No results".to_owned()));
     // Enter without a result launches nothing.
     asked.borrow_mut().clear();
-    search.emit_by_name::<()>("activate", &[]);
+    assert!(typing::enter(&search));
     settled();
     assert_eq!(commands(&asked), []);
+    // Enter pressed in the turn "cl" is typed, before GTK says the text
+    // changed, launches the first result of what is typed.
+    search.set_text("cl");
+    assert!(typing::enter(&search));
+    until("the app activated", || {
+        commands(&asked) == [Request::SetOverview(false)]
+    });
+    assert_eq!(clocks.activated().len(), 3);
+    drop(clocks);
     // Escape clears the text, then leaves the overview.
     asked.borrow_mut().clear();
     search.emit_by_name::<()>("stop-search", &[]);

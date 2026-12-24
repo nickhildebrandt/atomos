@@ -14,7 +14,8 @@
 //! held to the template its sources make, and what it asks of the
 //! [`session`]'s services -- the session manager's inhibitions,
 //! notifications -- is answered by fakes and read back, as what a launcher
-//! asks an app by D-Bus [`activation`] is.
+//! asks an app by D-Bus [`activation`] is; a person's keys reach a text
+//! entry as [`typing`] presses them.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
@@ -53,6 +54,7 @@ pub mod properties;
 pub mod session;
 pub mod sidebar;
 pub mod translations;
+pub mod typing;
 pub mod warnings;
 
 mod widgets;

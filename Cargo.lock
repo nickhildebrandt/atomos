@@ -677,6 +677,7 @@ dependencies = [
  "atomos-cargo-configuration",
  "atomos-error",
  "atomos-testkit",
+ "atomos-xml",
  "jiff",
  "proc-macro2",
  "proptest",

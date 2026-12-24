@@ -818,38 +818,41 @@ impl Tab {
         let terminal = imp.terminal.get();
         terminal.search_set_wrap_around(true);
         imp.search_bar.connect_entry(&imp.search_entry.get());
-        imp.search_entry.connect_search_changed(glib::clone!(
-            #[weak(rename_to = tab)]
-            self,
-            move |entry| tab.search(&entry.text())
-        ));
-        imp.search_entry.connect_next_match(glib::clone!(
+        // A match's key -- Enter, Ctrl+G, the buttons -- finds a match of
+        // what is typed, though GTK says the text changed a moment later
+        // (R23.4).
+        let entry = imp.search_entry.get();
+        let search = atomos_desktop_kit::search::Search::new(
+            &entry,
+            glib::clone!(
+                #[weak(rename_to = tab)]
+                self,
+                move |text: &str| tab.search(text)
+            ),
+        );
+        search.on_next_match(glib::clone!(
             #[weak]
             terminal,
-            move |_| {
+            move || {
                 terminal.search_find_next();
             }
         ));
-        imp.search_entry.connect_previous_match(glib::clone!(
+        search.on_previous_match(glib::clone!(
             #[weak]
             terminal,
-            move |_| {
+            move || {
                 terminal.search_find_previous();
             }
         ));
         imp.next_button.connect_clicked(glib::clone!(
             #[weak]
-            terminal,
-            move |_| {
-                terminal.search_find_next();
-            }
+            entry,
+            move |_| entry.emit_next_match()
         ));
         imp.previous_button.connect_clicked(glib::clone!(
             #[weak]
-            terminal,
-            move |_| {
-                terminal.search_find_previous();
-            }
+            entry,
+            move |_| entry.emit_previous_match()
         ));
         imp.search_bar
             .connect_search_mode_enabled_notify(glib::clone!(

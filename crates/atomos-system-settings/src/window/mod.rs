@@ -39,6 +39,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::search::Search;
 use atomos_desktop_kit::sidebar::{SidebarItem, SidebarSection};
 use atomos_journal::Priority;
 use atomos_system_settings_model::panel::{self, ALL, Category, Panel, Searched};
@@ -327,8 +328,8 @@ impl Window {
             }
         ));
         imp.sidebar.set_filter(Some(filter.clone()));
-        imp.search_entry.connect_search_changed(move |entry| {
-            query.replace(entry.text().to_string());
+        Search::new(&imp.search_entry, move |text| {
+            query.replace(text.to_owned());
             filter.changed(gtk::FilterChange::Different);
         });
         imp.sidebar.connect_activated(glib::clone!(

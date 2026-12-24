@@ -43,6 +43,7 @@ use std::collections::{HashMap, HashSet};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::search::Search;
 use atomos_system_monitor_model::processes::{self, Column, Process as Value};
 use atomos_system_monitor_model::sample::Extras;
 use atomos_system_monitor_model::signal::{self, Target};
@@ -90,11 +91,14 @@ impl ProcessesPage {
         ));
         imp.search_bar.connect_entry(&*imp.search_entry);
         atomos_desktop_kit::accessible::name_toggle(&imp.signals_button);
-        imp.search_entry.connect_search_changed(glib::clone!(
-            #[weak(rename_to = page)]
-            self,
-            move |entry| page.searched(&entry.text())
-        ));
+        Search::new(
+            &imp.search_entry,
+            glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |text: &str| page.searched(text)
+            ),
+        );
         imp.context.set_menu_model(Some(&*imp.process_menu));
         imp.context.set_parent(&*imp.column_view);
         imp.context.set_has_arrow(false);
