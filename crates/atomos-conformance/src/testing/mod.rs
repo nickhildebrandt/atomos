@@ -61,8 +61,8 @@ pub(crate) const HELPERS: Rule = helpers::RULE;
 pub(crate) const GATES: Rule = gates::RULE;
 
 /// §5d rule 45: every absolute budget is judged through
-/// `atomos_testkit::budget::Absolute` and is a row of
-/// `ci/absolute-budgets.tsv`, which the `budgets` stage runs.
+/// `atomos_testkit::budget::Absolute` and is a row of `ci/budgets.tsv`
+/// that the judgement measures, which the `budgets` stage runs.
 pub(crate) const BUDGETS: Rule = budgets::RULE;
 
 /// Every Rust file of the crates that `wanted` takes, as its tokens; and
