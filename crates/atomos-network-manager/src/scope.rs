@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Who may do what on the model's socket (research atomos-network-manager,
-//! section 4.7, item 4): a table of the build's, by account, looked up by
-//! the uid the kernel says the peer had when it connected (`SO_PEERCRED`),
-//! never by its process -- a process's number is reused, and a unit found
-//! from one is a guess (the `zbus_polkit` advisory).
+//! section 4.7, item 4): a table of the build's, by account, stated as
+//! `atomos-peer`'s one admission rule ([`Scopes::rules`], decision 0216 as
+//! amended on 2026-12-23) -- each account's uid, root's, then anyone's --
+//! and judged by the uid the kernel says the peer had when it connected
+//! (`SO_PEERCRED`), never by its process: a process's number is reused,
+//! and a unit found from one is a guess (the `zbus_polkit` advisory). The
+//! rule that admits a caller is its row ([`Scopes::row`]).
 //!
 //! - **The socket itself** is mode 0660 in a group every agent's unit names
 //!   (`atomos-network-manager-clients`): the kernel checks that at
@@ -27,6 +30,7 @@
 use std::collections::BTreeMap;
 
 use atomos_network_plan::{Addressing, Plan};
+use atomos_peer::Rule;
 
 use crate::control::{ElementRequest, Fact};
 use crate::model::Kind;
@@ -272,23 +276,30 @@ impl Scopes {
         self.by_uid.values().any(|(name, _)| *name == account)
     }
 
-    /// Whether `uid` is root or an account of the table: one whose
-    /// connections are counted apart.
+    /// Who may ask, as `atomos-peer`'s one admission rule says it: each
+    /// account of the table by its uid, in the order of the uids, then
+    /// root, then anyone in the socket's group -- each a rule of the user
+    /// alone, which reads nothing of the process. The rule that admits a
+    /// caller is its row ([`Scopes::row`]).
     #[must_use]
-    pub fn listed(&self, uid: u32) -> bool {
-        uid == 0 || self.by_uid.contains_key(&uid)
+    pub fn rules(&self) -> Vec<Rule<'static>> {
+        self.by_uid
+            .keys()
+            .map(|uid| Rule::User(*uid))
+            .chain([Rule::User(0), Rule::AnyUser])
+            .collect()
     }
 
-    /// Who `uid` is, and what it may do: root, an account of the table, or
-    /// anyone.
+    /// Who the caller of user `uid` that [`Scopes::rules`]' rule at `rule`
+    /// admitted is, what it may do, and whether it is listed -- root or an
+    /// account of the table, whose connections are counted apart: an
+    /// account's row, root's, or anyone's.
     #[must_use]
-    pub fn scope(&self, uid: u32) -> (String, Scope) {
-        if uid == 0 {
-            return ("root".to_owned(), ROOT);
-        }
-        match self.by_uid.get(&uid) {
-            Some((account, scope)) => ((*account).to_owned(), *scope),
-            None => (format!("uid {uid}"), ANYONE),
+    pub fn row(&self, rule: usize, uid: u32) -> (String, Scope, bool) {
+        match self.by_uid.values().nth(rule) {
+            Some((account, scope)) => ((*account).to_owned(), *scope, true),
+            None if rule == self.by_uid.len() => ("root".to_owned(), ROOT, true),
+            None => (format!("uid {uid}"), ANYONE, false),
         }
     }
 }

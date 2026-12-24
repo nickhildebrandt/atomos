@@ -101,8 +101,9 @@ pub enum Error {
 pub const CALLS: usize = 16;
 
 /// One connection, and who is on its other end: its user, whom only the
-/// kernel names ([`atomos_peer::User`], decision 0216), so that no call is
-/// served of a connection whose caller was not named.
+/// kernel names, admitted by the table's rules ([`Scopes::rules`],
+/// [`atomos_peer::Admitted`], decision 0216), so that no call is served of
+/// a connection whose caller was not named.
 #[derive(Debug)]
 struct Caller {
     connection: Connection,
@@ -153,6 +154,8 @@ impl Caller {
 pub struct Server {
     listener: UnixListener,
     scopes: Scopes,
+    /// Who may ask: the table's rules ([`Scopes::rules`]).
+    rules: Vec<atomos_peer::Rule<'static>>,
     callers: BTreeMap<u64, Caller>,
     next: u64,
     acknowledged: Option<u64>,
@@ -343,19 +346,19 @@ fn handed(
     None
 }
 
-/// The next connection `listener` has waiting, taken, and the user on its
+/// The next connection `listener` has waiting, taken, and the caller on its
 /// other end, as the kernel says it (`atomos-peer`, decision 0216): the
-/// user the table of decision 0136 point 6 is read by; none where none
+/// caller the table of decision 0136 point 6 admits; none where none
 /// waits.
-fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::User, Connection)>, Error> {
+fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::Caller, Connection)>, Error> {
     let stream = match listener.accept() {
         Ok((stream, _)) => stream,
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
         Err(error) => return Err(Error::Accept(error)),
     };
     let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let user = atomos_peer::User::of(&connection)?;
-    Ok(Some((user, connection)))
+    let caller = atomos_peer::Caller::of(&connection)?;
+    Ok(Some((caller, connection)))
 }
 
 /// What one round of serving reads and changes besides the connection it
@@ -540,6 +543,7 @@ impl Server {
         listener.set_nonblocking(true)?;
         Ok(Self {
             listener,
+            rules: scopes.rules(),
             scopes,
             callers: BTreeMap::new(),
             next: 0,
@@ -619,7 +623,16 @@ impl Server {
     /// past [`CONNECTIONS`] together, are ended at once.
     fn accept(&mut self) {
         loop {
-            let (user, connection) = match taken(&self.listener) {
+            let taken = taken(&self.listener).and_then(|taken| match taken {
+                // The table's rules are the user's alone: no file of the
+                // machine is read.
+                Some((peer, connection)) => Ok(Some((
+                    peer.admitted(&atomos_peer::Roots::machine(), &self.rules)?,
+                    connection,
+                ))),
+                None => Ok(None),
+            });
+            let (admitted, connection) = match taken {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
@@ -627,9 +640,8 @@ impl Server {
                     return;
                 }
             };
-            let uid = user.uid();
-            let (who, scope) = self.scopes.scope(uid);
-            let listed = self.scopes.listed(uid);
+            let (user, uid) = (admitted.user(), admitted.user().uid());
+            let (who, scope, listed) = self.scopes.row(admitted.rule(), uid);
             let held: Vec<(u32, bool)> = self
                 .callers
                 .values()
