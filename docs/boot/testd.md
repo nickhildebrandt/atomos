@@ -106,7 +106,7 @@ unescaped is part of the field it is in.
 | `xdp-vlan-remade` | interface, a VLAN Kea serves, and the script that makes it again; the claim is that a VLAN NetworkManager takes down and makes again is protected anew before its Kea answers on it (decision 0086). The daemon runs the script (`nmcli connection down id <interface> && nmcli connection up id <interface>`); within a minute the interface is there at another index, the network's Kea runs holding a packet socket on it and its unit became active no later than that Kea's start began, every other network's Kea is in the start it ran in, and the image's program runs where the network is judged, as `xdp-attached` asks. Asked once a machine, on the first network Kea serves that arrives tagged |
 | `bpf-unheld` | none; the claim is that once the machine has settled no process of the machine's own units of atomos's holds a right to the `bpf` call -- the bit of `CAP_BPF` or of `CAP_SYS_ADMIN`, which permits it too, in `CapEff` or `CapPrm` of `/proc/<pid>/status`, of a process in the machine's user namespace (`/proc/<pid>/ns/user` as PID 1's), where the call asks for it -- a browser sandbox's rights in the namespaces it makes for its pages are none over the machine's; the test's own units, the daemon's among them, which loads the image's object to ask the kernel about it, run in the test's slice, `atomos-test.slice`, and are passed over by where they run, never by their names; and that the units that load and attach the ingress program, `atomos-ingress.service` and `atomos-ingress@*.service`, have no process left, their oneshots done (decision 0086). The answer names each process by the unit that holds it, its own group or one the unit made below it, read from `/proc/<pid>/cgroup` by `atomos-peer`'s one reader through the process's pidfd, the process still there once its status is read (decision 0216) |
 | `hardware-seen` | the reader's unit and where it records the machine's hardware; the claim is that the unit, started again and waited for, ends well -- the machine held to what the version that runs needs, where a manifest proves it -- and that its record is what the same reader (`atomos_hardware::inventory`) reads of the machine from the daemon, outside the unit's confinement, line for line: a confinement that hides the TPM, the firmware's variables or the disks from the reader makes a record the machine contradicts. Where the unit fails, or records nothing, its last lines of this boot are said (decision 0099); a record that is no absolute path is refused before the unit is started |
-| `memory-peak` | a service's unit, and the most bytes it may have taken; the claim is that the memory its control group has taken at its most since it started -- `memory.peak` of `<unit>` in whichever slice of `/sys/fs/cgroup` it runs in -- the system slice, or a layer's such as the workload's, where k3s runs (decision 0148) -- every process of it counted -- is no more than that: what the image's hardware requirements say it needs at the least (Q-505). The answer is the peak, in bytes and MiB, held or not, which a measurement reads (decision 0148); a unit that is no service's name of one part, or a number that is none, is refused before anything is read |
+| `memory-peak` | a service's unit, and the most bytes it may have taken; the claim is that the memory its control group has taken at its most -- every process of it counted, in whichever slice it runs, the workload's for k3s (decision 0148) -- as systemd keeps it, `systemctl show --property=Id,MemoryPeak -- <unit>`, the same reader as the `memory` line's (below), which a unit that has ended keeps too, is no more than that: what the image's hardware requirements say it needs at the least (Q-505). The answer is the peak, in bytes and MiB, held or not, which a measurement reads (decision 0148); a unit that is no service's name, or a number that is none, is refused before anything is asked; a unit systemd keeps no peak of fails |
 | `wires-encrypted` | the declaration the classification reads, `answers;names;links;resolvers;zones`: each port the machine answers on with its protocol (`tcp/22=ssh,udp/53=dns`, `-` for none), how it asks for names (`over-tls` or `of-the-network`), the links it provides by its own address and prefix (`192.168.10.1/24`, `-` for none), the resolvers of its project it asks, each the address of a machine of the project that runs a network it is on (`192.168.46.1`, `-` for none), and the zones of the project's names its own resolver asks them for (`office.example.com`, `-` for none; a machine that runs no resolver asks them every name). The claim is that nothing the machine sent on its wires was plaintext but what is so by protocol. Neither daemon sees the wires: each says it is asked elsewhere, and `atomos test` answers it from [what it captured](../cli.md#what-crossed-the-wires) |
 | `path-is` | path, `file`, `directory` or `anything` |
 | `default-application` | media type, desktop entry ID or `-`; the claim is that a file of the type -- a page handed to `GtkUriLauncher` -- opens in that entry, or with `-` in any application installed there (a project's own `mimeapps.list` chose it, Q-528), as GIO resolves it for the system (MIME applications associations 1.0.1): the `mimeapps.list` of `$XDG_CONFIG_DIRS` (`/etc/xdg`) before those of `$XDG_DATA_DIRS/applications` (`/usr/local/share`, `/usr/share`), the first list's default whose entry is installed and can run, else the first entry an `Added Associations` group names, then the entries that declare the type, each where no list of the same or a higher precedence removes it. An entry is installed where a data directory's `applications` holds it, and can run where it is an application not hidden, its `TryExec` is there and the program its `Exec` starts with is an executable file. The answer names the entry, its file, its program and the list whose default it is |
@@ -794,6 +794,7 @@ air on
 full
 way 9.9.9.9
 tracked
+memory
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -937,6 +938,32 @@ and after it asks the prober each `synproxied` claim once more, and holds
 the rise to a sixteenth of the table: what the SYN proxy's thresholds keep
 a flood below every one of them to (measurement 0097). The prober sees what
 answers a flood; only the machine sees what it kept.
+
+**`memory`** says what each part of the machine held at most, a line for
+each number and `TESTD memory done` after the last: each unit systemd has
+loaded -- every service, slice and scope, active or not, as `systemctl show
+--all --property=Id,MemoryPeak,MemoryCurrent,ControlGroup -- '*.service'
+'*.slice' '*.scope'` says it -- with its memory peak, `TESTD memory unit
+atomos-kea@private.service 14680064`, a oneshot's among them, whose peak
+systemd keeps while the unit stays loaded, and none for a unit with no peak;
+each with what it holds now, `TESTD memory now unbound.service 20971520`;
+each whose control group holds anything with what of it the kernel cannot
+take back -- its processes' memory, shared memory and the kernel's objects
+but the caches the kernel reclaims, read from its group's `memory.stat`
+(`anon`, `shmem` and `kernel` less `slab_reclaimable`) --, `TESTD memory
+used unbound.service 18874368`; each counter of OpenZFS's ARC, `TESTD
+memory arc c_min 67108864`, on a machine that loaded ZFS; each line of the
+kernel's `/proc/meminfo`, in bytes where it says kB, `TESTD memory meminfo
+MemTotal 2074849280`; what each cache of the kernel's slab allocator holds,
+its slabs' pages in bytes, as `/proc/slabinfo` says them, `TESTD memory
+slab kmalloc-1k 2097152`, none for a cache that holds none; and the memory
+the machine was given, its online
+memory blocks as the hardware is judged by them, `TESTD memory machine
+given 2147483648`. What could not be read is said as `TESTD memory failed`
+and after a tab why -- the ARC's counters too, where they are there and
+cannot be read -- and the rest said all the same. The acceptance runs ask it once every
+claim was answered, and hold each part of the machine to the memory [the
+hardware requirements](../requirements.md) count it by (decision 0099).
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is
