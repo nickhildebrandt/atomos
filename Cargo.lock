@@ -521,6 +521,7 @@ dependencies = [
  "atomos-output",
  "atomos-qemu",
  "atomos-secret-patterns",
+ "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -547,6 +548,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-code-coverage",
  "atomos-config",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-engine",
@@ -585,6 +587,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-signer",
+ "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-image",
@@ -3306,6 +3309,13 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]

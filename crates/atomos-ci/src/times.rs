@@ -21,13 +21,14 @@
 //!   on a build VM that was evicted -- which is no work of the change it
 //!   gates. That is provisional, until roadmap M0.213 ends it (the
 //!   coordinator's ruling of 2026-12-23).
-//! - **Stage 1 has a bound** ([`Bound`], written in [`STAGE_ONE`]): a
-//!   whole run of the commit tier whose jobs spent more of the processor
-//!   together fails; what the clock took is said beside it, and judges
-//!   nothing. The bound only ever lowers ([`loosened`], a rule of the lint
-//!   stage's against the change's base), from the level stage 1 was measured
-//!   at to its goal, [`STAGE_ONE_GOAL`], through roadmap M0.213: the
-//!   owner's grant of 2026-12-23 (decision 0279 section 5).
+//! - **Stage 1 has a bound** ([`Bound`], the row [`STAGE_ONE`] of the one
+//!   table of budgets, `ci/budgets.tsv`): a whole run of the commit tier
+//!   whose jobs spent more of the processor together fails; what the clock
+//!   took is said beside it, and judges nothing. The bound loosens only by
+//!   the owner's grant (C-BUDGETS-2, a rule of the lint stage's against the
+//!   change's base), and steps down from the level stage 1 was measured at
+//!   to its goal, [`STAGE_ONE_GOAL`], through roadmap [`STAGE_ONE_STEPS`]:
+//!   the owner's grant of 2026-12-23 (decision 0279 sections 4 and 5).
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -49,99 +50,80 @@ pub const STAGES: &str = "stages.tsv";
 /// 4), which its bound steps down to.
 pub const STAGE_ONE_GOAL: Duration = Duration::from_secs(60);
 
-/// The file of the repository stage 1's bound in force is written in.
-pub const STAGE_ONE: &str = "ci/stage-one.tsv";
+/// The roadmap's row that steps stage 1's bound down to [`STAGE_ONE_GOAL`].
+pub const STAGE_ONE_STEPS: &str = "M0.213";
 
-/// Stage 1's bound in force, as [`STAGE_ONE`] writes it: lines of `#` say
-/// what it is and what was measured when it was set, and its one other
-/// line is the bound, in whole seconds of the processor, and the roadmap's
-/// row that steps it down to the goal and why it stands, separated by tabs:
-/// a list of `ci/`'s data (CONTRIBUTING §10, `# kind: data`, its columns
-/// `bound`, `step` and `why`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The id of stage 1's bound in the one table of budgets,
+/// [`atomos_conformance::budgets::LIST`].
+pub const STAGE_ONE: &str = "stage-one";
+
+/// Stage 1's bound in force: the row [`STAGE_ONE`] of the table of
+/// budgets, a cpu gate of processor seconds held at most to its bound
+/// (decision 0279 section 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bound {
     /// The most of the processor a whole run of the commit tier may spend.
     pub within: Duration,
-    /// The roadmap's row that steps it down to [`STAGE_ONE_GOAL`].
-    pub row: String,
 }
 
-/// A bound's file out of its form.
+/// The table of budgets without stage 1's bound in its form.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{STAGE_ONE} is not one line of a bound in whole seconds, its roadmap's row and why: {line:?}"
+    "{} has no row {STAGE_ONE} of a cpu-gate of processor-seconds held at most to its bound, \
+     <= <seconds>: {found}",
+    atomos_conformance::budgets::LIST
 )]
 pub struct Unbounded {
-    /// The line out of the form, or empty where there is none.
-    pub line: String,
+    /// What the table holds of it instead: its row, or why it holds none.
+    pub found: String,
 }
 
 impl Bound {
-    /// The bound `text` writes, in [`STAGE_ONE`]'s form.
+    /// The bound the table of budgets `text` writes in its row
+    /// [`STAGE_ONE`].
     ///
     /// # Errors
     ///
-    /// A text of no bound, of more than one, or of one out of the form.
+    /// [`Unbounded`]: the table holds no such row, one out of the table's
+    /// form, or one of another class, unit or kind of bound.
     pub fn read(text: &str) -> Result<Self, Unbounded> {
-        let mut lines = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && !line.trim().is_empty());
-        let line = lines.next().unwrap_or_default();
-        let unbounded = || Unbounded {
-            line: line.to_owned(),
+        use atomos_conformance::budgets::{self, Gate, Unit};
+        let unbounded = |found: String| Unbounded { found };
+        let read = budgets::read(text);
+        // The table out of its form, or its row, is said by what is wrong.
+        let its_own = |line: usize| {
+            line == 0
+                || text
+                    .lines()
+                    .nth(line - 1)
+                    .is_some_and(|written| written.starts_with(&format!("{STAGE_ONE}\t")))
         };
-        if lines.next().is_some() {
-            return Err(unbounded());
+        let budget = read
+            .iter()
+            .find_map(|row| row.as_ref().ok().filter(|budget| budget.id == STAGE_ONE))
+            .ok_or_else(|| {
+                unbounded(
+                    read.iter()
+                        .find_map(|row| row.as_ref().err().filter(|wrong| its_own(wrong.line)))
+                        .map_or_else(
+                            || "no such row".to_owned(),
+                            |wrong| format!("line {}: {}", wrong.line, wrong.why),
+                        ),
+                )
+            })?;
+        match (budget.gate, budget.unit, budget.bound) {
+            (Gate::Processor, Unit::ProcessorSeconds, budgets::Bound::AtMost(seconds)) => {
+                Ok(Self {
+                    within: Duration::from_millis(seconds.thousandths()),
+                })
+            }
+            (gate, unit, bound) => Err(unbounded(format!(
+                "line {}: a {} of {} held {bound}",
+                budget.line,
+                gate.word(),
+                unit.word()
+            ))),
         }
-        match line.split('\t').collect::<Vec<_>>()[..] {
-            [seconds, row, why] if !row.is_empty() && !why.is_empty() => Ok(Self {
-                within: Duration::from_secs(seconds.parse().map_err(|_| unbounded())?),
-                row: row.to_owned(),
-            }),
-            _ => Err(unbounded()),
-        }
-    }
-}
-
-/// A bound of stage 1's that rose against the change's base's: only the owner
-/// grants a looser one (decision 0279 sections 4 and 5).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "stage 1's bound rose from {} s at the change's base to {} s: it only lowers, and a looser \
-     one is the owner's grant (decision 0279 sections 4 and 5)",
-    base.as_secs(),
-    tree.as_secs()
-)]
-pub struct Loosened {
-    /// The change's base's bound.
-    pub base: Duration,
-    /// The change's.
-    pub tree: Duration,
-}
-
-/// What a change does to stage 1's bound, `tree` its bound against
-/// `base`'s, the change's base's where it had one: the line that says it
-/// held.
-///
-/// # Errors
-///
-/// [`Loosened`]: a bound looser than the base's.
-pub fn loosened(base: Option<&Bound>, tree: &Bound) -> Result<String, Loosened> {
-    let said = |bound: &Bound| format!("{} s", bound.within.as_secs());
-    match base {
-        Some(base) if tree.within > base.within => Err(Loosened {
-            base: base.within,
-            tree: tree.within,
-        }),
-        Some(base) => Ok(format!(
-            "stage 1's bound {}, at most the change's base's {}",
-            said(tree),
-            said(base)
-        )),
-        None => Ok(format!(
-            "stage 1's bound {}, the change's base holding none",
-            said(tree)
-        )),
     }
 }
 
@@ -440,10 +422,10 @@ pub fn said(
             "the commit tier spent {:.1} s of the processor, its bound {} s, in {:.1} s of the \
              clock; its goal {} s, which {} steps it down to (the owner's grant of 2026-12-23)",
             spent.as_secs_f64(),
-            bound.within.as_secs(),
+            bound.within.as_secs_f64(),
             took.as_secs_f64(),
             STAGE_ONE_GOAL.as_secs(),
-            bound.row
+            STAGE_ONE_STEPS
         );
         if within(spent, bound.within) {
             said.notes.push(line);
@@ -458,7 +440,7 @@ pub fn said(
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{Bound, STAGE_ONE_GOAL, Unbounded, kept, loosened, said, spent, timed, within};
+    use super::{Bound, STAGE_ONE_GOAL, Unbounded, kept, said, spent, timed, within};
     use crate::deadline::{Basis, Deadline};
     use crate::history::Row;
     use crate::machine::Machine;
@@ -513,11 +495,10 @@ mod tests {
             .collect()
     }
 
-    /// Stage 1's bound of `seconds`, stepped down by M0.213.
+    /// Stage 1's bound of `seconds`.
     fn bound(seconds: u64) -> Bound {
         Bound {
             within: Duration::from_secs(seconds),
-            row: "M0.213".to_owned(),
         }
     }
 
@@ -539,62 +520,72 @@ mod tests {
         assert!(!within(at(240_100), stepped));
     }
 
-    // Requirement: the bound is written in the repository, one line of
-    // whole seconds, the roadmap's row that steps it down and why, and
-    // only ever lowers against the change's base (the coordinator's ruling of
-    // 2026-12-23 on review finding 1; decision 0279 sections 4 and 5).
-    // Technique: equivalence partitions of the file (the bound, none, two,
-    // a fraction, no row, no reason) and boundary values of a change (one second
-    // lower, the same, one higher, no base). Oracle: the ruling's "only
-    // ever lowers".
+    // Requirement: the bound is written in the one table of budgets, the
+    // row stage-one of a cpu gate of processor seconds held at most
+    // (decision 0279 section 4: the table takes the row over). Technique:
+    // equivalence partitions of the table -- the row, none, one of another
+    // class, unit or bound, a table out of its form -- and a fraction of a
+    // second kept. Oracle: decision 0279 section 4's classes, and rule 45.
+    // Its loosening against the base is C-BUDGETS-2's, tested there.
     #[test]
-    fn stage_one_s_bound_is_read_from_its_file_and_only_ever_lowers() {
+    fn stage_one_s_bound_is_its_row_of_the_table_of_budgets() {
+        let table = |row: &str| {
+            format!(
+                "# kind: data\n# columns:\t{}\n{row}",
+                atomos_conformance::budgets::COLUMNS.join("\t")
+            )
+        };
+        let row = |class: &str, unit: &str, bound: &str| {
+            table(&format!(
+                "stage-one\tprocessor time of the commit tier\t{unit}\tstage:commit\t{class}\t\
+                 {bound}\tspreads\tcrates/atomos-ci/src/times.rs::said\t0220\tSTD-BUILD-09\t\
+                 crates/atomos-ci/src/times.rs::a\tmeasured\n"
+            ))
+        };
         assert_eq!(
-            Bound::read(
-                "# what it is\n# kind: data\n# columns:\tbound\tstep\twhy\n240\tM0.213\tmeasured\n"
+            Bound::read(&row("cpu-gate", "processor-seconds", "<= 230")),
+            Ok(bound(230))
+        );
+        // A bound in thousandths of a second, read to the millisecond.
+        assert_eq!(
+            Bound::read(&row("cpu-gate", "processor-seconds", "<= 59.5"))
+                .map(|bound| bound.within.as_millis()),
+            Ok(59_500)
+        );
+        for (text, found) in [
+            (table(""), "no such row"),
+            (
+                row("cpu-gate", "processor-seconds", "level"),
+                "line 3: a cpu-gate of processor-seconds held level",
             ),
-            Ok(bound(240))
-        );
-        for text in [
-            "# none\n",
-            "240\tM0.213\tmeasured\n200\tM0.213\tmeasured\n",
-            "240.5\tM0.213\tmeasured\n",
-            "240\t\tmeasured\n",
-            "240\tM0.213\t\n",
-            "240\tM0.213\n",
+            (
+                row("count-gate", "steps", "<= 230"),
+                "line 3: a count-gate of steps held <= 230",
+            ),
+            (
+                row("cpu-gate", "wall-seconds", "<= 230"),
+                "line 3: stage-one: counts the wall clock in a cpu-gate",
+            ),
+            (
+                "# kind: data\n# columns:\tbound\tstep\twhy\n230\tM0.213\tmeasured\n".to_owned(),
+                "line 0: declares the columns bound step why",
+            ),
+            // Another row out of its form is not stage 1's.
+            (
+                table("other\tq\tsteps\tstage:commit\tcount-gate\t<= x\tn\ti\t0220\tSTD-A\tb\tw\n"),
+                "no such row",
+            ),
         ] {
-            let refused = Bound::read(text);
+            let refused = Bound::read(&text).map_err(|unbounded| atomos_error::said(&unbounded));
             assert!(
-                matches!(refused, Err(Unbounded { .. })),
-                "{text:?}: {refused:?}"
+                refused.as_ref().is_err_and(|said| said.starts_with(
+                    "ci/budgets.tsv has no row stage-one of a cpu-gate of processor-seconds held \
+                     at most to its bound, <= <seconds>: "
+                ) && said.contains(found)),
+                "{found}: {refused:?}"
             );
+            assert!(matches!(Bound::read(&text), Err(Unbounded { .. })));
         }
-        assert_eq!(
-            Bound::read("240\n").map_err(|unbounded| unbounded.to_string()),
-            Err(
-                "ci/stage-one.tsv is not one line of a bound in whole seconds, its \
-                 roadmap's row and why: \"240\""
-                    .to_owned()
-            )
-        );
-        let base = bound(240);
-        assert_eq!(
-            loosened(Some(&base), &bound(239)),
-            Ok("stage 1's bound 239 s, at most the change's base's 240 s".to_owned())
-        );
-        assert!(loosened(Some(&base), &bound(240)).is_ok());
-        assert_eq!(
-            loosened(Some(&base), &bound(241)).map_err(|loosened| loosened.to_string()),
-            Err(
-                "stage 1's bound rose from 240 s at the change's base to 241 s: it only lowers, \
-                 and a looser one is the owner's grant (decision 0279 sections 4 and 5)"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            loosened(None, &bound(241)),
-            Ok("stage 1's bound 241 s, the change's base holding none".to_owned())
-        );
     }
 
     // Requirement: the summary says the run's own time, its clock and its
