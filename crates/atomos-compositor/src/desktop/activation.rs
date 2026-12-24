@@ -4,9 +4,11 @@
 //! the focus, as Mutter's `meta-wayland-activation.c` decides it.
 //!
 //! A token is granted for an input event the person made: the serial of the
-//! last press of a key or a button a client was told of, asked by that
-//! client while it still has the focus of what was pressed -- so a program
-//! in the background cannot take the focus from the person's work. A
+//! last press of a key or a button a client was told of, or of a key's
+//! release since, as Mutter's `meta_wayland_keyboard_can_grab_surface`
+//! takes it, asked by that client while it still has the focus of the
+//! device that serial came from -- so a program in the background cannot
+//! take the focus from the person's work. A
 //! component of the shell is granted one whenever it asks: the dock and
 //! the search launch apps for the person, and pass the token on as
 //! `XDG_ACTIVATION_TOKEN`. A token handed back, not used before and not
@@ -38,9 +40,10 @@ impl ActivationHandler for Desktop {
             return false;
         };
         self.pressed.as_ref().is_some_and(|press| {
-            press.serial == *serial
-                && data.client.as_ref() == Some(&press.client)
-                && self.has_focus(&press.client, press.button)
+            press.named_by(*serial).is_some_and(|pointer| {
+                data.client.as_ref() == Some(&press.client)
+                    && self.has_focus(&press.client, pointer)
+            })
         })
     }
 

@@ -751,6 +751,7 @@ impl Desktop {
         {
             self.pressed = Some(Press {
                 serial,
+                released: None,
                 client: client.id(),
                 button: true,
             });
