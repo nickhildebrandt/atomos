@@ -31,6 +31,7 @@ use atomos_conformance::obsolete::{
 use atomos_conformance::{Day, Tree};
 use atomos_output::Summary;
 
+use crate::base;
 use crate::model::Stage;
 use crate::plan::{Job, Plan, Work};
 use crate::repository;
@@ -48,9 +49,12 @@ pub const ROWS_VARIABLE: &str = "ATOMOS_CI_LEFT_OUT_ROWS";
 /// Why the list or what it is judged by could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Git could not say the base, the index, a tree or the list's history.
+    /// Git could not say the index, a tree or the list's history.
     #[error("the repository could not be read")]
     Repository(#[from] repository::Error),
+    /// The change has no base to judge the list against.
+    #[error("the change has no base to compare with")]
+    Baseless(#[from] base::Baseless),
     /// The index holds no list: it moved, or the tree is not the
     /// repository's.
     #[error("{LIST} is not in the index: a list the run reads is never taken as empty")]
@@ -124,8 +128,12 @@ fn gathered(root: &Path, named: Option<&str>, today: Day) -> Result<Gathered, Er
     }
     // The crates and the records, read only for a list that has rows.
     let tree = repository::index(root, PLACES)?;
-    let base_name = repository::base(root, named)?;
-    let base = repository::commit(root, &base_name, PLACES)?.unwrap_or_else(Tree::new);
+    // The base the run said ([`base::resolved`]); nothing before it where
+    // there is none, the history's start.
+    let base = match base::resolved(root, named)?.commit() {
+        Some(commit) => repository::committed(root, commit, PLACES)?,
+        None => Tree::new(),
+    };
     Ok(Gathered {
         entered: entered(root)?,
         tree: Inventory::read(&tree),
@@ -220,7 +228,11 @@ fn said(root: &Path, named: Option<&str>, today: Day) -> (Vec<String>, Outcome) 
         Ok(gathered) => gathered,
         Err(error) => {
             let why = atomos_error::said(&error);
-            return (vec![format!("  FAIL  {why}")], Outcome::Failed(why));
+            let mut lines = vec![format!("  FAIL  {why}")];
+            if let Error::Baseless(baseless) = &error {
+                lines.push(format!("        \u{2192} {}", baseless.remedy()));
+            }
+            return (lines, Outcome::Failed(why));
         }
     };
     let facts = gathered.facts();
@@ -607,6 +619,40 @@ mod tests {
             entered(elsewhere.path()).expect("no history"),
             BTreeMap::<String, Day>::new()
         );
+    }
+
+    /// Verifies: REQ-CI-616, REQ-CI-654. Technique: fault injection -- a
+    /// list with rows in a repository whose develop is gone, no base named.
+    /// Oracle: specification -- the rows are judged against the change's
+    /// base, and without one the job fails saying how to give one, never
+    /// against nothing; an empty list reads no base.
+    #[test]
+    fn a_list_with_rows_and_no_base_fails_saying_how_to_give_one() {
+        let directory = repository();
+        let root = directory.path();
+        let today = day("2026-12-24");
+        git(root, &["branch", "-q", "-m", "develop", "elsewhere"], None);
+        assert_eq!(said(root, None, today).1, Outcome::Passed);
+        staged(
+            root,
+            LIST,
+            &format!("{HEADER}{}", row("a/lib/a/tests::old_case", "2027-01-07")),
+        );
+        assert!(matches!(
+            left_out(root, None, today),
+            Err(Error::Baseless(_))
+        ));
+        let (lines, outcome) = said(root, None, today);
+        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
+        assert!(
+            lines[0].contains("the change has no base to compare with: ATOMOS_AFFECTED_BASE"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].contains("git fetch <remote> develop:develop"),
+            "{lines:?}"
+        );
+        assert!(left_out(root, Some("elsewhere"), today).is_ok());
     }
 
     /// Verifies: REQ-CI-616, REQ-CI-617. Technique: equivalence partitioning
