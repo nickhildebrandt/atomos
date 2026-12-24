@@ -215,6 +215,11 @@ mod tests {
             // given back (the inputlag block, 2026-12-22).
             "prime_fd_to_handle",
             "gem_close",
+            // And the pointer on its own plane: the size a cursor plane
+            // takes, and a CRTC's last vertical blank, which its commits
+            // are timed by (the inputlatency block, 2026-12-22).
+            "get_cap",
+            "crtc_get_sequence",
         ];
         // And since the move, each by name and the decision that added it:
         let since = [

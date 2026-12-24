@@ -945,6 +945,7 @@ at the rates that measurement assumes.
 | crates/atomos-graph/src/structure.rs | major | [0159](../decisions/0159-the-dependency-model-s-engine.md); [0084](../decisions/0084-the-continuity-model.md) | k-of-n structure functions and minimal cut sets for availability; a fault misstates a survival analysis |
 | crates/atomos-graphics/ | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the one place atomos talks to Mesa; a fault is a black or wrong frame, visible |
 | crates/atomos-graphics/src/age.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | a back buffer's age; a fault redraws too little, visibly |
+| crates/atomos-graphics/src/cursor.rs | major | [0289](../decisions/0289-the-pointer-on-the-cursor-plane-committed-at-the-latch-s-deadline.md) | the pointer's buffer on a GPU's cursor plane, by GBM; a fault shows no pointer or a wrong one, visibly |
 | crates/atomos-graphics/src/display.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | an EGL display, surfaceless or on a GBM device |
 | crates/atomos-graphics/src/dmabuf.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md) | imports another process's DMA-BUFs as textures by the planes layout.rs checked; a buffer imported past its bounds lets a client corrupt the compositor's memory |
 | crates/atomos-graphics/src/error.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | what can go wrong talking to Mesa |

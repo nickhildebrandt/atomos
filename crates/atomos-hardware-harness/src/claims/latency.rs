@@ -55,8 +55,15 @@ pub const REQUIREMENTS: [&str; 7] = [
     "FL-8", "R22.28", "M22.102", "M22.33", "R-112", "0225", "0263",
 ];
 
-/// The motions measured where the run names none.
-pub const SAMPLES: u32 = 100;
+/// The motions measured where the run names none: enough that the 95th
+/// percentile is judged decisively. Its 95 % binomial interval reaches the
+/// longest of 100 motions, so a claim of 100 that held within a refresh
+/// was "not decisively" whenever one motion of them was late; at 300 the
+/// interval ends well below the longest, and FL-8's p95, which on the test
+/// laptop lies within a millisecond of its bound, is decided (the
+/// inputlatency block, 2026-12-22, measurement 0200). 300 motions take
+/// about twenty seconds.
+pub const SAMPLES: u32 = 300;
 
 /// The idle baseline's length.
 pub const BASELINE: Duration = Duration::from_secs(2);
@@ -924,7 +931,7 @@ mod tests {
             "{record:?}"
         );
         assert_eq!(claim(Device::Pointer), "pointer-latency");
-        assert_eq!(SAMPLES, 100);
+        assert_eq!(SAMPLES, 300);
     }
 
     #[test]
