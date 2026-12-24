@@ -236,7 +236,7 @@ fn stage_one_held(base: &str, change: &Change) -> Result<String, Unheld> {
 }
 
 /// The lines that say the rules over `change` against `base`, and the
-/// exceptions of its lists and the makeshifts that end soon after `today`.
+/// exceptions of its lists that end soon after `today`.
 fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
     let mut lines = vec![format!(
         "        {} rule(s) over the change: {} file(s) of the index against {} of {base}",
@@ -255,7 +255,6 @@ fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
     lines.extend(
         atomos_conformance::lists::ending(&change.tree, today)
             .into_iter()
-            .chain(atomos_conformance::makeshift::ending(&change.tree, today))
             .map(|ending| format!("  NOTE  {ending}")),
     );
     lines
@@ -961,7 +960,7 @@ mod tests {
     /// a parent it does not hold; a replacement grafting HEAD onto nothing
     /// does not make it the first. The oracle is the base's rule of
     /// CONTRIBUTING §10 and gap 8 of the noshellrule review.
-    /// Verifies: C-LISTS-2, §3 makeshifts
+    /// Verifies: C-LISTS-2
     #[test]
     fn a_base_that_is_no_commit_is_nothing_before_only_at_the_history_s_start() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

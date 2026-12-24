@@ -1,4 +1,0 @@
-[Service]
-ExecStart=/bin/\x73h -c x
-ExecStartPre=/usr/bin/true \q "open
-ExecStop=/usr/bin/\u0074rue \U0001F600 \101 \uD800
