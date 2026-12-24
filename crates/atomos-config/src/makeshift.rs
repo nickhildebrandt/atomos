@@ -458,6 +458,10 @@ pub enum Makeshift {
     /// which udev runs as every such card appears: work to replace (M4.165). Seed, found late:
     /// the wireless machine's image held it before the rule (2026-12-24).
     AlsaRestore,
+    /// libvdpau1's hook for reportbug, a shell script only reportbug runs, which no image
+    /// carries: a script no image runs, to leave out (M4.148). Seed, found late: the laptop
+    /// desktop example's image held it before the rule (2026-12-24).
+    ReportbugHooks,
 }
 
 impl Makeshift {
@@ -511,6 +515,7 @@ impl Makeshift {
         Self::VimMacros,
         Self::WpaHooks,
         Self::AlsaRestore,
+        Self::ReportbugHooks,
     ];
 
     /// What the member is.
@@ -565,6 +570,7 @@ impl Makeshift {
             Self::VimMacros => VIM_MACROS,
             Self::WpaHooks => WPA_HOOKS,
             Self::AlsaRestore => ALSA_RESTORE,
+            Self::ReportbugHooks => REPORTBUG_HOOKS,
         }
     }
 }
@@ -1180,6 +1186,15 @@ const ALSA_RESTORE: Record = Record {
     carriers: &["M4.165"],
 };
 
+/// The record of [`Makeshift::ReportbugHooks`].
+const REPORTBUG_HOOKS: Record = Record {
+    places: &["usr/share/bug/libvdpau1"],
+    kinds: &[Kind::Script],
+    what: "libvdpau1's reportbug hook, a shell script only reportbug runs, and no image carries reportbug; a seed member found late (2026-12-24)",
+    until: "2027-01-15",
+    carriers: &["M4.148"],
+};
+
 #[cfg(test)]
 mod tests {
     //! The list's own reading: its patterns, its interpreters and its
@@ -1380,6 +1395,11 @@ mod tests {
                 Kind::Interpreted,
                 Makeshift::AlsaRestore,
             ),
+            (
+                "usr/share/bug/libvdpau1",
+                Kind::Script,
+                Makeshift::ReportbugHooks,
+            ),
         ] {
             assert_eq!(covered(path, kind), Some(member), "{path}");
             assert_eq!(covered(path, Kind::Privileged), None, "{path}");
@@ -1390,6 +1410,7 @@ mod tests {
             "etc/wpa_supplicant/other.sh",
             "usr/lib/pm-utils/sleep.d/61_other",
             "usr/lib/udev/rules.d/90-alsa-other.rules",
+            "usr/share/bug/libvdpau-va-gl1",
         ] {
             assert_eq!(covered(neighbour, Kind::Script), None, "{neighbour}");
             assert_eq!(covered(neighbour, Kind::Interpreted), None, "{neighbour}");
