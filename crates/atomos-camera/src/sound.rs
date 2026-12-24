@@ -79,7 +79,7 @@ impl Sound {
                 glib::ControlFlow::Continue
             }
         ))?;
-        graph.set_state(gstreamer::State::Playing)?;
+        crate::pipeline::played(&graph)?;
         Ok(Self {
             graph,
             _watch: watch,

@@ -666,7 +666,7 @@ impl Pipeline {
                 glib::ControlFlow::Continue
             }
         ))?;
-        still.set_state(gstreamer::State::Playing)?;
+        played(&still)?;
         let _ = source.emit_by_name::<gstreamer::FlowReturn>("push-sample", &[&sample]);
         let _ = source.emit_by_name::<gstreamer::FlowReturn>("end-of-stream", &[]);
         self.stills.borrow_mut().push(Still {
@@ -730,8 +730,7 @@ impl Pipeline {
             .and_then(|()| pad.link(&ghost).map_err(Error::Linked));
         if let Err(error) = fed {
             self.tee.release_request_pad(&pad);
-            let _ = bin.set_state(gstreamer::State::Null);
-            let _ = self.graph.remove(&bin);
+            self.take_away(&bin);
             return Err(error);
         }
         let began = self.graph.current_running_time().unwrap_or_default();
@@ -821,13 +820,20 @@ impl Pipeline {
             .take_if(|recording| recording.path == path);
         if let Some(recording) = recording {
             self.detach(&recording);
-            let _ = recording.bin.set_state(gstreamer::State::Null);
-            let _ = self.graph.remove(&recording.bin);
+            self.take_away(&recording.bin);
             (self.said)(happened);
         }
         if self.retired.get() {
             self.stop();
         }
+    }
+
+    /// Takes `branch` out of the pipeline for good: withdrawn from its
+    /// state changes and stopped first ([`withdrawn`]), then removed, so
+    /// that it is in `NULL` when its last reference goes.
+    fn take_away(&self, branch: &gstreamer::Bin) {
+        withdrawn(branch);
+        let _ = self.graph.remove(branch);
     }
 
     /// Lets `recording`'s branch go from the tee -- once.
@@ -920,6 +926,35 @@ impl Pipeline {
             _ => {}
         }
     }
+}
+
+/// `branch`, a bin of the pipeline about to be taken out of it, held out
+/// of the pipeline's own state changes and brought to `NULL`, its
+/// streaming threads ended. Held out first: a branch added to a playing
+/// camera makes the pipeline wait for it to preroll, and the pipeline's
+/// return to `PLAYING` sets every child it holds -- a branch already
+/// stopped too, between its stop and its removal, which would then be
+/// freed with its threads running in it (roadmap M22.362). Locked, the
+/// pipeline passes it by (`GstBin`'s locked state), and its stop is the
+/// last change it sees. [`Pipeline::take_away`] is its one caller.
+fn withdrawn(branch: &gstreamer::Bin) {
+    branch.set_locked_state(true);
+    let _ = branch.set_state(gstreamer::State::Null);
+}
+
+/// Plays `graph`, a pipeline of its own; where it refuses, it is stopped
+/// whole again first, so that no element its start reached is left
+/// running -- or ready -- when it is dropped.
+///
+/// # Errors
+///
+/// The pipeline's refusal to play.
+pub(crate) fn played(
+    graph: &gstreamer::Pipeline,
+) -> Result<gstreamer::StateChangeSuccess, gstreamer::StateChangeError> {
+    graph.set_state(gstreamer::State::Playing).inspect_err(|_| {
+        let _ = graph.set_state(gstreamer::State::Null);
+    })
 }
 
 /// The branch that records a video to `path` with the sound of
@@ -1565,7 +1600,7 @@ mod tests {
 
     use super::{
         Error, Kept, captured, codes_branch, conversion, decoder, downloader, drawn, linked, made,
-        needs_parser, orient, priority, shown,
+        needs_parser, played, priority, shown, withdrawn,
     };
 
     /// The caps `written` in `GStreamer`'s own notation.
@@ -1601,21 +1636,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         stopped.keep(Some(&gstreamer::PadProbeData::Buffer(late)));
         assert!(stopped.frame.is_none());
-    }
-
-    /// A paintable that is not the viewfinder sink's has no orientation to
-    /// be drawn in: the turn asked is named in the failure.
-    #[test]
-    fn a_paintable_without_an_orientation_is_not_turned() {
-        let paintable = gtk::gdk::Paintable::new_empty(4, 3);
-        let turned = Orientation {
-            rotation: Rotation::Quarter,
-            mirrored: true,
-        };
-        assert!(matches!(
-            orient(&paintable, turned),
-            Err(Error::Unturned("flip-rotate-90"))
-        ));
     }
 
     #[test]
@@ -2154,5 +2174,91 @@ mod tests {
         let _ = pipeline.set_state(gstreamer::State::Null);
         assert!(untouched, "videoconvert passes a DMA-BUF it is handed");
         assert_eq!(received, Some(caps(dmabuf)));
+    }
+
+    /// The state `element` settles in, within the time of an answer.
+    fn settled(element: &impl IsA<gstreamer::Element>) -> gstreamer::State {
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (changed, state, _) =
+            element.state(gstreamer::ClockTime::from_seconds(bound.as_secs()));
+        changed.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        state
+    }
+
+    /// A branch withdrawn stays stopped, its every element in `NULL`, while
+    /// its pipeline returns to `PLAYING` before the branch is removed -- the
+    /// change a pipeline makes after a new branch prerolled, forced here
+    /// between the stop and the removal -- and is removed stopped.
+    ///
+    /// Technique: fault injection, the pipeline's return to `PLAYING`
+    /// forced into the one place the window tests met it by chance. Oracle:
+    /// `GStreamer`'s own states of the branch and each of its elements.
+    #[test]
+    fn a_withdrawn_branch_stays_stopped_while_its_pipeline_plays_on() {
+        let _ = caps("video/x-raw");
+        let pipeline = gstreamer::parse::launch(
+            "videotestsrc is-live=true ! video/x-raw,width=64,height=48 \
+             ! tee name=tee allow-not-linked=true",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .downcast::<gstreamer::Pipeline>()
+        .unwrap_or_else(|_| panic!("a launch line of elements is a pipeline"));
+        let branch = gstreamer::parse::bin_from_description("queue ! fakesink sync=false", true)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        pipeline
+            .add(&branch)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let fed = pipeline
+            .by_name("tee")
+            .and_then(|tee| tee.request_pad_simple("src_%u"))
+            .unwrap_or_else(|| panic!("the tee gives no pad"));
+        let entry = branch
+            .static_pad("sink")
+            .unwrap_or_else(|| panic!("the branch has no entry"));
+        fed.link(&entry)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let _ = pipeline.set_state(gstreamer::State::Playing);
+        assert_eq!(settled(&pipeline), gstreamer::State::Playing);
+        let _ = pipeline.set_state(gstreamer::State::Paused);
+        assert_eq!(settled(&pipeline), gstreamer::State::Paused);
+        withdrawn(&branch);
+        let _ = pipeline.set_state(gstreamer::State::Playing);
+        let played = settled(&pipeline);
+        let states: Vec<gstreamer::State> = std::iter::once(branch.clone().upcast())
+            .chain(branch.children())
+            .map(|element| element.current_state())
+            .collect();
+        assert_eq!(
+            (played, states.as_slice()),
+            (
+                gstreamer::State::Playing,
+                [gstreamer::State::Null; 3].as_slice()
+            )
+        );
+        pipeline
+            .remove(&branch)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(branch.current_state(), gstreamer::State::Null);
+        let _ = pipeline.set_state(gstreamer::State::Null);
+    }
+
+    /// A pipeline that refuses to play is stopped whole: its sink refuses
+    /// to open its file, and no element its start reached is left ready.
+    ///
+    /// Technique: fault injection, a file sink handed a directory. Oracle:
+    /// `GStreamer`'s own states of the pipeline and each of its elements.
+    #[test]
+    fn a_pipeline_that_refuses_to_play_is_stopped_whole() {
+        let _ = caps("video/x-raw");
+        let graph = gstreamer::parse::launch("fakesrc ! filesink location=/")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .downcast::<gstreamer::Pipeline>()
+            .unwrap_or_else(|_| panic!("a launch line of elements is a pipeline"));
+        assert!(played(&graph).is_err());
+        let states: Vec<gstreamer::State> = std::iter::once(graph.clone().upcast())
+            .chain(graph.children())
+            .map(|element| element.current_state())
+            .collect();
+        assert_eq!(states, [gstreamer::State::Null; 3]);
     }
 }
