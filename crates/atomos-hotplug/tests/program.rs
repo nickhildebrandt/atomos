@@ -835,7 +835,9 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     assert_eq!(&told[..length], b"READY=1");
     let said = String::from_utf8_lossy(&journal);
     assert!(!said.contains("not of their form"), "{said}");
-    assert_eq!(machine.switch("1-1", "1-1:1.0"), "1", "{said}");
+    // What it started with decided: the keyboard configured, its interface
+    // coming with the next round, which no announcement makes here.
+    assert_eq!(machine.switch("1-1", "1-1"), "1", "{said}");
     let mut journal = Vec::new();
     assert_eq!(
         program::started(&["close"], &root, refused, None, &mut journal),
