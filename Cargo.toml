@@ -233,6 +233,7 @@ members = [
     "crates/atomos-compositor-interface",
     "crates/atomos-forecasts-interface",
     "crates/atomos-portal",
+    "crates/atomos-document-store",
     "crates/atomos-shell-model",
     "crates/atomos-shell-interface",
     "crates/atomos-shell",
