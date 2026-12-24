@@ -110,6 +110,8 @@
 //! system call no library of atomos's makes and end with its answer, or
 //! make it through another architecture's ABI: [`machine_code`], what a
 //! seccomp filter's breakers run.
+//! And the message udev sends of a device it has handled, as a test sends
+//! it: [`udev`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -174,6 +176,7 @@ pub mod timeout;
 pub mod told;
 pub mod tpm;
 pub mod transcript;
+pub mod udev;
 pub mod variants;
 pub mod vbe;
 pub mod watched;
