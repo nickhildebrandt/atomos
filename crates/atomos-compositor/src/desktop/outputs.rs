@@ -166,10 +166,12 @@ impl Desktop {
     }
 
     /// Tells each surface shown the outputs it is on now and the scale it
-    /// is preferred, where either changed (the module's text).
+    /// is preferred, where either changed (the module's text). A window
+    /// withheld is followed where it would be shown, as it is reckoned seen
+    /// there ([`super::ShownAgain::Withheld`]).
     pub(super) fn follow_outputs(&mut self) {
         self.followed += 1;
-        for placed in self.placed() {
+        for placed in self.placed_withheld_too() {
             let Placed::Surface { root, at, .. } = placed else {
                 continue;
             };

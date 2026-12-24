@@ -24,11 +24,12 @@ use atomos_wayland::compositor::with_state;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::shell::Untold;
 use atomos_wayland::xdg::{ToplevelConfigure, ToplevelSurface};
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 
-use super::occlusion::Suspension;
+use super::occlusion::{ShownAgain, Suspension};
 use super::overview::Overview;
 use super::place;
 use super::shell::{ShellChange, ShellSurface, WindowNumber, next_number};
@@ -86,11 +87,21 @@ pub struct Window {
     /// Whether it is suspended, or on its way to it, for nobody sees it
     /// ([`Desktop::update_occlusion`]).
     pub suspension: Suspension,
+    /// How it is shown when seen again after it was told it is suspended:
+    /// as it was, or only as it draws after it is told it is not -- its
+    /// client's role the greeter's or the lock's -- and withheld till then.
+    pub shown_again: ShownAgain,
 }
 
 impl Window {
-    /// A window of `toplevel`, not yet shown, playing `part`.
-    pub(super) const fn new(toplevel: ToplevelSurface, part: Option<ShellSurface>) -> Self {
+    /// A window of `toplevel`, not yet shown, of a client of `role`: the
+    /// part of the shell it plays, if any, and how it is shown again are
+    /// its role's.
+    pub(super) const fn new(toplevel: ToplevelSurface, role: Option<ShellRole>) -> Self {
+        let part = match role {
+            Some(role) => ShellSurface::of(role),
+            None => None,
+        };
         Self {
             toplevel,
             location: None,
@@ -104,7 +115,16 @@ impl Window {
             pending: None,
             told: None,
             suspension: Suspension::Active,
+            shown_again: ShownAgain::of(role),
         }
+    }
+
+    /// Whether it is left out of every frame, told it is suspended, until
+    /// it commits a buffer after it is told it is not
+    /// ([`ShownAgain::Withheld`]).
+    #[must_use]
+    pub const fn is_withheld(&self) -> bool {
+        matches!(self.shown_again, ShownAgain::Withheld)
     }
 
     /// Whether it is an application's window shown on its workspace:
@@ -244,12 +264,11 @@ impl Desktop {
         self.management.snap
     }
 
-    /// The part of the shell `toplevel`'s client plays: its role's, by the
-    /// role it was inserted with (`atomos_wayland::access::role_of`), never
-    /// by what it says of itself.
-    pub(super) fn part_of(toplevel: &ToplevelSurface) -> Option<ShellSurface> {
-        let client = toplevel.wl_surface().client()?;
-        ShellSurface::of(access::role_of(&client)?)
+    /// The role of `toplevel`'s client: the role it was inserted with
+    /// (`atomos_wayland::access::role_of`), never what it says of itself;
+    /// none for a public or a sandboxed client.
+    pub(super) fn role_of(toplevel: &ToplevelSurface) -> Option<ShellRole> {
+        access::role_of(&toplevel.wl_surface().client()?)
     }
 
     /// The first configure of a window: the size of the output it opens on
@@ -394,10 +413,15 @@ impl Desktop {
         }
     }
 
-    /// The window at `index` committed: a part of the shell is placed
-    /// again for its size; a window whose client acknowledged the configure
-    /// that moves it takes its new place.
-    pub(super) fn window_committed(&mut self, index: usize) {
+    /// The window at `index` committed, a buffer where it `drew`: a part of
+    /// the shell is placed again for its size; a window whose client
+    /// acknowledged the configure that moves it takes its new place; and
+    /// a window withheld that drew is shown again where it may be
+    /// ([`Desktop::committed_drawn`]).
+    pub(super) fn window_committed(&mut self, index: usize, drew: bool) {
+        if drew {
+            self.committed_drawn(index);
+        }
         let surface = self.windows[index].toplevel.wl_surface().clone();
         if let Some(part) = self.windows[index].part {
             let place = self.part_place(part, self.geometry(&surface).size);

@@ -58,18 +58,39 @@
 //! measured on the laptop (laptopheat). Suspended is a hint and no more:
 //! the state is sent and frame callbacks are held, and a client's sound,
 //! its downloads and a player's playback go on.
+//!
+//! **Drawn anew.** Seen again, Mutter shows a window as it was: its last
+//! buffer, at once. So does atomos for an application's window -- but not
+//! for the greeter's or the lock's ([`drawn_anew`]). Their last picture is
+//! one nobody may be shown on a return: the clock stopped where they were
+//! hidden, a password half typed, a list of people gone stale; and once
+//! told it is suspended, the greeter wipes what was typed. Such a window
+//! told it is suspended is withheld ([`ShownAgain::Withheld`]): left out
+//! of every frame -- its place shows what lies beneath it, the background
+//! where it is the session's one window -- until it commits a buffer after
+//! it is told it is not, however long that takes; no time lets its old
+//! picture back. While withheld it is reckoned as drawn: seen where it
+//! would be, so that its return is found as any window's is and its frame
+//! callbacks are answered for it to draw, and hiding what it would cover.
+//! A window never told -- hidden for less than [`SUSPEND_AFTER_US`], or
+//! bound before xdg-shell 6 -- returns as it was, for its client, never
+//! told it went, has no cause to draw anew and would leave its place empty.
+//! The lock's own surfaces (`ext_session_lock_v1`) are no windows, and
+//! that protocol has no suspended state to tell them: they are shown as
+//! they were when lit again.
 
 use std::collections::HashSet;
 use std::mem;
 
 use atomos_graphics::Rect;
 use atomos_wayland::compositor::surface_tree;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource as _;
 use wayland_server::backend::ObjectId;
 
-use super::{Desktop, Drawn, Held};
+use super::{Changed, Desktop, Drawn, Held};
 use crate::paint::{self, View};
 use crate::scene::Exposure;
 use crate::scene::region::intersection;
@@ -80,6 +101,54 @@ use crate::time::callback_time;
 /// enough that a window passed over in a switch, or covered for a moment,
 /// is not suspended and woken again.
 pub const SUSPEND_AFTER_US: i64 = 3_000_000;
+
+/// Whether the windows of a client of `role`, once told they are
+/// suspended, are shown again only as they draw after they are told they
+/// are not: the greeter's and the lock's, whose old picture is no picture
+/// to show on a return (the module's "Drawn anew"). The shell's parts,
+/// the launcher's and the input method's return as they were, as an
+/// application's do. One match over every role, so that a role added is
+/// placed here by decision.
+#[must_use]
+pub const fn drawn_anew(role: ShellRole) -> bool {
+    match role {
+        ShellRole::Greeter | ShellRole::Lock => true,
+        ShellRole::Panel
+        | ShellRole::Overview
+        | ShellRole::Switcher
+        | ShellRole::Notifications
+        | ShellRole::Launcher
+        | ShellRole::InputMethod => false,
+    }
+}
+
+/// How a window is shown when it is seen again after it was told it is
+/// suspended (the module's "Drawn anew").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShownAgain {
+    /// As it was, its last buffer at once: an application's window, a
+    /// part of the shell's.
+    AsItWas,
+    /// Only as it draws after it is told it is not suspended: a window of
+    /// a client of a role [`drawn_anew`], not withheld now.
+    DrawnAnew,
+    /// A window [`ShownAgain::DrawnAnew`] told it is suspended: left out of
+    /// every frame until it commits a buffer after it is told it is not.
+    Withheld,
+}
+
+impl ShownAgain {
+    /// How a window of a client of `role` is shown again: drawn anew where
+    /// its role is [`drawn_anew`]; a public or a sandboxed client's, of no
+    /// role, as it was.
+    #[must_use]
+    pub const fn of(role: Option<ShellRole>) -> Self {
+        match role {
+            Some(role) if drawn_anew(role) => Self::DrawnAnew,
+            Some(_) | None => Self::AsItWas,
+        }
+    }
+}
 
 /// What the last frame of the primary output found a person sees, with the
 /// buffers it was reckoned in.
@@ -118,7 +187,8 @@ impl Desktop {
     /// Finds what a person sees of the surfaces at `now_us`, after a frame
     /// of the primary output drew or found nothing to draw: what the
     /// clients' frame callbacks are answered by ([`Desktop::take_callbacks`]),
-    /// and what each application's window's suspension follows.
+    /// and what each application's window's suspension follows. A window
+    /// withheld is reckoned as drawn: seen where it would be.
     pub fn update_occlusion(&mut self, now_us: i64) {
         let mut exposure = mem::take(&mut self.occlusion.exposure);
         let mut exposed = mem::take(&mut self.occlusion.exposed);
@@ -130,7 +200,9 @@ impl Desktop {
             .map(|shown| View::of(&shown.output.state()))
             .collect();
         for view in &views {
-            let drawn: Vec<Drawn<'_>> = self.visible(view.area()).collect();
+            let drawn: Vec<Drawn<'_>> = self
+                .drawn_of(self.placed_withheld_too(), view.area())
+                .collect();
             let elements: Vec<_> = drawn
                 .iter()
                 .map(|drawn| paint::element(drawn, view))
@@ -190,7 +262,7 @@ impl Desktop {
     }
 
     /// Whether the last frame of the primary output found any of
-    /// `surface` seen.
+    /// `surface` seen -- of a window withheld, seen were it drawn.
     #[must_use]
     pub fn is_exposed(&self, surface: &ObjectId) -> bool {
         self.occlusion.exposed.contains(surface)
@@ -295,8 +367,14 @@ impl Desktop {
     /// Tells the window at `index` it is `suspended`, or not, at `now_us`,
     /// by a configure that changes nothing else; told it is, its callbacks
     /// that wait are answered at the next frame, for it to apply the
-    /// configure -- at once while dark, there being no frame.
+    /// configure -- at once while dark, there being no frame -- and a
+    /// window [`ShownAgain::DrawnAnew`] is withheld from then on, until it
+    /// commits a buffer after it is told it is not.
     fn tell_suspension(&mut self, index: usize, suspended: bool, now_us: i64) {
+        if suspended && self.windows[index].shown_again == ShownAgain::DrawnAnew {
+            self.windows[index].shown_again = ShownAgain::Withheld;
+            self.changed = self.changed.max(Changed::Pixels);
+        }
         let toplevel = &self.windows[index].toplevel;
         if suspended {
             let tree: HashSet<ObjectId> = surface_tree(toplevel.wl_surface())
@@ -331,5 +409,43 @@ impl Desktop {
         // A window held hidden is shown, so configured: its suspension
         // was set anew when it last went ([`super::focus::Gone`]).
         let _serial = toplevel.send_configure();
+    }
+
+    /// The window at `index` committed a buffer: where it is
+    /// withheld and was told since that it is not suspended, it is shown
+    /// again, as it drew on its return.
+    pub(super) fn committed_drawn(&mut self, index: usize) {
+        let window = &mut self.windows[index];
+        if window.shown_again == ShownAgain::Withheld && window.suspension != Suspension::Suspended
+        {
+            window.shown_again = ShownAgain::DrawnAnew;
+            self.changed = self.changed.max(Changed::Pixels);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_wayland_protocols::role::ShellRole;
+
+    use super::{ShownAgain, drawn_anew};
+
+    /// Verifies: R22.29. Technique: partition. Oracle: specification.
+    #[test]
+    fn only_the_greeter_s_and_the_lock_s_windows_are_drawn_anew() {
+        // Partition of every role: the two whose old picture is no picture
+        // to show on a return, and the rest, shown as they were.
+        for role in ShellRole::ALL {
+            let expected = matches!(role, ShellRole::Greeter | ShellRole::Lock);
+            assert_eq!(drawn_anew(role), expected, "{role:?}");
+            let shown = if expected {
+                ShownAgain::DrawnAnew
+            } else {
+                ShownAgain::AsItWas
+            };
+            assert_eq!(ShownAgain::of(Some(role)), shown, "{role:?}");
+        }
+        // A public or a sandboxed client's window, of no role.
+        assert_eq!(ShownAgain::of(None), ShownAgain::AsItWas);
     }
 }

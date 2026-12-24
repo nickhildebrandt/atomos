@@ -12,6 +12,14 @@
 //!   click or by the keys alone, and "Not listed?" below it.
 //! - **The prompt** ([`Prompt`]).
 //!
+//! **Suspended.** The compositor tells the window it is suspended once
+//! nobody has seen it for a while -- the screen dark, the session away
+//! (xdg-shell's `suspended`, a GTK window's `suspended` property) --
+//! and the window tells the greeter ([`Handlers::suspended`]). Told it is
+//! not, it draws itself anew: atomos's compositor shows the greeter's
+//! window again only as it draws after its return, never its picture from
+//! before (`atomos-compositor`'s `desktop::occlusion`).
+//!
 //! The pages cross-fade, the desktop's one motion for one view's state for
 //! another (decision 0257; `atomos_desktop_kit::motion::content`), where
 //! gnome-shell faded the list out and the prompt in. Escape goes back, as
@@ -57,6 +65,8 @@ pub struct Handlers {
     pub chose: Rc<dyn Fn(usize)>,
     /// The person asked to name an account.
     pub not_listed: Rc<dyn Fn()>,
+    /// The compositor told the window it is suspended: nobody sees it.
+    pub suspended: Rc<dyn Fn()>,
 }
 
 impl Default for Handlers {
@@ -64,6 +74,7 @@ impl Default for Handlers {
         Self {
             chose: Rc::new(drop::<usize>),
             not_listed: Rc::new(|| ()),
+            suspended: Rc::new(|| ()),
         }
     }
 }
@@ -138,6 +149,20 @@ impl Window {
             Some(gtk::NamedAction::new(&format!("{GROUP}.back"))),
         ));
         self.add_controller(escape);
+        self.connect_suspended_notify(Self::suspension_changed);
+    }
+
+    /// The window's suspension changed (GTK's `suspended`, the toplevel's
+    /// state as the compositor tells it): suspended, the greeter is told;
+    /// no longer, the window draws itself anew, by which the compositor
+    /// shows it again.
+    fn suspension_changed(&self) {
+        if self.is_suspended() {
+            let suspended = self.imp().handlers.borrow().suspended.clone();
+            suspended();
+        } else {
+            self.queue_draw();
+        }
     }
 
     /// The accessibility and power menus, and their actions: the power

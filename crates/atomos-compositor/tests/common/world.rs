@@ -333,6 +333,13 @@ impl<S: Screen> World<S> {
         Self::of_client(session, connection, queue, Some(clock))
     }
 
+    /// [`World::serving_stepped`], its client served in `role` as a shell's
+    /// component is.
+    pub(crate) fn shell_stepped(mut session: Session<S>, role: ShellRole, clock: Stepped) -> Self {
+        let (connection, queue) = connect(&mut session, Some(role));
+        Self::of_client(session, connection, queue, Some(clock))
+    }
+
     /// `session` made a kiosk's as `kiosk` says, and a client connected to
     /// it as the kiosk's program connects.
     pub(crate) fn kiosk(session: Session<S>, kiosk: Kiosk) -> Self {

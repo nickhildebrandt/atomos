@@ -420,6 +420,7 @@ atomos-config = { path = "crates/atomos-config", version = "0.1.0" }
 atomos-confinement = { path = "crates/atomos-confinement", version = "0.1.0" }
 atomos-conformance = { path = "crates/atomos-conformance", version = "0.1.0" }
 atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
+atomos-compositor = { path = "crates/atomos-compositor", version = "0.1.0" }
 atomos-cyclonedx = { path = "crates/atomos-cyclonedx", version = "0.1.0" }
 atomos-debian = { path = "crates/atomos-debian", version = "0.1.0" }
 atomos-device-simulator = { path = "crates/atomos-device-simulator", version = "0.1.0" }
