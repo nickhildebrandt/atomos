@@ -42,11 +42,11 @@
 
 #![forbid(unsafe_code)]
 
-pub mod accepted;
 mod accuracy;
 mod attributes;
 mod binaries;
 mod blessing;
+pub mod budgets;
 mod cargo_lock;
 mod catalogue;
 mod change;
@@ -412,7 +412,7 @@ pub enum Set {
     /// program, every YAML file beneath a place of the YAML differential, no
     /// secret printed, the desktop's one motion, the specification of
     /// requirements, no conflict's marker, an index's id naming one row, a text
-    /// format's refusal naming its place, the bench's accepted slowdowns, no
+    /// format's refusal naming its place, the one table of budgets, no
     /// `unwrap` or `expect` outside the tests, an error's form, how a test is
     /// written, the inventory of the tests held to the tables and lists that
     /// name it, one public path an item, no file longer than the limit and no
@@ -552,7 +552,7 @@ pub const RULES: &[Rule] = &[
     accuracy::RULE,
     properties::RULE,
     catalogue::RULE,
-    accepted::RULE,
+    budgets::ROWS,
     surfaces::RULE,
     lengths::RULE,
     temporary_code::RULE,
@@ -891,7 +891,7 @@ mod tests {
         "C-ACCURACY-1",
         "C-TESTCODE-5",
         "C-BEHAVIOUR-1",
-        "C-BENCH-1",
+        "C-BUDGETS-1",
         "C-SURFACE-1",
         "C-LENGTH-1",
         "C-TEMPORARY-1",
@@ -939,7 +939,7 @@ mod tests {
         "C-TESTCODE-4",
         "C-ORACLES-1",
         "C-ORACLES-2",
-        "C-BUDGET-1",
+        "C-BUDGETS-3",
         "C-LICENCE-2",
         "C-PROCESSOR-1",
         "C-LANGUAGE-1",
@@ -1745,7 +1745,7 @@ mod tests {
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
-            tree.insert("ci/bench-accepted.tsv", text.as_bytes());
+            tree.insert("ci/budgets.tsv", text.as_bytes());
             tree.insert("docs/planning/roadmap.md", text.as_bytes());
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
@@ -1786,7 +1786,7 @@ mod tests {
                 prop_assert!(
                     finding.path.starts_with("crates/")
                         || finding.path.starts_with("docs/")
-                        || finding.path == "ci/bench-accepted.tsv"
+                        || finding.path == "ci/budgets.tsv"
                         || [owners::TABLE, owners::CLIPPY, owners::DENY]
                             .contains(&finding.path.as_str())
                         || absent

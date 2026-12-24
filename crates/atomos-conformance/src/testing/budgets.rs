@@ -3,22 +3,25 @@
 //! §5d rule 45: an absolute budget -- the code's cost held to a number of
 //! processor time, not a share of a reference beside it -- is judged
 //! through the one judgement, `atomos_testkit::budget::Absolute`, and is a
-//! row of `ci/absolute-budgets.tsv`, which the `budgets` stage of stage 3
-//! runs one program at a time on a machine reserved for it. On a shared
-//! machine the judgement leaves a budget not judged where too few of its
-//! runs had their core to themselves; on the reserved one too few fail it.
-//! A budget no row names would be judged nowhere strictly.
+//! row of `ci/budgets.tsv` that the judgement measures, scoped to its test,
+//! which the `budgets` stage of stage 3 runs one program at a time on a
+//! machine reserved for it. On a shared machine the judgement leaves a
+//! budget not judged where too few of its runs had their core to
+//! themselves; on the reserved one too few fail it. A budget no row names
+//! would be judged nowhere strictly.
 //!
-//! So the rule holds the list and the code to each other, both ways, by
-//! name: each `Absolute` a file of the crates declares -- its name and a
-//! brace, a struct's literal -- names its test as a string (`test:`), the
-//! name each run apart is run again by, and a row of its crate names that
-//! test, in the target the file is of (a file under `tests/<name>` is of
-//! `test/<name>`, one under `src/` of the crate's library); and each row's
-//! test is the test of an `Absolute` of its crate and target. The
+//! So the rule holds the table's absolute budgets and the code to each
+//! other, both ways, by name: each `Absolute` a file of the crates declares
+//! -- its name and a brace, a struct's literal -- names its test as a
+//! string (`test:`), the name each run apart is run again by, and an
+//! absolute budget's row names that test in its scope, of the file's crate
+//! and in the target the file is of (a file under `tests/<name>` is of
+//! `test/<name>`, one under `src/` of the crate's library); and each such
+//! row's test is the test of an `Absolute` of its crate and target. The
 //! judgement's own module, whose tests judge runs made up for them,
 //! declares none of the product's. That the row's program lists the test,
 //! and that it ran, the stage itself says: a test it cannot run fails it.
+//! A row out of the table's form is C-BUDGETS-1's, and read here as none.
 //!
 //! And a budget written by hand, past the judgement, is found by what it
 //! reads: test code -- a file of tests, or an item a test's attribute
@@ -32,6 +35,7 @@
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 use super::{crate_of, sources};
+use crate::budgets::{ABSOLUTE, Tested};
 use crate::listed::Listed;
 use crate::syntax::{is_punct, is_test_attribute, place, string_value};
 use crate::test_code::{CRATES, TestCode};
@@ -40,12 +44,12 @@ use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rule 45";
 
-/// The list the `budgets` stage runs, from the root.
-const LIST: &str = "ci/absolute-budgets.tsv";
+/// The table of budgets, whose absolute budgets the `budgets` stage runs.
+const LIST: &str = crate::budgets::LIST;
 
-/// A row of the list, as its header writes it.
-const FORM: &str = "<crate>, a tab, <target> as cargo names it (test/<name> or lib/<name>), a \
-                    tab, <test> as its program lists it, a tab, the budget and its source";
+/// An absolute budget's scope, as the table's head writes it.
+const FORM: &str = "test:<crate>/<target>/<test>, the target as cargo names it (test/<name> or \
+                    lib/<name>) and the test as its program lists it";
 
 /// The judgement's own module, whose tests' budgets are made up.
 const JUDGEMENT: &str = "crates/atomos-testkit/src/budget/";
@@ -257,12 +261,48 @@ fn unsaid(readers: &Listed, reading: &[(&str, (usize, usize))]) -> Vec<Finding> 
     findings
 }
 
-/// Every absolute budget no row names the test of, and every row that names
-/// no absolute budget's test of its crate and target.
+/// The absolute budgets of the table of `tree`, each the test its scope
+/// names and its line; and the findings of the rows whose scope names none.
+/// A table that is no text or a row out of its form is C-BUDGETS-1's, and
+/// no row here.
+fn absolute(tree: &Tree) -> (Vec<(Tested, usize)>, Vec<Finding>) {
+    let text = tree
+        .file(LIST)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .unwrap_or_default();
+    let mut rows = Vec::new();
+    let mut findings = Vec::new();
+    for budget in crate::budgets::read(text)
+        .into_iter()
+        .filter_map(Result::ok)
+    {
+        if !budget.is_absolute() {
+            continue;
+        }
+        match Tested::written(&budget.scope) {
+            Some(tested) => rows.push((tested, budget.line)),
+            None => findings.push(Finding {
+                path: LIST.to_owned(),
+                line: budget.line,
+                column: 0,
+                rule: ID,
+                message: format!(
+                    "{}: an absolute budget, measured by {ABSOLUTE}, whose scope {} names no \
+                     test: write {FORM}",
+                    budget.id, budget.scope
+                ),
+            }),
+        }
+    }
+    (rows, findings)
+}
+
+/// Every absolute budget no row names the test of, and every absolute
+/// budget's row that names no absolute budget's test of its crate and
+/// target.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (listed, mut findings) = Listed::read(tree, LIST, 3, ID, FORM);
-    let (readers, unformed) = Listed::read(tree, READERS, 2, ID, READER_FORM);
-    findings.extend(unformed);
+    let (rows, unscoped) = absolute(tree);
+    let (readers, mut findings) = Listed::read(tree, READERS, 2, ID, READER_FORM);
     let (files, unread) = sources(tree, ID, |path| !path.starts_with(JUDGEMENT));
     findings.extend(unread);
     let code = TestCode::of(tree);
@@ -286,9 +326,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
         budgets.extend(declared.into_iter().map(|budget| (path, budget)));
     }
     findings.extend(unsaid(&readers, &reading));
-    let rows = listed.rows();
-    let names = |row: &[String], path: &str, test: Option<&str>| {
-        crate_of(path).1 == row[0] && test == Some(row[2].as_str()) && of_target(path, &row[1])
+    let names = |row: &Tested, path: &str, test: Option<&str>| {
+        crate_of(path).1 == row.krate
+            && test == Some(row.test.as_str())
+            && of_target(path, &row.target)
     };
     for (path, ((line, column), test)) in &budgets {
         if rows
@@ -304,8 +345,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
             Some(test) => format!(
                 "an absolute budget whose test {test} no row of {LIST} names in this file's \
-                 target, so that no stage judges it on a machine reserved for it: add its row \
-                 ({FORM})"
+                 target, so that no stage judges it on a machine reserved for it: add its row, \
+                 a cpu-gate measured by {ABSOLUTE} whose scope is {FORM}"
             ),
         };
         findings.push(Finding {
@@ -324,50 +365,55 @@ fn check(tree: &Tree) -> Vec<Finding> {
             rule: ID,
             message,
         };
-        if !row[1]
+        if !row
+            .target
             .split_once('/')
-            .is_some_and(|(kind, name)| KINDS.contains(&kind) && !name.is_empty())
+            .is_some_and(|(kind, _)| KINDS.contains(&kind))
         {
             findings.push(finding(format!(
                 "names the target {}, which is no test/<name> or lib/<name> as cargo names a \
                  target of tests",
-                row[1]
+                row.target
             )));
         }
         if !budgets
             .iter()
-            .any(|(path, (_, test))| names(row, path, test.as_deref()))
+            .any(|(path, (_, test))| names(&row, path, test.as_deref()))
         {
             findings.push(finding(format!(
                 "names {} of {} in {}, which no absolute budget of that target of {CRATES}{} \
                  names as its test (atomos_testkit::budget::Absolute's `test`): take the row \
                  off, or judge the test's budget through it",
-                row[2], row[1], row[0], row[0]
+                row.test, row.target, row.krate, row.krate
             )));
         }
     }
+    findings.extend(unscoped);
     findings
 }
 
-/// The list's header, as the cases write it.
-const HEADER: &str = "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n";
+/// The table's head, as the cases write it.
+const HEADER: &str = "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
+                      instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
 
 /// The rule's id (decision 0279), beside §5d rule 45 in CONTRIBUTING.
-const ID: &str = "C-BUDGET-1";
+const ID: &str = "C-BUDGETS-3";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: PARAGRAPH,
     holds: "every absolute budget is judged through atomos_testkit::budget::Absolute and named \
-            by a row of ci/absolute-budgets.tsv as the test its `test` names, which the budgets \
-            stage runs, and every row names the test of one; a test that reads processor time \
-            without one is a row of ci/processor-time-tests.tsv, by the kind of its reading",
-    // Positive (decision 0279): the list is what the code declares, both
-    // ways, and the stage that runs it says each test ran.
+            by a row of ci/budgets.tsv that the judgement measures, its scope the test its \
+            `test` names, which the budgets stage runs, and every such row names the test of \
+            one; a test that reads processor time without one is a row of \
+            ci/processor-time-tests.tsv, by the kind of its reading",
+    // Positive (decision 0279): the table's absolute budgets are what the
+    // code declares, both ways, and the stage that runs them says each test
+    // ran.
     class: Class::Positive,
     set: Set::Lint,
-    // The list against the code, both ways: a row's finding rests on every
+    // The table against the code, both ways: a row's finding rests on every
     // file a test of its name could be in.
     reach: Reach::Tree,
     places: &[CRATES, LIST, READERS],
@@ -392,9 +438,16 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n\
-                     atomos-a\ttest/speed\tthe_work_keeps_its_budget\tten milliseconds\n\
-                     atomos-a\ttest/other\tthe_work_that_went\tten milliseconds\n",
+                    "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
+                     instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+                     speed\twork\tprocessor-seconds\t\
+                     test:atomos-a/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
+                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     other\twork\tprocessor-seconds\t\
+                     test:atomos-a/test/other/the_work_that_went\tcpu-gate\t<= 0.01\t\
+                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n",
                 ),
                 (
                     "crates/atomos-a/tests/speed.rs",
@@ -410,14 +463,29 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a row of another crate's test, of another target, and of no target of tests",
+            name: "a row of another crate's test, of another target, of no target of tests, and \
+                   one whose scope names no test",
             files: &[
                 (
                     LIST,
-                    "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n\
-                     atomos-b\ttest/speed\tthe_work_keeps_its_budget\tten milliseconds\n\
-                     atomos-a\ttest/slow\tthe_work_keeps_its_budget\tten milliseconds\n\
-                     atomos-a\tbin/speed\tthe_work_keeps_its_budget\tten milliseconds\n",
+                    "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
+                     instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+                     crate\twork\tprocessor-seconds\t\
+                     test:atomos-b/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
+                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     target\twork\tprocessor-seconds\t\
+                     test:atomos-a/test/slow/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
+                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     kind\twork\tprocessor-seconds\t\
+                     test:atomos-a/bin/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
+                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     untested\twork\tprocessor-seconds\t\
+                     test:atomos-a/test/speed\tcpu-gate\t<= 0.01\t\
+                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n",
                 ),
                 (
                     "crates/atomos-a/tests/speed.rs",
@@ -458,10 +526,24 @@ pub(crate) const RULE: Rule = Rule {
         files: &[
             (
                 LIST,
-                "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n\
-                 atomos-a\ttest/speed\tthe_work_keeps_its_budget\tten milliseconds\n\
-                 atomos-b\ttest/confined\tthe_frame_keeps_its_budget\ta hundred milliseconds\n\
-                 atomos-c\tlib/atomos_c\tway::tests::the_frame_is_converted_in_time\ta frame\n",
+                "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
+                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+                 speed\twork\tprocessor-seconds\t\
+                 test:atomos-a/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
+                 alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                 STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                 frame\twork\tprocessor-seconds\t\
+                 test:atomos-b/test/confined/the_frame_keeps_its_budget\tcpu-gate\t<= 0.1\t\
+                 alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                 STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\ta hundred ms\n\
+                 conversion\twork\tprocessor-seconds\t\
+                 test:atomos-c/lib/atomos_c/way::tests::the_frame_is_converted_in_time\t\
+                 cpu-gate\t<= 0.033\talone\t\
+                 crates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
+                 STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\ta frame\n\
+                 stage-one\tthe commit tier's processor time\tprocessor-seconds\tstage:commit\t\
+                 cpu-gate\t<= 230\tthe spread\tcrates/atomos-ci/src/times.rs::said\t0220\t\
+                 STD-BUILD-09\tcrates/atomos-ci/src/times.rs::fails\tno absolute budget\n",
             ),
             (
                 "crates/atomos-a/tests/speed.rs",
@@ -530,9 +612,10 @@ mod tests {
 
     /// Verifies: REQ-CI-6086. Technique: partition (a budget no row names,
     /// one that names no test, a row of a test no budget names, of another
-    /// crate's test, of another target, of no target of tests). Oracle:
-    /// specification -- §5d rule 45, the list is what the code declares,
-    /// both ways, by name.
+    /// crate's test, of another target, of no target of tests, of a scope
+    /// that names no test; and passing, a row of another instrument).
+    /// Oracle: specification -- §5d rule 45, the table's absolute budgets
+    /// are what the code declares, both ways, by name.
     #[test]
     fn every_absolute_budget_is_a_row_and_every_row_an_absolute_budget_s_test() {
         let [missing, gone, misplaced, _] = RULE.breakers else {
@@ -543,7 +626,7 @@ mod tests {
         assert!(
             missing[0].starts_with(
                 "crates/atomos-a/tests/speed.rs:2: an absolute budget whose test \
-                 the_work_keeps_its_budget no row of ci/absolute-budgets.tsv names"
+                 the_work_keeps_its_budget no row of ci/budgets.tsv names"
             ),
             "{missing:?}"
         );
@@ -557,8 +640,8 @@ mod tests {
         assert_eq!(
             gone,
             [
-                "ci/absolute-budgets.tsv:4: names the_work_that_went of test/other in atomos-a, \
-                 which no absolute budget of that target of crates/atomos-a names as its test \
+                "ci/budgets.tsv:4: names the_work_that_went of test/other in atomos-a, which no \
+                 absolute budget of that target of crates/atomos-a names as its test \
                  (atomos_testkit::budget::Absolute's `test`): take the row off, or judge the \
                  test's budget through it"
             ],
@@ -571,16 +654,25 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "crates/atomos-a/tests/speed.rs:2",
-                "ci/absolute-budgets.tsv:3",
-                "ci/absolute-budgets.tsv:4",
-                "ci/absolute-budgets.tsv:5",
-                "ci/absolute-budgets.tsv:5",
+                "ci/budgets.tsv:3",
+                "ci/budgets.tsv:4",
+                "ci/budgets.tsv:5",
+                "ci/budgets.tsv:5",
+                "ci/budgets.tsv:6",
             ],
             "{misplaced:?}"
         );
         assert!(misplaced[1].contains("of crates/atomos-b names"));
         assert!(misplaced[2].contains("of test/slow in atomos-a"));
         assert!(misplaced[3].contains("names the target bin/speed, which is no test/<name>"));
+        assert_eq!(
+            misplaced[5],
+            "ci/budgets.tsv:6: untested: an absolute budget, measured by \
+             crates/atomos-testkit/src/budget/mod.rs::judged_where, whose scope \
+             test:atomos-a/test/speed names no test: write test:<crate>/<target>/<test>, the \
+             target as cargo names it (test/<name> or lib/<name>) and the test as its program \
+             lists it"
+        );
         assert_eq!(found(&RULE, RULE.passers[0].files), Vec::<String>::new());
     }
 
