@@ -12,8 +12,8 @@ description = "The atomos Desktop's session manager (decision 0209): the subset 
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+desktop = true
 role = "service"
-session = true
 
 [dependencies]
 # D-Bus without GLib: the person's session bus it serves on, logind on the

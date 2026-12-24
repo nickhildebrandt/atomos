@@ -797,7 +797,7 @@ pub fn scan_service() -> Service {
 /// its socket.
 fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(SCAN_SERVICE))?;
-    systemd::install(build.image, &scan_service())
+    systemd::install(build.image, ID, &scan_service())
 }
 
 /// What the desktop installs: the browser, the compositor's packages, and
@@ -1584,8 +1584,10 @@ mod tests {
             for line in [
                 "Requires=atomos-scand.socket\n".to_owned(),
                 "After=atomos-scand.socket\n".to_owned(),
-                "Type=notify\nStandardInput=socket\nStandardOutput=journal\n\
-                 StandardError=journal\n"
+                // A workload, as every service not declared in the base is
+                // (decision 0152).
+                "Type=notify\nSlice=workload.slice\nStandardInput=socket\n\
+                 StandardOutput=journal\nStandardError=journal\n"
                     .to_owned(),
                 "ExecStart=/usr/lib/atomos/atomos-scand\n".to_owned(),
                 "Restart=on-failure\n".to_owned(),

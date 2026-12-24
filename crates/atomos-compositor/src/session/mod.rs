@@ -1150,7 +1150,10 @@ impl<S: Screen> Session<S> {
     /// Where the client cannot be served.
     pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), io::Error> {
         self.input.set_keys(Keys::Greeter);
-        self.insert_shell_client(stream, ShellRole::Greeter)
+        // Served before its program starts, which is handed the other end:
+        // no process is named for it yet, so a greeter that stops answering
+        // has its connection closed rather than its process ended.
+        self.insert_shell_client(stream, ShellRole::Greeter, None)
     }
 
     /// How the greeter ended, where the session stopped with it: the

@@ -8,14 +8,14 @@
 //! overview, the switcher, the close dialog -- is marked stale in every
 //! component's outbox, and once a component's connection has room, the next
 //! piece tells it the newest state of what is stale, in one order: the
-//! windows by number, then their slots by number, then the five values. What a component has
-//! not read yet is never queued, so a component that reads slowly costs
-//! the compositor what the state holds and no more, however much changed:
-//! a window whose title changed a thousand times while it waited is told
-//! once, as it is then. Mosh's State Synchronization Protocol (Winstein and
-//! Balakrishnan, USENIX ATC 2012) keeps a terminal's screen so over a slow
-//! network: the newest state, sent as the reader can take it, never the
-//! frames between.
+//! windows by number, then their slots by number, then the five values.
+//! What a component has not read yet is never queued, so a component that
+//! reads slowly costs the compositor what the state holds and no more,
+//! however much changed: a window whose title changed a thousand times
+//! while it waited is told once, as it is then. Mosh's State
+//! Synchronization Protocol (Winstein and Balakrishnan, USENIX ATC 2012)
+//! keeps a terminal's screen so over a slow network: the newest state, sent
+//! as the reader can take it, never the frames between.
 //!
 //! One pass over the stale -- windows, slots, values -- may take several
 //! pieces, each [`super::PIECE_BYTES`] at the most. A component bound is
@@ -344,8 +344,8 @@ impl Outbox {
     /// Tells the values that are stale, from the one of index `from` on:
     /// the workspaces, the focus, the overview, the switcher and the close
     /// dialog, in that order; the focus, the switcher and the close dialog
-    /// wait while they name a window not told the component yet. False where the piece is full, the cursor
-    /// on the value it ends before.
+    /// wait while they name a window not told the component yet. False
+    /// where the piece is full, the cursor on the value it ends before.
     fn tell_values(&mut self, state: &State, piece: &mut Piece, from: usize) -> bool {
         let unknown =
             |window: &u32| state.windows.contains_key(window) && !self.windows.contains(window);
@@ -499,6 +499,7 @@ mod tests {
         assert_eq!(wire_bytes(&Event::WindowClosed { window: 3 }), 12);
         assert_eq!(wire_bytes(&Event::Focus { window: 3 }), 12);
         assert_eq!(wire_bytes(&Event::Overview { shown: 1 }), 12);
+        assert_eq!(wire_bytes(&Event::CloseDialog { window: 3 }), 12);
         assert_eq!(
             wire_bytes(&Event::Workspaces {
                 count: 2,
@@ -574,6 +575,7 @@ mod tests {
                 "focus 5",
                 "overview 0",
                 "switcher [] 0",
+                "close dialog 0",
                 "done"
             ]
         );
@@ -668,8 +670,8 @@ mod tests {
     fn a_reference_to_a_window_not_told_waits_for_it() {
         // A window whose number comes before where the pass stands -- a
         // number given again after u32::MAX -- shown while the pass goes on,
-        // with its slot, the focus and the switcher's entry naming it: none
-        // of them told before it.
+        // with its slot, the focus, the switcher's entry and the close dialog
+        // naming it: none of them told before it.
         let mut state = State::new();
         state.windows.insert(10, titled("ten"));
         state.windows.insert(20, titled("twenty"));
@@ -687,6 +689,8 @@ mod tests {
             chosen: 0,
         };
         outbox.stale(Changed::Switcher);
+        state.close_dialog = 5;
+        outbox.stale(Changed::CloseDialog);
         let rest = lines(&outbox.piece(&state, usize::MAX));
         assert_eq!(
             rest,
@@ -705,6 +709,7 @@ mod tests {
                 "slot 5 1,2 30x40",
                 "focus 5",
                 "switcher [5, 0, 0, 0, 20, 0, 0, 0] 0",
+                "close dialog 5",
                 "done",
             ]
         );
@@ -831,6 +836,9 @@ mod tests {
             Overview(bool),
             Workspaces(u32, u32),
             Switcher(Vec<u32>),
+            /// The close dialog shown over the window of this number, 0
+            /// none.
+            CloseDialog(u32),
             /// The overview laid out anew: every window's slot moved to
             /// the column of this generation.
             Layout(i32),
@@ -847,6 +855,7 @@ mod tests {
                 1 => any::<bool>().prop_map(Step::Overview),
                 1 => (1..4_u32, 0..3_u32).prop_map(|(count, active)| Step::Workspaces(count, active)),
                 1 => prop::collection::vec(window, 0..4).prop_map(Step::Switcher),
+                1 => (0..=12_u32).prop_map(Step::CloseDialog),
                 1 => (2..64_i32).prop_map(Step::Layout),
                 4 => (1..400_usize).prop_map(Step::Piece),
             ]
@@ -1104,6 +1113,10 @@ mod tests {
                     state.switching = Switching { windows, chosen: 0 };
                     outbox.stale(Changed::Switcher);
                 }
+                Step::CloseDialog(window) => {
+                    state.close_dialog = window;
+                    outbox.stale(Changed::CloseDialog);
+                }
                 Step::Layout(column) => {
                     let windows: Vec<u32> = state.windows.keys().copied().collect();
                     for window in windows {
@@ -1158,8 +1171,9 @@ mod tests {
                 }
                 // Told on with the smallest budget, one event a piece, the
                 // component comes to know the state in a bounded number of
-                // pieces: two passes over what there is.
-                let bound = 2 * (2 * state.windows.len() + 12 + 2 * 12 + 4) + 4;
+                // pieces: two passes over what there is, the five values
+                // among it.
+                let bound = 2 * (2 * state.windows.len() + 12 + 2 * 12 + 5) + 4;
                 let mut pieces = 0;
                 while outbox.is_waiting() {
                     prop_assert!(pieces < bound, "not told everything in {} pieces", bound);

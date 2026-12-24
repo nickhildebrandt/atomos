@@ -546,6 +546,7 @@ mod tests {
     // Technique: property -- any IPv4 address, any prefix of 32 at most,
     // held or not. Oracle: relation, the round trip through its writing.
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_scanner_named_as_the_test_writes_it_is_read_back(
             octets in any::<[u8; 4]>(),

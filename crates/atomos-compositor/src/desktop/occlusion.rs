@@ -116,6 +116,7 @@ pub const fn drawn_anew(role: ShellRole) -> bool {
         ShellRole::Panel
         | ShellRole::Overview
         | ShellRole::Switcher
+        | ShellRole::CloseDialog
         | ShellRole::Notifications
         | ShellRole::Launcher
         | ShellRole::InputMethod => false,

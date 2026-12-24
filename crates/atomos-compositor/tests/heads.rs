@@ -806,9 +806,16 @@ fn passage_drawn(at: (f64, f64), to: (f64, f64)) -> ([Vec<i64>; 2], [f64; 2]) {
         .clone()
         .map(|times| times.len());
     // Until it names no time, every monitor having drawn what it was
-    // asked: ten passages' time at the most.
+    // asked: ten passages' time at the most. The key asked the window's
+    // client whether it answers, and no client is read here: the bound of
+    // that question, past the passage, is no time of the passage's.
     let until_us = world.now_us() + 10 * ANIMATION_US;
-    while world.now_us() < until_us && world.step() {}
+    while world
+        .session
+        .deadline()
+        .is_some_and(|deadline| deadline < until_us)
+        && world.step()
+    {}
     let screen = world.session.screen();
     let times = [0, 1].map(|head| screen.times[head][before[head]..].to_vec());
     (times, screen.progress)

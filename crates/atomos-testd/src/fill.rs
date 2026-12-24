@@ -31,6 +31,9 @@ use std::process::ExitCode;
 /// write to the file.
 const CHUNK: usize = 16 << 20;
 
+/// The words in a chunk.
+const WORDS: usize = CHUNK / size_of::<u64>();
+
 /// The generator's seed: any but zero, the one state xorshift never
 /// leaves.
 const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -39,9 +42,11 @@ const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 const NO_SPACE: i32 = 28;
 
 /// `fill-memory [<file>]`: with no file, the attacker's own memory filled
-/// a chunk at a time and held until the attacker is stopped or killed --
-/// by the bound it meets; with a file, the file written until the file
-/// system refuses it, and `atomos-testd filled <n> bytes of <file>` said.
+/// a chunk at a time and held until the attacker is killed -- by the
+/// bound it meets -- or stopped, a chunk its memory refused asked for
+/// again at once, as [`crate::threads::held_until_stopped`] holds threads;
+/// with a file, the file written until the file system refuses it, and
+/// `atomos-testd filled <n> bytes of <file>` said.
 #[expect(
     clippy::print_stdout,
     clippy::print_stderr,
@@ -51,12 +56,26 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
     let mut words = Words::new(SEED);
     match arguments {
         [] => {
-            let mut held: Vec<Vec<u8>> = Vec::new();
-            loop {
-                let mut chunk = vec![0_u8; CHUNK];
-                words.fill(&mut chunk);
+            // Freed before the holder ends, as a stopped holder's memory is
+            // the machine's again.
+            let mut held: Vec<Vec<u64>> = Vec::new();
+            let unit = format!("chunks of {} MiB", CHUNK >> 20);
+            let spawn = || {
+                held.try_reserve(1)?;
+                let mut chunk = Vec::new();
+                chunk.try_reserve_exact(WORDS)?;
+                chunk.extend(std::iter::repeat_with(|| words.next()).take(WORDS));
                 held.push(chunk);
-            }
+                Ok::<(), std::collections::TryReserveError>(())
+            };
+            crate::exited(
+                "fill-memory",
+                crate::threads::held_until_stopped(
+                    (&unit, usize::MAX),
+                    spawn,
+                    &crate::threads::SIGTERM,
+                ),
+            )
         }
         [file] => match filled(file, &mut words) {
             Ok(written) => {
@@ -79,25 +98,19 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
 }
 
 /// `file` made and written with `words` until its file system is full:
-/// how many bytes it took.
+/// how many bytes it took, the file's length then -- a refused write's
+/// part as well.
 fn filled(file: &str, words: &mut Words) -> Result<u64, std::io::Error> {
     let mut out = std::fs::File::create(file)?;
     let mut chunk = vec![0_u8; CHUNK];
-    let mut written = 0_u64;
     loop {
         words.fill(&mut chunk);
-        let mut rest = &chunk[..];
-        while !rest.is_empty() {
-            match out.write(rest) {
-                Ok(0) => return Ok(written),
-                Ok(taken) => {
-                    written += taken as u64;
-                    rest = &rest[taken..];
-                }
-                Err(error) if error.raw_os_error() == Some(NO_SPACE) => return Ok(written),
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(error),
-            }
+        if let Err(error) = out.write_all(&chunk) {
+            return if error.raw_os_error() == Some(NO_SPACE) {
+                Ok(out.metadata()?.len())
+            } else {
+                Err(error)
+            };
         }
     }
 }
@@ -136,7 +149,7 @@ impl Words {
 
 #[cfg(test)]
 mod tests {
-    use super::{SEED, Words, filled};
+    use super::{CHUNK, SEED, Words, filled};
 
     #[test]
     fn no_page_it_fills_repeats_a_word_or_another_page() {
@@ -175,5 +188,38 @@ mod tests {
         assert_eq!(filled("/dev/full", &mut words).ok(), Some(0));
         // A file where none can be made is said.
         assert!(filled("/proc/atomos-nowhere/file", &mut words).is_err());
+    }
+
+    #[test]
+    fn a_write_refused_for_anything_but_a_full_file_system_is_an_error() {
+        // A pipe, opened by its path as a file is, whose reader takes one
+        // chunk and goes: the first chunk is written whole, the next
+        // refused for want of a reader (EPIPE) -- an error, not a count of
+        // what the file took, as no file system is full.
+        use std::io::Read as _;
+        use std::os::fd::AsRawFd as _;
+
+        let (mut reader, writer) = std::io::pipe().expect("a pipe");
+        let path = format!("/proc/self/fd/{}", writer.as_raw_fd());
+        let reading = std::thread::spawn(move || {
+            let mut taken = vec![0_u8; CHUNK];
+            reader.read_exact(&mut taken).map(|()| taken)
+        });
+        let mut words = Words::new(SEED);
+        let refused = filled(&path, &mut words).expect_err("refused");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::BrokenPipe,
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let taken = reading
+            .join()
+            .expect("the reader ended")
+            .expect("one chunk read");
+        let mut first = vec![0_u8; CHUNK];
+        Words::new(SEED).fill(&mut first);
+        assert!(taken == first, "the first chunk arrived whole");
+        drop(writer);
     }
 }

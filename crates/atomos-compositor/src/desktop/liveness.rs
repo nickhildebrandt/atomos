@@ -601,8 +601,14 @@ fn named(window: &super::Window) -> String {
     let name = window
         .toplevel
         .app_id()
+        .map(|app_id| app_id.as_str().to_owned())
         .filter(|app_id| !app_id.is_empty())
-        .or_else(|| window.toplevel.title().map(|title| format!("{title:?}")))
+        .or_else(|| {
+            window
+                .toplevel
+                .title()
+                .map(|title| format!("{:?}", title.as_str()))
+        })
         .unwrap_or_else(|| "an app without a name".to_owned());
     format!("{name} (window {})", window.number.0)
 }

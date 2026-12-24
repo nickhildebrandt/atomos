@@ -34,7 +34,9 @@ use atomos_modulekit::step::Step;
 use atomos_signer::admission::{ADMISSIONS, Admissions};
 
 use crate::account::{self, Account};
-use crate::systemd::{self, Kind, Listening, Network, Pids, Restart, Service, TpmRole, User};
+use crate::systemd::{
+    self, Framing, Kind, Listening, Network, Pids, Restart, Service, TpmRole, User,
+};
 
 /// The name the build log uses.
 pub const ID: ModuleId = ModuleId::new("signer");
@@ -78,6 +80,8 @@ pub fn service() -> Service {
             mode: 0o666,
             // Root's, as the socket of every caller is.
             owner: None,
+            // A request and its answer each one record.
+            framing: Framing::Records,
         }),
         early: true,
         // It judges each caller by the unit `/proc/<pid>/cgroup` names, of

@@ -150,9 +150,9 @@ fn the_studio_s_workloads_are_said_once_with_their_lines() {
         "{stdout}"
     );
     for line in [
-        "\u{2502} workload wiki             runs                   2 copies (line 145)",
+        "\u{2502} workload wiki             runs                   2 copies (line 148)",
         "\u{2502} workload wiki             placement              spread by the scheduler",
-        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 131)",
+        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 134)",
         "\u{2502} bucket wiki-attachments   placement              across the object storage's \
          servers",
     ] {

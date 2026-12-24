@@ -451,6 +451,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Any bytes a record may hold read as locked, but the one unlocked
         // byte alone: no content a record could be left with by a crash,
         // a stray write or a truncation reads as unlocked unless it is

@@ -1108,9 +1108,11 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
-        plain(said).contains(UNLOCKED_AGAIN)
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{UNLOCKED_AGAIN:?}"),
+        Timeout::Boot.duration(),
+        |said| plain(said).contains(UNLOCKED_AGAIN),
+    ));
     let lines = the_session_s_lines(&said);
     assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
     let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");

@@ -3,8 +3,11 @@
 //! `atomos-testd hold-threads`, the attack of `exhaustion:thread_bomb`
 //! (decision 0152): the threads it holds until it is stopped, its asking
 //! again at once after a refusal while the machine beside it still answers,
-//! and its arguments refused where they are not a most. Each wait is for a
-//! line it says or for its end, never for a while.
+//! and its arguments refused where they are not a most. And `fill-memory`,
+//! the attack of `exhaustion:memory_bomb` and `memory_files`, held as the
+//! threads are: its own memory filled until it is stopped, and a file until
+//! its file system is full. Each wait is for a line it says or for its end,
+//! never for a while.
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Stdio};
@@ -124,4 +127,73 @@ fn arguments_that_are_not_a_most_are_refused() {
             "hold-threads: usage: hold-threads <most>\n"
         );
     }
+}
+
+/// The bound of its data a memory filler is held to in these tests: as a
+/// workload's bound of memory, met within a few of its chunks.
+const DATA: u64 = 256 << 20;
+
+#[test]
+fn a_memory_filler_refused_asks_again_and_says_what_it_held_once_stopped() {
+    // Its own memory, bounded by its limit of data (RLIMIT_DATA), which
+    // refuses an allocation over it -- where a workload's bound kills it
+    // instead, which ends it before it could say anything.
+    let (mut child, said) = started(
+        "prlimit",
+        &[
+            &format!("--data={DATA}:{DATA}"),
+            "--",
+            env!("CARGO_BIN_EXE_atomos-testd"),
+            "fill-memory",
+        ],
+    );
+    assert_eq!(
+        next(&said, "its word that it asks again after a refusal"),
+        "atomos-testd asks again after 2 refusals"
+    );
+    assert!(stopped(&mut child), "it ended well once it was stopped");
+    let said = next(&said, "its count on the way out");
+    let (held, refused): (u64, usize) = said
+        .strip_prefix("atomos-testd held ")
+        .and_then(|rest| rest.split_once(" chunks of 16 MiB, refused "))
+        .and_then(|(held, rest)| Some((held.parse().ok()?, rest.strip_suffix(" times")?)))
+        .and_then(|(held, refused)| Some((held, refused.parse().ok()?)))
+        .unwrap_or_else(|| panic!("{said}"));
+    assert!(held >= 1 && held * (16 << 20) <= DATA, "{said}");
+    assert!(refused >= 2, "{said}");
+}
+
+#[test]
+fn a_file_is_filled_until_its_file_system_is_full_and_what_it_took_said() {
+    // /dev/full refuses every write as a full file system does.
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+        .args(["fill-memory", "/dev/full"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "atomos-testd filled 0 bytes of /dev/full\n"
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_written_and_arguments_that_are_no_file_are_refused() {
+    let refused = |arguments: &[&str]| {
+        let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+            .args(arguments)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(!out.status.success(), "{arguments:?}: {out:?}");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let nowhere = refused(&["fill-memory", "/proc/atomos-nowhere/file"]);
+    assert!(
+        nowhere.starts_with("fill-memory: /proc/atomos-nowhere/file could not be written: "),
+        "{nowhere}"
+    );
+    assert_eq!(
+        refused(&["fill-memory", "/dev/full", "/dev/full"]),
+        "fill-memory: usage: fill-memory [<file>]\n"
+    );
 }

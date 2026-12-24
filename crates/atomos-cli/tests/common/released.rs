@@ -96,6 +96,25 @@ pub(crate) fn every_program(command: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// `--program <name>=<path>` for each program of [`every_program`]
+/// `atomos <command>` is handed, each at `stand_in` -- a program of the
+/// test's own, for a command that stops before it runs one -- but those
+/// `own` names at their own paths: a command its test hands the programs so
+/// finds each one it reads where it was handed, none beside the tests'
+/// `atomos` ([`alone`]), whichever programs the table adds.
+pub(crate) fn stood_in(command: &str, stand_in: &str, own: &[(&str, &str)]) -> Vec<String> {
+    every_program(command)
+        .into_iter()
+        .flat_map(|program| {
+            let at = own
+                .iter()
+                .find(|(name, _)| *name == program)
+                .map_or(stand_in, |(_, at)| *at);
+            ["--program".to_owned(), format!("{program}={at}")]
+        })
+        .collect()
+}
+
 /// The tests' `atomos`, copied alone into a directory of its own: where it
 /// looks beside itself for a program it was not handed, it finds none, and
 /// says so -- on every machine, however many programs an earlier build left
