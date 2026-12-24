@@ -34,7 +34,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
     // Claimed as the device has it: the class's name and its ID's digits.
     let asked: Vec<(String, String)> = atomos_config::expectations::derive(kiosk)
         .into_iter()
-        .filter(|claim| claim.id.starts_with("system:hostname/") || claim.id == "system:fqdn")
+        .filter(|claim| claim.id.starts_with("system:hostname/"))
         .map(|claim| {
             let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
                 panic!("a command: {:?}", claim.check);
@@ -54,11 +54,19 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
                 "system:hostname/live".to_owned(),
                 format!("test \"$(hostname)\" = {device}\"")
             ),
-            (
-                "system:fqdn".to_owned(),
-                format!("test \"$(hostname -f)\" = {device}.office.example.com\"")
-            ),
         ]
+    );
+    // And its whole name, which the daemon completes from the ID.
+    let fqdn = atomos_config::expectations::derive(kiosk)
+        .into_iter()
+        .find(|claim| claim.id == "system:fqdn")
+        .expect("claimed");
+    assert_eq!(
+        fqdn.check,
+        atomos_config::expectations::Check::FullyNamed {
+            name: atomos_config::expectations::MachineName::Device("kiosk".to_owned()),
+            domain: "office.example.com".to_owned(),
+        }
     );
 }
 
