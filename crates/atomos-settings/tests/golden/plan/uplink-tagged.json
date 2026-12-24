@@ -74,7 +74,7 @@
       "network": "external",
       "over": "external_vlan",
       "username": "isp-user@provider",
-      "authentication": null,
+      "authentication": "chap",
       "password": "isp"
     }
   ],

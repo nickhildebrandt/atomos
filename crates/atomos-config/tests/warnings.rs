@@ -1094,3 +1094,125 @@ fn every_finding_that_stops_a_command_is_said_at_once_a_blank_line_between_two()
     assert!(both.contains("unbuilt-tpm-staging"), "{both}");
     assert!(both.contains("unbuilt-journal-sealing"), "{both}");
 }
+
+/// The digest of the facts of `pppoe-password-in-the-clear` of `wan`: the
+/// framed digest (`digest::framed`, domain "atomos finding facts") of
+/// "pppoe-password-in-the-clear", "wan", "networks.pppoe.authentication:
+/// pap", as an independent implementation (Python's hashlib over the
+/// length-prefixed fields) computes it.
+const WAN_PAP: &str = "4a79911c3d00f4064eeda14f50877a2718851d3fe8a1c10126e7ec2a95fdb044";
+
+/// The machine `gw` dialling `wan`, its session's `methods` and its
+/// `acknowledge` as given.
+fn wan_session(methods: &str, acknowledge: &str) -> Config {
+    on(
+        "networks:\n  - name: wan\n    internet: none\n",
+        &format!(
+            "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      password: \
+             vault:isp\n{methods}vault:\n  unlock: passphrase\n{acknowledge}"
+        ),
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+}
+
+/// The findings `pppoe-password-in-the-clear` of `config`, as `validate`
+/// says them.
+fn password_in_the_clear(config: &Config) -> Vec<warnings::Said> {
+    warnings::said(
+        config,
+        atomos_config::caveats::derive(config),
+        Some(Known::Configuration),
+    )
+    .into_iter()
+    .filter(|said| said.warning.id() == "pppoe-password-in-the-clear")
+    .collect()
+}
+
+/// Whether `config` is held for `pppoe-password-in-the-clear`.
+fn held_for_pap(config: &Config) -> bool {
+    matches!(
+        warnings::acknowledged(FILE, config),
+        Err(Error::Unacknowledged(held)) if held
+            .findings
+            .iter()
+            .any(|stopped| stopped.warning.id() == "pppoe-password-in-the-clear")
+    )
+}
+
+/// REQ: A-7, Q-547's answer -- PAP is admitted only with the word
+/// `pppoe-password-in-the-clear` acknowledged: raised once for the network
+/// whose session writes `pap`, at that line, held until the configuration
+/// acknowledges it for the network's facts, and never raised for CHAP, the
+/// standard. Technique: state transition (left out -> `pap` held -> `pap`
+/// acknowledged), partition of the field. Oracle: the decisions, and the
+/// digest by an independent implementation ([`WAN_PAP`]).
+#[test]
+fn pap_written_is_the_password_in_the_clear_held_for_its_network_until_acknowledged() {
+    // The standard: nothing raised, nothing held.
+    let standard = wan_session("", "");
+    assert_eq!(password_in_the_clear(&standard), []);
+    assert!(!held_for_pap(&standard));
+    // `pap`: raised once, for `wan`, at the line that writes it, held.
+    let written = wan_session("      authentication: pap\n", "");
+    let said = password_in_the_clear(&written);
+    assert_eq!(said.len(), 1, "{said:?}");
+    let warning = &said[0].warning;
+    assert_eq!(
+        (warning.entry.kind, warning.entry.impact),
+        (
+            atomos_catalogue::Kind::Held,
+            Some(atomos_catalogue::Severity::Medium)
+        )
+    );
+    assert_eq!(warning.entry.subject, Some("network"));
+    assert_eq!(warning.subject.as_deref(), Some("wan"));
+    assert_eq!(
+        warning
+            .at
+            .as_ref()
+            .map(|(field, location)| (field.as_str(), location.line)),
+        Some(("networks.pppoe.authentication", 6))
+    );
+    assert_eq!(warning.digest().as_deref(), Some(WAN_PAP));
+    for words in ["\"wan\"", "PAP", "in the clear", "discovery", "line 6"] {
+        assert!(warning.text.contains(words), "{words}: {}", warning.text);
+    }
+    assert_eq!(said[0].because, None);
+    assert!(held_for_pap(&written));
+    // The hold as `validate` says it, held to
+    // `tests/golden/pppoe-password-in-the-clear/held.txt` (`ATOMOS_BLESS=1`
+    // writes it again, and `git diff` is what to read).
+    let held =
+        atomos_error::said(&warnings::acknowledged(FILE, &written).expect_err("held for the word"));
+    for words in ["pppoe-password-in-the-clear", "subject: wan", WAN_PAP] {
+        assert!(held.contains(words), "{words}: {held}");
+    }
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/pppoe-password-in-the-clear/held.txt");
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
+        std::fs::create_dir_all(golden.parent().expect("a directory")).expect("its directory");
+        std::fs::write(&golden, format!("{held}\n")).expect("the golden copy written");
+    } else {
+        assert!(
+            std::fs::read_to_string(&golden).unwrap_or_default() == format!("{held}\n"),
+            "{} is not what is held: ATOMOS_BLESS=1 writes it again\n{held}",
+            golden.display()
+        );
+    }
+    // Acknowledged for `wan`'s facts: said as acknowledged, held no more.
+    let acknowledged = wan_session(
+        "      authentication: pap\n",
+        &format!(
+            "acknowledge:\n  - warning: pppoe-password-in-the-clear\n    subject: wan\n    \
+             digest: {WAN_PAP}\n    because: the provider's concentrator takes PAP alone\n"
+        ),
+    );
+    let said = password_in_the_clear(&acknowledged);
+    assert_eq!(
+        said.iter()
+            .map(|said| said.because.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("the provider's concentrator takes PAP alone")]
+    );
+    assert!(!held_for_pap(&acknowledged));
+}

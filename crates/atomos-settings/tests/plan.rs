@@ -14,10 +14,11 @@ mod common;
 
 use std::path::Path;
 
+use atomos_network_plan::Authentication;
 use atomos_network_plan::{
     Addressing, BondMode, Family, InterfaceName, LinkKind, Plan, Rule, WayOut, read,
 };
-use atomos_settings::{Address, Authentication, Declared, Mode, Place, Settings, plan, profiles};
+use atomos_settings::{Address, Declared, Mode, Place, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
 
 use common::machines::{
@@ -69,13 +70,13 @@ fn several() -> (Vec<Declared>, Settings) {
         wlan: None,
         ..networks[2].clone()
     };
-    let mut external = uplink(Some(Authentication::Chap))[2].clone();
+    let mut external = uplink(Authentication::Chap)[2].clone();
     external.place = Some(nth(2));
     let backup = Declared {
         name: "backup".to_owned(),
         address: Address::Pppoe {
             username: "backup@provider".to_owned(),
-            authentication: None,
+            authentication: Authentication::Chap,
             entry: "backup".to_owned(),
         },
         way_out: true,
@@ -139,16 +140,24 @@ fn machines() -> Vec<(&'static str, Vec<Declared>, Settings)> {
         ("placed", placed, settings("gw01")),
         ("bonded", declared(), bonded("gw01")),
         ("slotted", declared(), slotted("gw01")),
-        ("uplink-untagged", uplink(None), dialled("untagged")),
-        ("uplink-tagged", uplink(None), dialled("tagged")),
+        (
+            "uplink-untagged",
+            uplink(Authentication::Chap),
+            dialled("untagged"),
+        ),
+        (
+            "uplink-tagged",
+            uplink(Authentication::Chap),
+            dialled("tagged"),
+        ),
         (
             "uplink-bonded",
-            uplink(Some(Authentication::MsChapV2)),
+            uplink(Authentication::Chap),
             dialled("bonded"),
         ),
         (
             "uplink-bonded-untagged",
-            uplink(Some(Authentication::Pap)),
+            uplink(Authentication::ChapAndPap),
             dialled("bonded untagged"),
         ),
         ("tunnelled", tunnelled(), settings("gw01")),
@@ -398,17 +407,13 @@ fn a_pppoe_session_is_dialled_over_its_port_its_vlan_device_or_its_bond() {
         ("bonded", "external_vlan", Some("external_port")),
         ("bonded untagged", "external_port", None),
     ] {
-        let made = planned(&uplink(Some(Authentication::Chap)), &dialled(how));
+        let made = planned(&uplink(Authentication::Chap), &dialled(how));
         assert_eq!(made.sessions.len(), 1, "{how}");
         let session = &made.sessions[0];
         assert_eq!(session.network.word(), "external", "{how}");
         assert_eq!(session.over.word(), over, "{how}");
         assert_eq!(session.username, "isp-user@provider", "{how}");
-        assert_eq!(
-            session.authentication,
-            Some(atomos_network_plan::Authentication::Chap),
-            "{how}"
-        );
+        assert_eq!(session.authentication, Authentication::Chap, "{how}");
         assert_eq!(session.password.word(), "isp", "{how}");
         let external = made
             .networks
@@ -434,13 +439,13 @@ fn a_pppoe_session_is_dialled_over_its_port_its_vlan_device_or_its_bond() {
     }
     // A socket that carries only the session is named after it, a card or
     // a bond with its members.
-    let made = planned(&uplink(None), &dialled("tagged"));
+    let made = planned(&uplink(Authentication::Chap), &dialled("tagged"));
     assert!(
         made.links
             .iter()
             .any(|link| link.name.word() == "external_port" && link.kind == LinkKind::Ethernet)
     );
-    let made = planned(&uplink(None), &dialled("bonded"));
+    let made = planned(&uplink(Authentication::Chap), &dialled("bonded"));
     let names: Vec<&str> = made.links.iter().map(|link| link.name.word()).collect();
     assert_eq!(
         names,
@@ -459,17 +464,12 @@ fn a_pppoe_session_is_dialled_over_its_port_its_vlan_device_or_its_bond() {
             mode: BondMode::ActiveBackup
         }
     );
-    // Every way of proving it, as the plan says it, and none to negotiate.
-    for (chosen, said) in Authentication::ALL.into_iter().zip([
-        atomos_network_plan::Authentication::Pap,
-        atomos_network_plan::Authentication::Chap,
-        atomos_network_plan::Authentication::MsChapV2,
-    ]) {
-        let made = planned(&uplink(Some(chosen)), &dialled("untagged"));
-        assert_eq!(made.sessions[0].authentication, Some(said), "{chosen:?}");
+    // Each set of methods, as the plan says it: the one definition, handed
+    // on as it is (A-7, Q-547's answer).
+    for methods in [Authentication::Chap, Authentication::ChapAndPap] {
+        let made = planned(&uplink(methods), &dialled("untagged"));
+        assert_eq!(made.sessions[0].authentication, methods, "{methods}");
     }
-    let made = planned(&uplink(None), &dialled("untagged"));
-    assert_eq!(made.sessions[0].authentication, None);
 }
 
 #[test]
@@ -696,7 +696,7 @@ fn a_binding_the_profiles_refuse_the_plan_refuses_with_the_same_words() {
         "private is a wireless network, which no bond of sockets carries: bind it to its card"
     );
     let mut pppoe = declared();
-    pppoe[2].address = uplink(None)[2].address.clone();
+    pppoe[2].address = uplink(Authentication::Chap)[2].address.clone();
     assert_eq!(
         refused_as_profiles_refuse(&pppoe, &settings("gw01")),
         "office is a PPPoE network, which runs over a socket or a bond, not a wireless card"
@@ -762,7 +762,7 @@ fn a_value_the_plan_cannot_hold_is_refused_naming_the_network_and_the_value() {
          link's name: 1 to 15 bytes, none of them a slash, a colon, white space or a zero, and \
          neither `.` nor `..` (the kernel's dev_valid_name)"
     );
-    let mut password = uplink(None);
+    let mut password = uplink(Authentication::Chap);
     if let Address::Pppoe { entry, .. } = &mut password[2].address {
         "ISP Password".clone_into(entry);
     }
