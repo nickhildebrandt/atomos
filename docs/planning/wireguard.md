@@ -15,7 +15,9 @@ prober becomes a peer to ask what only a peer can (Q-159).
    site, never a person (Q-183). What the steps below have not built yet the check refuses, naming this
    page, rather than accepting a configuration it would build without its VPN.
 2. **The server key** — built, with
-   [decision 0035](../decisions/0035-x25519-dalek.md).
+   [decision 0040](../decisions/0040-openssl-everywhere.md), which
+   superseded [decision 0035](../decisions/0035-x25519-dalek.md): OpenSSL
+   makes the pair.
    `atomos vault wireguard <configuration> <network>` makes an X25519 pair: the
    private half into the vault as `wireguard_<network>`, the public half into
    the keys directory as `wireguard-<network>.pub` (decision 0013). A build
