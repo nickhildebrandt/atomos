@@ -18,6 +18,7 @@ pub(crate) mod keyboard;
 pub(crate) mod lock;
 pub(crate) mod logind;
 pub(crate) mod manager;
+pub(crate) mod program;
 pub(crate) mod returns;
 pub(crate) mod screen;
 pub(crate) mod shell;

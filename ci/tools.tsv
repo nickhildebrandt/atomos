@@ -62,7 +62,7 @@ package	libegl-mesa0	-	tests	Mesa's EGL, which the compositor's tests draw with 
 package	libgl1-mesa-dri	-	tests	Mesa's drivers, llvmpipe among them (decision 0113)
 package	libclang1-19	-	deps,tests	libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261)
 package	libclang-common-19-dev	-	tests	clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113)
-package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run under (decision 0113)
+package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run under (decision 0113) and which, with its vgdb, counts what a long-running program keeps of repeated work (atomos_testkit::retained)
 package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled from (block D-3)
 package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
 package	locales	-	tests	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9)

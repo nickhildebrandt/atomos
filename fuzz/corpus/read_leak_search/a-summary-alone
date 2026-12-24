@@ -1,0 +1,9 @@
+sending command leak_check summary to pid 1578675
+==1578675== LEAK SUMMARY:
+==1578675==    definitely lost: 2,352 (+2,352) bytes in 49 (+49) blocks
+==1578675==    indirectly lost: 0 (+0) bytes in 0 (+0) blocks
+==1578675==      possibly lost: 36,603,082 (+36,603,082) bytes in 62,365 (+62,365) blocks
+==1578675==    still reachable: 13,838,236 (+13,838,236) bytes in 25,378 (+25,378) blocks
+==1578675==         suppressed: 80 (+80) bytes in 2 (+2) blocks
+==1578675== To see details of leaked memory, give 'full' arg to leak_check
+==1578675== 
