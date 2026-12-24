@@ -2004,6 +2004,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
 | crates/atomos-testkit/src/qemu/ | minor | CONTRIBUTING §7 | boots a machine and keeps what it said; it asserts nothing |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
+| crates/atomos-testkit/src/retained.rs | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions |
 | crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
