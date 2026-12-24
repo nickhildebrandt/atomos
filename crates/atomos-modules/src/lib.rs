@@ -51,6 +51,7 @@ pub mod packages;
 pub mod reflect;
 pub mod services;
 pub mod setup;
+pub mod signer;
 pub mod sleep;
 pub mod ssh;
 pub mod storage;
@@ -95,6 +96,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
         vec![
             Box::new(systemfile::SystemFileModule),
             Box::new(account::AccountModule),
+            Box::new(signer::SignerModule),
             Box::new(apt::Apt),
             Box::new(unbound::Unbound),
             Box::new(kea::Kea),

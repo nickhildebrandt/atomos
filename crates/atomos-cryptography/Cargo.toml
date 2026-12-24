@@ -25,6 +25,12 @@ atomos-secret = { workspace = true }
 # as their documents write them (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
+# The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
+# dynamically (decision 0074, amended 2026-12-23): the binding, reached
+# from this crate alone, behind the feature `tpm`; a program that never
+# calls it links none of the stack, as each program's tests/linked.rs
+# holds.
+tss-esapi = { optional = true, workspace = true }
 
 [dev-dependencies]
 # How long a test waits, and the TLS fixtures several crates' tests share:
@@ -44,6 +50,8 @@ tempfile = { workspace = true }
 # decision 0074): the test daemon's alone, which the `deps` stage's rule
 # C-CRYPTO-2 holds (no other package enables it or names the module).
 audit = []
+# The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
+tpm = ["dep:tss-esapi"]
 
 [lints]
 workspace = true

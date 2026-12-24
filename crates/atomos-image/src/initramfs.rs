@@ -30,7 +30,7 @@
 use std::collections::BTreeSet;
 
 /// What lives at a path.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Content {
     /// A directory. Parents are created automatically, so this is only needed
     /// for a directory that is meant to be empty or to carry a specific mode.

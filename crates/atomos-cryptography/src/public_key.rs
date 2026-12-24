@@ -1,0 +1,575 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Public keys and signatures in the forms the standards write them, for
+//! keys whose private half is not atomos's to hold: an ECDSA key inside a
+//! TPM, which gives its point and its signatures as bare integers (TPM 2.0
+//! Part 2, `TPMS_ECC_POINT`, `TPMS_SIGNATURE_ECDSA`), and the RSA key of a
+//! signed PCR policy, whose public half an image carries as PEM (decision
+//! 0065). The standing exceptions the curves and RSA-2048 are: "a key
+//! inside a TPM, what the TPM offers", and the PCR policy's key (EX-3b).
+//! OpenSSL reads every form and writes those its binding builds (§4,
+//! Q-205); the two it builds no value of -- an ECDSA signature from its
+//! integers, an RSA key as PKCS #1 writes it -- are written by the crate's
+//! one DER writer (`crate::der`), and read back by OpenSSL.
+
+use atomos_openssl::bn::BigNumContext;
+use atomos_openssl::ec::{EcGroup, EcKey, EcPoint};
+use atomos_openssl::hash::MessageDigest;
+use atomos_openssl::nid::Nid;
+use atomos_openssl::pkey::PKey;
+use atomos_openssl::sign::Verifier;
+
+use crate::{Refused, der};
+
+/// An elliptic curve a key inside a TPM is on, by the TCG's and NIST's
+/// name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Curve {
+    /// NIST P-256, which every PC Client TPM offers.
+    P256,
+    /// NIST P-384, atomos's curve (CONTRIBUTING §4), which a TPM may offer.
+    P384,
+}
+
+impl Curve {
+    /// How long a digest signed on it is, in bytes: SHA-256's on P-256,
+    /// SHA-384's on P-384, each the curve's strength.
+    #[must_use]
+    pub fn digest_length(self) -> usize {
+        match self {
+            Self::P256 => 32,
+            Self::P384 => 48,
+        }
+    }
+
+    /// The digest of `message` that is signed on it: atomos's one scheme on
+    /// each curve, ECDSA with the digest of the curve's strength -- SHA-256
+    /// on P-256, SHA-384 on P-384 -- which a key inside a TPM names as its
+    /// scheme, and a key that names another is refused where it is read
+    /// (`atomos-tpm`).
+    #[must_use]
+    pub fn digest(self, message: &[u8]) -> Vec<u8> {
+        match self {
+            Self::P256 => atomos_openssl::sha::sha256(message).to_vec(),
+            Self::P384 => atomos_openssl::sha::sha384(message).to_vec(),
+        }
+    }
+
+    /// The curve by the TCG's identifier (`TPM_ECC_CURVE`, TPM 2.0 Part 2
+    /// §6.4).
+    #[must_use]
+    pub fn of(identifier: u16) -> Option<Self> {
+        match identifier {
+            0x0003 => Some(Self::P256),
+            0x0004 => Some(Self::P384),
+            _ => None,
+        }
+    }
+
+    /// How long each coordinate of a point on it is, in bytes.
+    fn coordinate_length(self) -> usize {
+        self.digest_length()
+    }
+
+    /// The digest OpenSSL computes of a message signed on it.
+    fn message_digest(self) -> MessageDigest {
+        match self {
+            Self::P256 => MessageDigest::sha256(),
+            Self::P384 => MessageDigest::sha384(),
+        }
+    }
+
+    /// OpenSSL's identifier.
+    fn nid(self) -> Nid {
+        match self {
+            Self::P256 => Nid::X9_62_PRIME256V1,
+            Self::P384 => Nid::SECP384R1,
+        }
+    }
+}
+
+impl std::fmt::Display for Curve {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::P256 => "P-256",
+            Self::P384 => "P-384",
+        })
+    }
+}
+
+/// The point (`x`, `y`) on `curve`, big-endian, as a `SubjectPublicKeyInfo` in
+/// DER (RFC 5480): what any verifier takes.
+///
+/// # Errors
+///
+/// [`Refused`] where a coordinate is longer than the curve's or the point
+/// is not on the curve. On P-256 and P-384, whose cofactor is one, a point
+/// on the curve and not at infinity -- which SEC 1's uncompressed form
+/// cannot write -- is of the group's prime order: the whole of a public
+/// key's validation (SEC 1, section 3.2.2.1).
+pub fn ecc_subject_public_key_info(curve: Curve, x: &[u8], y: &[u8]) -> Result<Vec<u8>, Refused> {
+    let length = curve.coordinate_length();
+    let mut uncompressed = vec![0x04];
+    for coordinate in [x, y] {
+        let Some(padding) = length.checked_sub(coordinate.len()) else {
+            return Err(Refused::policy(
+                "a coordinate is longer than the curve's: no point of it",
+            ));
+        };
+        uncompressed.resize(uncompressed.len() + padding, 0);
+        uncompressed.extend_from_slice(coordinate);
+    }
+    let group = EcGroup::from_curve_name(curve.nid())?;
+    let mut context = BigNumContext::new()?;
+    let point = EcPoint::from_bytes(&group, &uncompressed, &mut context)?;
+    let key = EcKey::from_public_key(&group, &point)?;
+    Ok(PKey::from_ec_key(key)?.public_key_to_der()?)
+}
+
+/// An ECDSA signature given as its integers `r` and `s`, big-endian, in
+/// DER (`ECDSA-Sig-Value`, RFC 5480 / SEC 1): what any verifier takes --
+/// a SEQUENCE of the two, each an unsigned INTEGER in as few bytes as it
+/// takes.
+///
+/// # Errors
+///
+/// [`Refused`] where `r` or `s` is zero, which no ECDSA signature is (SEC
+/// 1 §4.1.3: each lies in [1, n-1]).
+pub fn ecdsa_signature(r: &[u8], s: &[u8]) -> Result<Vec<u8>, Refused> {
+    if [r, s]
+        .iter()
+        .any(|integer| integer.iter().all(|byte| *byte == 0))
+    {
+        return Err(Refused::policy(
+            "an ECDSA signature's r or s is zero: no signature",
+        ));
+    }
+    Ok(der::sequence(&[&der::unsigned(r), &der::unsigned(s)]))
+}
+
+/// Whether `signature`, DER, is an ECDSA signature of `message` by the key
+/// `public`, a `SubjectPublicKeyInfo` in DER on `curve`, over the curve's
+/// digest.
+///
+/// # Errors
+///
+/// [`Refused`] where the key cannot be read or is not on `curve`.
+pub fn ecdsa_verified(
+    curve: Curve,
+    public: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> Result<bool, Refused> {
+    let key = PKey::public_key_from_der(public)?;
+    if key.ec_key()?.group().curve_name() != Some(curve.nid()) {
+        return Err(Refused::policy("the key is not on the curve named"));
+    }
+    let mut verifier = Verifier::new(curve.message_digest(), &key)?;
+    // OpenSSL answers an error for a signature it cannot read as DER: that
+    // is no signature of the message's, never a refusal of the key.
+    Ok(verifier.verify_oneshot(signature, message).unwrap_or(false))
+}
+
+/// An RSA public key, as a TPM is told it and a signed PCR policy names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RsaPublic {
+    /// Its modulus, big-endian.
+    pub modulus: Vec<u8>,
+    /// Its exponent, big-endian.
+    pub exponent: Vec<u8>,
+    /// SHA-256 of its public half as PKCS #1 writes it in DER: what
+    /// `.pcrsig` names it by (`pkfp`, systemd-measure's).
+    pub fingerprint: [u8; 32],
+}
+
+/// The RSA public key in `pem`, a `SubjectPublicKeyInfo` -- what
+/// `.pcrpkey` holds, and the one form systemd reads it in
+/// (`PEM_read_PUBKEY`).
+///
+/// # Errors
+///
+/// [`Refused`] where `pem` holds no RSA public key.
+pub fn rsa_public(pem: &[u8]) -> Result<RsaPublic, Refused> {
+    let Some((modulus, exponent)) = crate::key::PublicKey::read_pem(pem)?.rsa_components() else {
+        return Err(Refused::policy("the key is not an RSA key"));
+    };
+    Ok(RsaPublic {
+        fingerprint: rsa_fingerprint(&modulus, &exponent),
+        modulus,
+        exponent,
+    })
+}
+
+/// What systemd names an RSA public key by, `pkfp` in systemd-measure's
+/// signed policy: SHA-256 of the key as PKCS #1 writes it in DER
+/// (`RSAPublicKey`, RFC 8017 appendix A.1.1), a SEQUENCE of the modulus
+/// and the exponent, each an unsigned INTEGER, both given big-endian.
+#[must_use]
+pub fn rsa_fingerprint(modulus: &[u8], exponent: &[u8]) -> [u8; 32] {
+    atomos_openssl::sha::sha256(&der::sequence(&[
+        &der::unsigned(modulus),
+        &der::unsigned(exponent),
+    ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_openssl::bn::{BigNum, BigNumContext};
+    use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+    use atomos_openssl::pkey::{PKey, Private};
+    use atomos_openssl::pkey_ctx::NonceType;
+    use atomos_openssl::rsa::Rsa;
+    use atomos_openssl::sign::Signer;
+    use proptest::prelude::*;
+
+    use super::{Curve, ecc_subject_public_key_info, ecdsa_signature, ecdsa_verified, rsa_public};
+
+    /// A key on `curve` made by OpenSSL, with its point's coordinates.
+    fn key(curve: Curve) -> (PKey<Private>, Vec<u8>, Vec<u8>) {
+        let group = EcGroup::from_curve_name(curve.nid()).expect("a group");
+        let key = EcKey::generate(&group).expect("a key");
+        let mut context = BigNumContext::new().expect("a context");
+        let point = key
+            .public_key()
+            .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
+            .expect("the point");
+        let (x, y) = point[1..].split_at(curve.coordinate_length());
+        let (x, y) = (x.to_vec(), y.to_vec());
+        (PKey::from_ec_key(key).expect("a key"), x, y)
+    }
+
+    /// One DER element of `bytes` read as the tests read it, apart from the
+    /// writer: its tag, its contents, and what follows it.
+    fn element(bytes: &[u8]) -> (u8, &[u8], &[u8]) {
+        let (length, start) = match bytes[1] {
+            short @ 0..0x80 => (usize::from(short), 2),
+            long => {
+                let count = usize::from(long & 0x7f);
+                let length = bytes[2..2 + count]
+                    .iter()
+                    .fold(0, |length, byte| length << 8 | usize::from(*byte));
+                (length, 2 + count)
+            }
+        };
+        (
+            bytes[0],
+            &bytes[start..start + length],
+            &bytes[start + length..],
+        )
+    }
+
+    /// The integers `r` and `s` of an ECDSA signature OpenSSL wrote, their
+    /// sign bytes left out.
+    fn integers(signature: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let (tag, sequence, rest) = element(signature);
+        assert_eq!((tag, rest), (0x30, &[][..]));
+        let (tag, r, after) = element(sequence);
+        assert_eq!(tag, 0x02);
+        let (tag, s, rest) = element(after);
+        assert_eq!((tag, rest), (0x02, &[][..]));
+        let unsigned = |integer: &[u8]| {
+            integer
+                .iter()
+                .copied()
+                .skip_while(|byte| *byte == 0)
+                .collect()
+        };
+        (unsigned(r), unsigned(s))
+    }
+
+    /// `text`, hexadecimal as RFC 6979 writes it.
+    fn bytes(text: &str) -> Vec<u8> {
+        hex::decode(text.replace([' ', '\n'], "")).expect("hexadecimal")
+    }
+
+    /// A curve's vectors of RFC 6979: the curve, the public point's `x` and
+    /// `y`, and for each message its `r` and `s`, hexadecimal.
+    type Vectors = (
+        Curve,
+        &'static str,
+        &'static str,
+        [(&'static str, &'static str, &'static str); 2],
+    );
+
+    /// RFC 6979 appendix A.2.5's and A.2.6's keys and signatures with the
+    /// digest of each curve's strength: the curve, the public point, and
+    /// for "sample" and "test" their `r` and `s`.
+    fn rfc_6979() -> [Vectors; 2] {
+        [
+            (
+                Curve::P256,
+                "60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6",
+                "7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299",
+                [
+                    (
+                        "sample",
+                        "EFD48B2AACB6A8FD1140DD9CD45E81D69D2C877B56AAF991C34D0EA84EAF3716",
+                        "F7CB1C942D657C41D436C7A1B6E29F65F3E900DBB9AFF4064DC4AB2F843ACDA8",
+                    ),
+                    (
+                        "test",
+                        "F1ABB023518351CD71D881567B1EA663ED3EFCF6C5132B354F28D3B0B7D38367",
+                        "019F4113742A2B14BD25926B49C649155F267E60D3814B4C0CC84250E46F0083",
+                    ),
+                ],
+            ),
+            (
+                Curve::P384,
+                "EC3A4E415B4E19A4568618029F427FA5DA9A8BC4AE92E02E06AAE5286B300C64\
+                 DEF8F0EA9055866064A254515480BC13",
+                "8015D9B72D7D57244EA8EF9AC0C621896708A59367F9DFB9F54CA84B3F1C9DB1\
+                 288B231C3AE0D4FE7344FD2533264720",
+                [
+                    (
+                        "sample",
+                        "94EDBB92A5ECB8AAD4736E56C691916B3F88140666CE9FA73D64C4EA95AD133C\
+                         81A648152E44ACF96E36DD1E80FABE46",
+                        "99EF4AEB15F178CEA1FE40DB2603138F130E740A19624526203B6351D0A3A94F\
+                         A329C145786E679E7B82C71A38628AC8",
+                    ),
+                    (
+                        "test",
+                        "8203B63D3C853E8D77227FB377BCF7B7B772E97892A80F36AB775D509D7A5FEB\
+                         0542A7F0812998DA8F1DD3CA3CF023DB",
+                        "DDD0760448D42D8A43AF45AF836FCE4DE8BE06B485E9B61B827C2F13173923E0\
+                         6A739F040649A667BF3B828246BAA5A5",
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    /// RFC 6979's private keys of A.2.5 and A.2.6.
+    fn rfc_6979_key(curve: Curve) -> EcKey<Private> {
+        let private = bytes(match curve {
+            Curve::P256 => "C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721",
+            Curve::P384 => {
+                "6B9D3DAD2E1B8C1C05B19875B6659F4DE23C3B667BF297BA9AA47740787137D8\
+                 96D5724E4C70A825F872C9EA60D2EDF5"
+            }
+        });
+        let group = EcGroup::from_curve_name(curve.nid()).expect("a group");
+        let mut context = BigNumContext::new().expect("a context");
+        let private = BigNum::from_slice(&private).expect("the scalar");
+        let mut public = EcPoint::new(&group).expect("a point");
+        public
+            .mul_generator(&group, &private, &mut context)
+            .expect("the point");
+        EcKey::from_private_components(&group, &private, &public).expect("the key")
+    }
+
+    /// Verifies: REQ-TPM-4. Technique: partition. Oracle: reference.
+    #[test]
+    fn a_tpm_s_point_and_integers_are_a_key_and_a_signature_any_verifier_takes() {
+        for curve in [Curve::P256, Curve::P384] {
+            let (key, x, y) = key(curve);
+            let public = ecc_subject_public_key_info(curve, &x, &y).expect("a key");
+            assert_eq!(public, key.public_key_to_der().expect("DER"), "{curve}");
+            let message = b"atomos journal boot start v1\0";
+            let made = Signer::new(curve.message_digest(), &key)
+                .expect("a signer")
+                .sign_oneshot_to_vec(message)
+                .expect("signed");
+            // OpenSSL's own DER, written again from its two integers, byte
+            // for byte -- and again from integers of the TPM's fixed width,
+            // padded with noughts in front.
+            let (r, s) = integers(&made);
+            assert_eq!(ecdsa_signature(&r, &s).expect("DER"), made, "{curve}");
+            let width = |integer: &[u8]| {
+                let value = integer.strip_prefix(&[0][..]).unwrap_or(integer);
+                let mut padded = vec![0; curve.coordinate_length() - value.len()];
+                padded.extend_from_slice(value);
+                padded
+            };
+            let signature = ecdsa_signature(&width(&r), &width(&s)).expect("DER");
+            assert_eq!(signature, made, "{curve}");
+            assert!(ecdsa_verified(curve, &public, message, &signature).expect("checked"));
+            assert!(!ecdsa_verified(curve, &public, b"another", &signature).expect("checked"));
+            assert!(!ecdsa_verified(curve, &public, message, b"no DER").expect("checked"));
+        }
+    }
+
+    /// Verifies: REQ-TPM-4. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_point_off_the_curve_a_coordinate_too_long_or_a_key_on_another_curve_is_refused() {
+        let (_, x, y) = key(Curve::P256);
+        assert!(ecc_subject_public_key_info(Curve::P256, &x, &x).is_err());
+        let mut longer = vec![0];
+        longer.extend_from_slice(&x);
+        assert!(ecc_subject_public_key_info(Curve::P256, &longer, &y).is_err());
+        let public = ecc_subject_public_key_info(Curve::P256, &x, &y).expect("a key");
+        let refused = ecdsa_verified(Curve::P384, &public, b"", &[]).expect_err("refused");
+        assert_eq!(refused.to_string(), "the key is not on the curve named");
+    }
+
+    /// Verifies: REQ-TPM-4. Technique: differential. Oracle: reference
+    /// (RFC 6979 appendix A.2.5 and A.2.6, each `r` and `s` with its first
+    /// bit set, and one `s` of P-256 whose first byte is 0x01), read by
+    /// OpenSSL.
+    #[test]
+    fn the_rfc_s_points_and_integers_are_a_key_and_signatures_openssl_verifies() {
+        for (curve, x, y, signatures) in rfc_6979() {
+            let public = ecc_subject_public_key_info(curve, &bytes(x), &bytes(y)).expect("a key");
+            let private = PKey::from_ec_key(rfc_6979_key(curve)).expect("the key");
+            assert_eq!(
+                public,
+                private.public_key_to_der().expect("its public half"),
+                "{curve}: the key OpenSSL writes of the RFC's private key"
+            );
+            for (message, r, s) in signatures {
+                let signature = ecdsa_signature(&bytes(r), &bytes(s)).expect("DER");
+                assert!(
+                    ecdsa_verified(curve, &public, message.as_bytes(), &signature).expect("read"),
+                    "{curve} {message}"
+                );
+                assert!(!ecdsa_verified(curve, &public, b"another", &signature).expect("read"));
+            }
+        }
+    }
+
+    /// Verifies: REQ-TPM-4. Technique: equivalence of two writers over
+    /// OpenSSL's own deterministic signatures (RFC 6979), among them those
+    /// whose `r` or `s` is shorter than the curve's order -- a leading zero
+    /// byte -- and those whose first bit is set. Oracle: reference, OpenSSL
+    /// writing the same signature in DER.
+    #[test]
+    fn a_signature_s_integers_are_written_as_openssl_writes_them_byte_for_byte() {
+        for (curve, count) in [(Curve::P256, 4096), (Curve::P384, 2048)] {
+            let key = PKey::from_ec_key(rfc_6979_key(curve)).expect("the key");
+            let public = key.public_key_to_der().expect("its public half");
+            let (mut short, mut first_bit) = (0, 0);
+            for number in 0..count {
+                let message = format!("atomos {number}");
+                let mut signer = Signer::new(curve.message_digest(), &key).expect("a signer");
+                signer
+                    .set_nonce_type(NonceType::DETERMINISTIC_K)
+                    .expect("RFC 6979's nonce");
+                signer.update(message.as_bytes()).expect("fed");
+                let made = signer.sign_to_vec().expect("signed");
+                let (r, s) = integers(&made);
+                let length = curve.coordinate_length();
+                short += usize::from(r.len() < length) + usize::from(s.len() < length);
+                first_bit += usize::from(r.len() == length && r[0] & 0x80 != 0)
+                    + usize::from(s.len() == length && s[0] & 0x80 != 0);
+                assert_eq!(
+                    ecdsa_signature(&r, &s).expect("DER"),
+                    made,
+                    "{curve} {message}"
+                );
+                // Handed at the curve's length, as a TPM hands them.
+                let padded = |integer: &[u8]| {
+                    let mut padded = vec![0; length - integer.len()];
+                    padded.extend_from_slice(integer);
+                    padded
+                };
+                assert_eq!(
+                    ecdsa_signature(&padded(&r), &padded(&s)).expect("DER"),
+                    made
+                );
+                if number % 256 == 0 {
+                    assert!(
+                        ecdsa_verified(curve, &public, message.as_bytes(), &made).expect("read")
+                    );
+                }
+            }
+            assert!(
+                short > 0 && first_bit > 0,
+                "{curve}: {short} short, {first_bit} led by a set bit"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TPM-4. Technique: partition. Oracle: specification
+    /// (SEC 1 §2.3.4: a point that is not on the curve, and the point at
+    /// infinity, are no public key).
+    #[test]
+    fn a_point_off_the_curve_at_infinity_or_too_long_is_refused() {
+        let (curve, x, y, _) = rfc_6979()[0];
+        let (x, y) = (bytes(x), bytes(y));
+        assert!(ecc_subject_public_key_info(curve, &x, &x).is_err());
+        assert!(ecc_subject_public_key_info(curve, &[0; 32], &[0; 32]).is_err());
+        assert!(ecc_subject_public_key_info(curve, &[], &[]).is_err());
+        let mut longer = vec![1];
+        longer.extend_from_slice(&x);
+        assert!(ecc_subject_public_key_info(curve, &longer, &y).is_err());
+    }
+
+    /// Verifies: REQ-TPM-4. Technique: partition. Oracle: specification
+    /// (an ECDSA signature's integers lie in [1, n-1]; a key verifies only
+    /// on its own curve).
+    #[test]
+    fn a_zero_integer_a_key_of_another_curve_and_no_der_are_refused() {
+        assert!(ecdsa_signature(&[], &[1]).is_err());
+        assert!(ecdsa_signature(&[1], &[0, 0]).is_err());
+        let (curve, x, y, signatures) = rfc_6979()[0];
+        let public = ecc_subject_public_key_info(curve, &bytes(x), &bytes(y)).expect("a key");
+        let (message, r, s) = signatures[0];
+        let signature = ecdsa_signature(&bytes(r), &bytes(s)).expect("DER");
+        assert!(ecdsa_verified(Curve::P384, &public, message.as_bytes(), &signature).is_err());
+        assert!(ecdsa_verified(curve, b"no key", message.as_bytes(), &signature).is_err());
+        assert!(!ecdsa_verified(curve, &public, message.as_bytes(), b"no DER").unwrap_or(false));
+    }
+
+    /// Verifies: REQ-TPM-4. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_curve_is_known_by_the_tcg_s_identifier_and_signs_its_strength_s_digest() {
+        assert_eq!(Curve::of(0x0003), Some(Curve::P256));
+        assert_eq!(Curve::of(0x0004), Some(Curve::P384));
+        assert_eq!(Curve::of(0x0005), None);
+        assert_eq!(Curve::P256.digest(b"").len(), Curve::P256.digest_length());
+        assert_eq!(Curve::P384.digest(b"").len(), Curve::P384.digest_length());
+        assert_eq!(Curve::P384.digest_length(), 48);
+        assert_eq!(Curve::P384.to_string(), "P-384");
+        assert_eq!(Curve::P256.to_string(), "P-256");
+    }
+
+    /// Verifies: REQ-TPM-2. Technique: partition. Oracle: reference.
+    #[test]
+    fn an_rsa_key_s_modulus_exponent_and_fingerprint_are_read_from_its_subject_public_key_info() {
+        let rsa = Rsa::generate(2048).expect("a key");
+        let (modulus, exponent) = (rsa.modulus().to_vec(), rsa.public_exponent().to_vec());
+        let key = PKey::from_rsa(rsa).expect("a key");
+        let public = rsa_public(&key.public_key_to_pem().expect("PEM")).expect("read");
+        assert_eq!(public.modulus, modulus);
+        assert_eq!(public.exponent, vec![1, 0, 1]);
+        assert_eq!(public.exponent, exponent);
+        // OpenSSL's `SubjectPublicKeyInfo` of RSA-2048 carries PKCS #1's
+        // `RSAPublicKey` whole in its BIT STRING, from its 25th byte on:
+        // the fingerprint is SHA-256 of that, as systemd-measure's `pkfp`.
+        let spki = key.public_key_to_der().expect("DER");
+        assert_eq!(
+            (spki[19], spki[23]),
+            (0x03, 0x00),
+            "a BIT STRING of no unused bits"
+        );
+        assert_eq!(public.fingerprint, atomos_openssl::sha::sha256(&spki[24..]));
+        assert!(rsa_public(b"no key").is_err());
+        let refused = rsa_public(&key_of_another_kind()).expect_err("refused");
+        assert_eq!(refused.to_string(), "the key is not an RSA key");
+    }
+
+    /// An EC key's `SubjectPublicKeyInfo` in PEM: a public key, not RSA's.
+    fn key_of_another_kind() -> Vec<u8> {
+        let (key, _, _) = key(Curve::P256);
+        key.public_key_to_pem().expect("PEM")
+    }
+
+    proptest! {
+        /// Verifies: REQ-TPM-4. Technique: property over any two non-zero
+        /// integers. Oracle: the integers read back from the DER apart from
+        /// the writer.
+        #[test]
+        fn any_two_integers_are_read_back_from_their_signature(
+            r in proptest::collection::vec(any::<u8>(), 1..49),
+            s in proptest::collection::vec(any::<u8>(), 1..49),
+        ) {
+            prop_assume!(r.iter().any(|byte| *byte != 0) && s.iter().any(|byte| *byte != 0));
+            let (read_r, read_s) = integers(&ecdsa_signature(&r, &s).expect("DER"));
+            let significant = |integer: &[u8]| -> Vec<u8> {
+                integer.iter().copied().skip_while(|byte| *byte == 0).collect()
+            };
+            prop_assert_eq!(read_r, significant(&r));
+            prop_assert_eq!(read_s, significant(&s));
+        }
+    }
+}

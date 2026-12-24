@@ -1,0 +1,501 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The moment of decision 0065 as a TPM policy: what the vault's seals are
+//! bound to, and what atomos's own TPM objects are bound to with them.
+//!
+//! An object bound to the moment opens, or signs, where three things hold:
+//!
+//! 1. PCR 11 holds a value the image's PCR-policy key signed
+//!    (`PolicyPCR` over PCR 11 as it is, then `PolicyAuthorize` by the key
+//!    whose public half the image carries in `.pcrpkey`, the `policyRef`
+//!    empty) -- the UKI as the stub measured it, and nothing after: once
+//!    systemd measures `sysinit`, no signed value holds;
+//! 2. PCR 7 holds the value it held when the object was bound: the same
+//!    Secure Boot state and db;
+//! 3. PCR 12 holds noughts: nothing configured the kernel from outside the
+//!    image.
+//!
+//! This is the policy `systemd-creds encrypt --with-key=tpm2-with-public-key
+//! --tpm2-public-key-pcrs=11 --tpm2-pcrs=7+12` seals to, digest for digest
+//! -- held to systemd 257's own by a differential test against the header
+//! of a credential it sealed. Its digest ([`Moment::digest`]) is worked out
+//! here without a TPM, from the key's public half and the two values:
+//! `PolicyAuthorize` resets the digest to the key's name, so PCR 11 is not
+//! in it, and what follows binds PCR 7 and 12 by value. PCR 7's value is a
+//! parameter, so that a prediction of the next Secure Boot state takes the
+//! same function (roadmap M8.20). The PCRs are those of
+//! `atomos_init::sealed_key`: [`BOUND`] by value, [`POLICED`] by the signed
+//! policy.
+//!
+//! The session that satisfies it is walked from what the image carries
+//! (`/run/systemd/tpm2-pcr-signature.json`, which `atomos-init` puts there):
+//! [`Moment::steps`].
+
+use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::tpm::{Authorization, SHA256_BANK, Step, Tpm, attribute};
+use atomos_init::sealed_key::{BOUND, POLICED};
+
+use crate::Error;
+
+/// `TPM_CC_PolicyPCR` (TPM 2.0 Part 2, §6.5.2).
+const POLICY_PCR: u32 = 0x0000_017f;
+
+/// `TPM_CC_PolicyAuthorize`.
+const POLICY_AUTHORISE: u32 = 0x0000_016a;
+
+/// `TPM_ALG_SHA256`, the name algorithm.
+const SHA256_ALGORITHM: u16 = 0x000b;
+
+/// The one exponent a PCR-policy key has (decision 0065).
+const EXPONENT: [u8; 3] = [1, 0, 1];
+
+/// The size of a PCR-policy key's modulus, in bytes (RSA-2048).
+const MODULUS: usize = 256;
+
+/// The largest `.pcrsig` read: a signature of 256 bytes and the JSON
+/// around it, for every phase a systemd-measure could sign, are a few
+/// kibibytes.
+pub const LARGEST_SIGNATURE: usize = 64 << 10;
+
+/// The PCRs `mask` selects, lowest first.
+#[must_use]
+pub fn pcrs(mask: u64) -> Vec<u8> {
+    (0u8..64).filter(|pcr| (mask >> pcr) & 1 == 1).collect()
+}
+
+/// TPM2's `PolicyPCR` digest of `pcrs` holding `values`, in the SHA-256
+/// bank, after `before` (TPM 2.0 Part 3, §23.7): SHA-256 of the digest
+/// before, the command, the selection and the SHA-256 of the values in the
+/// order of the selection.
+#[must_use]
+pub fn policy_pcr(before: &[u8; 32], pcrs: &[u8], values: &[[u8; 32]]) -> [u8; 32] {
+    // A PCR past the 24 of a PC Client TPM selects nothing.
+    let mut bitmap = [0u8; 3];
+    for (index, byte) in bitmap.iter_mut().enumerate() {
+        *byte = pcrs
+            .iter()
+            .filter(|&&pcr| usize::from(pcr / 8) == index)
+            .fold(0, |byte, pcr| byte | 1 << (pcr % 8));
+    }
+    let mut concatenated = Sha256::new();
+    for value in values {
+        concatenated.update(value);
+    }
+    let mut digest = Sha256::new();
+    digest.update(before);
+    digest.update(&POLICY_PCR.to_be_bytes());
+    // TPML_PCR_SELECTION: one selection, the bank, three bytes of bitmap.
+    digest.update(&1u32.to_be_bytes());
+    digest.update(&SHA256_BANK.to_be_bytes());
+    digest.update(&[3]);
+    digest.update(&bitmap);
+    digest.update(&concatenated.finish());
+    digest.finish()
+}
+
+/// The image's PCR-policy key: RSA-2048 with the exponent 65537, as
+/// `.pcrpkey` carries it and `/run/systemd/tpm2-pcr-public-key.pem` holds
+/// it on the machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyKey {
+    /// Its modulus, big-endian.
+    modulus: Vec<u8>,
+    /// SHA-256 of its public half as PKCS #1 writes it.
+    fingerprint: [u8; 32],
+}
+
+impl PolicyKey {
+    /// The key in `pem`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::PolicyKey`] where it holds no RSA key, or one of another
+    /// size or exponent (decision 0065 refuses both).
+    pub fn read(pem: &[u8]) -> Result<Self, Error> {
+        let public = atomos_cryptography::public_key::rsa_public(pem)
+            .map_err(|why| Error::PolicyKey(why.to_string()))?;
+        if public.exponent != EXPONENT || public.modulus.len() != MODULUS {
+            return Err(Error::PolicyKey(format!(
+                "an RSA key of {} bits and the exponent {}, not RSA-2048 with 65537",
+                public.modulus.len() * 8,
+                hex::encode(&public.exponent)
+            )));
+        }
+        Ok(Self {
+            modulus: public.modulus,
+            fingerprint: public.fingerprint,
+        })
+    }
+
+    /// Its fingerprint, as `.pcrsig` names it.
+    #[must_use]
+    pub fn fingerprint(&self) -> [u8; 32] {
+        self.fingerprint
+    }
+
+    /// The name the TPM knows it by, loaded as systemd 257 loads it to check
+    /// a signed policy: the SHA-256 algorithm, then the SHA-256 of its
+    /// `TPMT_PUBLIC` -- RSA, named in SHA-256, `decrypt`, `sign` and
+    /// `userWithAuth`, no policy, no symmetric algorithm or scheme, 2048
+    /// bits, the exponent written as 65537 (not the specification's nought
+    /// for the default: measured against `systemd-creds` 257's header, whose
+    /// policy matches only so), and the modulus.
+    #[must_use]
+    pub fn name(&self) -> Vec<u8> {
+        let mut public = Vec::with_capacity(22 + self.modulus.len());
+        // type, nameAlg, objectAttributes, authPolicy (empty)
+        public.extend_from_slice(&0x0001u16.to_be_bytes());
+        public.extend_from_slice(&SHA256_ALGORITHM.to_be_bytes());
+        public.extend_from_slice(
+            &(attribute::DECRYPT | attribute::SIGN | attribute::USER_WITH_AUTH).to_be_bytes(),
+        );
+        public.extend_from_slice(&0u16.to_be_bytes());
+        // TPMS_RSA_PARMS: symmetric TPM_ALG_NULL, scheme TPM_ALG_NULL,
+        // keyBits, exponent
+        public.extend_from_slice(&0x0010u16.to_be_bytes());
+        public.extend_from_slice(&0x0010u16.to_be_bytes());
+        public.extend_from_slice(&2048u16.to_be_bytes());
+        public.extend_from_slice(&65537u32.to_be_bytes());
+        // unique: the modulus, as a TPM2B
+        let length = u16::try_from(self.modulus.len()).unwrap_or(u16::MAX);
+        public.extend_from_slice(&length.to_be_bytes());
+        public.extend_from_slice(&self.modulus);
+        let mut name = SHA256_ALGORITHM.to_be_bytes().to_vec();
+        name.extend_from_slice(&atomos_cryptography::digest::sha256(&public));
+        name
+    }
+}
+
+/// The moment of decision 0065, for one machine: the image's PCR-policy
+/// key, and the values PCR 7 and PCR 12 are bound to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moment {
+    /// The image's PCR-policy key.
+    key: PolicyKey,
+    /// PCR 7's value: the Secure Boot state and db the object is bound to.
+    secure_boot: [u8; 32],
+}
+
+impl Moment {
+    /// The moment `key` signs PCR 11 for, under PCR 7 at `secure_boot` and
+    /// PCR 12 at noughts.
+    #[must_use]
+    pub fn new(key: PolicyKey, secure_boot: [u8; 32]) -> Self {
+        Self { key, secure_boot }
+    }
+
+    /// The moment as this machine's TPM is in it: PCR 7 as it is now, PCR 12
+    /// read first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Configured`] where PCR 12 holds anything but noughts --
+    /// nothing is bound to a boot that configured its kernel from outside
+    /// the image; [`Error::Tpm`] where the PCRs cannot be read.
+    pub fn of(tpm: &mut Tpm, key: PolicyKey) -> Result<Self, Error> {
+        let bound = pcrs(BOUND);
+        let values = tpm.pcrs(&bound)?;
+        let mut secure_boot = [0u8; 32];
+        for (pcr, value) in bound.iter().zip(values) {
+            match pcr {
+                7 => secure_boot = value,
+                _ if value != [0u8; 32] => return Err(Error::Configured(hex::encode(value))),
+                _ => {}
+            }
+        }
+        Ok(Self::new(key, secure_boot))
+    }
+
+    /// The PCR-policy key.
+    #[must_use]
+    pub fn key(&self) -> &PolicyKey {
+        &self.key
+    }
+
+    /// The values the PCRs of [`BOUND`] are bound to, in their order: PCR
+    /// 7's, and noughts for PCR 12.
+    fn bound(&self) -> Vec<[u8; 32]> {
+        pcrs(BOUND)
+            .iter()
+            .map(|&pcr| {
+                if pcr == 7 {
+                    self.secure_boot
+                } else {
+                    [0u8; 32]
+                }
+            })
+            .collect()
+    }
+
+    /// The policy's digest: `PolicyAuthorize` by the key's name, the
+    /// reference empty, then `PolicyPCR` over [`BOUND`] at their values.
+    #[must_use]
+    pub fn digest(&self) -> [u8; 32] {
+        // PolicyAuthorize: PolicyUpdate(CC, keyName, policyRef) from a
+        // digest reset to noughts.
+        let mut authorised = Sha256::new();
+        authorised.update(&[0u8; 32]);
+        authorised.update(&POLICY_AUTHORISE.to_be_bytes());
+        authorised.update(&self.key.name());
+        let mut referenced = Sha256::new();
+        referenced.update(&authorised.finish());
+        let authorised = referenced.finish();
+        policy_pcr(&authorised, &pcrs(BOUND), &self.bound())
+    }
+
+    /// The steps a session is walked through to satisfy it, with `signed`,
+    /// the image's signature of PCR 11: `PolicyPCR` over [`POLICED`],
+    /// `PolicyAuthorize` by the signature, `PolicyPCR` over [`BOUND`]. The
+    /// TPM decides whether they hold.
+    #[must_use]
+    pub fn steps(&self, signed: &SignedPolicy) -> Vec<Step> {
+        vec![
+            Step::Pcrs(pcrs(POLICED)),
+            Step::Authorise(Authorization {
+                approved: signed.approved,
+                modulus: self.key.modulus.clone(),
+                signature: signed.signature.clone(),
+            }),
+            Step::Pcrs(pcrs(BOUND)),
+        ]
+    }
+}
+
+/// A policy for PCR 11 the image's key signed, as `.pcrsig` carries it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedPolicy {
+    /// The approved policy: `PolicyPCR` over PCR 11 at the value signed.
+    pub approved: [u8; 32],
+    /// RSASSA-PKCS1-v1_5 over SHA-256 of it.
+    pub signature: Vec<u8>,
+}
+
+/// systemd-measure's JSON, as far as it is read: per bank, the signed
+/// policies.
+#[derive(serde::Deserialize)]
+struct Measured {
+    /// The SHA-256 bank's.
+    sha256: Vec<Signed>,
+}
+
+/// One signed policy in systemd-measure's JSON.
+#[derive(serde::Deserialize)]
+struct Signed {
+    /// The PCRs it is for.
+    pcrs: Vec<u8>,
+    /// The key's fingerprint, hexadecimal.
+    pkfp: String,
+    /// The approved policy, hexadecimal.
+    pol: String,
+    /// The signature, base64.
+    sig: String,
+}
+
+impl SignedPolicy {
+    /// The policy for [`POLICED`] that `key` signed, in `json` --
+    /// systemd-measure's, as `.pcrsig` carries it. Where several are --
+    /// systemd-measure signs one per phase it is told of --, the one for
+    /// PCR 11's value `now`, if any, else the first: the TPM decides.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::PolicySignature`] where `json` is larger than
+    /// [`LARGEST_SIGNATURE`], is not systemd-measure's form, or holds no
+    /// policy for PCR 11 by `key`.
+    pub fn read(json: &[u8], key: &PolicyKey, now: Option<&[u8; 32]>) -> Result<Self, Error> {
+        if json.len() > LARGEST_SIGNATURE {
+            return Err(Error::PolicySignature(format!(
+                "{} bytes, more than the {LARGEST_SIGNATURE} any is",
+                json.len()
+            )));
+        }
+        let measured: Measured = serde_json::from_slice(json)
+            .map_err(|why| Error::PolicySignature(format!("not systemd-measure's JSON ({why})")))?;
+        let fingerprint = hex::encode(key.fingerprint);
+        let policed = pcrs(POLICED);
+        let mut candidates = Vec::new();
+        for signed in measured.sha256 {
+            if signed.pcrs != policed || !signed.pkfp.eq_ignore_ascii_case(&fingerprint) {
+                continue;
+            }
+            let approved = hex::decode(&signed.pol)
+                .ok()
+                .and_then(|policy| <[u8; 32]>::try_from(policy).ok())
+                .ok_or_else(|| {
+                    Error::PolicySignature(format!(
+                        "its policy {:?} is no SHA-256 digest",
+                        signed.pol
+                    ))
+                })?;
+            let signature = atomos_cryptography::base64::decode(&signed.sig)
+                .map_err(|_| Error::PolicySignature("its signature is not base64".to_owned()))?;
+            candidates.push(Self {
+                approved,
+                signature,
+            });
+        }
+        let wanted = now.map(|value| policy_pcr(&[0u8; 32], &policed, &[*value]));
+        let chosen = candidates
+            .iter()
+            .position(|candidate| Some(candidate.approved) == wanted)
+            .unwrap_or(0);
+        if candidates.is_empty() {
+            return Err(Error::PolicySignature(format!(
+                "no policy for PCR 11 signed by the key {fingerprint}"
+            )));
+        }
+        Ok(candidates.swap_remove(chosen))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{BOUND, Moment, POLICED, PolicyKey, SignedPolicy, pcrs, policy_pcr};
+
+    /// A PCR-policy key's public half, made once by `openssl genrsa 2048`.
+    fn key() -> PolicyKey {
+        PolicyKey::read(include_bytes!(
+            "../tests/fixtures/policy-key/policy-key-one.pem"
+        ))
+        .expect("a key")
+    }
+
+    /// Another.
+    fn another() -> PolicyKey {
+        PolicyKey::read(include_bytes!(
+            "../tests/fixtures/policy-key/policy-key-other.pem"
+        ))
+        .expect("a key")
+    }
+
+    /// Verifies: REQ-TPM-2. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_moment_binds_pcr_7_and_12_by_value_and_11_by_the_signed_policy() {
+        assert_eq!(pcrs(BOUND), vec![7, 12]);
+        assert_eq!(pcrs(POLICED), vec![11]);
+    }
+
+    /// Verifies: REQ-TPM-2. Technique: differential. Oracle: reference.
+    #[test]
+    fn policy_pcr_over_11_is_the_image_s_policy_as_the_build_signs_it() {
+        // The digest atomos_image::pcr signs, for the same value.
+        let value = [0x5a; 32];
+        assert_eq!(
+            policy_pcr(&[0u8; 32], &[11], &[value]),
+            atomos_image::pcr::policy(&value)
+        );
+    }
+
+    /// Verifies: REQ-TPM-2. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_moment_s_digest_is_the_known_answer_worked_out_apart() {
+        // Worked out by a script of its own from TPM 2.0 Part 3 §23.7 and
+        // §23.16, not from this code: the checking key's Name (TPMT_PUBLIC
+        // of RSA-2048, sha256, decrypt|sign|userWithAuth, no policy, NULL
+        // symmetric and scheme, the exponent 65537 written out, the
+        // fixture's modulus), PolicyAuthorize by it with an empty
+        // reference, then PolicyPCR over PCR 7 (bytes of 7) and PCR 12
+        // (noughts).
+        assert_eq!(
+            hex::encode(Moment::new(key(), [7; 32]).digest()),
+            "01db6a7ae76e9721b087b67679e4da6dac8d1b0bc2151dc805be9ce56ed61201"
+        );
+    }
+
+    /// Verifies: REQ-TPM-2. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_key_of_another_size_or_exponent_is_refused() {
+        let refused = |pem: &[u8]| PolicyKey::read(pem).expect_err("refused").to_string();
+        assert!(
+            refused(include_bytes!("../tests/fixtures/policy-key/rsa-3072.pem"))
+                .contains("3072 bits")
+        );
+        assert!(
+            refused(include_bytes!(
+                "../tests/fixtures/policy-key/rsa-2048-exponent-3.pem"
+            ))
+            .contains("the exponent 03")
+        );
+        assert!(refused(b"none").starts_with("the image's PCR public key is unfit"));
+    }
+
+    proptest! {
+        /// Verifies: REQ-TPM-2. Technique: metamorphic. Oracle: relation.
+        /// The digest changes with PCR 7's value, and with the key -- a
+        /// moment of another Secure Boot state, or another image's key, is
+        /// another policy.
+        #[test]
+        fn another_pcr_7_or_another_key_is_another_policy(
+            one in proptest::array::uniform32(any::<u8>()),
+            other in proptest::array::uniform32(any::<u8>()),
+        ) {
+            let key = key();
+            let digest = Moment::new(key.clone(), one).digest();
+            prop_assert_eq!(digest, Moment::new(key.clone(), one).digest());
+            prop_assert_eq!(digest == Moment::new(key.clone(), other).digest(), one == other);
+            prop_assert_ne!(digest, Moment::new(another(), one).digest());
+        }
+    }
+
+    /// Verifies: REQ-TPM-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_signature_file_is_read_for_pcr_11_by_the_key_it_names() {
+        let key = key();
+        let value = [3u8; 32];
+        let approved = policy_pcr(&[0u8; 32], &[11], &[value]);
+        let json = format!(
+            "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"AAEC\"}}]}}",
+            hex::encode(key.fingerprint()),
+            hex::encode(approved)
+        );
+        let signed = SignedPolicy::read(json.as_bytes(), &key, Some(&value)).expect("read");
+        assert_eq!(signed.approved, approved);
+        assert_eq!(signed.signature, vec![0, 1, 2]);
+        // The one for the value now, among several.
+        let other = policy_pcr(&[0u8; 32], &[11], &[[4u8; 32]]);
+        let json = format!(
+            "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"{}\",\"sig\":\"AAEC\"}},{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"{}\",\"sig\":\"AAED\"}}]}}",
+            hex::encode(other),
+            hex::encode(approved),
+            fp = hex::encode(key.fingerprint())
+        );
+        let signed = SignedPolicy::read(json.as_bytes(), &key, Some(&value)).expect("read");
+        assert_eq!(signed.signature, vec![0, 1, 3]);
+        let first = SignedPolicy::read(json.as_bytes(), &key, None).expect("read");
+        assert_eq!(first.signature, vec![0, 1, 2]);
+    }
+
+    /// Verifies: REQ-TPM-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_signature_file_without_the_key_s_policy_for_pcr_11_is_refused_naming_why() {
+        let key = key();
+        let refused = |json: &str| {
+            SignedPolicy::read(json.as_bytes(), &key, None)
+                .expect_err("refused")
+                .to_string()
+        };
+        assert!(refused("not JSON").contains("not systemd-measure's JSON"));
+        assert!(refused("{\"sha256\":[]}").contains("no policy for PCR 11"));
+        let other_key =
+            "{\"sha256\":[{\"pcrs\":[11],\"pkfp\":\"00\",\"pol\":\"00\",\"sig\":\"\"}]}";
+        assert!(refused(other_key).contains("no policy for PCR 11"));
+        let fp = hex::encode(key.fingerprint());
+        let other_pcr = format!(
+            "{{\"sha256\":[{{\"pcrs\":[7],\"pkfp\":\"{fp}\",\"pol\":\"00\",\"sig\":\"\"}}]}}"
+        );
+        assert!(refused(&other_pcr).contains("no policy for PCR 11"));
+        let short = format!(
+            "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"00\",\"sig\":\"\"}}]}}"
+        );
+        assert!(refused(&short).contains("is no SHA-256 digest"));
+        let unencoded = format!(
+            "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"{}\",\"sig\":\"*\"}}]}}",
+            "00".repeat(32)
+        );
+        assert!(refused(&unencoded).contains("not base64"));
+        let large = " ".repeat(super::LARGEST_SIGNATURE + 1);
+        assert!(refused(&large).contains("more than"));
+    }
+}
