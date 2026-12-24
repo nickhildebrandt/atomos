@@ -132,7 +132,10 @@ account of the recorder. Each step now waits for its stream to run, within
 what an answer of the machine takes (half a minute), says how long that
 took -- 106 to 332 ms on six of seven runs, 2,144 ms on the loaded one --
 requires the pointer to advance and says, without failing, a stream set up
-again between the reads. A recording on a host also running the fuzz stage
+again between the reads (until 2026-12-23: each stream is now judged over
+its window,
+[below](#amendment-of-2026-12-23-a-stream-judged-over-its-window)). A
+recording on a host also running the fuzz stage
 held 1.13 s of the 3.4 s its stream ran (the stream itself advancing as
 ever): the recorder lost periods. So the file is held to one period of
 PipeWire's, 1024 frames, and how much it holds is said -- that no client
@@ -188,3 +191,100 @@ create node`) -- Bluetooth is roadmap M22.20's; and, on the earlier runs,
   decodes a VP8 stream in the test, as there is no player yet (M22.28).
 - Playback of video and the audio quantum under load: roadmap M22.86.
 - The per-app allow-lists: roadmap M22.84.
+
+## Amendment of 2026-12-23: a stream judged over its window
+
+Two reads of a stream judged a moment, not the stream (QA, 2026-12-22).
+On line C's effect the first read found the playback stream in `XRUN`
+(`hw_ptr` 6537 past `appl_ptr` 6144), half a second after it ran again;
+on qa-5's, PipeWire had set the stream up again between the reads, its
+pointer started anew -- 3728, then 2738 -- and the test failed on a
+stream that ran, while four processes of the person's were killed for
+memory in `user.slice`. PipeWire 1.4.2 recovers from an xrun by stopping,
+preparing and starting the stream again (`alsa_recover`); the kernel
+stops a stream at an xrun, as PipeWire leaves its stop threshold alone,
+and its trigger time changes with each stop and start.
+
+So the test now reads the kernel's status of the stream every 50 ms for
+as long as the tone plays, or for the 3 s the card records, from before
+the stream opens; tells its runs apart by the trigger time; counts the
+frames each run advanced by its own pointer, at least 2 s of them over
+the window; counts its xruns -- each stop a reading found, and each run
+started anew with none read between -- and holds them to none unless the
+guest's memory stalled for at least one quantum of PipeWire's (1024
+frames, 21,333 us: a shorter stall cannot by itself cost the card a
+period) or the kernel killed for memory within the window. The readings
+end with one after the player or recorder ended, so that a run started
+anew in the last interval is counted. Beside each window it reads the
+guest's pressure stall information of memory and of its processors, the
+steal time of its processors, the kills for memory, and PipeWire's own
+count of the card's node's xruns (`pw-top`'s `ERR`), and says them; a
+failure names the stream, its account and that pressure. An earlier form
+read each status with the shell's `read`, which seeks back over what it
+read past a line; the seek made the kernel write the file anew, and one
+reading's lines tore (`hw_ptr` read as `--- tr=87515`). One `sed` reads it
+in one pass. The kernel's own time stamp of the capture stream's pointer
+read 0 throughout one run, so a window's time is the guest's boot clock.
+
+Ten runs on atomos-build8, after the unit tests of the account (nine,
+QA's two cases among them), each beside the rest of the QEMU tier at
+twenty tests at once (the VM's load 0.2 to 3.2 per processor as each
+began), 2026-12-23 on develop 1651a1fb2 with the change: all ten passed.
+
+| Of the thirty windows (20 played, 10 recorded) | What they said |
+| --- | --- |
+| Runs and xruns | one run each, **0 xruns**; PipeWire's count of the card's node, 0 each |
+| Frames over the window | playback 139,509 to 145,722 (2.91 to 3.04 s at 48 kHz); capture 143,119 to 146,911 (2.98 to 3.06 s) |
+| Readings | 31 to 59 a window: one each 50 to 95 ms |
+| The guest's memory | no stall (PSI `some` and `full` 0), nothing killed |
+| The guest's processors | a task waited 22 to 1,215 ms of the window for one |
+| The host's | steal of 0 to 5,520 ms of the guest's two processors' time over the window |
+| The stream's start | `RUNNING` 108 to 323 ms after the player or recorder started |
+| The sink's monitor | 1000.00 Hz at an RMS of 0.3507 to 0.3536 |
+| Recorded | 2.965 to 3.029 s of 3 |
+
+On the first run of the change, on an unloaded atomos-build8, the same:
+one run, no xrun, 144,285 frames played over 2.978 s and 144,720 recorded
+over 3.028 s. Under that load no xrun came from the processors -- the
+guest's or the host's -- at an ordinary priority, with PipeWire's quantum
+of 2048 frames (43 ms) for playback and 1024 for capture as `pw-top` read
+it: an xrun on a guest whose memory stalled less than a quantum and killed
+nothing is a defect the test reports, never a tolerance. Where the memory
+stalled a quantum or more, or something was killed, the xruns are said,
+not held; keeping that pressure away is the memory rule's (measurement
+0193). The review of the change asked for the quantum: a bound of no stall
+at all would have excused every xrun once any task of the guest refaulted
+a page.
+
+The review of the change (2026-12-23) and the coordinator's ruling on it
+held the count to none unless the guest's memory stalled for at least one
+quantum or something was killed, as above; a reading is now also taken
+once more after the player or recorder ended; and a reading that cannot be
+counted fails naming its stream. What the test counts is called an
+interruption since: ten more runs, on line K's top ce1c4a576 with the
+change, where the realtime grant (decision 0253) gives PipeWire's data
+loops and its PulseAudio server's `SCHED_RR` (the kernel read `policies=0,2`
+for both), beside the same tier at twenty tests at once (load 0.3 to 5.0 per
+processor as each began), found what the first ten did not:
+
+| Of the thirty windows (20 played, 10 recorded) | What they said |
+| --- | --- |
+| Runs and interruptions | twenty-nine with one run and none; **one playback window -- the tone after PipeWire's kill, run 4 -- in three runs, interrupted twice**, no stop read in `XRUN`, PipeWire's count of the sink 0; one capture window with PipeWire's count of the source at 2 and the kernel's stream uninterrupted: xruns of PipeWire's graph, cycles that did not finish in time, not the card's |
+| The interrupted window | the stream started anew at 90.81 s and 91.70 s of the boot clock, its pointer at 42,603 and 47,196 a reading before -- 2,453 and 1,956 frames still queued, no underrun in sight -- and anew from 0 with 8,192 frames of silence laid before it; the guest's memory unstalled, nothing killed, a task of the guest waiting 731 ms for a processor and the host taking 4,630 ms of the two processors' 6 s; nothing of PipeWire's in the journal at its warning level |
+| Frames over the window | playback 144,354 to 152,254 (3.01 to 3.17 s); capture 146,314 to 149,780 (3.05 to 3.12 s) |
+| The guest's memory | no stall, nothing killed |
+| The guest's processors | a task waited 32 to 737 ms of the window for one |
+| The host's | steal of 0 to 4,630 ms over the window |
+| The stream's start | `RUNNING` 108 to 542 ms after the player or recorder started |
+| The sink's monitor | 1000.00 Hz at an RMS of 0.3483 to 0.3536 |
+| Recorded | 2.859 to 3.029 s of 3 |
+
+The interrupted window is a gap a person hears -- the frames the card still
+held dropped, silence before the tone goes on -- on a guest whose memory
+nothing pressed: the test fails on it as the defect it is, and the bound
+stays. Its cause is not yet known: PipeWire 1.4.2 sets a stream up again in
+`alsa_recover` (an xrun, which its count would show, or an error state,
+which it logs as an error) and when the node is paused and prepared again;
+neither left a trace at the journal's default level. Telling which takes
+PipeWire's own log at its debug level for `spa.alsa` on a machine as loaded,
+a block of its own.
