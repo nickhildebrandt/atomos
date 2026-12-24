@@ -147,7 +147,8 @@ mod real_world;
 #[path = "qemu/resolving.rs"]
 mod resolving;
 // A hub on real ZFS pulls the machine beside it, which restores from it
-// (Q-454).
+// (Q-454) -- and carries out a restore order its next image brings across
+// its starts (Q-300, M10.43).
 #[path = "qemu/backed_up.rs"]
 mod backed_up;
 // Realtime scheduling, the sound server's alone (decision 0253).

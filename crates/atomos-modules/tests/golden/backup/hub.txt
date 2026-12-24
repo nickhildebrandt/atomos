@@ -365,7 +365,7 @@ pending() {
     case $kind in
         restore) done=$(zfs get -H -o value -s local atomos:restored "$1" 2>/dev/null || true) ;;
         confirm) done=$(zfs get -H -o value -s local atomos:restore-confirmed "$1" 2>/dev/null || true) ;;
-        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order"; exit 1 ;;
+        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order" >&2; exit 1 ;;
     esac
     [ "$done" = "$order" ] || echo "$kind $order ${moment:-}"
 }
@@ -379,7 +379,8 @@ restored() {
     done < "/etc/atomos/backup/datasets/$1"
 }
 if [ "$asked" = ordered ]; then
-    set -- $(pending "$pool")
+    pended=$(pending "$pool")
+    set -- $pended
     [ "${1:-}" = restore ] || { echo "the pool $pool has no restore order to check for"; exit 0; }
     order=$2
     marked=$(mark "$pool")
@@ -407,20 +408,29 @@ for name in $(restored "$pool"); do
     sealed "$fetched" || { echo "<3>$fetched is not encrypted under a key of its own: no backup of this machine's"; exit 1; }
     guid=$(zfs get -H -p -o value guid "$snapshot")
     marks=$( { zfs list -H -p -o name,guid -t bookmark -s createtxg -d 1 "$live" 2>/dev/null || true; } | grep -F '#atomos-' || true)
-    if [ -n "$marks" ]; then
-        position=$(printf '%s\n' "$marks" | grep -n "	$guid$" | cut -d: -f1 | head -n 1)
-        [ -n "$position" ] || { echo "<3>the hub sent $live as of ${moment#atomos-} as a snapshot this machine never took: no bookmark of $live has its GUID"; exit 1; }
+    position=
+    [ -z "$marks" ] || position=$(printf '%s\n' "$marks" | grep -n "	$guid$" | cut -d: -f1 | head -n 1)
+    if [ -n "$position" ]; then
         behind=$(( $(printf '%s\n' "$marks" | grep -c .) - position ))
         known="a bookmark of $live has its GUID, $behind snapshots behind the newest"
     else
+        # No bookmark of the live dataset's has the GUID: a pool made anew,
+        # which may have taken snapshots of its own since, or one that lost
+        # its bookmarks. Its own signature, over its name, the moment and
+        # the GUID, is what makes it this machine's then.
+        if [ -n "$marks" ]; then
+            unknown="no bookmark of $live has its GUID"
+        else
+            unknown="$live keeps no bookmark"
+        fi
         signed=$(zfs get -H -o value -s local atomos:backup-signed "$snapshot" 2>/dev/null || true)
-        case $signed in ''|-|*[!A-Za-z0-9+/=]*) echo "<3>$live keeps no bookmark, and the hub sent its backup unsigned"; exit 1 ;; esac
+        case $signed in ''|-|*[!A-Za-z0-9+/=]*) echo "<3>the hub sent $live as of ${moment#atomos-} as a snapshot this machine never took: $unknown, and the hub sent its backup unsigned"; exit 1 ;; esac
         signature=$(mktemp)
         { echo '-----BEGIN SSH SIGNATURE-----'; printf '%s\n' "$signed" | fold -w 70; echo '-----END SSH SIGNATURE-----'; } > "$signature"
         printf '%s\n' "atomos-backup $machine $live@$moment $guid" |
             ssh-keygen -q -Y verify -f /etc/atomos/backup/allowed_signers -I "$machine" -n atomos-backup -s "$signature" >/dev/null ||
-            { echo "<3>the hub sent $live as of ${moment#atomos-} under no signature of this machine's"; exit 1; }
-        known="$live keeps no bookmark, and this machine's signature holds its GUID"
+            { echo "<3>the hub sent $live as of ${moment#atomos-} as a snapshot this machine never took: $unknown, and it is under no signature of this machine's"; exit 1; }
+        known="$unknown, and this machine's signature holds its GUID"
     fi
     zfs load-key -L "file://$CREDENTIALS_DIRECTORY/key" "$fetched"
     loaded=$fetched
@@ -550,7 +560,7 @@ pending() {
     case $kind in
         restore) done=$(zfs get -H -o value -s local atomos:restored "$1" 2>/dev/null || true) ;;
         confirm) done=$(zfs get -H -o value -s local atomos:restore-confirmed "$1" 2>/dev/null || true) ;;
-        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order"; exit 1 ;;
+        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order" >&2; exit 1 ;;
     esac
     [ "$done" = "$order" ] || echo "$kind $order ${moment:-}"
 }
@@ -564,7 +574,8 @@ restored() {
     done < "/etc/atomos/backup/datasets/$1"
 }
 if [ "$asked" = ordered ]; then
-    set -- $(pending "$pool")
+    pended=$(pending "$pool")
+    set -- $pended
     [ "${1:-}" = restore ] || { echo "the pool $pool has no restore order to fetch for"; exit 0; }
     order=$2 asked=$3
     marked=$(mark "$pool")
@@ -711,7 +722,7 @@ pending() {
     case $kind in
         restore) done=$(zfs get -H -o value -s local atomos:restored "$1" 2>/dev/null || true) ;;
         confirm) done=$(zfs get -H -o value -s local atomos:restore-confirmed "$1" 2>/dev/null || true) ;;
-        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order"; exit 1 ;;
+        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order" >&2; exit 1 ;;
     esac
     [ "$done" = "$order" ] || echo "$kind $order ${moment:-}"
 }
@@ -719,7 +730,8 @@ mark() {
     zfs get -H -o value -s local atomos:restore-order "$1" 2>/dev/null || true
 }
 staged="$pool/atomos-restore"
-set -- $(pending "$pool")
+pended=$(pending "$pool")
+set -- $pended
 marked=$(mark "$pool")
 if [ "${1:-}" = restore ] && [ "${marked%% *}" = "$2" ]; then
     echo "what was fetched for the restore $2 of $pool stays until it is put in place"
@@ -749,7 +761,7 @@ pending() {
     case $kind in
         restore) done=$(zfs get -H -o value -s local atomos:restored "$1" 2>/dev/null || true) ;;
         confirm) done=$(zfs get -H -o value -s local atomos:restore-confirmed "$1" 2>/dev/null || true) ;;
-        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order"; exit 1 ;;
+        *) echo "<3>/etc/atomos/backup/restore/$1 is no restore order" >&2; exit 1 ;;
     esac
     [ "$done" = "$order" ] || echo "$kind $order ${moment:-}"
 }
@@ -762,7 +774,8 @@ restored() {
         [ "$key" != pool ] || echo "$name"
     done < "/etc/atomos/backup/datasets/$1"
 }
-set -- $(pending "$pool")
+pended=$(pending "$pool")
+set -- $pended
 [ "$#" -gt 0 ] || exit 0
 kind=$1 order=$2
 replaced="$pool/atomos-replaced"

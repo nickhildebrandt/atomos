@@ -305,10 +305,28 @@ impl Publishing {
         Self::of_asking(machine, image, (port, &[]))
     }
 
+    /// [`Publishing::of`], with the machine's keys in `keys` rather than
+    /// beside its file: a machine of a project whose builds each keep their
+    /// own keys directory.
+    pub(crate) fn of_keyed(machine: &Path, keys: &Path, image: &Path, port: u16) -> Self {
+        Self::of_keys_asking((machine, keys), image, (port, &[]))
+    }
+
     /// [`Publishing::of`], `atomos publish` asked `asked` beside.
     fn of_asking(machine: &Path, image: &Path, (port, asked): (u16, &[&str])) -> Self {
-        use std::io::Write as _;
         let beside = machine.parent().expect("the project's directory");
+        Self::of_keys_asking((machine, &beside.join("keys")), image, (port, asked))
+    }
+
+    /// [`Publishing::of_keyed`], `atomos publish` asked `asked` beside: what
+    /// it says written beside the keys.
+    fn of_keys_asking(
+        (machine, keys): (&Path, &Path),
+        image: &Path,
+        (port, asked): (u16, &[&str]),
+    ) -> Self {
+        use std::io::Write as _;
+        let beside = keys.parent().expect("the keys' directory");
         let said = beside.join(format!(
             "publish-{}.said",
             std::time::SystemTime::now()
@@ -327,7 +345,7 @@ impl Publishing {
             .arg(image)
             .args(["--at", "127.0.0.1", "--port", &port.to_string()])
             .arg("--keys")
-            .arg(beside.join("keys"))
+            .arg(keys)
             .args(asked)
             .stdin(std::process::Stdio::piped())
             .stdout(out.try_clone().expect("the file again"))
@@ -558,6 +576,12 @@ fn version_built_braked(
 /// that proves it, signed by the acceptance tests' administrator: what an
 /// installation copies onto every disk (decision 0078).
 fn built_proven(at: &Path, version: &str) {
+    proven_as(at, SIGNED_FOR, version);
+}
+
+/// [`built_proven`] of the machine `signed_for` names -- its project's
+/// name and its own -- as its build signed the manifest for it.
+pub(crate) fn proven_as(at: &Path, signed_for: (&str, &str), version: &str) {
     let proof = std::fs::read(output(at, "update-manifest")).expect("the build's manifest");
     let uki = std::fs::read(output(at, "efi")).expect("the UKI");
     let tester = atomos_vault::administrator::Administrator {
@@ -573,7 +597,7 @@ fn built_proven(at: &Path, version: &str) {
         &atomos_update::verifier::Ed25519 {
             administrators: &[tester],
         },
-        SIGNED_FOR,
+        signed_for,
     )
     .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
     assert_eq!(signer, "tester");
@@ -778,7 +802,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
 /// the build's db key -- and its record holding it, and naming its Debian
 /// release `release` where one is given: the finished build `atomos
 /// publish` is handed.
-fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
+pub(crate) fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
     let copy = at.join("published");
     std::fs::create_dir_all(&copy).expect("a directory for the copy");
     for ending in [
@@ -873,6 +897,17 @@ const SIGNED_FOR: (&str, &str) = ("flipped", "flipped");
 /// fitted into since: what proves the version a UKI is, beside it on the
 /// ESP (decision 0078).
 fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
+    signed_as(at, SIGNED_FOR, version, fitted)
+}
+
+/// [`signed_for`], for the machine `signed_for` names -- its project's name
+/// and its own.
+pub(crate) fn signed_as(
+    at: &Path,
+    signed_for: (&str, &str),
+    version: &str,
+    fitted: &[u8],
+) -> String {
     use atomos_update::manifest::Held;
     let held_of = |ending: &str| {
         let mut file = std::fs::File::open(output(at, ending)).expect("the part");
@@ -892,7 +927,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
         .and_then(|hash| hex::decode(hash).ok()?.try_into().ok())
         .expect("the record names the root hash");
     let manifest = atomos_update::proof::of_a_build(
-        SIGNED_FOR,
+        signed_for,
         version,
         root_hash,
         (

@@ -2,13 +2,30 @@
 
 //! Q-454 on real ZFS and a real sshd at both ends: a hub, `keeper`, pulls
 //! the machine beside it, `files`, raw, and `files` restores from it read
-//! whole -- each tested with the other booted beside it.
+//! whole -- each tested with the other booted beside it. And Q-300 across
+//! a machine's starts (M10.43): a restore order the next image of `files`
+//! carries, published to it or laid with it on a disk made anew, carried
+//! out against the real hub.
 
+use atomos_config::schema::backup::{
+    SNAPSHOT_PREFIX, order_check_unit, order_fetch_unit, order_restart_unit,
+};
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
+use crate::acceptance::restored::{
+    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, NEVER_TAKEN, POOL, Site, started_jobs,
+};
+use crate::acceptance::slots::starting;
 use crate::acceptance::vaulted::PASSPHRASE;
+
+/// The restart's condition in a start that has nothing marked: checked, and
+/// not held.
+const NOTHING_MARKED: Condition = Condition {
+    checked: true,
+    held: false,
+};
 
 #[test]
 fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
@@ -115,4 +132,215 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
             "{claim} failed while broken for another reason than {because:?}: {said_why:?}\n{said}"
         );
     }
+}
+
+#[test]
+fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside()
+ {
+    // Requirement: Q-300 and decision 0058 as amended (every release proves
+    // the backups restorable), M10.31's scenario, M10.43. Technique: state
+    // transition -- backed up, changed, ordered, fetched and checked,
+    // restarted, put in place, confirmed -- each state read beside the
+    // restore, by root over SSH, never from what its programs say. Oracle:
+    // the specification of `atomos restore` (docs/cli.md): the datasets
+    // are the backup's moment after the start that puts them in place, the
+    // live ones replaced are kept aside until `--confirm`, then destroyed;
+    // the machine starts again once, and only after the check marked what
+    // it read whole (01-restoreorderboot, merged here). Identity is ZFS's
+    // own: a snapshot received raw keeps the GUID it was taken with.
+    let at = workspace();
+    let (mut site, backed_up) = Site::backed_up(&at);
+    let (live, snapshot) = Site::witnessed(&backed_up);
+    let taken = site.guid(&snapshot).expect("the backup's snapshot");
+    let changed = site.changed();
+    assert_eq!(site.witness().as_deref(), Some(CHANGED_WITNESS));
+    let replaced = site.guid(&live).expect("the live dataset");
+
+    // The next image, ordered to restore the moment the hub holds, and
+    // published: its first start fetches and checks, its second puts in
+    // place.
+    let ordered = site.ordered(&site.first(), "ordered", &["--at", &backed_up]);
+    let said = site.published(&ordered, 2);
+    assert_eq!(
+        said.matches(&starting(&ordered.version)).count(),
+        2,
+        "started more often than the order's one restart:\n{said}"
+    );
+    // The start before: the fetch and the check started and ended, and only
+    // then the restart, as systemd says each start job ended.
+    let journal = site.order_journal(-1);
+    let started = started_jobs(&journal);
+    let done = |unit: &str| {
+        started.iter().find(|job| job.unit == unit).map_or_else(
+            || panic!("{unit} was not started in the start before:\n{journal}"),
+            |job| job.at,
+        )
+    };
+    let fetched = done(&order_fetch_unit(POOL));
+    let checked = done(&order_check_unit(POOL));
+    let restarted = done(&order_restart_unit(POOL));
+    assert!(fetched < checked && checked < restarted, "{started:?}");
+    // This start: nothing marked any more, nothing restarts again.
+    assert_eq!(site.restart_condition(), NOTHING_MARKED);
+    // The backup's moment, read whole: the witness as it was taken, the
+    // live dataset another than the one that took the change, holding the
+    // snapshot taken as the backup's and none of the change's.
+    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+    assert_ne!(site.guid(&live), Some(replaced.clone()), "{}", site.held());
+    assert_eq!(site.guid(&snapshot), Some(taken), "{}", site.held());
+    assert_eq!(
+        site.guid(&Site::witnessed(&changed).1),
+        None,
+        "{}",
+        site.held()
+    );
+    // What it replaced, kept aside by its GUID: the dataset that took the
+    // change.
+    let aside = site.kept_aside();
+    assert!(
+        aside
+            .iter()
+            .any(|line| line.ends_with(&format!("\t{replaced}"))),
+        "the dataset the change was made in is not kept aside: {aside:?}"
+    );
+
+    // Confirmed by the image after: what was kept aside destroyed at its
+    // one start, the backup's moment kept.
+    let confirmed = site.ordered(&ordered.at, "confirmed", &["--confirm"]);
+    let said = site.published(&confirmed, 1);
+    assert_eq!(
+        said.matches(&starting(&confirmed.version)).count(),
+        1,
+        "{said}"
+    );
+    assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
+    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+}
+
+#[test]
+fn a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing()
+ {
+    // Requirement: Q-454 as amended by Q-468 (the hub is keyless; the pool's
+    // key derives from the vault), Q-300, M10.31's scenario, M10.43; and
+    // 01-restoreorderboot's case, merged here: a failed fetch or check
+    // restarts nothing and is said. Technique: state transition on a disk
+    // made anew, and a breaker of each step before the restart -- the fetch
+    // ordered a moment the hub never held, the check handed an older
+    // backup under a newer moment's name. Oracle: the specification of
+    // `atomos restore` (docs/cli.md, docs/modules/backup.md): a pool made
+    // anew keeps no bookmark of its lost pool's backups -- whether or not it
+    // has taken snapshots of its own since -- so only the machine's
+    // signature can make one its own; an order the hub cannot carry is
+    // refused naming the moment, and one it carries under another name is
+    // refused by the check, both before anything is marked, so that the
+    // machine never starts again for either.
+    let at = workspace();
+    let (mut site, backed_up) = Site::backed_up(&at);
+    let replayed = site.replayed();
+    let unheld = site.ordered(&site.first(), "unheld", &["--at", NEVER_TAKEN]);
+    let renamed = site.ordered(&site.first(), "renamed", &["--at", &replayed]);
+    let anew = site.ordered(&site.first(), "anew", &["--at", &backed_up]);
+    let later = site.ordered(&site.first(), "later", &["--at", &backed_up]);
+    assert!(
+        later.version > renamed.version,
+        "{} is not newer than {}, which it is published over",
+        later.version,
+        renamed.version
+    );
+
+    // The fetch's breaker: a pool made anew, ordered a moment the hub never
+    // held -- refused naming it.
+    let said = site.started_anew(&unheld, 1);
+    assert_eq!(
+        said.matches(&starting(&unheld.version)).count(),
+        1,
+        "started again for an order it could not fetch:\n{said}"
+    );
+    let refused = site.refused(&order_fetch_unit(POOL));
+    assert!(
+        refused.contains(NEVER_TAKEN),
+        "the fetch's refusal does not name the moment ordered, {NEVER_TAKEN}: {refused:?}"
+    );
+    assert_eq!(site.fetched_and_checked().0, "exit-code");
+    assert_eq!(site.restart_condition(), NOTHING_MARKED);
+    assert_eq!(site.witness(), None, "{}", site.held());
+    assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
+
+    // The check's breaker: a pool made anew, ordered the moment the hub
+    // holds an older backup under -- received below the pool's staging, as
+    // ZFS's history of the pool records it, and refused by the check naming
+    // that moment, for no snapshot of that
+    // moment the machine took is what the hub sent.
+    let said = site.started_anew(&renamed, 1);
+    assert_eq!(
+        said.matches(&starting(&renamed.version)).count(),
+        1,
+        "started again for an order its check refused:\n{said}"
+    );
+    assert_eq!(
+        site.fetched_and_checked(),
+        ("success".to_owned(), "exit-code".to_owned())
+    );
+    // The pool was made in this start, and the daemon's own claims fetch
+    // only moments of its own: what of the renamed moment the pool received
+    // is the order's fetch, the check's to read.
+    assert!(
+        site.received().contains(&replayed),
+        "the snapshot the hub holds under {replayed} was not received for the check: {:?}",
+        site.received()
+    );
+    let refused = site.refused(&order_check_unit(POOL));
+    assert!(
+        refused.contains(&replayed),
+        "the check's refusal does not name the moment ordered, {replayed}: {refused:?}"
+    );
+    assert_eq!(site.restart_condition(), NOTHING_MARKED);
+    assert_eq!(site.witness(), None, "{}", site.held());
+    assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
+
+    // The pool made anew takes a snapshot of its own, as a machine installed
+    // anew does before its operator orders a restore, and is then handed
+    // the next image, ordered the moment the hub holds as it was taken: a
+    // bookmark of its own, none with the backup's GUID, and the backup
+    // taken by the machine's signature all the same.
+    let own = site.snapshotted();
+    let (live, _) = Site::witnessed(&own);
+    let bookmark = format!("{live}#{SNAPSHOT_PREFIX}{own}");
+    assert!(site.guid(&bookmark).is_some(), "{}", site.held());
+    let said = site.published(&later, 2);
+    assert_eq!(
+        said.matches(&starting(&later.version)).count(),
+        2,
+        "started more often than the order's one restart:\n{said}"
+    );
+    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+    assert!(site.signed(&backed_up), "{}", site.held());
+    let aside = site.kept_aside();
+    assert!(
+        aside
+            .iter()
+            .any(|line| line.contains(&format!("#{SNAPSHOT_PREFIX}{own}\t"))),
+        "the dataset that took its own snapshot is not kept aside with its bookmark: {aside:?}"
+    );
+
+    // A pool made anew around the image its order travels with, keeping no
+    // bookmark at all, ordered the moment the hub holds as it was taken.
+    let said = site.started_anew(&anew, 2);
+    assert_eq!(
+        said.matches(&starting(&anew.version)).count(),
+        2,
+        "started more often than the order's one restart:\n{said}"
+    );
+    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+    // By its signature: the pool was made anew, so it kept no bookmark of
+    // any backup its lost pool took, and only the machine's signature could
+    // make this one its own -- the one the moment in place carries, which
+    // OpenSSH verifies. What it replaced, the pool's datasets as its first
+    // start made them, is kept aside.
+    assert!(site.signed(&backed_up), "{}", site.held());
+    assert!(
+        !site.kept_aside().is_empty(),
+        "nothing was replaced: {}",
+        site.held()
+    );
 }
