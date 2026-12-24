@@ -38,7 +38,7 @@ use atomos_pppoe::ppp::{self, Method, protocol};
 
 use crate::authentication::{Credentials, Policy, Proof, Step};
 use crate::ipcp::AddressOptions;
-use crate::lcp::{self, LinkOptions};
+use crate::lcp::LinkOptions;
 use crate::{Action, Fact, Failure, Notice, Packet, Protocol, Randomness, Timer, escaped};
 
 /// Echo-Requests of the full size sent before a larger payload is given up
@@ -569,11 +569,11 @@ impl Link {
         // A Code-Reject quotes no more than the concentrator receives.
         self.lcp.set_peer_mru(mtu);
         self.ipcp.set_peer_mru(mtu);
-        self.said_link(mtu.min(lcp::PPPOE_MRU), actions);
+        self.said_link(mtu.min(ppp::PPPOE_MRU), actions);
         if !self.echo.off {
             actions.push(Action::Arm(Timer::Echo, self.watch.interval));
         }
-        if mtu > lcp::PPPOE_MRU {
+        if mtu > ppp::PPPOE_MRU {
             self.probe_sent(1, actions);
         }
         match (self.lcp.options().method(), credentials) {
