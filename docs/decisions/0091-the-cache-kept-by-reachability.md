@@ -248,3 +248,17 @@ A retained source is served as every download is (Q-307): it is pinned by its
 digest and held to it at every read, so a build told to be fresh may take it
 from the cache -- "fresh" means that nothing a build made is trusted, not that
 nothing is kept.
+
+## Amendment 2026-12-24: the base's store, three places one rule
+
+By the owner's order of 2026-12-24 01:38 (D-20261224-0138-5, roadmap
+M15.123): the base's one store keeps every file of an artefact in `blobs`,
+beside the downloads under the same kind of name, each artefact's
+manifest in `manifests`, and the output index in `outputs`. All three are
+collected by this decision's rule, unchanged: what a root reaches stays.
+A build that finds an artefact recorded and restores none of it marks the
+manifest and every file it names used and notes them as reached -- the
+references of a store path, as a step's result brings its own -- so that a
+build of nothing but recorded actions keeps what the next build restores.
+An entry kept compressed begins with a header of its own, and is an entry
+as every other is.
