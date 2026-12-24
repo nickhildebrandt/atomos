@@ -25,7 +25,7 @@
 
 use crate::helpers::{Kind, production_lexemes};
 use crate::syntax::{is_production, within_crate};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rulebook's rule.
 const PARAGRAPH: &str = "R22.61";
@@ -111,6 +111,10 @@ pub(crate) const RULE: Rule = Rule {
     // atomos-settingsd's LockDelay.
     class: Class::Security,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &[],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

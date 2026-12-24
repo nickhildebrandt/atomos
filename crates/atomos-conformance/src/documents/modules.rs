@@ -14,7 +14,7 @@
 
 use super::{missing, module, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}8 module pages";
@@ -53,6 +53,7 @@ pub(crate) const RULE: Rule = Rule {
     // The modules matched to their pages.
     class: Class::Positive,
     set: Set::Docs,
+    reach: Reach::Tree,
     places: &[SOURCES, PAGES],
     check,
     breakers: &[
