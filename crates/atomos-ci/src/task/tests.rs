@@ -12,7 +12,7 @@ use atomos_output::Output;
 
 use super::{
     Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-    read_setup, summarised, summary_of, unread_by_either,
+    read_setup, summarised, summary_of, unread_by_either, withheld_into, withhold,
 };
 use crate::machine::Machine;
 use crate::model::{Stage, Tier};
@@ -59,6 +59,44 @@ fn the_coverage_task_is_the_driver_s() {
     assert_eq!(
         super::main(["xtask", "coverage"].map(super::OsString::from).to_vec()),
         std::process::ExitCode::from(super::USAGE)
+    );
+}
+
+#[test]
+fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
+    // Technique: equivalence classes of a file (a secret in it, none,
+    // none to read). Oracle: the redaction of evidence itself, the path
+    // said where nothing could be read, and the task's failure then.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (from, to) = (directory.path().join("said"), directory.path().join("kept"));
+    let token = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
+    std::fs::write(&from, format!("| a table |\nit printed {token}\n")).expect("written");
+    withheld_into(&from, &to).expect("withheld");
+    assert_eq!(
+        std::fs::read_to_string(&to).expect("kept"),
+        "| a table |\nit printed <withheld>\n"
+    );
+    std::fs::write(&from, "nothing to withhold\n").expect("written");
+    withheld_into(&from, &to).expect("withheld");
+    assert_eq!(
+        std::fs::read_to_string(&to).expect("kept"),
+        "nothing to withhold\n"
+    );
+    let missing = directory.path().join("missing");
+    let why = atomos_error::said(&withheld_into(&missing, &to).expect_err("nothing to read"));
+    assert!(
+        why.starts_with(&format!("{} could not be read: ", missing.display())),
+        "{why}"
+    );
+    let ended = withhold(&[missing.display().to_string(), to.display().to_string()]);
+    assert_eq!(
+        format!("{ended:?}"),
+        format!("{:?}", std::process::ExitCode::FAILURE)
+    );
+    let ended = withhold(&[from.display().to_string(), to.display().to_string()]);
+    assert_eq!(
+        format!("{ended:?}"),
+        format!("{:?}", std::process::ExitCode::SUCCESS)
     );
 }
 
