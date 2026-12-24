@@ -57,8 +57,10 @@ the side a limit should err on.
 - **The build's own phases** (`progress.rs`, `limits`): five times the
   slowest measured, never under 30 seconds -- and where a phase downloads,
   at least its bytes at one mebibyte a second, so that a slow line is not a
-  hang. A stalled download is caught sooner, by the download's own timeout.
-  The desktop's sizes (0081: 1,320 MiB installed, 449 MiB packed, a
+  hang. A phase that fetches is allowed one request lost on the way
+  besides, 71 seconds, which the fetcher waits out and asks again before
+  the phase's limit ends the build ([below](#a-request-lost-on-the-way),
+  2026-12-24). The desktop's sizes (0081: 1,320 MiB installed, 449 MiB packed, a
   492 MiB disk) are what the size-bound phases are sized for; their times
   are measured with it next.
 
@@ -67,9 +69,9 @@ the side a limit should err on.
 | Check build sandbox | 0.0 s | one sandbox started | 30 s |
 | Fetch base image | 2.3 s | about 30 MiB downloaded | 2 min |
 | Ask what each container image names | -- | one manifest each | 1 min |
-| Verify signed Debian archive release | 0.1 s | a few hundred KiB | 30 s |
-| Read package indexes | 2.1 s | about 10 MiB downloaded, 56 MiB read | 2 min |
-| Fetch rescue shell | 0.1 s | one package of about 1 MiB | 30 s |
+| Verify signed Debian archive release | 0.1 s | a few hundred KiB | 30 s + 71 s |
+| Read package indexes | 2.1 s | about 10 MiB downloaded, 56 MiB read | 2 min + 71 s |
+| Fetch rescue shell | 0.1 s | one package of about 1 MiB | 30 s + 71 s |
 | Extract kernel for boot image | 0.0 s | | 30 s |
 | Install the vault | -- | a few files | 30 s |
 | Audit root filesystem | 0.0 s | every path read | 1 min |
@@ -105,3 +107,32 @@ The minimal GNOME of 0081 (list A) as a project of its own, built with
 Of the step's 153 seconds, 23 went to fetching; the other 130 planned,
 unpacked and configured 1,096 MiB: 119 ms a mebibyte, five times which is
 the allowance's 600. A warm build reads the kept index table in 0.1 s.
+
+## A request lost on the way
+
+**Date:** 2026-12-24. An effect run (21 QEMU tests at once on a build VM)
+ended one build at "Verify signed Debian archive release" after its limit
+of 30 s; the same phase took 0.1 s in the run's other builds. The phase
+asks Debian's archive for three release files at once and checks each
+against the module's keyring.
+
+| Where | Runs | Slowest | Median |
+| --- | ---: | ---: | ---: |
+| The phase in the effect runs' builds, as each said | 259 | 0.8 s | 0.1 s |
+| Its work alone on a build VM: the three files fetched, read and verified | 50 | 57 ms | about 20 ms |
+| The same, 24 at once, with 128 processes on the 64 cores, eight writers with fsync and 21 others fetching from the archive | 600 | 280 ms | 77 ms |
+
+Load slows the work threefold and leaves it a hundred times short of the
+limit: what took 30 seconds was a wait, not work -- a request to the
+archive the network lost (whether its name, its connection or its answer,
+the run kept no trace of). The fetcher waits for such a request as long as
+its client lets it -- the name looked up (20 s), the connection made and
+the request sent (10 s each), the answer begun (30 s) -- and asks again
+after a pause (1 s): 71 seconds
+(`atomos_oci::fetch::Settings::unanswered`). A phase limited to less ends
+the build at that wait, before the fetcher's second request could have
+brought the file. Each phase that fetches (`progress.rs`, `Kind::Fetch`)
+is therefore allowed those 71 seconds besides its own work: the release
+files 30 s + 71 s, the indexes 2 min + 71 s, the rescue shell 30 s + 71 s,
+the pinned downloads theirs + 71 s. A build of atomos's own programs
+(`programs::STAGES`) gives the release files 5 minutes already.

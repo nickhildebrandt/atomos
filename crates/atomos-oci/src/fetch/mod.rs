@@ -282,6 +282,25 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// The longest a request waits on a host that does not answer -- its
+    /// name not looked up, no connection made, no answer begun -- before it
+    /// is given up and, after the first pause, asked again: what a stage
+    /// that fetches allows for beside its own work, so that a request lost
+    /// on the way is asked again before the stage's limit ends the build.
+    #[must_use]
+    pub fn unanswered(&self) -> Duration {
+        one_hop() + self.pause
+    }
+}
+
+/// The longest one hop of a request waits for an answer to begin: its
+/// name looked up, a connection made and the request sent, the answer
+/// begun.
+fn one_hop() -> Duration {
+    RESOLVE + CONNECT * 2 + ANSWER
+}
+
 /// What a scheduler did, for a build's summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Totals {
@@ -1444,11 +1463,10 @@ impl Inner {
             .0
     }
 
-    /// The longest one attempt of a transfer of `size` bytes may take: its
-    /// name looked up, a connection made and the request sent, the answer
-    /// begun -- at each hop of its redirects -- and its body.
+    /// The longest one attempt of a transfer of `size` bytes may take: each
+    /// hop of its redirects ([`one_hop`]), and its body.
     fn attempt_budget(&self, size: u64) -> Duration {
-        (RESOLVE + CONNECT * 2 + ANSWER) * (1 + REDIRECTS)
+        one_hop() * (1 + REDIRECTS)
             + body_budget_at(size, self.settings.slowest, self.settings.body_at_least)
     }
 
@@ -2461,5 +2479,30 @@ mod tests {
         assert_eq!(std::fs::read(&wanted.into).expect("kept"), content);
         let state = inner.lock();
         assert!(state.writing.is_empty() && state.in_flight == 0);
+    }
+
+    #[test]
+    fn a_request_nobody_answers_is_given_up_after_one_hop_and_asked_again_after_the_pause() {
+        use crate::client::{ANSWER, CONNECT, RESOLVE};
+
+        // Each wait a lost request runs into before it is asked again: the
+        // name not looked up, no connection, the request not taken, no
+        // answer begun -- then the pause before the second attempt.
+        let settings = Settings {
+            pause: Duration::from_secs(3),
+            ..Settings::default()
+        };
+        assert_eq!(
+            settings.unanswered(),
+            RESOLVE + CONNECT + CONNECT + ANSWER + Duration::from_secs(3)
+        );
+        assert_eq!(Settings::default().unanswered(), Duration::from_secs(71));
+        // One attempt's budget is that hop at each redirect, and its body.
+        let inner = scheduler(Settings::default());
+        assert_eq!(
+            inner.attempt_budget(64),
+            (RESOLVE + CONNECT + CONNECT + ANSWER) * (1 + super::REDIRECTS)
+                + crate::client::BODY_AT_LEAST
+        );
     }
 }

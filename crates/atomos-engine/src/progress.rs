@@ -21,12 +21,27 @@ use crate::watchdog::Bound;
 
 /// How long each of the build's own phases may take (decision 0051): five
 /// times the slowest measured, never under 30 seconds -- and where a phase
-/// downloads, at least its bytes at one mebibyte a second
-/// ([measurement 0082]).
+/// downloads, at least its bytes at one mebibyte a second, and one request
+/// lost on the way besides ([`fetching`]) ([measurement 0082]).
 ///
 /// [measurement 0082]: ../../../../docs/measurements/0082-how-long-a-step-takes.md
 mod limits {
     use atomos_modulekit::limit::Limit;
+
+    /// A phase that fetches, its own work as `limit` sizes it, and besides
+    /// one request the network loses -- a name not looked up, no
+    /// connection, no answer begun -- waited out by the fetcher and asked
+    /// again ([`atomos_oci::fetch::Settings::unanswered`], 71 seconds): the
+    /// fetcher gives such a request up and asks again before the phase's
+    /// limit ends the build. Its work is under a second even on a loaded
+    /// build machine; a lost request waits as long as the fetcher lets it,
+    /// and the release files' 30 seconds alone ended a build while one
+    /// waited ([measurement 0082], 2026-12-24).
+    ///
+    /// [measurement 0082]: ../../../../docs/measurements/0082-how-long-a-step-takes.md
+    pub(super) fn fetching(limit: Limit) -> Limit {
+        limit.and(atomos_oci::fetch::Settings::default().unanswered())
+    }
 
     /// One sandbox started and asked a question: under a second.
     pub(super) const SANDBOX: Limit = Limit::seconds(30);
@@ -338,9 +353,15 @@ impl Listed {
         self.names.len() - 1
     }
 
-    /// One more of the build's own phases.
+    /// One more of the build's own phases: one that fetches allowed a
+    /// request lost on the way besides ([`limits::fetching`]).
     fn phase(&mut self, name: String, kind: Kind, limit: Limit) -> usize {
         let what = format!("stage {name:?}");
+        let limit = if kind == Kind::Fetch {
+            limits::fetching(limit)
+        } else {
+            limit
+        };
         self.add((name, kind), what, limit)
     }
 }
@@ -385,7 +406,7 @@ mod tests {
     use std::sync::Mutex;
     use std::time::Duration;
 
-    use super::{Ended, Progress, Shifted, stage};
+    use super::{Ended, Kind, Progress, Shifted, Stages, stage};
 
     /// A watcher that writes down what it hears.
     #[derive(Default)]
@@ -434,6 +455,48 @@ mod tests {
             heard.taken(),
             ["began 6", "allows 6 30s", "ended 6 FromTheCache"]
         );
+    }
+
+    #[test]
+    fn every_phase_that_fetches_outlasts_a_request_the_network_lost() {
+        // Measurement 0082, 2026-12-24: the release files' work is under a
+        // second on a loaded machine, and a build ended at the phase's 30
+        // seconds while a request waited on the network. Each phase that
+        // fetches lets the fetcher give such a request up and ask again; a
+        // phase that fetches nothing keeps its own limit.
+        let plan = crate::plan::Plan { steps: Vec::new() };
+        let stages = Stages::of(&plan, (&[], false));
+        let unanswered = atomos_oci::fetch::Settings::default().unanswered();
+        let limited: Vec<(&str, Kind, Duration)> = stages
+            .names()
+            .iter()
+            .zip(stages.kinds())
+            .zip(stages.bounds())
+            .map(|((name, kind), bound)| (name.as_str(), *kind, bound.limit.duration()))
+            .collect();
+        let seconds = Duration::from_secs;
+        assert_eq!(
+            limited[..4],
+            [
+                (
+                    "Verify signed Debian archive release",
+                    Kind::Fetch,
+                    seconds(30) + unanswered
+                ),
+                (
+                    "Read package indexes",
+                    Kind::Fetch,
+                    seconds(120) + unanswered
+                ),
+                (
+                    "Fetch rescue shell (busybox-static)",
+                    Kind::Fetch,
+                    seconds(30) + unanswered
+                ),
+                ("Extract kernel for boot image", Kind::Assemble, seconds(30)),
+            ]
+        );
+        assert_eq!(unanswered, seconds(71), "the fetcher's own patience");
     }
 
     #[test]
