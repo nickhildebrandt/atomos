@@ -25,6 +25,7 @@ const fn requiring(form: Form) -> Admission<'static> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// A value written in the deterministic form, or untagged in CTAP2's,
     /// reads as the same value, in that form where the reader requires it.
     ///

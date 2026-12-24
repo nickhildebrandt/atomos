@@ -142,10 +142,6 @@ OnSuccess=atomos-update-reboot.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
-# Outside the sandbox (+): it reads the firmware's variables and the ESP, which the sandbox keeps from it.
-ExecCondition=+/usr/lib/atomos/atomos-update trial
-# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches.
-ExecStart=+/usr/bin/systemctl reboot --no-block
 ExecStart=/usr/lib/atomos/atomos-update trial
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
@@ -501,8 +497,6 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
-# Outside the sandbox (+): it reads the firmware's variables and the ESP, which the sandbox keeps from it.
-ExecCondition=+/bin/sh -c "status=$$(SYSTEMD_RELAX_ESP_CHECKS=1 /usr/lib/systemd/systemd-bless-boot status) && [ -n \"$$status\" ] || { echo \"<1>atomos-update: systemd-bless-boot could not say whether the version that runs is marked good, so the minimum is not raised\" >&2; exit 255; }; case \"$$status\" in good|clean) ;; *) exit 1;; esac"
 ExecCondition=/usr/lib/atomos/atomos-update marked-good
 ExecCondition=/usr/lib/atomos/atomos-time wait 0
 ExecStart=/usr/lib/atomos/atomos-update floor record
@@ -565,8 +559,6 @@ ConditionDirectoryNotEmpty=/run/atomos-update-restart
 [Service]
 Type=oneshot
 Slice=base-agent.slice
-# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches.
-ExecStart=+/bin/sh -c "[ \"$$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot --no-block"
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
 User=root
@@ -803,6 +795,7 @@ RuntimeMaxSec=15min
 enable fstrim.timer
 
 # The units the firewall module runs:
+enable atomos-connection-table.service
 enable nftables.service
 
 # The units the health module runs:

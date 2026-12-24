@@ -126,6 +126,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: decision 0078 as amended 2026-12-23. Technique:
         /// partitions of what the kernel may show as a mapping's
         /// identifier -- atomos's prefix, the prefix and more, another's or

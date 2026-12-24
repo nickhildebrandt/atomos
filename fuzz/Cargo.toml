@@ -524,9 +524,6 @@ atomos-accounts = { path = "../crates/atomos-accounts" }
 # The gzip a scan's feed is kept in, which its readers read through: Debian's
 # zlib, as the workspace takes it.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
-# A key's fingerprint and a policy written as systemd-measure writes them
-# (`read_tpm_key`), as the workspace takes it.
-hex = "0.4.3"
 # The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
 # workspace takes it.
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -543,7 +540,9 @@ serde_json = "1.0.157"
 netlink-packet-route = { version = "0.34.0", default-features = false }
 netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # A root hash written as the command line names it, to hold the verified
-# root's identifier to the root `atomos-init` reads (`read_verity_identifier`).
+# root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
+# and a key's fingerprint and a policy written as systemd-measure writes them
+# (`read_tpm_key`), as the workspace takes it.
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).

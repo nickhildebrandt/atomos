@@ -152,6 +152,7 @@ WantedBy=multi-user.target
 enable fstrim.timer
 
 # The units the firewall module runs:
+enable atomos-connection-table.service
 enable nftables.service
 
 # The units the health module runs:

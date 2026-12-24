@@ -41,9 +41,9 @@ use crate::acceptance::desktop::{
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
     every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
-    hostile_clients_end_alone, its_hardware, served, spread, the_compositor_s_cost,
-    timed_by_fences,
+    its_hardware, served, spread, the_compositor_s_cost, timed_by_fences,
 };
+use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::the_graphics_device_is_the_compositor_s_alone;
 use crate::acceptance::help::the_manual_and_its_browser_answered;

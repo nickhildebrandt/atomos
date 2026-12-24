@@ -648,7 +648,6 @@ fn a_changed_variable_changes_the_key_of_every_step_it_feeds() {
 target: installation
 keyboard: us
 locale: C.UTF-8
-journal: {{ keep: 90d }}
 sleep: allowed
 variables:
   - name: who

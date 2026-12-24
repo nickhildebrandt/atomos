@@ -67,9 +67,7 @@ DevicePolicy=closed
 [Unit]
 Description=Open this machine's vault and hold it
 Wants=var-lib-atomos\x2dkeyring-vault.mount
-After=var-lib-atomos\x2dkeyring-vault.mount
 After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
-Before=network-pre.target
 
 [Service]
 Type=notify
@@ -163,6 +161,7 @@ enable atomos-pool-reserve-data.service
 enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
+enable atomos-zfs-arc.service
 enable srv.mount
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-systemd-timers.mount

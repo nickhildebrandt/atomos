@@ -118,12 +118,8 @@ DevicePolicy=closed
 [Unit]
 Description=Open this machine's vault and hold it
 Wants=getty-pre.target var-lib-atomos\x2dkeyring-vault.mount
-After=var-lib-atomos\x2dkeyring-vault.mount
-Before=getty-pre.target systemd-ask-password-wall.service
-FailureAction=halt
-Wants=var-lib-atomos\x2dkeyring-vault.mount
 After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
-Before=network-pre.target
+Before=getty-pre.target systemd-ask-password-wall.service
 
 [Service]
 Type=notify
@@ -218,6 +214,7 @@ enable atomos-pool-reserve-data.service
 enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
+enable atomos-zfs-arc.service
 enable srv.mount
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-systemd-timers.mount

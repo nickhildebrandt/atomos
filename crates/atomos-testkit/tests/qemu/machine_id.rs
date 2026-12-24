@@ -22,8 +22,8 @@ fn an_esp_whose_machine_id_file_is_no_id_is_left_as_it_is_and_not_mounted_for_th
     // there has nothing at /efi, so that no pool is created and recorded
     // against an ID that changes at every boot (Q-370).
     const NOT_AN_ID: &[u8] = b"not a machine ID\n";
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let wanted: Vec<&str> = FOR_THE_INITRAMFS
         .iter()
         .chain(&FOR_THE_ESP)

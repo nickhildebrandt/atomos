@@ -578,13 +578,12 @@ fn a_network_within_the_pods_or_the_services_addresses_is_refused() {
 
 #[test]
 fn a_member_read_without_the_others_is_refused() {
-    let written = format!("{LAB}proprietary: true\n");
+    let written = format!("{LAB}proprietary: true\nretention:\n  security_evidence: 90d\n");
     let read = project::read(project::FILE, &written).expect("the lab reads");
-    // Every choice of the member's written, so that what refuses it is the
-    // cluster's.
-    let file = member("10.9.1.11")
-        + "keyboard: us\nlocale: C.UTF-8\njournal: { keep: \
-           90d }\nsleep: never\nfile_cache: 25%\n";
+    // Every choice of the project's and the member's written, so that what
+    // refuses it is the cluster's.
+    let file =
+        member("10.9.1.11") + "keyboard: us\nlocale: C.UTF-8\nsleep: never\nfile_cache: 25%\n";
     let alone: Vec<_> = read
         .machines
         .iter()

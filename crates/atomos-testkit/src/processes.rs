@@ -207,6 +207,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(crate::properties::configuration())]
         /// The parent of any name the kernel may give a process -- any bytes
         /// but nought, parentheses and spaces among them -- is read whole.
         #[test]

@@ -3,10 +3,7 @@
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
-After=atomos-vault-open.service
-FailureAction=halt
 After=atomos-vault-open.service dbus.service
-Before=network-pre.target
 
 [Service]
 Type=notify

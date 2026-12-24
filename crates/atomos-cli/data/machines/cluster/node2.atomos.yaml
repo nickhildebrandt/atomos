@@ -32,6 +32,5 @@ acknowledge:
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
-journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
 sleep: never  # a server of the cluster works through the night
 file_cache: 25%  # of the memory left once what the machine runs has its share

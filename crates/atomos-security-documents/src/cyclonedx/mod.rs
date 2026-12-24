@@ -2410,6 +2410,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_end_in_a_document_or_its_error(bytes in any::<Vec<u8>>()) {
             // Requirement: no input makes the reader panic (CONTRIBUTING §7).
