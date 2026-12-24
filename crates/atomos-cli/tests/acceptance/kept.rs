@@ -37,7 +37,7 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
 /// What the project's vault in `project` holds as `entry`, revealed: a
 /// machine's own passphrase, which its hypervisor is handed.
 pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
-    let out = crate::common::atomos(crate::common::released::alone())
+    let out = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["--yes", "vault", "show"])
         .args([project])

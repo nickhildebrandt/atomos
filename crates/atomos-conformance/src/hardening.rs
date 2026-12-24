@@ -72,7 +72,7 @@ const OWN_SOURCE: &str = "crates/atomos-conformance/src/hardening.rs";
 /// The sources but the unit module that write units: the test daemon's,
 /// and the claims' breakers.
 const EXCEPTED: &[&str] = &[
-    "crates/atomos-config/src/expectations/mod.rs",
+    "crates/atomos-config/src/expectations/unit_files.rs",
     "crates/atomos-engine/src/deliver.rs",
 ];
 
@@ -595,7 +595,7 @@ pub(crate) const EXCEPTIONS: [(&str, &str); 3] = [
         "pub const TIMER: &str = \"[Timer]\\nOnCalendar=daily\\n\";\n",
     ),
     (
-        "crates/atomos-config/src/expectations/mod.rs",
+        "crates/atomos-config/src/expectations/unit_files.rs",
         "pub const BREAKER: &str = \"[Service]\\nExecStart=\\n\";\n",
     ),
     (
@@ -952,7 +952,7 @@ mod tests {
         assert_eq!(
             said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[5].tree()),
             [
-                "crates/atomos-config/src/expectations/mod.rs:0:0: is excepted as a unit \
+                "crates/atomos-config/src/expectations/unit_files.rs:0:0: is excepted as a unit \
                  writer, and is not there: point the rule's list at where it went, or take it \
                  off (\u{a7}12 one unit writer)"
             ]

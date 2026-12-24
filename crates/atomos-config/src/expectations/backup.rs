@@ -10,7 +10,7 @@
 //! or destroy, and thinned. The vault, which opens at boot however it opens,
 //! gives the units their keys.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, quoted, reading};
+use super::{Breaker, Check, DropIn, Expectation, Level, Origin, Section, quoted, reading};
 use crate::schema::Config;
 use crate::schema::backup::{
     ALLOWED_SIGNERS, Backup, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
@@ -220,22 +220,22 @@ fn raw_only(backup: &Backup, pool: &str) -> Expectation {
 /// restore is, touching nothing the machine runs on.
 fn restorable(backup: &Backup, pool: &str) -> Expectation {
     let fetch = fetch_unit(pool);
-    let drop_in = format!("/run/systemd/system/{fetch}.d/{TAMPERED_DROP_IN}");
+    let drop_in = DropIn::new(&fetch, TAMPERED_DROP_IN);
     Expectation {
         // What the hub sends altered on its way: the fetch's `ssh` one that
         // turns a byte of every stream it is sent -- 4 KiB in, past its
         // header -- which ZFS refuses to receive.
         breaker: Breaker::Commands {
             breaks: format!(
-                "mkdir -p {TAMPERED} /run/systemd/system/{fetch}.d && printf '%s\\n' {} > \
-                 {TAMPERED}/ssh && chmod 0755 {TAMPERED}/ssh && printf '%s\\n' '[Service]' {} > \
-                 {drop_in} && systemctl daemon-reload",
+                "mkdir -p {TAMPERED} && printf '%s\\n' {} > {TAMPERED}/ssh && chmod 0755 \
+                 {TAMPERED}/ssh && {}",
                 quoted(TAMPERING),
-                quoted(&format!(
-                    "Environment=PATH={TAMPERED}:/usr/sbin:/usr/bin:/sbin:/bin"
-                )),
+                drop_in.laid(&[(
+                    Section::Service,
+                    &format!("Environment=PATH={TAMPERED}:/usr/sbin:/usr/bin:/sbin:/bin\n")
+                )]),
             ),
-            mends: format!("rm -f {drop_in} {TAMPERED}/ssh && systemctl daemon-reload"),
+            mends: format!("rm -f {TAMPERED}/ssh && {}", drop_in.taken()),
         },
         id: format!("backup:restorable/{pool}"),
         level: Level::Three,
@@ -326,7 +326,7 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
 /// forge nor alter -- never as the name or the GUID the hub sent it under.
 fn moment(backup: &Backup, pool: &str) -> Expectation {
     let unit = snapshot_unit(pool);
-    let drop_in = format!("/run/systemd/system/{unit}.d/{REPLAYED_DROP_IN}");
+    let drop_in = DropIn::new(&unit, REPLAYED_DROP_IN);
     let replaying = REPLAYING
         .replace("@POOL@", pool)
         .replace("@DATASETS@", DATASETS)
@@ -344,19 +344,18 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
         // new snapshot before it is replaced.
         breaker: Breaker::Commands {
             breaks: format!(
-                "mkdir -p {REPLAYED} /run/systemd/system/{unit}.d && printf '%s\\n' {} > \
-                 {REPLAYED}/replay && printf '%s\\n' '[Service]' {} {} {} > {drop_in} && \
-                 systemctl daemon-reload",
+                "mkdir -p {REPLAYED} && printf '%s\\n' {} > {REPLAYED}/replay && {}",
                 quoted(&replaying),
-                quoted(&format!(
-                    "ExecStartPre=+/usr/bin/systemctl stop {ENDPOINT_UNIT}"
-                )),
-                quoted(&format!("ExecStartPost=+/bin/sh {REPLAYED}/replay")),
-                quoted(&format!(
-                    "ExecStopPost=+/usr/bin/systemctl start {ENDPOINT_UNIT}"
-                )),
+                drop_in.laid(&[(
+                    Section::Service,
+                    &format!(
+                        "ExecStartPre=+/usr/bin/systemctl stop {ENDPOINT_UNIT}\n\
+                         ExecStartPost=+/bin/sh {REPLAYED}/replay\n\
+                         ExecStopPost=+/usr/bin/systemctl start {ENDPOINT_UNIT}\n"
+                    )
+                )]),
             ),
-            mends: format!("rm -f {drop_in} {REPLAYED}/replay && systemctl daemon-reload"),
+            mends: format!("rm -f {REPLAYED}/replay && {}", drop_in.taken()),
         },
         id: format!("backup:moment/{pool}"),
         level: Level::Three,
@@ -369,7 +368,7 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
 const REPLAYED: &str = "/run/atomos-replayed";
 
 /// The drop-in that runs it after each snapshot of the pool's.
-const REPLAYED_DROP_IN: &str = "atomos-replayed.conf";
+const REPLAYED_DROP_IN: &str = "atomos-replayed";
 
 /// What replays it: of each dataset of the pool's key, every bookmark of the
 /// backup's but the oldest snapshot's destroyed, every snapshot of the
@@ -396,7 +395,7 @@ done < @DATASETS@/@POOL@"##;
 const TAMPERED: &str = "/run/atomos-tampered";
 
 /// The drop-in that puts it before the fetch's own.
-const TAMPERED_DROP_IN: &str = "atomos-tampered.conf";
+const TAMPERED_DROP_IN: &str = "atomos-tampered";
 
 /// That `ssh`: what it is sent for `send` with a byte turned 4 KiB in, past
 /// the stream's header; everything else as it is.

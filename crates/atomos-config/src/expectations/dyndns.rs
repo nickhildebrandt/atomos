@@ -16,7 +16,10 @@
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why, covered, quoted};
+use super::{
+    BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Section, Why, covered,
+    quoted,
+};
 use crate::schema::Config;
 use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, SETTINGS, UNIT};
 
@@ -113,22 +116,21 @@ fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
         &quoted(&format!("atomos-dyndns: {domain} is {ELSEWHERE}")),
         super::reading::LATE,
     );
-    let dropped = format!("/run/systemd/system/{UNIT}.d/99-atomos-broken.conf");
+    let drop_in = DropIn::new(UNIT, BROKEN_DROP_IN);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "ip address add {ELSEWHERE}/32 dev lo && cp {SETTINGS} {KEPT_ASIDE} && \
                  {{ grep -v -e '^interface ' -e '^address_from ' -e '^every ' {KEPT_ASIDE}; \
-                 echo 'interface lo'; }} > {SETTINGS} && mkdir -p /run/systemd/system/{UNIT}.d \
-                 && printf '[Service]\\nRestrictAddressFamilies=AF_NETLINK\\n' > {dropped} && \
-                 systemctl daemon-reload && cursor=$({cursor}) && systemctl restart {UNIT} && \
-                 {said}",
+                 echo 'interface lo'; }} > {SETTINGS} && {laid} && cursor=$({cursor}) && \
+                 systemctl restart {UNIT} && {said}",
+                laid = drop_in.laid(&[(Section::Service, "RestrictAddressFamilies=AF_NETLINK\n")]),
                 cursor = super::reading::cursor(),
             ),
             mends: format!(
-                "cat {KEPT_ASIDE} > {SETTINGS} && rm {KEPT_ASIDE} {dropped} && systemctl \
-                 daemon-reload && ip address del {ELSEWHERE}/32 dev lo && systemctl restart \
-                 {UNIT}"
+                "cat {KEPT_ASIDE} > {SETTINGS} && rm {KEPT_ASIDE} && {} && ip address del \
+                 {ELSEWHERE}/32 dev lo && systemctl restart {UNIT}",
+                drop_in.taken()
             ),
         },
         id: "dyndns:kept".to_owned(),

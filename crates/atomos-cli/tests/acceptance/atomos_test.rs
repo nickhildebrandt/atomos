@@ -242,7 +242,7 @@ pub(crate) fn atomos_test_run(
     keyed(image, arguments);
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.
-    let out = crate::common::atomos(crate::common::released::alone())
+    let out = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .env("ATOMOS_TEST_CLOCK", clock)
         .args(["test".as_ref(), image.as_os_str()])

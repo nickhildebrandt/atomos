@@ -113,7 +113,7 @@ pub(super) fn broken_by(
         })?;
     }
     let said = route.run(breaking, || {
-        let from = running.said().len();
+        let from = running.said()?.len();
         running.tell("break")?;
         let mut telling = Telling::new(output, broken_told)
             .counted(&counting)

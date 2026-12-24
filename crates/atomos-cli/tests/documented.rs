@@ -270,7 +270,7 @@ fn run_transcript(block: &Block, blocks: &[Block]) -> Vec<String> {
                 continue;
             }
         };
-        let ran = reader(env!("CARGO_BIN_EXE_atomos"), &directory, &home)
+        let ran = reader(common::released::alone(), &directory, &home)
             .args(&shown.command[1..])
             .timeout(Timeout::Start)
             .output()
@@ -502,7 +502,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
     let home = own.path().join("home");
     std::fs::create_dir(&home).expect("a home of the reader's own");
 
-    let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, &home)
+    let ran = reader(common::released::alone(), &project, &home)
         .args(["validate", "gw01.atomos.yaml"])
         .timeout(Timeout::Start)
         .output()

@@ -11,7 +11,7 @@ mod common;
 
 #[test]
 fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let out = common::atomos()
         .args(["--version"])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -25,7 +25,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 
 #[test]
 fn the_short_flag_says_the_same_line() {
-    let short = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let short = common::atomos()
         .args(["-V"])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

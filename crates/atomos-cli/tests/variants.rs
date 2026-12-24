@@ -59,7 +59,7 @@ fn every_variant_is_read_as_atomos_test_reads_it() {
 /// `variant` made ready in `directory` and validated: what refused it.
 fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result<(), String> {
     let configuration = common::variants::prepared(directory, variant, Path::new(KEY), PASSPHRASE)?;
-    let validated = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let validated = common::atomos()
         .env("ATOMOS_ADMIN_KEY", KEY)
         .args(["validate".as_ref(), configuration.as_os_str()])
         .timeout(atomos_testkit::timeout::Timeout::Start)

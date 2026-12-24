@@ -5150,16 +5150,23 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   test makes a program's command, and the testkit's own `Run`,
   `orphanless`, `Kept`, a test's own binary, QEMU and the TPM are made by
   it. It gives the program both buses at `atomos_testkit::bus::CLOSED`, a
-  path under `/dev/null` where no socket can ever be, whatever the test's
-  own environment says; the test names its own bus over that. std's
-  `Command::new` passes the test's environment on, the shell's buses
-  among them, and Clippy refuses it (`disallowed-methods` in
+  path under `/dev/null` where no socket can ever be, and its state
+  directory (`XDG_STATE_HOME`) at `atomos_testkit::run::NO_STATE`, a path
+  under `/dev/null` where no directory can ever be made, whatever the
+  test's own environment says: a program a test starts never reads or
+  writes the state of the person or the gate running the tests (roadmap
+  M0.144), and one that keeps state where its test named none finds no
+  place for it: atomos refuses at once and says so. The test names its
+  own bus and its own state directory over that. std's `Command::new`
+  passes the test's environment on, the shell's buses among them, and
+  Clippy refuses it (`disallowed-methods` in
   `clippy.toml`, run by every clippy stage): a product's one way to start
   a program -- the CI's driver, the engine's sandbox, `atomos test`'s
   machine, the in-image daemon -- says why in an `expect`. A program the
-  testkit started marks its environment (`bus::GIVEN`): its buses are the
-  testkit's, and a program it starts in turn is given the same -- a window
-  test's second instance of its app the display's bus.
+  testkit started marks its environment (`bus::GIVEN`): its buses and its
+  state directory are the testkit's, and a program it starts in turn is
+  given the same -- a window test's second instance of its app the
+  display's bus and state.
   The test's process itself keeps the environment it was started with:
   under the CI's driver both its buses are closed (the guard, below);
   under a bare `cargo test` they are the shell's, which only code the test
@@ -5168,7 +5175,9 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   `bus::tests::a_program_the_testkit_starts_reaches_no_bus_of_its_test_s_environment`
   proves it: a test whose environment names a live bus, unmarked, starts
   a client that is refused both buses, and one the testkit started on a
-  bus of its own passes that bus on.
+  bus of its own passes that bus on;
+  `run::tests::a_program_the_testkit_starts_keeps_no_state_of_its_test_s_environment`
+  proves the same of the state directory.
 - **The guard:** the CI's driver (`cargo xtask ci`, which `ci/run-all.sh`
   runs) gives every job, and so every program a job runs -- cargo, each
   test's own process, what a test starts, the acceptance tests' programs --
@@ -9893,24 +9902,30 @@ the test binary again on them, its environment written whole (decision
 image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the
 test daemon's unit without the hardening baseline into a test image's own
 layer only, because a checker the baseline confines would answer a different
-question. And `atomos-config/src/expectations/mod.rs` writes the drop-ins
-every claim's breaker lays over a unit on a machine under test for a moment
+question. And `atomos-config/src/expectations/unit_files.rs` writes the
+unit files every claim's breaker lays over a machine under test for a moment
 and takes away again (Q-230), in one place for all of them: a script a test
-runs, which no image carries. A breaker never writes a whole file of the
-image's name under `/run`: systemd and udev read `/etc` before `/run`, so a
-unit or a rule of the same name there is overridden by the image's and
-breaks nothing -- the first late-port breaker held while broken so. It lays
-a drop-in (`<unit>.d/`), or changes the image's file under `/etc` in place,
-keeping the original under `/run` until the mend puts it back. A unit of a
-name the image never carries -- a push socket on a machine updated by stick
-alone -- overrides nothing and may be written whole; each such breaker is
-named in the contract test with why. And `atomos-ci/src/process.rs` starts
+runs, which no image carries. systemd and udev read `/etc` before `/run`, so
+a unit or a rule of the image's name written whole under `/run` is
+overridden by the image's and breaks nothing -- the first late-port breaker
+held while broken so. The module writes two forms and no third: a drop-in
+(`/run/systemd/system/<unit>.d/<name>.conf`), read after the image's unit
+whatever its name, and an added unit of a name the image does not carry --
+a push socket on a machine updated by stick alone -- always under
+`/etc/systemd/system`, which systemd reads first, so that nothing of the
+image's shadows it; a section is a word systemd reads. What it does not
+hold: an added unit's name is not checked against the image's units, and a
+breaker's free shell text can still write any file (a unit, a udev rule
+under `/run/udev/rules.d`), or change the image's file under `/etc` in
+place, keeping the original under `/run` until the mend puts it back; the
+breaking run's oracle in stage 3, that no claim holds while broken, holds
+those. And `atomos-ci/src/process.rs` starts
 the programs of the CI, by §15.15. The fifth's and the eighteenth's
 programs run through the build sandbox, whose one start of a program is
 its entry: each holds its programs by a closed type of
 `atomos-modulekit`'s sandbox -- `Dpkg`, `Cache` -- whose door alone makes
-its grant, so that a program outside the type does not compile. Adding an
-entry is a visible row of `ci/owners.tsv`, which is the point.
+its grant, so that a program outside the type does not compile. Adding an entry is a visible row of
+`ci/owners.tsv`, which is the point.
 
 ## §16 Applicability
 

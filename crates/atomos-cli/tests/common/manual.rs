@@ -321,7 +321,7 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
         .expect("a listing's project has a name");
     let project = at.join(name);
     std::fs::create_dir_all(&project).expect("the project's directory");
-    let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, home)
+    let ran = reader(super::released::alone(), &project, home)
         .args(["init", "--mail", "you@example.org", "--people", "1"])
         .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
         .timeout(Timeout::Start)
@@ -336,14 +336,16 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     project
 }
 
-/// `program`, an `atomos`, run as a reader of the manual runs it: in
-/// `directory`, with `home` the home -- its state, cache and configuration
-/// there too -- under a login of the reader's, with no key and no limit of
-/// the person running the tests, and what it says to standard output and
-/// standard error together, as a terminal shows them.
+/// `program`, an `atomos` -- the tests' own ([`super::released::alone`]),
+/// or one a test installed as a release installs it -- run as a reader of
+/// the manual runs it: in `directory`, with `home` the home -- its state,
+/// cache and configuration there too -- under a login of the reader's,
+/// with no key and no limit of the person running the tests, and what it
+/// says to standard output and standard error together, as a terminal
+/// shows them.
 #[must_use]
 pub(crate) fn reader(program: impl AsRef<std::ffi::OsStr>, directory: &Path, home: &Path) -> Run {
-    super::atomos(program)
+    Run::new(program)
         .current_dir(directory)
         .env("HOME", home)
         .env("USER", "reader")
