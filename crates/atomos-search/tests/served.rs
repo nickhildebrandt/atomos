@@ -82,7 +82,7 @@ fn served(
 fn asked(member: &str, body: Vec<Value>) -> Message {
     Message::method_call(PATH, member)
         .and_then(|call| call.with_interface("org.gnome.Shell.SearchProvider2"))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
@@ -343,7 +343,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
     let standard = |interface: &str, member: &str| {
         Message::method_call(PATH, member)
             .and_then(|call| call.with_interface(interface))
-            .and_then(|call| call.with_destination(NAME))
+            .and_then(|call| call.with_destination(NAME.word()))
             .expect("a call")
     };
     let described = shell
@@ -365,13 +365,13 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
         .expect("answered");
     // Ping is the connection's, answered at every path.
     let pinged = Message::method_call("/elsewhere", "Ping")
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     shell
         .call(&pinged, Timeout::Answer.duration())
         .expect("answered");
     let elsewhere = Message::method_call("/elsewhere", "Introspect")
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     let many: Vec<&str> = vec!["a"; TERMS + 1];
     for (call, named) in [
@@ -484,7 +484,7 @@ fn queries_typed_over_are_given_up_and_the_last_one_answered_whole() {
         })
         .collect();
     let pinged = Message::method_call(PATH, "Ping")
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     shell
         .call(&pinged, Timeout::Answer.duration())
@@ -636,7 +636,7 @@ fn of_the_index(member: &str, interface: bool, body: Vec<Value>) -> Message {
     } else {
         call
     };
-    call.with_destination(NAME)
+    call.with_destination(NAME.word())
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
@@ -736,7 +736,7 @@ fn calls_to_catch_up_past_the_bound_or_of_another_shape_are_refused() {
         .call(
             &Message::method_call(PATH, "Introspect")
                 .and_then(|call| call.with_interface("org.freedesktop.DBus.Introspectable"))
-                .and_then(|call| call.with_destination(NAME))
+                .and_then(|call| call.with_destination(NAME.word()))
                 .expect("a call"),
             Timeout::Answer.duration(),
         )

@@ -1656,6 +1656,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-matching",
+ "atomos-namespace",
  "atomos-search-feed",
  "atomos-syscall",
  "atomos-syscall-process",

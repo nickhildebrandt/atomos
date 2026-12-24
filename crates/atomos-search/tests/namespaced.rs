@@ -572,7 +572,7 @@ fn provided(shell: &mut atomos_dbus::connection::Connection, term: &str) -> Vec<
     let terms = Value::Array(Array::new(Type::String, vec![term.into()]).expect("an as"));
     let call = Message::method_call(PATH, "GetInitialResultSet")
         .and_then(|call| call.with_interface("org.gnome.Shell.SearchProvider2"))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(vec![terms]))
         .expect("a call");
     let answer = shell.call(&call, BOUND).expect("answered");
@@ -590,7 +590,7 @@ fn provided(shell: &mut atomos_dbus::connection::Connection, term: &str) -> Vec<
 fn caught_up(shell: &mut atomos_dbus::connection::Connection) {
     let call = Message::method_call(PATH, CATCH_UP)
         .and_then(|call| call.with_interface(INDEX))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     shell.call(&call, BOUND).expect("caught up");
 }

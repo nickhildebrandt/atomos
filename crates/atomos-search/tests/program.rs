@@ -194,7 +194,7 @@ fn it_serves_the_home_s_names_and_keeps_them_at_the_session_s_end() {
     }
     let asked = Message::method_call(PATH, "GetInitialResultSet")
         .and_then(|call| call.with_interface("org.gnome.Shell.SearchProvider2"))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(vec![strings(&["report"])]))
         .expect("a call");
     let found = shell

@@ -32,6 +32,9 @@ atomos-journal = { workspace = true }
 # The one folding and score every search of the desktop ranks by (decision
 # 0205).
 atomos-matching = { workspace = true }
+# Its name on the session bus and the interface it serves, and Files'
+# name, built from atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The change feed: asked for, and read frame by frame (decision 0205).
 atomos-search-feed = { workspace = true }
 # openat2, getdents, statx, fstatfs, name_to_handle_at and fanotify's

@@ -30,12 +30,14 @@
 use atomos_dbus::message::{self, Flags, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
+use atomos_namespace::ReverseDomainName;
 
 use crate::names::Kind;
 use crate::provider::{self, Meta};
 
-/// The service's name on the session bus.
-pub const NAME: &str = "de.ts13.atomos.Search";
+/// The service's name on the session bus, in atomos's namespace (decision
+/// 0319).
+pub const NAME: ReverseDomainName = atomos_namespace::name!("Search");
 
 /// Its object.
 pub const PATH: &str = "/de/ts13/atomos/Search";
@@ -44,7 +46,7 @@ pub const PATH: &str = "/de/ts13/atomos/Search";
 pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
 
 /// The service's own interface: its index.
-pub const INDEX: &str = "de.ts13.atomos.Search.Index1";
+pub const INDEX: &str = atomos_namespace::reverse_domain!("Search", "Index1");
 
 /// Its method that answers once the index has taken in every change of the
 /// home made before the call.
@@ -60,7 +62,7 @@ pub const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
 pub const PEER: &str = "org.freedesktop.DBus.Peer";
 
 /// Files, which opens what is found: its name on the session bus.
-pub const FILES: &str = "de.ts13.atomos.Files";
+pub const FILES: ReverseDomainName = atomos_namespace::name!("Files");
 
 /// Files' object, where its application interface is.
 pub const FILES_PATH: &str = "/de/ts13/atomos/Files";
@@ -370,7 +372,7 @@ pub fn asked_of_files(action: &str, parameter: String) -> Result<Message, Unmade
     ];
     let call = Message::method_call(FILES_PATH, "ActivateAction")?
         .with_interface(APPLICATION)?
-        .with_destination(FILES)?;
+        .with_destination(FILES.word())?;
     Ok(call.with_body(body)?.with_flags(Flags::NO_REPLY_EXPECTED))
 }
 

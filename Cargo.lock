@@ -2498,6 +2498,7 @@ dependencies = [
  "atomos-journal",
  "atomos-matching",
  "atomos-mounts",
+ "atomos-namespace",
  "atomos-search-feed",
  "atomos-syscall",
  "atomos-syscall-process",
