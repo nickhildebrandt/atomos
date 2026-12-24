@@ -3,7 +3,8 @@
 //! The hand declarations of libgbm in `src/raw.rs` held to Mesa's `gbm.h`
 //! (decision 0113, amendment of 2026-12-22): bindgen, the pinned
 //! `bindgen-cli` of `ci/tools.tsv`, generates exactly the functions, the
-//! union and the flags `raw.rs` declares from the header Debian's
+//! union and the flags -- a buffer's uses and a mapping's transfer --
+//! `raw.rs` declares from the header Debian's
 //! `libgbm-dev` installs, and each declaration is compared with bindgen's,
 //! type by type and in order. Technique: differential testing against the
 //! reference generator; oracle: bindgen's output. A declaration that drifts
@@ -20,7 +21,7 @@ use atomos_testkit::timeout::Timeout;
 const HEADER: &str = "/usr/include/gbm.h";
 
 /// The functions `raw.rs` declares, and nothing else of the header.
-const FUNCTIONS: [&str; 12] = [
+const FUNCTIONS: [&str; 16] = [
     "gbm_create_device",
     "gbm_device_destroy",
     "gbm_surface_create",
@@ -33,10 +34,20 @@ const FUNCTIONS: [&str; 12] = [
     "gbm_bo_get_stride",
     "gbm_bo_get_handle",
     "gbm_bo_get_fd",
+    "gbm_bo_create",
+    "gbm_bo_destroy",
+    "gbm_bo_map",
+    "gbm_bo_unmap",
 ];
 
-/// The flags `raw.rs` passes, by their names in the header.
-const FLAGS: [&str; 2] = ["GBM_BO_USE_SCANOUT", "GBM_BO_USE_RENDERING"];
+/// The flags `raw.rs` passes, by their names in the header: a buffer's
+/// uses, and a mapping's transfer.
+const FLAGS: [&str; 4] = [
+    "GBM_BO_USE_SCANOUT",
+    "GBM_BO_USE_RENDERING",
+    "GBM_BO_USE_LINEAR",
+    "GBM_BO_TRANSFER_READ_WRITE",
+];
 
 /// A function's parameter types and its return type, written as `raw.rs`
 /// writes them.
@@ -63,6 +74,7 @@ fn generated() -> String {
         .args([HEADER, "--no-layout-tests", "--allowlist-function"])
         .args([functions.as_str()])
         .args(["--allowlist-type", "gbm_bo_flags"])
+        .args(["--allowlist-type", "gbm_bo_transfer_flags"])
         .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| {
@@ -219,8 +231,8 @@ fn a_declaration_that_drifts_from_gbm_h_is_found() {
     let raw = raw_source();
     let drifts = [
         (
-            "        flags: u32,\n",
-            "        flags: u64,\n",
+            "        flags: u32,\n    ) -> *mut c_void;\n    fn gbm_surface_destroy",
+            "        flags: u64,\n    ) -> *mut c_void;\n    fn gbm_surface_destroy",
             "gbm_surface_create",
         ),
         (
@@ -236,8 +248,8 @@ fn a_declaration_that_drifts_from_gbm_h_is_found() {
         ),
         (
             "fn gbm_bo_get_fd(buffer: *mut c_void) -> c_int;",
-            "fn gbm_bo_get_fd(buffer: *mut c_void) -> c_int;\n    fn gbm_bo_map(buffer: *mut c_void);",
-            "gbm_bo_map",
+            "fn gbm_bo_get_fd(buffer: *mut c_void) -> c_int;\n    fn gbm_bo_write(buffer: *mut c_void);",
+            "gbm_bo_write",
         ),
     ];
     for (written, drifted, named) in drifts {
