@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use atomos_desktop_testkit::main_loop::ran_on;
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::{Captured, Microphones};
 use atomos_sound_recorder::devices::Devices;
@@ -960,17 +961,6 @@ fn counted(microphones: &Microphones) -> std::rc::Rc<std::cell::Cell<usize>> {
     changes
 }
 
-/// Runs `context` for `long`, whatever happens meanwhile, leaving the
-/// processor to others for a poll's time where nothing was ready.
-fn ran_for(context: &glib::MainContext, long: Duration) {
-    let until = Instant::now() + long;
-    while Instant::now() < until {
-        if !context.iteration(false) {
-            std::thread::sleep(POLL);
-        }
-    }
-}
-
 /// A provider not there, and one that refuses to start: nothing is
 /// listed, no recording can be made, said once, and the microphone
 /// chosen is asked for by its name, nothing saying it is not connected;
@@ -1018,7 +1008,7 @@ fn nothing_listed(context: &glib::MainContext) {
         refused_again.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
-    ran_for(context, WATCHED);
+    ran_on(context, WATCHED);
     assert_eq!(provider::starts(), asked + 1, "the one start");
     assert_eq!(
         refused_again.unavailable(),
