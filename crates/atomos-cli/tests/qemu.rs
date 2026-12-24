@@ -184,8 +184,8 @@ use acceptance::atomos_test::{
 };
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
-    nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed, reported, tail,
-    the_system_came_up,
+    left_out_of, nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed,
+    reported, tail, the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
@@ -229,7 +229,7 @@ fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them_as_the_pa
 
 #[test]
 fn a_configuration_becomes_a_machine_that_starts() {
-    starts_with_every_claim_held(&workspace(), Processor::Newest);
+    starts_holding_every_claim_it_can_unbound(&workspace(), Processor::Newest);
 }
 
 #[test]
@@ -237,16 +237,113 @@ fn a_configuration_becomes_a_machine_that_starts_on_the_oldest_processor_atomos_
     // Decision 0301: the oldest processor of the baseline with AES-NI --
     // QEMU's Haswell for x86-64-v3, without AVX-512, the SHA extensions or
     // VAES -- boots the image every program of which atomos compiled, and
-    // every claim holds there: what a library chooses at start for those
+    // every claim holds there that the image, built without its settings,
+    // can hold ([`UNBOUND`]): what a library chooses at start for those
     // takes its fallback, and an AVX-512 instruction outside such a choice
     // would fault in it.
-    starts_with_every_claim_held(&workspace(), Processor::Model(BASELINE.oldest_model()));
+    starts_holding_every_claim_it_can_unbound(
+        &workspace(),
+        Processor::Model(BASELINE.oldest_model()),
+    );
 }
+
+/// What the gateway built without its settings shows alone, judged by
+/// name besides every claim it holds: its pool, its journal on it, and its
+/// vault opened by its TPM.
+const BUILT_WITHOUT_ITS_SETTINGS: &[&str] = &[
+    "storage:imported/system",
+    "storage:disks/system",
+    "storage:integrity/system",
+    "storage:reserved/system",
+    "storage:mounted/srv",
+    "storage:owned/srv",
+    "storage:owned/var/log/journal",
+    "journal:dataset",
+    "journal:boot_kept",
+    "vault:opened_by/tpm",
+    "vault:held_open/tpm",
+    "vault:sealed_in_full/tpm",
+];
+
+/// Why a network's own claim cannot hold on the gateway built without its
+/// settings: the network is bound to no socket, its installer's to bind
+/// (Q-052, Q-119), and the image carries no profile of it.
+const NO_PROFILE: &str = "bound to no socket, the installer's to bind (Q-052, Q-119): no profile";
+
+/// Why what is served on a network, or reached through it, cannot: no
+/// profile brings the network up, so there is no device of it.
+const NO_DEVICE: &str = "no profile brings the network up: no device to attach to, serve or ask on";
+
+/// Why what asks the world past the way out cannot: only `external` reaches
+/// it, which is bound to nothing.
+const NO_WORLD: &str = "the world past the way out, which only the unbound `external` reaches";
+
+/// Why the clock's claims, and those of what waits for it, cannot: only a
+/// server past the way out sets it, and the updater's writer waits for it at
+/// every start -- `updates:units` two minutes -- its raise holding its
+/// privilege meanwhile.
+const NO_CLOCK: &str = "no server sets the clock, which the updater's units wait for";
+
+/// The claims of the gateway built without its settings that it cannot
+/// hold, each with why, left out of what its daemon asks: every other claim
+/// it makes is judged -- the three that say its clock is unset asked and
+/// held untrue ([`UNSET_WITHOUT_ITS_NETWORKS`]). Measured 2026-12-23: each
+/// failed at every second start, and the daemon waited 195 s for them -- the
+/// settling window, and `updates:units` two minutes for the clock. Where its
+/// networks are bound and its world stands around it, `atomos test` judges
+/// them
+/// (`the_flagship_bound_by_atomos_test_holds_every_claim`).
+const UNBOUND: &[(&str, &str)] = &[
+    ("networks:configured/private", NO_PROFILE),
+    ("networks:configured/admin", NO_PROFILE),
+    ("networks:configured/external", NO_PROFILE),
+    ("networks:address/private", NO_PROFILE),
+    ("networks:address/admin", NO_PROFILE),
+    ("networks:address/external", NO_PROFILE),
+    ("networks:vlan/private", NO_PROFILE),
+    ("networks:vlan/admin", NO_PROFILE),
+    ("networks:pppoe_authentication/external", NO_PROFILE),
+    ("networks:pppoe_keepalive/external", NO_PROFILE),
+    ("networks:pppoe_secret_not_in_image/external", NO_PROFILE),
+    ("networks:pppoe_user/external", NO_PROFILE),
+    ("networks:pppoe_weak_methods_refused/external", NO_PROFILE),
+    ("networks:secret_from_vault/external", NO_PROFILE),
+    ("vault:known_to_networkmanager", NO_PROFILE),
+    ("networks:up/private", NO_DEVICE),
+    ("networks:up/admin", NO_DEVICE),
+    ("networks:pppoe_session/external", NO_DEVICE),
+    ("networks:serves_nothing/external", NO_DEVICE),
+    ("networks:way_out/external", NO_DEVICE),
+    ("ingress:attached/private", NO_DEVICE),
+    ("ingress:attached/admin", NO_DEVICE),
+    ("ingress:judged/private", NO_DEVICE),
+    ("ingress:judged/admin", NO_DEVICE),
+    ("ingress:dhcp_held_back/private", NO_DEVICE),
+    ("ingress:late_port/private", NO_DEVICE),
+    ("ingress:vlan_remade/private", NO_DEVICE),
+    ("hardening:running/atomos-kea@private.service", NO_DEVICE),
+    ("time:answers/private", NO_DEVICE),
+    ("time:answers/admin", NO_DEVICE),
+    ("dns:reaches/", NO_WORLD),
+    ("dns:refuses_rebinding", NO_WORLD),
+    ("dns:answers_for_the_world", NO_WORLD),
+    ("dns:validates", NO_WORLD),
+    ("dns:refuses_forgeries", NO_WORLD),
+    ("dns:threats/feodo", NO_WORLD),
+    ("dns:threats/feodo/version", NO_WORLD),
+    ("firewall:blocked/drop", NO_WORLD),
+    ("firewall:blocked/feodo", NO_WORLD),
+    ("updates:writer_unreached", NO_CLOCK),
+    ("updates:writer_alone", NO_CLOCK),
+    ("updates:writer_dev_read_only", NO_CLOCK),
+    ("ingress:privilege_unheld", NO_CLOCK),
+];
 
 /// The gateway's configuration, built in `at`, installed on its disks and
 /// started on a machine of `processor`: it hands over, creates its pool and
-/// holds every claim it makes about itself.
-fn starts_with_every_claim_held(at: &Path, processor: Processor) {
+/// holds every claim it makes but those it cannot built without its
+/// settings ([`UNBOUND`]), which its daemon never asks.
+fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
@@ -269,10 +366,15 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     // Its vault opened by its TPM (decision 0258): handed what the test's
     // stand-in for atomos Setup seals at the first start, which starts the
     // machine again.
+    // Of its claims, those it cannot hold built without its settings left
+    // out ([`UNBOUND`]), each with why; every other asked and judged.
+    let left_out = at.join("left-out.credential");
+    let asked = left_out_of(&image, UNBOUND, &left_out);
     let description = machine::Machine {
         processor,
         disks: beside_its_own(&disk, &members),
-        credentials: std::iter::once(flagship_staged(at))
+        credentials: [flagship_staged(at), machine::Credential::File(left_out)]
+            .into_iter()
             .chain(atomos_testkit::qemu::failing(
                 &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
             ))
@@ -315,27 +417,7 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
             .any(|secret| started.contains(secret)),
         "a secret was said on the console"
     );
-    // What a machine built without its settings shows alone: its pool, its
-    // journal on it, and its vault opened by its TPM. Every claim it makes
-    // is judged where its networks are bound and its world stands around
-    // it, as `atomos test` judges them
-    // (`the_flagship_bound_by_atomos_test_holds_every_claim`): a network's
-    // claims need its keyfile, which only the settings write (Q-052), and
-    // the clock that judges a version needs a network to reach.
-    for claim in [
-        "storage:imported/system",
-        "storage:disks/system",
-        "storage:integrity/system",
-        "storage:reserved/system",
-        "storage:mounted/srv",
-        "storage:owned/srv",
-        "storage:owned/var/log/journal",
-        "journal:dataset",
-        "journal:boot_kept",
-        "vault:opened_by/tpm",
-        "vault:held_open/tpm",
-        "vault:sealed_in_full/tpm",
-    ] {
+    for claim in BUILT_WITHOUT_ITS_SETTINGS {
         assert!(
             reported(said)
                 .iter()
@@ -344,6 +426,25 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
             tail(said)
         );
     }
+    // Every claim asked holds but the three told failing -- more than half
+    // of them answered `ok`, the rest those only the prober or the
+    // installer answers -- and none left out was asked: the credential
+    // reached the daemon, which otherwise waits 195 s for what cannot hold.
+    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
+    let unasked: Vec<String> = said
+        .lines()
+        .filter_map(atomos_test_world::answer::Answer::read)
+        .filter(|answer| {
+            UNBOUND
+                .iter()
+                .any(|(name, _)| atomos_test_world::selection::names(name, &answer.id))
+        })
+        .map(|answer| answer.id)
+        .collect();
+    assert!(
+        unasked.is_empty(),
+        "claims left out were asked: {unasked:?}"
+    );
     // Nothing failed to start at either start: the one the stand-in staged
     // in, whose reboot may come while the pool is created, and the one
     // after -- but the instances its untrue claims were asked in, which
