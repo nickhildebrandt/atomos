@@ -326,7 +326,7 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_unit_under_its_ceiling() {
     // The ceiling the booted machine is held to
     // (`hardening:confined/atomos-dyndns.service`), asked of both shapes the
@@ -349,7 +349,7 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
         let program = root.join(&PROGRAM[1..]);
         std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
         std::fs::write(&program, b"").expect("the program");
-        let out = atomos_testkit::run::command("systemd-analyze")
+        let out = atomos_testkit::run::pinned("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
@@ -357,7 +357,7 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
             .arg(UNIT)
             .env("LANG", "C")
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         let said = String::from_utf8_lossy(&out.stdout);
         let score = said
             .lines()

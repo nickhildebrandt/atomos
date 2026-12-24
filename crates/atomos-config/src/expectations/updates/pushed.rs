@@ -590,7 +590,9 @@ mod tests {
 
     /// What `updates:by_stick_alone` decides where `systemctl` says each
     /// unit's load state as `loaded` names it and `getent` finds the account
-    /// where `account`: whether it holds, and what it said.
+    /// where `account`: whether it holds, and what it said. The claim is run
+    /// by the image's `bash`, Debian's pinned (decision 0077); `systemctl`
+    /// and `getent` are the test's own stand-ins, first on its `PATH`.
     fn stick_asked(loaded: &str, account: bool) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
@@ -604,15 +606,11 @@ mod tests {
             format!("#!/bin/sh\nexit {}\n", if account { 0 } else { 2 }),
             0o755,
         );
-        let out = atomos_testkit::run::command("bash")
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", &super::listening_for_nothing()])
             .env(
                 "PATH",
-                format!(
-                    "{}:{}",
-                    at.display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
+                format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", at.display()),
             )
             .output()
             .expect("bash runs");
@@ -679,7 +677,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_stick_claim_holds_where_nothing_listens_for_a_push() {
         assert_eq!(stick_asked("none", false), (true, String::new()));
         assert_eq!(
@@ -799,6 +797,8 @@ mod tests {
     /// systemd 257 says -- each writer's instance requiring its template's
     /// slice, a name with backslashes, which it quotes for the shell -- and
     /// knows the units `loaded` alone: whether it held, and what it said.
+    /// The claim is run by the image's `bash`, and the stand-ins by its
+    /// `sh` and `grep`, Debian's pinned (decision 0077).
     fn units_asked(loaded: &[&str]) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
@@ -826,12 +826,8 @@ mod tests {
         );
         let chronyc = at.join("chronyc");
         atomos_testkit::executable::write(&chronyc, "#!/bin/sh\nexit 0\n", 0o755);
-        let path = format!(
-            "{}:{}",
-            at.display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
-        let out = atomos_testkit::run::command("bash")
+        let path = format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", at.display());
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", &super::resolved(&chronyc.display().to_string(), true)])
             .env("PATH", path)
             .output()
@@ -842,7 +838,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, sh and grep, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, sh and grep, and the mechanism stage runs it"]
     fn the_units_claim_reads_a_quoted_name_as_the_unit_it_names() {
         // Every unit there, the slice among them, which systemd quotes:
         // holds -- read word by word, its quotes and doubled backslashes
@@ -1008,11 +1004,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, mkdir and touch, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, mkdir and touch, and the mechanism stage runs it"]
     fn the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none() {
         // What the writer's sandbox is asked on a machine whose clock
-        // nothing can set, under a /run of the test's own: the answer's
-        // directory and no mark holds; the mark, or no directory, not.
+        // nothing can set, under a /run of the test's own, by the image's
+        // bash, Debian's pinned (decision 0077): the answer's directory and
+        // no mark holds; the mark, or no directory, not.
         let asked = |directory: bool, mark: bool| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
             let clock = at.path().join("atomos-update-clock");
@@ -1022,7 +1019,7 @@ mod tests {
             if mark {
                 std::fs::write(clock.join("synchronised"), b"").expect("written");
             }
-            let out = atomos_testkit::run::command("bash")
+            let out = atomos_testkit::run::pinned("bash")
                 .args([
                     "-c",
                     &super::CLOCK_UNSET_SEEN
@@ -1167,7 +1164,9 @@ mod tests {
     }
 
     /// What `updates:receive_reached` says where `stat` says `said` of
-    /// each socket: whether it held, and what it said.
+    /// each socket: whether it held, and what it said. The claim is run by
+    /// the image's `bash`, Debian's pinned (decision 0077); `stat` is the
+    /// test's own stand-in, first on its `PATH`.
     fn reached_asked(said: &str) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
@@ -1185,15 +1184,11 @@ echo '{said}'
         else {
             panic!("{:?}", claimed(&claims, "updates:receive_reached").check);
         };
-        let out = atomos_testkit::run::command(&argv[0])
+        let out = atomos_testkit::run::pinned(&argv[0])
             .args(&argv[1..])
             .env(
                 "PATH",
-                format!(
-                    "{}:{}",
-                    at.display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
+                format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", at.display()),
             )
             .output()
             .expect("bash runs");
@@ -1209,7 +1204,10 @@ echo '{said}'
     /// its drop-ins under a directory of the test's own in place of
     /// systemd's, and the start waited for a second in place of the clock's
     /// timeout. How the claim ended, what it said, what it asked
-    /// `systemctl`, and whether its drop-in is still there.
+    /// `systemctl`, and whether its drop-in is still there. The claim is run
+    /// by the image's `bash`, with the image's `timeout` and tools, Debian's
+    /// pinned (decision 0077); `chronyc` and `systemctl` are the test's own
+    /// stand-ins.
     fn writer_started(set: bool, start: u32, ended: u8) -> (Option<i32>, String, String, bool) {
         writer_started_on(&receiving(), set, start, ended)
     }
@@ -1253,15 +1251,11 @@ echo '{said}'
                 &at.join("chronyc").display().to_string(),
             )
             .replace(&super::CLOCK_TIMEOUT.to_string(), "1");
-        let out = atomos_testkit::run::command("bash")
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", &script])
             .env(
                 "PATH",
-                format!(
-                    "{}:{}",
-                    at.display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
+                format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", at.display()),
             )
             .output()
             .expect("bash runs");
@@ -1275,7 +1269,7 @@ echo '{said}'
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, timeout, sleep, mkdir, printf and rm, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, timeout, sleep, mkdir, printf and rm, and the mechanism stage runs it"]
     fn a_writer_s_start_is_waited_for_as_long_as_the_clock_s_unit_and_its_drop_in_goes_whatever_came_of_it()
      {
         let instance = "atomos-update-push-a@claim.service";
@@ -1426,12 +1420,14 @@ echo '{said}'
     }
 
     /// What `script` -- one a claim asks in the receiver's sandbox -- says
-    /// run by `bash` here, under `wrapper` where there is one: whether it
-    /// held, and what it said.
+    /// run by the image's `bash` here, under `wrapper` where there is one:
+    /// whether it held, and what it said. The wrapper, the shell and every
+    /// tool the script runs are the image's, Debian's pinned (decision
+    /// 0077).
     fn asked_here(script: &str, wrapper: &[&str]) -> (bool, String) {
         let mut argv: Vec<&str> = wrapper.to_vec();
         argv.extend(["bash", "-c", script]);
-        let out = atomos_testkit::run::command(argv[0])
+        let out = atomos_testkit::run::pinned(argv[0])
             .args(&argv[1..])
             .env("LC_ALL", "C")
             .output()
@@ -1443,7 +1439,7 @@ echo '{said}'
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, grep, find, sort, tr, unshare and mount, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, grep, find, sort, tr, unshare and mount, and the mechanism stage runs it"]
     fn the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it() {
         // A process of an account's with no capability: powerless.
         assert_eq!(asked_here(super::POWERLESS, &[]), (true, String::new()));
@@ -1517,7 +1513,7 @@ echo '{said}'
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_sockets_the_receiver_hands_on_to_are_its_account_s_alone() {
         assert_eq!(
             reached_asked("atomos-receive:atomos-receive 600"),

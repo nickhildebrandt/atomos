@@ -14,9 +14,13 @@
 //! **Listening once it is started.** `dbus-daemon` says its address
 //! (`--print-address`) only once it listens -- a client connecting between
 //! its `bind(2)` and its `listen(2)` is refused -- so the bus is ready when
-//! that line is read, within [`Timeout::Start`] (measurement 0170). It is
-//! a [`Kept`] program, under `setpriv --pdeathsig KILL`: the kernel kills
-//! it when the thread that started it ends, however the test ends.
+//! that line is read, within [`Timeout::Start`] (measurement 0170).
+//!
+//! **Debian's, pinned.** The daemon is Debian's, pinned and laid over the
+//! machine's own in a namespace of its own (decision 0077), never the
+//! machine's. It is a [`Kept`] program ([`Kept::pinned`]), under the
+//! environment's `setpriv --pdeathsig KILL`: the kernel kills it when the
+//! thread that started it ends, however the test ends.
 
 use std::io::{BufRead as _, BufReader};
 use std::sync::mpsc;
@@ -58,7 +62,7 @@ impl Reference {
             atomos_testkit::shallow::directory("bus-reference").expect("a directory of its own");
         let configuration = directory.path().join("bus.conf");
         std::fs::write(&configuration, CONFIGURATION).expect("its configuration, written");
-        let mut daemon = Kept::started(
+        let mut daemon = Kept::pinned(
             DAEMON,
             [
                 format!("--config-file={}", configuration.display()),
@@ -71,7 +75,7 @@ impl Reference {
                 ),
             ],
         )
-        .expect("setpriv starts: util-linux is installed");
+        .expect("unshare starts: util-linux is installed");
         // Read on a thread of its own, so that the wait is bounded.
         let said = daemon.said().expect("its output");
         let (sender, received) = mpsc::channel();

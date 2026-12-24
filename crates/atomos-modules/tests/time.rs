@@ -514,12 +514,14 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
 /// chronyd's own reading of the file this build writes for it, for a machine
 /// that serves two networks and one that serves none.
 ///
-/// `-p` parses the configuration, prints it and exits. A copy of the program
-/// is what is asked, not the installed one: Debian confines `/usr/sbin/chronyd`
-/// with an `AppArmor` profile to reading its own directories, which would turn
-/// every answer into "permission denied". The program is the same either way.
+/// `-p` parses the configuration, prints it and exits. The program is the
+/// image's, Debian's pinned (decision 0077), and a copy of it is what is
+/// asked, run with the environment laid over the machine's: Debian confines
+/// `/usr/sbin/chronyd` with an `AppArmor` profile to reading its own
+/// directories, which would turn every answer into "permission denied". The
+/// program is the same either way.
 #[test]
-#[ignore = "an oracle: needs chronyd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned chronyd, and the mechanism stage runs it"]
 fn chronyd_reads_the_file_this_build_writes_for_it() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-chrony-")
@@ -529,8 +531,8 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
     let chronyd = directory.join("chronyd");
     atomos_testkit::executable::write(
         &chronyd,
-        std::fs::read("/usr/sbin/chronyd")
-            .expect("chronyd is installed; the mechanism stage checks for it"),
+        std::fs::read(atomos_testkit::oracle::path("/usr/sbin/chronyd"))
+            .expect("the pinned environment's chronyd"),
         0o755,
     );
 
@@ -557,7 +559,8 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
         )
         .expect("written");
 
-        let asked = atomos_testkit::run::command(&chronyd)
+        let asked = atomos_testkit::run::pinned("env")
+            .arg(&chronyd)
             .arg("-p")
             .arg("-f")
             .arg(&file)
@@ -602,7 +605,8 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
             )
             .expect("written");
         }
-        let asked = atomos_testkit::run::command(&chronyd)
+        let asked = atomos_testkit::run::pinned("env")
+            .arg(&chronyd)
             .arg("-p")
             .arg("-f")
             .arg(&file)
@@ -633,7 +637,7 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
 /// claim's breaker tells it -- select what you like, and a server that proves
 /// nothing -- which the claim that nothing unproven may set the clock finds.
 #[test]
-#[ignore = "an oracle: needs chronyd, chronyc, ip and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned chronyd, chronyc and ip, and unshare, and the mechanism stage runs it"]
 fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
     use atomos_config::expectations::{Check, derive};
 
@@ -702,8 +706,8 @@ fn the_world_in(directory: &std::path::Path) {
     std::fs::create_dir_all(directory.join("server")).expect("a directory for the files");
     atomos_testkit::executable::write(
         directory.join("chronyd"),
-        std::fs::read("/usr/sbin/chronyd")
-            .expect("chronyd is installed; the mechanism stage checks for it"),
+        std::fs::read(atomos_testkit::oracle::path("/usr/sbin/chronyd"))
+            .expect("the pinned environment's chronyd"),
         0o755,
     );
     let write = |name: &str, contents: &str| {
@@ -758,7 +762,8 @@ fn the_world_in(directory: &std::path::Path) {
     );
 }
 
-/// The world's chronyd and the machine's, in a namespace of their own --
+/// The world's chronyd and the machine's, in a namespace of their own with
+/// the pinned environment laid over the machine's (decision 0077) --
 /// trusting the world's authority, not trusting it, or told to select what
 /// it likes and given a server that proves nothing -- and each claim's
 /// script asked there, `held` or `failed` a line each.
@@ -770,11 +775,12 @@ fn asked_in_a_namespace(
     use atomos_config::expectations::world::CLOCKS;
 
     let script = format!(
-        "dir=$1; case=$2; shift 2\n\
+        "{laid}\n\
+         dir=$1; case=$2; shift 2\n\
          ip link set lo up\n\
          for address in {addresses}; do ip addr add \"$address/32\" dev lo; done\n\
          mount -t tmpfs tmpfs /run && mkdir -m 0700 /run/chrony /run/world\n\
-         mount -t tmpfs tmpfs /var/lib/chrony\n\
+         mount -t tmpfs tmpfs /var/lib && mkdir /var/lib/chrony\n\
          mount -t tmpfs tmpfs /etc/chrony/conf.d\n\
          mount --bind \"$dir/hosts\" /etc/hosts\n\
          [ \"$case\" = untrusted ] || cp \"$dir/trust.conf\" /etc/chrony/conf.d/90-world.conf\n\
@@ -789,6 +795,7 @@ fn asked_in_a_namespace(
          for claim in \"$@\"; do\n\
            if sh -c \"$claim\" > /dev/null 2>&1; then echo held; else echo failed; fi\n\
          done\n",
+        laid = atomos_testkit::oracle::laid_over(),
         addresses = CLOCKS
             .iter()
             .map(|(_, address)| std::net::Ipv4Addr::from(*address).to_string())

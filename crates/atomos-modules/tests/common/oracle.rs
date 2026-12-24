@@ -5,7 +5,8 @@
 //! script run in namespaces of its own with Debian's programs laid over the
 //! machine's (decision 0077), and a test's own directory -- and what one of
 //! the firewall needs: a ruleset loaded where a router is, between network
-//! namespaces of the test's own ([`behaviour`]).
+//! namespaces of the test's own, by Debian's programs laid over the
+//! machine's too ([`behaviour`]).
 
 use atomos_modulekit::rootfs::Rootfs;
 
@@ -97,6 +98,21 @@ pub(crate) fn contained(layers: &[&std::path::Path], script: &str) -> (bool, Str
     )
 }
 
+/// What `sh -c` runs, as root of a user, mount and network namespace of the
+/// test's own, before a fixture's script -- named as its `$0`, its
+/// arguments following: Debian's programs the oracles ask laid over the
+/// machine's (decision 0077), and the script read by the shell, which
+/// [`NAMESPACED`] is defined in for it to make each of its namespaces with.
+/// Every `nft`, `ip` and `ping` it runs, by its path or by name, is then
+/// the image's, and so is the `python3` a fixture's harness runs; what the
+/// environment does not hold, the machine's.
+pub(crate) fn laid_over_then_script() -> String {
+    format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; {NAMESPACED}\n. \"$0\"",
+        atomos_testkit::oracle::laid_over()
+    )
+}
+
 /// A test's own directory, in the target directory.
 pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
@@ -108,8 +124,8 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
 /// What `behaviour.sh` prints asked `what` of `ruleset`, loaded where the
 /// router is, whose namespace runs under the kernel settings `image`
 /// applies at its start ([`super::files::settings`]), with `environment`
-/// set for it. The script is read by a shell [`NAMESPACED`] is defined in,
-/// which it makes each of its namespaces with.
+/// set for it: by Debian's `nft` and `ip`, pinned, laid over the machine's
+/// ([`laid_over_then_script`]).
 pub(crate) fn behaviour(
     image: &Rootfs,
     ruleset: &str,
@@ -133,8 +149,16 @@ pub(crate) fn behaviour(
         "/tests/fixtures/filtering/behaviour.sh"
     );
     let asked = atomos_testkit::run::command("timeout")
-        .args(["90", "unshare", "--map-root-user", "--net", "sh", "-c"])
-        .arg(format!("{NAMESPACED}\n. \"$0\""))
+        .args([
+            "90",
+            "unshare",
+            "--map-root-user",
+            "--net",
+            "--mount",
+            "sh",
+            "-c",
+        ])
+        .arg(laid_over_then_script())
         .arg(script)
         .arg(ruleset.path())
         .arg(what)

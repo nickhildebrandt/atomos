@@ -5,7 +5,9 @@
 //! Debian's `sshd` shows a certificate atomos issued to Debian's `ssh`, which
 //! takes the host by it -- a machine re-keyed and certified again taken
 //! too, a key the authority did not certify refused, and a revoked one
-//! refused, by the revocation list and by `@revoked`.
+//! refused, by the revocation list and by `@revoked`. Each program is the
+//! one an image installs, Debian's, pinned and laid over the machine's own in
+//! a namespace of the test's own -- never the machine's (decision 0077).
 
 use std::path::Path;
 use std::process::Output;
@@ -16,14 +18,14 @@ use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing, revocation_list
 /// What `ssh -v` says once it took a host by its certificate.
 const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 
-/// A host key made by `ssh-keygen` at `at/name`: its private file, and its
+/// A host key made by the pinned `ssh-keygen` at `at/name`: its private file, and its
 /// public half as atomos reads it.
 fn host_key(at: &Path, name: &str) -> PublicKey {
-    let made = atomos_testkit::run::command("ssh-keygen")
+    let made = atomos_testkit::run::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(at.join(name))
         .output()
-        .expect("ssh-keygen is installed; the mechanism stage checks for it");
+        .expect("unshare runs");
     assert!(made.status.success(), "{made:?}");
     let line = std::fs::read_to_string(at.join(format!("{name}.pub"))).expect("its public half");
     atomos_vault::ssh::host_key(&line).expect("an Ed25519 key")
@@ -64,7 +66,7 @@ fn said(output: &Output) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-ssh-certificate-")
@@ -75,12 +77,12 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     let key = host_key(at, "host");
     let issued = certified(&authority, &key, at, "host");
 
-    let listed = atomos_testkit::run::command("ssh-keygen")
+    let listed = atomos_testkit::run::pinned("ssh-keygen")
         .arg("-L")
         .arg("-f")
         .arg(at.join("host-cert.pub"))
         .output()
-        .expect("ssh-keygen");
+        .expect("unshare runs");
     let listing = said(&listed);
     assert!(listed.status.success(), "{listing}");
     for line in [
@@ -106,20 +108,20 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
 
     // And one `ssh-keygen -s` issued, read as OpenSSH wrote it.
     let signer = at.join("ca");
-    let made = atomos_testkit::run::command("ssh-keygen")
+    let made = atomos_testkit::run::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&signer)
         .output()
-        .expect("ssh-keygen");
+        .expect("unshare runs");
     assert!(made.status.success(), "{made:?}");
-    let issued_by_openssh = atomos_testkit::run::command("ssh-keygen")
+    let issued_by_openssh = atomos_testkit::run::pinned("ssh-keygen")
         .args(["-q", "-s"])
         .arg(&signer)
         .args(["-h", "-I", "files", "-n", "files,files.lan", "-z", "7"])
         .args(["-V", "20261222:20271222"])
         .arg(at.join("host.pub"))
         .output()
-        .expect("ssh-keygen");
+        .expect("unshare runs");
     assert!(
         issued_by_openssh.status.success(),
         "{}",
@@ -148,12 +150,12 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     )
     .expect("written");
     let queried = |file: &str| {
-        atomos_testkit::run::command("ssh-keygen")
+        atomos_testkit::run::pinned("ssh-keygen")
             .args(["-Q", "-f"])
             .arg(at.join("revoked.krl"))
             .arg(at.join(file))
             .output()
-            .expect("ssh-keygen")
+            .expect("unshare runs")
     };
     for revoked in ["host.pub", "host-cert.pub"] {
         let asked = queried(revoked);
@@ -171,10 +173,10 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     );
 }
 
-/// `sshd` on a port proven its own, its host key `key` and, where named,
-/// its certificate `certificate`, as atomos's fragment names both, and what
-/// `ssh -v` said, connecting as `gw01` with `known_hosts` and the
-/// revocation list `revoked` where one is given.
+/// The pinned `sshd` on a port proven its own, its host key `key` and,
+/// where named, its certificate `certificate`, as atomos's fragment names
+/// both, and what the pinned `ssh -v` said, connecting as `gw01` with
+/// `known_hosts` and the revocation list `revoked` where one is given.
 fn connected(
     at: &Path,
     (key, certificate): (&str, Option<&str>),
@@ -199,7 +201,7 @@ fn connected(
                     ))
                 ),
             )?;
-            atomos_testkit::run::orphanless("/usr/sbin/sshd")
+            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)
@@ -208,7 +210,7 @@ fn connected(
         std::process::Child::id,
     );
     let (mut sshd, port) = sshd.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut ssh = atomos_testkit::run::command("ssh");
+    let mut ssh = atomos_testkit::run::pinned("ssh");
     ssh.args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
             "-o",
@@ -235,14 +237,14 @@ fn connected(
     let output = ssh
         .args(["-p", &port.to_string(), "-l", "nobody", "127.0.0.1", "true"])
         .output()
-        .expect("ssh");
+        .expect("unshare runs");
     let _ = sshd.kill();
     let _ = sshd.wait();
     said(&output)
 }
 
 #[test]
-#[ignore = "an oracle: needs /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_takes_a_host_by_its_certificate_and_refuses_a_foreign_or_revoked_key() {
     let temporary = atomos_testkit::shallow::directory("ssh-certificate")
         .expect("a directory of the test's own");

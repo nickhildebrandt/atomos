@@ -2066,10 +2066,11 @@ mod tests {
             "/usr/lib/systemd/systemd-bless-boot",
             &bless.display().to_string(),
         );
-        let out = atomos_testkit::run::command("/bin/sh")
+        // The image's shell, Debian's pinned (decision 0077).
+        let out = atomos_testkit::run::pinned("sh")
             .args(["-c", &script])
             .output()
-            .expect("sh runs");
+            .expect("unshare runs");
         (
             out.status.code(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
@@ -2087,7 +2088,7 @@ mod tests {
     /// systemd-bless-boot.service(8) (`good`, `bad`, `indeterminate`, `clean`)
     /// and systemd.service(5) (`ExecCondition=`: 1 to 254 skip, 255 fails).
     #[test]
-    #[ignore = "an oracle: needs a shell, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned shell, and the mechanism stage runs it"]
     fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
         assert_eq!(marked_good("good\\n", 0), (Some(0), String::new()));
         assert_eq!(marked_good("clean\\n", 0), (Some(0), String::new()));

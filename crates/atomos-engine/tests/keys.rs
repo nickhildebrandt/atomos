@@ -14,8 +14,9 @@
 //! things: a key this build made must be one OpenSSH reads, and a key OpenSSH
 //! made must be one this build reuses.
 //!
-//! Marked `#[ignore]`, and run by the `mechanism` stage where `ssh-keygen` is
-//! known to be there.
+//! Marked `#[ignore]`, and run by the `mechanism` stage, which lays out the
+//! `ssh-keygen` an image installs: Debian's, pinned, laid over the machine's
+//! own in a namespace of the test's own, never the machine's (decision 0077).
 
 mod common;
 
@@ -50,11 +51,12 @@ fn at(directory: &Path, contents: &str) -> PathBuf {
     path
 }
 
+/// The pinned `ssh-keygen` run with `arguments`, its output if it succeeds.
 fn ssh_keygen(arguments: &[&str]) -> String {
-    let produced = atomos_testkit::run::command("ssh-keygen")
+    let produced = atomos_testkit::run::pinned("ssh-keygen")
         .args(arguments)
         .output()
-        .expect("ssh-keygen, which the mechanism stage checked for");
+        .expect("unshare runs");
     assert!(
         produced.status.success(),
         "ssh-keygen {arguments:?}: {}",
@@ -64,7 +66,7 @@ fn ssh_keygen(arguments: &[&str]) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
 fn openssh_reads_what_this_build_writes() {
     let temporary = common::directory("ours");
     let directory = temporary.path();
@@ -85,7 +87,7 @@ fn openssh_reads_what_this_build_writes() {
 }
 
 #[test]
-#[ignore = "an oracle: needs ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
 fn a_key_openssh_made_is_one_this_build_reuses() {
     // The operator's directory is a place a person puts things: a key made with
     // `ssh-keygen` by somebody who prefers their own is a key a build must use
