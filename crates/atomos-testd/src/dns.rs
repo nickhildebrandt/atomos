@@ -507,8 +507,13 @@ fn conversing(
                         .accept(stream)
                         .map_err(|error| std::io::Error::other(said(&error)))
                         .and_then(|mut tls| {
+                            // TLS's closure after the last reply written
+                            // whole, never after a conversation that failed
+                            // (decision 0261, amended 2026-12-23).
                             let ended = conversation(&mut tls, &zone);
-                            tls.close();
+                            if ended.is_ok() {
+                                tls.close();
+                            }
                             ended
                         }),
                 };
@@ -539,7 +544,7 @@ fn conversation(mut stream: impl Read + Write, zone: &Zone) -> Result<(), std::i
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
-    use std::io::Write as _;
+    use std::io::{Read as _, Write as _};
     use std::sync::Arc;
 
     use atomos_cryptography::tls::{Server, Uninterrupted};
@@ -978,6 +983,62 @@ mod tests {
             !matches!(unanswered, Ok(Some(_))),
             "a plain query over TLS's port: {unanswered:?}"
         );
+    }
+
+    /// Decision 0261 as amended (the coordinator's ruling of 2026-12-23
+    /// 22:42): the resolver over TLS closes after its last reply written
+    /// whole, and after nothing else. A client that closes in the midst of
+    /// a query is told nothing: what comes after its own closure, read off
+    /// the socket itself, is the end of the connection, no `close_notify`
+    /// before it. One whose conversation ended whole reads the resolver's
+    /// closure. Oracle: the ruling, and RFC 8446 section 6.1.
+    #[test]
+    fn a_resolver_over_tls_closes_after_a_whole_conversation_and_never_after_a_cut_one() {
+        let (zone, server, authority) = certified_for("dns.quad9.net");
+        let port = conversed(zone, Some(server));
+        let client = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
+            .expect("a client");
+        let asked = query("a.root-servers.net", 1, true);
+        let mut framed = Vec::new();
+        atomos_testd::framed::write(&mut framed, &asked).expect("framed");
+        // Cut: half a query, then the client's closure.
+        let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        let socket = stream.try_clone().expect("the socket");
+        let mut tls = client
+            .connect(
+                "dns.quad9.net",
+                Uninterrupted::new(stream, Timeout::Answer.duration()),
+            )
+            .expect("the world's resolver, proven");
+        tls.write_all(&framed[..framed.len() / 2])
+            .expect("half a query");
+        tls.close();
+        let mut socket = Uninterrupted::new(socket, Timeout::Answer.duration());
+        let mut after = Vec::new();
+        socket
+            .read_to_end(&mut after)
+            .expect("the end of the connection");
+        assert_eq!(
+            after,
+            Vec::<u8>::new(),
+            "no record after the client's closure"
+        );
+        // Whole: the query answered, then what is no query, which ends the
+        // conversation -- and the resolver's closure.
+        let mut tls = client
+            .connect("dns.quad9.net", connected(port))
+            .expect("the world's resolver, proven");
+        tls.write_all(&framed).expect("asked");
+        atomos_testd::framed::read(&mut tls)
+            .expect("read")
+            .expect("an answer");
+        let mut response = asked;
+        response[2] |= 0x80;
+        atomos_testd::framed::write(&mut tls, &response).expect("sent");
+        let mut rest = Vec::new();
+        tls.read_to_end(&mut rest)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(rest.is_empty(), "{rest:02x?}");
     }
 
     /// Ports of the loopback drawn: DNS's, over UDP and TCP both,

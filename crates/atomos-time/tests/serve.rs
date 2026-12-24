@@ -506,7 +506,9 @@ fn exchanged_raw(world: &World, request: &[u8]) -> Vec<u8> {
         .expect("TLS");
     tls.write_all(request).expect("sent");
     let mut answer = Vec::new();
-    let _ = tls.read_to_end(&mut answer);
+    // An answer or an Error record, then TLS's closure: read strictly.
+    tls.read_to_end(&mut answer)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     answer
 }
 
@@ -562,6 +564,45 @@ fn a_key_exchange_s_refusals_are_its_error_records() {
     assert!(matches!(refused, key_exchange::Error::Protocol { .. }));
     let (_, said) = world.ended();
     assert!(said.contains("refused: refused with error 0"), "{said}");
+}
+
+/// Decision 0261 as amended (the coordinator's ruling of 2026-12-23
+/// 22:42): the key exchange closes after a message written whole, an
+/// answer or an Error record, and after nothing else. A client that closes
+/// in the midst of its request is told nothing: what comes after its own
+/// closure, read off the socket itself, is the end of the connection, no
+/// `close_notify` before it. Oracle: the ruling, and RFC 8446 section 6.1.
+#[test]
+fn a_request_cut_short_by_the_client_s_closure_is_answered_with_no_closure() {
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
+    let stream = TcpStream::connect(world.key_exchange).expect("connected");
+    let socket = stream.try_clone().expect("the socket");
+    let (mut tls, _) = world
+        .client()
+        .connect(
+            "localhost",
+            Uninterrupted::new(stream, Timeout::Answer.duration()),
+            Dates {
+                epoch: 0,
+                unsynchronised: false,
+            },
+        )
+        .expect("TLS");
+    let request = record(true, 1, &[0, 0]);
+    tls.write_all(&request[..2]).expect("half a record");
+    tls.close();
+    let mut socket = Uninterrupted::new(socket, Timeout::Answer.duration());
+    let mut after = Vec::new();
+    socket
+        .read_to_end(&mut after)
+        .expect("the end of the connection");
+    assert_eq!(
+        after,
+        Vec::<u8>::new(),
+        "no record after the client's closure"
+    );
+    world.until_said("refused: the client closed before its request ended");
+    assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
 #[test]
