@@ -1750,8 +1750,10 @@ check_dependency_direction() {
         # and its pictures' written, by the one reader of it (decision 0251).
         # The Wayland protocols' code generated from its pins and updated
         # from a release's tarball, read by the archive reader (roadmap
-        # M22.74). Nothing depends on it.
-        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive"
+        # M22.74). The sysroot pinned, laid and checked by the facility's
+        # results, as its own crate reads the pins (roadmap M24.8). Nothing
+        # depends on it.
+        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive atomos-sysroot"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -1927,6 +1929,15 @@ check_dependency_direction() {
         # every program does, through atomos-error (§5d rule 39).
         "atomos-version: atomos-revision atomos-error"
         "atomos-revision:"
+        # The sysroot atomos's programs link against (roadmap M24.8): its
+        # pins read and every file held to its SHA-256, through the one crate
+        # that chooses cryptography (decision 0074), and the linker's
+        # directory replaced whole (§5d rule 41), one laying at a time by the
+        # lock every lock on a file is (§5d rule 42); a build dependency of each
+        # crate that links a library of it, and said as every error is; its
+        # program, the check the driver starts, says what it found as every
+        # tool does.
+        "atomos-sysroot: atomos-cryptography atomos-error atomos-output atomos-removal atomos-syscall-process"
         # The one place atomos's own code chooses cryptography (decision
         # 0074): a leaf every crate but PID 1 may reach, and which reaches
         # nothing of this project but atomos-error, the leaf whose one form
@@ -10192,12 +10203,14 @@ registry_tests() {
     # plain package whose dependency's script makes a key, built whole, with
     # the key taken out and the unit that makes the machine's own written;
     # and a plain package whose script enables a service, built whole, with
-    # the service left disabled and the build saying so (Q-398).
+    # the service left disabled and the build saying so (Q-398); and the
+    # sysroot laid from nothing, OpenZFS's userland built from Debian's
+    # archive and OpenZFS's release (roadmap M24.8).
     local suite
     # One whole build from a configuration to an image is no suite of these
     # since its root is laid from the test archive (Q-400): atomos-engine's
     # build test runs offline, with the other tests.
-    for suite in "atomos-oci registry" "atomos-modules apt" "atomos-modules names" "atomos-modules machine_unique" "atomos-modules package_units"; do
+    for suite in "atomos-oci registry" "atomos-modules apt" "atomos-modules names" "atomos-modules machine_unique" "atomos-modules package_units" "atomos-manual-build sysroot_laid"; do
         network_test_suite ${suite}
     done
 }

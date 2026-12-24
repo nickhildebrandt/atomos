@@ -95,6 +95,32 @@ pub struct Pinned<'a> {
     pub key_sha256: &'a str,
 }
 
+/// What a step of a recipe gave: its tree, the content address the
+/// facility keeps it under ([`Facility::recipe`]'s key), and whether it was
+/// built now or kept from an earlier build. An image's build installs the
+/// tree; atomos's sysroot lays the headers, libraries and pkg-config files
+/// of the same tree.
+#[derive(Debug)]
+pub struct Kept {
+    /// What the step left, at the paths an image takes it at.
+    pub tree: Rootfs,
+    /// The content address it is kept under: its key in the store.
+    pub address: [u8; 32],
+    /// Whether it was built now or kept from an earlier build.
+    pub made: Made,
+}
+
+impl Kept {
+    /// How a log says where it came from: `built`, or `kept`.
+    #[must_use]
+    pub fn origin(&self) -> &'static str {
+        match self.made {
+            Made::Built => "built",
+            Made::Kept => "kept",
+        }
+    }
+}
+
 /// What the engine gives a module that builds from source ([decision 0056]).
 ///
 /// [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
@@ -160,7 +186,24 @@ pub trait Facility: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::Package;
+    use super::{Kept, Made, Package};
+    use crate::rootfs::Rootfs;
+
+    #[test]
+    fn a_kept_result_says_where_it_came_from_in_the_word_a_log_gives_it() {
+        // Technique: partition, each value of `Made`. Oracle: the words
+        // `built` and `kept`, which the sysroot's and the image's build
+        // lines say.
+        let said = |made| {
+            Kept {
+                tree: Rootfs::new(),
+                address: [0; 32],
+                made,
+            }
+            .origin()
+        };
+        assert_eq!((said(Made::Built), said(Made::Kept)), ("built", "kept"));
+    }
 
     #[test]
     fn a_package_is_one_line_of_its_four_fields() {

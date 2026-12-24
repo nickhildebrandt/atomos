@@ -111,5 +111,6 @@ pub mod secrets;
 pub mod skips;
 pub mod snapshot;
 pub mod style;
+pub mod sysroot;
 pub mod task;
 pub mod tools;
