@@ -61,6 +61,15 @@ rather than parsed: a command's last operand, simple assignments substituted,
 fifteen scripts that take a name from debconf or a file named by hand. A name
 no rule reads stops it, so a new pattern is noticed.
 
+> **Amended 2026-12-24** (recordsconform): the reason that the `ci` checks
+> already need Python holds no longer as a reason. By
+> [decision 0200](0200-the-ci-in-rust.md) the CI is a Rust program of the
+> workspace, `cargo xtask ci`, whose slices replace its Python one by one
+> (the programs left under `ci/` are on that way out). The script is
+> still Python (`crates/atomos-config/data/package-accounts.py`), run by
+> hand; roadmap M0.173 makes each generator run by hand a
+> `cargo xtask generate` task or holds it by a test, the script among them.
+
 ## Alternatives
 
 **Ask the archive at the check step** — `validate` would need the network,

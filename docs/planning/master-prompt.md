@@ -122,6 +122,16 @@ noticing. So write the check that enforces it alongside every paragraph.
 
 ## 2. What atomos is, and the seven principles
 
+> **Superseded in part 2026-12-24** (recordsconform): this section is overtaken
+> in part by [decision 0054](../decisions/0054-zfs-the-one-filesystem.md),
+> [decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
+> [decision 0063](../decisions/0063-one-machine-type.md) and later decisions;
+> where they differ, the decisions win. The UKI no longer carries the root
+> filesystem: the system runs from two slots of its own on every boot disk,
+> held by dm-verity (0061), and every image carries the installer, atomos
+> Setup, which creates the pools (Q-370 as amended, recorded in 0054). The
+> seven principles stand.
+
 atomos turns a short YAML file into a single Unified Kernel Image (`.efi`)
 containing the kernel, the initramfs, the complete root filesystem, the command
 line and the OS metadata. UEFI boots this file directly. There is no GRUB, no
@@ -1248,6 +1258,16 @@ Where hardening genuinely breaks a service, §12 applies: document the trade-off
 do not silently omit it.
 
 ## 17. Boot and init
+
+> **Superseded in part 2026-12-24** (recordsconform): this section is overtaken
+> in part by [decision 0054](../decisions/0054-zfs-the-one-filesystem.md),
+> [decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
+> [decision 0063](../decisions/0063-one-machine-type.md) and later decisions;
+> where they differ, the decisions win. The root filesystem no longer lies in
+> memory: it is a squashfs on a slot partition held by dm-verity (0061, which
+> supersedes [decision 0002](../decisions/0002-efi-size-limit.md) and with it
+> the 4 GiB bound below); no machine boots over the network and every machine
+> has a slot (0063, Q-404).
 
 ### The RAM overlay stays
 

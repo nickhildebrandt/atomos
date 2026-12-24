@@ -21,6 +21,13 @@
 //!   supersedes in part, amends, absorbs -- said by both of its ends; the
 //!   state the one the relations a record is the object of make it; the
 //!   index's rows in the order of their numbers, one per record;
+//! - **the questions' relations are said by both their rows**
+//!   ([`questions`]): a row that says a later row supersedes, amends or
+//!   withdraws it, or says it does so to an earlier row, has the earlier
+//!   row marked as overtaken and the later naming it (the conformance
+//!   audit of 2026-12-22, cluster RECORDS: the later answer built, the
+//!   earlier still read as in force), an earlier row another lane marks a
+//!   debt of `ci/questions-unmarked.tsv` until it does;
 //! - **every reference resolves** ([`references`]): a decision named by
 //!   its number or linked by its file exists, and a rule named as
 //!   `§5d rule N` or `§15.N` is a numbered rule of that paragraph.
@@ -32,6 +39,7 @@
 mod decisions;
 pub(crate) mod ids;
 mod numbered;
+mod questions;
 mod references;
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
@@ -137,6 +145,7 @@ fn leading_digits(text: &str) -> &str {
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = ids::check(tree);
     findings.extend(numbered::check(tree));
+    questions::check(tree, &mut findings);
     let records = decisions::read(tree, &mut findings);
     decisions::check(tree, &records, &mut findings);
     references::check(tree, &records, &mut findings);
@@ -160,7 +169,8 @@ const FIRST_LEVEL: &str = "# 0001 -- The first\n\n**Date:** 2026-12-01 · **Stat
                            · **Superseded by:** [0002](0002-second.md)\n\n## Context\n";
 
 /// The questions of a tree that keeps the rule.
-const QUESTIONS_LEVEL: &str = "| Q-1 | a |\n";
+const QUESTIONS_LEVEL: &str =
+    "| Q-1 | a **Superseded 2026-12-01 by Q-2** |\n| Q-2 | b; supersedes Q-1 |\n";
 
 /// The measurements' index of a tree that keeps the rule.
 const MEASUREMENTS_LEVEL: &str = "| [0001](0001-a.md) | a |\n";
@@ -178,8 +188,9 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}8 records",
     holds: "the records are level: one id a row of an index, one number a rule of a paragraph, \
-            the decisions agree with their index and with one another, and every reference to a \
-            decision or a numbered rule resolves",
+            the decisions agree with their index and with one another, the questions' relations \
+            are said by both their rows, and every reference to a decision or a numbered rule \
+            resolves",
     // Positive (decision 0279): each id, number, relation and reference
     // names one thing that is there.
     class: Class::Positive,
@@ -294,6 +305,56 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a question superseded and not marked",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                (
+                    "docs/QUESTIONS.md",
+                    "| Q-1 | a |\n| Q-2 | b; supersedes Q-1 |\n",
+                ),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a question's supersession its later row does not name",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                (
+                    "docs/QUESTIONS.md",
+                    "| Q-1 | a **Superseded 2026-12-01 by Q-2** |\n| Q-2 | b |\n",
+                ),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a question's mark paid and its debt still listed",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                (
+                    "ci/questions-unmarked.tsv",
+                    "# kind: exceptions\n# columns:\tearlier\tlater\twhy\n\
+                     Q-1\tQ-2\tuntil: 2027-01-31\trow: M3.1\tits lane marks it\n",
+                ),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                ("docs/planning/roadmap.md", ROADMAP_LEVEL),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "records level with one another",
@@ -398,6 +459,30 @@ mod tests {
             [
                 "ci/x.py:1:0: names §5d rule 47, which is no numbered rule of §5d in \
               CONTRIBUTING.md (C-RECORDS-1, \u{a7}8 records)"
+            ]
+        );
+        assert_eq!(
+            said(7),
+            [
+                "docs/QUESTIONS.md:1:0: Q-002 says it supersedes Q-001, and Q-001's row is not \
+              marked: mark it where it is overtaken, in bold, naming Q-002 (`**Superseded <date> \
+              by Q-002**`, or in part, amended, withdrawn) (C-RECORDS-1, \u{a7}8 records)"
+            ]
+        );
+        assert_eq!(
+            said(8),
+            [
+                "docs/QUESTIONS.md:2:0: Q-001 says it is superseded by Q-002, and Q-002's row \
+              does not name Q-001: a relation is said by both its rows, the later saying what it \
+              supersedes, amends or withdraws (C-RECORDS-1, \u{a7}8 records)"
+            ]
+        );
+        assert_eq!(
+            said(9),
+            [
+                "ci/questions-unmarked.tsv:3:0: Q-001 is marked as overtaken by Q-002, or no \
+              row of docs/QUESTIONS.md says that relation: the debt is paid, so its row goes \
+              (the list only shrinks) (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
     }
