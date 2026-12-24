@@ -772,6 +772,7 @@ dependencies = [
  "atomos-xml",
  "atomos-yaml",
  "flate2",
+ "hex",
  "jiff",
  "netlink-packet-route",
  "netlink-packet-sock-diag",

@@ -186,7 +186,8 @@ never believed in part, and the superblock on the disk is never read.
    mirror each other starts -- with no ESP of its own mounted, and so not
    updated.
 3. **The device**, made through the device-mapper's control device --
-   created read-only, its table loaded, made live: format 1, SHA-256, 4 KiB
+   created read-only with its identifier, `ATOMOS-VERITY-` and the root
+   hash, its table loaded, made live: format 1, SHA-256, 4 KiB
    blocks, the tree after the superblock's block, and the parity on the
    verity partition covering the image and the tree (`use_fec_from_device`,
    `fec_roots`, `fec_blocks`, `fec_start`), every number the signed line's.
@@ -257,12 +258,16 @@ A machine started from a slot is told three things of it before systemd starts
   `atomos-init` carries no signature's code, and the root's administrators
   are what such a manifest is held to, so the proof is the updater's, at
   the check of the boot's assessment.
-- **The root hash it was verified against**: the one dm-verity was given
-  from the image's own command line, written to
-  `/run/atomos-init/root-hash` as 64 hexadecimal digits in small letters
-  and a line's end, on the same `/run`: what booted, which the manifest of
-  the version that runs is held to -- never a UKI file on the ESP, which a
-  name points at and the firmware need not have started.
+- **The root hash it was verified against**: the verified root's device
+  is made with an identifier (the device-mapper's `uuid`) of
+  `ATOMOS-VERITY-` and the root hash its table is loaded with, both from
+  one reading of the image's own command line. The kernel keeps it for the
+  device's life and shows it at `/sys/block/<device>/dm/uuid` to every
+  process that sees `/sys`: what booted, which the manifest of the version
+  that runs is held to -- never a UKI file on the ESP, which a name points
+  at and the firmware need not have started, and never a file `atomos-init`
+  writes for another program (measurement
+  [0227](../measurements/0227-where-the-running-root-hash-is-read.md)).
 - **The disk the root was laid over**: the root is an overlay over the system
   read through dm-verity, which no program can trace to a disk.
   `/run/systemd/volatile-root` points at the slot's partition by its
