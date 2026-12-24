@@ -20,7 +20,13 @@
 //! it, the first that does; it can run where it is an application not
 //! hidden, its `TryExec` is there, and the program its `Exec` starts with is
 //! an executable file -- by its path, or found on the system's `PATH` -- as
-//! GIO passes over one that is not.
+//! GIO passes over one that is not. Where this departs from GIO: an `Exec`
+//! the Desktop Entry Specification does not allow -- unquoted `'`, a field
+//! code inside a quote -- names no program here (decision 0342), so its
+//! entry cannot run for the claim, where GIO's more lenient split may still
+//! start it; the image's audit of makeshifts finds the same entry
+//! unreadable, so the two say alike that it is none the specification
+//! allows.
 //!
 //! **A page of the manual** is asked of the files: the page, and each file
 //! it loads or links to and the search index it names, relative to it
@@ -33,8 +39,10 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use atomos_desktop_entry::entry::GROUP;
+use atomos_desktop_entry::exec;
+use atomos_desktop_entry::keyfile::{self, KeyFile, Value};
 use atomos_pdf_font::substitute::{Request, Script, SystemFonts};
-use atomos_testd::keyfile::{self, KeyFile};
 
 use crate::answer::Answer;
 
@@ -230,6 +238,12 @@ fn key_file(root: &Path, path: &Path) -> Option<KeyFile> {
     keyfile::read(&text).ok()
 }
 
+/// The list `key` holds in `group` of `file`, as GIO takes it: none where
+/// it does not decode.
+fn list_of(file: &KeyFile, group: &str, key: &str) -> Vec<String> {
+    file.list(group, key).unwrap_or_default()
+}
+
 /// What `media_type` opens in, as GIO resolves it, on the machine under
 /// `root`: none where nothing does.
 fn resolved(root: &Path, dirs: &Dirs, media_type: &str) -> Option<Found> {
@@ -247,7 +261,7 @@ fn resolved(root: &Path, dirs: &Dirs, media_type: &str) -> Option<Found> {
     };
     // A default, the first list's that names one installed.
     for (list, file) in &lists {
-        for entry in file.list("Default Applications", media_type) {
+        for entry in list_of(file, "Default Applications", media_type) {
             if let Some(found) = runnable(&entry, Some(list)) {
                 return Some(found);
             }
@@ -257,13 +271,13 @@ fn resolved(root: &Path, dirs: &Dirs, media_type: &str) -> Option<Found> {
     // precedence removes: the added ones, then the entries' own.
     let removed = |at: usize, entry: &str| {
         lists.iter().take(at.saturating_add(1)).any(|(_, file)| {
-            file.list("Removed Associations", media_type)
+            list_of(file, "Removed Associations", media_type)
                 .iter()
                 .any(|removed| removed == entry)
         })
     };
     for (at, (_, file)) in lists.iter().enumerate() {
-        for entry in file.list("Added Associations", media_type) {
+        for entry in list_of(file, "Added Associations", media_type) {
             if !removed(at, &entry)
                 && let Some(found) = runnable(&entry, None)
             {
@@ -298,7 +312,7 @@ fn declaring(root: &Path, dirs: &Dirs, media_type: &str) -> Vec<String> {
                 continue;
             }
             let declares = key_file(root, &applications.join(&name)).is_some_and(|file| {
-                file.list("Desktop Entry", "MimeType")
+                list_of(&file, GROUP, "MimeType")
                     .iter()
                     .any(|declared| declared == media_type)
             });
@@ -320,9 +334,9 @@ fn runnable(root: &Path, dirs: &Dirs, entry: &str) -> Option<(PathBuf, PathBuf)>
         let path = dir.join("applications").join(entry);
         key_file(root, &path).map(|read| (path, read))
     })?;
-    let value = |key: &str| read.value("Desktop Entry", key);
-    if value("Type").as_deref() != Some("Application") || value("Hidden").as_deref() == Some("true")
-    {
+    let value = |key: &str| read.string(GROUP, key).ok().flatten();
+    let hidden = read.value(GROUP, "Hidden").map(Value::boolean) == Some(Ok(true));
+    if value("Type").as_deref() != Some("Application") || hidden {
         return None;
     }
     if let Some(trying) = value("TryExec")
@@ -330,9 +344,8 @@ fn runnable(root: &Path, dirs: &Dirs, entry: &str) -> Option<(PathBuf, PathBuf)>
     {
         return None;
     }
-    let exec = value("Exec")?;
-    let program = exec.split_whitespace().next()?.trim_matches('"');
-    Some((file, executable(root, program)?))
+    let command = exec::read(&value("Exec")?).ok()?;
+    Some((file, executable(root, command.program())?))
 }
 
 /// The executable file `program` names under `root` -- by its path, or on
@@ -541,13 +554,19 @@ mod tests {
         assert_eq!(opens(root), None);
         program(root, "/usr/bin/chromium");
         assert_eq!(opens(root).as_deref(), Some("chromium.desktop"));
-        // Hidden; not an application; its TryExec not there; no Exec.
+        // Hidden, by either of GLib's words for it; not an application; its
+        // TryExec not there; no Exec, or one the specification refuses --
+        // which the image's audit names unreadable (`atomos-engine`'s
+        // `an_entry_whose_exec_the_specification_refuses_is_named_unreadable`,
+        // decision 0342).
         for body in [
             "Type=Application\nHidden=true\nExec=/usr/bin/chromium\n",
+            "Type=Application\nHidden=1\nExec=/usr/bin/chromium\n",
             "Type=Link\nExec=/usr/bin/chromium\n",
             "Type=Application\nTryExec=/usr/bin/gone\nExec=/usr/bin/chromium\n",
             "Type=Application\n",
             "Type=Application\nExec=\n",
+            "Type=Application\nExec=/usr/bin/chromium '%U'\n",
         ] {
             put(
                 root,
@@ -556,6 +575,14 @@ mod tests {
             );
             assert_eq!(opens(root), None, "{body}");
         }
+        // A program named by its path in quotes, as the specification
+        // quotes it.
+        put(
+            root,
+            "/usr/share/applications/chromium.desktop",
+            "[Desktop Entry]\nType=Application\nExec=\"/usr/bin/chromium\" %U\n",
+        );
+        assert_eq!(opens(root).as_deref(), Some("chromium.desktop"));
         // An ID that is a path, or no desktop entry's, is none.
         let dirs = standard();
         assert_eq!(super::runnable(root, &dirs, "../x.desktop"), None);
