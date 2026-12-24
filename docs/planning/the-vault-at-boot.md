@@ -10,7 +10,7 @@
 >
 > **Changed 2026-12-23** ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
 > as amended, D-20261223-0242): piece 3 is built, not as below: atomos Setup
-> seals the vault's passphrase once, at installation, as a sealed data object
+> seals the vault's unlock key once, at installation, as a sealed data object
 > of the TPM's on every ESP, and the keyring opens it itself before
 > `sysinit.target` -- no `LoadCredentialEncrypted=`, no credential handed to
 > it, nothing sealed again on the machine. Setup's own sealing waits for Setup

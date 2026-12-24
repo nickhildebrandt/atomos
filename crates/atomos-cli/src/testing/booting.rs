@@ -357,7 +357,7 @@ impl Boot<'_> {
                 wire: &aerial.wire,
             })
             .collect();
-        let vault = shadow.map(|shadow| (shadow.written.as_str(), shadow.way));
+        let vault = shadow.map(|shadow| (shadow.copy.written.as_str(), shadow.way));
         atomos_engine::deliver::tested(
             &carried.image.uki,
             &self.testd.engine(),
@@ -542,7 +542,7 @@ impl Boot<'_> {
                 carried.image.uki.clone()
             } else {
                 // Where its TPM opens its vault, with the stand-in for
-                // atomos Setup that seals the passphrase handed beside it.
+                // atomos Setup that seals the unlock key handed beside it.
                 neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
@@ -552,9 +552,9 @@ impl Boot<'_> {
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
             let credential = at.join(format!("{}.vault.credential", neighbour.name));
-            let vault = match (carried.vault, &neighbour.passphrase) {
-                (Some(way), Some(passphrase)) => {
-                    Some(super::handing::vault_handed(way, passphrase, &credential)?)
+            let vault = match (carried.vault, &neighbour.vault) {
+                (Some(way), Some(copy)) => {
+                    Some(super::handing::vault_handed(way, copy, &credential)?)
                 }
                 (Some(_), None) => bail!(
                     "{} opens its vault at boot, and nothing beside it has its passphrase",
@@ -1734,8 +1734,7 @@ mod tests {
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
                 .expect("a vault");
         let mut shadow = super::Shadow {
-            written: String::new(),
-            passphrase,
+            copy: super::super::VaultCopy::new(String::new(), passphrase),
             way: atomos_config::schema::vault::Unlock::Hypervisor,
             vault,
         };
@@ -1793,7 +1792,7 @@ mod tests {
             name: "keeper".to_owned(),
             carried,
             path: path.clone(),
-            passphrase: None,
+            vault: None,
             another: false,
             fixtures: Vec::new(),
             enrolled: enrolled(),

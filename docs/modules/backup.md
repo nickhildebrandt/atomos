@@ -192,7 +192,9 @@ way into a machine is opened for it. As the machine starts with it:
 **`atomos restore <machine> --confirm`** orders it destroyed, in the next
 image again; nothing else destroys it. The early key's datasets -- the
 journal and the runtime vault -- are sent to the hub as every dataset is,
-and never put back: a pool made anew has another early key.
+and never put back: a pool made anew holds datasets made anew, though under
+the same early key, which is derived from the vault's unlock key and kept
+nowhere (decision 0258, as amended 2026-12-23).
 
 A pool lost with its disks is made anew by the installer
 ([`atomos install`](../cli.md#atomos-install-config---settings-file)) and
