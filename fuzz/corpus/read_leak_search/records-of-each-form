@@ -1,0 +1,23 @@
+sending command leak_check full reachable changed to pid 7
+==7== 8 (+8) bytes in 1 (+1) blocks are still reachable in new loss record 1 of 3
+==7==    at 0x4844818: malloc (vg_replace_malloc.c:446)
+==7==    by 0x48A891B: new_composite_name (setlocale.c:165)
+==7==    by 0x10A7B2: ??? (in /usr/bin/sleep)
+==7== 
+==7== 1,048 (+1,024) (24 (+0) direct, 1,024 (+1,024) indirect) bytes in 1 (+0) blocks are definitely lost in increased loss record 2 of 3
+==7==    at 0x4844818: malloc (vg_replace_malloc.c:446)
+==7==    by 0x1234AB: atomos_compositor::session::Session::kept (session.rs:10)
+==7== 
+==7== 96 (-32) bytes in 3 (-1) blocks are possibly lost in decreased loss record 3 of 3
+==7==    at 0x4846828: realloc (vg_replace_malloc.c:1801)
+==7==    by 0x1234CD: alloc::raw_vec::finish_grow (mod.rs:0)
+==7== 
+==7== LEAK SUMMARY:
+==7==    definitely lost: 24 (+0) bytes in 1 (+0) blocks
+==7==    indirectly lost: 1,024 (+1,024) bytes in 1 (+1) blocks
+==7==      possibly lost: 96 (-32) bytes in 3 (-1) blocks
+==7==    still reachable: 8 (+8) bytes in 1 (+1) blocks
+==7==                       of which reachable via heuristic:
+==7==                         stdstring          : 8 (+8) bytes in 1 (+1) blocks
+==7==         suppressed: 0 (+0) bytes in 0 (+0) blocks
+==7== 
