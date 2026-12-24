@@ -374,12 +374,12 @@ mod tests {
             Ok(vec![BTreeSet::from([source(self.judging, hardware)])])
         }
 
-        fn shown(&mut self, _: &str) -> Result<String, String> {
-            Ok(if self.on.next().unwrap_or_default() {
-                "    prog/xdp id 9 name atomos_ingress tag 3b185187f1855c4c jited\n".to_owned()
-            } else {
-                String::new()
-            })
+        fn program(&mut self, _: &str) -> Result<Option<(String, u64)>, String> {
+            Ok(self
+                .on
+                .next()
+                .unwrap_or_default()
+                .then(|| ("atomos_ingress".to_owned(), 0x3b18_5187_f185_5c4c)))
         }
 
         fn refused(&mut self, _: u32) -> Result<Option<String>, String> {

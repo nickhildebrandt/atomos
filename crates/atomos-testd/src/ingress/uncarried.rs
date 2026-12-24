@@ -238,7 +238,7 @@ mod tests {
             Err("not asked".to_owned())
         }
 
-        fn shown(&mut self, _: &str) -> Result<String, String> {
+        fn program(&mut self, _: &str) -> Result<Option<(String, u64)>, String> {
             Err("not asked".to_owned())
         }
 

@@ -197,9 +197,9 @@ fn every_account_not_given_the_disk_group_is_claimed_refused_the_machine_s_disks
             format!("setpriv --reuid={name} --regid=\"$gid\" --init-groups env LC_ALL=C sh -c"),
             "root=$(mountpoint -d /)".to_owned(),
             "[ \"$(cat \"$block/removable\")\" = 0 ]".to_owned(),
-            "for way in '<' '<>'; do".to_owned(),
-            "\"exec 3$way /dev/${part##*/}\"".to_owned(),
-            "case $said in *'Permission denied'*) ;; *) exit 1;; esac".to_owned(),
+            "refused 'exec 3< \"$0\"' \"/dev/${part##*/}\"".to_owned(),
+            "refused 'exec 3<> \"$0\"' \"/dev/${part##*/}\"".to_owned(),
+            "case $said in *'Permission denied'*) ;; *) return 1;; esac".to_owned(),
             "[ -n \"$found\" ]".to_owned(),
         ] {
             assert!(script.contains(&said), "{name}: {said} in {script}");
@@ -304,7 +304,7 @@ fn the_disk_beneath_the_root_is_held_though_it_is_removable_and_another_removabl
     }
     let script = argv[2]
         .replace("/sys/", &format!("{}/", sys.display()))
-        .replace(" /dev/${part", &format!(" {}/dev/${{part", at.display()));
+        .replace("\"/dev/${part", &format!("\"{}/dev/${{part", at.display()));
     let held = || {
         atomos_testkit::run::command("sh")
             .args(["-c", &script])
@@ -318,7 +318,10 @@ fn the_disk_beneath_the_root_is_held_though_it_is_removable_and_another_removabl
     for name in ["vda", "vda1", "sdb", "sdb1"] {
         for way in ["<", "<>"] {
             assert!(
-                asked.contains(&format!("exec 3{way} {}/dev/{name}\n", at.display())),
+                asked.contains(&format!(
+                    "sh -c exec 3{way} \"$0\" {}/dev/{name}\n",
+                    at.display()
+                )),
                 "{name} {way}: {asked}"
             );
         }
