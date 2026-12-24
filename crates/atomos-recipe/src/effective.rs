@@ -272,6 +272,11 @@ fn meson(
     // named by its option, and the line is the document's first.
     let mut entries = BTreeMap::new();
     for option in options {
+        // An option meson declares has a name: one without names nothing a
+        // switch could ask, and an entry keyed by nothing is none.
+        if option.name.is_empty() {
+            return Err(refused(1, "an option whose name is empty"));
+        }
         let named = |what: &str| refused(1, &format!("option {:?}: {what}", option.name));
         let value = match option.value {
             serde_json::Value::Bool(value) => value.to_string(),
@@ -1162,6 +1167,12 @@ mod tests {
                 "twice",
             ),
             (Format::Meson, "{\"name\":\"a\"}", 1, "not an array"),
+            (
+                Format::Meson,
+                "[{\"name\":\"\",\"type\":\"boolean\",\"value\":true}]",
+                1,
+                "name is empty",
+            ),
             (
                 Format::Meson,
                 "[{\"name\":\"a\",\"type\":\"x\",\"value\":null}]",
