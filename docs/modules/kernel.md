@@ -107,7 +107,7 @@ image blocks ([below](#no-module-that-is-blocked-and-none-that-needs-one);
 
 **Needed by** [`zfs`](zfs.md) on its machine (Q-464): the pool's module is
 built against this kernel, and this module plans its step on every image, so
-the need always holds ([`atomos module show kernel`](../cli.md#atomos-module-verb)
+the need always holds ([`atomos module show kernel`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)
 names it).
 
 It runs after [system-file](system-file.md), [apt](apt.md) and

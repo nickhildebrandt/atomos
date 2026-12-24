@@ -100,7 +100,7 @@ The command is run in the checkout, where section 1 cloned it.
 
 It changes nothing of the machine's network. A machine on which a user may
 not make user namespaces -- Ubuntu's AppArmor restriction -- needs a profile
-for atomos first, which [the command line](cli.md) describes; a build there
+for atomos first, which [the manual's requirements](../manual/src/overview/requirements.md#ubuntus-restriction-of-user-namespaces) describe; a build there
 without it is refused, saying so.
 
 ## 4. The programs

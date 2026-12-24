@@ -429,7 +429,7 @@ settled about it.
 **The scenario** is the radio fixture's acceptance test,
 `a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for`: a
 machine on a wire that joins a WLAN too, with `wifi` and `audio`, as
-[`atomos test`](../cli.md#a-wlan) tests it. Its radio is one of the kernel's
+[`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-wlan) tests it. Its radio is one of the kernel's
 simulated ones, bound as the image ships; the access point the test stands
 for is another, bridged to the prober's wire, letting in with the passphrase
 the vault holds. Every claim holds — the radio's country, the supplicant
