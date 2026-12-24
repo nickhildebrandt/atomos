@@ -145,6 +145,41 @@ msgstr ""
 "Åka Sikrom <a4NOSPAMPLEASETHANKYOU@hush.com>\n"
 "Brage Fuglseth https://bragefuglseth.dev"
 
+msgid "Print version information and exit"
+msgstr "Vis appversjonen."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Snarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis brukervalg"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu eller fane"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr "_Innstillinger"
 
@@ -250,9 +285,6 @@ msgstr "Finn og organiser filer"
 
 msgid "_About Files"
 msgstr "_Om Filer"
-
-msgid "Show the version of the program."
-msgstr "Vis appversjonen."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -459,10 +491,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Handlinger"
 
@@ -585,26 +613,6 @@ msgstr "Søk i denne mappen"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nytt vindu"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Lukk vindu eller fane"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Snarveier"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avslutt"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Filnavn kan ikke inneholde «/»"

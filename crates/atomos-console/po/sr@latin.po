@@ -115,6 +115,41 @@ msgstr ""
 "\n"
 "— prevod Gnoma na srpski jezik."
 
+msgid "Print version information and exit"
+msgstr "Ispisuje podatke o izdanju i izlazi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice tastature"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori jezičak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
+
 msgid "_Preferences"
 msgstr "_Postavke"
 
@@ -316,9 +351,6 @@ msgstr "Font nije postavljen"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Podesi radni direktorijum"
 
@@ -355,18 +387,6 @@ msgid "New Window"
 msgstr "Novi prozor"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -401,10 +421,6 @@ msgstr "Jezičci"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Novi jezičak"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Zatvori jezičak"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

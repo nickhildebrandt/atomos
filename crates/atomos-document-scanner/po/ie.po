@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "OIS <mistresssilvara@hotmail.com>, 2018-2022"
 
+msgid "Print version information and exit"
+msgstr "Monstrar li version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cluder li carte"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
+
 msgid "_Preferences"
 msgstr "_Preferenties"
 
@@ -394,9 +429,6 @@ msgstr "Crear un digital copie de vor fotos e documentes"
 
 msgid "_About Document Scanner"
 msgstr "_Pri li Scannator de documentes"
-
-msgid "Show release version"
-msgstr "Monstrar li version"
 
 msgid "Searching for Scanners…"
 msgstr "Sercha por scannatores..."
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Scannation"
 
@@ -542,26 +570,6 @@ msgstr "Modification del document"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Gerentie de documentes"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surtir"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -605,10 +613,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

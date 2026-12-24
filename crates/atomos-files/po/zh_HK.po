@@ -149,6 +149,41 @@ msgstr ""
 "Abel Cheung <abel@oaka.org>, 2001-2004\n"
 "Gong Yi LIAO <granziliao@sinamail.com>, 2000"
 
+msgid "Print version information and exit"
+msgstr "顯示此程式的版本。"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤捷徑鍵"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "結束"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -250,9 +285,6 @@ msgstr "存取與組織檔案"
 
 msgid "_About Files"
 msgstr ""
-
-msgid "Show the version of the program."
-msgstr "顯示此程式的版本。"
 
 msgid "[URI…]"
 msgstr ""
@@ -451,10 +483,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -576,26 +604,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

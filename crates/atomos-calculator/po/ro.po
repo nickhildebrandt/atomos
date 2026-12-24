@@ -1983,6 +1983,41 @@ msgstr ""
 "  Ionuț Jula https://launchpad.net/~ionutjula\n"
 "  Mircea MITU https://launchpad.net/~mache"
 
+msgid "Print version information and exit"
+msgstr "Afișează versiunea de lansare"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Deschide opțiunile"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide aplicația"
+
 msgid "_Preferences"
 msgstr "_Preferințe"
 
@@ -2136,9 +2171,6 @@ msgstr "Rezolvă ecuația dată"
 msgid "Start with given equation"
 msgstr "Începe cu ecuația dată"
 
-msgid "Show release version"
-msgstr "Afișează versiunea de lansare"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Unitate pentru unghi: %s"
@@ -2217,19 +2249,11 @@ msgid "Defined Variables"
 msgstr "Variabile definite"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generale"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Deschide o fereastră nouă"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2243,26 +2267,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Închide aplicația"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Arată ajutorul"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Deschide opțiunile"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Arată preferințele"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Scurtături"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

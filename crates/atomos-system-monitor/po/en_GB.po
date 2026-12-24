@@ -401,6 +401,41 @@ msgstr ""
 "Zander Brown\n"
 "Andi Chandler"
 
+msgid "Print version information and exit"
+msgstr "Print version information and exit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Open Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
+
 msgid "_Preferences"
 msgstr "_Preferences"
 
@@ -506,9 +541,6 @@ msgstr "View current processes and monitor system state"
 
 msgid "_About System Monitor"
 msgstr "_About System Monitor"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Show the Processes tab"
@@ -693,34 +725,6 @@ msgstr "Switch to Processes"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Switch to File Systems"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Open Menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferences"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Keyboard Shortcuts"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Help"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Close Window"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quit"
 
 msgid "Today %l∶%M %p"
 msgstr "Today %H:%M"

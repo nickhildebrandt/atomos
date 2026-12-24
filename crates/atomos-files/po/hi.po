@@ -145,6 +145,41 @@ msgstr ""
 "चंदन कुमार (chandankumar.093047@gmail.com)\n"
 "Scrambled777 <weblate.scrambled777@simplelogin.com>"
 
+msgid "Print version information and exit"
+msgstr "प्रोग्राम संस्करण दिखाएं।"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
+
 msgid "_Preferences"
 msgstr "वरीयताएं (_P)"
 
@@ -250,9 +285,6 @@ msgstr "फाइलों तक पहुंचें और व्यवस�
 
 msgid "_About Files"
 msgstr "<i>फाइल्स</i> के बारे में (_A)"
-
-msgid "Show the version of the program."
-msgstr "प्रोग्राम संस्करण दिखाएं।"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -459,10 +491,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -584,26 +612,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

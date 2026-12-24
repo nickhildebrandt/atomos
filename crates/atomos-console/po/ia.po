@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Emilio Sepúlveda"
 
+msgid "Print version information and exit"
+msgstr "Imprimer version de information e exir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Vias breve de claviero"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Monstrar adjuta"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Clauder fenestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Clauder scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr "_Preferentias"
 
@@ -299,9 +334,6 @@ msgstr "Necun typo de littera definite"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Defini le directorio de travalio"
 
@@ -338,18 +370,6 @@ msgid "New Window"
 msgstr "Nove fenestra"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -384,10 +404,6 @@ msgstr "Schedas"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nove scheda"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Clauder scheda"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

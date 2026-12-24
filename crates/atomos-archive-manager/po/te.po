@@ -214,6 +214,41 @@ msgstr ""
 "కృష్ణ, 2008-2013\n"
 "Praveen Illa, 2010-12."
 
+msgid "Print version information and exit"
+msgstr "రూపాంతరాన్ని చూపించు"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "కీబోర్డు లఘువులు"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "నిష్క్రమించు"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -352,9 +387,6 @@ msgstr "ధృవీకరణ అడగకుండానే గమ్య సం
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "పరిక్రియ పూర్తయిందని "
-
-msgid "Show version"
-msgstr "రూపాంతరాన్ని చూపించు"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -650,26 +682,6 @@ msgstr "సంగ్రహమును తెరువు (_O)"
 
 msgid "Archive not found"
 msgstr "ఆర్కైవ్ కనపడలేదు"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

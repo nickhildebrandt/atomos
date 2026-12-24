@@ -114,6 +114,41 @@ msgstr ""
 "علي جلال\n"
 "علي الجشي"
 
+msgid "Print version information and exit"
+msgstr "اعرض رقم الإصدار ثم اخرُج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr "ال_تفضيلات"
 
@@ -305,9 +340,6 @@ msgstr "ما من خط مُعيِّن"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "‎عيِّن مجلد العمل"
 
@@ -344,18 +376,6 @@ msgid "New Window"
 msgstr "نافذة جديدة"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "الطرفية"
 
@@ -390,10 +410,6 @@ msgstr "الألسنة"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "لسان جديد"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "أغلق اللسان"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

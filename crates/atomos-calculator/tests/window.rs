@@ -14,14 +14,13 @@ use std::process::ExitCode;
 use adw::prelude::*;
 use atomos_calculator::application;
 use atomos_calculator::equation::Equation;
-use atomos_calculator::keys;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::{self, AngleUnits, NumberFormat, View, keys as setting};
 use atomos_calculator::sheet::Sheet;
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::motion::Transition;
-use atomos_desktop_kit::program;
+use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
@@ -103,7 +102,7 @@ fn main() -> ExitCode {
     ];
     tests.extend(part_tests());
     Harness::new(tests)
-        .language(atomos_calculator::application::translate_from)
+        .language(|directory| atomos_calculator::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -1262,7 +1261,8 @@ fn preferences() {
     window.destroy();
 }
 
-/// Every accelerator the table sets is in the shortcuts dialog.
+/// Every accelerator the whole table sets -- the kit's common rows and the
+/// Calculator's own -- is in the shortcuts dialog.
 fn shortcuts() {
     let application = registered();
     let window = window(View::Basic);
@@ -1274,7 +1274,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in keys::TABLE {
+    for row in shortcuts::table(&application::PROGRAM) {
         if let Some(action) = row.action {
             assert_eq!(
                 application
@@ -1314,12 +1314,12 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let window = window(View::Scientific);
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("german", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1374,9 +1374,9 @@ fn command_line_translated() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let failure = atomos_calculator::command_line::answer("1\u{f7}0", &fresh_settings());
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     assert_eq!(
         failure.map_err(|failure| failure.said),
         Err("Division durch null ist nicht definiert".to_owned())

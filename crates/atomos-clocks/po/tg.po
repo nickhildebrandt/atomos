@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Victor Ibragimov"
 
+msgid "Print version information and exit"
+msgstr "Иттилооти версияро намоиш диҳед ва бароед"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Миёнбурҳои клавиатура"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Тарк кардан"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "Соат барои вақти ҷаҳон, аз ҷумла истифо�
 
 msgid "_About Clocks"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr "Иттилооти версияро намоиш диҳед ва бароед"
 
 msgid "Edit Timer"
 msgstr ""
@@ -791,30 +823,6 @@ msgid "Export Laps"
 msgstr ""
 
 msgid "The laps could not be written"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

@@ -1973,6 +1973,41 @@ msgstr ""
 "राजेश रंजन,\n"
 "Scrambled777"
 
+msgid "Print version information and exit"
+msgstr "रिलीज़ संस्करण दिखायें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -2122,9 +2157,6 @@ msgstr "दिए गए समीकरण सुलझाओ"
 msgid "Start with given equation"
 msgstr "दिए गए समीकरण के साथ प्रारंभ करें"
 
-msgid "Show release version"
-msgstr "रिलीज़ संस्करण दिखायें"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr ""
@@ -2202,19 +2234,11 @@ msgid "Defined Variables"
 msgstr "परिभाषित चर"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2227,26 +2251,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
 msgstr ""
 
 msgctxt "shortcuts dialog"

@@ -291,6 +291,41 @@ msgstr ""
 "Miguel Anxo Bouzada https://launchpad.net/~mbouzada\n"
 "Robert Ancell https://launchpad.net/~robert-ancell"
 
+msgid "Print version information and exit"
+msgstr "Mostrar a versión de publicación"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar as Preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Saír"
+
 msgid "_Preferences"
 msgstr "_Preferencias"
 
@@ -399,9 +434,6 @@ msgstr "Facer unha copia dixital das fotos e documentos"
 
 msgid "_About Document Scanner"
 msgstr "_Sobre o Escáner de documentos"
-
-msgid "Show release version"
-msgstr "Mostrar a versión de publicación"
 
 msgid "Searching for Scanners…"
 msgstr "Buscando escáneres…"
@@ -533,10 +565,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Xeral"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Escaneando"
 
@@ -547,26 +575,6 @@ msgstr "Modificación do documento"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Xestión de documentos"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostrar axuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Mostrar as Preferencias"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Atallos de teclado"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Saír"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -611,10 +619,6 @@ msgstr "Iniciar un novo documento"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Gardar o documento escaneado"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

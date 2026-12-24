@@ -536,6 +536,41 @@ msgstr ""
 "Torstein Adolf Winterseth\n"
 "Åka Sikrom"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Vis hovedmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis brukervalg"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -644,9 +679,6 @@ msgstr "Få kontroll på tiden"
 
 msgid "_About Clocks"
 msgstr "_Om Klokke"
-
-msgid "Print version information and exit"
-msgstr "Skriv ut versjon og avslutt"
 
 msgid "Edit Timer"
 msgstr ""
@@ -796,30 +828,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Vis hovedmeny"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastatursnarveier"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

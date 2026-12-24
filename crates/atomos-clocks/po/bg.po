@@ -538,6 +538,41 @@ msgstr ""
 "Научете повече за нас на <a href='https://fsa-bg.org/project/gtp'>уеб сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href='https://fsa-bg.org/project/gtp/newticket'>съответния раздел</a>."
 
+msgid "Print version information and exit"
+msgstr "Извеждане на информация за версията и изход"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отваряне на менюто"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -646,9 +681,6 @@ msgstr "Часовници за различни градове, аларми, �
 
 msgid "_About Clocks"
 msgstr "_Относно „Часовниците“"
-
-msgid "Print version information and exit"
-msgstr "Извеждане на информация за версията и изход"
 
 msgid "Edit Timer"
 msgstr ""
@@ -798,30 +830,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общи"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Извеждане на помощта"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Отваряне на менюто"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Клавишни комбинации"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Спиране на програмата"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

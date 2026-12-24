@@ -379,6 +379,41 @@ msgstr ""
 "Sofyan Sugianto <ssugianto@gnome.org>, 2020\n"
 "Ega Natha <ega8642@gmail.com>, 2026"
 
+msgid "Print version information and exit"
+msgstr "Tampilkan nomor versi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan papan tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -481,9 +516,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Tent_ang Pengaturan"
 
-msgid "Display version number"
-msgstr "Tampilkan nomor versi"
-
 msgid "List possible panel names and exit"
 msgstr "Tampilkan daftar nama panel yang mungkin dan keluar"
 
@@ -501,10 +533,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Umum"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panel"
 
@@ -513,28 +541,12 @@ msgid "Search"
 msgstr "Cari"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Keluar"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Tampilkan bantuan"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Pintasan papan tik"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Kembali ke panel sebelumnya"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Batalkan pencarian"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

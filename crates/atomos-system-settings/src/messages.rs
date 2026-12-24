@@ -29,8 +29,6 @@ pub const SUMMARY: Message = Message::new("Configure your system");
 /// The primary menu's item that shows the about dialog.
 pub const ABOUT: Message = Message::new("_About Settings");
 
-/// `--version`'s description.
-pub const OPTION_VERSION: Message = Message::new("Display version number");
 /// `--list`'s description.
 pub const OPTION_LIST: Message = Message::new("List possible panel names and exit");
 /// `--search`'s description.
@@ -43,26 +41,16 @@ pub const UNKNOWN_PANEL: Message = Message::new("There is no panel named â€œ%sâ€
 /// What the window says when a service refused a change: the port's.
 pub const REFUSED: Message = Message::new("The setting could not be changed");
 
-/// The shortcuts dialog's general section.
-pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
 /// The shortcuts dialog's panels section.
 pub const SECTION_PANELS: Message = Message::in_context(SHORTCUTS, "Panels");
 /// The shortcuts dialog's search section.
 pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
-/// Quit.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// Search.
 pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
-/// Help.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show help");
-/// The shortcuts.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
 /// Back.
 pub const SHORTCUT_BACK: Message = Message::in_context(SHORTCUTS, "Go back to previous panel");
 /// Cancel a search.
 pub const SHORTCUT_CANCEL_SEARCH: Message = Message::in_context(SHORTCUTS, "Cancel search");
-/// Close the window: the port's, as every app of the desktop has it.
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close window");
 
 /// Every message of the program's own code.
 #[must_use]
@@ -71,22 +59,16 @@ pub fn all() -> Vec<Message> {
         SETTINGS,
         SUMMARY,
         ABOUT,
-        OPTION_VERSION,
         OPTION_LIST,
         OPTION_SEARCH,
         OPTION_PANEL,
         UNKNOWN_PANEL,
         REFUSED,
-        SECTION_GENERAL,
         SECTION_PANELS,
         SECTION_SEARCH,
-        SHORTCUT_QUIT,
         SHORTCUT_SEARCH,
-        SHORTCUT_HELP,
-        SHORTCUT_SHORTCUTS,
         SHORTCUT_BACK,
         SHORTCUT_CANCEL_SEARCH,
-        SHORTCUT_CLOSE_WINDOW,
     ]
 }
 

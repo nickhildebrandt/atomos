@@ -539,6 +539,41 @@ msgstr ""
 "Rūdolfs Mazurs\n"
 "Vika Leimane"
 
+msgid "Print version information and exit"
+msgstr "Parādīt informāciju par versiju un iziet"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārēji"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Atvērt izvēlni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt cilni"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -651,9 +686,6 @@ msgstr "Pulksteņi pasaules laikiem, kā arī modinātājs, hronometrs un taimer
 
 msgid "_About Clocks"
 msgstr "Par pulksteņiem"
-
-msgid "Print version information and exit"
-msgstr "Parādīt informāciju par versiju un iziet"
 
 msgid "Edit Timer"
 msgstr ""
@@ -809,30 +841,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Vispārēji"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Rādīt palīdzību"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Atvērt izvēlni"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastatūras īsinājumtaustiņi"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Iziet"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

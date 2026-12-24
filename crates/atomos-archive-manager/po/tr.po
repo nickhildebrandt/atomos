@@ -214,6 +214,41 @@ msgstr ""
 "Barış Çiçek\n"
 "Fatih Ergüven"
 
+msgid "Print version information and exit"
+msgstr "Sürümü göster"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr "Onay almadan hedef klasörü oluştur"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "İşlemin tamamlandığını bildirmek için bildirim sistemini kullan"
-
-msgid "Show version"
-msgstr "Sürümü göster"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -653,26 +685,6 @@ msgstr "Arşivi _Aç"
 
 msgid "Archive not found"
 msgstr "Arşiv bulunamadı"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Genel"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Yardımı göster"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klavye kısayolları"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Pencereyi kapat"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Çık"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -146,6 +146,41 @@ msgstr ""
 "Andraž Tori\n"
 "Martin Srebotnjak <miles@filmsi.net>"
 
+msgid "Print version information and exit"
+msgstr "Pokaži različico programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapre okno ali zavihek"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr "_Možnosti"
 
@@ -259,9 +294,6 @@ msgstr "Dostop in razvrščanje datotek"
 
 msgid "_About Files"
 msgstr "_O programu"
-
-msgid "Show the version of the program."
-msgstr "Pokaži različico programa."
 
 msgid "[URI…]"
 msgstr "[URI …]"
@@ -484,10 +516,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Dejanja"
 
@@ -610,26 +638,6 @@ msgstr "Začne iskanje po trenutni mapi"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Novo okno"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Zapre okno ali zavihek"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Tipkovne bližnjice"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Pokaže pomoč"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Konča program"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Imena datotek ne smejo vsebovati poševnice »/«."

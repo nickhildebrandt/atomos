@@ -1979,6 +1979,41 @@ msgstr ""
 "Zander Brown\n"
 "Andi Chandler"
 
+msgid "Print version information and exit"
+msgstr "Show release version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Show Help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Open Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Show Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit the Application"
+
 msgid "_Preferences"
 msgstr "_Preferences"
 
@@ -2128,9 +2163,6 @@ msgstr "Solve given equation"
 msgid "Start with given equation"
 msgstr "Start with given equation"
 
-msgid "Show release version"
-msgstr "Show release version"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Angle Unit: %s"
@@ -2208,19 +2240,11 @@ msgid "Defined Variables"
 msgstr "Defined Variables"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Open a New Window"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2234,26 +2258,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Quit the Application"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Show Help"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Open Menu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Show Preferences"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Keyboard Shortcuts"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

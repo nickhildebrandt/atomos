@@ -309,6 +309,41 @@ msgstr ""
 "  kay van der Zander https://launchpad.net/~kay20\n"
 "  rob https://launchpad.net/~rvdb"
 
+msgid "Print version information and exit"
+msgstr "Uitgaveversie tonen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Het menu openen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
+
 msgid "_Preferences"
 msgstr "_Voorkeuren"
 
@@ -417,9 +452,6 @@ msgstr "Maak een digitale kopie van uw foto’s en documenten"
 
 msgid "_About Document Scanner"
 msgstr "_Over Documentenscanner"
-
-msgid "Show release version"
-msgstr "Uitgaveversie tonen"
 
 msgid "Searching for Scanners…"
 msgstr "Zoeken naar scanners…"
@@ -551,10 +583,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Scannen"
 
@@ -565,26 +593,6 @@ msgstr "Documentwijziging"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Documentbeheer"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Het menu openen"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Voorkeuren tonen"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Sneltoetsen"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afsluiten"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -629,10 +637,6 @@ msgstr "Een nieuw document beginnen"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Gescand document opslaan"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

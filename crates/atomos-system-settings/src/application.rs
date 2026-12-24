@@ -11,18 +11,19 @@
 //! quick settings open a panel, as `gnome-control-center wifi` does.
 //!
 //! The command line is upstream's, less what the port has no use for:
-//! `--version`, `--list` (the panels' names), `--search` and the panel to
-//! show. Upstream's `--verbose` raises its own log levels; atomos's
+//! the kit's `--version`, `--list` (the panels' names), `--search` and the
+//! panel to show. Upstream's `--verbose` raises its own log levels; atomos's
 //! programs say what they say to the journal at its levels, and the
 //! journal filters (CONTRIBUTING §12d). A panel it does not know is said on
 //! the command line, where upstream logged a warning and showed the last
 //! panel.
 
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation, window_state};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 use atomos_system_settings_model::keyboard;
 use atomos_system_settings_model::panel::{ALL, Panel};
@@ -60,45 +61,32 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// Runs the Settings with the process's arguments, and returns its exit
 /// code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application(Sources::machine()).run()
+    layouts_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.run(|| application(Sources::machine()))
 }
 
-/// Binds the Settings' messages, and xkeyboard-config's names of the
-/// keyboard layouts, to the catalogues under `directory`, where xkb-data
-/// installs its own beside every other package's. Where a binding is
-/// refused, the journal says so and its messages stay English.
-pub fn translate_from(directory: &Path) {
-    for domain in [DOMAIN, keyboard::DOMAIN] {
-        if let Err(error) = translation::bind(domain, directory) {
-            journal::failed(
-                Priority::Warning,
-                "the translations could not be bound",
-                &error,
-            );
-        }
-    }
+/// Binds xkeyboard-config's names of the keyboard layouts to the
+/// catalogues under `directory`, where xkb-data installs its own beside
+/// every other package's, as the kit binds the Settings' own messages
+/// (`Program::translate_from`): where the binding is refused, the journal
+/// says so and the names stay English.
+pub fn layouts_from(directory: &Path) {
+    translation::bind_or_warn(keyboard::DOMAIN, directory);
 }
 
-/// The Settings' application, its options and actions in place, its pages
+/// The Settings' application -- the kit's, which says the version and
+/// opens the settings as it is launched -- its options in place, its pages
 /// fed from `sources`.
 #[must_use]
 pub fn application(sources: Sources) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
-    application.add_main_option(
-        "version",
-        glib::Char::from(0),
-        glib::OptionFlags::NONE,
-        glib::OptionArg::None,
-        &translated(messages::OPTION_VERSION),
-        None,
-    );
     application.add_main_option(
         "list",
         glib::Char::from(b'l'),
@@ -123,17 +111,18 @@ pub fn application(sources: Sources) -> adw::Application {
         &translated(messages::OPTION_PANEL),
         Some("[PANEL]"),
     );
-    application.connect_handle_local_options(|_, options| local_options(options));
+    program::connect_local_options(&application, |_, options, _| local_options(options));
     application.connect_startup(|_| {
         resources::registered(resources::register());
         resources::icons();
     });
-    application.connect_activate({
+    program::connect_activate(&application, {
         let sources = sources.clone();
-        move |application| shown(window(application, &sources))
+        move |application, settings| shown(window(application, settings, &sources))
     });
-    application
-        .connect_command_line(move |application, line| commanded(application, line, &sources));
+    program::connect_command_line(&application, move |application, settings, line| {
+        commanded(application, settings, line, &sources)
+    });
     application
 }
 
@@ -149,29 +138,25 @@ pub fn shown(window: Result<Window, settings::Error>) {
     }
 }
 
-/// What the options ask before the application starts: the version, or
-/// the panels' names; or a window, for which the panel named is checked
-/// here, so that a word the program does not know is said where the
-/// command was given.
-fn local_options(options: &glib::VariantDict) -> std::ops::ControlFlow<glib::ExitCode> {
-    if options.contains("version") {
-        glib::g_print!("atomos-system-settings {}\n", atomos_version::STATED);
-        return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
+/// What the options ask before the application starts, once the kit has
+/// said the version or opened the settings: the panels' names; or a window,
+/// for which the panel named is checked here, so that a word the program
+/// does not know is said where the command was given.
+fn local_options(options: &glib::VariantDict) -> ControlFlow<glib::ExitCode> {
     if options.contains("list") {
         for panel in ALL {
-            glib::g_print!("{}\n", panel.word());
+            program::print_literal(&format!("{}\n", panel.word()));
         }
-        return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
+        return ControlFlow::Break(glib::ExitCode::SUCCESS);
     }
     if let Some(word) = named(options).filter(|word| Panel::named(word).is_none()) {
-        glib::g_printerr!(
+        program::printerr_literal(&format!(
             "{}\n",
             atomos_gettext::filled(&translated(messages::UNKNOWN_PANEL), &[word])
-        );
-        return std::ops::ControlFlow::Break(glib::ExitCode::FAILURE);
+        ));
+        return ControlFlow::Break(glib::ExitCode::FAILURE);
     }
-    std::ops::ControlFlow::Continue(())
+    ControlFlow::Continue(())
 }
 
 /// The panel the command line names, where it names one.
@@ -189,10 +174,11 @@ fn named(options: &glib::VariantDict) -> Option<String> {
 /// line it came from.
 fn commanded(
     application: &adw::Application,
+    settings: &gio::Settings,
     line: &gio::ApplicationCommandLine,
     sources: &Sources,
 ) -> glib::ExitCode {
-    let window = match window(application, sources) {
+    let window = match window(application, settings, sources) {
         Ok(window) => window,
         Err(error) => {
             line.printerr_literal(&format!("{}\n", atomos_error::said(&error)));
@@ -210,22 +196,24 @@ fn commanded(
     glib::ExitCode::SUCCESS
 }
 
-/// The window, made where none is open: at the panel shown last, its size
-/// the one it last closed in, with the Settings' own settings and the
-/// desktop's interface settings, whose clock format the Date & Time page
-/// chooses -- both installed with the desktop.
+/// The window, made where none is open: at the panel shown last, with the
+/// Settings' `own` settings and the desktop's interface settings, whose
+/// clock format the Date & Time page chooses -- installed with the
+/// desktop. The kit gives it the size it last closed in.
 ///
 /// # Errors
 ///
-/// [`settings::Error`] where either is not installed.
-fn window(application: &adw::Application, sources: &Sources) -> Result<Window, settings::Error> {
+/// [`settings::Error`] where the interface settings are not installed.
+fn window(
+    application: &adw::Application,
+    own: &gio::Settings,
+    sources: &Sources,
+) -> Result<Window, settings::Error> {
     if let Some(window) = application.active_window().and_downcast::<Window>() {
         return Ok(window);
     }
-    let own = settings::open(SCHEMA)?;
     let interface = settings::open(DESKTOP_INTERFACE)?;
-    let window = Window::new(application, &own, &interface, sources.clone());
-    crate::settings::remembered(window_state::remember(&window, &own));
+    let window = Window::new(application, own, &interface, sources.clone());
     // Upstream opens at Wi-Fi where no panel was shown before; here at the
     // first panel that shows the machine, Network where it answers.
     match Panel::named(&own.string(settings_keys::LAST_PANEL)) {

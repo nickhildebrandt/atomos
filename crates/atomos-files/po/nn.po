@@ -150,6 +150,41 @@ msgstr ""
 "\n"
 "Send feilmeldingar og kommentarar til <i18n-nn@lister.ping.uio.no>"
 
+msgid "Print version information and exit"
+msgstr "Vis programversjon."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Snarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauge eller fane"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr "_Innstillingar"
 
@@ -255,9 +290,6 @@ msgstr "Finn og organiser filer"
 
 msgid "_About Files"
 msgstr "_Om filer"
-
-msgid "Show the version of the program."
-msgstr "Vis programversjon."
 
 msgid "[URI…]"
 msgstr "[URI …]"
@@ -464,10 +496,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Handlingar"
 
@@ -590,26 +618,6 @@ msgstr "Søk i denne mappa"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nytt vindauge"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Lukk vindauge eller fane"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Snarvegar"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avslutt"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Filnamn kan ikkje innehalde skråstrek («/»)"

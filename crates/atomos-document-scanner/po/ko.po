@@ -299,6 +299,41 @@ msgstr ""
 " Sunil https://launchpad.net/~sodoetha\n"
 " atto https://launchpad.net/~kpsman"
 
+msgid "Print version information and exit"
+msgstr "릴리스 버전 보이기"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "메뉴 열기"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정 표시"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "탭 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
 msgid "_Preferences"
 msgstr "기본 설정(_P)"
 
@@ -403,9 +438,6 @@ msgstr "사진과 문서의 디지털 복사본 만들기"
 
 msgid "_About Document Scanner"
 msgstr "문서 스캐너 정보(_A)"
-
-msgid "Show release version"
-msgstr "릴리스 버전 보이기"
 
 msgid "Searching for Scanners…"
 msgstr "스캐너 검색 중…"
@@ -537,10 +569,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "일반"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "스캐닝"
 
@@ -551,26 +579,6 @@ msgstr "문서 수정"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "문서 관리"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "도움말 표시"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "메뉴 열기"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "기본 설정 표시"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "키보드 바로 가기"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "끝내기"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -615,10 +623,6 @@ msgstr "새 문서 시작"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "스캔한 문서 저장"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

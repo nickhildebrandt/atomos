@@ -1987,6 +1987,41 @@ msgstr ""
 "Victor_Trista, 2023\n"
 "lumingzh, 2023-2026"
 
+msgid "Print version information and exit"
+msgstr "显示版本信息"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "打开菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "显示首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出应用程序"
+
 msgid "_Preferences"
 msgstr "首选项(_P)"
 
@@ -2132,9 +2167,6 @@ msgstr "求解给出的方程"
 msgid "Start with given equation"
 msgstr "从给出的方程开始"
 
-msgid "Show release version"
-msgstr "显示版本信息"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "角度单位：%s"
@@ -2211,19 +2243,11 @@ msgid "Defined Variables"
 msgstr "已定义变量"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "常规"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "打开新窗口"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2237,26 +2261,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "退出应用程序"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "显示帮助"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "打开菜单"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "显示首选项"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "键盘快捷键"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

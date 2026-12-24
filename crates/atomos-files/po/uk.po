@@ -145,6 +145,41 @@ msgstr ""
 "Максим Дзюманенко <dziumanenko@gmail.com>\n"
 "Daniel Korostil <ted.korostiled@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Показати версію програми."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Скорочення"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показати довідку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Головне меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показати налаштування"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрити вікно або вкладку"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрити вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
 msgid "_Preferences"
 msgstr "_Налаштування"
 
@@ -258,9 +293,6 @@ msgstr "Доступ до файлів"
 
 msgid "_About Files"
 msgstr "_Про файли"
-
-msgid "Show the version of the program."
-msgstr "Показати версію програми."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -483,10 +515,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Програма"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Дії"
 
@@ -609,26 +637,6 @@ msgstr "Шукати у поточній теці"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Нове вікно"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Закрити вікно або вкладку"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Скорочення"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Показати довідку"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Вийти"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Назви файла не може містити «/»"

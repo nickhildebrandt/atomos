@@ -391,6 +391,41 @@ msgstr ""
 "غەيرەت ت.كەنجى\n"
 "ئابدۇقادىر ئابلىز"
 
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەم"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "تىزىملىك ئاچ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىق"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
 
@@ -492,9 +527,6 @@ msgstr "نۆۋەتتىكى جەرياننى كۆرسىتىپ ۋە سىستېما
 
 msgid "_About System Monitor"
 msgstr "سىستېما كۆزەتكۈچ ھەققىدە(_A)"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "جەريان بەتكۈچىنى كۆرسىتىدۇ"
@@ -679,34 +711,6 @@ msgstr "جەريانغا ئالمىشىدۇ"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "ھۆججەت سىستېمىسىغا ئالمىشىدۇ"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "ئەپ"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "تىزىملىك ئاچ"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "مايىللىق"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسى"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "ياردەم"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "كۆزنەك ياپ"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "چېكىن"
 
 msgid "Today %l∶%M %p"
 msgstr "بۈگۈن %H:%M"

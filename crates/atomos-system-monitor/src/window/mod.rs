@@ -43,7 +43,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::{journal, window_state};
+use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::resources;
@@ -269,7 +269,7 @@ impl Window {
             keys::CPU_STACKED_AREA_CHART,
             keys::LOGARITHMIC_SCALE,
         ] {
-            self.add_action(&settings.create_action(key));
+            atomos_desktop_kit::settings::action(self, &settings, key);
         }
         let processes = imp.processes_page.keep(settings.child(settings::PROCESSES));
         self.insert_action_group(crate::processes_page::ACTIONS, Some(&processes.actions()));
@@ -763,37 +763,9 @@ fn centiseconds(milliseconds: u32) -> u64 {
     u64::from(milliseconds / 10)
 }
 
-/// Gives `window` the size it last closed in, as the kit keeps it; says
-/// in the journal where the schema lacks the keys.
-pub fn remembered(window: &Window, settings: &gio::Settings) {
-    said(window_state::remember(window, settings));
-}
-
-/// Says in the journal a window's size that is not remembered.
-fn said(result: Result<(), window_state::Error>) {
-    if let Err(error) = result {
-        journal::failed(
-            Priority::Warning,
-            "the window's size is not remembered",
-            &error,
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_desktop_kit::window_state;
-
-    use super::{centiseconds, said};
-
-    #[test]
-    fn a_window_s_size_not_remembered_is_said() {
-        said(Err(window_state::Error {
-            schema: crate::settings::SCHEMA.to_owned(),
-            key: window_state::WIDTH,
-        }));
-        said(Ok(()));
-    }
+    use super::centiseconds;
 
     #[test]
     fn an_interval_is_counted_in_the_kernel_s_centiseconds() {

@@ -13,18 +13,13 @@
 //! decision 0262) where upstream ran a second process. A
 //! service-only instance holds itself while it answers a call and ends
 //! [`INACTIVITY`] after the last, as `GApplication`'s inactivity timeout
-//! ends it. The settings are opened before anything else, so that a missing
+//! ends it. The kit opens the settings as it is launched, so that a missing
 //! schema is said on the command line and the program ends, rather than
 //! GLib aborting it.
 
-use std::cell::RefCell;
-use std::ops::ControlFlow;
-use std::path::Path;
-use std::rc::Rc;
-
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source, WindowState};
 use atomos_journal::Priority;
 use atomos_weather_model::search::Found;
 
@@ -32,7 +27,7 @@ use crate::clock::Clock;
 use crate::date_menu;
 use crate::forecasts::Service;
 use crate::keys;
-use crate::messages::{self, DOMAIN, translated};
+use crate::messages::{self, DOMAIN};
 use crate::resources;
 use crate::search_provider;
 use crate::settings::SCHEMA;
@@ -64,6 +59,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// GNOME Weather 50.0's copyright, as its about dialog states it
@@ -122,50 +118,20 @@ impl Sources {
 /// code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application(&Sources::system()).run()
+    PROGRAM.run(|| application(&Sources::system()))
 }
 
-/// Binds the Weather's messages to the catalogues under `directory`. Where
-/// the binding is refused, the journal says so and the messages stay
-/// English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
-}
-
-/// The Weather's application, its options, actions and search provider in
-/// place, reading `sources`.
+/// The Weather's application -- the kit's, which says the version and
+/// opens the settings as it is launched -- its actions and search provider
+/// in place, reading `sources`.
 #[must_use]
 pub fn application(sources: &Sources) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
     application.set_inactivity_timeout(INACTIVITY);
-    let opened = Rc::new(RefCell::new(None::<gio::Settings>));
-    application.add_main_option(
-        "version",
-        glib::Char::from(b'v'),
-        glib::OptionFlags::NONE,
-        glib::OptionArg::None,
-        &translated(messages::OPTION_VERSION),
-        None,
-    );
-    application.connect_handle_local_options({
-        let opened = opened.clone();
-        move |_, options| {
-            let settings = local_options(options)?;
-            opened.replace(Some(settings));
-            ControlFlow::Continue(())
-        }
-    });
-    application.connect_startup({
+    application.connect_startup(|_| started(resources::register()));
+    program::connect_startup(&application, {
         let sources = sources.clone();
-        move |application| {
-            started(resources::register());
+        move |application, settings| {
             // The object is served as long as the connection lasts: nothing
             // unregisters it.
             let connection = application.dbus_connection();
@@ -173,7 +139,7 @@ pub fn application(sources: &Sources) -> adw::Application {
                 connection.as_ref(),
                 application,
                 &sources,
-                search_provider::Places::system(),
+                search_provider::Places::of(settings),
             );
             // The entry lives as long as the application: the handlers
             // that work it out again hold it.
@@ -181,36 +147,18 @@ pub fn application(sources: &Sources) -> adw::Application {
                 connection.as_ref(),
                 application,
                 &sources,
-                search_provider::Places::system(),
+                search_provider::Places::of(settings),
             );
         }
     });
-    application.connect_activate({
-        let (opened, sources) = (opened.clone(), sources.clone());
-        move |application| {
-            if let Some(window) = window_of(application, opened.borrow().as_ref(), &sources) {
-                window.present();
-            }
+    program::connect_activate(&application, {
+        let sources = sources.clone();
+        move |application, settings| {
+            window_of(application, settings, &sources).present();
         }
     });
-    actions(&application, &opened, sources);
+    actions(&application, sources);
     application
-}
-
-/// What the options ask before the application starts: the version, or a
-/// window, for which the settings are opened now.
-fn local_options(options: &glib::VariantDict) -> ControlFlow<glib::ExitCode, gio::Settings> {
-    if options.contains("version") {
-        glib::g_print!("atomos-weather {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
-    match settings::open(SCHEMA) {
-        Ok(opened) => ControlFlow::Continue(opened),
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
-            ControlFlow::Break(glib::ExitCode::FAILURE)
-        }
-    }
 }
 
 /// The program's icons, registered as the application starts; without
@@ -223,17 +171,19 @@ pub fn started(registered: Result<(), glib::Error>) {
     }
 }
 
-/// The Weather's window: the one open, or one made with `settings`; none
-/// before the command line has opened the settings.
+/// The Weather's window: the one open, or one made with `settings`.
 fn window_of(
     application: &adw::Application,
-    settings: Option<&gio::Settings>,
+    settings: &gio::Settings,
     sources: &Sources,
-) -> Option<Window> {
-    if let Some(window) = open_window(application) {
-        return Some(window);
-    }
-    settings.map(|settings| Window::new(application, settings, sources))
+) -> Window {
+    open_window(application).unwrap_or_else(|| Window::new(application, settings, sources))
+}
+
+/// The Weather's window, as [`window_of`] gives it, with the settings the
+/// launch opened; none before a launch has opened them.
+fn launched_window(application: &adw::Application, sources: &Sources) -> Option<Window> {
+    program::settings(application).map(|settings| window_of(application, &settings, sources))
 }
 
 /// The Weather's window, where it is open.
@@ -249,17 +199,13 @@ pub fn open_window(application: &adw::Application) -> Option<Window> {
 /// and `show-search`): a result's place shown, by the result's name
 /// ([`Found`]); the
 /// places search opened with the shell's text, which upstream dropped (F6).
-fn actions(
-    application: &adw::Application,
-    opened: &Rc<RefCell<Option<gio::Settings>>>,
-    sources: &Sources,
-) {
+fn actions(application: &adw::Application, sources: &Sources) {
     let place = gio::ActionEntry::builder("show-place")
         .parameter_type(Some(glib::VariantTy::STRING))
         .activate({
-            let (opened, sources) = (opened.clone(), sources.clone());
+            let sources = sources.clone();
             move |application: &adw::Application, _, parameter| {
-                let window = window_of(application, opened.borrow().as_ref(), &sources);
+                let window = launched_window(application, &sources);
                 let found = parameter
                     .and_then(glib::Variant::str)
                     .and_then(|word| word.parse::<Found>().ok());
@@ -276,9 +222,9 @@ fn actions(
     let search = gio::ActionEntry::builder("show-search")
         .parameter_type(Some(glib::VariantTy::STRING))
         .activate({
-            let (opened, sources) = (opened.clone(), sources.clone());
+            let sources = sources.clone();
             move |application: &adw::Application, _, parameter| {
-                let window = window_of(application, opened.borrow().as_ref(), &sources);
+                let window = launched_window(application, &sources);
                 if let (Some(window), Some(text)) = (window, parameter.and_then(glib::Variant::str))
                 {
                     window.present();

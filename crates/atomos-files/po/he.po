@@ -148,6 +148,41 @@ msgstr ""
 "יוסף אור בוצ׳קו <yoseforb@gmail.com>\n"
 "מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
 
+msgid "Print version information and exit"
+msgstr "Show the version of the progam."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "הצגת העדפות"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "סגירת חלון או לשונית"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "סגירת לשונית"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה"
+
 msgid "_Preferences"
 msgstr "ה_עדפות"
 
@@ -261,9 +296,6 @@ msgstr "גישה לקבצים וארגונם"
 
 msgid "_About Files"
 msgstr "_על אודות קבצים"
-
-msgid "Show the version of the program."
-msgstr "Show the version of the progam."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -486,10 +518,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "יישום"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "פעולות"
 
@@ -612,26 +640,6 @@ msgstr "חיפוש בתיקייה הנוכחית"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "חלון חדש"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "סגירת חלון או לשונית"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "צירופי מקשים"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "הצגת עזרה"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "יציאה"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "שם קובץ לא יכול להכיל „/”"
