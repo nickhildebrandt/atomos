@@ -354,6 +354,22 @@ entries! {
     /// a second, at another site, is not built yet (3-2-1).
     BACKUPS_HELD_ONCE = "backups-held-once", Reliability, Held(Medium), Configuration, None,
         "The site's backups are held in one copy, here";
+    /// A place -- a room, or a site's machines that name no room -- whose
+    /// machines others depend on draw from one power feed, stated or
+    /// assumed (Q-613, roadmap M4.95): one finding for the place, naming
+    /// each, where the risk analysis finds it in proportion
+    /// ([`crate::single_points`]).
+    SINGLE_POWER_FEED = "single-power-feed", Reliability, Held(Medium), Configuration,
+        Some("place -- a site, `site berlin`, or a room of one, `room berlin/server-room`"),
+        "Machines others depend on draw from one power feed";
+    /// A place whose machines others depend on reach their networks through
+    /// one switch each -- a socket that is no bond, or a bond that states
+    /// no second switch (Q-613, roadmap M4.95): one finding for the place,
+    /// naming each machine and why, where the risk analysis finds it in
+    /// proportion ([`crate::single_points`]).
+    SINGLE_SWITCH = "single-switch", Reliability, Held(Medium), Configuration,
+        Some("place -- a site, `site berlin`, or a room of one, `room berlin/server-room`"),
+        "Machines others depend on reach their networks through one switch";
     /// Two declared accounts whose names lead to one id (Q-125), on a
     /// machine that keeps their files on a pool.
     ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held(Medium), Configuration, Some("account"),

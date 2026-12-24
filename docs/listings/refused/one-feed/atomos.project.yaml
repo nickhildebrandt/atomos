@@ -1,0 +1,30 @@
+# one-feed -- three servers in the server room of an office of 300 people,
+# the room's power feeds and the servers' switches not written: one power
+# feed and one switch between them, each found once, for the room.
+
+name: one-feed
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    people: 300
+    rooms:
+      - name: server-room
+
+networks:
+  - name: lan
+    range: 10.0.0.0/24
+    internet: none
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: files
+    room: server-room
+    instances: one
+  - name: mail
+    room: server-room
+    instances: one
+  - name: web
+    room: server-room
+    instances: one

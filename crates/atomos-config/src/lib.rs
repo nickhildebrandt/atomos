@@ -43,6 +43,7 @@ pub mod reflection;
 pub mod requirements;
 pub mod risk;
 pub mod schema;
+pub mod single_points;
 pub mod state;
 pub mod threats;
 pub mod unbuilt;

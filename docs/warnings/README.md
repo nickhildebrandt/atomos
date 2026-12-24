@@ -82,7 +82,10 @@ needs no mirror, Q-337), a backup where it keeps data
 (`data-without-backup`), one owner where the project is large,
 250 people or machines or more (`sole-owner-at-organisation-scale`; for a
 household, a handful of people or an enterprise short of large, one owner
-is appropriate and nothing is said). The hardware is
+is appropriate and nothing is said), a second power feed and a second
+switch where machines others depend on share one and the project's scale
+makes it severe (`single-power-feed`, `single-switch`; Q-613 -- one
+finding for the place they share, naming each machine). The hardware is
 judged by the places that know it alone -- the installer and `atomos
 doctor` -- never by a build.
 
@@ -103,7 +106,10 @@ account of the root or of a package holds it) by different holders;
 the machine that asks did not hold its own claims) by a test that did not
 run and one that did; `pool-without-integrity` (one copy of a pool's
 blocks) and `data-without-backup` (no copy of its data elsewhere) by two
-missing copies, each with its own remedy.
+missing copies, each with its own remedy; and `clients-isolated-on-a-wire`
+(clients kept apart only as far as the switch keeps its ports apart) and
+`single-switch` (machines others depend on lost with one switch) by two
+things a switch does, its separation and its staying up.
 
 ## The categories
 
@@ -157,6 +163,9 @@ A finding about the project as a whole is weighed by the project alone, so
 that every machine says it with one severity: one owner's impact against
 the project's tier, which no machine's exposure raises
 ([`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md)).
+A finding of a place's single point of failure is weighed by the most
+exposed of the machines it names, so that each says it with one severity
+too ([`single-power-feed`](single-power-feed.md)).
 What an operation met -- an archive, a key's days, a test -- carries none;
 a vulnerability's own rating is mapped onto the same four words by one
 table ([the scan](../build/scan.md)).
@@ -187,6 +196,8 @@ Each held entry's own impact:
 | [`pool-without-integrity`](pool-without-integrity.md) | high |
 | [`data-without-backup`](data-without-backup.md) | high |
 | [`backups-held-once`](backups-held-once.md) | medium |
+| [`single-power-feed`](single-power-feed.md) | medium |
+| [`single-switch`](single-switch.md) | medium |
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
@@ -341,6 +352,8 @@ rather than left to answer nothing:
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
 | [`data-without-backup`](data-without-backup.md) | reliability | The machine keeps data, and nothing backs it up | held until acknowledged | -- |
 | [`backups-held-once`](backups-held-once.md) | reliability | The site's backups are held in one copy, here | held until acknowledged | -- |
+| [`single-power-feed`](single-power-feed.md) | reliability | Machines others depend on draw from one power feed | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
+| [`single-switch`](single-switch.md) | reliability | Machines others depend on reach their networks through one switch | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |

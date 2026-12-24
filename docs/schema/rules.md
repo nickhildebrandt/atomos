@@ -559,7 +559,13 @@ acknowledge:
   serves, a route through it), and whether it keeps data (a database, a
   pool); `atomos validate` shows it as its own section. Redundancy and a
   backup are findings only where it requires them: a pool without a mirror
-  on a machine others depend on (Q-337), data no hub of the site pulls.
+  on a machine others depend on (Q-337), data no hub of the site pulls. A
+  single power feed and a single switch are findings of the place whose
+  machines share them -- a room, or a site's machines that name no room --
+  one for each place, naming every machine others depend on there, where
+  the project's scale makes it severe (Q-613, Q-617): `single-power-feed`
+  and `single-switch`, each resting on a fact of the building or the
+  wiring that is assumed one where it is not written (D5).
   Every written weakening is a finding on every machine.
 - **An acknowledgement answers one finding**: its identifier and, where
   the entry raises more than one -- one for each pool, network, account or
@@ -603,6 +609,8 @@ involves.
 | `network` | A network the project declares, by its name | `net`, `lan` |
 | `port` | A TCP or UDP port: `tcp/22`, WireGuard's `51820` | a machine's connector, which is a `socket` |
 | `socket` | Where a network reaches the machine: a card's hardware address, its PCI slot, or a bond | `port`, `interface`, `nic` |
+| `switches` | How many independent switches a bond's sockets reach: switches as IEEE 802.1Q names its bridges, the devices a socket is plugged into (Q-613) | `uplinks`, `bridges` (but a Linux bridge, which is a machine's own) |
+| `power_feeds` | How many independent power feeds supply the machines of a place -- a room, or a site's machines that name no room -- each machine drawing from every one, as a data centre's A and B feeds; on a machine's entry, that machine's alone, over its place's (Q-613) | `power`, `supplies` (a machine's own power supply units), `feeds` (a threat feed's) |
 | `dataset` | A ZFS dataset of a pool, mounted at its `path` | `subvolume` (but a btrfs filesystem's, which `mounts` names) |
 | `url` | Where something is, as a URL with its scheme: a kiosk's page | `to`, `address` |
 | `reachable` | The ports that answer, in a test | `exposed` |
