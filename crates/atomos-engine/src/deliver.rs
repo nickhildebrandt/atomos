@@ -533,6 +533,15 @@ pub enum Error {
     #[error("the initramfs")]
     Initramfs(#[from] initramfs::Error),
 
+    /// A file a test lays over the root at a place that is none.
+    #[error("{path:?} is no place of the root's to lay a test's file at: {why}")]
+    Unplaced {
+        /// The place asked for.
+        path: String,
+        /// Why it is none.
+        why: &'static str,
+    },
+
     /// The image could not be assembled.
     #[error("the unified kernel image")]
     Uki(#[from] uki::Error),
@@ -1018,6 +1027,64 @@ pub struct TestParts<'a> {
     /// the ESP, and the machine started again, so that `atomos-init` reads
     /// it there and hands it on as it hands on what Setup staged.
     pub setup: bool,
+}
+
+/// A file a test lays over the root at boot ([`tested_laying`]): its
+/// place, an absolute path of the root's, and what lies there -- a file of
+/// a mode, or a link, as a module's units are enabled by one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Laid {
+    /// Where it is laid, absolute.
+    path: String,
+    /// Its mode: a link's is every permission, as a link's always is.
+    mode: u32,
+    /// What lies there.
+    content: Content,
+}
+
+impl Laid {
+    /// The file `bytes` of `mode`, laid at `path`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unplaced`] where `path` is not absolute, or holds a component
+    /// that is empty, `.` or `..`.
+    pub fn file(path: &str, mode: u32, bytes: Vec<u8>) -> Result<Self, Error> {
+        Self::placed(path, mode, Content::File(bytes))
+    }
+
+    /// A link at `path` to `target`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Laid::file`].
+    pub fn link(path: &str, target: &str) -> Result<Self, Error> {
+        Self::placed(path, 0o777, Content::Symlink(target.to_owned()))
+    }
+
+    /// `content` of `mode` at `path`, a place of the root's.
+    fn placed(path: &str, mode: u32, content: Content) -> Result<Self, Error> {
+        let unplaced = |why| {
+            Err(Error::Unplaced {
+                path: path.to_owned(),
+                why,
+            })
+        };
+        let Some(relative) = path.strip_prefix('/') else {
+            return unplaced("it is not absolute");
+        };
+        if relative
+            .split('/')
+            .any(|component| matches!(component, "" | "." | ".."))
+        {
+            return unplaced("a component of it is empty, `.` or `..`");
+        }
+        Ok(Self {
+            path: path.to_owned(),
+            mode,
+            content,
+        })
+    }
 }
 
 /// The credential the test hands a machine whose TPM opens its vault, which
@@ -1851,7 +1918,7 @@ fn test_layer(
     testd: &[u8],
     testable: Testable<'_>,
     (shadow, fixtures, setup): (Option<&str>, &[Fixture<'_>], bool),
-    (aired, update): (&[Aired<'_>], bool),
+    (aired, update, laid): (&[Aired<'_>], bool, &[Laid]),
 ) -> Result<Initramfs, Error> {
     let unit = format!(
         "[Unit]\n\
@@ -1944,6 +2011,15 @@ fn test_layer(
     for (path, mode, content) in radios(aired).into_iter().chain(stood_in) {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
+    // Each once: a file laid twice, or where another part lies, is refused
+    // by the archive, never the last one taken.
+    for file in laid {
+        layer.add(
+            &format!("{TEST_LAYER}{}", file.path),
+            file.mode,
+            file.content.clone(),
+        )?;
+    }
     fixtures_laid(&mut layer, fixtures)?;
     Ok(layer)
 }
@@ -2000,7 +2076,27 @@ fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
 /// [`Error::Uki`] for a file that is not a UKI this project made, and
 /// [`Error::Initramfs`], which the fixed paths of a test's parts never meet.
 pub fn tested(shipped: &[u8], testd: &Daemon<'_>, parts: TestParts<'_>) -> Result<Vec<u8>, Error> {
-    fitted(shipped, testd, parts, false)
+    fitted(shipped, testd, parts, false, &[])
+}
+
+/// The image a test boots, as [`tested`] makes it, with `laid` laid over
+/// the root at boot as every part of the test's is: the files a test
+/// stands in with for a part the image does not carry yet -- a module no
+/// configuration asks for before its first caller, rendered by that
+/// module's own function. `atomos test` lays none: no option and no key of
+/// a configuration reaches it.
+///
+/// # Errors
+///
+/// As [`tested`]; [`Error::Initramfs`] where a file is laid twice, or where
+/// another part of the test's lies.
+pub fn tested_laying(
+    shipped: &[u8],
+    testd: &Daemon<'_>,
+    parts: TestParts<'_>,
+    laid: &[Laid],
+) -> Result<Vec<u8>, Error> {
+    fitted(shipped, testd, parts, false, laid)
 }
 
 /// The image a test boots, as [`tested`] makes it, of a machine an
@@ -2015,15 +2111,17 @@ pub fn tested_pushed_to(
     testd: &Daemon<'_>,
     parts: TestParts<'_>,
 ) -> Result<Vec<u8>, Error> {
-    fitted(shipped, testd, parts, true)
+    fitted(shipped, testd, parts, true, &[])
 }
 
-/// [`tested`], taking its updates in a test where `update` says so.
+/// [`tested`], taking its updates in a test where `update` says so, with
+/// `laid` laid over the root.
 fn fitted(
     shipped: &[u8],
     testd: &Daemon<'_>,
     parts: TestParts<'_>,
     update: bool,
+    laid: &[Laid],
 ) -> Result<Vec<u8>, Error> {
     let stub = uki::stub_of(shipped)?;
     let carried = |section: Section| section_of(shipped, section);
@@ -2054,7 +2152,7 @@ fn fitted(
             breakers,
         },
         (parts.shadow, &testd.fixtures, parts.setup),
-        (parts.aired, update),
+        (parts.aired, update, laid),
     )?;
     // The test's line over the image's own, where `atomos-init` reads it:
     // the test image's kernel is given the test's line, and held to it.

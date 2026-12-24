@@ -6,6 +6,75 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 §12 ("Secure Boot and TPM in the first release"), §13 · **Amended by:**
 [0080](0080-physical-access-and-the-pin.md); [0260](0260-atomos-setup-the-uki-s-second-profile.md)
 
+> **Amended 2026-12-23** (roadmap M18.4 and M4.69, their identity-free
+> core): **the moment governs atomos's own TPM objects too**, not only
+> what `systemd-creds` seals.
+> - **One computation of the moment**, `atomos_tpm::policy::Moment`:
+>   `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by
+>   `.pcrpkey` with an empty reference, then `PolicyPCR` over PCR 7 and 12
+>   by value -- the PCRs `atomos_init::sealed_key`'s `POLICED` and `BOUND`,
+>   PCR 7's value a parameter, so that atomos Setup can seal for the next
+>   Secure Boot configuration with the same code (M8.21, 06-setupseals).
+>   Its digest is the policy `systemd-creds` 257 seals to, byte for byte:
+>   an oracle with `swtpm` and `systemd-creds` holds the two equal
+>   (`crates/atomos-tpm/tests/tpm.rs`); the build's own `PolicyPCR` over
+>   PCR 11 (`atomos_image::pcr`) is held equal to its first step by a
+>   test, and no other code works the moment out. The storage key it all
+>   lives under is the one at `0x81000001`, read and held to a storage
+>   key's attributes, never made, persisted or evicted by atomos.
+> - **The journal's anchor key** is the first such object: an ECC signing
+>   key the TPM makes (`fixedTPM`, `fixedParent`, `sensitiveDataOrigin`,
+>   `sign`, `noDA`), P-384 where the TPM offers it and P-256 where not, its
+>   `authPolicy` the moment's digest; `userWithAuth` clear -- nothing but
+>   the policy uses it --; `adminWithPolicy` clear, so that the ADMIN
+>   role's empty authorisation leaves `TPM2_Certify` of it open to
+>   whatever identity certifies it later; `restricted` clear, since it
+>   signs digests of the signer's own messages, each prefixed with what it
+>   is (`atomos journal boot start v1`); and `decrypt` clear. It is `noDA`
+>   because its use holds no authorisation a guess could find: its gate is
+>   the PCRs, and a lockout others' wrong PINs caused must not stop a
+>   boot's anchor (measured: in lockout it signs, an object without `noDA`
+>   is refused). It signs in the
+>   initramfs and the early units alone; after `sysinit` the TPM refuses,
+>   as it does under another PCR 7, another policy key or an add-on's PCR
+>   12 (the oracles beside the one above).
+> - **Its trust class is the vault's, not an identity's.** Whatever
+>   satisfies the moment -- the PCR-policy key's signature and a boot that
+>   reaches PCR 11's signed value under PCR 7 and 12 -- can sign a boot's
+>   start, exactly as it can open the vault; after `sysinit` nothing can,
+>   root included. It is no usage key of a device identity (the device
+>   identity proposed on 2026-12-22 and not accepted, whose work waits in
+>   roadmap M18.4): there is no EK, AK, certification or
+>   quote behind it, and its signature says only that whoever held this
+>   TPM in the image's moment signed. The proposal's objection to usage
+>   keys under this record's key -- an approval for the running phase
+>   would open the vault's seals -- concerns keys used in the running
+>   phase; this one is used in the moment alone. Not proven before
+>   an identity exists: that the first public half the journal anchors is
+>   this machine's TPM's (the genesis), and any read of it a third party
+>   could check (a certified read) -- both the identity block's (M18.4's
+>   rest). Not proven across a change of the PCR-policy key either: the
+>   key's policy names the old key, so a new one ends the anchor key, and
+>   the hand-over to the next is the key succession that is not built yet.
+>   And the signer takes the image's PCR-policy key as `atomos-init`
+>   handed it on under `/run/systemd`: after `sysinit` root can replace it
+>   and have a key made or checked under a key of its own -- not the
+>   anchor key the journal holds from its first boot, which only that
+>   boot's genesis tells apart. During the moment anyone holding
+>   `/dev/tpmrm0` and the kept key can have the TPM sign any digest (the
+>   policy names no command); the prefix holds for what the signer signs,
+>   and the roles keep the device to the units that need it.
+> - **Who opens `/dev/tpmrm0` is a closed list of roles**,
+>   `atomos_modules::systemd::TpmRole`: the device signer
+>   (`atomos-device-signer`, M4.69), the early vault opener (M8.4) and
+>   atomos Setup's NV writer (M8.21). A role grants the device and the
+>   group `tss`; whether a program may hold one stays the program
+>   manifest's to say. Today the signer's unit and the keyring's opener of
+>   the vault's passphrase are written through their roles; the units
+>   that still open the TPM without one -- the keyring's seal and mark of
+>   the vault's passphrase, SSH's sealing units, the update floor's and
+>   brake's -- go with the blocks that replace them.
+
 > **Amended 2026-12-22** by [decision 0260](0260-atomos-setup-the-uki-s-second-profile.md):
 > every UKI carries two profiles, the system's and atomos Setup's; PCR 11
 > is worked out and signed for the first alone, and `.pcrsig` is one of its

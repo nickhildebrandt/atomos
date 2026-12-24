@@ -81,6 +81,10 @@ atomos-peer = { workspace = true }
 # A provider's shared secret is held as one: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# The device signer's client and protocol, asked as the test's own units
+# ask it (roadmap M4.69); none of the TPM's stack, which the signer alone
+# links.
+atomos-signer = { workspace = true }
 # A path's access control list, read, and taken away and put back by a
 # breaker: extended attributes, which the standard library does not reach;
 # and the prober's raw and packet sockets, which send a SYN from a source

@@ -12,7 +12,7 @@ use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
-use super::{DIRECTORY, ID};
+use super::{DIRECTORY, Device, ID, Service};
 use crate::systemfile::SystemFile;
 
 /// What systemd opens at run time to reach a TPM, which Debian's systemd
@@ -34,6 +34,55 @@ pub const TPM_STACK: &[&str] = &[
 /// is its member (`SupplementaryGroups=`) rather than given a capability that
 /// passes every file's mode.
 pub const TPM_GROUP: &str = "tss";
+
+/// systemd's units that reach the TPM before `sysinit.target`, which every
+/// unit of atomos's that opens a sealed secret, or uses a key bound to the
+/// moment, starts after: each measures into a PCR -- the machine ID, a file
+/// system -- or makes the storage root key, and a PCR measured while a
+/// policy session is open fails that session (`TPM_RC_PCR_CHANGED`, 0x128),
+/// which `systemd-creds` starts again a bounded number of times -- 30 in
+/// systemd 257 (`RETRY_UNSEAL_MAX`). A booted machine showed it: PCR 15
+/// measured in the middle of an opening, which then took 3 seconds and six
+/// sessions. Ordered after them, the opening on the emulated TPM still
+/// starts its session again three or four times, with no measurement
+/// systemd records -- a cause not yet found, well inside the 30.
+pub const EARLY_TPM_UNITS: [&str; 4] = [
+    "systemd-tpm2-setup-early.service",
+    "systemd-tpm2-setup.service",
+    "systemd-pcrmachine.service",
+    "systemd-pcrfs-root.service",
+];
+
+/// Why a unit reaches the TPM: the closed list of roles a unit of atomos's
+/// is given `/dev/tpmrm0` in (decision 0065, amended 2026-12-23). A unit is
+/// given the TPM through its role ([`TpmRole::granted`]), as its member
+/// of [`TPM_GROUP`] with the resource manager its one TPM device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TpmRole {
+    /// The device signer, `atomos-device-signer` (roadmap M4.69): the one
+    /// program that uses keys kept in the TPM.
+    Signer,
+    /// The unit that opens the vault's passphrase in the moment, before
+    /// `sysinit.target` (decision 0258).
+    EarlyVaultOpener,
+    /// atomos Setup's writer of the TPM's NV indices at installation
+    /// (decision 0260).
+    SetupNvWriter,
+}
+
+impl TpmRole {
+    /// `service` given the TPM in this role: `/dev/tpmrm0`, and the group
+    /// it belongs to.
+    #[must_use]
+    pub fn granted(self, mut service: Service) -> Service {
+        // Each once, whatever the service had.
+        service.devices.retain(|device| *device != Device::Tpm);
+        service.devices.push(Device::Tpm);
+        service.groups.retain(|group| group != TPM_GROUP);
+        service.groups.push(TPM_GROUP.to_owned());
+        service
+    }
+}
 
 /// PCR 12 as the kernel reads it: what configured this boot from outside
 /// the image -- a signed add-on's command line, a credential from the ESP,

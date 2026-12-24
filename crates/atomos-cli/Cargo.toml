@@ -277,6 +277,9 @@ atomos-peer = { workspace = true }
 # tests of each writer and by the QEMU test of a project's run: a check,
 # a development dependency only (§5d rule 3).
 atomos-report-oracles = { workspace = true }
+# The device signer's admissions and protocol, for the image a QEMU test
+# lays the signer in with its callers (roadmap M4.69).
+atomos-signer = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,
