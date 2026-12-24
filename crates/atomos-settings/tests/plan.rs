@@ -273,12 +273,12 @@ fn a_socket_is_its_network_s_card_and_a_tagged_network_a_vlan_on_it() {
         .collect();
     assert_eq!(links.len(), 4, "{links:?}");
     assert_eq!(links[0], ("guests", &vlan("private_port", 40)));
-    assert_eq!(links[1], ("office", &LinkKind::Wireless));
+    assert_eq!(links[1], ("office", &wireless("a4:bb:6d:00:1f:09")));
     // The socket carries `guests` tagged as well: `private` is a link of its
     // own above it, which the kernel hands none of the VLAN's frames
     // (measurement 0487), and the socket is named as its port.
     assert_eq!(links[2], ("private", &above("private_port")));
-    assert_eq!(links[3], ("private_port", &LinkKind::Ethernet));
+    assert_eq!(links[3], ("private_port", &wired("a4:bb:6d:00:1f:02")));
     let networks: Vec<(&str, &str, Addressing, Option<WayOut>)> = made
         .networks
         .iter()
@@ -334,6 +334,21 @@ fn above(parent: &str) -> LinkKind {
     }
 }
 
+/// A wired card the settings name `socket`: its identity, as the plan
+/// carries it.
+fn wired(socket: &str) -> LinkKind {
+    LinkKind::Ethernet {
+        card: socket.parse().expect("a card's identity"),
+    }
+}
+
+/// A wireless card the settings name `socket`.
+fn wireless(socket: &str) -> LinkKind {
+    LinkKind::Wireless {
+        card: socket.parse().expect("a card's identity"),
+    }
+}
+
 /// A VLAN device of `id` on `parent`.
 fn vlan(parent: &str, id: u16) -> LinkKind {
     LinkKind::Vlan {
@@ -344,7 +359,22 @@ fn vlan(parent: &str, id: u16) -> LinkKind {
 
 #[test]
 fn a_bond_s_members_are_named_after_it_and_carry_nothing_of_their_own() {
-    for settings in [bonded("gw01"), slotted("gw01")] {
+    // Each card known by its identity as the settings name it: by its
+    // address, or by its slot (netcardevents' decision 1).
+    for (settings, [first, second, office]) in [
+        (
+            bonded("gw01"),
+            [
+                "a4:bb:6d:00:1f:02",
+                "a4:bb:6d:00:1f:03",
+                "a4:bb:6d:00:1f:09",
+            ],
+        ),
+        (
+            slotted("gw01"),
+            ["pci-0000:03:00.0", "pci-0000:03:00.1", "pci-0000:04:00.0"],
+        ),
+    ] {
         let made = planned(&declared(), &settings);
         let links: Vec<(&str, &LinkKind, Option<&str>)> = made
             .links
@@ -361,7 +391,7 @@ fn a_bond_s_members_are_named_after_it_and_carry_nothing_of_their_own() {
             links,
             [
                 ("guests", &vlan("private_port", 40), None),
-                ("office", &LinkKind::Wireless, None),
+                ("office", &wireless(office), None),
                 ("private", &above("private_port"), None),
                 (
                     "private_port",
@@ -370,8 +400,8 @@ fn a_bond_s_members_are_named_after_it_and_carry_nothing_of_their_own() {
                     },
                     None
                 ),
-                ("private_port_0", &LinkKind::Ethernet, Some("private_port")),
-                ("private_port_1", &LinkKind::Ethernet, Some("private_port")),
+                ("private_port_0", &wired(first), Some("private_port")),
+                ("private_port_1", &wired(second), Some("private_port")),
             ]
         );
         assert!(
@@ -483,7 +513,8 @@ fn a_pppoe_session_is_dialled_over_its_port_its_vlan_device_or_its_bond() {
     assert!(
         made.links
             .iter()
-            .any(|link| link.name.word() == "external_port" && link.kind == LinkKind::Ethernet)
+            .any(|link| link.name.word() == "external_port"
+                && link.kind == wired("a4:bb:6d:00:1f:09"))
     );
     let made = planned(&uplink(Authentication::Chap), &dialled("bonded"));
     let names: Vec<&str> = made.links.iter().map(|link| link.name.word()).collect();
@@ -971,4 +1002,101 @@ proptest! {
             .unwrap_or_else(|error| panic!("{case}: {}", atomos_error::said(&error)));
         prop_assert_eq!(back, made, "{}", case);
     }
+}
+
+#[test]
+fn the_preview_s_files_are_the_plan_and_a_link_file_naming_each_card_and_no_keyfile() {
+    // Requirement: decision 0338 item 2 -- under the preview the binding
+    // writes the network plan, everyone's to read, in place of the
+    // keyfiles, and a `.link` file per card that gives it the plan's name.
+    // Technique: exhaustive over the fixture machines. Oracle: the plan's
+    // own golden copy (the file is its JSON whole), and udev's `.link`
+    // grammar (systemd.link(5): `[Match]` by `Path=` or
+    // `PermanentMACAddress=`, `[Link]` `Name=`).
+    for (case, declared, settings) in machines() {
+        let made = planned(&declared, &settings);
+        let files = atomos_settings::plan_files(&declared, &[], &settings, None)
+            .unwrap_or_else(|error| panic!("{case}: {}", atomos_error::said(&error)));
+        let cards: Vec<(String, String)> = made
+            .links
+            .iter()
+            .filter_map(|link| match &link.kind {
+                LinkKind::Ethernet { card } | LinkKind::Wireless { card } => {
+                    Some((link.name.word().to_owned(), card.to_string()))
+                }
+                _ => None,
+            })
+            .collect();
+        let mut expected: Vec<String> = cards
+            .iter()
+            .map(|(name, _)| format!("etc/systemd/network/10-atomos-{name}.link"))
+            .chain(["etc/atomos/network-plan.json".to_owned()])
+            .collect();
+        expected.sort();
+        assert_eq!(
+            files
+                .iter()
+                .map(|file| file.path.clone())
+                .collect::<Vec<_>>(),
+            expected,
+            "{case}"
+        );
+        for file in &files {
+            assert_eq!(file.mode, 0o644, "{case}: {}", file.path);
+        }
+        let plan = files
+            .iter()
+            .find(|file| file.path == "etc/atomos/network-plan.json")
+            .expect("the plan");
+        assert_eq!(plan.contents, made.json(), "{case}");
+        for (name, card) in &cards {
+            let link = files
+                .iter()
+                .find(|file| file.path.ends_with(&format!("-{name}.link")))
+                .expect("its link file");
+            let matched = if card.starts_with("pci-") {
+                format!("\n[Match]\nPath={card}\n")
+            } else {
+                format!("\n[Match]\nPermanentMACAddress={card}\n")
+            };
+            assert!(
+                link.contents.contains(&matched),
+                "{case}: {}",
+                link.contents
+            );
+            // Its name, and the card's VLAN offload off, which hands the XDP
+            // ingress program every VLAN's frame with its tag (decision 0086).
+            assert!(
+                link.contents.ends_with(&format!(
+                    "\n[Link]\nName={name}\nReceiveVLANCTAGHardwareAcceleration=false\n"
+                )),
+                "{case}: {}",
+                link.contents
+            );
+        }
+    }
+}
+
+#[test]
+fn a_socket_that_names_no_card_is_refused_by_the_plan_and_by_the_keyfiles() {
+    // Requirement: decision 0338 item 4 -- a card is known by its permanent
+    // address or its path, one definition for both subsystems; a socket the
+    // settings' own check would refuse, handed past it, is refused by each
+    // writer, naming the network and what it needs. Technique: partition
+    // -- no identity. Oracle: the refusal's words, A_SOCKET among them.
+    let mut unchecked = settings("gw01");
+    let office = unchecked
+        .networks
+        .iter_mut()
+        .find(|wiring| wiring.network == "office")
+        .expect("the office's wiring");
+    office.socket = "wlan0".to_owned();
+    let said = format!(
+        "the network office gives \"wlan0\" where its network plan needs {}",
+        atomos_network_plan::A_SOCKET
+    );
+    let refused = plan(&declared(), &[], &unchecked, None).expect_err("no card");
+    assert_eq!(refused.to_string(), said);
+    let refused = profiles(&declared(), &unchecked).expect_err("no card");
+    assert_eq!(refused.to_string(), said);
 }

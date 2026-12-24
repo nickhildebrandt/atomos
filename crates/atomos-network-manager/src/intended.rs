@@ -85,6 +85,10 @@ pub struct Card {
     /// `atomos-netlink` reads): a cable plugged in, or a radio associated
     /// with a network.
     pub carrier: bool,
+    /// The address its maker gave it (`IFLA_PERM_ADDRESS`), where the
+    /// kernel says one: what the card is known by while it is joined
+    /// (decision 0338).
+    pub permanent: Option<[u8; 6]>,
 }
 
 /// The TCP congestion control a way out's routes to the internet -- its
@@ -781,7 +785,7 @@ pub fn offloads(plan: &Plan, links: &[IntendedLink]) -> Vec<IntendedOffload> {
     links
         .iter()
         .flat_map(|link| {
-            let port = link.kind == LinkKind::Ethernet
+            let port = matches!(link.kind, LinkKind::Ethernet { .. })
                 && plan.links.iter().any(|declared| declared.name == link.name);
             [Offload::GroList, Offload::UdpGroForwarding]
                 .into_iter()
@@ -828,12 +832,20 @@ fn joinable(plan: &Plan, profiles: &Layer, facts: &Facts) -> Vec<IntendedLink> {
         .cards
         .iter()
         .filter(|(card, _)| plan.links.iter().all(|declared| declared.name != **card))
-        .map(|(card, found)| IntendedLink {
-            name: card.clone(),
-            kind: if found.wireless {
-                LinkKind::Wireless
-            } else {
-                LinkKind::Ethernet
+        .map(|(name, found)| IntendedLink {
+            name: name.clone(),
+            kind: {
+                // Known by the address its maker gave it; one the kernel
+                // says none of holds it unset, all noughts, as the kernel
+                // keeps it (`perm_addr`), which no card's link answers to.
+                let card = atomos_network_plan::Card::PermanentAddress(
+                    found.permanent.unwrap_or_default().into(),
+                );
+                if found.wireless {
+                    LinkKind::Wireless { card }
+                } else {
+                    LinkKind::Ethernet { card }
+                }
             },
             master: None,
             up: Some(true),

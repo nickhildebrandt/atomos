@@ -39,6 +39,45 @@ pub struct Machine {
     pub sockets: Vec<(String, String)>,
 }
 
+/// The atomos Network Manager's unit, on a machine whose links it owns
+/// ([`Subsystem::AtomosNetworkManager`]).
+pub const NETWORK_MANAGER_UNIT: &str = "atomos-network-manager.service";
+
+/// What owns a machine's links, addresses and routes: the one choice every
+/// step of an image that differs between the two reads ([decision
+/// 0338](../../../docs/decisions/0338-the-network-manager-s-preview-is-a-parameter-of-the-test-world.md)).
+/// Never both: no image carries two subsystems.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Subsystem {
+    /// NetworkManager, from one keyfile per network: every image that
+    /// ships until the switch (roadmap M21.27).
+    NetworkManager,
+    /// The atomos Network Manager, from the network plan (decision 0121):
+    /// the preview, which only `atomos test`'s world asks for, until the
+    /// switch makes it every image's and this choice goes.
+    AtomosNetworkManager,
+}
+
+impl Subsystem {
+    /// What owns `config`'s links: the subsystem the build that reads it
+    /// was asked for ([`Config::subsystem`]) -- NetworkManager for every
+    /// image that ships. The one function every step that differs asks.
+    #[must_use]
+    pub const fn of(config: &Config) -> Self {
+        config.subsystem
+    }
+
+    /// The unit the network is up by where this subsystem owns the links:
+    /// NetworkManager's, or the atomos Network Manager's.
+    #[must_use]
+    pub const fn unit(self) -> &'static str {
+        match self {
+            Self::NetworkManager => crate::schema::networks::BACKEND_UNIT,
+            Self::AtomosNetworkManager => NETWORK_MANAGER_UNIT,
+        }
+    }
+}
+
 /// A network whose socket is a bond of sockets: the bond's device has the
 /// network's name, or its port's where the bond carries a tagged network as
 /// well and the network is a link above it.
@@ -183,7 +222,7 @@ impl Config {
             .as_ref()
             .is_some_and(|machine| machine.beside_vlans(network));
         if dials || beside {
-            crate::schema::networks::pppoe_port(network)
+            atomos_network_plan::pppoe_port(network)
         } else {
             network.to_owned()
         }

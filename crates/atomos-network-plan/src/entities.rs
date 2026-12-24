@@ -11,6 +11,7 @@ use atomos_ip_address::{Family, Prefix};
 use serde::{Deserialize, Serialize};
 
 use crate::authentication::Authentication;
+use crate::cards::Card;
 use crate::names::{Country, InterfaceName, SecretReference, VlanId};
 use crate::renewal::{Renewal, Veto};
 
@@ -67,7 +68,7 @@ impl Plan {
     pub fn neighbours_heard(&self) -> impl Iterator<Item = &InterfaceName> {
         self.links
             .iter()
-            .filter(|link| link.kind == LinkKind::Ethernet)
+            .filter(|link| matches!(link.kind, LinkKind::Ethernet { .. }))
             .map(|link| &link.name)
     }
 }
@@ -144,9 +145,15 @@ pub struct Link {
 pub enum LinkKind {
     /// A wired card, named by the `.link` file of its socket: the hardware
     /// makes it, and nothing deletes it.
-    Ethernet,
+    Ethernet {
+        /// How the hardware knows it, whatever it is named.
+        card: Card,
+    },
     /// A wireless card, named the same way.
-    Wireless,
+    Wireless {
+        /// How the hardware knows it, whatever it is named.
+        card: Card,
+    },
     /// A bond of cards (Q-116), whose members name it as their master.
     Bond {
         /// How its members share the traffic.

@@ -13,7 +13,9 @@ by: one writer for each kind of object, a fixed order for every change, and
 a model of the network that other services read but never configure.
 
 The network manager is being built. Images still configure their networks
-through NetworkManager, and nothing in a project selects the new one yet.
+through NetworkManager, and nothing in a project selects the new one yet;
+a test can ask for it in an image it builds, with `atomos test
+--network-manager-preview`.
 
 ## One writer, and the plan
 

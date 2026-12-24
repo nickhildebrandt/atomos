@@ -284,6 +284,7 @@ mod tests {
             multicast: true,
             inet: None,
             port: None,
+            permanent_address: None,
         })
         .collect()
     }

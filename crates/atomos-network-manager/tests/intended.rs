@@ -102,12 +102,12 @@ fn links_in_a_cycle_are_no_plan_to_intend() {
         links: vec![
             Link {
                 name: name("one"),
-                kind: LinkKind::Ethernet,
+                kind: common::wired(1),
                 master: Some(name("two")),
             },
             Link {
                 name: name("two"),
-                kind: LinkKind::Ethernet,
+                kind: common::wired(2),
                 master: Some(name("one")),
             },
         ],
@@ -943,7 +943,16 @@ fn planned() -> impl Strategy<Value = (OrderedPlan, Facts)> {
             };
             let cards = cards
                 .into_iter()
-                .map(|(card, (wireless, carrier))| (name(NAMES[card]), Card { wireless, carrier }))
+                .map(|(card, (wireless, carrier))| {
+                    (
+                        name(NAMES[card]),
+                        Card {
+                            wireless,
+                            carrier,
+                            permanent: None,
+                        },
+                    )
+                })
                 .collect();
             (plan, Facts { cards, ..facts })
         })
@@ -992,7 +1001,15 @@ proptest! {
             prop_assert_eq!(link.up, Some(true));
             prop_assert!(link.master.is_none() && !link.served);
             let radio = facts.cards[&link.name].wireless;
-            prop_assert_eq!(&link.kind, if radio { &LinkKind::Wireless } else { &LinkKind::Ethernet });
+            prop_assert!(
+                if radio {
+                    matches!(link.kind, LinkKind::Wireless { .. })
+                } else {
+                    matches!(link.kind, LinkKind::Ethernet { .. })
+                },
+                "{:?}",
+                link.kind
+            );
         }
     }
 }
@@ -1022,7 +1039,7 @@ fn the_properties_see_a_card_of_the_plan_s_taken_by_a_profile() {
         .filter(|link| link.name == name("uplink"))
         .collect();
     assert_eq!(uplinks.len(), 1);
-    assert_eq!(uplinks[0].kind, LinkKind::Ethernet);
+    assert_eq!(uplinks[0].kind, common::wired(3));
     assert!(wanted.links.iter().any(|link| link.name == name("enx0")));
 }
 
@@ -1053,8 +1070,8 @@ fn a_card_is_intended_of_the_kind_the_kernel_says_whatever_is_joined_on_it() {
             .find(|link| link.name == name(card))
             .map(|link| link.kind.clone())
     };
-    assert_eq!(kind_of("wlp2s0"), Some(LinkKind::Wireless));
-    assert_eq!(kind_of("enx0"), Some(LinkKind::Ethernet));
+    assert!(matches!(kind_of("wlp2s0"), Some(LinkKind::Wireless { .. })));
+    assert!(matches!(kind_of("enx0"), Some(LinkKind::Ethernet { .. })));
 }
 
 /// The values of the IPv4 settings `wanted` holds of the link `link`, by
@@ -1278,7 +1295,7 @@ proptest! {
                 .map(|setting| (setting.setting, setting.value))
                 .collect();
             prop_assert_eq!(its, wanted, "{}", link.name);
-            let port = link.kind == LinkKind::Ethernet
+            let port = matches!(link.kind, LinkKind::Ethernet { .. })
                 && plan.links.iter().any(|declared| declared.name == link.name);
             wired += usize::from(port);
             let mut off = vec![(Offload::GroList, false), (Offload::UdpGroForwarding, false)];

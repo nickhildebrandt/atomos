@@ -5,7 +5,8 @@
 //! and told so once; alive at every half of the watchdog's time, with no
 //! look at the kernel for it; a pass that did not converge made again after
 //! a second, then after twice as long, a minute at most; a card not there
-//! said once by whether a served network is on it, and made, and its
+//! judged by what the hardware enumerated -- coming, or absent and said
+//! once by whether a served network is on it --, and made, and its
 //! coming said, when an announcement brings it; udev's events of a card a
 //! reason to look again; each state said once, when it starts; an unreadable answer
 //! counted; a call answered with the generation that carried it, refused
@@ -28,6 +29,7 @@ use atomos_journal::notify::Told;
 use atomos_json::{Value, json};
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::REFUSED;
+use atomos_network_manager::enumeration::{Controller, Enumeration};
 use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
 use atomos_network_manager::kernel::{Action as Write, Devices, Kernel, Regulatory};
 use atomos_network_manager::model::{self, HISTORY, Model, Object};
@@ -36,7 +38,8 @@ use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Profile, Wlan};
 use atomos_network_manager::program::{
-    CardEvents, Keeper, NET, Places, congestion_controls, is_card_change, serve,
+    CardEvents, Hardware, Keeper, NET, Places, Surroundings, congestion_controls, is_card_change,
+    run, serve,
 };
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{self, Store, layers};
@@ -157,7 +160,7 @@ fn a_card_not_there_is_said_and_keeps_nothing_else_from_being_ready() {
         journal
             .matches(
                 "<2>atomos-network-manager: the card lab_port is not there, and a network the \
-                 machine serves is on it: the hardware brought no card of that name\n"
+                 machine serves is on it: the hardware enumerated no card 52:54:00:00:00:04\n"
             )
             .count(),
         1,
@@ -198,7 +201,10 @@ fn a_card_no_served_network_is_on_is_said_at_notice() {
     let mut fake = Fake::with_cards(&["lan_a", "lan_b", "lab_port"]);
     let (_, journal) = ran(&mut fake, &mut Heard::default(), &mut Told::default(), 2);
     assert!(
-        journal.contains("<5>atomos-network-manager: not there: the card uplink\n"),
+        journal.contains(
+            "<5>atomos-network-manager: not there: the card uplink: the hardware enumerated no \
+             card 52:54:00:00:00:03\n"
+        ),
         "{journal}"
     );
     assert!(!journal.contains("<2>"), "{journal}");
@@ -235,6 +241,213 @@ impl Kernel for CardArriving {
     fn apply(&mut self, action: &Write) -> Result<(), Error> {
         self.fake.apply(action)
     }
+}
+
+#[test]
+fn a_card_the_hardware_enumerated_is_coming_not_absent_and_said_once_at_notice() {
+    // Requirement: decision 0338 item 4 -- once udev's coldplug is over, a
+    // card's absence is judged by the hardware's enumeration: a controller
+    // whose driver has made no link yet may be the card known by its
+    // address. Technique: state transition -- coming, then judged again
+    // unchanged over passes. Oracle: the decision's words and Q-517's
+    // priorities.
+    let mut fake = Fake::with_cards(&CARDS[..3]);
+    let mut around = Around::default();
+    around.hardware.enumeration = Enumeration {
+        controllers: vec![Controller {
+            slot: "0000:00:05.0".to_owned(),
+            linked: false,
+            driver: None,
+        }],
+    };
+    let (code, journal) = around.ran(&mut fake, 3);
+    assert_eq!(code, 0);
+    assert_eq!(
+        around.told.states(),
+        ["READY=1\nSTATUS=the kernel holds the network plan but for 1 things not there"]
+    );
+    assert_eq!(
+        journal
+            .matches(
+                "<5>atomos-network-manager: the card lab_port is not there yet: its bus \
+                 enumerated a network controller at 0000:00:05.0 whose driver has made no link \
+                 yet, which may be it\n"
+            )
+            .count(),
+        1,
+        "{journal}"
+    );
+    assert!(!journal.contains("<2>"), "nothing at crit: {journal}");
+    assert!(around.hardware.asked >= 1);
+}
+
+#[test]
+fn a_controller_handed_to_a_virtual_machine_keeps_no_card_coming() {
+    // Requirement: the coordinator's ruling of 2026-12-24 on decision 0338
+    // item 4, option (a) -- a controller bound to a driver that makes no
+    // network device (vfio-pci) is no card coming, so a served card's
+    // absence is said at crit (Q-517), never waited for at notice forever.
+    // Technique: partition beside the coming test above, the same tree with
+    // the controller held. Oracle: the ruling's words and Q-517's
+    // priorities.
+    let mut fake = Fake::with_cards(&CARDS[..3]);
+    let mut around = Around::default();
+    around.hardware.enumeration = Enumeration {
+        controllers: vec![Controller {
+            slot: "0000:00:05.0".to_owned(),
+            linked: false,
+            driver: Some("vfio-pci".to_owned()),
+        }],
+    };
+    let (_, journal) = around.ran(&mut fake, 2);
+    assert_eq!(
+        journal
+            .matches(
+                "<2>atomos-network-manager: the card lab_port is not there, and a network the \
+                 machine serves is on it: the hardware enumerated no card 52:54:00:00:00:04\n"
+            )
+            .count(),
+        1,
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_card_the_kernel_has_under_another_name_is_coming_until_udev_names_it() {
+    // Requirement: decision 0338 item 4 -- a card udev renames after the
+    // first look is coming, judged by its permanent address. Technique:
+    // scenario. Oracle: the decision's words.
+    let mut fake = Fake::with_cards(&CARDS[..3]);
+    let index = fake.add("eth9", atomos_netlink::route::KernelKind::Device, None);
+    fake.link_mut(index).expect("the card").permanent_address = Some(vec![0x52, 0x54, 0, 0, 0, 4]);
+    let mut around = Around::default();
+    let (_, journal) = around.ran(&mut fake, 2);
+    assert!(
+        journal.contains(
+            "<5>atomos-network-manager: the card lab_port is not there yet: the kernel has it \
+             as eth9, which udev has not named yet\n"
+        ),
+        "{journal}"
+    );
+    assert!(!journal.contains("<2>"), "nothing at crit: {journal}");
+}
+
+/// The tests' hardware, whose controller's driver makes its link once it
+/// was asked `after` times, and whose card then turns out to be another.
+struct DriverLoaded {
+    asked: usize,
+    after: usize,
+}
+
+impl Hardware for DriverLoaded {
+    fn enumerated(&mut self) -> Result<Enumeration, std::io::Error> {
+        self.asked += 1;
+        Ok(Enumeration {
+            controllers: vec![Controller {
+                slot: "0000:00:05.0".to_owned(),
+                linked: self.asked > self.after,
+                driver: Some("virtio-pci".to_owned()),
+            }],
+        })
+    }
+}
+
+/// `rounds` of the loop on `fake` with `around`, the hardware `hardware`
+/// in place of the test's own, and what was said.
+fn ran_on(
+    around: &mut Around,
+    fake: &mut Fake,
+    hardware: &mut dyn Hardware,
+    rounds: u64,
+) -> (u8, String) {
+    let mut journal = Vec::new();
+    let code = run(
+        &mut around.transactions,
+        &mut around.model,
+        &mut Surroundings {
+            kernel: fake,
+            waiting: &mut around.heard,
+            supervisor: &mut around.told,
+            server: &mut around.server,
+            keeper: &mut around.keeping,
+            profiles: around.profiles.as_ref(),
+            engines: &mut around.engines,
+            hardware,
+        },
+        &mut journal,
+        Some(rounds),
+    );
+    (code, String::from_utf8(journal).expect("words"))
+}
+
+#[test]
+fn a_coming_card_judged_absent_once_every_controller_has_its_link_is_said_at_crit_then() {
+    // Requirement: decision 0338 item 4 and Q-517 -- judged at every pass,
+    // said where the judgement changed. Technique: state transition,
+    // coming to absent. Oracle: the decision's words.
+    let mut fake = Fake::with_cards(&CARDS[..3]);
+    let mut hardware = DriverLoaded { asked: 0, after: 1 };
+    let (code, journal) = ran_on(&mut Around::default(), &mut fake, &mut hardware, 4);
+    assert_eq!(code, 0);
+    let coming = journal
+        .find("<5>atomos-network-manager: the card lab_port is not there yet")
+        .unwrap_or_else(|| panic!("{journal}"));
+    let absent = journal
+        .find(
+            "<2>atomos-network-manager: the card lab_port is not there, and a network the \
+             machine serves is on it: the hardware enumerated no card 52:54:00:00:00:04\n",
+        )
+        .unwrap_or_else(|| panic!("{journal}"));
+    assert!(coming < absent, "{journal}");
+    assert_eq!(
+        journal.matches("lab_port is not there").count(),
+        2,
+        "{journal}"
+    );
+}
+
+/// The tests' hardware, whose enumeration cannot be read.
+struct Unreadable;
+
+impl Hardware for Unreadable {
+    fn enumerated(&mut self) -> Result<Enumeration, std::io::Error> {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    }
+}
+
+#[test]
+fn a_card_is_judged_absent_where_the_hardware_s_enumeration_cannot_be_read() {
+    // Requirement: decision 0338 item 4 -- where the enumeration cannot be
+    // read, no card is taken to be coming: the failure is said at error,
+    // and the card judged absent. Technique: error guessing. Oracle: the
+    // decision's words and Q-517's priorities.
+    let mut fake = Fake::with_cards(&CARDS[..3]);
+    let (code, journal) = ran_on(&mut Around::default(), &mut fake, &mut Unreadable, 2);
+    assert_eq!(code, 0);
+    assert!(
+        journal.contains(
+            "<3>atomos-network-manager: what the hardware enumerated cannot be read: permission \
+             denied; a card not there is judged absent\n"
+        ),
+        "{journal}"
+    );
+    assert!(
+        journal.contains(
+            "<2>atomos-network-manager: the card lab_port is not there, and a network the \
+             machine serves is on it: the hardware enumerated no card 52:54:00:00:00:04\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_machine_without_a_pci_bus_enumerates_nothing() {
+    // Technique: boundary -- a root with no PCI bus. Oracle: the
+    // enumeration's own contract (none where the machine has no PCI bus).
+    let enumerated = atomos_network_manager::program::Bus(std::path::Path::new("/nonexistent"))
+        .enumerated()
+        .expect("no bus is nothing enumerated");
+    assert_eq!(enumerated, Enumeration::default());
 }
 
 #[test]
@@ -882,6 +1095,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         engines: &directory.path().join("engines"),
         rfkill: &directory.path().join("rfkill"),
         root: directory.path(),
+        sys: &directory.path().join("sys"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping::default();
@@ -989,6 +1203,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         engines: &directory.path().join("engines"),
         rfkill: &directory.path().join("rfkill"),
         root: directory.path(),
+        sys: &directory.path().join("sys"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -1038,6 +1253,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         engines: &directory.path().join("engines"),
         rfkill: &directory.path().join("rfkill"),
         root: directory.path(),
+        sys: &directory.path().join("sys"),
     };
     let mut journal = Vec::new();
     assert_eq!(
@@ -1078,6 +1294,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         engines: &directory.path().join("engines"),
         rfkill: &directory.path().join("rfkill"),
         root: directory.path(),
+        sys: &directory.path().join("sys"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {

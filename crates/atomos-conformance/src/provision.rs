@@ -38,6 +38,16 @@
 //! that lays it. Two programs declaring one name served is a finding too.
 //! Each finding names both programs.
 //!
+//! A program only a test image's preview carries declares `preview`, the
+//! decision that makes the preview and the roadmap row that ends it
+//! (`preview = { decision = "0338", until = "M21.27" }`): a release ships
+//! it, and no ordinary image carries it. So a program an ordinary image
+//! carries that asks it `waits` for it as for one no image carries, and
+//! one that `needs` it is a finding -- the need would lay it in every such
+//! image; and so is a preview the atomos Desktop root takes, by `desktop`,
+//! as an app, or along `needs`. Its decision is one `docs/decisions/`
+//! records, and its row is held as a `waits` entry's is.
+//!
 //! What it cannot see, said: a name made at run time (`format!` of its
 //! parts) or handed in from outside (a command line's socket); a name of
 //! another namespace (`org.freedesktop.Notifications`, which no table of
@@ -75,9 +85,13 @@ const NAMESPACE: &str = "de.ts13.atomos.";
 /// asks nothing by that.
 const TABLE: &str = "atomos-programs";
 
-/// What the rule reads: the workspace's manifests and sources, and the
-/// roadmap whose rows `waits` names.
-const PLACES: &[&str] = &["Cargo.toml", "crates/", ROADMAP];
+/// The decisions, a record each, whose numbers a `preview` names.
+const DECISIONS: &str = "docs/decisions/";
+
+/// What the rule reads: the workspace's manifests and sources, the roadmap
+/// whose rows `waits` and `preview` name, and the decisions `preview`
+/// names.
+const PLACES: &[&str] = &["Cargo.toml", "crates/", ROADMAP, DECISIONS];
 
 /// The namespace's macros that make a name of their literal parts, each
 /// with how many leading parts are no part of the name: `varlink_socket!`'s
@@ -103,6 +117,9 @@ struct Program<'w> {
     /// The programs it does without, each with the roadmap row that lays
     /// it.
     waits: Vec<(String, String)>,
+    /// Where only a test image's preview carries it: the decision that
+    /// makes the preview and the roadmap row that ends it.
+    preview: Option<(String, String)>,
     /// What of its declaration could not be read, said.
     unread: Vec<String>,
 }
@@ -166,6 +183,23 @@ fn program(member: &Member) -> Option<Program<'_>> {
         }
         Some(_) => unread.push("`waits`, which is a table of programs' rows".to_owned()),
     }
+    let preview = facts.get("preview").and_then(|fact| {
+        let read = fact
+            .as_table()
+            .filter(|entries| entries.len() == 2)
+            .and_then(|entries| {
+                let word = |key: &str| entries.get(key).and_then(toml::Value::as_str);
+                Some((word("decision")?.to_owned(), word("until")?.to_owned()))
+            });
+        if read.is_none() {
+            unread.push(
+                "`preview`, which is a table of the `decision` that makes the preview and the \
+                 roadmap row it lasts `until`"
+                    .to_owned(),
+            );
+        }
+        read
+    });
     let root = facts
         .get("desktop")
         .and_then(toml::Value::as_bool)
@@ -187,8 +221,17 @@ fn program(member: &Member) -> Option<Program<'_>> {
         serves,
         declared,
         waits,
+        preview,
         unread,
     })
+}
+
+impl Program<'_> {
+    /// Whether an ordinary image carries it: one carried, and not only by a
+    /// test image's preview.
+    const fn ordinary(&self) -> bool {
+        self.carried && self.preview.is_none()
+    }
 }
 
 /// Whether `name` is a name in the namespace as a declaration writes it:
@@ -618,7 +661,17 @@ fn judged(
     if program.carried {
         findings.extend(servers.iter().filter_map(|(server_name, (server, spelled))| {
             let waited = program.waits.iter().any(|(waited, _)| waited == server_name);
-            let message = if !server.carried && !waited {
+            let message = if let Some((decision, row)) = &server.preview
+                && !waited
+            {
+                format!(
+                    "{name}, which an image carries, asks {NAMESPACE}{} ({}:{}), which \
+                     {server_name} serves, and only a test image's preview carries \
+                     {server_name} (decision {decision}): name in {name}'s `waits` the roadmap \
+                     row that ends the preview, {row}",
+                    spelled.name, spelled.path, spelled.line
+                )
+            } else if !server.carried && !waited {
                 format!(
                     "{name}, which an image carries, asks {NAMESPACE}{} ({}:{}), which \
                      {server_name} serves, and no image carries {server_name}: take it into \
@@ -626,7 +679,7 @@ fn judged(
                      roadmap row that lays it",
                     spelled.name, spelled.path, spelled.line
                 )
-            } else if server.carried && taken.contains(name) && !taken.contains(server_name) {
+            } else if server.ordinary() && taken.contains(name) && !taken.contains(server_name) {
                 format!(
                     "{name}, which the atomos Desktop root takes, asks {NAMESPACE}{} ({}:{}), \
                      which {server_name} serves, and the root does not take {server_name}: \
@@ -646,7 +699,7 @@ fn judged(
                 "{name} waits for {waited}, and no image carries {name} either: `waits` is a \
                  carried program's"
             )),
-            Some(other) if other.carried => Some(format!(
+            Some(other) if other.ordinary() => Some(format!(
                 "{name} waits for {waited}, which an image carries: `needs` takes it along"
             )),
             Some(_) if !servers.contains_key(waited.as_str()) => Some(format!(
@@ -659,6 +712,77 @@ fn judged(
         findings.extend(row_wrong(&until, waited, row, rows).map(|wrong| finding(program, wrong)));
     }
     findings
+}
+
+/// What the rule finds of `program`, among `programs`, of a test image's
+/// preview: a need of a program only a preview carries, by a program an
+/// ordinary image carries; and, of a preview, the Desktop root taking it,
+/// a decision `decisions` holds no record of, and a row not one the work
+/// still ends it by.
+fn previewed(
+    program: &Program<'_>,
+    programs: &[Program<'_>],
+    taken: &BTreeSet<&str>,
+    decisions: &BTreeSet<String>,
+    rows: Option<&BTreeMap<String, Option<String>>>,
+) -> Vec<Finding> {
+    let name = program.member.name.as_str();
+    let mut findings = Vec::new();
+    if program.ordinary() {
+        for needed in &program.needs {
+            let preview = programs
+                .iter()
+                .find(|other| other.member.name == *needed)
+                .and_then(|other| other.preview.as_ref());
+            if let Some((decision, row)) = preview {
+                findings.push(finding(
+                    program,
+                    format!(
+                        "{name} needs {needed}, which only a test image's preview carries \
+                         (decision {decision}): the need would lay it in every image that \
+                         carries {name} -- name it in {name}'s `waits` with {row}, never in its \
+                         `needs`"
+                    ),
+                ));
+            }
+        }
+    }
+    let Some((decision, row)) = &program.preview else {
+        return findings;
+    };
+    if taken.contains(name) {
+        findings.push(finding(
+            program,
+            format!(
+                "{name} is carried by a test image's preview alone (decision {decision}), and the \
+                 atomos Desktop root takes it: no ordinary image's set holds a preview"
+            ),
+        ));
+    }
+    if !decisions.contains(decision) {
+        findings.push(finding(
+            program,
+            format!(
+                "{name} is carried by a test image's preview by decision {decision}, which \
+                 {DECISIONS} holds no record of"
+            ),
+        ));
+    }
+    let until = format!("{name} is carried by a test image's preview until {row}");
+    findings.extend(row_wrong(&until, name, row, rows).map(|wrong| finding(program, wrong)));
+    findings
+}
+
+/// The numbers of the decisions `tree` records, each a file
+/// `docs/decisions/<number>-<title>.md`.
+fn decisions(tree: &Tree) -> BTreeSet<String> {
+    tree.under(&[DECISIONS])
+        .filter_map(|(path, _)| {
+            let file = path.strip_prefix(DECISIONS)?;
+            let (number, _) = file.split_once('-')?;
+            (!file.contains('/') && syntax::has_extension(file, "md")).then(|| number.to_owned())
+        })
+        .collect()
 }
 
 /// What is wrong with `row`, the roadmap row an entry of `waits` -- said
@@ -706,8 +830,10 @@ fn row_wrong(
 
 /// Every program an image carries that asks a service no image carries,
 /// unless it waits for it, and every program the Desktop root takes that
-/// asks a service the root does not take; and every declaration of what a
-/// program serves or waits for that is not so.
+/// asks a service the root does not take; every need of a program only a
+/// test image's preview carries, and every such preview the root takes;
+/// and every declaration of what a program serves, waits for or is a
+/// preview by that is not so.
 fn check(tree: &Tree) -> Vec<Finding> {
     let workspace = workspace::read(tree);
     let mut findings = Vec::new();
@@ -717,6 +843,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let rows = tree
         .file(ROADMAP)
         .map(|text| done(&String::from_utf8_lossy(text)));
+    let decisions = decisions(tree);
     findings.extend(served_twice(&programs));
     for program in &programs {
         let asked: Vec<&Spelled> = reached(&workspace, program.member)
@@ -724,6 +851,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
             .flat_map(|member| spelled.get(&member.directory).into_iter().flatten())
             .collect();
         findings.extend(judged(program, &programs, &taken, &asked, rows.as_ref()));
+        findings.extend(previewed(
+            program,
+            &programs,
+            &taken,
+            &decisions,
+            rows.as_ref(),
+        ));
     }
     findings.sort();
     findings.dedup();
@@ -848,14 +982,30 @@ const ROWS: (&str, &str) = (
      | M22.13 | The calendar | 2 | ? | owner |\n",
 );
 
+/// The service, carried by a test image's preview alone until a row not
+/// built.
+const PREVIEW: (&str, &str) = (
+    "crates/atomos-beta/Cargo.toml",
+    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
+     preview = { decision = \"0338\", until = \"M22.72\" }\nrole = \"service\"\n\
+     serves = [\"Beta\", \"Alpha.Beta\"]\n",
+);
+
+/// The record of the decision that makes the preview.
+const RECORD: (&str, &str) = (
+    "docs/decisions/0338-the-preview.md",
+    "# 0338. The preview\n",
+);
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: PARAGRAPH,
     holds: "every program an image carries is carried with every program that serves a name \
             in atomos's namespace its code asks, or waits for it until a roadmap row not yet \
-            built while no image carries it, and every name a program declares it serves is one \
-            its code spells",
+            built while no image carries it, a program only a test image's preview carries is \
+            waited for and never needed, and no ordinary image's set holds it, and every name a \
+            program declares it serves is one its code spells",
     // Positive (decision 0279): what each program's code asks matched to
     // what the programs serve and carry, and the declarations of serving
     // and waiting matched to the code, both ways.
@@ -1123,6 +1273,54 @@ pub(crate) const RULE: Rule = Rule {
             files: &[ROOT, SERVICE, SERVICE_CODE, CLIENT_WAITING, CLIENT_CODE],
             links: &[],
         },
+        Case {
+            name: "a carried program needing a service only a test image's preview carries, and \
+                   asking it without waiting for it",
+            files: &[
+                ROOT,
+                PREVIEW,
+                SERVICE_CODE,
+                (
+                    "crates/atomos-gamma/Cargo.toml",
+                    "[package]\nname = \"atomos-gamma\"\n\n[package.metadata.atomos]\n\
+                     needs = [\"atomos-beta\"]\nrole = \"service\"\n",
+                ),
+                CLIENT_CODE,
+                ROWS,
+                RECORD,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a service only a test image's preview carries that the Desktop root takes, by \
+                   a decision no record holds, until a row built",
+            files: &[
+                ROOT,
+                (
+                    "crates/atomos-beta/Cargo.toml",
+                    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
+                     desktop = true\npreview = { decision = \"0001\", until = \"M22.12\" }\n\
+                     role = \"service\"\nserves = [\"Beta\", \"Alpha.Beta\"]\n",
+                ),
+                SERVICE_CODE,
+                ROWS,
+                RECORD,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a preview of a form the rule cannot read",
+            files: &[
+                ROOT,
+                (
+                    "crates/atomos-beta/Cargo.toml",
+                    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
+                     preview = \"M22.72\"\nrole = \"service\"\nserves = [\"Beta\"]\n",
+                ),
+                SERVICE_CODE,
+            ],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
@@ -1180,6 +1378,20 @@ pub(crate) const RULE: Rule = Rule {
                      [dependencies]\natomos-alpha-model = { path = \"../atomos-alpha-model\" }\n",
                 ),
                 ("crates/atomos-gamma/src/main.rs", "fn main() {}\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a carried program waiting for the service it asks, which only a test image's \
+                   preview carries",
+            files: &[
+                ROOT,
+                PREVIEW,
+                SERVICE_CODE,
+                CLIENT_WAITING,
+                CLIENT_CODE,
+                ROWS,
+                RECORD,
             ],
             links: &[],
         },
@@ -1468,6 +1680,55 @@ mod tests {
                 "atomos-gamma waits for atomos-beta until M22.14, which has no Done column: give \
                  the row its Days, Done and Source columns"
             )
+        );
+    }
+
+    /// Verifies: REQ-CI-786. Technique: partition -- a need of a preview,
+    /// an ask of it unwaited, a preview the Desktop root takes, its
+    /// decision unrecorded, its row built, and its declaration unread.
+    /// Oracle: specification (§5's "Shipping", the coordinator's ruling of
+    /// 2026-12-28 on decision 0338's preview): a program only a test
+    /// image's preview carries is waited for, never needed, and no ordinary
+    /// image's set holds it.
+    #[test]
+    fn a_preview_needed_or_taken_by_the_desktop_root_is_refused_naming_both() {
+        let messages = |case: usize| -> Vec<String> {
+            (RULE.check)(&RULE.breakers[case].tree())
+                .into_iter()
+                .map(|finding| finding.message)
+                .collect()
+        };
+        assert_eq!(
+            messages(19),
+            [
+                "atomos-gamma needs atomos-beta, which only a test image's preview carries \
+                 (decision 0338): the need would lay it in every image that carries \
+                 atomos-gamma -- name it in atomos-gamma's `waits` with M22.72, never in its \
+                 `needs`",
+                "atomos-gamma, which an image carries, asks de.ts13.atomos.Beta \
+                 (crates/atomos-gamma/src/main.rs:1), which atomos-beta serves, and only a test \
+                 image's preview carries atomos-beta (decision 0338): name in atomos-gamma's \
+                 `waits` the roadmap row that ends the preview, M22.72",
+            ]
+        );
+        assert_eq!(
+            messages(20),
+            [
+                "atomos-beta is carried by a test image's preview alone (decision 0001), and the \
+                 atomos Desktop root takes it: no ordinary image's set holds a preview",
+                "atomos-beta is carried by a test image's preview by decision 0001, which \
+                 docs/decisions/ holds no record of",
+                "atomos-beta is carried by a test image's preview until M22.12, which is built \
+                 (95 %): take atomos-beta along by `needs`, or name the row whose work still \
+                 lays it",
+            ]
+        );
+        assert_eq!(
+            messages(21),
+            [
+                "atomos-beta declares `preview`, which is a table of the `decision` that makes \
+                 the preview and the roadmap row it lasts `until`, in [package.metadata.atomos]"
+            ]
         );
     }
 
