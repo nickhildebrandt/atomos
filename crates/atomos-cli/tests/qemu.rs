@@ -114,6 +114,10 @@ mod warmed;
 // A machine something shows on the screen of, tested with a screen (M0.190).
 #[path = "qemu/screen.rs"]
 mod screen;
+// The time a screen's console costs a boot, two arms compared (measurement
+// 0349).
+#[path = "qemu/screen_console.rs"]
+mod screen_console;
 // Every topology of the protection matrix booted, by construction (Q-494).
 #[path = "qemu/protection.rs"]
 mod protection;
