@@ -184,7 +184,7 @@ entered by the block that adds it.
 | [0222](../decisions/0222-input-methods.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | amended 2026-12-22 | in force | REQ-PERM-167; owed: DESKTOP |
 | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); amended 2026-12-24 | in force | owed: DESKTOP, CRYPTO, NET |
-| [0225](../decisions/0225-the-fluidity-harness.md) | amended 2026-12-22 | in force | owed: TEST, DESKTOP |
+| [0225](../decisions/0225-the-fluidity-harness.md) | amended 2026-12-22 | in force | REQ-CI-632, REQ-CI-661, REQ-CI-662; owed: TEST, DESKTOP |
 | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-23 | in force | REQ-ENV-24, REQ-ENV-35, REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180; owed: DESKTOP |
 | [0228](../decisions/0228-the-d-bus-broker-s-core.md) | amended by [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | in force | REQ-PERM-112, REQ-PERM-113, REQ-PERM-114, REQ-PERM-268; owed: BUS |
 | [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | - | in force | REQ-LOGIN-92, REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-30, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212 |
@@ -212,7 +212,7 @@ entered by the block that adds it.
 | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-24 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-616, REQ-CI-622, REQ-CI-653, REQ-CI-674, REQ-SIMULATION-1; owed: TEST
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-TESTIMAGE-1, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
 | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | - | in force | owed: DESKTOP |
-| [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | owed: TEST |
+| [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | REQ-CI-633; owed: TEST |
 | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | amended 2026-12-24 | in force | REQ-CI-528, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8; owed: BUILD |
 | [0267](../decisions/0267-one-overview-shape.md) | - | in force | owed: DESKTOP |
 | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | - | in force | REQ-LOGIN-106, REQ-LOGIN-107, REQ-LOGIN-108, REQ-LOGIN-109, REQ-LOGIN-110, REQ-LOGIN-111, REQ-LOGIN-112, REQ-LOGIN-113, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-13, REQ-VAULT-14, REQ-VAULT-218, REQ-VAULT-219, REQ-VAULT-220, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223, REQ-VAULT-224, REQ-VAULT-225, REQ-VAULT-226, REQ-VAULT-227, REQ-VAULT-228, REQ-VAULT-230, REQ-VAULT-253; owed: IDENTITY |
@@ -220,7 +220,7 @@ entered by the block that adds it.
 | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | - | in force | owed: NET, FORMAT |
 | [0275](../decisions/0275-resources-every-change-a-typed-declaration.md) | amended by [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | in force | REQ-PERM-1, REQ-RESOURCE-1, REQ-RESOURCE-2, REQ-RESOURCE-4, REQ-RESOURCE-5, REQ-RESOURCE-13, REQ-RESOURCE-14, REQ-RESOURCE-16; owed: MODULE, CONFIG, BUILD |
 | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | - | in force | REQ-TESTIMAGE-6; owed: TEST, CONFIG |
-| [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md) | amended 2026-12-24 | in force | REQ-CI-24, REQ-CI-332, REQ-CI-347, REQ-CI-384, REQ-CI-386, REQ-CI-413, REQ-CI-414, REQ-CI-418, REQ-CI-459, REQ-CI-460, REQ-CI-461, REQ-CI-462, REQ-CI-463, REQ-CI-464, REQ-CI-465, REQ-CI-466, REQ-CI-467, REQ-CI-468, REQ-CI-469, REQ-CI-470, REQ-CI-471, REQ-CI-472, REQ-CI-479, REQ-CI-480, REQ-CI-481, REQ-CI-482, REQ-CI-483, REQ-CI-592, REQ-CI-608, REQ-CI-615, REQ-CI-616, REQ-CI-618, REQ-CI-625, REQ-CI-626, REQ-SEC-1 |
+| [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md) | amended 2026-12-24 | in force | REQ-CI-24, REQ-CI-332, REQ-CI-347, REQ-CI-384, REQ-CI-386, REQ-CI-413, REQ-CI-414, REQ-CI-418, REQ-CI-459, REQ-CI-460, REQ-CI-461, REQ-CI-462, REQ-CI-463, REQ-CI-464, REQ-CI-465, REQ-CI-466, REQ-CI-467, REQ-CI-468, REQ-CI-469, REQ-CI-470, REQ-CI-471, REQ-CI-472, REQ-CI-479, REQ-CI-480, REQ-CI-481, REQ-CI-482, REQ-CI-483, REQ-CI-592, REQ-CI-608, REQ-CI-615, REQ-CI-616, REQ-CI-618, REQ-CI-625, REQ-CI-626, REQ-CI-630, REQ-SEC-1 |
 | [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) | - | in force | owed: CONFIG |
 | [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | - | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-72, REQ-BOOT-81, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-104, REQ-BOOT-105, REQ-BOOT-106, REQ-BOOT-107, REQ-BOOT-108, REQ-BOOT-109, REQ-BOOT-110, REQ-BOOT-111, REQ-BOOT-112, REQ-BOOT-113, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-145, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270 |
 | [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | - | in force | owed: SCAN |
@@ -505,7 +505,7 @@ entered by the block that adds it.
 | Q-266 | amended 2026-12-20 | in force | REQ-TESTIMAGE-2; owed: TEST |
 | Q-267 | amended 2026-12-23 | in force | REQ-BOOT-37, REQ-BOOT-58; owed: SEC |
 | Q-268 | - | in force | owed: NET, CONFIG |
-| Q-269 | - | in force | REQ-CI-392; owed: TEST |
+| Q-269 | - | in force | REQ-CI-392, REQ-CI-629; owed: TEST |
 | Q-270 | - | in force | owed: CONFIG, DOCS |
 | Q-271 | - | in force | owed: CONFIG, CLI |
 | Q-272 | - | in force | REQ-FIREWALL-63, REQ-FIREWALL-92; owed: NET, CLUSTER |
@@ -522,7 +522,7 @@ entered by the block that adds it.
 | Q-283 | - | in force | REQ-SIGN-22, REQ-SIGN-34; owed: BUILD |
 | Q-284 | - | superseded by Q-400 | REQ-SIGN-141; owed: BUILD |
 | Q-285 | - | in force | none: deferred to the builder's re-check, no requirement stated |
-| Q-286 | - | in force | REQ-CI-392, REQ-CI-777; owed: TEST |
+| Q-286 | - | in force | REQ-CI-392, REQ-CI-629, REQ-CI-777; owed: TEST |
 | Q-287 | - | in force | REQ-VAULT-274; owed: STORAGE, OBSERVE |
 | Q-288 | - | in force | REQ-CI-490; owed: TEST |
 | Q-289 | amended by Q-505 | in force | REQ-UPDATE-147; owed: IMAGE, INSTALL |
@@ -1039,7 +1039,7 @@ entered by the block that adds it.
 | M0.134 | - | in force | REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-606, REQ-CI-673, REQ-CI-674 |
 | M0.135 | - | in force | REQ-CI-436 |
 | M0.136 | - | in force | REQ-UPDATE-180, REQ-VAULT-57; owed: TEST, STORAGE |
-| M0.137 | - | in force | none: every area it names records why it yields none there |
+| M0.137 | - | in force | REQ-CI-628 |
 | M0.138 | - | in force | owed: TEST |
 | M0.139 | - | in force | REQ-SIMULATION-1, REQ-SIMULATION-2, REQ-SIMULATION-3, REQ-SIMULATION-4, REQ-SIMULATION-5, REQ-SIMULATION-6, REQ-SIMULATION-7; owed: TEST, STORAGE, CLUSTER, NET |
 | M0.140 | - | in force | REQ-CI-437 |
@@ -1903,7 +1903,7 @@ entered by the block that adds it.
 | M15.46 | - | in force | owed: BUILD |
 | M15.47 | - | in force | none: a measurement document replacing research estimates |
 | M15.48 | - | in force | owed: IMAGE, BUILD |
-| M15.49 | - | in force | owed: BUILD |
+| M15.49 | - | in force | REQ-CI-630; owed: BUILD |
 | M15.50 | - | in force | owed: BUILD |
 | M15.51 | - | in force | owed: BUILD, STORAGE |
 | M15.52 | - | in force | owed: BUILD |

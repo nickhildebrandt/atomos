@@ -19,7 +19,8 @@
 //!   deviation would be had they been normal (1.4826 times it) -- never
 //!   below this machine's own, pooled across every test, so that a test
 //!   that happened to take the same time five times is not failed for a
-//!   second more;
+//!   second more; each as every measure is said
+//!   ([`atomos_statistics::Sample`], decision 0343);
 //! - a run more than [`FAILED`] spreads above its level, and a minute over
 //!   it, fails; one more than [`SAID`] spreads above is said, not failed;
 //! - one of three runs in a row, each more than [`SAID`] spreads above the
@@ -52,6 +53,8 @@
 //! is kept with ([`Phases::rows`]), so that a failed run sets no level.
 
 use std::fmt::Write as _;
+
+use atomos_statistics::Sample;
 
 use crate::history::Row;
 
@@ -96,9 +99,15 @@ pub const UNSAID_SPREAD: f64 = 0.1;
 /// time in, for one written as nought.
 pub const SHORTEST: f64 = 0.05;
 
-/// The logarithm a time is judged in.
+/// The logarithm a time is judged in: finite always, a time below
+/// [`SHORTEST`] or none (a NaN) taken as it, one beyond the largest double
+/// as the largest, so that every level and spread is a sample's.
 fn logarithm(seconds: f64) -> f64 {
-    seconds.max(SHORTEST).ln()
+    if seconds.is_nan() {
+        SHORTEST.ln()
+    } else {
+        seconds.clamp(SHORTEST, f64::MAX).ln()
+    }
 }
 
 /// The results a level is made of; [`SLOW`] failed its run.
@@ -112,24 +121,14 @@ fn passing(result: &str) -> bool {
     PASSING.contains(&result)
 }
 
-/// The median of `values`, as Python's `statistics.median` takes it: the
-/// middle one, or the mean of the two middle ones.
-fn median(values: &[f64]) -> f64 {
-    let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let middle = sorted.len() / 2;
-    if sorted.len() % 2 == 1 {
-        sorted[middle]
-    } else {
-        f64::midpoint(sorted[middle - 1], sorted[middle])
-    }
-}
-
-/// The median of `values`, and their spread about it.
-fn robust(values: &[f64]) -> (f64, f64) {
-    let middle = median(values);
-    let away: Vec<f64> = values.iter().map(|value| (value - middle).abs()).collect();
-    (middle, 1.4826 * median(&away))
+/// The sample of `logs`, logarithms of times and so finite, where they
+/// are `fewest` or more: the middle one of them, or the mean of the two
+/// middle ones, is their median, as the Python judge's `statistics.median`
+/// took it.
+fn at_least(logs: &[f64], fewest: usize) -> Option<Sample> {
+    Sample::new(logs)
+        .ok()
+        .filter(|sample| sample.count() >= fewest)
 }
 
 /// This machine's own spread in the tier, in the logarithm: of every
@@ -151,16 +150,15 @@ pub fn pooled(history: &[Row], tier: &str, time: Time) -> f64 {
     }
     let mut away = Vec::new();
     for (_, logs) in &by_test {
-        if logs.len() >= FEWEST {
-            let middle = median(logs);
+        if let Some(sample) = at_least(logs, FEWEST) {
+            let middle = sample.median();
             away.extend(logs.iter().map(|value| value - middle));
         }
     }
-    if away.len() < 30 {
-        return UNSAID_SPREAD;
+    match at_least(&away, 30).map(|away| away.spread()) {
+        Some(spread) if spread > 0.0 => spread,
+        _ => UNSAID_SPREAD,
     }
-    let spread = robust(&away).1;
-    if spread == 0.0 { UNSAID_SPREAD } else { spread }
 }
 
 /// The test's runs in the tier, in order: its seconds of the `time`
@@ -224,15 +222,15 @@ impl Verdict {
 #[must_use]
 pub fn judged(runs: &[(f64, &str)], seconds: f64, floor: f64) -> Verdict {
     let logs = level_of(runs);
-    if logs.len() < FEWEST {
+    let Some(sample) = at_least(&logs, FEWEST) else {
         return Verdict {
             verdict: "new",
             kept: "ok",
             words: format!("{} runs before, too few to judge by", logs.len()),
         };
-    }
-    let (middle, spread) = robust(&logs);
-    let spread = spread.max(floor);
+    };
+    let middle = sample.median();
+    let spread = sample.spread().max(floor);
     let level = middle.exp();
     let away = (logarithm(seconds) - middle) / spread;
     let words = format!(
@@ -259,8 +257,11 @@ pub fn judged(runs: &[(f64, &str)], seconds: f64, floor: f64) -> Verdict {
         .iter()
         .map(|seconds| logarithm(*seconds))
         .fold(f64::INFINITY, f64::min);
-    if three.len() == 3 && three.iter().all(above) && highest - lowest <= AGREED * spread {
-        let moved = median(&three);
+    if let Some(agreeing) = at_least(&three, 3)
+        && three.iter().all(above)
+        && highest - lowest <= AGREED * spread
+    {
+        let moved = agreeing.median();
         return Verdict::of(
             "moved",
             format!("{words}: its level moved to {moved:.1} s, as its last three runs agree"),
@@ -382,10 +383,10 @@ pub fn grown(history: &[Row], tier: &str, test: &str, phases: &[(String, f64)]) 
             &phase_named(test, phase),
             Time::Wall,
         ));
-        if logs.len() < FEWEST {
+        let Some(sample) = at_least(&logs, FEWEST) else {
             continue;
-        }
-        let level = median(&logs).exp();
+        };
+        let level = sample.median().exp();
         if most.is_none_or(|(_, above, below)| seconds - level > above - below) {
             most = Some((phase, *seconds, level));
         }
@@ -537,8 +538,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        FEWEST, Malformed, Phases, Recorded, SLOW, Time, UNRECORDED, grown, judge, judged, median,
-        phase_named, phases_of, pooled, replay, runs_of,
+        FEWEST, Malformed, Phases, Recorded, SLOW, Time, UNRECORDED, at_least, grown, judge,
+        judged, phase_named, phases_of, pooled, replay, runs_of,
     };
     use crate::history::Row;
 
@@ -555,9 +556,12 @@ mod tests {
     }
 
     #[test]
-    fn the_median_is_python_s() {
-        assert!((median(&[3.0, 1.0, 2.0]) - 2.0).abs() < f64::EPSILON);
-        assert!((median(&[4.0, 1.0, 2.0, 3.0]) - 2.5).abs() < f64::EPSILON);
+    fn the_median_is_python_s_and_asked_of_enough_runs_alone() {
+        let median = |logs: &[f64], fewest| at_least(logs, fewest).map(|sample| sample.median());
+        assert_eq!(median(&[3.0, 1.0, 2.0], 3), Some(2.0));
+        assert_eq!(median(&[4.0, 1.0, 2.0, 3.0], 3), Some(2.5));
+        assert_eq!(median(&[4.0, 1.0], 3), None);
+        assert_eq!(median(&[], 0), None);
     }
 
     #[test]
@@ -570,6 +574,8 @@ mod tests {
         );
         assert!((super::logarithm(0.0) - super::SHORTEST.ln()).abs() < f64::EPSILON);
         assert!((super::logarithm(-1.0) - super::SHORTEST.ln()).abs() < f64::EPSILON);
+        assert!((super::logarithm(f64::NAN) - super::SHORTEST.ln()).abs() < f64::EPSILON);
+        assert!((super::logarithm(f64::INFINITY) - f64::MAX.ln()).abs() < f64::EPSILON);
     }
 
     #[test]

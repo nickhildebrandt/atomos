@@ -51,6 +51,9 @@ atomos-output = { workspace = true }
 # The secrets stage's scan of one file and its list's rows (decision
 # 0059), a leaf on regex alone.
 atomos-secret-patterns = { workspace = true }
+# The statistics every measurement is judged in, defined once (decision
+# 0343): the judge's median and spread, the bench's shift and its interval.
+atomos-statistics = { workspace = true }
 # A process group ended, the run's own signals taken, the orphans reaped,
 # the parent's end heard, the mask of permissions fixed, a file replaced
 # and a name moved the one way (§5d rule 52): the calls beneath
