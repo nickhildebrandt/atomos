@@ -1900,6 +1900,7 @@ dependencies = [
  "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
+ "atomos-netlink",
  "atomos-ntp",
  "atomos-peer",
  "atomos-secret",
@@ -1911,6 +1912,8 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "hex",
+ "netlink-packet-core",
+ "netlink-packet-route",
  "serde_json",
  "thiserror",
 ]

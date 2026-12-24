@@ -44,6 +44,7 @@ mod networks;
 mod nss;
 mod operator_tests;
 mod packages;
+pub mod programs;
 pub mod reading;
 mod reflect;
 mod services;
@@ -257,6 +258,66 @@ pub enum Check {
     ArcLimits {
         /// The file cache's share of the memory, in per cent.
         share: u8,
+    },
+    /// What `of` takes, as a share of the memory the kernel says the machine
+    /// has (`MemTotal` in `/proc/meminfo`) in whole percent rounded down,
+    /// is at least `least` and at most `most`: compared by the daemon with
+    /// both values, never by a script's arithmetic over a program's words
+    /// (archreview-r26 R26-6: `awk` leaves the image with Debian).
+    MemoryShare {
+        /// What is measured.
+        of: Shared,
+        /// The least share it may be, in percent.
+        least: u8,
+        /// The most it may be, in percent.
+        most: u8,
+    },
+    /// Every capability set of `unit`'s main process -- inheritable,
+    /// permitted, effective, bounding and ambient, as the kernel keeps them
+    /// in `/proc/<pid>/status` -- is `held`, a bit for each capability
+    /// (capabilities(7)); and the unit runs a process. Read by the daemon,
+    /// not by a script's `awk` (archreview-r26 R26-6).
+    UnitCapabilities {
+        /// The unit, by its name.
+        unit: String,
+        /// The capabilities each set is to be, bit `n` for capability `n`.
+        held: u64,
+    },
+    /// The machine's name -- the kernel's host name -- resolves on the
+    /// machine itself to `<name>.<domain>` as its canonical name, compared
+    /// whole: what `hostname -f` asks, getaddrinfo(3) with `AI_CANONNAME`,
+    /// asked by the daemon through `getent ahosts` (archreview-r26 R26-6:
+    /// `hostname` is no program of the image).
+    FullyNamed {
+        /// The name the machine is to have.
+        name: MachineName,
+        /// The domain it is under.
+        domain: String,
+    },
+    /// sshd's own reading of its configuration, `sshd -T`, has for each
+    /// keyword `read` names exactly the values given with it, in order: a
+    /// keyword given once is read once. Asked by the daemon, not by a
+    /// script's `awk` (archreview-r26 R26-6).
+    SshdReads {
+        /// Each keyword, as `sshd -T` prints it in lower case, and a value.
+        read: Vec<(String, String)>,
+    },
+    /// The time service's record (decision 0207), read by the daemon from
+    /// its file, lists the source `name`, whole, answering: agreeing,
+    /// outvoted or unsynchronised, not unreached. Read with the record's
+    /// own reader, not by a script's `awk` (archreview-r26 R26-6).
+    TimeSourceAnswers {
+        /// The source, by the name the service asks it by.
+        name: String,
+    },
+    /// A network the machine only joined is served by no Kea of the
+    /// machine's: the kernel has `interface`, some network's Kea holds a
+    /// packet socket, and none holds one on `interface` -- read from the
+    /// kernel's account of each Kea's sockets (`/proc/net/packet`), not by
+    /// `ip`, `ss` and `awk` (archreview-r26 R26-6).
+    KeaServesNot {
+        /// The joined network's interface.
+        interface: String,
     },
     /// The file exists and contains this substring.
     FileContains {
@@ -641,6 +702,33 @@ pub enum Check {
     /// daemon's own holds `CAP_BPF`, and the units that load and attach the
     /// ingress program have no process left (decision 0086).
     IngressPrivilegeUnheld,
+    /// The interface `interface` is there with its link `layer` says --
+    /// its carrier up, or a PPP session's -- and holds the addresses
+    /// `address` says: as the kernel's route netlink tells the daemon
+    /// (rtnetlink(7), decision 0312), asked of the kernel and not of a
+    /// program that prints it (archreview-r27 R27-4: iproute2 leaves the
+    /// image with Debian).
+    LinkHeld {
+        /// The interface, by its name.
+        interface: String,
+        /// What its link is to be.
+        layer: LinkLayer,
+        /// What it is to be addressed with.
+        address: Addressed,
+    },
+    /// The route the kernel takes to `destination` -- asked of it as one
+    /// packet's (`RTM_GETROUTE`), not read from its tables -- leaves by
+    /// `interface`, through `gateway` where one is named: a second default
+    /// route of a worse metric is not the way the kernel takes.
+    RouteTaken {
+        /// The address the route is asked to, one that is nobody's, so that
+        /// asking sends nothing.
+        destination: String,
+        /// The interface the route is to leave by.
+        interface: String,
+        /// The router it is to leave through, where one is named.
+        gateway: Option<String>,
+    },
     /// The reader of the machine's hardware, `unit`, started again -- a
     /// oneshot, which ends before it is asked -- ends well, and its record
     /// at `record` is what the same reader reads of the machine outside the
@@ -1399,6 +1487,97 @@ impl PathKind {
             Self::Anything => "anything",
             Self::File => "file",
             Self::Directory => "directory",
+        }
+    }
+}
+
+/// What a [`Check::MemoryShare`] measures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shared {
+    /// The bytes a file holds as a number: a block device's size, a
+    /// control group's bound.
+    File(String),
+    /// The writable layer the root lies under: `/` an overlay, by the
+    /// magic number statfs(2) says, of the size the kernel answers for it
+    /// -- its fragments times their size, statvfs(3).
+    Upper,
+}
+
+impl Shared {
+    /// The word the claim is written with: `upper`, or the file's path.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        match self {
+            Self::File(path) => path,
+            Self::Upper => "upper",
+        }
+    }
+}
+
+/// The name a machine is to have, for a [`Check::FullyNamed`]: one of its
+/// own, or a class's device's, which its machine ID completes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MachineName {
+    /// This name.
+    Host(String),
+    /// The class's name, `-` and the first eight digits of `/etc/machine-id`.
+    Device(String),
+}
+
+impl MachineName {
+    /// The words the claim is written with: `host` or `device`, and the
+    /// name or the class.
+    #[must_use]
+    pub fn words(&self) -> [&str; 2] {
+        match self {
+            Self::Host(name) => ["host", name],
+            Self::Device(class) => ["device", class],
+        }
+    }
+}
+
+/// What a link is to be for a [`Check::LinkHeld`] to hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkLayer {
+    /// Its carrier up: the kernel's `IFF_LOWER_UP`.
+    Carrier,
+    /// A PPP session's: the kernel's link type `ARPHRD_PPP`.
+    Session,
+}
+
+impl LinkLayer {
+    /// The word the claim is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Carrier => "carrier",
+            Self::Session => "session",
+        }
+    }
+}
+
+/// What a link is to be addressed with for a [`Check::LinkHeld`] to hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Addressed {
+    /// An IPv4 address of global scope, which only a server's answer or a
+    /// session's gives a link that is configured by one: link-local and
+    /// host addresses are none.
+    Global,
+    /// No address of either family at all.
+    Nothing,
+    /// This IPv4 address with this prefix, as the schema writes it:
+    /// `10.0.0.1/24`, which `10.0.0.1/2` is not.
+    Exactly(String),
+}
+
+impl Addressed {
+    /// The word the claim is written with: `global`, `none`, or the address.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        match self {
+            Self::Global => "global",
+            Self::Nothing => "none",
+            Self::Exactly(address) => address,
         }
     }
 }
