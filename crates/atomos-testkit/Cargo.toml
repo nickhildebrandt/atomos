@@ -117,6 +117,9 @@ atomos-hardware = { workspace = true }
 # measured before the test laptop is asked it (roadmap M9.67): its
 # library, never its program, which no release builds.
 atomos-hardware-harness = { workspace = true }
+# Where the initramfs carries the image's own command line, as the build
+# writes it and atomos-init reads it (decision 0102).
+atomos-image-names = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }

@@ -13,18 +13,15 @@
 //! Secure Boot off, systemd's stub takes the load options it is handed for
 //! the kernel's command line, whatever they hold -- a firmware's own vendor
 //! data among them. So the build writes the same line into the initramfs as
-//! well, at [`COMMAND_LINE`], inside the UKI and measured with it, where
+//! well, at [`atomos_image_names::COMMAND_LINE`], inside the UKI and measured with it, where
 //! nothing that starts the image reaches; the root and every option are read
 //! from there, and the kernel's line, `/proc/cmdline`, is held to it: the
 //! same parameters in the same order, but for `atomos.rescue`, or the boot
 //! stops, saying how they differ. A kernel started without the image's
 //! hardening never starts the system.
 
-/// Where the initramfs carries the image's own command line: the bytes of the
-/// UKI's `.cmdline`, written by the build into the archive of its `.initrd`
-/// (the build's `deliver::COMMAND_LINE`), and by a test image's archive
-/// over it with the test's line, as its `.cmdline` holds that.
-pub const COMMAND_LINE: &str = "/atomos/cmdline";
+// The rescue shell's parameter, as the test fitting writes it.
+use atomos_image_names::RESCUE;
 
 /// The target atomos Setup starts into (storage design §9.1, roadmap
 /// M8.24): the image's own system, its initialisation (`sysinit.target`)
@@ -91,9 +88,6 @@ pub const DEFAULT_UPPER_SHARE: u8 = 50;
 
 /// The parameter that sets the cap.
 const UPPER_SIZE: &str = "atomos.upper_size";
-
-/// The parameter that opens the rescue shell.
-const RESCUE: &str = "atomos.rescue";
 
 impl Default for Options {
     fn default() -> Self {
@@ -455,12 +449,6 @@ pub const MODULES: &[&str] = &["squashfs", "overlay"];
 /// and the EFI variables' ([`crate::esp::EFIVARS_MODULE`]), each with what it
 /// needs (decision 0061, roadmap M15.71).
 pub const MODULE_DIRECTORY: &str = "/modules";
-
-/// A test's parts, where an image fitted for a test carries them: an archive
-/// of their own beside the image's, the root's paths below it -- laid over
-/// the root before it is entered, so that the root tested is the one that
-/// ships (Q-184). The build's `deliver::TEST_LAYER`.
-pub const TEST_LAYER: &str = "/atomos/test";
 
 /// What `atomos-init` is asked, as a program of the started system rather
 /// than its first process, to put every console back on the screen
