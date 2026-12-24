@@ -2,8 +2,7 @@
 
 //! What a fuzz target must link of the test daemon (CONTRIBUTING §5d rule
 //! 4): a TCP segment as the prober reads it off a network's wire, from
-//! anybody ([`segment`]), a DNS message on a stream as the world's
-//! resolvers read it, from any client ([`framed`]), and what a desktop session's claims read of the
+//! anybody ([`segment`]), and what a desktop session's claims read of the
 //! machine's files: a desktop entry or a `mimeapps.list` ([`keyfile`]) and
 //! a page of the manual ([`manual`]).
 //! The rest is the program's, `src/main.rs`, and no crate can link it. The
@@ -13,7 +12,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod framed;
 pub mod keyfile;
 pub mod manual;
 pub mod segment;
