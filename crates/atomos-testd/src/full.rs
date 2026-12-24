@@ -241,10 +241,21 @@ fn freed_at_once(parameter: &str) -> Result<u64, String> {
         .map_err(|_| format!("{parameter}: not a count of blocks: {}", read.trim()))
 }
 
-/// Whether a file of `written` bytes in blocks of `block` bytes was one ZFS
-/// freed at once on its removal, with `blocks` the most it frees so
-/// ([`freed_at_once`]): nothing, or that it was larger.
-fn freed_with_removal(written: u64, block: u64, blocks: u64) -> Result<(), String> {
+/// Whether a file of `written` bytes in blocks of `block` bytes, as its
+/// stat said, was one ZFS freed at once on its removal, with `blocks` the
+/// most it frees so ([`freed_at_once`]): nothing, or that it was larger, or
+/// why its block size is not known.
+fn freed_with_removal(
+    written: u64,
+    block: Result<u64, std::io::Error>,
+    blocks: u64,
+) -> Result<(), String> {
+    let block = block.map_err(|error| {
+        format!(
+            "{written} bytes in, emptied, and its block size not read: {}",
+            said(&error)
+        )
+    })?;
     if written > block.saturating_mul(blocks) {
         return Err(format!(
             "{written} bytes in, emptied, and larger than what ZFS frees at once, \
@@ -274,7 +285,7 @@ pub(crate) fn filled(at: &Path, at_once: Option<u64>) -> Result<u64, String> {
                   disk: the duration is the disturbance itself, and no event ends it"
     )]
     std::thread::sleep(HELD);
-    let block = opened.metadata().map_or(0, |metadata| metadata.blksize());
+    let block = opened.metadata().map(|metadata| metadata.blksize());
     drop(opened);
     let removed = std::fs::remove_file(&file);
     let written = met?;
@@ -632,19 +643,26 @@ mod tests {
     fn a_file_larger_than_what_zfs_frees_at_once_is_said_and_never_emptied() {
         // Boundary values of the bound, 20480 blocks of 128 KiB: at it,
         // freed with the removal; a byte past it, said. A bound past what
-        // a count holds is no bound.
+        // a count holds is no bound. A block size the stat did not give:
+        // the stat's own error said.
         let block = 128 * 1024;
         let bound = block * 20480;
-        assert_eq!(freed_with_removal(bound, block, 20480), Ok(()));
+        assert_eq!(freed_with_removal(bound, Ok(block), 20480), Ok(()));
         assert_eq!(
-            freed_with_removal(bound + 1, block, 20480),
+            freed_with_removal(bound + 1, Ok(block), 20480),
             Err(format!(
                 "{} bytes in, emptied, and larger than what ZFS frees at once, 20480 blocks \
                  of 131072 bytes: it frees the rest after, in the background",
                 bound + 1
             ))
         );
-        assert_eq!(freed_with_removal(u64::MAX, u64::MAX, 2), Ok(()));
+        assert_eq!(freed_with_removal(u64::MAX, Ok(u64::MAX), 2), Ok(()));
+        let why = freed_with_removal(5, Err(std::io::Error::from_raw_os_error(9)), 20480)
+            .expect_err("no block size");
+        assert!(
+            why.starts_with("5 bytes in, emptied, and its block size not read: "),
+            "{why}"
+        );
     }
 
     #[test]
