@@ -83,10 +83,10 @@ pub const EVENTS: EventFlags = EventFlags::CREATE
     .union(EventFlags::ONDIR);
 
 /// How a group of the feed reports, and so how the events a frame carries
-/// are laid out: each change by its directory's handle and its name, and
-/// by the handle of what changed.
-pub const REPORTS: InitFlags = InitFlags::REPORT_FID
-    .union(InitFlags::REPORT_DIR_FID)
+/// are laid out, beside the handle of what changed, which every group
+/// reports: each change by its directory's handle and its name, and a name
+/// made, removed or moved by its file's handle too.
+pub const REPORTS: InitFlags = InitFlags::REPORT_DIR_FID
     .union(InitFlags::REPORT_NAME)
     .union(InitFlags::REPORT_TARGET_FID);
 

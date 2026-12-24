@@ -113,7 +113,7 @@ fn told(
         it_interval: every,
         it_value: every,
     };
-    let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC)?;
+    let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::empty())?;
     timerfd_settime(&timer, TimerfdTimerFlags::empty(), &set)?;
     let mut expired = [0_u8; 8];
     loop {

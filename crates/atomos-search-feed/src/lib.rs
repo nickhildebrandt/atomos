@@ -39,7 +39,6 @@
 #![forbid(unsafe_code)]
 
 use atomos_search_feed_interface::refusal::Refusal;
-use atomos_syscall::fs::fanotify;
 use atomos_syscall_process::Errno;
 
 pub mod grant;
@@ -78,7 +77,7 @@ pub enum Error {
     Framing(#[source] std::io::Error),
     /// What the group gave is no events as the kernel writes them.
     #[error("the group gave what is no events")]
-    Malformed(#[source] fanotify::Malformed),
+    Malformed(#[source] atomos_syscall::malformed::Malformed),
 }
 
 impl atomos_error::Sided for Error {

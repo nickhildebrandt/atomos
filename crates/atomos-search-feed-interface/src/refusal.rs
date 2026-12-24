@@ -212,10 +212,12 @@ impl Refusal {
             "MountsUnreadable" => Some(Self::MountsUnreadable),
             "Unexamined" => number("errno")
                 .and_then(|errno| i32::try_from(errno).ok())
-                .map(|errno| Self::Unexamined(Errno::from_raw_os_error(errno))),
+                .and_then(Errno::new)
+                .map(Self::Unexamined),
             "Kernel" => number("errno")
                 .and_then(|errno| i32::try_from(errno).ok())
-                .map(|errno| Self::Kernel(Errno::from_raw_os_error(errno))),
+                .and_then(Errno::new)
+                .map(Self::Kernel),
             _ => None,
         };
         refusal.unwrap_or_else(other)

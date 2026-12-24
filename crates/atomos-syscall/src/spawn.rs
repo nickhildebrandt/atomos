@@ -251,6 +251,7 @@ mod tests {
         // may: not close-on-exec, and not given.
         let leaked = crate::fs::open("/dev/null", OFlags::RDONLY, Mode::from_raw_mode(0))
             .expect("a descriptor of the parent's");
+        crate::io::fcntl_setfd(&leaked, FdFlags::empty()).expect("left open across exec");
         assert!(
             !fcntl_getfd(&leaked)
                 .expect("its flags")
