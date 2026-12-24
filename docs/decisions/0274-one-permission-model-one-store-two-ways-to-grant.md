@@ -13,7 +13,9 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md),
 [0227](0227-the-portal-front-end-is-atomos-s-own.md),
 [0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) ·
-**Amended by:** [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+**Amended by:** [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+[0298](0298-development-environments.md) (2026-12-24: the subject kind
+`environment:<name>`)
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
@@ -32,6 +34,17 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 > local network is a permission of each app, which the person grants and
 > takes back -- amending Q-595's fixed declaration in the app's profile,
 > as section 1 below still says (the block appnetgrant).
+>
+> **Amended 2026-12-24** ([decision 0298](0298-development-environments.md);
+> the owner, 2026-12-23 06:52 and 08:22, D-20261223-0652 and
+> D-20261223-0822-2): section 3 gains the kind `environment:<name>`, told
+> by a development environment's unit below `user-<uid>-app.slice` and
+> asked before `program:<path>`, which cannot tell an environment's
+> `/usr/bin/x` from the host's; granted by the person's consent alone, and
+> forgotten at the environment's `remove`. The kind is read by
+> `atomos-peer` from the unit in the block envrunner (roadmap M3.202, the
+> base, on any image); the mediators judge by it in the block envidentity
+> (roadmap M22.248, the desktop part).
 
 
 **Amended 2026-12-23** by [decision
@@ -175,6 +188,7 @@ unit; the QEMU claim of M22.175 proves it on a running machine.
 | `service:<unit>` | its system unit: under `/usr`, not transient, the pidfd alive (R22.35 whole, M22.2) | the project alone, never a sensor on a machine with persons; never asked |
 | `unit:<unit>` | a unit of the person's own manager that is no app's -- an image's user unit, or one the person started with `systemd-run --user` (the manager reads units from the image alone, R22.51) -- by its name, never a name `atomos_peer::unit` reads as an app's or a terminal's | the person's consent alone |
 | `transient:<unit>` | a unit the person's manager made at a call (`systemd-run --user`, `StartTransientUnit`), as the unit's `Transient` property says and never as its name looks: any later call may make one of that name doing anything else, so it is held "only this time" alone, never remembered | the person's consent alone, for the instance |
+| `environment:<name>` | *(amended 2026-12-24, decision 0298)* a development environment of the person's: any process beneath its unit `atomos-environment-<uid>-<name>.service` in `user-<uid>-app.slice`, as `atomos-peer` reads it from the unit -- the subtree, so that a sandboxed child of a program inside, and a container inside, are the environment too --, asked before `program:<path>`, which cannot tell an environment's `/usr/bin/x` from the host's | the person's consent alone; forgotten at the environment's `remove` |
 | `program:<path>` | a program the person runs outside a unit of their own -- a terminal's -- by its executable as the kernel names it, any bytes, written in systemd's escaped form (`\xNN` for every byte that is not printable ASCII, and for the space and the backslash, which the format's fields and the escape take): `T\xc3\xa9l\xc3\xa9chargements/rec` is asked and remembered like any other path | the person's consent alone |
 | `unlinked:<path>` | a program whose executable is no file's any more -- deleted since it started, or a `memfd` --, which the kernel names `<path> (deleted)`: nothing names it again, so it is held "only this time" alone and asked every time, never remembered | the person's consent alone, for the instance |
 
