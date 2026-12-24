@@ -765,6 +765,7 @@ dependencies = [
  "atomos-greeter-model",
  "atomos-hardware",
  "atomos-hardware-harness",
+ "atomos-http",
  "atomos-https",
  "atomos-image",
  "atomos-image-viewer-model",
@@ -945,10 +946,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-http"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-http",
  "atomos-secret",
  "thiserror",
  "ureq",
@@ -1945,6 +1954,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-hardware",
+ "atomos-http",
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",
@@ -1975,6 +1985,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-dns",
  "atomos-error",
+ "atomos-http",
  "atomos-image",
  "atomos-journal",
  "atomos-namespace",
