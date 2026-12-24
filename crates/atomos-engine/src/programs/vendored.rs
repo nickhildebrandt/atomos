@@ -22,8 +22,8 @@
 //!   hash before a byte of it was unpacked.
 
 use std::collections::BTreeMap;
-use std::io::Read as _;
 
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
 use atomos_modulekit::rootfs::Entry;
 
 use super::Error;
@@ -287,8 +287,13 @@ pub fn laid(
             .map_err(|why| refused(Unlaid::Unheld(why)))?;
         let folder = locked.folder();
         let mut left = LARGEST_UNPACKED;
-        let gzip =
-            flate2::read::GzDecoder::new(bytes.as_slice()).take(LARGEST_UNPACKED + (1 << 20));
+        // Its members to their bound, and a mebibyte for the tar's own
+        // records; a crate that decodes past them is refused, never cut.
+        let bounds = Bounds {
+            expanded_bytes: LARGEST_UNPACKED + (1 << 20),
+            memory_bytes: PRESET_MEMORY,
+        };
+        let gzip = Decoder::new(Gzip, bytes.as_slice(), bounds);
         let members = super::tarball(gzip, &folder, &mut left)
             .map_err(|why| refused(Unlaid::Unpacked(why)))?;
         files.insert(folder.clone(), Entry::directory(0o755));

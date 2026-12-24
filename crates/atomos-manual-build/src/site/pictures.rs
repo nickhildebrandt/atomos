@@ -13,7 +13,9 @@
 //! is also written as lossless WebP (RFC 9649), which a browser loads
 //! where it reads it, the PNG staying for one that does not.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
+
+use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, Zlib, decode};
 
 /// The widest and tallest picture read: more is no screenshot of a page.
 const LARGEST: u32 = 8_192;
@@ -143,11 +145,15 @@ pub(super) fn decoded(file: &[u8]) -> Result<Pixels, String> {
             "it is {width} by {height} pixels, and a picture of the site is 1 to {LARGEST} each way"
         ));
     }
-    let mut filtered = Vec::new();
-    flate2::read::ZlibDecoder::new(data.as_slice())
-        .read_to_end(&mut filtered)
-        .map_err(|error| format!("its pixels do not inflate: {}", atomos_error::said(&error)))?;
     let stride = width as usize * channels;
+    // Its rows, each its filter's byte and its pixels: no more, refused at
+    // the byte past them by the one bounded decoder.
+    let bounds = Bounds {
+        expanded_bytes: u64::from(height) * (stride as u64 + 1),
+        memory_bytes: PRESET_MEMORY,
+    };
+    let filtered = decode(Zlib, &data, bounds)
+        .map_err(|error| format!("its pixels do not inflate: {}", atomos_error::said(&error)))?;
     if filtered.len() != height as usize * (stride + 1) {
         return Err(format!(
             "its pixels are {} bytes, and its header says {}",
@@ -373,14 +379,23 @@ pub(super) fn resized(pixels: &Pixels, width: u32) -> Pixels {
 /// PPM, compressed by gzip (`atomos_testkit::screen::held_to`).
 pub(super) const SCREEN: &str = ".ppm.gz";
 
+/// The most a binary PPM's header takes: `P6`, a width and a height of at
+/// most ten digits each, `255`, and the white space after each.
+const PPM_HEADER: u64 = 2 + 10 + 10 + 3 + 4;
+
 /// The picture of the screen `file`, a binary PPM compressed by gzip as a
 /// QEMU test holds a screen to it -- `P6`, its width and height, the
 /// largest value 255, then three bytes a pixel, row after row -- or why it
 /// is none.
 fn screen(file: &[u8]) -> Result<Pixels, String> {
-    let mut ppm = Vec::new();
-    flate2::read::GzDecoder::new(file)
-        .read_to_end(&mut ppm)
+    // A header and three bytes a pixel of the largest picture a page holds,
+    // no more: refused at the byte past it by the one bounded decoder.
+    let largest = u64::from(LARGEST);
+    let bounds = Bounds {
+        expanded_bytes: PPM_HEADER + 3 * largest * largest,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let ppm = decode(Gzip, file, bounds)
         .map_err(|error| format!("it does not inflate: {}", atomos_error::said(&error)))?;
     // The header's four fields, each ended by one byte of white space.
     let mut fields = Vec::new();

@@ -31,6 +31,14 @@ scatters from 53 % to 161 %, so the gate takes the median of fifteen
 paired runs. What both processes spend together is 77 % to 95 % of the
 engine's alone.
 
+> **Amended 2026-12-24** (block budgetpaired; [the
+> appendix](#appendix-the-budgets-on-loaded-machines-and-measured-for-coverage-2026-12-24)):
+> the budgets are judged in every build but the one measured for
+> coverage, and listed there as ignored -- no longer in the `coverage`
+> stage beside `affected` -- and a share, its breaker's alike, is decided
+> by a sign test of its runs' median, from fifteen runs up to forty-five,
+> no longer by the median of fifteen, and the breaker's of three.
+
 ---
 
 ## Input and hardware
@@ -418,3 +426,135 @@ memory alone, which instrumented them all the same.
   and end, a few more for a decoder's first buffers -- is outside the
   share by its definition, and inside the first entry's budget.
 - Open: the release build's listing share on a machine of its own.
+
+## Appendix: the budgets on loaded machines and measured for coverage (2026-12-24)
+
+**The question** (block budgetpaired): the listing's breaker -- the
+listing done twice through the reader, half its speed -- failed four
+gates on 2026-12-23 and 24, judged by the median of three paired runs.
+Can three runs decide; is the build measured for coverage a place a
+budget can be judged in at all; and what decides a share on a loaded
+machine?
+
+**The failures**, each a stage 2 run on a shared build VM, the speeds of
+the breaker's three runs:
+
+| Gate | VM, load a processor | Stage | Listing once, fifteen runs | Twice, three runs |
+|---|---|---|---|---|
+| laptopcapture2b, 2026-12-23 17:20 | atomos-build11 | coverage | median 123 % (57 to 199) | 73, 95, 99 |
+| toolchainpin, 2026-12-23 18:32 | atomos-build5 | coverage | median 132 % (73 to 201) | 72, 96, 98 |
+| stage1cpugate, 2026-12-23 23:26 | atomos-build11, 1.95 | affected | median 127 % (46 to 236) | 21, 102, 124 |
+| ruleids, 2026-12-24 00:14 | atomos-build10, 2.17 | coverage | median 134 % (116 to 169) | 56, 101, 102 |
+
+**The runs.** The test's counts of each paired run -- the engine's
+process alone, through the reader, and the reader's, for the whole and
+the half archive -- printed by a line added for the measurement alone,
+run by `vm-run.sh`, the build for tests unless said; the load was made
+by running instances of the test side by side on top of the VM's own.
+Each row's runs are judged by the median of fifteen paired runs, and,
+for the breaker, again by the median of its first three; the first two
+rows ran before the breaker took fifteen, and judged it by three alone:
+
+| VM | Load | Instances x runs | Build | Listing once (tar / tar.zst), medians of 15 | Twice, medians of 15 | Twice, medians of 3 at 90 % or more |
+|---|---|---|---|---|---|---|
+| atomos-build12 | 0.5 a processor | 1 x 1 | tests | 126 / 138 % | -- | 0 of 1 (62 %) |
+| atomos-build3 | 13 to 18 | 1 x 8 | tests | 121 to 128 / 130 to 146 % | -- | 0 of 8 (60 to 76 %) |
+| atomos-build10 | 7 to 78 | 6 x 5 | tests | 117 to 159 / 114 to 191 % | 60 to 67 % | 0 of 30 |
+| atomos-build11 | 62 to 66 | 16 x 4 | tests | 115 to 158 / 113 to 179 % | 51 to 77 % | 4 of 64 |
+| atomos-build11 | 95 to 181 | 32 x 3 | tests | 112 to 155 / 115 to 193 % | 51 to 76 % | 1 of 96 |
+| atomos-build11 | 39 to 45 | 12 x 3 | measured for coverage | 114 to 126 / 121 to 140 % | 53 to 74 % | 0 of 36 |
+
+The extraction, in the 30 runs on atomos-build10: once 100 to 113 %
+(tar) and 97 to 110 % (tar.zst), twice 46 to 53 %.
+
+- **Three runs do not decide.** A single run of the listing done twice
+  read up to 141 % on a loaded machine; the median of three let the
+  breaker through in 5 of 160 runs at one to three loads a processor,
+  where the median of fifteen never did, in none of 226.
+- **The interference is the machine's, and it is not even.** A run's
+  count is near its floor or 1.5 to 1.7 times it, in episodes of tens
+  of milliseconds: another program on the processor's sibling, its
+  caches. The two sides of a pair meet different episodes, so a single
+  pair's share scatters; the pairing still helps: the share computed
+  from each count's median over the runs, or each count's least,
+  scattered as widely as the median of the pairs' shares, and further
+  for the Zstandard listing (91 % at the least where the pairs' median
+  read 114 %). The median of paired runs stays.
+- **The build measured for coverage** read the same shares as the build
+  for tests at a load of 39 to 45, the breaker's medians of three among
+  them: the 95 % to 102 % of three of the four failures were not made
+  again there. They came from the gates' coverage stage, the heaviest
+  run of stage 2. Whatever its counters do to a share on a machine that
+  loaded, a share there is the instrumented programs', which no person
+  runs: the budget is judged in every build but that one since, and
+  listed there as ignored (CONTRIBUTING §5d rules 33 and 45). Fifty runs
+  of the test built for coverage on atomos-build11 at a load of 343 --
+  five a processor -- each listed the three budgets as ignored, "a
+  performance budget: judged in a build not measured for coverage", and
+  passed.
+
+**Fifty runs of the whole file**, the breaker judged by the median of
+fifteen like the budget, ten instances side by side on atomos-build12
+at a load of 27 to 162 besides: 48 passed, every breaker beyond the
+share in 98 of the 99 it judged, the first entry at 1.3 to 3.0 ms of
+processor time at the 95th percentile. Two failed:
+
+- the listing done twice read 94 % at the median, its runs from 39 % to
+  141 % -- in the same run the listing once read 67 % to 242 %;
+- the extraction of the plain archive read 88 %, 8 of its 15 runs under
+  90 %, from 74 % to 115 %.
+
+Neither is noise a few more runs would average away within fifteen:
+each is a load that moved a test's runs far apart for minutes, the two
+processes through the reader -- which wake each other for every
+message -- losing more to it than the engine's process alone, or less.
+A median of a fixed count decides on such runs as on any.
+
+**The verdict since**: a sign test of the median, taken once there are
+fifteen runs and after each further one. Where the distribution-free
+99 % interval of the median -- for fifteen runs from the third least to
+the third most -- lies at the floor or above, the share is within;
+wholly below it, beyond. Where it holds the floor, the runs go on, to
+forty-five, whose median decides. A quiet machine decides after fifteen
+runs, as before; three runs never decide; the two failed runs above
+hold the floor inside their interval and would have gone on. The 99 %
+is each look's: of up to 31 looks, from fifteen runs to forty-five, an
+interval decides wrongly more often than one look's 1 in 200 a side,
+and less than the looks' sum, 9 % a side; a share at the floor itself
+mostly runs to forty-five, whose median decides it as a coin would.
+What the procedure is held to is measured, the fifty runs below.
+
+**Fifty runs of the whole file again**, with that verdict, the same ten
+instances on atomos-build12 at a load of 33 to 218 besides: all 50
+passed. Every breaker was beyond the share, the listing done twice at
+54 % to 72 %, the extraction done twice at 44 % to 54 %; the budgets
+read 109 % to 147 % (listing, tar), 122 % to 164 % (listing, tar.zst),
+96 % to 114 % (extraction, tar) and 94 % to 112 % (extraction,
+tar.zst), the first entry 1.4 to 2.9 ms at the 95th percentile. The
+listing went past fifteen runs in 6 of its 50 judgements, to at most 42;
+the extraction of the plain archive in 23, to 39; of the Zstandard one
+in 18, one of them to forty-five, whose median, 97 %, decided; the
+extraction done twice never. A run of the whole file took 189 to 638 s
+there, ten of them side by side, against 252 to 553 s before.
+
+**What follows:**
+
+- A budget of processor time is judged in every build but the one
+  measured for coverage, and listed there as ignored; the breaker is
+  judged as the budget is.
+- On a quiet machine a share is decided after fifteen paired runs, as
+  before; under load it takes more, and the extraction of a Zstandard
+  archive -- a tenth above the floor on a quiet machine -- is the share
+  a loaded machine brings near it.
+- The bounds of processor time that cite §5d rule 45 and still run in
+  the build measured for coverage were looked at: atomos-archive's
+  `tests/tar.rs` (the blocks of a tar read within an answer's timeout),
+  atomos-vault's `tests/vault.rs` (a costly vault refused within 5 s)
+  and atomos-engine's `tests/upstream.rs` (a build refused before any
+  download). Each is a bound orders of magnitude above the work that
+  finds a hang or a quadratic loop, no loss of speed, and covers lines
+  of its own: no budget, so each stays, as rule 45 now says.
+- What no number of runs makes load-invariant: a share of two processes
+  that wake each other against one process alone. Under a load that
+  holds for minutes the sign test runs to its forty-five and the median
+  decides, as a fixed count did.

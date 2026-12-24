@@ -65,8 +65,8 @@
 //! that ships its file.
 
 use std::collections::BTreeSet;
-use std::io::Read as _;
 
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
 use atomos_config::expectations::blocklist;
 use atomos_config::schema::Config;
 use atomos_error::said;
@@ -199,7 +199,9 @@ impl Module for Kernel {
 }
 
 /// The most a module may be once decompressed: twice the largest in
-/// Debian's kernel today, `amdgpu`'s 36 MiB, rounded up.
+/// Debian's kernel today, `amdgpu`'s 36 MiB, rounded up. A larger one is
+/// refused, never read cut short: an ELF object's section headers are at
+/// its end.
 const LARGEST_MODULE: u64 = 128 << 20;
 
 /// A module file of the tree: its path, as the tree keys it, and its name,
@@ -397,17 +399,16 @@ fn needs(image: &Rootfs, path: &str) -> Result<Vec<String>, Error> {
         .read(&format!("/{path}"))
         .ok_or_else(|| unsupported(format!("/{path} is a module that is no regular file")))?;
     let object = if file.starts_with(XZ) {
-        let mut object = Vec::new();
-        liblzma::read::XzDecoder::new(file)
-            .take(LARGEST_MODULE)
-            .read_to_end(&mut object)
-            .map_err(|error| {
-                unsupported(format!(
-                    "/{path} could not be decompressed: {}",
-                    said(&error)
-                ))
-            })?;
-        object
+        let bounds = Bounds {
+            expanded_bytes: LARGEST_MODULE,
+            memory_bytes: PRESET_MEMORY,
+        };
+        decode(Xz, file, bounds).map_err(|error| {
+            unsupported(format!(
+                "/{path} could not be decompressed: {}",
+                said(&error)
+            ))
+        })?
     } else {
         file.to_vec()
     };

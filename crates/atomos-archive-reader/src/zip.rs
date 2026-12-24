@@ -150,9 +150,10 @@ fn record(position: u64, file: &format::Entry) -> Record {
 }
 
 /// The data of `file`, decompressed and checked against its size and its
-/// CRC-32. A bzip2 or Zstandard entry is decoded here, by Debian's libbz2
-/// and libzstd as every such stream is (decision 0114); stored and
-/// deflated ones by the ZIP reader, through Debian's zlib.
+/// CRC-32. A bzip2 or Zstandard entry is decoded here, by the one bounded
+/// decoder held to the size, Debian's libbz2 and libzstd as every such
+/// stream is (decision 0114); stored and deflated ones by the ZIP reader,
+/// through the same decoder.
 fn data<'a, R: std::io::Read + Seek>(
     source: &'a mut R,
     file: &format::Entry,
@@ -163,5 +164,9 @@ fn data<'a, R: std::io::Read + Seek>(
         _ => return Ok(Box::new(file.data(source).map_err(failed)?)),
     };
     let raw = file.raw(source).map_err(failed)?;
-    Ok(Box::new(file.checked(decoding::decoder(compression, raw))))
+    Ok(Box::new(file.checked(decoding::decoder(
+        compression,
+        raw,
+        file.size,
+    ))))
 }

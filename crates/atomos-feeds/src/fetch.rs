@@ -24,8 +24,9 @@
 //! request's `Authorization` alone and are never said; TAXII has no
 //! validators of a version, and each run asks it whole.
 
-use std::io::Read as _;
 use std::time::Duration;
+
+use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 
 use crate::collection::{self, Collection};
 use crate::feed::{Feed, Format, HEAVIEST, UNPACKED};
@@ -313,14 +314,14 @@ pub fn page(
 ///
 /// [`Unpacking`]: no gzip, past [`UNPACKED`], or not UTF-8.
 pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
-    let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(packed)
-        .take(UNPACKED + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Unpacking::NoGzip)?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > UNPACKED {
-        return Err(Unpacking::TooLarge);
-    }
+    let bounds = Bounds {
+        expanded_bytes: UNPACKED,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let bytes = decode(Gzip, packed, bounds).map_err(|error| match error {
+        atomos_archive_decoder::Error::Expanded { .. } => Unpacking::TooLarge,
+        _ => Unpacking::NoGzip,
+    })?;
     String::from_utf8(bytes).map_err(|_| Unpacking::NoText)
 }
 

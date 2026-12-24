@@ -944,6 +944,12 @@ and the owner's amendment of decision 0114 on
 the Archive Manager's process into `atomos-archive-reader`, a helper of its
 own per open archive, confined as decision 0139 asks of every reader of
 what an app must not trust;
+and the owner's rule of 2026-12-20 that every reader of compressed data
+is held to one set of bounds (roadmap M4.80), which made every decoder of
+a compressed stream one leaf, `atomos-archive-decoder`, in place of the
+bound each reader wrote around its own -- a leaf beside the encoders' and
+separate from it, so that the Archive Manager's model still names no
+decoder;
 and [decision 0307](docs/decisions/0307-atomos-ledger-the-one-log-engine.md),
 which made every evidence path of atomos -- the brake's decisions, the
 journal's checkpoints, the project's acts, backups' provenance, the
@@ -1065,6 +1071,7 @@ can test.
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
+| `atomos-archive-decoder` | Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one |
 | `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
@@ -1614,7 +1621,8 @@ inherited from the workspace, each by the crate it is:
   CI's driver builds while `atomos-syscall` does not (decision 0200); a
   crate that names one of its items depends on it and names it there (§5d
   rule 11).
-- `atomos-archive` depends on nothing of this project. It is tar and ZIP,
+- `atomos-archive` depends on `atomos-archive-decoder` alone, which
+  inflates a ZIP entry's deflate. It is tar and ZIP,
   read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
   the layer reader (`atomos-oci`), the package reader and writer
   (`atomos-engine`, `atomos-modules`), the scan's OSV archive
@@ -1633,6 +1641,21 @@ inherited from the workspace, each by the crate it is:
   it; it does no input or output, so that a reader is held by its tests and
   its fuzz target alone. What it reads of the archive was verified first:
   the signature is the engine's to check (decision 0024).
+- `atomos-archive-decoder` depends on nothing of this project. It holds
+  every decoder of a compressed stream atomos reads, each held to a bound
+  of what the stream expands to and of the memory it takes (roadmap
+  M4.80): the OCI layer reader, the package, index, crate and toolchain
+  readers, the journal's reader, the kernel modules' reader, the feeds,
+  the forecasts and the scan's kept feeds, the image's squashfs, the ZIP
+  reader's deflate, the Archive Manager's reader, the manual's build and
+  the harness decode through it, and refuse the byte past their bound by
+  its one rule. A reader names its stream's format by a type, not a value,
+  so that a program links the libraries of the formats it reads and no
+  other. It is a crate beside the encoders' and separate from it, so that
+  the Archive Manager's model, which depends on those, can name no decoder
+  (decision 0114 as amended 2026-12-20); bzip2, which only the Archive
+  Manager reads, is its feature, so that no other program builds with
+  libbz2's headers. `atomos-archive` depends on it for ZIP's deflate.
 - `atomos-archive-encoder` depends on nothing of this project. It holds
   the compressions' encoders as a type of its own, and no decoder: the
   Archive Manager's model, which writes compressed archives and decodes
@@ -2642,8 +2665,17 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     with its topic: there is no `*_oracle.rs`. The one other reason is a
     measurement's, run by hand: `"a measurement: run it with --ignored when
     <when>"`; a test ignored for anything else is on `ci/ignore-reasons.tsv`
-    with why, a list that only shrinks. **A test that needs something
-    outside the machine** is behind the feature named for it — `network`,
+    with why, a list that only shrinks. A budget of processor time (rule
+    45) is ignored in the build measured for coverage alone, and with its
+    one reason: `#[cfg_attr(coverage, ignore = "a performance budget:
+    judged in a build not measured for coverage")]`; no other test is
+    ignored there, and none under another condition but a feature's in
+    a file the feature's rule below reads, a crate's `tests/` but its
+    goldens. The
+    check reads libtest's attributes; a `harness = false` target's
+    `with_ignored_flag`, and so `atomos_testkit::budget::trial`, it does
+    not read yet (roadmap M0.309). **A test that needs something outside
+    the machine** is behind the feature named for it — `network`,
     `qemu`, `kms` — once per file with `#![cfg(feature = "…")]`, or by
     `required-features` for a `harness = false` target. A measurement that
     asks services outside the host is behind `real-world` besides its
@@ -3034,8 +3066,34 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     takes to be long enough -- is a budget too, and is written away: the
     event waited for, or the deadline put beyond any delay. Each budget has
     its breaker in the test itself: the fault laid into the measured span,
-    work for a processor time, a timed wait for a trace. The bounds of
-    2026-12-21 and what became of each are measurement 0170's appendix.
+    work for a processor time, a timed wait for a trace -- judged as the
+    budget is, so that what decides the budget decides its breaker, and
+    never by a few runs: the archive reader's listing done twice, half its
+    speed, read within the share at the median of three paired runs in
+    five of 160 runs on loaded machines, at fifteen in none of 226. A
+    share of such runs is decided by a sign test of their median: from
+    fifteen runs on, each look's 99 % interval of the median, a run more
+    while it holds the floor, up to forty-five, whose median decides. Of
+    up to 31 looks, the chance that an interval decides wrongly is above
+    one look's 1 in 200 a side and below the looks' sum, 9 % a side; a
+    share at the floor itself mostly runs to forty-five, whose median
+    decides it as a coin would. The procedure's evidence is measured: 50
+    of 50 runs passed on a loaded machine, every breaker beyond
+    (measurement 0195's appendix of 2026-12-24). A budget of
+    processor time -- a cost or a share of speed the code is held to, not a
+    bound that ends a wait -- is judged in every build but the one measured
+    for coverage, whose every counter is processor time of its own: what the
+    budget counts there is the measurement's work beside the code's. It is
+    ignored there by rule 33's one form, or, as the trial of a `harness =
+    false` target, by `atomos_testkit::budget::trial`, so that the run lists
+    it as ignored rather than passed; the code's lines are covered by the
+    tests of its behaviour. A bound of processor time orders of magnitude
+    above the work, which finds a hang or a quadratic loop and no loss of
+    speed -- the tar reader's blocks within an answer's timeout, the vault's
+    refusal within five seconds, the engine's refused build before any
+    download -- is no budget: it runs in the build measured for coverage
+    too, whose lines it covers. The bounds of 2026-12-21 and what became of
+    each are measurement 0170's appendix.
 
 46. **A macro is for generated code and for clear repetition alone** (the
     owner's decision of 2026-12-21): the code a generator's macro writes --

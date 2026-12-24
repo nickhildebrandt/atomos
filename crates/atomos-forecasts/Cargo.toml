@@ -12,6 +12,10 @@ description = "The weather forecasts of a desktop machine (decision 0206): MET N
 # The persons' lines of /etc/passwd, read by the one reader of the account
 # databases (decision 0290).
 atomos-accounts = { workspace = true }
+# MET's answer accepted packed with gzip, unpacked by the one bounded
+# decoder (roadmap M4.80), Debian's zlib (decision 0039), as atomos-feeds
+# unpacks DB-IP's.
+atomos-archive-decoder = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
@@ -32,9 +36,6 @@ atomos-syscall-process = { workspace = true }
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# MET's answer accepted packed with gzip, unpacked by Debian's zlib, linked
-# dynamically (decision 0039), as atomos-feeds unpacks DB-IP's.
-flate2 = { workspace = true }
 # MET's answer read through serde's visitor of the fields it reads, so that
 # what the reader passes over is never held.
 serde = { workspace = true }
@@ -52,6 +53,8 @@ atomos-cryptography = { workspace = true }
 # What the program is linked against, how long a test waits, and the
 # publisher MET is stood for by.
 atomos-testkit = { workspace = true }
+# An answer packed with gzip, as MET packs it.
+flate2 = { workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are
 # fuzz/targets/read_forecasts_*.rs.
 proptest = { workspace = true }

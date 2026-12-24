@@ -32,19 +32,39 @@
 //! one. What a reader costs once an archive -- its process spawned,
 //! confined, killed and waited for, and its decoder's buffers first touched
 //! in a process of its own (measurement 0195) -- leaves the share, and is
-//! bounded by the first entry's budget. Each share is the median of paired
+//! bounded by the first entry's budget. Each share is judged on paired
 //! runs: in each, the engine's process alone and through the reader count
 //! the whole archive and then the half, one after the other, so that what
-//! loads the machine during a run loads both sides of it alike. Both sides
-//! are built alike, so that a build measured for coverage counts both
-//! slower; measurement 0195 found the share no lower in that build than in
-//! the plain one. A plain tar archive is the hardest case, its decoding
-//! nothing but a copy, so that the channel's share is the largest; a
-//! Zstandard one is a typical case.
+//! loads the machine during a run loads both sides of it alike. A share is
+//! decided by a sign test of its runs' median, once there are fifteen,
+//! after each: where that look's 99 % interval of the median leaves the
+//! floor; where a load that moved the runs apart keeps the floor inside it,
+//! by more runs, up to forty-five, whose median decides ([`verdict`]). Of
+//! up to 31 looks, an interval decides wrongly more often than one look's
+//! 1 in 200 a side, and less than the looks' sum, 9 % a side; a share at
+//! the floor itself mostly runs to forty-five, whose median decides it as
+//! a coin would. The procedure's evidence is measured: 50 of 50 runs on a
+//! loaded machine passed, every breaker beyond (measurement 0195's
+//! appendix of 2026-12-24). A plain
+//! tar archive is the hardest case, its decoding nothing but a copy, so
+//! that the channel's share is the largest; a Zstandard one is a typical
+//! case.
 //!
 //! Each budget has its breaker in its test (rule 45), work laid into the
 //! span counted: a reader that decodes a large file before the first entry,
-//! and the reader's listing and extraction done twice.
+//! and the reader's listing and extraction done twice -- half the speed --,
+//! each share judged as the budget's own is, so that what decides the
+//! budget decides its breaker.
+//!
+//! The budgets are judged in every build but the one measured for coverage
+//! (§5d rules 33 and 45): there every counter the code passes is processor
+//! time of its own, the measurement's rather than the reader's, and the
+//! libraries of C it does not instrument weigh less beside it -- a budget
+//! of the code shipped is measured on the code shipped. What failed the
+//! gates was no such build: the shares measured for coverage were those of
+//! the build that is not, and the cause was the median of three paired
+//! runs on a loaded machine (measurement 0195's appendix of 2026-12-24).
+//! The reader's lines are covered by the tests of its behaviour.
 
 mod common;
 
@@ -79,14 +99,19 @@ const FIRST_ENTRY: Duration = Duration::from_millis(10);
 /// least, in tenths.
 const SHARE: u32 = 9;
 
-/// The paired runs a share is the median of: fifteen, so that a reader
-/// whose runs fall under the share one time in four on a loaded machine --
-/// the worst measurement 0195 found -- still has its median there fewer
-/// than twice in a hundred gates.
+/// The paired runs a share is first judged on, a budget's and its
+/// breaker's alike ([`verdict`]).
 const RUNS: usize = 15;
 
-/// The paired runs a breaker's share is the median of.
-const BREAKER_RUNS: usize = 3;
+/// The paired runs a share takes at the most: where the interval of their
+/// median still holds the floor, the median of these decides.
+const MOST_RUNS: usize = 45;
+
+/// The chance one look's interval of a median leaves the median out on
+/// either side, as the share of all outcomes: one in two hundred, a 99 %
+/// interval. Over the looks from [`RUNS`] to [`MOST_RUNS`] the chance is
+/// more (the module's doc).
+const OUTSIDE: u128 = 200;
 
 /// The files of the measured archive: 48 MiB in 3072 files.
 const FILES: usize = 3072;
@@ -97,7 +122,15 @@ const FILE_BYTES: usize = 16 << 10;
 /// The bytes of the file the first entry's breaker decodes before it.
 const LARGE_BYTES: usize = 64 << 20;
 
+/// Verifies: REQ-CI-619. Technique: measured comparison (forty opens, the
+/// 95th percentile). Oracle: specification -- decision 0114's first entry
+/// within ten milliseconds, as amended 2026-12-20; its breaker a reader
+/// that decodes 64 MiB first.
 #[test]
+#[cfg_attr(
+    coverage,
+    ignore = "a performance budget: judged in a build not measured for coverage"
+)]
 fn the_first_entry_comes_within_its_budget() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let directory = scratch();
@@ -130,7 +163,16 @@ fn the_first_entry_comes_within_its_budget() {
     );
 }
 
+/// Verifies: REQ-CI-619. Technique: measured comparison (fifteen to
+/// forty-five paired runs, the whole archive and the half). Oracle:
+/// specification -- decision 0114's nine tenths of the speed in process,
+/// as amended 2026-12-20; its breaker the listing done twice, half the
+/// speed.
 #[test]
+#[cfg_attr(
+    coverage,
+    ignore = "a performance budget: judged in a build not measured for coverage"
+)]
 fn listing_keeps_nine_tenths_of_the_speed_in_process() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let measuring = Measuring::new();
@@ -154,24 +196,27 @@ fn listing_keeps_nine_tenths_of_the_speed_in_process() {
     let beyond = measuring.beyond(
         "listing",
         &[Compression::None, Compression::Zstd],
-        RUNS,
         listed(1),
     );
     assert!(beyond.is_empty(), "beyond the budget: {beyond:?}");
     // The breaker: the reader's listing done twice is counted beyond it.
-    let twice = measuring.beyond(
-        "listing twice",
-        &[Compression::None],
-        BREAKER_RUNS,
-        listed(2),
-    );
+    let twice = measuring.beyond("listing twice", &[Compression::None], listed(2));
     assert!(
         !twice.is_empty(),
         "a listing done twice through the reader was counted within the budget"
     );
 }
 
+/// Verifies: REQ-CI-619. Technique: measured comparison (fifteen to
+/// forty-five paired runs, the whole archive and the half). Oracle:
+/// specification -- decision 0114's nine tenths of the speed in process,
+/// as amended 2026-12-20; its breaker the extraction done twice, half the
+/// speed.
 #[test]
+#[cfg_attr(
+    coverage,
+    ignore = "a performance budget: judged in a build not measured for coverage"
+)]
 fn extraction_keeps_nine_tenths_of_the_speed_in_process() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let measuring = Measuring::new();
@@ -197,17 +242,11 @@ fn extraction_keeps_nine_tenths_of_the_speed_in_process() {
     let beyond = measuring.beyond(
         "extraction",
         &[Compression::None, Compression::Zstd],
-        RUNS,
         extracted(1),
     );
     assert!(beyond.is_empty(), "beyond the budget: {beyond:?}");
     // The breaker: the reader's extraction done twice is counted beyond it.
-    let twice = measuring.beyond(
-        "extraction twice",
-        &[Compression::None],
-        BREAKER_RUNS,
-        extracted(2),
-    );
+    let twice = measuring.beyond("extraction twice", &[Compression::None], extracted(2));
     assert!(
         !twice.is_empty(),
         "an extraction done twice through the reader was counted within the budget"
@@ -283,6 +322,71 @@ fn a_run_that_counted_no_time_through_the_reader_is_none_of_the_speed() {
     );
     let speeds = [empty.speed(), counted.speed(), counted.speed()];
     assert!(near(median(speeds.into_iter()), 90.0), "{speeds:?}");
+}
+
+/// Verifies: REQ-CI-619. Technique: boundary (the interval at the floor,
+/// one run short of it, holding it; too few runs; the most runs).
+/// Oracle: specification -- the sign test of a median, the binomial
+/// distribution's order statistics for fifteen and forty-five runs.
+#[test]
+fn a_share_is_decided_once_the_interval_of_its_median_leaves_the_floor() {
+    // Fifteen runs: the third least to the third most, 99.3 %; forty-five:
+    // the fourteenth, 99.3 %; seven runs have none.
+    assert_eq!(
+        [
+            interval_rank(7),
+            interval_rank(8),
+            interval_rank(15),
+            interval_rank(45)
+        ],
+        [0, 1, 3, 14]
+    );
+    let runs = |speeds: &[f64], times: usize| -> Vec<f64> {
+        speeds.iter().copied().cycle().take(times).collect()
+    };
+    let with = |few: &[f64], rest: f64| -> Vec<f64> {
+        few.iter()
+            .copied()
+            .chain(std::iter::repeat(rest))
+            .take(RUNS)
+            .collect()
+    };
+    // The least two may fall under the floor: the third least decides, at
+    // the floor itself within.
+    let within = with(&[80.0, 85.0, 90.0], 120.0);
+    let by_interval = |judged| Some((judged, Decided::Interval));
+    assert_eq!(verdict(&within), by_interval(Verdict::Within), "{within:?}");
+    let short = with(&[80.0, 85.0, 89.0], 120.0);
+    assert_eq!(verdict(&short), None, "{short:?}");
+    // And the most two may lie over it: the third most decides.
+    let beyond = with(&[100.0, 95.0, 89.0], 60.0);
+    assert_eq!(verdict(&beyond), by_interval(Verdict::Beyond), "{beyond:?}");
+    // A machine whose load moved the runs apart: run 7.1 of the 2026-12-24
+    // proof, whose median of fifteen, 88 %, failed the gate.
+    let apart = [
+        74.0, 75.0, 77.0, 79.0, 80.0, 82.0, 85.0, 88.0, 97.0, 100.0, 103.0, 105.0, 105.0, 106.0,
+        115.0,
+    ];
+    assert_eq!(verdict(&apart), None);
+    assert_eq!(verdict(&runs(&apart, MOST_RUNS - 1)), None);
+    assert_eq!(
+        verdict(&runs(&apart, MOST_RUNS)),
+        Some((Verdict::Beyond, Decided::Median))
+    );
+    let mut above = apart;
+    above[7] = 90.0;
+    assert_eq!(
+        verdict(&runs(&above, MOST_RUNS)),
+        Some((Verdict::Within, Decided::Median))
+    );
+    // An interval that leaves the floor at the last run decides itself.
+    let late = with(&[80.0, 85.0, 90.0], 120.0)
+        .into_iter()
+        .chain(std::iter::repeat_n(120.0, MOST_RUNS - RUNS))
+        .collect::<Vec<f64>>();
+    assert_eq!(verdict(&late), by_interval(Verdict::Within));
+    // Three runs never decide, however far from the floor.
+    assert_eq!(verdict(&[56.0, 101.0, 102.0]), None);
 }
 
 /// The median of `values` -- of an even count, the lower of the middle
@@ -369,8 +473,8 @@ impl Measuring {
     }
 
     /// The shares of `runs` paired runs of `counted` -- [`compared`]'s
-    /// counts on one measured archive -- on the archives of `compression`:
-    /// in each, the whole archive and then the half.
+    /// counts on one measured archive -- on the archives of `compression`
+    /// ([`pair`]).
     fn paired(
         &self,
         compression: Compression,
@@ -378,17 +482,12 @@ impl Measuring {
         counted: &mut impl FnMut(&Measured) -> [Duration; 3],
     ) -> Vec<Share> {
         let archives = self.archives(compression);
-        (0..runs)
-            .map(|_| {
-                let [whole, half] = [0, 1].map(|at| counted(&archives[at]));
-                Share::of(whole, half)
-            })
-            .collect()
+        (0..runs).map(|_| pair(&archives, counted)).collect()
     }
 
     /// What of `work` went beyond the share, on each of `compressions`:
-    /// the median speed of `runs` paired runs of `counted`
-    /// ([`Measuring::paired`]).
+    /// paired runs of `counted` ([`pair`]), as many as their [`verdict`]
+    /// takes.
     #[expect(
         clippy::print_stderr,
         reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -397,12 +496,19 @@ impl Measuring {
         &self,
         work: &str,
         compressions: &[Compression],
-        runs: usize,
         mut counted: impl FnMut(&Measured) -> [Duration; 3],
     ) -> Vec<String> {
         let mut beyond = Vec::new();
         for &compression in compressions {
-            let shares = self.paired(compression, runs, &mut counted);
+            let archives = self.archives(compression);
+            let mut shares: Vec<Share> = (0..RUNS).map(|_| pair(&archives, &mut counted)).collect();
+            let (judged, decided) = loop {
+                let speeds: Vec<f64> = shares.iter().map(|share| share.speed()).collect();
+                if let Some(verdict) = verdict(&speeds) {
+                    break verdict;
+                }
+                shares.push(pair(&archives, &mut counted));
+            };
             // The reader's own time counted, whether it was started for the
             // work or ran before it.
             let reader = median(shares.iter().map(|share| share.reader.as_secs_f64()));
@@ -412,22 +518,103 @@ impl Measuring {
             );
             let speed = median(shares.iter().map(|share| share.speed()));
             let name = extension(compression).trim_start_matches('.');
+            let runs = shares.len();
+            let decided = match decided {
+                Decided::Interval => "decided by the look's 99 % interval of their median",
+                Decided::Median => {
+                    "the 99 % interval of their median holding the floor, decided by the median"
+                }
+            };
             eprintln!(
-                "{name}: {work} of the second half of the files, {runs} paired runs: speed {}; \
-                 cost {}",
+                "{name}: {work} of the second half of the files, {runs} paired runs, {decided}: \
+                 speed {}; cost {}",
                 spread(shares.iter().map(|share| share.speed())),
                 spread(shares.iter().map(|share| share.cost()))
             );
-            if speed * 10.0 < f64::from(SHARE) * 100.0 {
+            if judged == Verdict::Beyond {
                 beyond.push(format!(
                     "{name}: {work} of the second half of the files kept {speed:.0} % of the \
-                     speed in the engine's process alone, at the median of {runs} paired runs: \
-                     {shares:?}"
+                     speed in the engine's process alone, at the median of {runs} paired runs, \
+                     {decided}: {shares:?}"
                 ));
             }
         }
         beyond
     }
+}
+
+/// A paired run of `counted` on `archives`, the whole archive and then the
+/// half: the share of what grows with it.
+fn pair(archives: &[Measured; 2], counted: &mut impl FnMut(&Measured) -> [Duration; 3]) -> Share {
+    let [whole, half] = [0, 1].map(|at| counted(&archives[at]));
+    Share::of(whole, half)
+}
+
+/// A share's verdict against its floor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    /// At least the floor.
+    Within,
+    /// Below it.
+    Beyond,
+}
+
+/// What decided a share's verdict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Decided {
+    /// The look's 99 % interval of the runs' median, wholly on one side of
+    /// the floor.
+    Interval,
+    /// The median of [`MOST_RUNS`] runs, their interval holding the floor.
+    Median,
+}
+
+/// The verdict the `speeds` of paired runs, in per cent, give against the
+/// floor of [`SHARE`] tenths: where this look's distribution-free 99 %
+/// interval of their median lies at the floor or above, within; wholly below it,
+/// beyond; where it holds the floor, none -- a machine whose load moved
+/// the runs too far apart to say -- until [`MOST_RUNS`] runs, whose median
+/// decides. A sign test of the median, taken after each run once there are
+/// [`RUNS`]: a quiet machine decides after the first fifteen, a loaded one
+/// takes more, and three runs never decide.
+fn verdict(speeds: &[f64]) -> Option<(Verdict, Decided)> {
+    let floor = f64::from(SHARE) * 10.0;
+    let judged = |speed: f64| {
+        if speed < floor {
+            Verdict::Beyond
+        } else {
+            Verdict::Within
+        }
+    };
+    let mut sorted = speeds.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let rank = interval_rank(sorted.len());
+    if rank > 0 {
+        let (least, most) = (sorted[rank - 1], sorted[sorted.len() - rank]);
+        if judged(least) == judged(most) {
+            return Some((judged(least), Decided::Interval));
+        }
+    }
+    (sorted.len() >= MOST_RUNS).then(|| (judged(median(sorted.into_iter())), Decided::Median))
+}
+
+/// The rank, from the least, of the lower end of the 99 % interval of the
+/// median of `runs` values -- and from the most, of its upper end: the
+/// highest whose values below it, as many or fewer, a median falls among by
+/// chance no more than once in [`OUTSIDE`] (the binomial distribution of a
+/// half); none, 0, where even the least is more likely.
+fn interval_rank(runs: usize) -> usize {
+    let outcomes = 1_u128 << runs;
+    let mut ways = 1_u128;
+    let mut below = 0_u128;
+    for rank in 0..runs {
+        below += ways;
+        if below * OUTSIDE > outcomes {
+            return rank;
+        }
+        ways = ways * (runs - rank) as u128 / (rank + 1) as u128;
+    }
+    runs
 }
 
 /// What grows with an archive, counted by [`compared`] on the whole
@@ -649,7 +836,11 @@ fn fresh(folder: &Path) {
 /// entry path, and their listing, of `files` files.
 fn listed_in_process(path: &Path, compression: Compression, files: usize) {
     let file = fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut archive = Reader::new(decoding::decoder(compression, BufReader::new(file)));
+    let mut archive = Reader::new(decoding::decoder(
+        compression,
+        BufReader::new(file),
+        decoding::STREAMED,
+    ));
     let limits = Limits::default();
     let mut entries = Vec::new();
     while let Some(member) = archive
@@ -680,7 +871,11 @@ fn listed_in_process(path: &Path, compression: Compression, files: usize) {
 /// staged, dated and published in one batch, and its folders dated last.
 fn extracted_in_process(path: &Path, compression: Compression, out: &Path) {
     let file = fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut archive = Reader::new(decoding::decoder(compression, BufReader::new(file)));
+    let mut archive = Reader::new(decoding::decoder(
+        compression,
+        BufReader::new(file),
+        decoding::STREAMED,
+    ));
     let destination = Destination::open(out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let limits = Limits::default();
     let mut batch = destination.batch(None);

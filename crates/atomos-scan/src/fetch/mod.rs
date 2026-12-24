@@ -445,6 +445,7 @@ impl Keeper {
                 &mut body,
                 self.store.writing()?,
                 arrival::handled(feed.form(), encoded, nvd),
+                arrival::ARRIVING,
             )
             .map_err(|unreceived| self.unreceived(feed, unreceived))?;
             let Received {

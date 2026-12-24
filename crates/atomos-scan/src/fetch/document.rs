@@ -7,6 +7,7 @@
 use std::io::{BufRead, BufReader, Read};
 use std::time::SystemTime;
 
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
 use atomos_cache::{Payload, Store};
 
 use super::Error;
@@ -40,6 +41,16 @@ impl<R: Read> Hashing<R> {
         std::io::copy(&mut self, &mut std::io::sink())?;
         Ok(self.digest.finish())
     }
+}
+
+/// `packed`, gzip, unpacked as it is read by the one bounded decoder: to
+/// [`UNPACKED`] at most, and refused past it, never read cut short.
+fn unpacking<'a>(packed: impl Read + 'a) -> Decoder<'a> {
+    let bounds = Bounds {
+        expanded_bytes: UNPACKED,
+        memory_bytes: PRESET_MEMORY,
+    };
+    Decoder::new(Gzip, packed, bounds)
 }
 
 /// `kept`'s document, from the store: none where it is not kept, or is
@@ -90,14 +101,12 @@ pub(super) fn parsed<T, E: std::error::Error>(
     };
     let payload = BufReader::new(payload(store, kept)?);
     let (parsed, read) = if form == Form::Json {
-        let mut document = Hashing::new(flate2::read::MultiGzDecoder::new(payload), UNPACKED);
+        let mut document = Hashing::new(unpacking(payload), UNPACKED);
         let parsed = parse(&mut BufReader::new(&mut document));
         (parsed, document.finished())
     } else {
         let mut document = Hashing::new(payload, ARRIVING);
-        let parsed = parse(&mut BufReader::new(
-            flate2::read::MultiGzDecoder::new(&mut document).take(UNPACKED),
-        ));
+        let parsed = parse(&mut BufReader::new(unpacking(&mut document)));
         (parsed, document.finished())
     };
     if !held(read, kept) {
@@ -115,8 +124,9 @@ pub(super) fn parsed<T, E: std::error::Error>(
 /// Whether `kept`'s gzip file unpacks, to its end and within its bound.
 fn unpacks(store: &Store, kept: &Kept) -> bool {
     payload(store, kept).is_ok_and(|payload| {
-        let mut unpacked = flate2::read::MultiGzDecoder::new(BufReader::new(payload));
-        Hashing::new(&mut unpacked, UNPACKED).finished().is_ok()
+        Hashing::new(unpacking(payload), UNPACKED)
+            .finished()
+            .is_ok()
     })
 }
 

@@ -1,93 +1,58 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The streams around an archive, decoded: each compression by its
-//! library, Debian's zlib, libbz2, liblzma and libzstd (decisions 0039 and
-//! 0114) -- in the reader alone, which decodes what the engine must not
-//! (decision 0114 as amended 2026-12-20).
+//! The streams around an archive, decoded by the one bounded decoder of
+//! atomos, `atomos-archive-decoder` -- each compression by its library,
+//! Debian's zlib, libbz2, liblzma and libzstd (decisions 0039 and 0114) --
+//! in the reader alone, which decodes what the engine must not (decision
+//! 0114 as amended 2026-12-20).
 
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::Read;
 
-use atomos_archive_manager_model::control::PIECE;
+use atomos_archive_decoder::{Bounds, Bzip2, Decoder, Gzip, Lzma, Plain, Xz, Zstd};
 use atomos_archive_manager_model::format::Compression;
 
 /// The memory a decoder may take: xz's and lzma's largest preset needs 65
-/// MiB to decode, and a stream that asks for more than a gibibyte is
-/// refused rather than allowed to take the reader's memory, which its
-/// limit of address space holds to a gibibyte and a margin
-/// ([`crate::LIMITS`]).
+/// MiB to decode, and a stream that asks for more than a gibibyte -- an xz
+/// or lzma dictionary, a Zstandard window -- is refused rather than allowed
+/// to take the reader's memory, which its limit of address space holds to a
+/// gibibyte and a margin ([`crate::LIMITS`]); one that asks for nearly a
+/// gibibyte may meet that limit first, and is refused as memory the
+/// library could not take.
 pub const DECODER_MEMORY: u64 = 1 << 30;
 
-/// The decoded stream of `reader`, compressed as said. A gzip, bzip2 or xz
+/// What the stream around an archive, or a file compressed alone, may
+/// decode to here: no bound of the reader's own (the coordinator's ruling
+/// of 2026-12-24 on roadmap M4.171). A Zstandard stream of 1 MiB can decode
+/// to about 30 GB, and listing or testing it decodes all of that; what
+/// holds the reader then is that it is confined, takes bounded memory
+/// ([`DECODER_MEMORY`]), says its progress as it goes, and is ended by the
+/// person's cancel. A bound of the ratio would refuse real archives as
+/// well: an archive of an empty disk's image passes any ratio one would
+/// pick today, so a bound for listing and testing, its ratio measured on
+/// real archives, disk images among them, is roadmap M4.80's. Extracting,
+/// the engine refuses what the destination cannot hold before a byte is
+/// written, and holds a file of unsaid size to the room left, refused there
+/// before the file system fills (REQ-SEC-24); it stops a stream that says
+/// more than its header did (decision 0135 §6, the tar reader's bounds),
+/// and a ZIP entry's data is held to the size its directory names.
+pub const STREAMED: u64 = u64::MAX;
+
+/// The decoded stream of `reader`, compressed as said, handing on at most
+/// `expanded` bytes and refusing the byte past them. A gzip, bzip2 or xz
 /// file of several members is read whole, as their programs read it. A
 /// decoder that cannot start -- its library had no memory for it -- is a
 /// stream whose first read fails, as a damaged one would.
-#[must_use]
-pub fn decoder<'a>(compression: Compression, reader: impl Read + 'a) -> Box<dyn Read + 'a> {
+pub fn decoder<'a>(compression: Compression, reader: impl Read + 'a, expanded: u64) -> Decoder<'a> {
+    let bounds = Bounds {
+        expanded_bytes: expanded,
+        memory_bytes: DECODER_MEMORY,
+    };
     match compression {
-        Compression::None => Box::new(reader),
-        Compression::Gzip => Box::new(flate2::read::MultiGzDecoder::new(reader)),
-        Compression::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(reader)),
-        Compression::Xz => streamed(
-            reader,
-            liblzma::stream::Stream::new_stream_decoder(
-                DECODER_MEMORY,
-                liblzma::stream::CONCATENATED,
-            ),
-        ),
-        Compression::Lzma => streamed(
-            reader,
-            liblzma::stream::Stream::new_lzma_decoder(DECODER_MEMORY),
-        ),
-        Compression::Zstd => zstd_decoder(zstd::stream::read::Decoder::with_buffer(
-            BufReader::with_capacity(PIECE, reader),
-        )),
-    }
-}
-
-/// The xz or lzma stream of `reader` through the decoder `made`.
-fn streamed<'a>(
-    reader: impl Read + 'a,
-    made: Result<liblzma::stream::Stream, liblzma::stream::Error>,
-) -> Box<dyn Read + 'a> {
-    match made {
-        Ok(stream) => Box::new(liblzma::read::XzDecoder::new_stream(reader, stream)),
-        Err(error) => Box::new(Failing(Some(error.into()))),
-    }
-}
-
-/// The Zstandard decoder `made`.
-fn zstd_decoder<'a, R: BufRead + 'a>(
-    made: Result<zstd::stream::read::Decoder<'static, R>, io::Error>,
-) -> Box<dyn Read + 'a> {
-    match made {
-        Ok(decoder) => Box::new(decoder),
-        Err(error) => Box::new(Failing(Some(error))),
-    }
-}
-
-/// A stream whose decoder could not start: its first read says why, and it
-/// is over after.
-struct Failing(Option<io::Error>);
-
-impl Read for Failing {
-    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-        self.0.take().map_or(Ok(0), Err)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::io::{self, Read};
-
-    use super::{streamed, zstd_decoder};
-
-    #[test]
-    fn a_decoder_that_cannot_start_fails_its_first_read() {
-        let mut failed = streamed(&b""[..], Err(liblzma::stream::Error::Mem));
-        let mut buffer = [0_u8; 4];
-        assert!(failed.read(&mut buffer).is_err());
-        assert_eq!(failed.read(&mut buffer).ok(), Some(0));
-        let mut failed = zstd_decoder::<&[u8]>(Err(io::Error::other("no memory")));
-        assert!(failed.read(&mut buffer).is_err());
+        Compression::None => Decoder::new(Plain, reader, bounds),
+        Compression::Gzip => Decoder::new(Gzip, reader, bounds),
+        Compression::Bzip2 => Decoder::new(Bzip2, reader, bounds),
+        Compression::Xz => Decoder::new(Xz, reader, bounds),
+        Compression::Lzma => Decoder::new(Lzma, reader, bounds),
+        Compression::Zstd => Decoder::new(Zstd, reader, bounds),
     }
 }

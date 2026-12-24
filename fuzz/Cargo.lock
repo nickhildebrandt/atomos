@@ -96,8 +96,20 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "flate2",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-archive-decoder"
+version = "0.1.0"
+dependencies = [
+ "bzip2",
+ "flate2",
+ "liblzma",
+ "thiserror",
+ "zstd",
 ]
 
 [[package]]
@@ -129,14 +141,11 @@ name = "atomos-archive-reader"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-archive-manager-model",
  "atomos-confinement",
  "atomos-error",
  "atomos-syscall",
- "bzip2",
- "flate2",
- "liblzma",
- "zstd",
 ]
 
 [[package]]
@@ -449,6 +458,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-cache",
  "atomos-cargo-configuration",
  "atomos-catalogue",
@@ -472,9 +482,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-yaml",
- "flate2",
  "hex",
- "liblzma",
  "serde",
  "serde_json",
  "thiserror",
@@ -517,6 +525,7 @@ dependencies = [
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -526,7 +535,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
- "flate2",
  "serde_json",
  "thiserror",
  "ureq",
@@ -563,6 +571,7 @@ name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-archive-decoder",
  "atomos-error",
  "atomos-https",
  "atomos-journal",
@@ -571,7 +580,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-varlink",
  "atomos-version",
- "flate2",
  "serde",
  "serde_json",
  "thiserror",
@@ -595,6 +603,7 @@ dependencies = [
  "afl",
  "atomos-accounts",
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-archive-manager-model",
  "atomos-archive-reader",
  "atomos-brake",
@@ -715,7 +724,6 @@ dependencies = [
  "atomos-weather-model",
  "atomos-xml",
  "atomos-yaml",
- "flate2",
  "jiff",
  "serde",
  "serde_json",
@@ -804,6 +812,7 @@ dependencies = [
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-init",
@@ -1043,6 +1052,7 @@ dependencies = [
 name = "atomos-node"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
@@ -1052,10 +1062,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "hex",
- "liblzma",
  "thiserror",
  "ureq",
- "zstd",
 ]
 
 [[package]]
@@ -1076,13 +1084,13 @@ name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-cache",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
  "atomos-secret",
  "atomos-syscall",
- "flate2",
  "hex",
  "serde",
  "serde_json",
@@ -1353,6 +1361,7 @@ name = "atomos-scan"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-cache",
  "atomos-catalogue",
  "atomos-config",
@@ -1600,6 +1609,7 @@ name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-bus",
  "atomos-cryptography",
  "atomos-dbus",

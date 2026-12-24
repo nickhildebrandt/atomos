@@ -37,6 +37,8 @@ mod directory;
 mod inode;
 pub mod metadata;
 
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+
 pub use directory::Unnameable;
 pub use tables::{Attribute, Undescribable};
 pub use write::{BLOCK_SIZE, Content, Error, Node, Tree, write};
@@ -54,11 +56,12 @@ pub struct Uncompressed {
 /// A block that could not be decompressed within its limit.
 #[derive(Debug, thiserror::Error)]
 pub enum Undecompressed {
-    /// The decompressor refused the data.
-    #[error("{why}")]
+    /// The decompressor refused the data: its refusal, and the library's
+    /// word beneath it.
+    #[error(transparent)]
     Refused {
         /// What the decompressor said.
-        why: std::io::Error,
+        why: atomos_archive_decoder::Error,
     },
     /// The data decompresses to more than it may.
     #[error("decompresses to more than {limit} bytes")]
@@ -171,22 +174,16 @@ impl Compressor for Zstd {
 
 impl Decompressor for Zstd {
     fn decompress(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, Undecompressed> {
-        use std::io::Read as _;
-
-        let refused = |why| Undecompressed::Refused { why };
-        let mut decoder = zstd::stream::Decoder::new(data).map_err(refused)?;
-        let mut out = Vec::new();
-        // One byte past the limit, so that reaching it is distinguishable from
-        // a block that happens to be exactly that long.
-        decoder
-            .by_ref()
-            .take(limit as u64 + 1)
-            .read_to_end(&mut out)
-            .map_err(refused)?;
-        if out.len() > limit {
-            return Err(Undecompressed::Overlong { limit });
-        }
-        Ok(out)
+        // Refused at the byte past the limit by the one bounded decoder, so
+        // that reaching it is told apart from a block exactly that long.
+        let bounds = Bounds {
+            expanded_bytes: u64::try_from(limit).unwrap_or(u64::MAX),
+            memory_bytes: PRESET_MEMORY,
+        };
+        decode(atomos_archive_decoder::Zstd, data, bounds).map_err(|why| match why {
+            atomos_archive_decoder::Error::Expanded { .. } => Undecompressed::Overlong { limit },
+            why => Undecompressed::Refused { why },
+        })
     }
 }
 
