@@ -4185,3 +4185,7 @@ path = "targets/read_pipewire_configuration.rs"
 [[bin]]
 name = "read_wireplumber_configuration"
 path = "targets/read_wireplumber_configuration.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"

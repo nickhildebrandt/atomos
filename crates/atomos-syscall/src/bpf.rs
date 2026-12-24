@@ -506,6 +506,29 @@ impl Program {
         Ok(u64::from_be_bytes(tag))
     }
 
+    /// `bpf(BPF_OBJ_GET_INFO_BY_FD)`: the name the program was loaded with,
+    /// up to its NUL -- what `ip -details link show` says after `name`.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: [`Errno::INVAL`] where it is no program.
+    #[doc(alias = "BPF_OBJ_GET_INFO_BY_FD")]
+    pub fn name(&self) -> Result<String, Errno> {
+        // `struct bpf_prog_info` up to the end of its name: the name's
+        // sixteen bytes at 64, after the lengths, the instructions' places,
+        // the load time, its creator, and the maps' count and place.
+        let mut information = [0_u8; 80];
+        if information_of(self.fd.as_fd(), &mut information)? < 80 {
+            return Err(Errno::INVAL);
+        }
+        let name = &information[64..];
+        let end = name
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(name.len());
+        Ok(String::from_utf8_lossy(&name[..end]).into_owned())
+    }
+
     /// `bpf(BPF_PROG_TEST_RUN)`: the program run `repeat` times on `data`,
     /// in the context `context`, on the maps it was loaded with.
     ///

@@ -157,10 +157,13 @@ atomos-mounts = { workspace = true }
 atomos-namespace = { workspace = true }
 # Every socket of the machine and its links and addresses, read by the
 # one netlink layer (decision 0312) for the inventory of the machine's
-# sockets and their units (roadmap M3.170); and a WireGuard device read
+# sockets and their units (roadmap M3.170); a WireGuard device read
 # and set over its generic family by the one codec, on a socket of the
 # daemon's own (`wireguard-listens`, `wireguard-keyed`, `wireguard-peer`
-# and their breakers; roadmap M21.10), no `wg` in any image.
+# and their breakers; roadmap M21.10), no `wg` in any image; and the
+# kernel's links, addresses and routes over route netlink, each request
+# framed and its answer read by the same layer: iproute2 leaves the
+# image with Debian (decision 0300).
 atomos-netlink = { workspace = true }
 # NTS's key exchange records and NTP's packets, which the daemon's own
 # client composes to ask a clock of the machine's as a device does

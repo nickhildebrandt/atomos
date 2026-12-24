@@ -436,6 +436,8 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         address: None,
         permanent_address: None,
         bond_address: None,
+        framing: atomos_netlink::route::Framing::Ethernet,
+        xdp: None,
     }
 }
 
@@ -475,18 +477,21 @@ fn a_link_the_plan_does_not_declare_is_foreign_and_said_as_the_kernel_says_it() 
             local: prefix("172.17.0.1/16"),
             protocol: 0,
             failed: false,
+            global: true,
         },
         KernelAddress {
             link: 103,
             local: prefix("fd00:17::1/64"),
             protocol: 0,
             failed: true,
+            global: true,
         },
         KernelAddress {
             link: 103,
             local: prefix("172.16.0.1/16"),
             protocol: 0,
             failed: false,
+            global: true,
         },
     ]);
     let objects = objects_of(&observed, &leased(), &Enforcement::default());
@@ -750,6 +755,7 @@ fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
         local: prefix("100.64.0.2/32"),
         protocol: 0,
         failed: false,
+        global: true,
     });
     let addressed = session(&observed);
     assert!(addressed.configured);

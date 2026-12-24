@@ -8,7 +8,7 @@ mod common;
 
 use atomos_config::expectations::{
     Breaker, Check, Expectation, HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, Level,
-    MEMORY_COMMAND_LINE, Origin, derive,
+    MEMORY_COMMAND_LINE, Origin, Shared, derive,
 };
 use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use atomos_config::memory::{Shares, survivors};
@@ -255,10 +255,6 @@ fn a_seat_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_the_s
         // the slice.
         for (id, share) in [
             (
-                "memory:logins/bounded",
-                "-ge 59 ] && [ \\\"$share\\\" -le 60 ]",
-            ),
-            (
                 "memory:logins/swap",
                 "-ge 14 ] && [ \\\"$share\\\" -le 15 ]",
             ),
@@ -288,6 +284,17 @@ fn a_seat_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_the_s
                 "{what}, {id}"
             );
         }
+        // What every login together may hold is read by the daemon, from
+        // outside any login: the slice's own file.
+        assert_eq!(
+            claim(&asked, "memory:logins/bounded").check,
+            Check::MemoryShare {
+                of: Shared::File("/sys/fs/cgroup/user.slice/memory.max".to_owned()),
+                least: 59,
+                most: 60,
+            },
+            "{what}"
+        );
         // Followed from the seat session's block, and said so; a login's
         // own bound is every machine's.
         let block = SeatSession::of(&alone(source).expect("accepted"))
@@ -601,7 +608,9 @@ fn without_a_seat_session_nothing_is_kept_and_nothing_swapped() {
         assert!(!ids.contains(&absent), "{absent} in {ids:?}");
     }
     assert!(
-        script(&asked, "memory:logins/bounded").contains("-ge 24 ] && [ \\\"$share\\\" -le 25 ]")
+        script(&asked, "memory:logins/bounded").contains("least: 24, most: 25"),
+        "{}",
+        script(&asked, "memory:logins/bounded")
     );
     assert!(script(&asked, "memory:logins/swap").contains("memory.swap.max)\\\" = 0 ]"));
     let breaker = format!("{:?}", claim(&asked, "memory:logins/swap").breaker);

@@ -578,6 +578,8 @@ impl Hosted {
                 permanent_address: None,
                 bond_address: None,
                 medium: atomos_netlink::route::Medium::Shared,
+                framing: atomos_netlink::route::Framing::Ethernet,
+                xdp: None,
             }],
             ..Observed::default()
         };

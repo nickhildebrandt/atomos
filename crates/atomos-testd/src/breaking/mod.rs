@@ -377,15 +377,32 @@ fn stopped_and(
 /// untouched; a directory taken away in part filled again from the copy,
 /// which is kept whole until it is.
 fn copied_aside(back: &Path, aside: &Path) -> Result<Undo, String> {
+    let [(copies, uncopies), (takes, puts_back)] = copied_aside_s(back, aside);
+    scripted(&copies, uncopies)?;
+    scripted(&takes, puts_back)
+}
+
+/// Where a path is moved aside to: beside it, its name marked.
+fn aside_of(path: &Path) -> PathBuf {
+    let mut aside = path.as_os_str().to_owned();
+    aside.push(".atomos-broken");
+    PathBuf::from(aside)
+}
+
+/// The scripts [`copied_aside`] runs, each with what mends it: the copy
+/// aside, and the directory taken away.
+fn copied_aside_s(back: &Path, aside: &Path) -> [(String, String); 2] {
     let (back, aside) = (quoted(back), quoted(aside));
-    scripted(&format!("cp -a {back} {aside}"), format!("rm -rf {aside}"))?;
-    scripted(
-        &format!("rm -rf {back}"),
-        format!(
-            "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi && \
-             rm -rf {aside}"
+    [
+        (format!("cp -a {back} {aside}"), format!("rm -rf {aside}")),
+        (
+            format!("rm -rf {back}"),
+            format!(
+                "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi \
+                 && rm -rf {aside}"
+            ),
         ),
-    )
+    ]
 }
 
 /// Run `script` with `sh -c`, as root, as the daemon is.
@@ -556,11 +573,7 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
             Ok(Undo::Write(path, was))
         }
         ByItsKind::MovedAside(path) => {
-            let mut aside = path.clone().into_os_string();
-            aside.push(".atomos-broken");
-            let aside = PathBuf::from(aside);
-            // Moved as rename(2) moves: what an earlier break left aside
-            // under the name gives way to what is moved now.
+            let aside = aside_of(&path);
             match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
                 Ok(()) => Ok(Undo::Rename { aside, back: path }),
                 // A directory the image itself holds, which the overlay over
@@ -766,7 +779,12 @@ fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
         )
     })?;
     run(breaks)?;
-    Ok(Undo::Run(format!("loadkeys -q -u {}", quoted(&cache))))
+    Ok(Undo::Run(loaded_back(&cache)))
+}
+
+/// The script that loads the keymap the build compiled to `cache` back.
+fn loaded_back(cache: &Path) -> String {
+    format!("loadkeys -q -u {}", quoted(cache))
 }
 
 /// A path as a shell takes it, whatever it holds.

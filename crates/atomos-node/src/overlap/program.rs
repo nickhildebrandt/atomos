@@ -405,6 +405,7 @@ mod tests {
             local: text.parse().expect("a prefix"),
             protocol: 0,
             failed: false,
+            global: true,
         }
     }
 

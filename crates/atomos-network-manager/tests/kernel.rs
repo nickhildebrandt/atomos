@@ -1862,6 +1862,8 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         address: None,
         permanent_address: None,
         bond_address: None,
+        framing: atomos_netlink::route::Framing::Ethernet,
+        xdp: None,
     };
     let observed = Observed {
         links: vec![
