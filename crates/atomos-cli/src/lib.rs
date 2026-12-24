@@ -49,6 +49,7 @@ mod reading;
 mod recipes;
 mod restore;
 mod scan;
+mod shipped;
 mod slot;
 mod ssh_hosts;
 mod testing;

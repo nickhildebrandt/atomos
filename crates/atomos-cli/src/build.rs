@@ -22,11 +22,12 @@ use atomos_output::{Output, Route, Summary, size};
 use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
+use crate::shipped::Directory;
 use crate::{material, peers, placing};
 
 /// The programs of atomos's own the configuration's modules run
-/// ([`atomos_modulekit::registry::Registry::runs`]), each read where `asked`
-/// names it or beside this program: nothing for a module that runs none.
+/// ([`atomos_modulekit::registry::Registry::runs`]), each read from where
+/// atomos's programs are: nothing for a module that runs none.
 fn shipped_programs(
     config: &atomos_config::schema::Config,
     registry: &atomos_modulekit::registry::Registry,
@@ -36,9 +37,10 @@ fn shipped_programs(
         .runs(config)
         .into_iter()
         .map(|run| {
-            let name = run.program.name;
-            crate::program::shipped_program(asked.program(name), name)
-                .map(|bytes| (name.to_owned(), bytes))
+            asked
+                .programs
+                .program(run.program)
+                .map(|bytes| (run.program.name.to_owned(), bytes))
         })
         .collect()
 }
@@ -47,12 +49,12 @@ fn shipped_programs(
 /// every app's Help opens its page (M12.16): nothing for one without.
 fn manual_tree(
     config: &atomos_config::schema::Config,
-    named: Option<&PathBuf>,
+    programs: Directory<'_>,
 ) -> Result<Option<atomos_engine::manual::Manual>, Error> {
     config
         .desktop
         .is_some()
-        .then(|| crate::program::shipped_manual(named))
+        .then(|| programs.manual())
         .transpose()
 }
 
@@ -60,40 +62,31 @@ fn manual_tree(
 /// session (M12.1), or a kiosk in its compositor: nothing for one without.
 fn desktop_tree(
     config: &atomos_config::schema::Config,
-    named: Option<&PathBuf>,
+    programs: Directory<'_>,
 ) -> Result<Option<atomos_engine::desktop::Desktop>, Error> {
     atomos_config::schema::desktop::carried(config)
         .is_some()
-        .then(|| crate::program::shipped_desktop(named))
+        .then(|| programs.desktop())
         .transpose()
 }
 
 /// What each program handed for the image is built from, by its name: the
 /// list beside each, where the release that built it wrote one
 /// ([`atomos_engine::sbom::crates`]). Of the init, of the `programs` the
-/// configuration's modules run, each where `asked` names it or beside this
-/// program, and of the atomos Desktop's in `booted`.
+/// configuration's modules run and of the atomos Desktop's in `booted`, each
+/// from where atomos's programs are.
 fn built_from(
     asked: &Where<'_>,
     (booted, programs): (&Booted, &atomos_engine::deliver::Programs),
 ) -> Result<atomos_engine::sbom::crates::Lists, Error> {
-    let init = atomos_programs::INIT.name;
-    let mut lists = atomos_engine::sbom::crates::Lists::new();
-    for (program, named) in std::iter::once((init, asked.program(init))).chain(
-        programs
-            .keys()
-            .map(|name| (name.as_str(), asked.program(name))),
-    ) {
-        if let Some(list) = crate::program::shipped_crates(named, program)? {
-            lists.insert(program.to_owned(), list);
+    let mut names: Vec<&str> = programs.keys().map(String::as_str).collect();
+    names.push(atomos_programs::INIT.name);
+    if let Some(desktop) = &booted.desktop {
+        for program in desktop.programs() {
+            names.push(program);
         }
     }
-    let desktop = booted
-        .desktop
-        .iter()
-        .flat_map(atomos_engine::desktop::Desktop::programs);
-    lists.extend(crate::program::desktop_crates(asked.desktop, desktop)?);
-    Ok(lists)
+    asked.programs.crates(names)
 }
 
 /// Everything a build has before its route is known: the configuration read,
@@ -330,9 +323,9 @@ fn own_vault(
 /// What a build for a test needs, here rather than after minutes of
 /// building: the daemon the test lays over the image, which it reads again
 /// then. The db key every build needs, and reads before it builds.
-fn testable(wanted: Wanted<'_>) -> Result<(), Error> {
-    if let Wanted::ATest(named) = wanted {
-        crate::program::shipped_program(named, atomos_programs::TESTD.name)?;
+fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
+    if let Wanted::ATest = wanted {
+        programs.program(&atomos_programs::TESTD)?;
     }
     Ok(())
 }
@@ -389,7 +382,7 @@ fn ready(
     place: &Place,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
-    wanted: Wanted<'_>,
+    wanted: Wanted,
     (route, output, asking): (&Route, &Output, &crate::vault::Asking),
 ) -> Result<Ready, Error> {
     let Inputs { fresh, record, .. } = inputs;
@@ -461,11 +454,11 @@ fn ready(
     let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
-                init: crate::program::init_binary(asked.program(atomos_programs::INIT.name))?,
-                manual: manual_tree(config, asked.manual)?,
-                desktop: desktop_tree(config, asked.desktop)?,
+                init: asked.programs.program(&atomos_programs::INIT)?,
+                manual: manual_tree(config, asked.programs)?,
+                desktop: desktop_tree(config, asked.programs)?,
             };
-            testable(wanted)?;
+            testable(wanted, asked.programs)?;
             let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
             let crates = built_from(asked, (&booted, &programs))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
@@ -742,7 +735,7 @@ pub(crate) fn build(
     place: &Place,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
-    wanted: Wanted<'_>,
+    wanted: Wanted,
     (output, asking): (&Output, &crate::vault::Asking),
     afterwards: Afterwards,
 ) -> Result<Made, Error> {
@@ -1429,8 +1422,8 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{
-        Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, testable, version_asked, why_ran,
+        Directory, Made, archive_said, beside_the_images, files_said, packages_said, placing,
+        ran_because, sized, testable, version_asked, why_ran,
     };
 
     /// A build's tables end with the hardware its image needs, as the
@@ -1570,28 +1563,46 @@ mod tests {
             .prefix("atomos-testable-")
             .tempdir()
             .expect("a directory of the test's own");
+        let nowhere = Directory::named(std::path::Path::new(NOWHERE));
         // What ships needs none.
-        assert!(testable(Wanted::WhatShips).is_ok());
+        assert!(testable(Wanted::WhatShips, nowhere).is_ok());
         // A test's build, its daemon not there.
-        let missing = directory.path().join("atomos-testd");
         let said = format!(
             "{:#}",
-            testable(Wanted::ATest(Some(&missing))).expect_err("no daemon")
+            testable(Wanted::ATest, nowhere).expect_err("no daemon")
         );
-        assert!(said.starts_with("cannot read atomos-testd at "), "{said}");
+        assert!(
+            said.starts_with("atomos-testd is not in /nonexistent, "),
+            "{said}"
+        );
         // Its daemon there -- any ELF program stands for it here.
-        let daemon = std::env::current_exe().expect("this test's own program");
-        assert!(testable(Wanted::ATest(Some(&daemon))).is_ok());
+        let every = every_program_in(directory.path());
+        assert!(testable(Wanted::ATest, Directory::named(&every)).is_ok());
+    }
+
+    /// A directory nothing is in.
+    const NOWHERE: &str = "/nonexistent";
+
+    /// A directory in `at` holding every program a release puts beside
+    /// `atomos`, each a link to `/bin/true`, which stands for each.
+    fn every_program_in(at: &std::path::Path) -> std::path::PathBuf {
+        atomos_testkit::programs::laid(
+            &at.join("programs"),
+            atomos_programs::beside()
+                .into_iter()
+                .map(|program| (program.name, std::path::Path::new("/bin/true"))),
+        )
     }
 
     /// The programs [`super::shipped_programs`] reads for `config`, each
-    /// handed as `/bin/true` by `--program`: by name, with the place and
-    /// the mode its module lays it with.
+    /// handed as `/bin/true` in the directory `--programs` names: by name,
+    /// with the place and the mode its module lays it with.
     fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)> {
         let program = std::path::PathBuf::from("/bin/true");
-        let every = crate::program::every_program_at(&program);
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let every = every_program_in(at.path());
         let asked = crate::program::Where {
-            programs: crate::program::Given(&every),
+            programs: Directory::named(&every),
             ..crate::program::Where::default()
         };
         let registry = atomos_modules::registry().expect("the modules");
@@ -1803,49 +1814,26 @@ mod tests {
              mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
-        let missing = [
-            crate::command_line::arguments::ProgramAt {
-                program: &atomos_programs::POOLS,
-                path: std::path::PathBuf::from("/nonexistent/atomos-pools"),
-            },
-            crate::command_line::arguments::ProgramAt {
-                program: &atomos_programs::TIME,
-                path: std::path::PathBuf::from("/bin/true"),
-            },
-        ];
+        // The time service there, the pools' program not.
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let missing = atomos_testkit::programs::laid(
+            &at.path().join("programs"),
+            [(
+                atomos_programs::TIME.name,
+                std::path::Path::new("/bin/true"),
+            )],
+        );
         let asked = crate::program::Where {
-            programs: crate::program::Given(&missing),
+            programs: Directory::named(&missing),
             ..crate::program::Where::default()
         };
         let registry = atomos_modules::registry().expect("the modules");
         let error = super::shipped_programs(&pooled, &registry, &asked).expect_err("missing");
+        let said = atomos_error::said(error.as_ref());
         assert!(
-            atomos_error::said(error.as_ref()).contains("/nonexistent/atomos-pools"),
-            "{}",
-            atomos_error::said(error.as_ref())
+            said.starts_with(&format!("atomos-pools is not in {}, ", missing.display())),
+            "{said}"
         );
-    }
-
-    #[test]
-    fn a_program_not_found_names_the_option_that_says_where_it_is() {
-        // Requirement: a program of atomos's own that is not beside this
-        // program is refused naming it and the one option that says where
-        // it is. Technique: every program a release puts beside atomos,
-        // looked for beside the test binary, where no release is. Oracle:
-        // the refusal's words.
-        for program in atomos_programs::beside() {
-            let error =
-                crate::program::shipped_program(None, program.name).expect_err("not beside a test");
-            let said = atomos_error::said(error.as_ref());
-            assert!(
-                said.contains(&format!("cannot read {} at ", program.name))
-                    && said.contains(&format!(
-                        "--program {}=<path> says where it is",
-                        program.name
-                    )),
-                "{said}"
-            );
-        }
     }
 
     #[test]
@@ -1860,55 +1848,48 @@ mod tests {
         .expect("it reads");
         let directory = tempfile::tempdir().expect("a directory");
         for page in atomos_config::schema::desktop::pages() {
-            let file = directory.path().join(&page);
+            let file = directory.path().join("manual").join(&page);
             std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
             std::fs::write(file, "<p>a page</p>").expect("written");
         }
-        let laid = directory.path().to_path_buf();
         assert!(
-            super::manual_tree(&desktop, Some(&laid))
+            super::manual_tree(&desktop, Directory::named(directory.path()))
                 .expect("read")
                 .is_some()
         );
         // Not there: said, naming where it was looked for and how to make it.
-        let missing = std::path::PathBuf::from("/nonexistent/manual");
-        let said = super::manual_tree(&desktop, Some(&missing)).expect_err("missing");
-        let said = atomos_error::said(said.as_ref());
-        assert!(
-            said.contains("cannot read the atomos Manual at /nonexistent/manual")
-                && said.contains("--manual says where it is"),
-            "{said}"
+        let missing = Directory::named(std::path::Path::new(NOWHERE));
+        let said = super::manual_tree(&desktop, missing).expect_err("missing");
+        assert_eq!(
+            said.to_string(),
+            "cannot read the atomos Manual at /nonexistent/manual, where this atomos takes its \
+             programs from (--programs, or beside it): a working copy lays it into its \
+             target/release with `cargo build --release --workspace --bins` and `. \
+             ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/manual \
+             belongs into /nonexistent"
         );
         // Beside this program, the test binary, where no release is.
-        let said = crate::program::shipped_manual(None).expect_err("not beside a test");
+        let said = Directory::default()
+            .manual()
+            .expect_err("not beside a test");
         assert!(
             atomos_error::said(said.as_ref()).contains("cannot read the atomos Manual at "),
             "{}",
             atomos_error::said(said.as_ref())
         );
         // A machine without a desktop session reads nothing.
-        assert!(
-            super::manual_tree(&bare, Some(&missing))
-                .expect("none")
-                .is_none()
-        );
+        assert!(super::manual_tree(&bare, missing).expect("none").is_none());
     }
 
-    #[test]
-    fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_is_not() {
+    /// The atomos Desktop laid in `at` as a release lays it, `desktop`:
+    /// every program the Desktop root takes, with its desktop entry, its
+    /// activation file and its settings schema, and the schemas compiled --
+    /// each a file standing for it.
+    fn desktop_laid_in(at: &std::path::Path) {
         use atomos_config::schema::desktop::SCHEMAS;
 
-        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        let desktop = atomos_config::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
-             users: [ada]\n",
-        )
-        .expect("it reads");
-        let directory = tempfile::tempdir().expect("a directory");
         let put = |file: &str| {
-            let path = directory.path().join(file.trim_start_matches('/'));
+            let path = at.join("desktop").join(file.trim_start_matches('/'));
             std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
             std::fs::write(path, "a file").expect("written");
         };
@@ -1926,34 +1907,47 @@ mod tests {
                 put(&place);
             }
         }
-        let laid = directory.path().to_path_buf();
+    }
+
+    #[test]
+    fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_is_not() {
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let desktop = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("it reads");
+        let directory = tempfile::tempdir().expect("a directory");
+        desktop_laid_in(directory.path());
         assert!(
-            super::desktop_tree(&desktop, Some(&laid))
+            super::desktop_tree(&desktop, Directory::named(directory.path()))
                 .expect("read")
                 .is_some()
         );
         // Not there: said, naming where it was looked for and how to make it.
-        let missing = std::path::PathBuf::from("/nonexistent/desktop");
-        let said = super::desktop_tree(&desktop, Some(&missing)).expect_err("missing");
-        let said = atomos_error::said(said.as_ref());
-        assert!(
-            said.contains("cannot read the atomos Desktop at /nonexistent/desktop")
-                && said.contains("--desktop says where it is"),
-            "{said}"
+        let missing = Directory::named(std::path::Path::new(NOWHERE));
+        let said = super::desktop_tree(&desktop, missing).expect_err("missing");
+        assert_eq!(
+            said.to_string(),
+            "cannot read the atomos Desktop at /nonexistent/desktop, where this atomos takes its \
+             programs from (--programs, or beside it): a working copy lays it into its \
+             target/release with `cargo build --release --workspace --bins` and `. \
+             ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/desktop \
+             belongs into /nonexistent"
         );
         // Beside this program, the test binary, where no release is.
-        let said = crate::program::shipped_desktop(None).expect_err("not beside a test");
+        let said = Directory::default()
+            .desktop()
+            .expect_err("not beside a test");
         assert!(
             atomos_error::said(said.as_ref()).contains("cannot read the atomos Desktop at "),
             "{}",
             atomos_error::said(said.as_ref())
         );
         // A machine without a desktop session reads nothing.
-        assert!(
-            super::desktop_tree(&bare, Some(&missing))
-                .expect("none")
-                .is_none()
-        );
+        assert!(super::desktop_tree(&bare, missing).expect("none").is_none());
     }
 
     #[test]
@@ -2502,47 +2496,30 @@ mod tests {
     #[test]
     fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
         // Requirement: the bill names, beneath each program the image
-        // holds, the crates of the list the release wrote beside it -- a
-        // program handed in place of the release's with its own -- and
-        // makes up none where no list is (roadmap M4.102). Technique: one
-        // of each way a program is handed -- named with a list, named under
-        // another file name with its list, named without one, not taken,
-        // beside this program. Oracle: the lists written here.
+        // holds -- the init, those its modules run and the atomos Desktop's
+        // -- the crates of the list the release wrote beside it, and makes
+        // up none where no list is (roadmap M4.102). Technique: one of each
+        // way a program is in the directory `--programs` names -- taken with
+        // a list, taken without one, not taken, laid with the desktop.
+        // Oracle: the lists written here.
         let at = tempfile::tempdir().expect("a directory");
         put(
             at.path(),
             &[
                 ("crates/atomos-init", &list_of("thiserror")),
                 ("crates/atomos-time", &list_of("serde")),
-                ("crates/my-pools", &list_of("libc")),
+                ("crates/atomos-pools", &list_of("libc")),
                 ("crates/atomos-node", &list_of("prost")),
                 ("crates/atomos-compositor", &list_of("smallvec")),
                 ("crates/atomos-reflect", &list_of("hex")),
             ],
         );
-        let desktop = at.path().join("desktop");
-        let given: Vec<crate::command_line::arguments::ProgramAt> = [
-            (&atomos_programs::INIT, "atomos-init"),
-            (&atomos_programs::TIME, "atomos-time"),
-            (&atomos_programs::POOLS, "my-pools"),
-            (&atomos_programs::KEYRING, "atomos-keyring"),
-            (&atomos_programs::NODE, "atomos-node"),
-            (&atomos_programs::REFLECT, "atomos-reflect"),
-        ]
-        .map(
-            |(program, file)| crate::command_line::arguments::ProgramAt {
-                program,
-                path: at.path().join(file),
-            },
-        )
-        .into();
         let asked = crate::program::Where {
-            programs: crate::program::Given(&given),
-            desktop: Some(&desktop),
+            programs: Directory::named(at.path()),
             ..crate::program::Where::default()
         };
-        // The updater, the feeds' fetcher and the loader taken, and looked
-        // for beside the test, where no release wrote a list.
+        // The updater, the feeds' fetcher, the loader, the keyring and the
+        // dynamic DNS client taken, with no list written for them.
         let booted = super::Booted {
             init: Vec::new(),
             manual: None,
@@ -2587,15 +2564,23 @@ mod tests {
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
             ["atomos-init", "atomos-time"]
         );
-        // The desktop's programs, by the lists beside its directory.
-        let lists = crate::program::desktop_crates(
-            Some(&desktop),
-            ["atomos-compositor", "atomos-calculator"].into_iter(),
-        )
-        .expect("read");
+        // The desktop's programs, by the lists in the same directory: the
+        // compositor's read, the other programs' -- with none written --
+        // none.
+        desktop_laid_in(at.path());
+        let with_its_desktop = super::Booted {
+            init: Vec::new(),
+            manual: None,
+            desktop: Some(asked.programs.desktop().expect("the desktop laid")),
+        };
+        let lists = super::built_from(&asked, (&with_its_desktop, &taken(&[]))).expect("read");
         assert_eq!(
             names(&lists),
-            [("atomos-compositor".to_owned(), "smallvec".to_owned())]
+            [
+                ("atomos-compositor".to_owned(), "smallvec".to_owned()),
+                ("atomos-init".to_owned(), "thiserror".to_owned()),
+                ("atomos-time".to_owned(), "serde".to_owned())
+            ]
         );
         // The reflector taken, its list is read as every other program's:
         // the record names it with its crates (line K's first run on real
@@ -2612,21 +2597,6 @@ mod tests {
         );
     }
 
-    /// The programs the Debian package lays beside `atomos` for images, by
-    /// its assets (the one list of them, decision 0069): each file of
-    /// `target/release` it puts into `/usr/lib/atomos/` as data, mode 0644.
-    fn released_for_images() -> Vec<String> {
-        include_str!("../Cargo.toml")
-            .lines()
-            .filter_map(|line| {
-                line.trim()
-                    .strip_prefix("[\"target/release/")?
-                    .strip_suffix("\", \"usr/lib/atomos/\", \"644\"],")
-                    .map(str::to_owned)
-            })
-            .collect()
-    }
-
     #[test]
     fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
         // Requirement: the record names each program of atomos's an image
@@ -2638,7 +2608,7 @@ mod tests {
         // which a test's own layer lays, never a build, and the device
         // signer, in no image until a module asks it (docs/releases.md).
         let at = tempfile::tempdir().expect("a directory");
-        let programs = released_for_images();
+        let programs = crate::shipped::released_for_images();
         assert!(programs.len() >= 9, "{programs:?}");
         for program in &programs {
             put(
@@ -2646,15 +2616,8 @@ mod tests {
                 &[(&format!("crates/{program}"), &list_of("libc"))],
             );
         }
-        let given: Vec<crate::command_line::arguments::ProgramAt> = programs
-            .iter()
-            .map(|name| crate::command_line::arguments::ProgramAt {
-                program: atomos_programs::program(name).expect("a program of the table"),
-                path: at.path().join(name),
-            })
-            .collect();
         let asked = crate::program::Where {
-            programs: crate::program::Given(&given),
+            programs: Directory::named(at.path()),
             ..crate::program::Where::default()
         };
         let booted = super::Booted {
@@ -2689,14 +2652,15 @@ mod tests {
     fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
         // Requirement: a list the release did not write is said, never
         // read in part or passed over (roadmap M4.102). Technique: one
-        // breaker of each kind -- no list's lines, no file to read, no
-        // file named. Oracle: the refusal's words.
+        // breaker of each kind -- no list's lines, no file to read. Oracle:
+        // the refusal's words.
         let at = tempfile::tempdir().expect("a directory");
         put(at.path(), &[("crates/atomos-init", "anyhow 1.0.0\n")]);
         std::fs::create_dir_all(at.path().join("crates/atomos-pools/inside")).expect("made");
-        let init = at.path().join("atomos-init");
+        let programs = Directory::named(at.path());
         let said = atomos_error::said(
-            crate::program::shipped_crates(Some(&init), atomos_programs::INIT.name)
+            programs
+                .crates([atomos_programs::INIT.name])
                 .expect_err("refused")
                 .as_ref(),
         );
@@ -2708,19 +2672,18 @@ mod tests {
                 && said.contains("line 1 is no crate"),
             "{said}"
         );
-        let pools = at.path().join("atomos-pools");
         let said = atomos_error::said(
-            crate::program::shipped_crates(Some(&pools), atomos_programs::POOLS.name)
+            programs
+                .crates([atomos_programs::POOLS.name])
                 .expect_err("a directory")
                 .as_ref(),
         );
-        assert!(said.starts_with("cannot read "), "{said}");
-        let root = std::path::PathBuf::from("/");
-        let said = atomos_error::said(
-            crate::program::shipped_crates(Some(&root), atomos_programs::POOLS.name)
-                .expect_err("no file")
-                .as_ref(),
+        assert!(
+            said.starts_with(&format!(
+                "cannot read {}/crates/atomos-pools: ",
+                at.path().display()
+            )),
+            "{said}"
         );
-        assert_eq!(said, "/ names no file");
     }
 }

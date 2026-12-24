@@ -96,7 +96,7 @@ fn asked_and_recorded(
     let breaking = breaks(asked, carried, &display, output);
     let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
-    let testd = crate::program::shipped_program(asked.testd, atomos_programs::TESTD.name)?;
+    let testd = asked.building.programs.program(&atomos_programs::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
     let ((left, left_ids), (unbroken, unbroken_ids)) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);

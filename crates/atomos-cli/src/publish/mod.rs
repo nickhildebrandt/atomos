@@ -104,9 +104,7 @@ pub(crate) fn command(
     let into = install::written_beside(arguments.cache.as_ref())?.join(name);
     let building = crate::program::Where {
         output: Some(&into),
-        programs: crate::program::given(&arguments.programs)?,
-        manual: arguments.manual.as_ref(),
-        desktop: arguments.desktop.as_ref(),
+        programs: crate::shipped::Directory::of(&arguments.programs),
         cache: arguments.cache.as_ref(),
         keys: arguments.keys.as_ref(),
         settings: arguments.settings.as_ref(),
@@ -1532,12 +1530,17 @@ mod tests {
         header[0x12] = 62;
         header[0x36] = 56;
         std::fs::write(&program, header).expect("written");
-        let every = crate::program::every_program_at(&program);
+        let every = atomos_testkit::programs::laid(
+            &project.at.join("programs"),
+            atomos_programs::beside()
+                .into_iter()
+                .map(|each| (each.name, program.as_path())),
+        );
         let building = crate::program::Where {
             output: Some(&into),
             settings: Some(&settings),
             keys: Some(&keys),
-            programs: crate::program::Given(&every),
+            programs: crate::shipped::Directory::named(&every),
             ..crate::program::Where::default()
         };
         let refused = published(

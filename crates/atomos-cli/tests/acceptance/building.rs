@@ -40,46 +40,6 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
     atomos_testkit::measured::program(program)
 }
 
-/// Everything a release puts beside `atomos` that `atomos <command>` is
-/// handed, the one place the tests hand it: `--program <name>=<path>` for
-/// each program of [`released::every_program`], as it ships ([`shipped`]),
-/// and `--<tree> <path>` for each tree of [`released::TREES`], as the effect
-/// stage lays it ([`released_tree`]). All of it, whatever the machine
-/// carries: what a machine needs of it is the command's to work out, and
-/// what is not handed is looked for beside the tests' `atomos` -- alone in
-/// a directory of its own ([`released::alone`]), where there is nothing.
-pub(crate) fn everything_beside(command: &str) -> Vec<std::ffi::OsString> {
-    let programs = released::every_program(command)
-        .into_iter()
-        .flat_map(|program| {
-            let mut named = std::ffi::OsString::from(format!("{program}="));
-            named.push(shipped(program));
-            ["--program".into(), named]
-        });
-    let trees = released::TREES.into_iter().flat_map(|tree| {
-        [
-            format!("--{tree}").into(),
-            released_tree(tree).into_os_string(),
-        ]
-    });
-    programs.chain(trees).collect()
-}
-
-/// One of the trees a release lays beside its programs ([`released::TREES`]),
-/// where the effect stage lays it, beside the programs it builds
-/// ([`atomos_testkit::measured::programs`]) -- a measured run's beside the
-/// programs it builds for measuring.
-fn released_tree(tree: &str) -> PathBuf {
-    let path = atomos_testkit::measured::programs().join(tree);
-    assert!(
-        path.is_dir(),
-        "{} is not there. The effect stage lays it; running this test by hand needs\n  {}",
-        path.display(),
-        released::LAY
-    );
-    path
-}
-
 /// The flagship's project in `at` ([`flagship_in`]) with each network of its
 /// machines on a socket of its own, named in the machine's file -- as an
 /// operator names a port there where no installer binds it (Q-052): the
@@ -311,8 +271,11 @@ pub(crate) fn built_answering(
     )
 }
 
-/// [`built`] for a test, for the one machine `settings` describe (Q-052),
-/// written into `at` as `machine.settings.yaml`.
+/// [`build_from`], for the one machine these settings describe (Q-052):
+/// a kiosk on a graphical display among them, whose compositor is the
+/// atomos Desktop's and the one part of it the image carries (M22.15),
+/// which the build reads where the effect stage lays it beside the
+/// programs ([`released::programs`]).
 pub(crate) fn built_for(at: &Path, configuration: &str, settings: &str) -> Vec<u8> {
     let file = at.join("machine.settings.yaml");
     std::fs::write(&file, settings).expect("a writable settings file");
@@ -924,7 +887,7 @@ fn laid_around(
 }
 
 /// `atomos build` of `configuration` into `at`, as the image ships, with
-/// everything a release puts beside it ([`everything_beside`]), done within
+/// everything a release puts beside it ([`released::programs`]), done within
 /// [`Timeout::Build`].
 ///
 /// Into a cache of its own, so every step runs and the root is laid again:
@@ -945,7 +908,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     let build = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["build".as_ref(), source.as_os_str()])
-        .args(everything_beside("build"));
+        .args(released::programs());
     let build = match settings {
         Some(settings) => build.args(["--settings".as_ref(), settings.as_os_str()]),
         None => build,

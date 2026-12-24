@@ -74,7 +74,7 @@ atomos brake show
 atomos build
     [CONFIG]
     -o, --output <OUTPUT>
-    --program <NAME=PATH>...
+    --programs <DIRECTORY>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --keys <KEYS>
@@ -83,8 +83,6 @@ atomos build
     --test
     --report <FORMAT=FILE>...
     --leave-out <WHAT>...
-    --manual <MANUAL>
-    --desktop <DESKTOP>
     --from-record <RECORD>
     --locked
     --new-pcr-policy-key
@@ -138,9 +136,7 @@ atomos install
     [CONFIG]
     --settings <SETTINGS>  required
     --disk <SERIAL=PATH>...
-    --program <NAME=PATH>...
-    --manual <MANUAL>
-    --desktop <DESKTOP>
+    --programs <DIRECTORY>
     --cache <CACHE>
     --keys <KEYS>
     --beside <DISK>
@@ -175,9 +171,7 @@ atomos lock
 
 atomos lock update
     [CONFIG]
-    --program <NAME=PATH>...
-    --manual <MANUAL>
-    --desktop <DESKTOP>
+    --programs <DIRECTORY>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
 
@@ -194,9 +188,7 @@ atomos publish
     --port <PORT>  default 7443
     --image <IMAGE>
     --settings <SETTINGS>
-    --program <NAME=PATH>...
-    --manual <MANUAL>
-    --desktop <DESKTOP>
+    --programs <DIRECTORY>
     --cache <CACHE>
     --keys <KEYS>
     --planned
@@ -242,13 +234,11 @@ atomos test
     --memory <MEMORY>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
-    --program <NAME=PATH>...
+    --programs <DIRECTORY>
     --report <FORMAT=FILE>...
     --leave-out <WHAT>...
     --unbroken <CLAIMS>...
     --vault <VAULT>
-    --manual <MANUAL>
-    --desktop <DESKTOP>
     --keys <KEYS>
     --settings <SETTINGS>
     --peer <NETWORK/NAME=FILE>...

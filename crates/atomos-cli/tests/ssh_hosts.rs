@@ -324,9 +324,18 @@ fn an_authority_or_a_file_that_is_not_the_one_the_vault_holds_is_refused_saying_
     // Another key in its place: the image would trust one authority and
     // carry another's certificate. Refused, nothing issued.
     std::fs::write(&public, format!("{NEXT_KEY}\n")).expect("another key");
+    let programs = common::stand_ins_but(&at, &["atomos-init"]);
     let (ok, said) = run(
         &at,
-        &common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT]),
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[PHRASE],
     );
     assert!(
@@ -461,11 +470,19 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
 /// at `key`: what it said -- stopped, at the latest, by the init that is not
 /// there.
 fn built_with_the_key(at: &Path, key: &Path) -> String {
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(at, &["atomos-init"]);
     let (ok, said) = run_as(
         at,
         key,
-        &common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT]),
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[PHRASE],
     );
     assert!(!ok, "{said}");
