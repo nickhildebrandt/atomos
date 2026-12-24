@@ -18,6 +18,7 @@
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 
+use atomos_config::requirements::{KEYRING, PUSHES, SLOT_WRITTEN};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
 use atomos_testkit::qemu::{plain, workspace};
@@ -25,6 +26,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::tail;
+use crate::acceptance::shares::{every_part_within_its_share, held_as_its_units_stopped};
 use crate::acceptance::slots::{
     Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
     until_said, updated_breaking, writes_said,
@@ -67,6 +69,19 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
         at_each.is_sorted(),
         "not started in their order:\n{}",
         tail(&said)
+    );
+    // What each unit held at most as it stopped, the writer of each push
+    // among them, which the reboot after it ends: within what the
+    // requirements count each part by (measurement 0240).
+    // What a push runs ended before any readout, said on the console alone.
+    every_part_within_its_share(
+        &held_as_its_units_stopped(&said, "pushed"),
+        "pushed",
+        &[KEYRING, PUSHES, SLOT_WRITTEN],
+        // The UKI the writer stages, whole: the test's, which it pushes.
+        std::fs::metadata(&update.image)
+            .expect("the UKI pushed")
+            .len(),
     );
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
