@@ -31,10 +31,8 @@
 //! ([`Refusal`]). Root keeps its own, under its own home, like any user.
 
 use std::ffi::OsString;
-use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{
-    DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _,
-};
+use std::io::Read as _;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -279,33 +277,19 @@ impl Keyring {
 }
 
 /// `key` written whole to `partial`, a name of its own, synced, and renamed
-/// to `file` where nothing is there -- where another command made one
+/// to `file` where nothing is there, by the one way atomos makes a file
+/// ([`super::replace::placed_on`]; the key cannot be [`super::created`]'s,
+/// whose names beside a file it seals) -- where another command made one
 /// first, theirs is the key, and `partial` is taken away.
 fn placed(key: &JournalKey, partial: &Path, file: &Path) -> Result<(), std::io::Error> {
-    let written = (|| {
-        let mut made = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(partial)?;
-        // Whatever the umask took away: its owner's to read and write.
-        made.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-        made.write_all(key.0.expose_secret())?;
-        made.sync_all()?;
-        match atomos_syscall::fs::renameat_with(
-            atomos_syscall::fs::CWD,
-            partial,
-            atomos_syscall::fs::CWD,
-            file,
-            atomos_syscall::fs::RenameFlags::NOREPLACE,
-        ) {
-            Err(atomos_syscall_process::Errno::EXIST) => {}
-            renamed => renamed?,
-        }
-        std::fs::File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
-    })();
-    let _ = std::fs::remove_file(partial);
-    written
+    use super::replace::{Access, Disk as _, System, placed_on};
+    // Whatever the umask took away: its owner's to read and write.
+    let access = Access {
+        mode: 0o600,
+        owner: None,
+    };
+    placed_on(&System, partial, file, key.0.expose_secret(), access)?;
+    System.sync(file.parent().unwrap_or(Path::new("/")))
 }
 
 /// The directory `directory`, made at `0700` where it is not there, its

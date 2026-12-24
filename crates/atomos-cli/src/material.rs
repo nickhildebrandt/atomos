@@ -462,8 +462,12 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<(), Error> {
         return Ok(());
     }
     make(directory)?;
-    let probe = directory.join(format!(".atomos-probe-{}", std::process::id()));
-    std::fs::write(&probe, b"")
+    // Made by the one way every key is made, so that what that needs -- the
+    // directory written to, the user's key that seals the names beside a
+    // file -- is proved now, not after the image is built.
+    let name = format!(".atomos-probe-{}", std::process::id());
+    let probe = directory.join(&name);
+    write(directory, &name, b"", 0o600)
         .with_context(|| format!("{} cannot be written to", directory.display()))?;
     std::fs::remove_file(&probe).with_context(|| format!("removing {}", probe.display()))
 }
@@ -525,75 +529,18 @@ pub(crate) fn make(directory: &Path) -> Result<(), Error> {
 
 /// One file `file` in `directory`, at the mode it must have, and only if it
 /// is not there -- whole or not at all, and on the disk once it is said
-/// written.
-///
-/// Written beside it under a name of its own, synced, and linked into
-/// place: a link never replaces what is there, so two builds at once cannot
-/// both keep a key -- the second answers that it was not written, and reads
-/// the first's -- and nobody reads a key half written, nor does a crash
-/// leave an empty one. Then the directory is synced: the image that trusts
-/// the key is put in place right after, and a crash between the two must
-/// not keep the image and lose the key's name. Answers whether it was
-/// written.
+/// written, by the one way atomos makes a file
+/// (`atomos_config::edit::created`): written beside it, synced, and renamed
+/// into place without replacing anything, so two builds at once cannot both
+/// keep a key -- the second answers that it was not written, and reads the
+/// first's -- and nobody reads a key half written, nor does a crash leave
+/// an empty one. Then the directory is synced: the image that trusts the
+/// key is put in place right after, and a crash between the two must not
+/// keep the image and lose the key's name. Answers whether it was written.
 fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<bool, Error> {
     let path = directory.join(file);
-    let partial = written_beside(directory, file, contents, mode)?;
-    match std::fs::hard_link(&partial.path, &path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
-        Err(error) => {
-            return Err(error).with_context(|| format!("writing {}", path.display()));
-        }
-    }
-    synced(directory)?;
-    Ok(true)
-}
-
-/// A file written beside its place under a name of its own: the name taken
-/// away again when this is dropped -- once the file is linked or renamed
-/// into place, or could not be written whole.
-struct Partial {
-    path: PathBuf,
-}
-
-impl Drop for Partial {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-/// `contents` at `mode` in a file of its own in `directory`, on the disk,
-/// for `file`: a hidden name this process has not used, made new, never one
-/// that is there -- and shorter than any name it is put in place as.
-fn written_beside(
-    directory: &Path,
-    file: &str,
-    contents: &[u8],
-    mode: u32,
-) -> Result<Partial, Error> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    static WRITTEN: AtomicU32 = AtomicU32::new(0);
-    let path = directory.join(format!(
-        ".atomos-{}-{}.partial",
-        std::process::id(),
-        WRITTEN.fetch_add(1, Ordering::Relaxed)
-    ));
-    let said = || format!("writing {}", directory.join(file).display());
-    let mut opened = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(&path)
-        .with_context(said)?;
-    let partial = Partial { path };
-    opened
-        .write_all(contents)
-        .and_then(|()| opened.sync_all())
-        .with_context(said)?;
-    Ok(partial)
+    atomos_config::edit::created(&path, contents, mode)
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 /// `directory` synced: the names in it on the disk, as the files are.
@@ -823,9 +770,10 @@ mod tests {
 
     #[test]
     fn a_file_is_kept_whole_beside_nothing_of_its_making_or_not_at_all() {
-        // Written beside its place and linked into it: what is there is the
-        // whole file, nothing of the writing is left beside it, and a name
-        // that cannot be had leaves nothing either.
+        // Written beside its place and renamed into it, never over what is
+        // there: what is there is the whole file, nothing of the writing is
+        // left beside it, and a name that cannot be had leaves nothing
+        // either.
         let directory = Directory::new("whole");
         assert!(super::keep_file(&directory.path, "kept", "all of it\n", 0o600).expect("kept"));
         assert!(!super::keep_file(&directory.path, "kept", "another\n", 0o600).expect("kept"));
@@ -853,7 +801,7 @@ mod tests {
         );
         assert_eq!(mode(&directory.path.join("replaced")), 0o644);
         // A name longer than a directory holds: refused naming it, nothing
-        // left -- the file beside it has a short name of its own.
+        // left.
         let long = "k".repeat(256);
         let said = format!(
             "{:#}",

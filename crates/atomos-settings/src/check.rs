@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Address, Declared, Naming, Settings};
+use crate::{Address, Declared, Mode, Naming, Settings};
 
 /// Why a settings file is not settings.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -55,6 +55,17 @@ pub enum Error {
         value: String,
         /// What it has to be.
         expected: &'static str,
+    },
+
+    /// A bond's mode the file does not know: the modes it takes are said
+    /// from [`Mode::ALL`], so a mode added there is offered here.
+    #[error(
+        "bonds.mode is {value:?}, and has to be {}; without one, lacp",
+        offered()
+    )]
+    UnknownMode {
+        /// What it said.
+        value: String,
     },
 
     /// One thing said twice.
@@ -230,6 +241,14 @@ pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
         });
     }
     Ok(())
+}
+
+/// Every mode a bond takes, by the word the file writes, in the order
+/// [`Mode::ALL`] offers them: `lacp, active-backup, ... or balance-alb`.
+fn offered() -> String {
+    let [rest @ .., last] = Mode::ALL;
+    let rest: Vec<&str> = rest.iter().map(|mode| mode.word()).collect();
+    format!("{} or {}", rest.join(", "), last.word())
 }
 
 /// A name the image could have given, by the rule the image's own schema

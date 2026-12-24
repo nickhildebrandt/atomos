@@ -203,7 +203,8 @@ pub(crate) fn renew(
                 "Renewal finished, which a run cut short began",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Current => {
             // A key left by a run cut short before the project named it was
@@ -234,7 +235,8 @@ pub(crate) fn renew(
                 "Key renewed",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Renewing(new) => {
             let mut changes = Vec::new();
@@ -254,7 +256,8 @@ pub(crate) fn renew(
                 "Renewal finished, which a run cut short began",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Previous(previous) => {
             let renewed = renewed(project, &read, &record, (&previous, &held.current))?;
@@ -265,7 +268,8 @@ pub(crate) fn renew(
                 "Key renewed here, as it was in another project",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
     }
 }
@@ -564,19 +568,15 @@ fn put_in_place(held: &Held, kept: &str, public: &PublicKey) -> Result<Vec<Repla
 }
 
 /// What a renewal of `before` to `next` in the project whose file is
-/// `project` did, said under `title`, with the repository told to sign with
-/// the key's file where it signed with another.
-///
-/// # Errors
-///
-/// A repository's configuration that cannot be written.
+/// `project` did, said under `title`, and whether the project's repository
+/// signs with the key's file, which holds the new key now.
 fn said(
     project: &Path,
     (before, next): (&Administrator, &Administrator),
     title: &str,
     file: &Path,
     output: &Output,
-) -> Result<(), Error> {
+) {
     let mut summary = Summary::new(title);
     summary.row(["Name", &next.name]);
     summary.row(["Key", &file.display().to_string()]);
@@ -607,12 +607,10 @@ fn said(
             },
         ]);
     }
-    if let Some(config) = crate::git_signing::config_of_project(project)
-        .ok()
-        .filter(|config| crate::git_signing::configured_key(config).is_some())
-    {
-        crate::git_signing::configure(&config, file)?;
-        summary.row(["Git signs with it", &config.display().to_string()]);
+    // The renewed key is in the old one's file: a repository Git signs
+    // with that file signs with the new key, as its configuration says.
+    if let Some(row) = crate::git_signing::summarised(project, file) {
+        summary.row(row);
     }
     summary.section("Next");
     summary.row([
@@ -629,7 +627,6 @@ fn said(
         ),
     ]);
     output.summary(&summary);
-    Ok(())
 }
 
 #[cfg(test)]
