@@ -4,11 +4,22 @@
 //! `/run/systemd/sessions/<id>`: the lines sd-login's `sd_session_get_*(3)`
 //! read -- whose session it is (`UID=`), of which class (`CLASS=`), opened
 //! through which PAM service (`SERVICE=`), its scope (`SCOPE=`, where it
-//! has one), the
-//! process that opened it (`LEADER=`), how far it is (`STATE=`), the seat
-//! it is on (`SEAT=`, where it is on one) and whether it is in the
-//! foreground (`ACTIVE=`, `sd_session_is_active(3)`). The file's other
-//! lines are logind's business and are not read.
+//! has one), the process that opened it (`LEADER=`), how far it is
+//! (`STATE=`), the seat it is on (`SEAT=`, where it is on one) and whether
+//! it was opened from another machine (`REMOTE=`). The file's other lines
+//! are logind's business and are not read.
+//!
+//! **The format is systemd's**, the one atomos builds (the newest stable,
+//! compiled by atomos: Nick, 2026-12-23 07:20, D-20261223-0720; systemd
+//! 263): logind writes the file in `session_save()`
+//! (`src/login/logind-session.c` :363-412 -- `UID=`, `ACTIVE=`, `STATE=`
+//! and `REMOTE=` always, `REMOTE=` as `1` or `0`; `CLASS=`, `SCOPE=`,
+//! `SEAT=`, `SERVICE=` and `LEADER=` where the session has them), and
+//! sd-login reads each line as here (`src/libsystemd/sd-login/sd-login.c`:
+//! `sd_session_get_uid` :851, `sd_session_is_remote` :781,
+//! `sd_session_get_state` :830, `sd_session_get_seat` :897,
+//! `sd_session_get_service` :935, `sd_session_get_class` :943,
+//! `sd_session_get_leader` :963).
 //!
 //! A system service that opens a session through PAM (`PAMName=`) does not
 //! keep its processes: `pam_systemd` moves the one that opened it into the
@@ -73,22 +84,24 @@ pub struct Record {
     pub leader: u32,
     /// How far it is.
     pub state: State,
-    /// The seat it is on: none for a session of no seat's, a login over
-    /// SSH among them.
+    /// The seat it is on, as `seat0`; none for a session on no seat, as
+    /// one opened over SSH or by a service.
     pub seat: Option<String>,
-    /// Whether it is in the foreground (`ACTIVE=1`). logind says so of every
-    /// session of no seat's, which has no foreground to be behind; a record
-    /// without the line is taken for one that is not.
-    pub active: bool,
+    /// Whether it was opened from another machine: `None` where the record
+    /// says neither, which logind 263 never writes.
+    pub remote: Option<bool>,
 }
 
 impl Record {
-    /// Whether it is the session in the foreground of its seat: the one the
-    /// person at the machine's screen and keyboard is at. A session of no
-    /// seat's never is, whatever `ACTIVE=` says of it.
+    /// Whether the session is in front of the person on a seat of this
+    /// machine: in the foreground of its seat (`STATE=active`, which
+    /// logind writes only for a session that is active and neither being
+    /// opened nor logging out), on a seat, and opened at the machine rather
+    /// than from another (`REMOTE=0`) -- what polkit's `allow_active` asks
+    /// of a subject's session, and the remote session ruled out besides.
     #[must_use]
-    pub fn in_foreground(&self) -> bool {
-        self.seat.is_some() && self.active
+    pub fn in_front(&self) -> bool {
+        self.state == State::Active && self.seat.is_some() && self.remote == Some(false)
     }
 
     /// The control group of the session's scope, from the hierarchy's root:
@@ -159,24 +172,28 @@ pub fn read(text: &str) -> Result<Record, Error> {
     if let Some(scope) = scope.filter(|scope| !one_scope(scope)) {
         return Err(malformed("SCOPE", scope));
     }
-    // A seat's name is `seat0` or `seat` and letters, digits, `-` and `_`
-    // (sd-login's `seat_name_is_valid`).
-    let seat = field("SEAT").ok();
-    if let Some(seat) = seat.filter(|seat| {
-        !seat.strip_prefix("seat").is_some_and(|rest| {
+    // logind writes `one_zero()`; a record without the line says neither.
+    let remote = match field("REMOTE").ok() {
+        None => None,
+        Some("0") => Some(false),
+        Some("1") => Some(true),
+        Some(other) => return Err(malformed("REMOTE", other)),
+    };
+    // A seat's name is `seat` and letters, digits, `-` and `_`, as `seat0`
+    // (sd-login's `seat_name_is_valid`); an empty value is no seat
+    // (`sd_session_get_seat` answers none for it).
+    let seat = field("SEAT").ok().filter(|seat| !seat.is_empty());
+    let seat_name = |seat: &str| {
+        seat.strip_prefix("seat").is_some_and(|rest| {
             !rest.is_empty()
                 && rest
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         })
-    }) {
+    };
+    if let Some(seat) = seat.filter(|seat| !seat_name(seat)) {
         return Err(malformed("SEAT", seat));
     }
-    let active = match field("ACTIVE").ok() {
-        None | Some("0") => false,
-        Some("1") => true,
-        Some(other) => return Err(malformed("ACTIVE", other)),
-    };
     Ok(Record {
         uid: number("UID")?,
         class: field("CLASS")?.to_owned(),
@@ -188,7 +205,7 @@ pub fn read(text: &str) -> Result<Record, Error> {
             .find(|known| known.word() == state)
             .ok_or_else(|| malformed("STATE", state))?,
         seat: seat.map(str::to_owned),
-        active,
+        remote,
     })
 }
 
@@ -196,12 +213,13 @@ pub fn read(text: &str) -> Result<Record, Error> {
 mod tests {
     use super::{Error, Record, State, read};
 
-    /// A record as logind writes it, its lines in logind's order.
+    /// A record as systemd 263's `session_save()` writes it, its lines in
+    /// that order (`src/login/logind-session.c` :363-412).
     const WRITTEN: &str = "# This is private data. Do not parse.\nUID=1000\n\
-        USER=ada\nACTIVE=1\nIS_DISPLAY=1\nSTATE=active\nREMOTE=0\nTYPE=wayland\n\
-        ORIGINAL_TYPE=wayland\nCLASS=user\nSCOPE=session-c1.scope\n\
-        FIFO=/run/systemd/sessions/c1.ref\nSEAT=seat0\nTTY=tty1\nSERVICE=atomos-desktop\n\
-        VTNR=1\nLEADER=812\nLEADER_FD_SAVED=1\nAUDIT=1\nREALTIME=1\nMONOTONIC=1\n";
+        ACTIVE=1\nIS_DISPLAY=1\nSTATE=active\nREMOTE=0\nLEADER_FD_SAVED=1\nUSER=ada\n\
+        TYPE=wayland\nORIGINAL_TYPE=wayland\nCLASS=user\nSCOPE=session-c1.scope\n\
+        SEAT=seat0\nTTY=tty1\nTTY_VALIDITY=from-pam\nSERVICE=atomos-desktop\nVTNR=1\n\
+        LEADER=812\nLEADER_PIDFDID=4021\nAUDIT=1\nREALTIME=1\nMONOTONIC=1\n";
 
     #[test]
     fn the_lines_sd_login_reads_are_read_and_only_they() {
@@ -216,10 +234,10 @@ mod tests {
                 leader: 812,
                 state: State::Active,
                 seat: Some("seat0".to_owned()),
-                active: true,
+                remote: Some(false),
             }
         );
-        assert!(record.in_foreground());
+        assert!(record.in_front());
         assert_eq!(
             record.group().as_deref(),
             Some("/user.slice/user-1000.slice/session-c1.scope")
@@ -257,6 +275,39 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PEER-3, REQ-PEER-4. Technique: decision-table. Oracle: specification.
+    ///
+    /// A session is in front of its person only in the foreground of a
+    /// seat, opened at the machine (decision 0202 as amended 2026-12-23):
+    /// each line that makes it so changed one at a time, judged by
+    /// logind's `session_save()` and sd-login's readers in systemd 263.
+    #[test]
+    fn a_session_is_in_front_only_active_on_a_seat_and_opened_at_the_machine() {
+        let in_front = |text: &str| read(text).map(|record| record.in_front());
+        assert_eq!(in_front(WRITTEN), Ok(true));
+        for state in ["online", "opening", "closing"] {
+            let text = WRITTEN.replace("STATE=active", &format!("STATE={state}"));
+            assert_eq!(in_front(&text), Ok(false), "{state}");
+        }
+        // Opened over SSH: remote, and on no seat (as logind writes it).
+        let remote = WRITTEN.replace("REMOTE=0", "REMOTE=1");
+        assert_eq!(read(&remote).map(|record| record.remote), Ok(Some(true)));
+        assert_eq!(in_front(&remote), Ok(false));
+        let seatless = WRITTEN.replace("SEAT=seat0\n", "");
+        assert_eq!(read(&seatless).map(|record| record.seat), Ok(None));
+        assert_eq!(in_front(&seatless), Ok(false));
+        // An empty seat is none, as `sd_session_get_seat` answers.
+        // Another seat's name, as logind makes one.
+        let other = WRITTEN.replace("SEAT=seat0", "SEAT=seat-usb_1");
+        assert_eq!(in_front(&other), Ok(true));
+        let empty = WRITTEN.replace("SEAT=seat0", "SEAT=");
+        assert_eq!(read(&empty).map(|record| record.seat), Ok(None));
+        // A record that says neither remote nor local is not in front.
+        let unsaid = WRITTEN.replace("REMOTE=0\n", "");
+        assert_eq!(read(&unsaid).map(|record| record.remote), Ok(None));
+        assert_eq!(in_front(&unsaid), Ok(false));
+    }
+
     #[test]
     fn a_session_without_a_scope_is_one_no_process_is_in() {
         // As logind writes the one it opens for a person's service manager
@@ -267,32 +318,7 @@ mod tests {
         assert_eq!(record.scope, None);
         assert_eq!(record.group(), None);
         assert_eq!(record.class, "manager-early");
-        assert_eq!((record.seat, record.active), (None, false));
-    }
-
-    #[test]
-    fn only_a_session_on_a_seat_and_active_is_in_its_foreground() {
-        // A session behind another on its seat.
-        let behind = read(&WRITTEN.replace("ACTIVE=1", "ACTIVE=0")).expect("read");
-        assert_eq!(behind.seat.as_deref(), Some("seat0"));
-        assert!(!behind.active);
-        assert!(!behind.in_foreground());
-        // A login over SSH: active, as logind says every seatless session
-        // is, and on no seat.
-        let remote = WRITTEN
-            .lines()
-            .filter(|line| !line.starts_with("SEAT=") && !line.starts_with("VTNR="))
-            .collect::<Vec<&str>>()
-            .join("\n");
-        let remote = read(&remote).expect("read");
-        assert_eq!((remote.seat.as_deref(), remote.active), (None, true));
-        assert!(!remote.in_foreground());
-        // A record that says nothing of the foreground is not in it.
-        let silent = WRITTEN.replace("ACTIVE=1\n", "");
-        assert!(!read(&silent).expect("read").in_foreground());
-        // Another seat's name, as logind makes one.
-        let other = read(&WRITTEN.replace("SEAT=seat0", "SEAT=seat-usb_1")).expect("read");
-        assert!(other.in_foreground());
+        assert_eq!(record.seat, None);
     }
 
     #[test]
@@ -326,10 +352,14 @@ mod tests {
                 "SCOPE",
                 "session-/a.scope",
             ),
-            ("SEAT=seat0", "SEAT=seat", "SEAT", "seat"),
+            ("REMOTE=0", "REMOTE=yes", "REMOTE", "yes"),
             ("SEAT=seat0", "SEAT=../seat0", "SEAT", "../seat0"),
-            ("SEAT=seat0", "SEAT=seat0/x", "SEAT", "seat0/x"),
-            ("ACTIVE=1", "ACTIVE=yes", "ACTIVE", "yes"),
+            ("SEAT=seat0", "SEAT=..", "SEAT", ".."),
+            ("SEAT=seat0", "SEAT=.", "SEAT", "."),
+            ("SEAT=seat0", "SEAT=a\0b", "SEAT", "a\0b"),
+            ("SEAT=seat0", "SEAT=seat", "SEAT", "seat"),
+            ("SEAT=seat0", "SEAT=desk0", "SEAT", "desk0"),
+            ("SEAT=seat0", "SEAT=seat 0", "SEAT", "seat 0"),
         ];
         for (line, instead, field, value) in cases {
             assert_eq!(
