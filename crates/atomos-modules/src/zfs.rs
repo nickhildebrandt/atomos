@@ -54,7 +54,7 @@
 //! **The package ships everything `make install` wrote but the Python
 //! diagnostics** (the owner, 2026-12-20) -- `man zpool` and `man zfsprops`
 //! answer, `zpool status -c smart` finds its script and `zpool create -o
-//! compatibility=openzfs-2.2` its feature set -- and leaves out, by a list
+//! compatibility=openzfs-2.4` its feature set -- and leaves out, by a list
 //! with a reason each (`LEFT_OUT`), never by a list of what goes in: the
 //! Python diagnostics (the owner, 2026-12-13 and 2026-12-20), and what
 //! follows from facts already decided -- `make install`'s unsigned copies of
@@ -1182,6 +1182,26 @@ mod tests {
     }
 
     #[test]
+    fn the_release_built_is_the_one_whose_known_defects_were_read() {
+        // Decision 0054, zfscheck F1: OpenZFS's open defects that meet
+        // atomos's defaults are ordinary issues, which no advisory names; a
+        // release bump reads them again, and the documentation's list says
+        // the release it was read for, which is the one built.
+        let documented = include_str!("../../../docs/modules/zfs.md");
+        let list = documented
+            .split("\n## ")
+            .find(|section| section.starts_with("Known defects of the pinned release\n"))
+            .expect("docs/modules/zfs.md lists the pinned release's known defects");
+        assert!(
+            list.contains(&format!("Read for OpenZFS **{}** on ", super::VERSION)),
+            "read OpenZFS's open defects for {} again: docs/modules/zfs.md, \
+             \"Known defects of the pinned release\", and measurement 0250; the list \
+             says another release:\n{list}",
+            super::VERSION
+        );
+    }
+
+    #[test]
     fn the_release_key_is_pinned_by_the_sha256_of_its_key_packet() {
         // The armoured key's first packet is its primary key, in the new
         // packet format with a two-byte length (RFC 9580, 4.2.1.2), framed
@@ -1823,8 +1843,8 @@ mod tests {
             "usr/share/man/man1/zhack.1",
             "usr/libexec/zfs/zpool.d/smart",
             "etc/zfs/zpool.d/smart",
-            "usr/share/zfs/compatibility.d/openzfs-2.2",
-            "usr/share/zfs/compatibility.d/openzfs-2.2-linux",
+            "usr/share/zfs/compatibility.d/openzfs-2.4",
+            "usr/share/zfs/compatibility.d/openzfs-2.4-linux",
             "usr/libexec/zfs/zpool_influxdb",
             "usr/share/man/man8/zpool_influxdb.8",
             "etc/default/zfs",

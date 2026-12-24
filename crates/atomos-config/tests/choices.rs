@@ -483,6 +483,22 @@ fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
     );
     // One pool holds the state, which follows.
     let one = "pools:\n  - name: data\n    disks: 2\n    holds: state\n    datasets:\n      - name: srv\n        path: /srv\n";
+    // A file cache of all the memory is a limit OpenZFS ignores, where a
+    // machine has a pool; 99 % is taken.
+    let pooled = one.replace("    holds: state\n", "");
+    let all = refused_where_it_does_not_apply(&solo, &[&format!("{pooled}file_cache: 100%\n")]);
+    assert_eq!(
+        (all.field.as_str(), all.location.line, all.found.as_str()),
+        ("file_cache", 7, "file_cache: 100%")
+    );
+    assert!(all.remedy.contains("OpenZFS ignores"), "{all:?}");
+    assert!(
+        !matches!(
+            validated(&solo, &[&format!("{pooled}file_cache: 99%\n")]),
+            Err(Error::Invalid(invalid)) if invalid.field == "file_cache"
+        ),
+        "99 % is a limit OpenZFS keeps"
+    );
     let state = refused_where_it_does_not_apply(&solo, &[one]);
     assert_eq!(
         (state.field.as_str(), state.location.line),

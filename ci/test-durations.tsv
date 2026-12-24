@@ -146,6 +146,8 @@ crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to 
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/push.rs	Duration::from_millis(50)	the writer's idle bound under test, which an administrator's command that holds its connection and says nothing outlasts
+crates/atomos-testkit/tests/openzfs_defects.rs	Duration::from_secs(2)	a load's length where ATOMOS_OPENZFS_DEFECTS_FOR says nothing, the control's; the verdict is the content read back, never the clock
+crates/atomos-testkit/tests/openzfs_defects.rs	Duration::from_secs(4)	a round of random writes, as long as the upstream reproducer's fio writes; the verdict is the content read back, never the clock
 crates/atomos-vault/src/administrator/day.rs	Duration::from_hours(20_799 * 24 + 12)	a moment the day of which is the claim: noon of 2026-12-12
 crates/atomos-vault/src/administrator/day.rs	Duration::from_secs(1)	a moment the day of which is the claim: the last second of 1969
 crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the claim: a vault too costly to open is refused within it
