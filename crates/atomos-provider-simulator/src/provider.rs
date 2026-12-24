@@ -74,7 +74,7 @@ pub(crate) struct Provider {
 /// The method a provider asking for `proof` names in LCP.
 fn method(proof: Proof) -> Method {
     match proof {
-        Proof::Pap => Method::Pap,
+        Proof::Pap | Proof::PapAlone => Method::Pap,
         Proof::Chap => Method::ChapMd5,
         Proof::MsChapV1 => Method::MsChapV1,
         Proof::EapMd5 => Method::Eap,
@@ -302,6 +302,69 @@ impl Provider {
         }
     }
 
+    /// The answer to the machine's Configure-Nak of our LCP request, its
+    /// options `data`.
+    fn naked(&mut self, source: [u8; 6], data: &[u8]) -> Vec<Out> {
+        let to = |frame: Vec<u8>| Out::Machine(frame);
+        // The one thing of ours the machine can want otherwise is how
+        // to prove who it is, option 3: the other way, where it asks
+        // for that one, as a provider's concentrator takes either --
+        // and CHAP, the provider's own next, where it declines one it
+        // must and asks for one this does not speak, MS-CHAPv2. A Nak
+        // without option 3 declines no method, and is said as what
+        // it is: nothing follows it here.
+        let Some(method) = options::read(data).ok().and_then(|naked| {
+            naked
+                .into_iter()
+                .find(|option| option.kind == AUTHENTICATION)
+                .map(|option| Method::of(option.value))
+        }) else {
+            self.saw("LCP Configure-Nak without the method".to_owned());
+            return Vec::new();
+        };
+        let asked = match method {
+            Some(Method::Pap) => Some(Proof::Pap),
+            Some(Method::ChapMd5) => Some(Proof::Chap),
+            _ => None,
+        };
+        let declined = self.proof.declined();
+        if declined {
+            self.saw(format!("LCP declined {}", self.proof));
+        }
+        // A concentrator that insists on PAP asks for it again,
+        // whatever was suggested, until the machine agrees or rejects
+        // it (RFC 1661 section 5.3 leaves that to the sender).
+        if self.proof == Proof::PapAlone {
+            self.saw("LCP asked for PAP again".to_owned());
+            return vec![to(self.ours(
+                source,
+                protocol::LCP,
+                code::CONFIGURE_REQUEST,
+                &lcp_request(Proof::PapAlone),
+            ))];
+        }
+        let other = match asked.filter(|other| *other != self.proof) {
+            Some(other) => {
+                self.saw(format!("LCP asked for {other} instead"));
+                Some(other)
+            }
+            None if declined => Some(Proof::Chap),
+            None => None,
+        };
+        if let Some(other) = other {
+            self.proof = other;
+            vec![to(self.ours(
+                source,
+                protocol::LCP,
+                code::CONFIGURE_REQUEST,
+                &lcp_request(other),
+            ))]
+        } else {
+            self.saw(format!("LCP refused {}", self.proof));
+            Vec::new()
+        }
+    }
+
     /// The answer to one of the machine's LCP packets, `code` and `id` and
     /// `data` after them.
     fn lcp(&mut self, source: [u8; 6], code: u8, id: u8, data: &[u8]) -> Vec<Out> {
@@ -341,53 +404,7 @@ impl Provider {
                 self.taken = true;
                 self.challenged(source).map(to).into_iter().collect()
             }
-            code::CONFIGURE_NAK => {
-                // The one thing of ours the machine can want otherwise is how
-                // to prove who it is, option 3: the other way, where it asks
-                // for that one, as a provider's concentrator takes either --
-                // and CHAP, the provider's own next, where it declines one it
-                // must and asks for one this does not speak, MS-CHAPv2. A Nak
-                // without option 3 declines no method, and is said as what
-                // it is: nothing follows it here.
-                let Some(method) = options::read(data).ok().and_then(|naked| {
-                    naked
-                        .into_iter()
-                        .find(|option| option.kind == AUTHENTICATION)
-                        .map(|option| Method::of(option.value))
-                }) else {
-                    self.saw("LCP Configure-Nak without the method".to_owned());
-                    return Vec::new();
-                };
-                let asked = match method {
-                    Some(Method::Pap) => Some(Proof::Pap),
-                    Some(Method::ChapMd5) => Some(Proof::Chap),
-                    _ => None,
-                };
-                let declined = self.proof.declined();
-                if declined {
-                    self.saw(format!("LCP declined {}", self.proof));
-                }
-                let other = match asked.filter(|other| *other != self.proof) {
-                    Some(other) => {
-                        self.saw(format!("LCP asked for {other} instead"));
-                        Some(other)
-                    }
-                    None if declined => Some(Proof::Chap),
-                    None => None,
-                };
-                if let Some(other) = other {
-                    self.proof = other;
-                    vec![to(self.ours(
-                        source,
-                        protocol::LCP,
-                        code::CONFIGURE_REQUEST,
-                        &lcp_request(other),
-                    ))]
-                } else {
-                    self.saw(format!("LCP refused {}", self.proof));
-                    Vec::new()
-                }
-            }
+            code::CONFIGURE_NAK => self.naked(source, data),
             code::CONFIGURE_REJECT => {
                 // Not to prove who it is at all: nothing else would do.
                 self.saw(format!("LCP refused {}", self.proof));
@@ -447,7 +464,7 @@ impl Provider {
             account: b"",
             password: b"",
         });
-        if self.proof == Proof::Pap
+        if matches!(self.proof, Proof::Pap | Proof::PapAlone)
             && account == self.account.as_slice()
             && atomos_cryptography::secret::equal(password, self.password.expose_secret())
         {
@@ -977,6 +994,63 @@ mod tests {
         );
     }
 
+    /// REQ: A-7, Q-547's answer -- a test needs a concentrator that takes PAP
+    /// and nothing else. Technique: state transition (asked, Naked toward
+    /// CHAP, asked again; Rejected; agreed). Oracle: RFC 1661 section 5.3,
+    /// RFC 1334.
+    #[test]
+    fn a_concentrator_that_insists_on_pap_asks_for_it_again_and_takes_nothing_else() {
+        let start = || {
+            let mut provider = provider(Proof::PapAlone);
+            let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+            let answered =
+                controls(provider.answer(&ppp(LCP, CONFIGURE_REQUEST, 1, &option(5, b"mmmm"))));
+            assert_eq!(options(&answered[1].3)[0], (3, &PAP.to_be_bytes()[..]));
+            (provider, answered[1].2)
+        };
+        // Naked toward CHAP, as a machine that refuses PAP Naks it: PAP
+        // asked for again, never CHAP.
+        let (mut provider, id) = start();
+        let chap = option(3, &[0xc2, 0x23, CHAP_MD5]);
+        let again = controls(provider.answer(&ppp(LCP, CONFIGURE_NAK, id, &chap)));
+        assert_eq!((again[0].0, again[0].1), (LCP, CONFIGURE_REQUEST));
+        assert_eq!(options(&again[0].3)[0], (3, &PAP.to_be_bytes()[..]));
+        // And again, however often the machine Naks it.
+        let twice = controls(provider.answer(&ppp(LCP, CONFIGURE_NAK, again[0].2, &chap)));
+        assert_eq!(options(&twice[0].3)[0], (3, &PAP.to_be_bytes()[..]));
+        // A CHAP response it never challenged is refused.
+        let refused = controls(provider.answer(&ppp(CHAP, RESPONSE, 7, b"\x10")));
+        assert_eq!((refused[0].0, refused[0].1), (CHAP, FAILURE));
+        // Rejected: nothing follows, and the line never comes up.
+        assert_eq!(
+            provider.answer(&ppp(LCP, CONFIGURE_REJECT, twice[0].2, &twice[0].3)),
+            []
+        );
+        assert_eq!(
+            seen(&provider)[1..],
+            [
+                "LCP request",
+                "LCP asked for PAP again",
+                "LCP asked for PAP again",
+                "CHAP refused: account \"\"",
+                "LCP refused PAP alone"
+            ]
+        );
+        assert_eq!(provider.carrying(), None);
+        // Agreed to, by a machine that admits PAP: the account and its
+        // password let in.
+        let (mut provider, id) = start();
+        let _ = provider.answer(&ppp(LCP, CONFIGURE_ACK, id, &option(3, &PAP.to_be_bytes())));
+        let _ = provider.answer(&pap_request(b"atomos", b"the ISP's password"));
+        assert!(
+            seen(&provider).contains(&"PAP accepted".to_owned()),
+            "{:?}",
+            seen(&provider)
+        );
+        assert_eq!(Proof::PapAlone.to_string(), "PAP alone");
+        assert!(!Proof::PapAlone.declined());
+    }
+
     #[test]
     fn a_method_the_machine_must_decline_is_asked_first_and_never_held_to() {
         // MS-CHAPv1 and EAP-MD5, each asked for first as a provider that
@@ -1048,6 +1122,7 @@ mod tests {
         }
         for (proof, word) in [
             (Proof::Pap, "PAP"),
+            (Proof::PapAlone, "PAP alone"),
             (Proof::Chap, "CHAP"),
             (Proof::MsChapV1, "MS-CHAPv1"),
             (Proof::EapMd5, "EAP-MD5"),

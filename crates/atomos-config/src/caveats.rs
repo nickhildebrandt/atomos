@@ -48,6 +48,44 @@ fn clients_not_isolated(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
+/// Each network this machine dials whose session admits PAP beside CHAP,
+/// `authentication: pap` (A-7, Q-547's answer): a weakening written, raised
+/// at the line that writes it -- one finding for the network. The session
+/// then sends its password in the clear wherever the concentrator insists
+/// on PAP, and whoever answers the line's discovery first is the
+/// concentrator, which nothing on the line authenticates.
+fn pppoe_password_in_the_clear(config: &Config) -> Vec<Warning> {
+    config
+        .networks
+        .iter()
+        .filter_map(|network| {
+            let written = network
+                .pppoe
+                .as_ref()?
+                .authentication
+                .as_ref()
+                .filter(|written| written.value.admits_pap())?;
+            let name = &network.name.value;
+            Some(
+                Warning::held(
+                    &warnings::PPPOE_PASSWORD_IN_THE_CLEAR,
+                    "networks.pppoe.authentication: pap",
+                    format!(
+                        "the session of {name:?} admits PAP beside CHAP \
+                         (networks.pppoe.authentication, line {}): where the concentrator \
+                         insists on PAP, the password goes over the provider's line in the \
+                         clear to whoever answered the line's discovery first, which nothing on \
+                         the line authenticates, and whoever reads it logs in as this machine",
+                        written.defined.line(),
+                    ),
+                )
+                .at("networks.pppoe.authentication", crate::schema::at(written))
+                .of(name.clone()),
+            )
+        })
+        .collect()
+}
+
 /// The wired networks this machine keeps the clients of apart (Q-492), said
 /// once for the machine (Q-338): their clients are apart only where what one
 /// sends another passes it, and on a wire that is where the switch keeps its
@@ -109,6 +147,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     let mut out = Vec::new();
     out.extend(clients_not_isolated(config));
     out.extend(clients_isolated_on_a_wire(config));
+    out.extend(pppoe_password_in_the_clear(config));
     out.extend(pools_without_integrity(config));
     out.extend(without_backup(config));
     out.extend(pools_on_external_disks(config));

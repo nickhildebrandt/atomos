@@ -1,0 +1,10 @@
+gw.atomos.yaml: warning[pppoe-password-in-the-clear] holds the build until it is acknowledged
+  --> gw.atomos.yaml, line 6, networks.pppoe.authentication
+   = the session of "wan" admits PAP beside CHAP (networks.pppoe.authentication, line 6): where the concentrator insists on PAP, the password goes over the provider's line in the clear to whoever answered the line's discovery first, which nothing on the line authenticates, and whoever reads it logs in as this machine
+   = severity: low -- what is at stake on the machine, against its project's scale
+   = mend it -- docs/warnings/pppoe-password-in-the-clear.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+       acknowledge:
+         - warning: pppoe-password-in-the-clear
+           subject: wan
+           digest: 4a79911c3d00f4064eeda14f50877a2718851d3fe8a1c10126e7ec2a95fdb044
+           because: <why it is right anyway>

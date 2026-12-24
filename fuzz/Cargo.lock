@@ -295,6 +295,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-network-plan",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
@@ -1062,6 +1063,7 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-network-plan",
  "atomos-pppoe",
  "atomos-secret",
  "thiserror",

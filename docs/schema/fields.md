@@ -156,7 +156,7 @@ row of each.
 | `networks.gateway` | fact | none |
 | `networks.network` | fact | Refused: which of the project's networks the machine is on |
 | `networks.pppoe` | feature | none |
-| `networks.pppoe.authentication` | fact | none: negotiated with the other end among the methods the cryptography standard keeps |
+| `networks.pppoe.authentication` | standard | CHAP alone, the standard (A-7): the session proves itself by CHAP with MD5; written only as `pap`, which admits PAP beside it where the provider insists, the password in the clear (`pppoe-password-in-the-clear`); `chap` written states nothing, and is turned away (Q-547's answer) |
 | `networks.pppoe.password` | fact | Refused: the account's password, in the vault; atomos cannot know it |
 | `networks.pppoe.username` | fact | Refused: the account the provider issued; atomos cannot know it |
 | `networks.priority` | fact | none; refused on each of several ways out, which need it |

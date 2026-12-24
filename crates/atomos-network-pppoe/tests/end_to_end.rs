@@ -14,7 +14,8 @@ mod common;
 
 use std::time::Duration;
 
-use atomos_network_pppoe::{Client, Event, Fact, Failure, Ipv4, Notice, Pap, Timer, Watch};
+use atomos_network_plan::Authentication;
+use atomos_network_pppoe::{Client, Event, Fact, Failure, Ipv4, Notice, Timer, Watch};
 use atomos_pppoe::ppp::control::code;
 use atomos_pppoe::ppp::protocol::{CHAP, IPCP, LCP};
 use atomos_pppoe::ppp::{Method, options};
@@ -40,8 +41,8 @@ mod end_to_end {
 
     use super::common::driver::{Driver, Wire};
     use super::{
-        ACCOUNT, Client, Duration, Event, Fact, Failure, HOST, Ipv4, Method, PASSWORD, Pap, Seeded,
-        Watch, settings,
+        ACCOUNT, Authentication, Client, Duration, Event, Fact, Failure, HOST, Ipv4, Method,
+        PASSWORD, Seeded, Watch, settings,
     };
 
     /// The card's end of the concentrator's wire.
@@ -64,7 +65,7 @@ mod end_to_end {
         }
     }
 
-    /// A concentrator on `proof`, and a client of `pap` driven over its
+    /// A concentrator on `proof`, and a client of `authentication` driven over its
     /// wire, whose watch looks every second.
     struct Line {
         concentrator: Concentrator,
@@ -74,7 +75,7 @@ mod end_to_end {
     }
 
     impl Line {
-        fn new(proof: Proof, pap: Pap) -> Self {
+        fn new(proof: Proof, authentication: Authentication) -> Self {
             let directory = tempfile::Builder::new()
                 .prefix("atomos-pppoe-client-")
                 .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -97,7 +98,7 @@ mod end_to_end {
                 remote: address(remote),
             };
             let mut settings = settings();
-            settings.pap = pap;
+            settings.authentication = authentication;
             settings.watch = Watch {
                 interval: Duration::from_secs(1),
                 failures: 2,
@@ -166,7 +167,7 @@ mod end_to_end {
 
     #[test]
     fn a_session_comes_up_by_chap_against_the_test_concentrator_with_ipv4_alone() {
-        let mut line = Line::new(Proof::Chap, Pap::Refused);
+        let mut line = Line::new(Proof::Chap, Authentication::Chap);
         line.driver.handle(Event::Start);
         let ipv4 = line.up();
         assert_eq!(
@@ -191,13 +192,25 @@ mod end_to_end {
 
     #[test]
     fn a_concentrator_asking_for_pap_or_a_refused_method_first_is_moved_to_chap() {
-        for (proof, pap, said) in [
-            (Proof::Pap, Pap::Refused, "LCP asked for CHAP instead"),
-            (Proof::Pap, Pap::Acknowledged, "LCP asked for CHAP instead"),
-            (Proof::MsChapV1, Pap::Refused, "LCP declined MS-CHAPv1"),
-            (Proof::EapMd5, Pap::Refused, "LCP declined EAP-MD5"),
+        for (proof, authentication, said) in [
+            (
+                Proof::Pap,
+                Authentication::Chap,
+                "LCP asked for CHAP instead",
+            ),
+            (
+                Proof::Pap,
+                Authentication::ChapAndPap,
+                "LCP asked for CHAP instead",
+            ),
+            (
+                Proof::MsChapV1,
+                Authentication::Chap,
+                "LCP declined MS-CHAPv1",
+            ),
+            (Proof::EapMd5, Authentication::Chap, "LCP declined EAP-MD5"),
         ] {
-            let mut line = Line::new(proof, pap);
+            let mut line = Line::new(proof, authentication);
             line.driver.handle(Event::Start);
             line.up();
             assert_eq!(line.authenticated(), Some(Method::ChapMd5), "{proof}");
@@ -214,7 +227,7 @@ mod end_to_end {
 
     #[test]
     fn hung_up_the_session_is_dialled_again_and_given_the_next_address() {
-        let mut line = Line::new(Proof::Chap, Pap::Refused);
+        let mut line = Line::new(Proof::Chap, Authentication::Chap);
         line.driver.handle(Event::Start);
         assert_eq!(line.up().local, MACHINE);
         line.concentrator.hang_up();
@@ -233,7 +246,7 @@ mod end_to_end {
 
     #[test]
     fn renewed_the_session_is_dialled_again_at_once_and_given_the_next_address() {
-        let mut line = Line::new(Proof::Chap, Pap::Refused);
+        let mut line = Line::new(Proof::Chap, Authentication::Chap);
         line.driver.handle(Event::Start);
         assert_eq!(line.up().local, MACHINE);
         line.driver.handle(Event::Renew);
@@ -254,13 +267,13 @@ mod end_to_end {
     /// within the minute that makes it stable is redialled after a backoff
     /// the second time, and a provider's nightly ending comes once.
     fn renewals(renew: bool, rounds: usize) -> Vec<Duration> {
-        let mut line = Line::new(Proof::Chap, Pap::Refused);
+        let mut line = Line::new(Proof::Chap, Authentication::Chap);
         line.driver.handle(Event::Start);
         line.up();
         (0..rounds)
             .map(|_| {
                 if !renew {
-                    line = Line::new(Proof::Chap, Pap::Refused);
+                    line = Line::new(Proof::Chap, Authentication::Chap);
                     line.driver.handle(Event::Start);
                     line.up();
                 }
@@ -302,7 +315,7 @@ mod end_to_end {
 
     #[test]
     fn a_line_gone_silent_is_found_dead_by_the_watch() {
-        let mut line = Line::new(Proof::Chap, Pap::Refused);
+        let mut line = Line::new(Proof::Chap, Authentication::Chap);
         line.driver.handle(Event::Start);
         line.up();
         line.concentrator.go_silent();

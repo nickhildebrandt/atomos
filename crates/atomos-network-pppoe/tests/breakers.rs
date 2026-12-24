@@ -14,7 +14,8 @@ mod common;
 
 use std::time::Duration;
 
-use atomos_network_pppoe::{Action, Event, Fact, Failure, Notice, Pap, Protocol, Timer};
+use atomos_network_plan::Authentication;
+use atomos_network_pppoe::{Action, Event, Fact, Failure, Notice, Protocol, Timer};
 use atomos_pppoe::discovery::{Code, Tag, tag};
 use atomos_pppoe::ethernet;
 use atomos_pppoe::ppp::control::code;
@@ -41,9 +42,9 @@ fn printed(bytes: &[u8]) -> String {
 /// that fails without its fix.
 mod reviewed {
     use super::{
-        AC, CHAP, CHAP_MD5, Code, Duration, Event, Fact, Failure, Harness, IPCP, LCP, Method, PAP,
-        PAP_METHOD, Pap, Protocol, Tag, Timer, authenticated, chap, code, confirmation, ipv4_up,
-        offer, options, pap, settings, spread, tag,
+        AC, Authentication, CHAP, CHAP_MD5, Code, Duration, Event, Fact, Failure, Harness, IPCP,
+        LCP, Method, PAP, PAP_METHOD, Protocol, Tag, Timer, authenticated, chap, code,
+        confirmation, ipv4_up, offer, options, pap, settings, spread, tag,
     };
 
     #[test]
@@ -142,7 +143,7 @@ mod reviewed {
     #[test]
     fn a_late_authentication_timer_after_pap_succeeded_sends_no_password() {
         let mut settings = settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         // Naked once, asked again: agreed.
         let (_, ours, data) = harness.last(LCP);
@@ -160,7 +161,7 @@ mod reviewed {
     #[test]
     fn acknowledged_pap_given_up_by_the_concentrator_is_no_refusal_of_the_policy() {
         let mut settings = settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         // PAP Naked once, CHAP suggested; the concentrator says no more.
         let (nak, _, _) = harness.last(LCP);
@@ -175,7 +176,7 @@ mod reviewed {
         );
         // Of two methods agreed in one request, CHAP.
         let mut settings = super::settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         let both = [
             options::write(5, b"ATOM"),
@@ -268,9 +269,9 @@ mod reviewed_again {
     use std::collections::BTreeSet;
 
     use super::{
-        AC, Action, CHAP, CHAP_MD5, Code, Duration, Event, Fact, Failure, HOST, Harness, LCP,
-        Notice, PAP, PAP_METHOD, PASSWORD, Pap, SESSION, Tag, Timer, challenge, chap, code,
-        concentrator_request, confirmation, ipv4_up, offer, options, printed, settings, tag,
+        AC, Action, Authentication, CHAP, CHAP_MD5, Code, Duration, Event, Fact, Failure, HOST,
+        Harness, LCP, Notice, PAP, PAP_METHOD, PASSWORD, SESSION, Tag, Timer, challenge, chap,
+        code, concentrator_request, confirmation, ipv4_up, offer, options, printed, settings, tag,
         termination,
     };
 
@@ -369,7 +370,7 @@ mod reviewed_again {
     #[test]
     fn a_pap_request_is_sent_and_never_printed_with_its_password() {
         let mut settings = settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         // Asked again after the Nak: agreed, LCP opens, the request goes.
         let pap = concentrator_request(&options::write(3, PAP_METHOD));
@@ -465,14 +466,14 @@ mod reviewed_again {
 /// preferred concentrator taken whatever it agrees to, by `reviewed_again`.
 mod self_reviewed {
     use super::{
-        AC, Code, Duration, Event, Fact, Failure, Harness, IPCP, LCP, PAP_METHOD, Pap, Tag, Timer,
-        authenticated, code, concentrator_request, ipv4_up, options, settings, tag,
+        AC, Authentication, Code, Duration, Event, Fact, Failure, Harness, IPCP, LCP, PAP_METHOD,
+        Tag, Timer, authenticated, code, concentrator_request, ipv4_up, options, settings, tag,
     };
 
     #[test]
     fn acknowledged_pap_s_one_nak_is_spent_only_when_a_nak_is_sent() {
         let mut settings = settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::confirmed(settings);
         let (_, identifier, data) = harness.last(LCP);
         harness.control(LCP, code::CONFIGURE_ACK, identifier, &data);
@@ -868,7 +869,8 @@ mod breakers {
 /// Whatever a concentrator sends and whenever the timers expire, the client
 /// holds to what it may never do.
 mod properties {
-    use atomos_network_pppoe::{Event, Fact, Failure, Pap, Timer};
+    use atomos_network_plan::Authentication;
+    use atomos_network_pppoe::{Event, Fact, Failure, Timer};
     use proptest::collection::vec;
     use proptest::prelude::{any, proptest};
     use proptest::sample::select;
@@ -926,7 +928,11 @@ mod properties {
             events in vec((select(KINDS.to_vec()), any::<u8>(), vec(any::<u8>(), 0..24)), 0..64)
         ) {
             let mut settings = settings();
-            settings.pap = if acknowledged { Pap::Acknowledged } else { Pap::Refused };
+            settings.authentication = if acknowledged {
+                Authentication::ChapAndPap
+            } else {
+                Authentication::Chap
+            };
             let mut harness = Harness::new(settings);
             let (mut seen, mut sent) = (0, 0);
             harness.feed(Event::Start);

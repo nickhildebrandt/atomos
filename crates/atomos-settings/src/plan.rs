@@ -40,8 +40,8 @@ use atomos_network_plan::{
 };
 
 use crate::profiles::{
-    Address, Authentication, Bound, Declared, KEEPALIVE, Peer, Tunnel, Unbound, bound, derived,
-    device_of, dialled, first_on, named, sessions_only, vlan_of,
+    Address, Bound, Declared, KEEPALIVE, Peer, Tunnel, Unbound, bound, derived, device_of, dialled,
+    first_on, named, sessions_only, vlan_of,
 };
 use crate::{Bond, Mode, Settings};
 
@@ -161,7 +161,7 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
                 network: own.clone(),
                 over: carrier.clone(),
                 username: username.clone(),
-                authentication: authentication.map(authenticated),
+                authentication: *authentication,
                 password: secret(name, entry)?,
             });
             Addressing::Session
@@ -399,15 +399,6 @@ fn bonding(mode: Mode) -> BondMode {
         Mode::BalanceXor => BondMode::BalanceXor,
         Mode::BalanceTlb => BondMode::BalanceTlb,
         Mode::BalanceAlb => BondMode::BalanceAlb,
-    }
-}
-
-/// How a session proves who it is, as the plan says it.
-fn authenticated(authentication: Authentication) -> atomos_network_plan::Authentication {
-    match authentication {
-        Authentication::Pap => atomos_network_plan::Authentication::Pap,
-        Authentication::Chap => atomos_network_plan::Authentication::Chap,
-        Authentication::MsChapV2 => atomos_network_plan::Authentication::MsChapV2,
     }
 }
 

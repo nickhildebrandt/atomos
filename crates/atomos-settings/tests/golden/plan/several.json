@@ -367,7 +367,7 @@
       "network": "backup",
       "over": "backup_port",
       "username": "backup@provider",
-      "authentication": null,
+      "authentication": "chap",
       "password": "backup"
     },
     {

@@ -5,39 +5,27 @@
 //! the concentrator names one -- and the peer's side of PAP (RFC 1334) and
 //! CHAP with MD5 (RFC 1994) once it is agreed.
 //!
-//! CHAP with MD5 is the standard, the strongest method a provider's
-//! concentrator speaks: the password never crosses the line. PAP sends it
-//! in the clear, so it is Naked, CHAP suggested in its place, and agreed
-//! only where the configuration acknowledges it -- and then only after the
+//! The methods admitted are the network plan's one definition of them
+//! ([`Authentication`]). CHAP with MD5 is the standard, the strongest
+//! method a provider's concentrator speaks: the password never crosses the
+//! line. PAP sends it in the clear, so it is Naked, CHAP suggested in its
+//! place, and agreed only where the set admits it -- the configuration
+//! acknowledges [`PAP_ACKNOWLEDGEMENT`] -- and then only after the
 //! concentrator, Naked once, asked for PAP again: a concentrator that takes
 //! either gets CHAP. MS-CHAPv1 and EAP-MD5 are never agreed to, nor parsed
 //! (M4.29); MS-CHAPv2 and every other method are not spoken here
-//! ([Q-547](../../../../docs/QUESTIONS.md)). A suggestion is never a
-//! weaker method than the one refused: it is CHAP with MD5, always.
+//! ([Q-547](../../../../docs/QUESTIONS.md)'s answer). A suggestion is never
+//! a weaker method than the one refused: it is CHAP with MD5, always.
 //!
 //! A refusal the concentrator persists in ends as a [`Failure`] naming the
 //! method -- and, for PAP, the acknowledgement that would admit it.
 
 use atomos_cryptography::chap;
+use atomos_network_plan::{Authentication, PAP_ACKNOWLEDGEMENT};
 use atomos_pppoe::ppp::chap::code as chap_code;
 use atomos_pppoe::ppp::{self, Method, control, pap, protocol};
 
 use crate::{Failure, Packet};
-
-/// The warning a configuration acknowledges to admit PAP (A-7): its
-/// identifier in the warnings catalogue (decision 0042).
-pub const PAP_ACKNOWLEDGEMENT: &str = "pppoe-password-in-the-clear";
-
-/// Whether the configuration admits PAP (A-7).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Pap {
-    /// Not acknowledged: PAP is refused, and a concentrator that insists on
-    /// it is a failure that names the acknowledgement.
-    Refused,
-    /// Acknowledged ([`PAP_ACKNOWLEDGEMENT`]): agreed to where the
-    /// concentrator asks for it again after the Nak that suggested CHAP.
-    Acknowledged,
-}
 
 /// What LCP makes of the Authentication-Protocol option the concentrator
 /// asks for.
@@ -53,7 +41,7 @@ pub(crate) enum Answer {
 /// for that it refused.
 #[derive(Debug, Clone)]
 pub(crate) struct Policy {
-    pap: Pap,
+    authentication: Authentication,
     /// Whether acknowledged PAP was asked for and Naked once in this
     /// negotiation.
     pap_naked: bool,
@@ -62,10 +50,10 @@ pub(crate) struct Policy {
 }
 
 impl Policy {
-    /// The policy, PAP admitted where `pap` says.
-    pub(crate) fn new(pap: Pap) -> Self {
+    /// The policy, PAP admitted where `authentication` admits it.
+    pub(crate) fn new(authentication: Authentication) -> Self {
         Self {
-            pap,
+            authentication,
             pap_naked: false,
             refused: None,
         }
@@ -83,7 +71,7 @@ impl Policy {
             // policy refuses nothing, and a failure names no refusal. Once
             // is once the Nak was sent ([`Policy::pap_naked`]): a request
             // Rejected for another option suggested nothing.
-            Method::Pap if self.pap == Pap::Acknowledged => {
+            Method::Pap if self.authentication.admits_pap() => {
                 self.refused = None;
                 if self.pap_naked {
                     Answer::Agree
@@ -107,7 +95,7 @@ impl Policy {
     /// The Nak that suggested CHAP in place of acknowledged PAP was sent:
     /// PAP asked for again is agreed.
     pub(crate) fn pap_naked(&mut self) {
-        if self.pap == Pap::Acknowledged {
+        if self.authentication.admits_pap() {
             self.pap_naked = true;
         }
     }
@@ -133,7 +121,8 @@ pub(crate) fn refusal(method: Method) -> String {
              offline dictionary attack needs (M4.29)"
         ),
         Method::MsChapV2 => {
-            "MS-CHAPv2 is not spoken: no provider atomos knows of asks for it alone (Q-547)"
+            "MS-CHAPv2 is not spoken: no provider atomos knows of asks for it alone (Q-547's \
+             answer)"
                 .to_owned()
         }
         Method::ChapMd5 | Method::Chap(_) | Method::Other(_) => {

@@ -14,6 +14,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A refusal of a session's methods said with every cause under it, as a
+# reader of the plan says it (§5d rule 39).
+atomos-error = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

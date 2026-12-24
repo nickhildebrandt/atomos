@@ -16,9 +16,9 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_cryptography::chap as md5;
+use atomos_network_plan::{Authentication, PAP_ACKNOWLEDGEMENT};
 use atomos_network_pppoe::{
-    Client, Error, Event, Fact, Failure, Ipv4, Notice, PAP_ACKNOWLEDGEMENT, Pap, Protocol, STABLE,
-    Timer, Watch,
+    Client, Error, Event, Fact, Failure, Ipv4, Notice, Protocol, STABLE, Timer, Watch,
 };
 use atomos_pppoe::discovery::{Code, Tag, tag};
 use atomos_pppoe::ethernet;
@@ -395,9 +395,10 @@ mod discovery {
 
 mod policy {
     use super::{
-        ACCOUNT, CHAP, CHAP_MD5, Duration, EAP_METHOD, Fact, Failure, Harness, IPCP, LCP,
-        MS_CHAP_V1, MS_CHAP_V2, Method, PAP, PAP_ACKNOWLEDGEMENT, PAP_METHOD, PASSWORD, Pap, Timer,
-        authenticated, challenge, code, concentrator_request, md5, options, pap, settings, spread,
+        ACCOUNT, Authentication, CHAP, CHAP_MD5, Duration, EAP_METHOD, Fact, Failure, Harness,
+        IPCP, LCP, MS_CHAP_V1, MS_CHAP_V2, Method, PAP, PAP_ACKNOWLEDGEMENT, PAP_METHOD, PASSWORD,
+        Timer, authenticated, challenge, code, concentrator_request, md5, options, pap, settings,
+        spread,
     };
 
     /// What the client answers a concentrator asking for `method` with:
@@ -501,7 +502,7 @@ mod policy {
     #[test]
     fn pap_acknowledged_is_agreed_once_asked_again_and_its_request_sent_until_answered() {
         let mut settings = settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         // The first request for PAP was Naked; asked again, it is agreed.
         let (code, identifier, _) = harness.sent(LCP, 0)[1].clone();
@@ -563,7 +564,7 @@ mod policy {
     #[test]
     fn pap_acknowledged_and_accepted_opens_the_network_and_unanswered_pap_ends_it() {
         let mut settings = settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         answered(&mut harness, 0x41, PAP_METHOD);
         let (_, identifier, _) = harness.last(PAP);
@@ -582,7 +583,7 @@ mod policy {
         assert_eq!(harness.last(IPCP).0, code::CONFIGURE_REQUEST);
 
         let mut settings = super::settings();
-        settings.pap = Pap::Acknowledged;
+        settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         answered(&mut harness, 0x41, PAP_METHOD);
         while harness.fire(Timer::Authentication) {}

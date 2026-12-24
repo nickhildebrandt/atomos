@@ -5,7 +5,11 @@
 //! code -- an entry nothing raises is a page about nothing.
 //!
 //! The catalogue, `crates/atomos-config/src/warnings.rs`, is read as the
-//! compiler reads it: its entries are the `NAME = "id"` of its `entries!`.
+//! compiler reads it: its entries are the `NAME = "id"` of its `entries!`,
+//! or `NAME = krate::CONSTANT`, where a program that does not reach the
+//! configuration names the entry too and the identifier is that crate's
+//! string constant -- a `const CONSTANT: &str = "id"` of a file of its
+//! `src/`, read as the compiler reads it.
 //! Each has its page, `docs/warnings/<id>.md`, which the catalogue's index,
 //! `docs/warnings/README.md`, links to; each page under `docs/warnings/` is
 //! an entry's; and each entry's constant is named on a line of some crate's
@@ -99,6 +103,50 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "an entry whose constant its crate does not declare as a string",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = atomos_b::A, S, H, C, None, \"t\";\n}\n",
+                ),
+                (
+                    "crates/atomos-b/src/lib.rs",
+                    "pub const A: u8 = 1;\npub const B: &str = \"a\";\n",
+                ),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A; }\n"),
+                (INDEX, "[a](a.md)\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an entry whose constant two files of its crate declare",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = atomos_b::A, S, H, C, None, \"t\";\n}\n",
+                ),
+                ("crates/atomos-b/src/lib.rs", "pub const A: &str = \"a\";\n"),
+                ("crates/atomos-b/src/c.rs", "pub const A: &str = \"b\";\n"),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A; }\n"),
+                (INDEX, "[a](a.md) [b](b.md)\n"),
+                ("docs/warnings/a.md", "# a\n"),
+                ("docs/warnings/b.md", "# b\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an entry whose identifier is neither a string nor a crate's constant",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = a::b::C, S, H, C, None, \"t\";\n}\n",
+                ),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A; }\n"),
+                (INDEX, "# Findings\n"),
+            ],
+            links: &[],
+        },
+        Case {
             name: "the catalogue gone",
             files: &[(INDEX, "# Findings\n")],
             links: &[],
@@ -129,22 +177,39 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
     ],
-    passers: &[Case {
-        name: "two entries, each with its page, listed and raised",
-        files: &[
-            (
-                CATALOGUE,
-                "entries! {\n    /// A.\n    A_B = \"a-b\", S, H, C, Some(\"x = \\\"y\\\"\"), \"t\";\n    \
+    passers: &[
+        Case {
+            name: "two entries, each with its page, listed and raised",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    /// A.\n    A_B = \"a-b\", S, H, C, Some(\"x = \\\"y\\\"\"), \"t\";\n    \
                  C = \"c\", S, H, C, None, \"t\";\n}\nfn f() { C; }\n",
-            ),
-            ("crates/atomos-cli/src/main.rs", "fn f() { A_B; }\n"),
-            (INDEX, "- [a-b](a-b.md)\n- [c](c.md#c)\n"),
-            ("docs/warnings/a-b.md", "# a-b\n"),
-            ("docs/warnings/c.md", "# c\n"),
-            ("docs/warnings/more/d.md", "# not a page of an entry\n"),
-        ],
-        links: &[],
-    }],
+                ),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A_B; }\n"),
+                (INDEX, "- [a-b](a-b.md)\n- [c](c.md#c)\n"),
+                ("docs/warnings/a-b.md", "# a-b\n"),
+                ("docs/warnings/c.md", "# c\n"),
+                ("docs/warnings/more/d.md", "# not a page of an entry\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an entry whose identifier is a crate's constant, declared in a module of it",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = atomos_b::A, S, H, C, Some(\"n\"), \"t\";\n}\n",
+                ),
+                ("crates/atomos-b/src/lib.rs", "mod c;\npub use c::A;\n"),
+                ("crates/atomos-b/src/c.rs", "pub const A: &str = \"a-b\";\n"),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A; }\n"),
+                (INDEX, "- [a-b](a-b.md)\n"),
+                ("docs/warnings/a-b.md", "# a-b\n"),
+            ],
+            links: &[],
+        },
+    ],
 };
 
 /// An entry of the catalogue: its constant's name, its identifier and its
@@ -154,14 +219,67 @@ struct Entry {
     /// Its constant's name.
     name: String,
     /// Its identifier, its page's name.
-    id: String,
+    id: Identifier,
     /// The line it is declared on.
     line: usize,
 }
 
-/// The entries of the catalogue `file`: each `NAME = "id"` among the tokens
-/// of its `entries!`.
+/// How an entry writes its identifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Identifier {
+    /// A string, the identifier itself.
+    Written(String),
+    /// A crate's constant: the crate as Rust names it, and the constant.
+    Constant {
+        /// The crate, `atomos_network_plan`.
+        krate: String,
+        /// The constant, `PAP_ACKNOWLEDGEMENT`.
+        constant: String,
+    },
+    /// Neither: what the rule cannot hold to a page.
+    Unread,
+}
+
+/// The string `constant` is declared as at the top of a file of `krate`'s
+/// `src/` in `tree`, `const CONSTANT: &str = "id";` -- where exactly one
+/// file declares it so: None where none does, or the crate's sources are
+/// no Rust, which the compiler refuses, and where two do, which leaves the
+/// path unsettled to the rule.
+fn constant(tree: &Tree, krate: &str, constant: &str) -> Option<String> {
+    let place = format!("crates/{}/src/", krate.replace('_', "-"));
+    let declared: Vec<String> = tree
+        .under(&[place.as_str()])
+        .filter(|(path, _)| syntax::is_rust(path))
+        .filter_map(|(path, bytes)| syntax::read(path, bytes, PARAGRAPH).ok())
+        .flat_map(|file| {
+            file.items
+                .iter()
+                .filter_map(|item| match item {
+                    syn::Item::Const(declared) if declared.ident == constant => {
+                        match &*declared.expr {
+                            syn::Expr::Lit(syn::ExprLit {
+                                lit: syn::Lit::Str(id),
+                                ..
+                            }) => Some(id.value()),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    match declared.as_slice() {
+        [id] => Some(id.clone()),
+        _ => None,
+    }
+}
+
+/// The entries of the catalogue `file`: each `NAME = ` among the tokens of
+/// its `entries!`, its identifier `"id"`, `krate::CONSTANT` or what the
+/// rule cannot read.
 fn entries(file: &syn::File) -> Vec<Entry> {
+    use proc_macro2::TokenTree::{Ident, Literal, Punct};
     let mut entries = Vec::new();
     for item in &file.items {
         let syn::Item::Macro(invocation) = item else {
@@ -172,25 +290,39 @@ fn entries(file: &syn::File) -> Vec<Entry> {
         }
         let tokens: Vec<proc_macro2::TokenTree> =
             invocation.mac.tokens.clone().into_iter().collect();
-        for window in tokens.windows(3) {
-            let [
-                proc_macro2::TokenTree::Ident(name),
-                proc_macro2::TokenTree::Punct(equals),
-                proc_macro2::TokenTree::Literal(literal),
-            ] = window
-            else {
+        for (at, window) in tokens.windows(3).enumerate() {
+            let [Ident(name), Punct(equals), value] = window else {
                 continue;
             };
             if equals.as_char() != '=' {
                 continue;
             }
-            if let syn::Lit::Str(id) = syn::Lit::new(literal.clone()) {
-                entries.push(Entry {
-                    name: name.to_string(),
-                    id: id.value(),
-                    line: syntax::place(name.span()).0,
-                });
-            }
+            // A constant is a path of two segments, the entry's next field
+            // after it.
+            let id = match (value, tokens.get(at + 3..at + 7)) {
+                (Literal(literal), _) => match syn::Lit::new(literal.clone()) {
+                    syn::Lit::Str(id) => Identifier::Written(id.value()),
+                    _ => Identifier::Unread,
+                },
+                (
+                    Ident(krate),
+                    Some([Punct(first), Punct(second), Ident(constant), Punct(comma)]),
+                ) if first.as_char() == ':'
+                    && second.as_char() == ':'
+                    && comma.as_char() == ',' =>
+                {
+                    Identifier::Constant {
+                        krate: krate.to_string(),
+                        constant: constant.to_string(),
+                    }
+                }
+                _ => Identifier::Unread,
+            };
+            entries.push(Entry {
+                name: name.to_string(),
+                id,
+                line: syntax::place(name.span()).0,
+            });
         }
     }
     entries
@@ -258,6 +390,51 @@ fn lines_naming<'a>(tree: &Tree, names: &BTreeSet<&'a str>) -> BTreeMap<&'a str,
         .collect()
 }
 
+/// Each of `entries` by its identifier, a crate's constant read where it is
+/// declared ([`constant`]): its name, its identifier and its line; one the
+/// rule cannot settle is a finding in `findings`.
+fn identified<'a>(
+    tree: &Tree,
+    entries: &'a [Entry],
+    findings: &mut Vec<Finding>,
+) -> Vec<(&'a str, String, usize)> {
+    let mut identified = Vec::new();
+    for Entry { name, id, line } in entries {
+        let unsettled = match id {
+            Identifier::Written(id) => {
+                identified.push((name.as_str(), id.clone(), *line));
+                continue;
+            }
+            Identifier::Constant {
+                krate,
+                constant: declared,
+            } => match constant(tree, krate, declared) {
+                Some(id) => {
+                    identified.push((name.as_str(), id, *line));
+                    continue;
+                }
+                None => format!(
+                    "warning {name}'s identifier, `{krate}::{declared}`, is not one string \
+                     constant of a file of crates/{}/src/",
+                    krate.replace('_', "-")
+                ),
+            },
+            Identifier::Unread => format!(
+                "warning {name}'s identifier is neither a string nor a crate's constant, \
+                 `krate::CONSTANT`"
+            ),
+        };
+        findings.push(Finding {
+            path: CATALOGUE.to_owned(),
+            line: *line,
+            column: 0,
+            rule: PARAGRAPH,
+            message: unsettled,
+        });
+    }
+    identified
+}
+
 /// The rule's check.
 fn check(tree: &Tree) -> Vec<Finding> {
     let finding = |path: &str, line: usize, message: String| Finding {
@@ -294,8 +471,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
     }
     let names: BTreeSet<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     let raised = lines_naming(tree, &names);
-    for entry in &entries {
-        let Entry { name, id, line } = entry;
+    let identified = identified(tree, &entries, &mut findings);
+    for (name, id, line) in &identified {
         if tree.file(&format!("{PAGES}{id}.md")).is_none() {
             findings.push(finding(
                 CATALOGUE,
@@ -309,7 +486,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             findings.push(finding(INDEX, 0, format!("does not list \"{id}\"")));
         }
         // Its declaration is one line; a second is code that raises it.
-        if raised.get(name.as_str()).copied().unwrap_or(0) < 2 {
+        if raised.get(name).copied().unwrap_or(0) < 2 {
             findings.push(finding(
                 CATALOGUE,
                 *line,
@@ -317,7 +494,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ));
         }
     }
-    let ids: BTreeSet<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+    let ids: BTreeSet<&str> = identified.iter().map(|(_, id, _)| id.as_str()).collect();
     for (path, _) in tree.under(&[PAGES]) {
         let Some(id) = path
             .strip_prefix(PAGES)
@@ -339,7 +516,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, RULE, entries};
+    use super::{Entry, Identifier, RULE, entries};
 
     #[test]
     fn every_breaker_is_found_for_what_it_breaks() {
@@ -363,6 +540,22 @@ mod tests {
                 vec!["docs/warnings/README.md:0 does not list \"a\"".to_owned()],
                 vec![format!("{catalogue}:2 warning \"a\" is in the catalogue and nothing raises it")],
                 vec!["docs/warnings/b.md:0 is a page about no warning in the catalogue".to_owned()],
+                vec![format!(
+                    "{catalogue}:2 warning A's identifier, `atomos_b::A`, is not one string \
+                     constant of a file of crates/atomos-b/src/"
+                )],
+                vec![
+                    format!(
+                        "{catalogue}:2 warning A's identifier, `atomos_b::A`, is not one string \
+                         constant of a file of crates/atomos-b/src/"
+                    ),
+                    "docs/warnings/a.md:0 is a page about no warning in the catalogue".to_owned(),
+                    "docs/warnings/b.md:0 is a page about no warning in the catalogue".to_owned(),
+                ],
+                vec![format!(
+                    "{catalogue}:2 warning A's identifier is neither a string nor a crate's \
+                     constant, `krate::CONSTANT`"
+                )],
                 vec![format!("{catalogue}:0 is gone, and with it the warnings catalogue")],
                 vec![format!(
                     "{catalogue}:0 holds no entry the rule can read, a `NAME = \"id\"` of its `entries!`"
@@ -381,20 +574,42 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_is_a_name_and_a_string_of_the_entries_macro_alone() {
-        // Partition of the tokens: another macro's pair, a pair of no
-        // string, a name followed by no `=`, and an entry.
+    fn an_entry_is_a_name_and_a_string_or_a_crate_s_constant_of_the_entries_macro_alone() {
+        // Partition of the tokens: another macro's pair, a name followed by
+        // no `=`; an entry by its string, one by a crate's constant, and
+        // ones whose identifier is neither -- a literal of no string, a path
+        // of one segment or of three, a path joined by no `::`.
         let file = syn::parse_file(
-            "other! { X = \"x\", S; }\nentries! { N = 1, S; M: \"m\", S; E = \"e\", S; }\n",
+            "other! { X = \"x\", S; }\nentries! { N = 1, S; M: \"m\", S; E = \"e\", S; P = q, S; \
+             Q = a::b::c, S; R = a:b, S; K = atomos_b::C, S; }\n",
         )
         .expect("Rust");
+        let unread = |name: &str| Entry {
+            name: name.to_owned(),
+            id: Identifier::Unread,
+            line: 2,
+        };
         assert_eq!(
             entries(&file),
-            [Entry {
-                name: "E".to_owned(),
-                id: "e".to_owned(),
-                line: 2,
-            }]
+            [
+                unread("N"),
+                Entry {
+                    name: "E".to_owned(),
+                    id: Identifier::Written("e".to_owned()),
+                    line: 2,
+                },
+                unread("P"),
+                unread("Q"),
+                unread("R"),
+                Entry {
+                    name: "K".to_owned(),
+                    id: Identifier::Constant {
+                        krate: "atomos_b".to_owned(),
+                        constant: "C".to_owned(),
+                    },
+                    line: 2,
+                },
+            ]
         );
     }
 }

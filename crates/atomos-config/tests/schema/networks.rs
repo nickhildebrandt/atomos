@@ -417,58 +417,95 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
     }
 }
 
-#[test]
-fn a_pppoe_method_is_one_of_three_and_the_two_never_admitted_are_refused_saying_why() {
-    use atomos_config::schema::networks::Authentication;
-    let written = |method: &str| {
-        on(
-            &theirs("wan", ""),
-            &joins(
-                "wan",
-                &format!(
-                    "    pppoe:\n      username: ISP-user\n      password: vault:isp\n      \
-                     authentication: {method}\nvault:\n  unlock: passphrase\n"
-                ),
+/// A session of `wan` written with `authentication: <method>`.
+fn written_method(method: &str) -> Result<Config, Error> {
+    on(
+        &theirs("wan", ""),
+        &joins(
+            "wan",
+            &format!(
+                "    pppoe:\n      username: ISP-user\n      password: vault:isp\n      \
+                 authentication: {method}\nvault:\n  unlock: passphrase\n"
             ),
-        )
-    };
-    for (method, read_as) in [
-        ("pap", Authentication::Pap),
-        ("chap", Authentication::Chap),
-        ("ms_chap_v2", Authentication::MsChapV2),
+        ),
+    )
+}
+
+/// REQ: A-7, M4.29, Q-547's answer -- a session admits CHAP alone, or CHAP
+/// and PAP where `pap` is written; `chap` is the standard written, and every
+/// method no set admits is refused at its line naming the decision that
+/// refuses it. Technique: partition over the field (left out, each word
+/// there is, each word a provider's documentation writes, a word of
+/// nothing). Oracle: the decisions; the refusals' rendered texts held to
+/// `tests/golden/pppoe-authentication/refusals.txt` (`ATOMOS_BLESS=1` writes
+/// it again, and `git diff` is what to read).
+#[test]
+fn a_session_admits_chap_or_chap_and_pap_and_every_other_method_is_refused_at_its_line() {
+    use std::fmt::Write as _;
+
+    use atomos_network_plan::Authentication;
+    // Left out: CHAP alone, the standard.
+    let config = on(
+        &theirs("wan", ""),
+        &joins(
+            "wan",
+            "    pppoe:\n      username: ISP-user\n      password: vault:isp\nvault:\n  \
+             unlock: passphrase\n",
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
+    assert!(pppoe.authentication.is_none());
+    assert_eq!(pppoe.methods(), Authentication::Chap);
+    // `pap`: CHAP and PAP, which the risk analysis holds until it is
+    // acknowledged (the catalogue's tests).
+    let config =
+        written_method("pap").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
+    assert_eq!(pppoe.methods(), Authentication::ChapAndPap);
+    // Every refusal, at the line that writes it (6), by the decision that
+    // refuses it.
+    let mut rendered = String::new();
+    for (method, decision) in [
+        ("chap", "Q-547's answer, decision 0100"),
+        ("ms_chap_v2", "Q-547's answer"),
+        ("ms_chap", "M4.29"),
+        ("ms_chap_v1", "M4.29"),
+        ("eap", "M4.29"),
+        ("eap_md5", "M4.29"),
+        ("kerberos", "names no method"),
     ] {
-        let config = written(method)
-            .unwrap_or_else(|error| panic!("{method}: {}", atomos_error::said(&error)));
-        let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
-        assert_eq!(
-            pppoe.authentication.as_ref().map(|m| m.value),
-            Some(read_as)
+        let refused = atomos_error::said(&written_method(method).expect_err(method));
+        assert!(refused.contains("gw.atomos.yaml:6:"), "{method}: {refused}");
+        assert!(
+            refused.contains(decision),
+            "{method}, {decision}: {refused}"
         );
+        let _ = writeln!(rendered, "== authentication: {method}\n{refused}");
     }
-    // MS-CHAPv1 and EAP-MD5, by each word a provider's documentation may
-    // write: refused at their line, saying why and what to write instead.
-    for method in ["ms_chap", "ms_chap_v1", "eap", "eap_md5"] {
-        let refused = written(method).expect_err(method).to_string();
-        for said in [
-            "gw.atomos.yaml:6:",
-            method,
-            "never offered",
-            "single DES",
-            "offline dictionary attack",
-            "cryptography standard of 2026-12-13",
-            "`ms_chap_v2`",
-        ] {
-            assert!(refused.contains(said), "{method}, {said}: {refused}");
-        }
-    }
-    // Anything else is no method, and the three are listed; the word is a
-    // value, and not repeated (decision 0126).
-    let unknown = written("kerberos").expect_err("no such method").to_string();
-    for said in ["gw.atomos.yaml:6:", "pap", "chap", "ms_chap_v2"] {
-        assert!(unknown.contains(said), "{said}: {unknown}");
-    }
+    // A word of nothing is not repeated, as it may be anything typed
+    // (decision 0126).
+    let unknown = written_method("kerberos")
+        .expect_err("no method")
+        .to_string();
     assert!(!unknown.contains("kerberos"), "{unknown}");
-    assert!(!unknown.contains("never offered"), "{unknown}");
+    // Nor is it offered `chap`, which is refused as the standard written:
+    // it is told what every refusal tells (decision 0082).
+    assert!(!unknown.contains("chap,"), "{unknown}");
+    assert!(unknown.contains("leave `authentication` out"), "{unknown}");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/pppoe-authentication/refusals.txt");
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("its directory");
+        std::fs::write(&path, &rendered).expect("the golden copy written");
+        return;
+    }
+    let golden = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        golden == rendered,
+        "{} is not what is refused: ATOMOS_BLESS=1 writes it again\n{rendered}",
+        path.display()
+    );
 }
 
 #[test]

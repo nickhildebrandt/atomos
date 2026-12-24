@@ -84,6 +84,11 @@ const LOOKING: Duration = Duration::from_millis(100);
 pub enum Proof {
     /// The account and the password, as they are (RFC 1334).
     Pap,
+    /// PAP and nothing else: a concentrator that insists on it, asking for
+    /// PAP again whatever the machine suggests instead -- the line a
+    /// machine that does not admit PAP never comes up on (A-7, Q-547's
+    /// answer).
+    PapAlone,
     /// The password's MD5 over a challenge of the provider's (RFC 1994).
     Chap,
     /// Microsoft's first CHAP (RFC 2433), which no machine of atomos's may
@@ -112,6 +117,7 @@ impl std::fmt::Display for Proof {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::Pap => "PAP",
+            Self::PapAlone => "PAP alone",
             Self::Chap => "CHAP",
             Self::MsChapV1 => "MS-CHAPv1",
             Self::EapMd5 => "EAP-MD5",

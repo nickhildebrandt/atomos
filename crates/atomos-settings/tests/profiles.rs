@@ -5,8 +5,9 @@
 
 mod common;
 
+use atomos_network_plan::Authentication;
 use atomos_settings::{
-    Address, Authentication, Declared, File, Place, Settings, Unbound, port_of, profiles, vlan_of,
+    Address, Declared, File, Place, Settings, Unbound, port_of, profiles, vlan_of,
 };
 
 use common::machines::{
@@ -192,7 +193,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
     let mut pppoe = declared();
     pppoe[2].address = Address::Pppoe {
         username: "isp-user".to_owned(),
-        authentication: None,
+        authentication: Authentication::Chap,
         entry: "isp".to_owned(),
     };
     assert_eq!(
@@ -206,7 +207,7 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
     // Q-112: the session's device is the network's -- the one with the
     // public address, which every rule names -- and its socket is its port,
     // up and with no address of its own.
-    let files = profiles(&uplink(None), &dialled("untagged")).expect("bound");
+    let files = profiles(&uplink(Authentication::Chap), &dialled("untagged")).expect("bound");
     assert!(
         file(&files, "etc/systemd/network/10-atomos-external_port.link")
             .contents
@@ -227,18 +228,15 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
     for line in [
         "type=pppoe\ninterface-name=external\nautoconnect-retries=0\n",
         "[pppoe]\nparent=external_port\nusername=isp-user@provider\npassword-flags=1\n",
-        // Asked whether its line is there, and negotiated: nothing refused
-        // but EAP and MS-CHAPv1, which are refused always.
-        "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\nrefuse-eap=true\nrefuse-mschap=true\n\n\
-         [ipv4]\nmethod=auto\n",
+        // Asked whether its line is there, and proved by CHAP alone, the
+        // standard (A-7): every other method refused.
+        "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\nrefuse-eap=true\nrefuse-pap=true\n\
+         refuse-mschap=true\nrefuse-mschapv2=true\n\n[ipv4]\nmethod=auto\n",
         "[ipv6]\nmethod=disabled\n",
     ] {
         assert!(session.contains(line), "{line:?} in {session}");
     }
     assert!(!session.contains("never-default"), "the way out: {session}");
-    for negotiated in ["refuse-pap", "refuse-chap", "refuse-mschapv2"] {
-        assert!(!session.contains(negotiated), "negotiated: {session}");
-    }
     assert!(!session.contains("password="), "no secret: {session}");
 }
 
@@ -268,9 +266,9 @@ fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
     // Q-121: VLAN 7 on the modem's socket, which carries nothing else.
     let settings = dialled("tagged");
     settings
-        .check_with(&uplink(None))
+        .check_with(&uplink(Authentication::Chap))
         .expect("a socket only PPPoE uses");
-    let files = profiles(&uplink(None), &settings).expect("bound");
+    let files = profiles(&uplink(Authentication::Chap), &settings).expect("bound");
     assert!(
         file(&files, "etc/systemd/network/10-atomos-external_port.link")
             .contents
@@ -298,7 +296,7 @@ fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
 
     // The socket rule stays as it was for every other socket: a network that
     // is no session cannot be the only one there, tagged.
-    let mut not_a_session = uplink(None);
+    let mut not_a_session = uplink(Authentication::Chap);
     not_a_session[2].address = Address::Dhcp;
     let refused = settings
         .check_with(&not_a_session)
@@ -314,8 +312,10 @@ fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
 #[test]
 fn a_pppoe_session_over_a_bond_runs_over_the_bond() {
     let settings = dialled("bonded");
-    settings.check_with(&uplink(None)).expect("usable");
-    let files = profiles(&uplink(None), &settings).expect("bound");
+    settings
+        .check_with(&uplink(Authentication::Chap))
+        .expect("usable");
+    let files = profiles(&uplink(Authentication::Chap), &settings).expect("bound");
     let bond = &file(&files, &format!("{KEYFILES}/external_port.nmconnection")).contents;
     assert!(
         bond.contains("type=bond\n") && bond.contains("mode=active-backup\n"),
@@ -339,8 +339,10 @@ fn a_pppoe_session_over_a_bond_runs_over_the_bond() {
 #[test]
 fn a_pppoe_session_on_an_untagged_bond_runs_over_the_bond_itself() {
     let settings = dialled("bonded untagged");
-    settings.check_with(&uplink(None)).expect("usable");
-    let files = profiles(&uplink(None), &settings).expect("bound");
+    settings
+        .check_with(&uplink(Authentication::Chap))
+        .expect("usable");
+    let files = profiles(&uplink(Authentication::Chap), &settings).expect("bound");
     let bond = &file(&files, &format!("{KEYFILES}/external_port.nmconnection")).contents;
     assert!(
         bond.contains("type=bond\n") && bond.contains("[ipv4]\nmethod=disabled\n"),
@@ -353,44 +355,35 @@ fn a_pppoe_session_on_an_untagged_bond_runs_over_the_bond_itself() {
     );
 }
 
+/// REQ: A-7, M4.29, Q-547's answer -- a session's profile admits CHAP
+/// always, PAP only where its set admits it, and never EAP, MS-CHAPv1 or
+/// MS-CHAPv2. Technique: partition over the two sets, whole `[ppp]`
+/// section. Oracle: the decisions (pppd agrees to every method not
+/// refused, pppd(8)), never the writer's current output.
 #[test]
-fn a_chosen_way_of_proving_it_refuses_every_other() {
-    for (chosen, refused) in [
-        (
-            Authentication::Pap,
-            "refuse-eap=true\nrefuse-chap=true\nrefuse-mschap=true\nrefuse-mschapv2=true\n",
-        ),
+fn a_session_s_profile_refuses_every_method_its_set_does_not_admit() {
+    for (methods, refused) in [
         (
             Authentication::Chap,
             "refuse-eap=true\nrefuse-pap=true\nrefuse-mschap=true\nrefuse-mschapv2=true\n",
         ),
-    ] {
-        let files = profiles(&uplink(Some(chosen)), &dialled("untagged")).expect("bound");
-        let session = &file(&files, &format!("{KEYFILES}/external.nmconnection")).contents;
-        assert!(session.contains(refused), "{chosen:?}: {session}");
-    }
-    let files = profiles(
-        &uplink(Some(Authentication::MsChapV2)),
-        &dialled("untagged"),
-    )
-    .expect("bound");
-    let session = &file(
-        &files,
-        "etc/NetworkManager/system-connections/external.nmconnection",
-    )
-    .contents;
-    assert!(
-        session.ends_with(
-            "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\nrefuse-eap=true\nrefuse-pap=true\n\
-             refuse-chap=true\nrefuse-mschap=true\n\n[ipv4]\nmethod=auto\n\n[ipv6]\n\
-             method=disabled\n"
+        (
+            Authentication::ChapAndPap,
+            "refuse-eap=true\nrefuse-mschap=true\nrefuse-mschapv2=true\n",
         ),
-        "{session}"
-    );
-    assert_eq!(
-        Authentication::ALL.map(Authentication::word),
-        ["pap", "chap", "ms_chap_v2"]
-    );
+    ] {
+        let files = profiles(&uplink(methods), &dialled("untagged")).expect("bound");
+        let session = &file(&files, &format!("{KEYFILES}/external.nmconnection")).contents;
+        assert!(
+            session.ends_with(&format!(
+                "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\n{refused}\n[ipv4]\n\
+                 method=auto\n\n[ipv6]\nmethod=disabled\n"
+            )),
+            "{methods}: {session}"
+        );
+        // CHAP, the standard, is never refused.
+        assert!(!session.contains("refuse-chap"), "{methods}: {session}");
+    }
 }
 
 #[test]
@@ -424,7 +417,7 @@ fn which_vault_entry_each_secret_is_lies_beside_the_profiles_and_no_secret_does(
             uuid_of(&files, "office")
         )]
     );
-    let files = profiles(&uplink(None), &dialled("untagged")).expect("bound");
+    let files = profiles(&uplink(Authentication::Chap), &dialled("untagged")).expect("bound");
     assert_eq!(
         table(&files),
         [format!(
@@ -823,10 +816,10 @@ fn nmcli_reads_every_profile_as_written() {
     files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
     files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
     for how in ["untagged", "tagged", "bonded"] {
-        files.extend(profiles(&uplink(None), &dialled(how)).expect("bound"));
+        files.extend(profiles(&uplink(Authentication::Chap), &dialled(how)).expect("bound"));
     }
     files.extend(
-        profiles(&uplink(Some(Authentication::Chap)), &dialled("untagged")).expect("bound"),
+        profiles(&uplink(Authentication::ChapAndPap), &dialled("untagged")).expect("bound"),
     );
     for (ssid, _) in AWKWARD_SSIDS {
         files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));

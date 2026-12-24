@@ -11,8 +11,9 @@
 
 use std::time::Duration;
 
+use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{
-    Action, Client, Event, Fact, Pap, Protocol, Randomness, Settings, Timer, Watch,
+    Action, Client, Event, Fact, Protocol, Randomness, Settings, Timer, Watch,
 };
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
 use atomos_pppoe::ethernet;
@@ -112,7 +113,7 @@ fn exercise(data: &[u8]) {
         larger_payload: seed[0] & 1 == 1,
         account: b"atomos".to_vec(),
         password: atomos_secret::bytes(PASSWORD),
-        pap: Pap::Refused,
+        authentication: Authentication::Chap,
         watch: Watch {
             interval: Duration::from_secs(30),
             failures: 3,

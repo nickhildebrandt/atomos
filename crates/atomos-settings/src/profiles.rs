@@ -48,6 +48,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_network_plan::Authentication;
+
 use crate::{Bond, Mode, Settings};
 
 /// A network as the image declares it: what it is, without where it is.
@@ -126,8 +128,8 @@ pub enum Address {
     Pppoe {
         /// The account.
         username: String,
-        /// The one way it proves who it is, or none to negotiate.
-        authentication: Option<Authentication>,
+        /// The methods it proves who it is by (A-7, Q-547's answer).
+        authentication: Authentication,
         /// The vault entry its password is: the profile leaves the password
         /// to the keyring, which answers with that entry.
         entry: String,
@@ -182,32 +184,6 @@ impl Peer {
             allowed: vec![format!("{address}/32")],
             endpoint: None,
             keepalive: false,
-        }
-    }
-}
-
-/// How a `PPPoE` session proves who it is, in the configuration's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Authentication {
-    /// The password in the clear.
-    Pap,
-    /// A challenge and a hash of it.
-    Chap,
-    /// Microsoft's second version of the same idea.
-    MsChapV2,
-}
-
-impl Authentication {
-    /// Every one, in the order the configuration lists them.
-    pub const ALL: [Self; 3] = [Self::Pap, Self::Chap, Self::MsChapV2];
-
-    /// The word the configuration writes.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Pap => "pap",
-            Self::Chap => "chap",
-            Self::MsChapV2 => "ms_chap_v2",
         }
     }
 }
@@ -511,7 +487,7 @@ pub(crate) fn bound<'a>(
 
 /// The account a PPPoE session logs in as, and how it proves it: none for
 /// an address of another kind.
-pub(crate) fn dialled(address: &Address) -> Option<(&str, Option<Authentication>)> {
+pub(crate) fn dialled(address: &Address) -> Option<(&str, Authentication)> {
     match address {
         Address::Pppoe {
             username,
@@ -606,11 +582,11 @@ enum Kind<'a> {
     /// A bond of sockets, of the network's name.
     Bond(&'a Bond),
     /// A PPPoE session, over a device of its own: the account it logs in
-    /// as, and the one way it proves who it is, or none to negotiate.
+    /// as, and the methods it proves who it is by.
     Pppoe {
         over: String,
         username: &'a str,
-        authentication: Option<Authentication>,
+        authentication: Authentication,
     },
 }
 
@@ -749,36 +725,30 @@ const KEEPALIVE_FAILURES: u32 = 3;
 /// the machine on a session that carries nothing, for good (found by the
 /// provider's ugly cases, Q-157).
 ///
-/// And how it proves who it is, in the negative. MS-CHAPv1 and EAP are
-/// refused always, chosen or negotiated (the cryptography standard of
-/// 2026-12-13): MS-CHAPv1's response falls to single DES keys (RFC 2433),
-/// and EAP-MD5, the method a provider asks for over EAP, authenticates
-/// nobody to the machine and hands an eavesdropper what an offline
-/// dictionary attack needs (RFC 3748, 5.4) -- EAP is refused whole, as
-/// NetworkManager has no setting for one of its methods. The configuration
-/// offers neither. A chosen way refuses every other way too; nothing chosen
-/// negotiates among PAP, CHAP and MS-CHAPv2. In the order NetworkManager
-/// writes the keys.
-fn ppp(chosen: Option<Authentication>) -> String {
+/// And how it proves who it is, in the negative: NetworkManager's pppd
+/// agrees to every method it is not told to refuse, so every method the
+/// set does not admit is refused here, and the set is a type that admits
+/// no other ([`Authentication`]). EAP, MS-CHAPv1 and MS-CHAPv2 are refused
+/// always: MS-CHAPv1's response falls to single DES keys (RFC 2433), and
+/// EAP-MD5, the method a provider asks for over EAP, authenticates nobody
+/// to the machine and hands an eavesdropper what an offline dictionary
+/// attack needs (RFC 3748, 5.4) -- EAP refused whole, as NetworkManager has
+/// no setting for one of its methods (M4.29, the cryptography standard of
+/// 2026-12-13); MS-CHAPv2's response rests on DES keys of 56 bits, and no
+/// provider atomos knows of requires it (Q-547's answer). PAP is refused
+/// unless the set admits it (A-7), and CHAP never. In the order
+/// NetworkManager writes the keys.
+fn ppp(authentication: Authentication) -> String {
     let mut section = format!(
         "\n[ppp]\nlcp-echo-interval={KEEPALIVE_INTERVAL}\nlcp-echo-failure={KEEPALIVE_FAILURES}\n"
     );
     // Only what is refused: the rest is NetworkManager's default, which it
     // would not write back.
     section.push_str("refuse-eap=true\n");
-    let unchosen = |method: Authentication| chosen.is_some_and(|chosen| chosen != method);
-    for (method, key) in [
-        (Authentication::Pap, "refuse-pap"),
-        (Authentication::Chap, "refuse-chap"),
-    ] {
-        if unchosen(method) {
-            let _ = writeln!(section, "{key}=true");
-        }
+    if !authentication.admits_pap() {
+        section.push_str("refuse-pap=true\n");
     }
-    section.push_str("refuse-mschap=true\n");
-    if unchosen(Authentication::MsChapV2) {
-        section.push_str("refuse-mschapv2=true\n");
-    }
+    section.push_str("refuse-mschap=true\nrefuse-mschapv2=true\n");
     section
 }
 

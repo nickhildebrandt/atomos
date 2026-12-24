@@ -19,9 +19,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
 };
 use crate::schema::Config;
-use crate::schema::networks::{
-    Addressing, Authentication, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan,
-};
+use crate::schema::networks::{Addressing, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan};
 
 /// Everything the network block claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -610,20 +608,21 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 "10\n3\n0",
             ),
         },
-        // What was agreed about how to prove it. Absent means negotiate
-        // among PAP, CHAP and MS-CHAPv2: none of them is refused, and the
-        // stronger method wins because the other end offers it.
+        // The methods the session admits (A-7, Q-547's answer): CHAP
+        // always, and PAP beside it only where `pap` is written -- which
+        // `validate` holds until the project acknowledges
+        // `pppoe-password-in-the-clear` for the network. The profile's name
+        // comes first, so that a profile that is not there does not pass
+        // for one that refuses nothing.
         Expectation {
-            // MS-CHAPv2 refused where it was not, and let in where it was.
+            // PAP let in where it was refused, and refused where it was let
+            // in.
             breaker: modified(
                 name,
-                if matches!(
-                    pppoe.authentication.as_ref().map(|method| method.value),
-                    None | Some(Authentication::MsChapV2)
-                ) {
-                    "ppp.refuse-mschapv2 yes"
+                if pppoe.methods().admits_pap() {
+                    "ppp.refuse-pap yes"
                 } else {
-                    "ppp.refuse-mschapv2 no"
+                    "ppp.refuse-pap no"
                 },
             ),
             id: format!("networks:pppoe_authentication/{name}"),
@@ -634,29 +633,27 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 }
                 None => Origin::defaulted("networks.pppoe.authentication"),
             },
-            // The profile's name and then its refusals, whole, as `nmcli -g`
-            // prints a profile's values: one a line. Negotiating refuses none
-            // of the three, NetworkManager's own default; the name comes
-            // first so that a profile that is not there does not pass for one
-            // that refuses nothing.
             check: answers(
                 &format!(
-                    "nmcli -g connection.id,ppp.refuse-pap,ppp.refuse-chap,ppp.refuse-mschapv2 \
-                     connection show {}",
+                    "nmcli -g connection.id,ppp.refuse-pap,ppp.refuse-chap connection show {}",
                     quoted(name)
                 ),
                 &format!(
-                    "{}{}",
+                    "{}\n{}\nno",
                     as_nmcli_prints(name),
-                    refusals(pppoe.authentication.as_ref().map(|m| m.value))
+                    if pppoe.methods().admits_pap() {
+                        "no"
+                    } else {
+                        "yes"
+                    }
                 ),
             ),
         },
-        // The two methods the cryptography standard (2026-12-13) never
-        // admits, refused whatever was chosen or negotiated: EAP, whose
-        // method a provider asks for is EAP-MD5, and MS-CHAPv1. That the
-        // running pppd declines them is the acceptance test's, whose
-        // provider asks for each first.
+        // The methods no session admits, refused whatever is written: EAP,
+        // whose method a provider asks for is EAP-MD5, and MS-CHAPv1 (the
+        // cryptography standard of 2026-12-13, M4.29), and MS-CHAPv2 (Q-547's
+        // answer). That the running pppd declines them is the acceptance
+        // test's, whose provider asks for each first.
         Expectation {
             // EAP let in again.
             breaker: modified(name, "ppp.refuse-eap no"),
@@ -665,10 +662,11 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
             origin: Origin::placed("networks.address", &network.address),
             check: answers(
                 &format!(
-                    "nmcli -g connection.id,ppp.refuse-eap,ppp.refuse-mschap connection show {}",
+                    "nmcli -g connection.id,ppp.refuse-eap,ppp.refuse-mschap,ppp.refuse-mschapv2 \
+                     connection show {}",
                     quoted(name)
                 ),
-                &format!("{}\nyes\nyes", as_nmcli_prints(name)),
+                &format!("{}\nyes\nyes\nyes", as_nmcli_prints(name)),
             ),
         },
     ]);
@@ -742,23 +740,6 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
         });
     }
     out
-}
-
-/// What a chosen method means in the negative, as the lines `nmcli -g` adds
-/// after the profile's name: everything else is refused. Nothing chosen
-/// refuses nothing, which is what negotiating is -- and says so, as the
-/// profile always has its `[ppp]`, which asks whether the line is there.
-fn refusals(method: Option<Authentication>) -> String {
-    let refused = |this: Authentication| match method {
-        Some(chosen) if chosen != this => "yes",
-        _ => "no",
-    };
-    format!(
-        "\n{}\n{}\n{}",
-        refused(Authentication::Pap),
-        refused(Authentication::Chap),
-        refused(Authentication::MsChapV2)
-    )
 }
 
 fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {

@@ -223,7 +223,7 @@ changes -- with these choices:
 | The concentrator asks for | The client answers |
 | --- | --- |
 | CHAP with MD5 | Agreed. MD5 is OpenSSL's, through `atomos-cryptography::chap`, the policy's row `PppAuthentication` (`Profile::Chap`, EX-5): never ours. |
-| PAP | Naked toward CHAP-MD5. With `Pap::Acknowledged` (the settings' `pppoe-password-in-the-clear`), it is agreed only when the concentrator asks for it again. |
+| PAP | Naked toward CHAP-MD5. With `Pap::Acknowledged` (the settings' `pppoe-password-in-the-clear`; since 2026-12-23 `Authentication::ChapAndPap`, item 7's note), it is agreed only when the concentrator asks for it again. |
 | MS-CHAPv1, EAP (any) | Never agreed (M4.29): Naked toward CHAP-MD5, and when CHAP is refused too, the session fails. The failure names the method. |
 | MS-CHAPv2, anything else | Not spoken (Q-547): Naked toward CHAP-MD5. |
 
@@ -387,6 +387,22 @@ descriptor store:
      warning by the risk analysis.
    - `ms_chap_v2` leaves `networks[].authentication` (Q-547).
    - Q-8 and Q-9 as per-line quirks.
+
+   *2026-12-23, block pppmethods (Q-547's answer, archreview-r39 R39-1):
+   the first two built for the configuration and the profile writer every
+   image runs today. A session's methods are one type,
+   `atomos_network_plan::Authentication` -- CHAP alone, the standard, or
+   CHAP and PAP, written `pap` -- with the word
+   `atomos_network_plan::PAP_ACKNOWLEDGEMENT` beside it, which the
+   catalogue's entry and this client both read; the client's own `Pap`
+   setting became that type. `pppoe-password-in-the-clear` is a held finding
+   raised once for the network that writes `pap`; `chap` written is refused
+   as the standard written and `ms_chap_v2` at its line. NetworkManager's
+   profile refuses EAP, MS-CHAPv1 and MS-CHAPv2 always and PAP unless the
+   set admits it; with PAP admitted pppd agrees to it whenever the
+   concentrator asks for it first, where this client Naks it once (the
+   table above), until 12-netswitch ends pppd. The engine's reading of the
+   configuration and Q-8, Q-9 stay with 46-pppconfig.*
 8. **Confinement:** the engine's seccomp filter. The client needs only
    `sendto`, `recv`, `ioctl` (the four PPP requests) and `poll` on
    descriptors it is handed.
@@ -420,7 +436,8 @@ descriptor store:
 - pppd, its rp-pppoe plugin and their configuration leave the image with
   M21.27; until then, NetworkManager's PPPoE profile is what runs.
 - A provider that demands MS-CHAPv2 cannot be dialled until Q-547 is
-  answered.
+  answered. *(2026-12-23: answered (1) (a) -- such a provider cannot be
+  dialled until one is named; block pppmethods.)*
 - A dual-stack provider's IPv6 is refused on the line; a DS-Lite line is
   named and not carried.
 - Each PPPoE session costs the image no C parser.

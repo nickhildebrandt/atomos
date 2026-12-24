@@ -31,14 +31,16 @@
 
 #![forbid(unsafe_code)]
 
+mod authentication;
 mod entities;
 mod file;
 mod names;
 mod prefixes;
 
+pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
 pub use entities::{
-    Address, Addressing, Authentication, BondMode, EnforcementElement, Link, LinkKind, MacvlanMode,
-    Network, Peer, Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan,
+    Address, Addressing, BondMode, EnforcementElement, Link, LinkKind, MacvlanMode, Network, Peer,
+    Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan,
 };
 pub use file::{Error, read};
 pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
