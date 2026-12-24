@@ -2,8 +2,8 @@
 
 //! What goes wrong, said: a file that is no recording, which is not
 //! listed, one that cannot be read, a sink that refuses, a kept recording or a deleted one gone from
-//! under the window, a directory that cannot be listed; and what a person
-//! cannot reach and the window still answers.
+//! under the window, a waveform cache damaged, a directory that cannot be
+//! listed; and what a person cannot reach and the window still answers.
 
 use std::path::PathBuf;
 
@@ -15,7 +15,7 @@ use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::recording::{PeaksState, Recording};
 use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::window::Window;
-use atomos_sound_recorder_model::peaks::Origin;
+use atomos_sound_recorder_model::peaks::{self, Origin};
 
 use super::{
     DAY, act, chmod, file, fresh_settings, made, missing, names, places, provider, registered, row,
@@ -39,6 +39,10 @@ pub(crate) fn failures_tests() -> Vec<Test> {
         Test::new(
             "a_waveform_whose_cache_cannot_be_written_is_still_read",
             uncached,
+        ),
+        Test::new(
+            "a_damaged_cache_is_decoded_anew_and_written_over_whole",
+            damaged_cache,
         ),
         Test::new("a_directory_that_cannot_be_listed_is_empty", unlisted),
         Test::new(
@@ -291,6 +295,46 @@ fn uncached() {
     until("the waveform is read", || {
         !kept.recording().peaks().is_empty()
     });
+    window.destroy();
+}
+
+/// Requirement: a waveform cache that is there and damaged is decoded
+/// anew and written over whole (the list's `cached`; the journal's line
+/// for it is held to its text by the list's own tests, as the harness
+/// keeps no test's standard error). State transition, damaged to whole;
+/// oracle the format's own reading: the cache written again is read by
+/// `peaks::read`, and is the cache of the recording's file and of the
+/// peaks the window was given.
+fn damaged_cache() {
+    let root = scratch("damaged-");
+    let places = places(root.path());
+    made(&places, "Kept", 5, DAY);
+    let cache = places.cache_of("Kept.ogg");
+    std::fs::create_dir_all(places.cache()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Cut short after its magic: damaged on its disk, or written by
+    // another program (the list writes a cache whole, by a rename).
+    std::fs::write(&cache, peaks::MAGIC).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        std::fs::read(&cache).map(|bytes| peaks::read(&bytes)).ok(),
+        Some(Err(peaks::Error::Truncated))
+    );
+    let window = window(&places);
+    let kept = row(&window, "Kept");
+    kept.activate();
+    until("the waveform is decoded", || {
+        !kept.recording().peaks().is_empty()
+    });
+    let decoded = kept.recording().peaks();
+    let whole = || {
+        std::fs::read(&cache)
+            .ok()
+            .and_then(|bytes| peaks::read(&bytes).ok())
+    };
+    until("the cache is written over whole", || whole().is_some());
+    let rebuilt = whole().unwrap_or_else(|| panic!("the cache is whole"));
+    let expected = peaks::Cache::new(kept.recording().origin(), &decoded)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(rebuilt, expected);
     window.destroy();
 }
 
