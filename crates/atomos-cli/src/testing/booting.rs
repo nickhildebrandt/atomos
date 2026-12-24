@@ -135,6 +135,28 @@ fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
     })
 }
 
+/// What an operator's test image is made with beside its daemon: the copy
+/// of its vault, written, and the way the vault opens, where it carries one;
+/// whether it breaks what it claims; the access points of the WLANs it
+/// joins -- and nothing laid over the image it tests.
+fn parts<'a>(
+    vault: Option<(&'a str, atomos_config::schema::vault::Unlock)>,
+    breaking: bool,
+    aired: &'a [atomos_engine::deliver::Aired<'a>],
+) -> atomos_engine::deliver::TestParts<'a> {
+    atomos_engine::deliver::TestParts {
+        shadow: vault.map(|(written, _)| written),
+        breaking,
+        // The long run's: on the virtual clock, its periods short (Q-266).
+        short: qemu::Clock::under_test() == qemu::Clock::Virtual,
+        aired,
+        // Where the TPM opens the vault, the test stands in for atomos
+        // Setup, which stages it sealed (decision 0258).
+        setup: atomos_engine::deliver::stands_in_for_setup(vault.map(|(_, way)| way)),
+        laid_over: &[],
+    }
+}
+
 /// Whether the networks a machine's image carries say it runs `network`.
 pub(super) fn runs(networks: &str, network: &str) -> bool {
     networks.lines().any(|line| {
@@ -332,20 +354,11 @@ impl Boot<'_> {
                 wire: &aerial.wire,
             })
             .collect();
+        let vault = shadow.map(|shadow| (shadow.written.as_str(), shadow.way));
         atomos_engine::deliver::tested(
             &carried.image.uki,
             &self.testd.engine(),
-            atomos_engine::deliver::TestParts {
-                shadow: shadow.map(|shadow| shadow.written.as_str()),
-                breaking,
-                // The long run's: on the virtual clock, its periods short
-                // (Q-266).
-                short: qemu::Clock::under_test() == qemu::Clock::Virtual,
-                aired: &aired,
-                // Where the TPM opens the vault, the test stands in for atomos
-                // Setup, which stages it sealed (decision 0258).
-                setup: atomos_engine::deliver::stands_in_for_setup(shadow.map(|shadow| shadow.way)),
-            },
+            parts(vault, breaking, &aired),
         )
         .context("making the image a test boots")
     }
@@ -1593,6 +1606,38 @@ mod tests {
             )
         );
         assert_eq!(certified, ["feodotracker.abuse.ch", "cti.example.org"]);
+    }
+
+    /// Requirement: decision 0258 and Q-266 -- an operator's test image
+    /// stands in for atomos Setup where the TPM opens its vault and nowhere
+    /// else, carries the copy of the vault it is given, breaks what it
+    /// claims where asked, keeps short periods on the virtual clock alone,
+    /// and lays nothing over the image it tests. Technique: equivalence
+    /// partitioning over the three ways a vault opens and none. Oracle: the
+    /// decisions, and the variable that chooses the clock.
+    #[test]
+    fn an_operator_s_test_image_stands_in_for_setup_where_the_tpm_opens_its_vault_alone() {
+        use atomos_config::schema::vault::Unlock;
+        let virtual_clock = std::env::var("ATOMOS_TEST_CLOCK").as_deref() == Ok("virtual");
+        for (vault, breaking, setup) in [
+            (Some(("vault: tpm", Unlock::Tpm)), true, true),
+            (Some(("vault: typed", Unlock::Passphrase)), false, false),
+            (Some(("vault: handed", Unlock::Hypervisor)), false, false),
+            (None, true, false),
+        ] {
+            let parts = super::parts(vault, breaking, &[]);
+            assert_eq!(
+                (parts.shadow, parts.breaking, parts.setup, parts.short),
+                (
+                    vault.map(|(written, _)| written),
+                    breaking,
+                    setup,
+                    virtual_clock
+                ),
+                "{vault:?}"
+            );
+            assert!(parts.laid_over.is_empty() && parts.aired.is_empty());
+        }
     }
 
     #[test]
