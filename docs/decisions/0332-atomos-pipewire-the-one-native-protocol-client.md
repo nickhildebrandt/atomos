@@ -1,0 +1,167 @@
+# 0332 -- atomos-pipewire: atomos's one client of PipeWire's native protocol
+
+**Date:** 2026-12-24 · **Status:** accepted 2026-12-24 (the lane
+pipewireaccess1's, within the owner's permission decision 0274 and its
+roadmap row M22.175; implementation details are the lane's, decided and
+reported) · **Paragraphs:** §3, §5, §7 · roadmap M22.175 (amended
+2026-12-24) · **Builds on:**
+[0274](0274-one-permission-model-one-store-two-ways-to-grant.md),
+[0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md),
+[0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
+[0220](0220-the-media-stack-is-a-module-of-its-own.md) ·
+[Q-593](../QUESTIONS.md#settled) ·
+[specification](../specification/pipewire.md)
+
+## Context
+
+Decision 0274 puts every sensitive resource behind one decision that every
+mediator asks. For the microphone and the camera the mediator is whatever
+sets a PipeWire client's permissions: PipeWire itself decides nothing of
+the person's consent; it holds, for each client, a permission per global
+(read, write, execute, metadata, link), and a client without read on a
+node does not see it. M22.175 asks for "the PipeWire access agent for the
+microphone, and the camera's node permissions set and dropped live". So
+something of atomos's must speak to the person's PipeWire as its manager:
+read the registry -- the clients, nodes, ports and links, with their
+properties -- and read and set a client's permissions, live.
+
+Two ways were weighed (the brief's step 0):
+
+- **(a) A crate of atomos's own**, `atomos-pipewire`: PipeWire's native
+  protocol, version 3, over the Unix socket, in Rust, on atomos-syscall's
+  descriptors -- SPA's POD read and written, the messages and their footer,
+  and a synchronous client on one thread on poll(2), with no GLib and no
+  executor. The access agent (part 2, `08-pipewireaccess`) and the
+  portal's camera are its users.
+- **(b) WirePlumber's access hook**: the session manager every desktop
+  image already runs (decision 0220) sets a new client's permissions from
+  Lua scripts (`access/access-default.lua`, `access-portal.lua`), and its
+  D-Bus plugin (`module-portal-permissionstore`) asks the portal's
+  PermissionStore whether an app may have the camera.
+
+## Decision
+
+**(a).** atomos speaks PipeWire's native protocol through
+`atomos-pipewire`, its one client of it, and through no other: no binding
+of libpipewire, and no policy in WirePlumber's scripts. WirePlumber stays
+the session manager -- devices, routing, defaults -- and sets no
+permission atomos's consent decides.
+
+Why not (b):
+
+1. **It answers to the wrong store.** WirePlumber's hook asks
+   `org.freedesktop.impl.portal.PermissionStore`, which decision 0274
+   replaces with the one permission service; there is no Varlink client in
+   WirePlumber to ask that service, and no way for its scripts to tell the
+   service when a use begins and ends (0274 point 7, the indicator and the
+   history, read from the graph).
+2. **It reads what the person may write.** WirePlumber reads its
+   configuration and scripts from the person's own `$XDG_CONFIG_HOME` and
+   `$XDG_DATA_HOME` first; anything running as the person could put a
+   script there that grants every client everything. Decision 0274 says
+   never a grant from anything a person may write. Pinning its search path
+   away would be a patch on another program's policy engine, not a design.
+3. **It runs as the person.** A mediator the person's processes can signal
+   or replace by the configuration above is what 0274's threat model
+   refuses ("a compromised mediator ... never widens a grant"); the agent
+   built on (a) is a system unit in the person's slice (D-20261223-0822)
+   that holds the manager's socket, and nothing of the person's writes its
+   policy.
+4. **It adds code outside Rust**: a Lua interpreter's policy, and for the
+   Varlink call a WirePlumber module in C -- a C library's binding the
+   owner's rule of 2026-12-22 20:36 (D-20261222-2036) reserves to his
+   choice, for no gain over (a).
+
+Why (a) and not a binding of libpipewire either: decision 0241 measured
+libpipewire's client at 3.4 to 4.1 ms and 6.1 to 6.6 MiB with seven modules
+and three SPA plugins loaded into the process and 447 `unsafe` lines
+(measurement 0172), and it puts a C parser of what the daemon sends -- and
+through the daemon what any client names itself -- into the mediator's
+process. The crate here has no `unsafe` (`#![forbid(unsafe_code)]`), and
+every byte the daemon sends is read by a bounded, checked reader that is
+fuzzed (CONTRIBUTING §7). **No cost measurement was taken in this
+block** -- neither this crate's time and memory nor WirePlumber's: the
+choice rests on the reasons above, and the cost on measurement 0172's
+figures for libpipewire. What was proven is function, not cost: the
+client works against PipeWire 1.4.2 started by the tests -- its registry
+equals `pw-dump`'s listing, and permissions it sets on a second client
+take effect, read back by `pw-cli` and seen by that client.
+
+### What the crate is
+
+1. **SPA's POD, all 19 types**, read and written as `spa/pod/pod.h` and
+   `builder.h` lay them out: sizes exact, elements filling their body,
+   padding read over and written as zeros; nested at most 32 deep and
+   at most 16 MiB long (the 24 bits a header's size has). A reader of any
+   bytes, read or refused, never a panic.
+2. **Messages** as `protocol-native` frames them: the header's four words,
+   the payload, and the footer -- whose registry generation is read and
+   told, and whose other opcodes are passed over as the daemon passes them.
+3. **Strings are bytes.** A string, and a property's value, is carried as
+   the bytes that came before the one zero that ends it (`Text`), never
+   refused for not being UTF-8: another client's name cannot end the
+   agent's connection. A string whose body holds another zero is refused,
+   where SPA's reader stops at the first and passes over the rest: two
+   readings of one string are never left to differ.
+4. **Strict on what the daemon writes, not ended by what clients chose.**
+   A frame that breaks the layout, and an event of the core, the registry
+   or a client not of its shape, end the connection for good, and every
+   later call says so; libpipewire skips an event it cannot parse. A
+   node's, a link's or a port's events carry PODs other clients chose --
+   a link's format copies through every property either side added to its
+   formats (`spa/pod/filter.h`) -- so one of those that does not read is
+   handed on as `Event::Unreadable` -- its footer read all the same, found
+   past the length the payload's header says, since the daemon tells each
+   registry generation once -- and the connection goes on: a confined
+   app cannot end the access agent's connection by the format it offers.
+   An event for a proxy the client released is passed over, as the daemon
+   may send one before it takes the release; fields an event carries past
+   those of its version are passed over, as libpipewire passes them; and a
+   footer is read as the daemon reads one, an unreadable one passed over.
+   A generation lost so is not harmless: the daemon passes over, without a
+   word, a permission for a global made after the generation the client
+   told -- a revocation too. So the generation is read from every footer
+   that comes whole, beside an unreadable payload too, and a caller that
+   must know what a client holds reads its permissions back.
+5. **Ids reused are never taken for the ones before.** The client tells
+   the daemon, in the next message's footer, the highest registry
+   generation it has read, once. So a permission set for an id the daemon
+   has given to a newer global since is refused by the daemon rather than
+   set on that newer global -- the guard against reuse of a global's id,
+   which for a mediator is a security property. A proxy's id is reused
+   too, once the daemon gives it back: each proxy carries a serial in its
+   handle, a call through a handle whose proxy is gone ends as `Gone`
+   before anything is sent, and a bind waits for its sync, so that the
+   daemon's refusal of a global gone meanwhile is the bind's error. A
+   call's refusal is matched by its sequence, said of its proxy or -- the
+   proxy gone before the daemon read the call -- of the core.
+6. **A sync ends at its own `Done`**: the core's, of its own sequence. The
+   daemon sends a client with no registry yet a `Done` of no object and
+   sequence 0 whenever a global is made (`global.c`), which a match by
+   sequence alone takes for the first sync's.
+7. **Bounds of the connection**: at most 64 descriptors waiting (the
+   daemon's own bound is 28 a message); permissions read 1024 at a time,
+   each page taken only of the index asked; every wait bounded by the
+   caller's deadline, also while the daemon never stops sending; half a
+   message written ends the stream. `Hello` is sent with
+   version 4, as libpipewire sends it, though `protocol.dox` says 3.
+8. **One thread, poll(2)**: the connection is a descriptor the caller polls
+   with its other ones; nothing spawns a thread, and nothing but tests
+   runs an external program. The socket is reached through the directory's
+   descriptor (`/proc/self/fd/N/<name>`, CONTRIBUTING §5d rule 40), so
+   that a long runtime directory and a moved one are no matter.
+
+## Consequences
+
+- Part 2 (`08-pipewireaccess`) builds the access agent on this crate: the
+  restricted socket's clients held until the decision, their node
+  permissions set and dropped live, each use told to the permission
+  service. Whether WirePlumber's own access scripts are then turned off
+  for that socket is part 2's to settle, with the agent in place.
+- The portal's camera (M22.44) sets its node permissions through the same
+  crate, not through WirePlumber's portal hook.
+- What the crate does not speak -- streams, the node's and port's methods
+  beyond their information, metadata, the factories -- is not built: an
+  interface is added when a user needs it, with its tests and its fuzzing.
+- Two fuzz targets hold the readers: `read_pipewire_pod` and
+  `read_pipewire_message`.

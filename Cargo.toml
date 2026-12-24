@@ -180,6 +180,7 @@ members = [
     "crates/atomos-netlink",
     "crates/atomos-publicsuffix",
     "crates/atomos-arguments",
+    "crates/atomos-pipewire",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
