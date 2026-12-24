@@ -47,6 +47,10 @@ pub struct Walked {
     /// The directories that could not be listed: not readable, gone while
     /// the walk went on, or another directory than the one expected.
     pub unlisted: usize,
+    /// The first directory that could not be opened or read -- its path
+    /// beneath the home, empty for the home itself -- and what the kernel
+    /// answered: said, so that a walk that lists nothing says why.
+    pub first_unlisted: Option<(Vec<u8>, Errno)>,
     /// The directories listed that hold a file [`CACHE_TAG`] without the
     /// signature -- not yet written, as a rule: to be asked again.
     pub unsigned: Vec<Node>,
@@ -95,8 +99,9 @@ enum Found {
     },
     /// It is tagged as a cache, or another file system is mounted on it.
     Closed { handle: Option<Identity> },
-    /// It could not be opened or read.
-    Unlisted,
+    /// It could not be opened or read, and what the kernel answered; or
+    /// it was another directory than the one expected, and none.
+    Unlisted(Option<Errno>),
 }
 
 /// The work the threads share: the directories waiting, and whether the
@@ -164,7 +169,7 @@ pub fn walk(
             // What `from` held is taken away once it is listed anew; one
             // not listed keeps it, for its changes to say what became of
             // it.
-            if node == from && !matches!(found, Found::Unlisted) {
+            if node == from && !matches!(found, Found::Unlisted(_)) {
                 names.clear(from);
             }
             let tasks = taken_in(names, node, found, &mut walked);
@@ -240,8 +245,12 @@ fn taken_in(names: &mut Names, node: Node, found: Found, walked: &mut Walked) ->
             }
             Vec::new()
         }
-        Found::Unlisted => {
+        Found::Unlisted(answered) => {
             walked.unlisted += 1;
+            walked.first_unlisted = walked
+                .first_unlisted
+                .take()
+                .or_else(|| answered.map(|errno| (names.path(node), errno)));
             Vec::new()
         }
     }
@@ -256,7 +265,7 @@ fn listed(home: &Home, task: &Task) -> Found {
                 .as_ref()
                 .is_some_and(|expected| *expected != reading.handle) =>
         {
-            Found::Unlisted
+            Found::Unlisted(None)
         }
         Ok(Reading {
             handle,
@@ -271,7 +280,7 @@ fn listed(home: &Home, task: &Task) -> Found {
             unsigned: tag == Tag::Unsigned,
         },
         Err(Errno::XDEV) => Found::Closed { handle: None },
-        Err(_) => Found::Unlisted,
+        Err(errno) => Found::Unlisted(Some(errno)),
     }
 }
 

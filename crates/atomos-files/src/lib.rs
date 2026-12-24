@@ -25,7 +25,6 @@ pub mod launcher;
 pub mod messages;
 pub mod name_dialog;
 pub mod places;
-pub mod search_provider;
 pub mod settings;
 pub mod thumbnails;
 pub mod window;

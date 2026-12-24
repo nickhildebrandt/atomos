@@ -514,6 +514,7 @@ atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
 atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
+atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
 atomos-search-feed = { path = "crates/atomos-search-feed", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }

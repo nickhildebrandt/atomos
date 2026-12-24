@@ -276,3 +276,24 @@ the page cache needs root, which this machine's sessions do not use.
   `Index::new`.
 - The kept file reads a million names in a fifth of a second, so a
   session's first search is answered from it while the home is walked.
+
+**Amended 2026-12-24** (roadmap M22.48, block searchserve): the figures
+above are now the person's service's budget, held by a test of its own,
+`crates/atomos-search/tests/budget.rs` (ignored, a measurement: `cargo
+test --release -p atomos-search --test budget -- --ignored --nocapture`).
+It builds the same seeded million names as the measuring program and asks
+the search as the service does -- `search_until`, which asks every 4096
+names found whether its query went stale -- eight queries of three
+characters or more 40 times each and two of one character 150 times each,
+and holds the median and the 99th percentile (nearest rank) to 5 and 16 ms,
+and to 75 and 150 ms. On atomos-build14 (Azure, 2026-12-24, release, load
+about 1.2 a core as it ran):
+
+| Queries | Samples | Median | 99th percentile |
+| --- | ---: | ---: | ---: |
+| three characters or more | 320 | 3.17 ms | 5.99 ms |
+| one character | 300 | 39.24 ms | 49.05 ms |
+
+Both stay within the figures above, measured on another machine; the
+cost of the question beside the scan alone was not measured apart. The
+service walks with four threads at most, as above.

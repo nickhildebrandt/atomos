@@ -134,11 +134,32 @@ Apps can add to the shell, each in one place made for it:
   each its city and its time, and the weather of the place Weather shows.
   The menu shows what it was told last at once, and asks the apps again
   as it opens.
-- **Search results** in the overview, under the apps: the Files' files
-  whose names match, and the Weather's places, each app's results under
-  its name and icon. Click a result to open it in its app; click the
-  app's name to open the app's own search with what you typed. An app
-  that does not answer within a second is left out of that search.
+- **Search results** in the overview, under the apps: your files whose
+  names match, under the Files' name and icon, and the Weather's places,
+  each app's results under its name and icon. Click a result to open it
+  in its app -- a file opens as Files opens it; click the app's name to
+  open the app's own search with what you typed. An app that does not
+  answer within a second is left out of that search.
+
+The files come from your search service, which knows the name of every
+file and folder in your home -- not what is in them -- and keeps up with
+each one made, renamed or removed as it happens:
+
+- **Every name in your home is found**, and in the file systems of your
+  own mounted inside it. Hidden files and folders, whose names start with
+  a dot, are found too, after all the others.
+- **Some folders are left out**, with everything in them, as nothing you
+  look for is there and much of it changes all the time: a repository's
+  own records (`.git`, `.hg`, `.svn`, `.bzr`, `.jj`), the packages a
+  project fetched (`node_modules`), your caches (`~/.cache`), the trash
+  (`~/.local/share/Trash`), and every folder that says it is a cache by a
+  `CACHEDIR.TAG` file, as a build's output folder does. A stick or a
+  shared folder mounted in your home is left out too: it is not yours
+  alone.
+- **The names are kept** in `~/.cache/atomos/search/names`, readable by
+  you alone, so that a search answers at once when you log in while your
+  home is looked through again. Removing the file costs nothing but that
+  first look.
 
 Only the apps installed with the system can add to the shell: an app
 installed in your home cannot place anything in the top bar or among the

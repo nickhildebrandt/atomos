@@ -25,8 +25,9 @@ error NoDirectory ()
 error Foreign (owner: int, peer: int)
 # The directory is no mount's root: its file system holds more.
 error NoMountRoot ()
-# The directory's mount is not one of the service's mounts.
-error Unmounted (id: int)
+# No mount of the service's shows the directory's file system: its
+# device's numbers, major:minor.
+error Unmounted (device: string)
 # The mount shows a part of its file system, which holds more.
 error Part (root: string)
 # The mount is no home dataset atomos made: its file system's type and

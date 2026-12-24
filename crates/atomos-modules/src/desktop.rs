@@ -97,6 +97,18 @@
 //!   manager run as the person in their account's slice, holding
 //!   `org.gnome.SessionManager` on their bus before the session starts
 //!   ([`SESSION_MANAGER`]).
+//! - **The person's search of their files' names** (decision 0205, roadmap
+//!   M22.48): the person's search service, `atomos-search serve`, a user
+//!   unit of the session's infrastructure started with the graphical
+//!   session and by its bus name, which opens local sockets alone -- with a
+//!   hidden desktop entry that declares it the shell's provider of the
+//!   overview's file results, under Files' name and icon; and the one
+//!   privileged step it asks for the changes of the person's home,
+//!   `atomos-search-feed`, started by its socket for each connection, a
+//!   user of the moment whose one capability is `CAP_SYS_ADMIN`, which
+//!   every person may connect to and none more than twice at once. Both
+//!   are internal programs of the atomos Desktop, laid by the build with
+//!   the compositor.
 //! - **The person's account's memory** (Q-229, measurement 0193): their
 //!   account's slice held to what every login together may, where every
 //!   other account holds a quarter ([`atomos_config::memory`]).
@@ -174,8 +186,9 @@ use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
-    self, Amount, Bounded, Capability, Device, Framing, Kind, Listening, Network, Output,
-    PersonBus, PersonsOwn, Protection, Restart, Root, Screen, Service, Session, Starts, User,
+    self, Accepting, Address, Amount, Answers, Bounded, Capability, Device, Exception, Framing,
+    Kind, Listening, Network, Output, PersonBus, PersonsOwn, Protection, Restart, Root, Screen,
+    Service, Session, Starts, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -401,10 +414,52 @@ const SCAN_MEMORY: &str = "64M";
 /// connection.
 const SCAN_THREADS: usize = 2 * atomos_scand::serving::MOST_THREADS;
 
+/// The search service's unit's name, without `.service`.
+pub const SEARCH_UNIT_NAME: &str = "atomos-search";
+
+/// The name the search service owns on the session bus, by which the
+/// shell asks it for file results.
+pub const SEARCH_BUS_NAME: &str = "de.ts13.atomos.Search";
+
+/// The session bus's file that starts the search service for its name,
+/// through systemd.
+pub const SEARCH_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Search.service";
+
+/// The search service's hidden desktop entry, which declares it the
+/// shell's provider of file results (decision 0262 point 1).
+pub const SEARCH_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Search.desktop";
+
+/// The feed's service, without `@.service`; its socket has its name.
+pub const SEARCH_FEED_NAME: &str = "atomos-search-feed";
+
+/// Where the feed's socket is: `atomos_search_feed::SOCKET`, built here
+/// again by the one macro of atomos's namespace (decision 0319) so that the
+/// build links nothing of the feed's (held equal to it by this crate's
+/// test).
+pub const SEARCH_FEED_SOCKET: &str =
+    atomos_namespace::varlink_socket!("atomos-search-feed", "SearchFeed");
+
+/// How many feeds one person may hold at once: their session's search
+/// service's, and one more, for a service started again while the feed of
+/// the one before it still ends.
+pub const FEEDS_PER_PERSON: u32 = 2;
+
+/// How many feeds the machine serves at once, each an instance of the
+/// feed's service: 32 people's two -- far more people than a desktop has
+/// sessions at once -- and a bound on what every instance together holds,
+/// each at most 32 MiB (its memory bound).
+pub const FEEDS: u32 = 64;
+
+/// What one feed may hold in memory: its own few MiB, and the kernel's
+/// queue of its group's events, charged to it -- at most 16384 (fanotify(7),
+/// `max_queued_events`), each with a file handle and a name of up to 255
+/// bytes, under 6 MiB together.
+const FEED_MEMORY: &str = "32M";
+
 /// What marks the step of the alarms, the step of the session's unit, the
 /// step of the Secret Service, the step of the grant, the step of the scan
-/// service, the drawing unit's step and the account's step, among the
-/// module's.
+/// service, the drawing unit's step, the step of the search and the
+/// account's step, among the module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
@@ -425,6 +480,8 @@ const REALTIME_PART: &str = "realtime";
 /// The step of the scan service: one of its own, which makes its account,
 /// and so reads and writes the account database.
 const SCANS_PART: &str = "scans";
+/// The step of the search service and its feed.
+const SEARCH_PART: &str = "search";
 
 /// The step of the drawing unit and its account.
 const DRAWING_PART: &str = "drawing";
@@ -494,6 +551,7 @@ impl Module for Desktop {
                         .then(|| realtime_step(&person.value, declared)),
                     taken(&atomos_programs::SCAND).then(|| scans_step(&person.value, declared)),
                     Some(drawing_step(&person.value, declared)),
+                    taken(&atomos_programs::SEARCH).then(|| search_step(&person.value, declared)),
                     Some(opened_step(&person.value, declared)),
                 ]
                 .into_iter()
@@ -522,6 +580,7 @@ impl Module for Desktop {
             Some(SESSION_PART) => return opened(build, person),
             Some(SECRETS_PART) => return secrets_laid(build, person),
             Some(SCANS_PART) => return scans_laid(build),
+            Some(SEARCH_PART) => return search_laid(build, person),
             Some(ACCOUNT_PART) => return held(build, person, step),
             Some(REALTIME_PART) => return realtime_laid(build),
             Some(DRAWING_PART) => return drawing_laid(build),
@@ -894,6 +953,34 @@ fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
     systemd::install(build.image, ID, &drawing_unit())
 }
 
+/// The step that installs `person`'s search service and the feed of their
+/// home's changes, declared by the block at `declared`. It installs no
+/// package: the programs link nothing beyond the C library, and the session
+/// bus is the session step's (`dbus-user-session`, [`PACKAGES`]).
+fn search_step(person: &str, declared: Location) -> Step {
+    // The feed's unit starts at boot, which the preset decides.
+    let step = systemd::presets::deciding(Step::new(
+        ID,
+        format!(
+            "Install {person}'s search of their files' names and the feed of their home's \
+             changes"
+        ),
+        crate::limits::WRITES,
+    ));
+    // The feed's account, written beside the others.
+    let step = account::DATABASES.iter().fold(step, |step, file| {
+        step.reads(Place::path(file)).writes(Place::path(file))
+    });
+    systemd::written_by(&search_feed())
+        .into_iter()
+        .chain(person::written_by(&search_unit()))
+        .chain([Place::path(SEARCH_BUS_FILE), Place::path(SEARCH_ENTRY)])
+        .fold(step, Step::writes)
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, SEARCH_PART)
+}
+
 /// What the desktop installs: the browser, the compositor's packages, and
 /// the desktop's.
 fn installed() -> Vec<&'static str> {
@@ -1183,6 +1270,9 @@ pub fn alarms_unit() -> Unit {
         description: "The Clocks' alarms and timers, rung while the Clocks are closed".to_owned(),
         bus_name: ALARMS_BUS_NAME.to_owned(),
         program: atomos_programs::CLOCKS_ALARMS.path.to_owned(),
+        arguments: Vec::new(),
+        local_sockets_only: false,
+        excepted: None,
         because: vec![
             "The session's infrastructure, where the broker that wakes the".to_owned(),
             "machine looks for it (decision 0138).".to_owned(),
@@ -1252,6 +1342,9 @@ pub fn secrets_unit() -> Unit {
         description: "The person's secrets, atomos's own Secret Service".to_owned(),
         bus_name: SECRETS_BUS_NAME.to_owned(),
         program: atomos_programs::SECRET_SERVICE.path.to_owned(),
+        arguments: Vec::new(),
+        local_sockets_only: false,
+        excepted: None,
         because: vec![
             "The session's infrastructure, beside the Secret portal's front end".to_owned(),
             "it answers (decision 0242).".to_owned(),
@@ -1303,6 +1396,146 @@ fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
             alarms_entry(),
             "the name and icon of the alarm service's notifications, and its live items in the \
              shell (desktop)",
+        ),
+    ] {
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: path.to_owned(),
+                contents,
+                because: because.to_owned(),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// The feed of a person's home's changes (decision 0205 point 6): an
+/// instance for each connection to its socket, which every person may
+/// connect to -- it judges the caller by `SO_PEERCRED` itself -- and none
+/// more than [`FEEDS_PER_PERSON`] times at once; an account of its own,
+/// [`SEARCH_FEED_NAME`], whose one capability is `CAP_SYS_ADMIN`, ambient,
+/// which alone may mark a whole file system, and which it gives up once the
+/// mark is made; no socket of its own at all, its connection handed to it;
+/// under the baseline, with the calls of fanotify, every home there to be
+/// opened, none written, and `openat2(2)` there to open them with
+/// ([`Exception::ChangeFeed`]). It writes nowhere -- no directory of its
+/// own, no writable path -- which is what makes the lift harmless. One
+/// thread.
+#[must_use]
+pub fn search_feed() -> Service {
+    let mut service = Service {
+        capabilities: vec![Capability::Administer],
+        accepting: Some(Accepting {
+            at: Address::Shared {
+                path: SEARCH_FEED_SOCKET.to_owned(),
+                per_account: FEEDS_PER_PERSON,
+            },
+            connections: FEEDS,
+            // It speaks Varlink over the connection itself, and says its
+            // lines on its standard error.
+            answers: Answers::InTheJournal,
+        }),
+        limits: systemd::Limits {
+            memory: Some(FEED_MEMORY.to_owned()),
+            tasks: Some(1),
+            ..systemd::Limits::default()
+        },
+        // An instance started again would hold the connection mid-feed,
+        // reading frames' asks as Varlink: ended, its peer sees the end at
+        // once and asks again with a connection of its own.
+        restart: Restart::Never,
+        ..Service::new(
+            SEARCH_FEED_NAME,
+            "Feed a person's search service the changes of their home",
+        )
+        .running(&[atomos_programs::SEARCH_FEED.path])
+        .reaching(Network::None)
+        .excepted(Exception::ChangeFeed)
+    };
+    // An account of its own rather than a user of the moment: systemd lays
+    // `RestrictSUIDSGID=` on every unit of a user of the moment
+    // (`DynamicUser=` implies it), which the case lifts.
+    service.user = User::Fixed(SEARCH_FEED_NAME.to_owned());
+    service
+}
+
+/// The search service's unit, of the person's service manager: a D-Bus
+/// service of the session's infrastructure, started with the graphical
+/// session or by its name, as `atomos-search serve`, opening local sockets
+/// alone.
+#[must_use]
+pub fn search_unit() -> Unit {
+    Unit::Infrastructure {
+        name: SEARCH_UNIT_NAME.to_owned(),
+        description: "The person's search of their files' names".to_owned(),
+        bus_name: SEARCH_BUS_NAME.to_owned(),
+        program: atomos_programs::SEARCH.path.to_owned(),
+        arguments: vec!["serve".to_owned()],
+        local_sockets_only: true,
+        excepted: Some(person::Exception::NamesIndex),
+        because: vec![
+            "The session's infrastructure: the person's index of names, and the".to_owned(),
+            "shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
+        ],
+    }
+}
+
+/// The session bus's file that starts the search service for its name: by
+/// systemd, never by the bus itself.
+#[must_use]
+pub fn search_bus_file() -> String {
+    format!(
+        "[D-BUS Service]\n\
+         Name={SEARCH_BUS_NAME}\n\
+         Exec=/bin/false\n\
+         SystemdService={SEARCH_UNIT_NAME}.service\n"
+    )
+}
+
+/// Files's application identifier, its icon's name: the search service's
+/// entry heads its results by Files's name and icon, as GNOME's does. Files
+/// has one in the table of programs, or the build fails here.
+const FILES_IDENTIFIER: &str = match atomos_programs::FILES.identifier {
+    Some(identifier) => identifier,
+    None => panic!("Files has an application identifier in the table of programs"),
+};
+
+/// The search service's desktop entry: hidden from every list, there so
+/// that the shell knows it for the provider of the overview's file results
+/// it is (`Implements=`, decision 0262 point 1), headed as GNOME heads them,
+/// by Files' name and icon.
+#[must_use]
+pub fn search_entry() -> String {
+    let search = atomos_programs::SEARCH.path;
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=Files\n\
+         Icon={FILES_IDENTIFIER}\n\
+         Exec={search} serve\n\
+         NoDisplay=true\n\
+         Implements=org.gnome.Shell.SearchProvider2;\n"
+    )
+}
+
+/// The search's units and files laid into the image: the feed's, units of
+/// the system's, and the search service's, a unit of `person`'s service
+/// manager.
+fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
+    account::install(build.image, &Account::service(SEARCH_FEED_NAME))?;
+    systemd::install(build.image, ID, &search_feed())?;
+    person::install(build.image, person, &search_unit())?;
+    for (path, contents, because) in [
+        (
+            SEARCH_BUS_FILE,
+            search_bus_file(),
+            "the search service started for its name on the session bus (desktop)",
+        ),
+        (
+            SEARCH_ENTRY,
+            search_entry(),
+            "the search service, the shell's provider of the overview's file results (desktop)",
         ),
     ] {
         systemfile::install(

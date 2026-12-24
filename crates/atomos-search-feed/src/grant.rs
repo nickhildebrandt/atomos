@@ -13,7 +13,10 @@
 //! system whole -- its root `/`, no bind mount of a part of a file system
 //! that holds others' names too -- that is **a home dataset atomos made**,
 //! and whose place in the table, opened without following a symbolic
-//! link, is that very directory. A home dataset is a ZFS file system
+//! link, is that very directory. The table's mount is found by the home's
+//! file system -- its device, the same in every mount namespace -- never
+//! by a mount's identifier, which a namespace of the service's own, as
+//! its unit gives it, numbers anew. A home dataset is a ZFS file system
 //! named `<pool>/atomos-homes/<name>`: the name the home module gives a
 //! person's home, under a parent no configuration can name, since a name
 //! beginning `atomos-` is atomos's own. Only root names a dataset -- or
@@ -33,7 +36,8 @@
 //! rules: a file system of the home's own kind and a child dataset of the
 //! home's by its name (`<pool>/atomos-homes/<name>/...`), the mount's root
 //! `/`, its place reached beneath the home following no symbolic link and
-//! found to be that mount's root, and the directory the caller's. One that
+//! found to be a mount's root of that file system, and the directory the
+//! caller's. One that
 //! is not -- a stick, a FUSE mount, another dataset or a snapshot mounted
 //! there -- is
 //! left out, and the index holds its place closed. A dataset is named by
@@ -88,11 +92,12 @@ pub enum Refusal {
     /// The directory is no mount's root: its file system holds more.
     #[error("the directory is no mount's root, so its file system holds more than the home")]
     NoMountRoot,
-    /// The mount is not in the service's table: another namespace's.
-    #[error("the directory's mount {id} is not one of the service's mounts")]
+    /// No mount of the service's table shows the directory's file system.
+    #[error("no mount of the service's shows the directory's file system, device {device}")]
     Unmounted {
-        /// The mount's identifier.
-        id: u64,
+        /// The file system's device numbers, `major:minor`, as the mount
+        /// table writes them.
+        device: String,
     },
     /// The mount shows a part of a file system, which holds more.
     #[error("the mount shows {} of its file system, which holds more than the home", root.display())]
@@ -161,7 +166,7 @@ impl Refusal {
         let parameters: Vec<(&str, Value)> = match self {
             Self::NoHome { passed } => vec![("passed", json!(passed))],
             Self::Foreign { owner, peer } => vec![("owner", json!(owner)), ("peer", json!(peer))],
-            Self::Unmounted { id } => vec![("id", json!(id))],
+            Self::Unmounted { device } => vec![("device", json!(device))],
             Self::Part { root } => vec![("root", json!(root.to_string_lossy()))],
             Self::NotAHome { kind, origin } => {
                 vec![("kind", json!(kind)), ("origin", json!(origin))]
@@ -209,7 +214,9 @@ impl Refusal {
                 .zip(number("peer").and_then(|peer| u32::try_from(peer).ok()))
                 .map(|(owner, peer)| Self::Foreign { owner, peer }),
             "NoMountRoot" => Some(Self::NoMountRoot),
-            "Unmounted" => number("id").map(|id| Self::Unmounted { id }),
+            "Unmounted" => text("device").map(|device| Self::Unmounted {
+                device: device.to_owned(),
+            }),
             "Part" => text("root").map(|root| Self::Part { root: root.into() }),
             "NotAHome" => text("kind")
                 .zip(text("origin"))
@@ -259,47 +266,73 @@ pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Datase
             peer,
         });
     }
-    let id = mount_root(home)?.ok_or(Refusal::NoMountRoot)?;
-    // A mount's identifier is unique among the mounts there are, and the
-    // home's is held while this runs: the table's mount of that identifier
-    // is the home's own.
-    let mount = mounts
+    if !is_mount_root(home)? {
+        return Err(Refusal::NoMountRoot);
+    }
+    // The home's mount found by its file system, never by a mount's
+    // identifier: the service's table is its own mount namespace's, whose
+    // copies of the person's mounts bear identifiers of their own, while a
+    // file system's device is the same in every namespace -- and it is
+    // the home's for as long as the home is held open, as it is here.
+    let device = device_of(&status);
+    let shown: Vec<&Mount> = mounts
         .iter()
-        .find(|mount| mount.id == id)
-        .ok_or(Refusal::Unmounted { id })?;
-    if mount.root != Path::new("/") {
-        return Err(Refusal::Part {
-            root: mount.root.clone(),
-        });
-    }
-    if !is_home(mount) {
-        return Err(Refusal::NotAHome {
-            kind: mount.kind.clone(),
-            origin: mount.source.to_string_lossy().into_owned(),
-        });
-    }
-    // The table's place for the mount, opened as it names it: an absolute
-    // path, no symbolic link followed on the way.
-    let place = atomos_syscall::fs::openat2(
-        atomos_syscall::fs::CWD,
-        &mount.point,
-        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-        ResolveFlags::NO_SYMLINKS,
-    )?;
-    let there = atomos_syscall::fs::fstat(&place)?;
-    if (there.st_dev, there.st_ino) != (status.st_dev, status.st_ino) {
-        return Err(Refusal::Elsewhere {
-            point: mount.point.clone(),
-        });
-    }
-    let mut datasets: Vec<Dataset> = mounts
-        .iter()
-        .filter_map(|beneath| dataset(peer, home, mount, beneath))
+        .filter(|mount| mount.device == device)
         .collect();
-    datasets.sort_by(|one, other| one.path.cmp(&other.path));
-    datasets.dedup_by(|one, other| one.path == other.path);
-    Ok(datasets)
+    let first = shown.first().ok_or_else(|| Refusal::Unmounted {
+        device: device.clone(),
+    })?;
+    let whole: Vec<&Mount> = shown
+        .iter()
+        .copied()
+        .filter(|mount| mount.root == Path::new("/"))
+        .collect();
+    let some_whole = whole.first().ok_or_else(|| Refusal::Part {
+        root: first.root.clone(),
+    })?;
+    let homes: Vec<&Mount> = whole
+        .iter()
+        .copied()
+        .filter(|mount| is_home(mount))
+        .collect();
+    let some_home = homes.first().ok_or_else(|| Refusal::NotAHome {
+        kind: some_whole.kind.clone(),
+        origin: some_whole.source.to_string_lossy().into_owned(),
+    })?;
+    for &mount in &homes {
+        // The table's place for the mount, opened as it names it: an
+        // absolute path, no symbolic link followed on the way.
+        let place = atomos_syscall::fs::openat2(
+            atomos_syscall::fs::CWD,
+            &mount.point,
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::NO_SYMLINKS,
+        )?;
+        let there = atomos_syscall::fs::fstat(&place)?;
+        if (there.st_dev, there.st_ino) == (status.st_dev, status.st_ino) {
+            let mut datasets: Vec<Dataset> = mounts
+                .iter()
+                .filter_map(|beneath| dataset(peer, home, mount, beneath))
+                .collect();
+            datasets.sort_by(|one, other| one.path.cmp(&other.path));
+            datasets.dedup_by(|one, other| one.path == other.path);
+            return Ok(datasets);
+        }
+    }
+    Err(Refusal::Elsewhere {
+        point: some_home.point.clone(),
+    })
+}
+
+/// The device numbers of the file system `status` is of, `major:minor`,
+/// as the mount table writes them.
+fn device_of(status: &atomos_syscall::fs::Stat) -> String {
+    format!(
+        "{}:{}",
+        atomos_syscall::fs::major(status.st_dev),
+        atomos_syscall::fs::minor(status.st_dev)
+    )
 }
 
 /// Whether `mount` is a person's home dataset as the home module makes
@@ -317,15 +350,11 @@ fn is_home(mount: &Mount) -> bool {
         )
 }
 
-/// The identifier of the mount `file` is the root of; none where it is no
-/// mount's root.
-fn mount_root(file: &OwnedFd) -> Result<Option<u64>, Errno> {
-    let asked = atomos_syscall::fs::statx(file, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID)?;
+/// Whether `file` is the root of a mount.
+fn is_mount_root(file: &OwnedFd) -> Result<bool, Errno> {
+    let asked = atomos_syscall::fs::statx(file, "", AtFlags::EMPTY_PATH, StatxFlags::TYPE)?;
     let root = StatxAttributes::MOUNT_ROOT.bits();
-    Ok(
-        (asked.stx_attributes_mask & root != 0 && asked.stx_attributes & root != 0)
-            .then_some(asked.stx_mnt_id),
-    )
+    Ok(asked.stx_attributes_mask & root != 0 && asked.stx_attributes & root != 0)
 }
 
 /// The mount `mount` as a dataset of the home `home`, whose own mount is
@@ -353,10 +382,12 @@ fn dataset(peer: u32, home: &OwnedFd, homes: &Mount, mount: &Mount) -> Option<Da
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )
     .ok()?;
-    if mount_root(&root).ok()?? != mount.id {
+    let status = atomos_syscall::fs::fstat(&root).ok()?;
+    // That mount's root: a root of a mount, of the file system the table
+    // says is mounted there.
+    if !is_mount_root(&root).ok()? || device_of(&status) != mount.device {
         return None;
     }
-    let status = atomos_syscall::fs::fstat(&root).ok()?;
     (status.st_uid == peer).then(|| Dataset {
         path: path.to_owned(),
         root,

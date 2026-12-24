@@ -1764,10 +1764,15 @@ dependencies = [
 name = "atomos-search"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
  "atomos-matching",
+ "atomos-namespace",
  "atomos-search-feed",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-version",
  "hex",
  "memchr",
  "thiserror",

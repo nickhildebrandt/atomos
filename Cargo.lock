@@ -1223,6 +1223,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-programs",
+ "atomos-search",
  "atomos-shell-interface",
  "atomos-shell-model",
  "atomos-syscall",
@@ -1236,6 +1237,7 @@ dependencies = [
  "jiff",
  "libadwaita",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1876,6 +1878,7 @@ dependencies = [
  "atomos-keyring",
  "atomos-mdns",
  "atomos-modulekit",
+ "atomos-namespace",
  "atomos-node",
  "atomos-oci",
  "atomos-peer",
@@ -1886,6 +1889,7 @@ dependencies = [
  "atomos-reflect",
  "atomos-ruleset",
  "atomos-scand",
+ "atomos-search-feed",
  "atomos-signer",
  "atomos-template",
  "atomos-testkit",
@@ -2740,13 +2744,17 @@ dependencies = [
 name = "atomos-search"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
  "atomos-error",
+ "atomos-journal",
  "atomos-matching",
  "atomos-mounts",
+ "atomos-namespace",
  "atomos-search-feed",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-version",
  "hex",
  "libtest-mimic",
  "memchr",
@@ -2946,6 +2954,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-search",
  "atomos-settingsd",
  "atomos-testkit",
  "jiff",

@@ -165,6 +165,11 @@ const PART: usize = 256 * 1024;
 /// The most threads a search scans with.
 const MOST_THREADS: usize = 8;
 
+/// How many names a thread that scans finds between two askings whether
+/// its search is given up: a few hundred microseconds of a search that
+/// meets every name, a scan of a rare word asked once at its end.
+pub const ASKED_EVERY: usize = 4096;
+
 /// The bytes a node's number takes in the arena, after the NUL.
 const NUMBER: usize = 5;
 
@@ -343,6 +348,17 @@ impl Names {
             .binary_search_by(|&child| self.name(child).cmp(name))
             .ok()
             .map(|found| children[found])
+    }
+
+    /// The node at `path` beneath the home, its names parted by `/`: the
+    /// root for the empty path; none where a part of it is not held.
+    #[must_use]
+    pub fn at_path(&self, path: &[u8]) -> Option<Node> {
+        if path.is_empty() {
+            return Some(ROOT);
+        }
+        path.split(|&byte| byte == b'/')
+            .try_fold(ROOT, |parent, name| self.child(parent, name))
     }
 
     /// The directory an identity names, where it is known.
@@ -538,27 +554,55 @@ impl Names {
         self.entries[node as usize].parent = parent;
     }
 
-    /// `node` taken from among the children of its directory.
+    /// `node` taken from among the children of its directory: found by
+    /// its name, as the children are in the order of their names, and
+    /// taken out of its place. One name moved, as a rename moves it; the
+    /// names a directory loses together are taken out in one pass
+    /// ([`Self::remove_all`]).
     fn detach(&mut self, node: Node) {
-        // A node held is among its directory's children; taking it out
-        // moves those after it, as finding it by its name would not spare.
         let parent = self.entries[node as usize].parent;
         let directory = self.directory_of(parent).unwrap_or_default();
-        self.directories[directory]
+        let name = self.name(node);
+        // A node held is among its directory's children under its name,
+        // which is no other child's: found, taken out; the removed node
+        // is the caller's already.
+        let found = self.directories[directory]
             .children
-            .retain(|&child| child != node);
+            .binary_search_by(|&child| self.name(child).cmp(name));
+        let _ = found.map(|place| self.directories[directory].children.remove(place));
     }
 
     /// The name `name` removed from the directory `parent`, with all it
     /// holds; whether it was there.
     pub fn remove(&mut self, parent: Node, name: &[u8]) -> bool {
-        let Some(node) = self.child(parent, name) else {
-            return false;
+        self.remove_all(parent, &[name]) == 1
+    }
+
+    /// The names `names` removed from the directory `parent`, with all
+    /// they hold; how many of them were there. Each is found by a search
+    /// of the children, and all of them are taken out of the children in
+    /// one pass -- so that a directory emptied by a mass deletion, whose
+    /// names the events of one reading tell together, costs a search per
+    /// name and one pass, never a move of the places after each name.
+    pub fn remove_all<N: AsRef<[u8]>>(&mut self, parent: Node, names: &[N]) -> usize {
+        let mut gone: Vec<Node> = names
+            .iter()
+            .filter_map(|name| self.child(parent, name.as_ref()))
+            .collect();
+        gone.sort_unstable();
+        gone.dedup();
+        // A child found makes `parent` a directory held.
+        let Some(directory) = self.directory_of(parent).filter(|_| !gone.is_empty()) else {
+            return 0;
         };
-        self.detach(node);
-        self.remove_node(node);
+        self.directories[directory]
+            .children
+            .retain(|child| gone.binary_search(child).is_err());
+        for &node in &gone {
+            self.remove_node(node);
+        }
         self.compact_if_wasteful();
-        true
+        gone.len()
     }
 
     /// `node` and all it holds removed, already taken from its directory's
@@ -694,12 +738,33 @@ impl Names {
     /// `limit` of them.
     #[must_use]
     pub fn search(&self, pattern: &Pattern, limit: usize) -> Vec<Hit> {
-        let threads = std::thread::available_parallelism().map_or(1, usize::from);
-        self.searched(pattern, limit, threads.min(MOST_THREADS))
+        self.search_until(pattern, limit, &|| false)
+            .unwrap_or_default()
     }
 
-    /// [`Names::search`] with at most `threads` threads.
-    fn searched(&self, pattern: &Pattern, limit: usize, threads: usize) -> Vec<Hit> {
+    /// [`Names::search`], given up as soon as `stale` says so -- asked
+    /// every [`ASKED_EVERY`] names found by each thread that scans, and
+    /// once the scan is done: none where it was given up. A search the
+    /// person typed over is not finished for nothing (roadmap M22.48).
+    #[must_use]
+    pub fn search_until(
+        &self,
+        pattern: &Pattern,
+        limit: usize,
+        stale: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Vec<Hit>> {
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        self.searched(pattern, limit, threads.min(MOST_THREADS), stale)
+    }
+
+    /// [`Names::search_until`] with at most `threads` threads.
+    fn searched(
+        &self,
+        pattern: &Pattern,
+        limit: usize,
+        threads: usize,
+        stale: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Vec<Hit>> {
         let terms: Vec<String> = pattern.terms().collect();
         // The longest term is scanned for: the rarest, as a rule. (A
         // pattern has one term at least.)
@@ -717,17 +782,23 @@ impl Names {
         starts.push(self.arena.len());
         // Each part's names into a place of its own; a thread's panic is
         // the scope's, once every thread has ended.
-        let mut scans: Vec<Vec<(Ranking, Node)>> = vec![Vec::new(); parts];
+        let mut scans: Vec<Option<Vec<(Ranking, Node)>>> = vec![None; parts];
         std::thread::scope(|scope| {
             for (scan, bounds) in scans.iter_mut().zip(starts.windows(2)) {
                 let (from, to) = (bounds[0], bounds[1]);
                 let finder = &finder;
-                scope.spawn(move || *scan = self.scanned(pattern, finder, from, to));
+                scope.spawn(move || *scan = self.scanned(pattern, finder, from, to, stale));
             }
         });
-        let mut found: Vec<(Ranking, Node)> = scans.into_iter().flatten().collect();
+        let mut found = Vec::new();
+        for scan in scans {
+            found.extend(scan?);
+        }
+        if stale() {
+            return None;
+        }
         if limit == 0 {
-            return Vec::new();
+            return Some(Vec::new());
         }
         // The best `limit` by their ranking alone, and every one that ranks
         // as the last of them does; then those in order, ties by path, so
@@ -745,7 +816,7 @@ impl Names {
         found.sort_by(|one, other| one.0.cmp(&other.0).then_with(|| one.1.cmp(&other.1)));
         found.truncate(limit);
         // What is shown is matched whole, its parts to highlight with it.
-        found
+        let hits = found
             .into_iter()
             .filter_map(|(ranking, path, node)| {
                 let name = String::from_utf8_lossy(self.name(node));
@@ -757,22 +828,30 @@ impl Names {
                     matched: pattern.contained(&Candidate::new(&name))?,
                 })
             })
-            .collect()
+            .collect();
+        Some(hits)
     }
 
     /// The names whose records lie in the arena's bytes from `from` to
     /// `to` and contain every term of `pattern`, each where `finder` finds
-    /// its longest, with how they rank.
+    /// its longest, with how they rank; none where `stale` said, asked
+    /// every [`ASKED_EVERY`] names found, that the search is given up.
     fn scanned(
         &self,
         pattern: &Pattern,
         finder: &memchr::memmem::Finder<'_>,
         from: usize,
         to: usize,
-    ) -> Vec<(Ranking, Node)> {
+        stale: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Vec<(Ranking, Node)>> {
         let mut found = Vec::new();
         let mut at = from;
+        let mut met = 0_usize;
         while let Some(place) = finder.find(&self.arena[at..to]) {
+            met += 1;
+            if met.is_multiple_of(ASKED_EVERY) && stale() {
+                return None;
+            }
             let (next, node) = self.record_at(at + place);
             // The rest of the name is passed over: it is found once.
             at = next.min(to);
@@ -784,7 +863,7 @@ impl Names {
                 found.push((self.ranking(node, rank), node));
             }
         }
-        found
+        Some(found)
     }
 
     /// Where the record that holds the arena's byte `at` ends, the next
@@ -895,8 +974,8 @@ mod tests {
     use proptest::prelude::{Just, Strategy, prop, prop_oneof, proptest};
 
     use super::{
-        Identity, Kind, LONGEST_NAME, MOST_NODES, MOST_THREADS, Names, Node, PART, ROOT, is_name,
-        number_bytes, number_of,
+        ASKED_EVERY, Identity, Kind, LONGEST_NAME, MOST_NODES, MOST_THREADS, Names, Node, PART,
+        ROOT, is_name, number_bytes, number_of,
     };
 
     /// Every path the index holds, with its kind.
@@ -1092,6 +1171,56 @@ mod tests {
         assert!(!names.remove(ROOT, b"one"));
     }
 
+    /// Requirement: the names a directory loses together -- a mass
+    /// deletion's -- are taken out of its children in one pass, and the
+    /// directory is then as if each had been removed alone (review of
+    /// M22.48, finding 4). Technique: equivalence with one removal after
+    /// another, over names held and not held, one named twice, and a
+    /// directory with what it holds. Oracle: the same index built and
+    /// removed from name by name.
+    #[test]
+    fn names_removed_together_leave_what_removing_each_leaves() {
+        let filled = || {
+            let mut names = Names::new();
+            let docs = names.insert(ROOT, b"docs", Kind::Directory).expect("held");
+            for name in ["a", "b", "c", "d", "e", "f"] {
+                names
+                    .insert(docs, name.as_bytes(), Kind::File)
+                    .expect("held");
+            }
+            let sub = names.insert(docs, b"sub", Kind::Directory).expect("held");
+            names.insert(sub, b"deep", Kind::File).expect("held");
+            (names, docs)
+        };
+        let gone: [&[u8]; 6] = [b"e", b"sub", b"b", b"nothing", b"e", b"a"];
+        let (mut together, docs) = filled();
+        assert_eq!(together.remove_all(docs, &gone), 4);
+        let (mut alone, held) = filled();
+        for name in gone {
+            alone.remove(held, name);
+        }
+        assert_eq!(paths(&together), paths(&alone));
+        assert_eq!(
+            paths(&together),
+            [
+                ("docs".to_owned(), Kind::Directory),
+                ("docs/c".to_owned(), Kind::File),
+                ("docs/d".to_owned(), Kind::File),
+                ("docs/f".to_owned(), Kind::File),
+            ]
+        );
+        assert_eq!(together.len(), 4);
+        // The children still in the order of their names: each found, and a
+        // name made among them in its place.
+        assert!(together.child(docs, b"d").is_some());
+        let made = together.insert(docs, b"cc", Kind::File).expect("held");
+        assert_eq!(together.child(docs, b"cc"), Some(made));
+        // None of them there, or a directory not held: nothing.
+        assert_eq!(together.remove_all(docs, &["a", "zz"]), 0);
+        assert_eq!(together.remove_all(made, &["a"]), 0);
+        assert_eq!(together.remove_all::<&[u8]>(docs, &[]), 0);
+    }
+
     #[test]
     fn a_rename_moves_a_name_with_all_it_holds() {
         let mut names = Names::new();
@@ -1282,7 +1411,8 @@ mod tests {
         let paths = |typed: &str, threads: usize| -> Vec<Vec<u8>> {
             let pattern = Pattern::new(typed).expect("a pattern");
             names
-                .searched(&pattern, usize::MAX, threads)
+                .searched(&pattern, usize::MAX, threads, &|| false)
+                .expect("never given up")
                 .into_iter()
                 .map(|hit| hit.path)
                 .collect()
@@ -1300,6 +1430,109 @@ mod tests {
             }
         }
         assert_eq!(paths("39999", 4), [b"d199/file-39999.txt".to_vec()]);
+    }
+
+    /// Requirement: a result's node is found by its path (roadmap M22.48:
+    /// a description's icon by the kind the index holds). Technique:
+    /// partitions -- the home, a name at its top, a name deep, a part not
+    /// held, a part beneath a file. Oracle: the node `insert` gave.
+    #[test]
+    fn a_node_is_found_by_its_path() {
+        let mut names = Names::new();
+        let documents = names
+            .insert(ROOT, b"Documents", Kind::Directory)
+            .expect("held");
+        let report = names
+            .insert(documents, b"report.odt", Kind::File)
+            .expect("held");
+        assert_eq!(names.at_path(b""), Some(ROOT));
+        assert_eq!(names.at_path(b"Documents"), Some(documents));
+        assert_eq!(names.at_path(b"Documents/report.odt"), Some(report));
+        assert_eq!(names.at_path(b"Documents/missing"), None);
+        assert_eq!(names.at_path(b"Documents/report.odt/inner"), None);
+        assert_eq!(names.at_path(b"Documents//report.odt"), None);
+    }
+
+    /// Requirement: a search the person typed over is given up, not
+    /// finished for nothing (roadmap M22.48: cancellation of a stale
+    /// query), and one never given up is the search itself. Technique:
+    /// state transition -- stale from the start, stale once it has been
+    /// asked a first time, never stale -- over an arena that three threads
+    /// and more scan in parts. Oracle: `search_until` is `None` once
+    /// `stale` said so, and it was asked no more than once every
+    /// `ASKED_EVERY` names found by each part, and once at the end; never
+    /// stale, it equals `search`.
+    #[test]
+    fn a_search_is_given_up_once_it_is_stale_and_is_the_search_while_it_is_not() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let mut names = Names::new();
+        for number in 0..60_000 {
+            names
+                .insert(ROOT, format!("file-{number:05}.txt").as_bytes(), Kind::File)
+                .expect("held");
+        }
+        assert!(names.arena.len() > 3 * PART);
+        let pattern = Pattern::new("txt").expect("a pattern");
+        assert_eq!(names.search_until(&pattern, 10, &|| true), None);
+        let asked = AtomicUsize::new(0);
+        let once_asked = || asked.fetch_add(1, Ordering::Relaxed) > 0;
+        assert_eq!(
+            names.searched(&pattern, 10, MOST_THREADS, &once_asked),
+            None
+        );
+        // Each of the parts asks after its first ASKED_EVERY names at the
+        // most, and the end once.
+        let parts = (names.arena.len() / PART).min(MOST_THREADS);
+        assert!(
+            asked.load(Ordering::Relaxed) <= parts + 1,
+            "{} asked of {parts} parts",
+            asked.load(Ordering::Relaxed)
+        );
+        let counted = AtomicUsize::new(0);
+        let never = || {
+            counted.fetch_add(1, Ordering::Relaxed);
+            false
+        };
+        // One thread, one part: asked exactly once every ASKED_EVERY names
+        // found, and once at the end.
+        assert_eq!(
+            names.searched(&pattern, 10, 1, &never),
+            Some(names.search(&pattern, 10))
+        );
+        assert_eq!(counted.load(Ordering::Relaxed), 60_000 / ASKED_EVERY + 1);
+    }
+
+    /// Requirement: a search found stale once its parts are scanned is
+    /// given up all the same (roadmap M22.48). Technique: boundary value --
+    /// fewer names found than a part asks after, so the ask at the end is
+    /// the only one. Oracle: `None`, and `stale` asked exactly once.
+    #[test]
+    fn a_search_stale_only_at_its_end_is_given_up_there() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let mut names = Names::new();
+        names.insert(ROOT, b"one.txt", Kind::File).expect("held");
+        let pattern = Pattern::new("txt").expect("a pattern");
+        let asked = AtomicUsize::new(0);
+        let stale = || {
+            asked.fetch_add(1, Ordering::Relaxed);
+            true
+        };
+        assert_eq!(names.searched(&pattern, 10, 1, &stale), None);
+        assert_eq!(asked.load(Ordering::Relaxed), 1, "asked at the end alone");
+    }
+
+    /// Requirement: a name matches only where it holds every term
+    /// (atomos-matching's contained). Technique: equivalence partitioning --
+    /// a name the scan finds by the longest term that lacks the other, and
+    /// one that holds both. Oracle: the second alone is found.
+    #[test]
+    fn a_name_the_scan_finds_by_one_term_is_no_hit_without_the_others() {
+        let mut names = Names::new();
+        names.insert(ROOT, b"report.odt", Kind::File).expect("held");
+        names.insert(ROOT, b"report.txt", Kind::File).expect("held");
+        assert_eq!(found(&names, "report txt", 10), ["report.txt"]);
     }
 
     #[test]

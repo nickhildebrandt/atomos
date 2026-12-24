@@ -42,6 +42,19 @@ pub enum Address {
         /// Whose it is.
         account: String,
     },
+    /// A path under `/run` every account may connect to (`0666`), in a
+    /// directory everybody may enter -- for a service that judges who
+    /// connected itself, by the kernel's `SO_PEERCRED` -- with `per_account`
+    /// connections at most from one account at once, so that no account
+    /// holds the service for everybody else (§12, a limit counted per
+    /// source: for a local socket systemd counts the connecting process's
+    /// user, as `SO_PEERCRED` names it, since its version 256).
+    Shared {
+        /// Where.
+        path: String,
+        /// The most connections from one account.
+        per_account: u32,
+    },
 }
 
 /// Where what a service started for a connection says goes.
@@ -55,6 +68,19 @@ pub enum Answers {
     InTheJournal,
 }
 
+/// What is wrong with `path` as the path a socket unit listens on, if
+/// anything: one outside `/run`, one that climbs out of it, and one a unit
+/// file would read otherwise -- white space, a control character, a
+/// specifier's `%` or an escape's `\`.
+fn unlistenable(path: &str) -> Option<String> {
+    (!path.starts_with("/run/")
+        || path.split('/').any(|part| part == "..")
+        || path
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '%' || c == '\\'))
+    .then(|| format!("{path:?} is not a path under /run a socket unit can listen on"))
+}
+
 impl Accepting {
     /// What a unit cannot say of it as it was given, if anything.
     pub(super) fn unsayable(&self) -> Option<String> {
@@ -66,24 +92,11 @@ impl Accepting {
                 if *port == 0 {
                     return Some("port 0 is no port a socket listens on".to_owned());
                 }
-                if *per_source == 0 || *per_source > self.connections {
-                    return Some(format!(
-                        "{per_source} connections from one address, of {} at once, is no limit \
-                         a socket keeps",
-                        self.connections
-                    ));
-                }
+                self.unkept(*per_source, "address")
             }
             Address::Path { path, account } => {
-                if !path.starts_with("/run/")
-                    || path.split('/').any(|part| part == "..")
-                    || path
-                        .chars()
-                        .any(|c| c.is_whitespace() || c.is_control() || c == '%' || c == '\\')
-                {
-                    return Some(format!(
-                        "{path:?} is not a path under /run a socket unit can listen on"
-                    ));
+                if let Some(problem) = unlistenable(path) {
+                    return Some(problem);
                 }
                 if account.is_empty()
                     || !account
@@ -92,9 +105,25 @@ impl Accepting {
                 {
                     return Some(format!("{account:?} is not an account's name"));
                 }
+                None
+            }
+            Address::Shared { path, per_account } => {
+                unlistenable(path).or_else(|| self.unkept(*per_account, "account"))
             }
         }
-        None
+    }
+
+    /// What is wrong with `per_source` connections at most from one
+    /// `source` -- an address, an account -- if anything: none at all, or
+    /// more than the socket serves at once.
+    fn unkept(&self, per_source: u32, source: &str) -> Option<String> {
+        (per_source == 0 || per_source > self.connections).then(|| {
+            format!(
+                "{per_source} connections from one {source}, of {} at once, is no limit a \
+                 socket keeps",
+                self.connections
+            )
+        })
     }
 
     /// The streams of the instance's `[Service]`: the connection in, and
@@ -147,6 +176,18 @@ impl Accepting {
                     self.connections
                 );
             }
+            Address::Shared { path, per_account } => {
+                let _ = write!(
+                    out,
+                    "ListenStream={path}\n\
+                     Accept=yes\n\
+                     SocketMode=0666\n\
+                     DirectoryMode=0755\n\
+                     MaxConnections={}\n\
+                     MaxConnectionsPerSource={per_account}\n",
+                    self.connections
+                );
+            }
         }
         out.push_str("\n[Install]\nWantedBy=sockets.target\n");
         out
@@ -192,6 +233,19 @@ mod tests {
         }
     }
 
+    /// A path under `/run` every account may connect to, eight connections
+    /// at once, two from one account.
+    fn at_a_shared_path() -> Accepting {
+        Accepting {
+            at: Address::Shared {
+                path: "/run/thing/shared".to_owned(),
+                per_account: 2,
+            },
+            connections: 8,
+            answers: Answers::InTheJournal,
+        }
+    }
+
     /// A service its socket starts an instance of for each connection.
     fn accepting(accepting: Accepting) -> Service {
         Service {
@@ -209,9 +263,9 @@ mod tests {
 
     /// Requirement: a socket unit says what it was given or nothing at all
     /// (section 12). Technique: equivalence partitioning of each part, with
-    /// boundary values at nought, at the limit per source equal to the
-    /// whole and one past it, and a path that climbs out of `/run`. Oracle:
-    /// systemd.socket(5) -- `MaxConnections=`
+    /// boundary values at nought, at the limit per source -- an address's,
+    /// an account's -- equal to the whole and one past it, and a path that
+    /// climbs out of `/run`. Oracle: systemd.socket(5) -- `MaxConnections=`
     /// and `MaxConnectionsPerSource=` are positive, the second no more than
     /// the first; `ListenStream=` takes a path as it stands, and a unit file
     /// reads `%` and `\` as specifiers and escapes; passwd(5)'s account
@@ -230,8 +284,17 @@ mod tests {
             },
             ..at_a_path()
         };
+        let shared = |path: &str, per_account: u32, connections: u32| Accepting {
+            at: Address::Shared {
+                path: path.to_owned(),
+                per_account,
+            },
+            connections,
+            answers: Answers::InTheJournal,
+        };
         for (refused, named) in [
             (port(80, 1, 0), "no connection at all"),
+            (shared("/run/a/b", 1, 0), "no connection at all"),
             (port(0, 1, 1), "port 0"),
             (port(80, 0, 4), "0 connections from one address, of 4"),
             (port(80, 5, 4), "5 connections from one address, of 4"),
@@ -245,6 +308,22 @@ mod tests {
             (path("/run/a", ""), "\"\" is not an account's name"),
             (path("/run/a", "Thing"), "\"Thing\" is not"),
             (path("/run/a", "a_b"), "\"a_b\" is not"),
+            (
+                shared("/run/a", 0, 4),
+                "0 connections from one account, of 4",
+            ),
+            (
+                shared("/run/a", 5, 4),
+                "5 connections from one account, of 4",
+            ),
+            (
+                shared("/var/run/a", 1, 4),
+                "\"/var/run/a\" is not a path under /run",
+            ),
+            (shared("/run/../a", 1, 4), "\"/run/../a\""),
+            (shared("/run/a b", 1, 4), "\"/run/a b\""),
+            (shared("/run/a%b", 1, 4), "\"/run/a%b\""),
+            (shared("/run/a\\b", 1, 4), "\"/run/a\\\\b\""),
         ] {
             let said = refused.unsayable().expect("refused");
             assert!(said.contains(named), "{named}: {said}");
@@ -253,8 +332,11 @@ mod tests {
             port(80, 4, 4),
             port(u16::MAX, 1, 1),
             path("/run/a", "atomos-2"),
+            shared("/run/a/b", 4, 4),
+            shared("/run/a", 1, 1),
             at_a_port(),
             at_a_path(),
+            at_a_shared_path(),
         ] {
             assert_eq!(sayable.unsayable(), None, "{sayable:?}");
         }
@@ -280,10 +362,12 @@ mod tests {
     }
 
     /// Requirement: a socket that accepts connections is a socket unit of
-    /// its own, its description escaped (section 12). Technique: one case
+    /// its own, its description escaped (section 12); one every account may
+    /// connect to bounds each account's connections. Technique: one case
     /// per address. Oracle: systemd.socket(5)'s directives -- `Accept=yes`,
     /// `SocketUser=`, `SocketGroup=`, `SocketMode=`, `DirectoryMode=`,
-    /// `NoDelay=`, `KeepAlive=` -- and systemd.unit(5)'s `%%` for a percent
+    /// `NoDelay=`, `KeepAlive=`, and `MaxConnectionsPerSource=`, counted for
+    /// `AF_UNIX` per source UID -- and systemd.unit(5)'s `%%` for a percent
     /// sign.
     #[test]
     fn the_socket_unit_says_where_it_listens_whose_it_is_and_how_many_it_serves() {
@@ -300,6 +384,14 @@ mod tests {
              SocketMode=0600\nDirectoryMode=0755\nMaxConnections=3\n\n\
              [Install]\nWantedBy=sockets.target\n"
         );
+        // Root's socket, every account's to connect to: no SocketUser=.
+        assert_eq!(
+            at_a_shared_path().unit("A shared thing"),
+            "[Unit]\nDescription=The socket of: A shared thing\n\n[Socket]\n\
+             ListenStream=/run/thing/shared\nAccept=yes\nSocketMode=0666\nDirectoryMode=0755\n\
+             MaxConnections=8\nMaxConnectionsPerSource=2\n\n\
+             [Install]\nWantedBy=sockets.target\n"
+        );
     }
 
     /// Requirement: a service that accepts connections is a template, an
@@ -314,6 +406,7 @@ mod tests {
         for (service, answers) in [
             (accepting(at_a_port()), "StandardOutput=socket\n"),
             (accepting(at_a_path()), "StandardOutput=journal\n"),
+            (accepting(at_a_shared_path()), "StandardOutput=journal\n"),
         ] {
             let mut rootfs = Rootfs::new();
             install(&mut rootfs, crate::systemd::ID, &service).expect("installed");

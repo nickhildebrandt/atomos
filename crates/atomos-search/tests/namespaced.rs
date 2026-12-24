@@ -25,20 +25,43 @@
 //! follows the changes in them, a dataset whose directory above was
 //! renamed too.
 //!
+//! A second test serves the person's search as `atomos-search serve`
+//! does -- the feed asked for and granted, the follower and the provider
+//! on a session bus of the test's own -- for a scratch home with a dataset
+//! beneath it, and claims that a file made, renamed and removed in the
+//! dataset is found, found by its new name alone, and found no more,
+//! through the provider as the shell asks it, each within the bound.
+//!
 //! The namespaces are unshared by `main` before any thread is made, which
-//! the kernel requires; a libtest harness starts its threads first.
+//! the kernel requires; a libtest harness starts its threads first. Each
+//! test runs on a thread of its own, which takes the service's mount
+//! namespace and gives up its capabilities for itself alone, so that the
+//! next test finds the process's as `main` left them. The service takes a
+//! mount namespace of its own, as its unit gives it one, once the
+//! session's thread runs in the first: the session's home is found in the
+//! service's table by its file system, whose copies of the session's
+//! mounts bear other identifiers.
 
 use std::fs;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixListener;
-use std::path::Path;
+use std::panic::AssertUnwindSafe;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex, PoisonError, RwLock, mpsc};
+use std::time::Duration;
 
+use atomos_dbus::message::Message;
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
 use atomos_mounts::Mount;
+use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
-use atomos_search::index::Index;
+use atomos_search::index::{Index, OwnGroup};
+use atomos_search::interface::{CATCH_UP, INDEX, NAME, PATH};
 use atomos_search::names::{Kind, Names, Node, ROOT};
+use atomos_search::serving;
 use atomos_search_feed::Error;
 use atomos_search_feed::client::requested;
 use atomos_search_feed::grant::Refusal;
@@ -47,6 +70,8 @@ use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall::thread::UnshareFlags;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_testkit::bus::{Bus, Configuration};
+use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The tmpfs the test mounts over `/tmp` in its own mount namespace: what
@@ -65,21 +90,57 @@ const POOL: &str = "tank";
 /// The home's dataset, as the home module names it.
 const DATASET: &str = "tank/atomos-homes/person";
 
+/// The scratch home the second test serves the search of.
+const SCRATCH: &str = "/tmp/scratch";
+
+/// Its dataset.
+const SCRATCH_DATASET: &str = "tank/atomos-homes/scratch";
+
+/// The feed's socket for the scratch home.
+const SCRATCH_SOCKET: &str = "/tmp/feed-scratch";
+
+/// How long a change may take to be found through the provider: a test's
+/// wait for an answer, which tells a change never followed from one
+/// followed -- how soon is a measurement, never a gate (CONTRIBUTING
+/// §7a; decision 0205: current within a keystroke).
+const BOUND: Duration = Timeout::Answer.duration();
+
 fn main() -> ExitCode {
     let mut arguments = Arguments::from_args();
-    // The one test runs on this thread: the namespaces are the process's.
+    // One test at a time: the namespaces are the process's.
     arguments.test_threads = Some(1);
     let entered = if arguments.list { Ok(()) } else { namespaces() };
-    let tests = vec![Trial::test(
-        "a_home_s_dataset_is_granted_marked_walked_and_followed_and_the_service_sheds_its_capabilities",
-        move || {
+    let tests = [
+        (
+            "a_home_s_dataset_is_granted_marked_walked_and_followed_and_the_service_sheds_its_capabilities",
+            a_home_s_dataset_is_granted_marked_walked_and_followed as fn(),
+        ),
+        (
+            "a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound",
+            a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound,
+        ),
+    ]
+    .into_iter()
+    .map(|(name, test)| {
+        let entered = entered.clone();
+        Trial::test(name, move || {
             entered
                 .map_err(|why| Failed::from(format!("no namespaces of the test's own: {why}")))?;
-            a_home_s_dataset_is_granted_marked_walked_and_followed();
+            on_a_thread(test);
             Ok(())
-        },
-    )];
+        })
+    })
+    .collect();
     libtest_mimic::run(&arguments, tests).exit_code()
+}
+
+/// `test` run on a thread of its own, its panic the caller's: what it
+/// takes for itself -- a mount namespace, its capabilities given up --
+/// stays its own.
+fn on_a_thread(test: fn()) {
+    std::thread::spawn(test)
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
 }
 
 /// This process, which has no other thread yet, given a user namespace in
@@ -114,11 +175,14 @@ fn tmpfs(target: &str, source: &str) -> Result<(), Errno> {
     atomos_syscall::mount::mount(source, target, "tmpfs", MountFlags::empty(), "mode=0700")
 }
 
-/// The mount table as the service reads it here: each tmpfs mount named
-/// as a dataset of [`POOL`] said to be ZFS, as it would be on a machine.
+/// The mount table as the service reads it here: its own thread's -- a
+/// thread of a process that took a mount namespace of its own, where the
+/// service's unit gives its one-threaded process one -- with each tmpfs
+/// mount named as a dataset of [`POOL`] said to be ZFS, as it would be on
+/// a machine.
 fn table() -> Result<Vec<Mount>, atomos_mounts::Error> {
     let pool = format!("{POOL}/");
-    Ok(atomos_mounts::table()?
+    Ok(atomos_mounts::thread_table()?
         .into_iter()
         .map(|mount| {
             if mount.kind == "tmpfs" && mount.source.as_bytes().starts_with(pool.as_bytes()) {
@@ -146,6 +210,18 @@ fn privileges(thread: i32) -> Vec<String> {
         })
         .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
         .collect()
+}
+
+/// The identifier of the mount `file` lies on, in this thread's namespace.
+fn mount_id(file: &OwnedFd) -> u64 {
+    atomos_syscall::fs::statx(
+        file,
+        "",
+        atomos_syscall::fs::AtFlags::EMPTY_PATH,
+        atomos_syscall::fs::StatxFlags::MNT_ID,
+    )
+    .expect("its mount")
+    .stx_mnt_id
 }
 
 /// The directory at `path` opened for reading.
@@ -208,7 +284,21 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         "root of its namespace holds capabilities before the grant: {before:?}"
     );
     let listener = UnixListener::bind(SOCKET).expect("listening");
+    let home_mount = mount_id(&opened(HOME));
     let session = std::thread::spawn(move || session(server));
+    // The service in a mount namespace of its own, as its unit runs it:
+    // its table's copies of the session's mounts are numbered anew, so the
+    // home's mount is found by its file system, not its identifier.
+    atomos_syscall::thread::unshare(UnshareFlags::NEWNS).expect("a mount namespace of its own");
+    let copies = table().expect("the service's table");
+    assert!(
+        copies.iter().all(|mount| mount.id != home_mount),
+        "the home's mount is numbered anew in the service's namespace"
+    );
+    assert!(
+        copies.iter().any(|mount| mount.point == Path::new(HOME)),
+        "and is there"
+    );
     let (connection, _) = listener.accept().expect("the session's connection");
     serve(connection, table, Scope::Directory)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -311,7 +401,7 @@ fn session(server: i32) {
     fs::remove_file(format!("{HOME}/child/before")).expect("one removed");
     let followed = index.follow(&mut feed).expect("followed");
     assert_eq!(followed.events, 3, "{followed:?}");
-    assert!(!followed.rescanned);
+    assert!(!followed.lost);
     let names = index.names();
     assert!(names.child(ROOT, b"top").is_some(), "the home's change");
     assert!(
@@ -342,4 +432,172 @@ fn session(server: i32) {
     assert_eq!(names.kind(inner), Some(Kind::Directory));
     assert!(names.child(inner, b"kept").is_some(), "its file");
     assert!(names.child(inner, b"after").is_some(), "its change since");
+}
+
+/// Requirement: the person's search, served as `atomos-search serve`
+/// serves it with the feed granted for a home dataset, finds a file made
+/// in a dataset beneath the home, finds it by its new name alone once
+/// renamed, and finds it no more once removed, each through the provider
+/// as the shell asks it, within the bound (decision 0205 points 6 and 8,
+/// roadmap M22.48; the brief's integration test). Technique: state
+/// transition through the program's own pieces -- the grant asked for,
+/// [`follower::followed`], [`follower::follow`] and [`serving::serve`] --
+/// each change awaited by one call to catch up, which the follower meets
+/// through the feed's service, never a sleep and never a search asked
+/// again. Oracle: the provider's results, a file's URI each (decision 0205
+/// point 8), asked once after each change.
+fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound() {
+    fs::create_dir(SCRATCH).expect("the home's place");
+    tmpfs(SCRATCH, SCRATCH_DATASET).expect("the home mounted");
+    fs::create_dir(format!("{SCRATCH}/data")).expect("the dataset's place");
+    tmpfs(
+        &format!("{SCRATCH}/data"),
+        &format!("{SCRATCH_DATASET}/data"),
+    )
+    .expect("the dataset mounted");
+    fs::write(format!("{SCRATCH}/data/first.txt"), b"").expect("a file in it");
+    let listener = UnixListener::bind(SCRATCH_SOCKET).expect("listening");
+    let service = std::thread::spawn(move || {
+        atomos_syscall::thread::unshare(UnshareFlags::NEWNS).expect("a mount namespace");
+        let (connection, _) = listener.accept().expect("the session's connection");
+        serve(connection, table, Scope::Directory)
+    });
+
+    let (said, heard) = mpsc::channel::<String>();
+    let said = Mutex::new(said);
+    let say = move |_: atomos_journal::Priority, text: &str| {
+        let _ = said
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(text.to_owned());
+    };
+    let home = opened(SCRATCH);
+    let asked = requested(Path::new(SCRATCH_SOCKET), &home);
+    let (home, source) = follower::followed(home, asked, OwnGroup::new, &say);
+    assert!(matches!(source, Some(Source::Relayed(_))), "{source:?}");
+    assert_eq!(
+        next_said(&heard),
+        "the feed was granted, for the home and 1 datasets beneath it"
+    );
+    let index = Arc::new(RwLock::new(Index::new(home, Names::new(), 2)));
+    let kept = PathBuf::from(format!("{PLACE}/scratch-kept/names"));
+    // The bus in the namespace's own /tmp, which hides the system's
+    // temporary directory where that lies beneath it: listening as `bus`
+    // in a directory of the test's own, as the test kit's bus listens.
+    let place = tempfile::Builder::new()
+        .prefix("bus-")
+        .tempdir_in(PLACE)
+        .expect("the bus's directory");
+    let listening = UnixListener::bind(place.path().join("bus")).expect("the bus's socket");
+    let bus = Bus::serving(place, listening.into(), Configuration::session());
+    let mut connection = bus.connect();
+    serving::named(&mut connection).expect("the name taken");
+    let stop = serving::stop().expect("a stop");
+    let ended = serving::stop().expect("a stop");
+    let catching_up = CatchingUp::new().expect("the descriptors of catching up");
+    std::thread::scope(|scope| {
+        let following = scope.spawn(|| {
+            follower::follow(
+                &index,
+                source,
+                stop.as_fd(),
+                &catching_up,
+                &kept,
+                Duration::ZERO,
+                &say,
+            )
+        });
+        let serving = scope.spawn(|| {
+            serving::serve(
+                &mut connection,
+                &index,
+                Path::new(SCRATCH),
+                &catching_up,
+                &[ended.as_fd()],
+            )
+        });
+        // Whatever the claims come to, both are ended, so that the scope's
+        // join ends.
+        let claimed = std::panic::catch_unwind(AssertUnwindSafe(|| changes_found(&heard, &bus)));
+        serving::stopped(&ended).expect("told");
+        let served = serving.join();
+        serving::stopped(&stop).expect("told");
+        let followed = following.join();
+        if let Err(panic) = claimed {
+            std::panic::resume_unwind(panic);
+        }
+        served
+            .expect("served")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        followed
+            .expect("followed")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    });
+    // The follower's end closed the feed's connection, which ends the
+    // service's relay as asked.
+    service
+        .join()
+        .expect("the service ran")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// The claims of the scratch home's test, its follower and provider
+/// running: the walk kept, then a file made, renamed and removed in the
+/// dataset, each found through the provider as it is now, once the index
+/// caught up with it.
+fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
+    assert!(next_said(heard).starts_with("walked: "));
+    assert!(next_said(heard).starts_with("kept the index at "));
+    let mut shell = bus.connect();
+    let uri = |path: &str| format!("file://{SCRATCH}/{path}");
+    assert_eq!(provided(&mut shell, "first"), [uri("data/first.txt")]);
+
+    fs::write(format!("{SCRATCH}/data/made.txt"), b"").expect("made");
+    caught_up(&mut shell);
+    assert_eq!(provided(&mut shell, "made"), [uri("data/made.txt")]);
+    atomos_syscall_process::replacement::moved(
+        atomos_syscall_process::replacement::Name::path(&format!("{SCRATCH}/data/made.txt")),
+        atomos_syscall_process::replacement::Name::path(&format!("{SCRATCH}/data/renamed.txt")),
+        atomos_syscall_process::replacement::Existing::Replaced,
+    )
+    .expect("renamed");
+    caught_up(&mut shell);
+    assert_eq!(provided(&mut shell, "renamed"), [uri("data/renamed.txt")]);
+    assert_eq!(provided(&mut shell, "made"), Vec::<String>::new());
+    fs::remove_file(format!("{SCRATCH}/data/renamed.txt")).expect("removed");
+    caught_up(&mut shell);
+    assert_eq!(provided(&mut shell, "renamed"), Vec::<String>::new());
+}
+
+/// The next line the follower said, within the bound.
+fn next_said(heard: &mpsc::Receiver<String>) -> String {
+    heard.recv_timeout(BOUND).expect("a line said")
+}
+
+/// The provider's results for `term`, asked as the shell asks.
+fn provided(shell: &mut atomos_dbus::connection::Connection, term: &str) -> Vec<String> {
+    let terms = Value::Array(Array::new(Type::String, vec![term.into()]).expect("an as"));
+    let call = Message::method_call(PATH, "GetInitialResultSet")
+        .and_then(|call| call.with_interface("org.gnome.Shell.SearchProvider2"))
+        .and_then(|call| call.with_destination(NAME.word()))
+        .and_then(|call| call.with_body(vec![terms]))
+        .expect("a call");
+    let answer = shell.call(&call, BOUND).expect("answered");
+    answer.body().expect("a body")[0]
+        .array()
+        .expect("an array")
+        .items()
+        .iter()
+        .map(|item| item.string().expect("a text").to_owned())
+        .collect()
+}
+
+/// The index caught up with every change made before: the service's
+/// `CatchUp`, answered once the follower has taken them in.
+fn caught_up(shell: &mut atomos_dbus::connection::Connection) {
+    let call = Message::method_call(PATH, CATCH_UP)
+        .and_then(|call| call.with_interface(INDEX))
+        .and_then(|call| call.with_destination(NAME.word()))
+        .expect("a call");
+    shell.call(&call, BOUND).expect("caught up");
 }

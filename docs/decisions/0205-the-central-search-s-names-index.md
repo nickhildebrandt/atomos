@@ -258,19 +258,22 @@ depends on -- a model crate may (R3.1 amended).
    does. The peer is the kernel's `SO_PEERCRED`; the service reads its
    mount table only after the descriptor came, and grants a feed only
    where the home's file system is the peer's alone: a directory the peer
-   owns, the root of a mount (`STATX_ATTR_MOUNT_ROOT`), a mount of the
-   table whose root is `/` -- the whole file system, no bind mount of a
-   part -- that is **a home dataset atomos made**, and whose mount point,
-   opened as the table names it without following a symbolic link
-   (`openat2(2)`, `RESOLVE_NO_SYMLINKS`), is the home's very directory
-   (device and inode), so that a mount identifier reused since cannot grant
-   another file system.
+   owns, the root of a mount (`STATX_ATTR_MOUNT_ROOT`), and among the
+   mounts of the service's own table that show that file system -- found
+   by its device, `major:minor` as the table writes it, never by the
+   mount's identifier, which the service's own mount namespace (its
+   unit's) numbers anew -- one whose root is `/` -- the whole file
+   system, no bind mount of a part -- that is **a home dataset atomos
+   made**, and whose mount point, opened as the table names it without
+   following a symbolic link (`openat2(2)`, `RESOLVE_NO_SYMLINKS`), is
+   the home's very directory (device and inode), so that no other mount
+   of that file system, nor one mounted over it since, grants it.
    **A home dataset** is a ZFS file system named
    `<pool>/atomos-homes/<name>`: the name the home module gives a person's
    home (M6.27), under a parent no configuration can name, since a dataset
    name beginning `atomos-` is atomos's own. The service reads the file
-   system's type and the source from the one line of the table that is the
-   home's mount, and takes ZFS alone, which names its dataset there; the
+   system's type and the source from the line of the table that shows the
+   home's file system whole, and takes ZFS alone, which names its dataset there; the
    type is the kernel's, and a FUSE mount, whose source its user names as
    they like, is `fuse` or `fuse.<subtype>`, never ZFS. Only root names a
    dataset -- or an account root lets create, rename or receive one
@@ -312,9 +315,9 @@ depends on -- a model crate may (R3.1 amended).
    capability -- effective, permitted, inheritable, and so the ambient
    set -- and sets `no_new_privs`, before a byte of the feed is read: the
    relay, which lasts a session, runs as a process that may do nothing its
-   user may not -- which is why the unit is to run it as a user of its
-   own, never root, the capability an ambient one (M22.48): a root without
-   capabilities still owns root's files. The bounding set is left, since dropping it needs
+   user may not -- which is why the unit runs it as an account of its
+   own, `atomos-search-feed`, never root, the capability an ambient one
+   (M22.48): a root without capabilities still owns root's files. The bounding set is left, since dropping it needs
    `CAP_SETPCAP`, and `no_new_privs` already keeps an executed program from
    gaining. The service has one thread, whose sets these are.
    **The group never leaves the service.** A group made with privilege
@@ -404,6 +407,13 @@ names a mount by, and the part of its file system it shows.
 - **fanotify marks per directory**: unprivileged since Linux 5.13 with a
   FID report, but again one mark per directory. Rejected; the tests use
   them, since a test may not mark a whole file system.
+  **Amended 2026-12-24** (block searchserve): rejected as the way of a
+  home dataset; taken, as point 6 has it, for a home that is no home
+  dataset -- every home of an image until M6.27 names them -- since
+  nothing else follows such a home without privilege. Each mark keeps
+  its directory's inode in memory, as an inotify watch does, a home's
+  directories' worth, and a directory the kernel refuses a mark (the
+  limit of marks a person holds) is said and found at the next walk.
 - **plocate or a database on disk**: an index refreshed on a timer, stale
   in between. Rejected: the index is current within a keystroke.
 - **Tracker**: an indexer GNOME ships, a SPARQL store, and the reasons the
@@ -448,6 +458,83 @@ names a mount by, and the part of its file system it shows.
   Ignore marks on the closed directories (`FAN_MARK_IGNORE`) are the way
   out; they need the relay to take requests to mark, and come with the
   person's service (M22.48).
+- **Amended 2026-12-24** (roadmap M22.48, block searchserve): the person's
+  service is built, `atomos-search serve`, a unit of the person's service
+  manager started by its bus name `de.ts13.atomos.Search` too. It asks for
+  the feed before it walks (5.), answers from the file kept (7.) until the
+  walk -- beside the index held, on a thread of its own -- is done and
+  swapped in, follows the changes by `poll(2)` with the descriptor that
+  ends it, and keeps the file after the walk, five minutes after the first
+  change since, and at the session's end with the changes that wait then.
+  It serves `org.gnome.Shell.SearchProvider2` (8.) over `atomos-dbus`, a
+  search on a thread of its own: each sender's queries are numbered, and a
+  search whose number is no longer its sender's last asks so every 4096
+  names it finds, gives up and is answered empty -- the shell drops it
+  anyway. A home that is no home dataset (6.) is followed by marks per
+  directory of the service's own group, each made as the walk opens the
+  directory and before it lists it, so nothing made in between is missed;
+  a directory the kernel refuses to mark -- its limit of marks a person
+  holds -- is said. A directory's handle (3.) is asked for as the file's
+  identifier (`AT_HANDLE_FID`, Linux 6.5), the very bytes fanotify
+  reports: the image's homes lie on overlayfs, which opens nothing by a
+  handle and so gave none -- the image's claim found the home walked to
+  nothing, `EOPNOTSUPP` -- while it gives an identifier, as a handle is
+  only ever compared here. A walk says the first directory it could not
+  list, and why. A result is opened, and the search launched, by
+  Files' application actions (decision 0262 amended). Still open: the
+  ignore marks above, and Landlock within the program (the unit's sandbox
+  holds it to local sockets now).
+- **Amended 2026-12-24** (review of block searchserve, the coordinator's
+  ruling): **the home's mount is found by its file system** (6.): the
+  feed's unit gives it a mount namespace of its own, whose copies of the
+  person's mounts bear identifiers of its own, so the identifier the
+  home's descriptor carries named none of them and every grant was
+  refused. The service now reads the table of the namespace its own
+  thread opens the mount points in (`atomos_mounts::thread_table`), finds
+  the mounts that show the home's device
+  (`Unmounted` names the device where none does), takes one whose root
+  is `/` and that is a home dataset, and grants where its mount point,
+  opened, is the home's device and inode; the namespaced test grants
+  across a second mount namespace. **The feed runs as an account of its
+  own**, `atomos-search-feed`, rather than a user of the moment, since
+  systemd lays `RestrictSUIDSGID=` on every unit of a user of the moment,
+  and that filter answers `openat2(2)` -- with which the feed opens each
+  mount point beneath no link -- `ENOSYS` as a whole: it cannot read the
+  flags `openat2` holds in a struct. The lift is the named case
+  `Exception::ChangeFeed`'s, with its reason in the unit, harmless because
+  the feed writes nowhere (`ProtectSystem=strict`, no writable path,
+  `NoNewPrivileges=yes`), which the unit's test holds; the person's
+  service's own lift is a named case too (`person::Exception::NamesIndex`).
+  The relay's bound of 256 reads (above) bounds the person's service's
+  reading of its own group as well, so the index's lock is let go however
+  fast the home changes; the names one reading removes from a directory
+  are taken out of it in one pass. The test of the feed served whole
+  found that the person's service never asked the feed: the service
+  passes nothing on before the first `?`, and the follower waited for the
+  connection to be readable first. It now asks once at once after the
+  walk -- which applies what changed during it, as 5. has it -- and keeps
+  the file only where an answer held changes.
+  **Amended 2026-12-24** (searchserve's mend in lane foldv, §5d rule 44:
+  a wait on an event, never a while): beside GNOME's interface the object
+  has one of the service's own, `de.ts13.atomos.Search.Index1`, whose one
+  method `CatchUp` takes nothing and answers nothing, once the follower
+  has read the home's changes after the call and taken in every one that
+  waited, until a reading takes in none. The kernel queues a change in the
+  call that makes it, so a caller that has just changed the home -- the
+  image's claim, a file saved and then searched for -- waits on that
+  answer and searches once, rather than asking the search again and
+  again; and no name of the home is said to the journal for a caller to
+  wait on. At most 64 such calls wait at once; one more is refused.
+  **Still waits:**
+  - *The service's unit* is a unit of the person's service manager, in
+    `session.slice` -- not yet the form of every app's and service's of a
+    session that 12-appunits lays down (D-20261223-0822: a unit of the
+    system's manager with `User=`, in `user-<uid>-app.slice`); it moves to
+    that form when 12-appunits lands.
+  - *The image's claim* asks the provider on the session bus by `busctl`,
+    as the shell would, not from the shell's search: the session starts
+    no shell until M22.152, and the claim moves to the shell's search
+    then.
 - Memory is about 66 bytes a name resident, twice the research's guess
   (measurement 0151); a single-character query at a million names takes
   60 to 75 ms, longer words about 5 ms.
