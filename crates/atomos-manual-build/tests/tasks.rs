@@ -225,3 +225,73 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
         "{said}"
     );
 }
+
+#[test]
+fn a_laid_sysroot_is_left_as_it_is_and_a_stale_one_needs_a_store_to_be_laid() {
+    // Requirement: a laid sysroot is not laid again, and asks for no store;
+    // a sysroot to lay is refused where no store is named (zfssysroot, items
+    // 1 and 3). Technique: the program run with the sysroot cargo names
+    // (laid by the CI's driver), with no variable saying where a store is;
+    // then with an empty sysroot of the test's own, and none named. Oracle:
+    // the exit status and what is said.
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let said = |ran: &std::process::Output| String::from_utf8_lossy(&ran.stderr).into_owned();
+    let laying = || {
+        Run::new(PROGRAM)
+            .args(["sysroot", "lay"])
+            .current_dir(MANUAL)
+            .env_remove("HOME")
+            .env_remove("XDG_CACHE_HOME")
+    };
+    let ran = laying()
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(ran.status.success(), "{}", said(&ran));
+    assert!(
+        said(&ran).contains("is every component's pin"),
+        "{}",
+        said(&ran)
+    );
+
+    let ran = laying()
+        .env(atomos_sysroot::VARIABLE, directory.path())
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(ran.status.code(), Some(1));
+    assert!(
+        said(&ran).contains("laying openzfs: ")
+            && said(&ran).contains("neither XDG_CACHE_HOME nor HOME says where"),
+        "{}",
+        said(&ran)
+    );
+
+    let ran = laying()
+        .env_remove(atomos_sysroot::VARIABLE)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(ran.status.code(), Some(1));
+    assert!(
+        said(&ran).contains("ATOMOS_SYSROOT is not set"),
+        "{}",
+        said(&ran)
+    );
+}
+
+#[test]
+fn the_inside_of_a_sandbox_takes_nothing_but_its_marks() {
+    // Requirement: the hidden task is the engine's sandbox, as `atomos
+    // build`'s (§14). Technique: a command line no sandbox gives. Oracle:
+    // the engine's refusal.
+    let ran = Run::new(PROGRAM)
+        .args(["__sandbox", "/nonexistent", "make"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        said.contains("inside the build sandbox") && said.contains("nothing but its marks"),
+        "{said}"
+    );
+}

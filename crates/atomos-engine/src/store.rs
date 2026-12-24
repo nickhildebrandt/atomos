@@ -174,6 +174,29 @@ pub struct Unstored {
     pub why: String,
 }
 
+/// Where a person's store is, beneath which the steps, the blobs, the
+/// packages and the build sandboxes are: `atomos` in the directory
+/// `XDG_CACHE_HOME` names (`cache_home`), or `.cache/atomos` in `home` --
+/// the XDG Base Directory convention, which a variable that is empty or not
+/// an absolute path says nothing to. None where neither says: never the
+/// temporary directory instead, where a name every user can predict is one
+/// another can make first and fill with results a build would then serve.
+/// `atomos build` keeps its results there, and so does the sysroot's
+/// laying, so that each serves the other where their keys are one.
+#[must_use]
+pub fn under(
+    cache_home: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<std::path::PathBuf> {
+    let absolute = |value: Option<std::ffi::OsString>| {
+        value
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    let base = absolute(cache_home).or_else(|| absolute(home).map(|home| home.join(".cache")))?;
+    Some(base.join("atomos"))
+}
+
 impl Cache {
     /// A build that uses no cache.
     #[must_use]
