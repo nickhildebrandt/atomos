@@ -396,12 +396,8 @@ pub(crate) fn enter_domain(
             path: path.to_path_buf(),
             source,
         };
-        let place = atomos_syscall::fs::open(
-            path,
-            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(refused)?;
+        let place = atomos_syscall::fs::open(path, OFlags::PATH | OFlags::NOFOLLOW, Mode::empty())
+            .map_err(refused)?;
         landlock::landlock_add_path_beneath(&ruleset, rights, &place).map_err(refused)?;
     }
     landlock::landlock_restrict_self(&ruleset).map_err(Error::Domain)

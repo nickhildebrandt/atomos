@@ -44,7 +44,7 @@ impl Watch {
     /// Where inotify cannot be had, or the kernel watches neither the
     /// directory nor the one above it.
     pub fn of(directory: &Path) -> Result<Self, std::io::Error> {
-        let descriptor = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        let descriptor = inotify::init(CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,
             directory: directory.to_path_buf(),

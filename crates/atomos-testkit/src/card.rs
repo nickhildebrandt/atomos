@@ -215,7 +215,7 @@ pub fn scripted(command: &mut Command) -> Result<Output, std::io::Error> {
     // until it ends: read then, with no reader beside the conversation.
     let mut complaints = std::fs::File::from(atomos_syscall::fs::memfd_create(
         "standard error",
-        MemfdFlags::CLOEXEC,
+        MemfdFlags::empty(),
     )?);
     let mut child = command
         .stdin(Stdio::piped())

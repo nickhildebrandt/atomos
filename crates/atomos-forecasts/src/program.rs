@@ -99,18 +99,6 @@ pub const QUIET: Duration = Duration::from_secs(60);
 /// How long a caller may take to take its reply.
 pub const SENDING: Duration = Duration::from_secs(10);
 
-/// The one socket systemd handed the process, where `pid` (`LISTEN_PID`)
-/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names one.
-#[must_use]
-pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Option<UnixListener> {
-    if pid? != ours.to_string() {
-        return None;
-    }
-    let count: usize = count?.parse().ok()?;
-    let mut handed = atomos_syscall::io::take_inherited(count).ok()?;
-    (handed.len() == 1).then(|| UnixListener::from(handed.remove(0)))
-}
-
 /// The program, on `listener`, with its cache in `cache` (systemd's
 /// `CACHE_DIRECTORY`) for the persons of the accounts `passwd` holds
 /// ([`crate::accounts::PASSWD`] on a machine), ended once nobody connected
