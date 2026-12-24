@@ -43,7 +43,7 @@ use tracing::{Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
 /// The environment variable that names the file a command writes its
-/// timeline into (docs/cli.md, "Its timeline"): read by `atomos`, set by
+/// timeline into (the manual's "How atomos speaks", "The timeline"): read by `atomos`, set by
 /// whatever asks it for one -- `cargo xtask bench`, the test harness.
 pub const VARIABLE: &str = "ATOMOS_TIMINGS";
 

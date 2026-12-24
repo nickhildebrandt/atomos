@@ -143,7 +143,8 @@ covered.
   release nor one they added in the last day, so a key cannot approve its
   own burst with a second key it made for itself.
 - **One administrator** approves alone, and the risk analysis warns of it.
-- **The recovery key**, `atomos approve --recovery`, approves anything
+- **The recovery key**, `atomos approve --recovery`, typed from its paper
+  or read from the file `--recovery-key-file` names, approves anything
   alone. It is what admits a second administrator to a project of one,
   and what releases after an intrusion. Every use is said.
 
@@ -162,11 +163,63 @@ one, which needs the recovery key. A version that only its count blocks is
 pushed, so that the machine blocks it and says so: a burst is something to
 see, a second pair of eyes is routine.
 
-Every `atomos` run in a project's directory says the brake's alerts first.
-The project keeps a record of what was published from it, beside its file
-in `atomos.project.brake/`, counted as the machines count it, and
-`atomos brake show` shows it. The record is advice: each machine's own
-count decides, and `atomos-update brake` on the machine shows that.
+## Counted before a push
+
+A version's manifest declares what the version carries that decides whom
+its machine trusts and how it brakes: the administrators, the public half
+of the recovery key and the brake's limits, as the version's own build
+recorded them, so that a key renewed since never strands a machine behind
+a barrier. The declaration is held first to the digest the kept version's
+unified kernel image carries in its signed `.osrel`, and the version that
+`.osrel` names to the version kept. A record that declares nothing, or
+another declaration than its image, or an image without a version, is
+refused and nothing is pushed: take the version's directory out of the
+versions kept and publish a build of the version again.
+
+A build of a version kept already whose unified kernel image is another --
+the configuration changed and was built again from the same lock list --
+is refused before it is kept: once the archive has moved on, lock the
+inputs again with `atomos lock update`, for a version of its own. A
+machine that runs the target version as another system than the one kept
+under it, installed from the configuration before it changed, is refused
+the same way, and never taken as running it already. The declaration is
+what the machine counts the update by, and what its updater holds the
+image it brings to.
+
+`atomos publish` counts each hop before it pushes anything, the way the
+machine counts it: against the version published before, by the lower of
+both versions' limits. It says each act with its counts. A hop that needs
+four eyes or the recovery key is held back until it is approved. A hop that
+the machine blocks by its count alone is said as an alert, with the
+command that approves it, and pushed; `atomos publish` then fails with the
+machine's refusal.
+
+The manifest pushed before is kept beside the new one, as
+`manifest.before`: an approval counts its acts against it.
+
+## The project's record
+
+Each hop is recorded, as the machine decides it, in the project's
+record beside the project file: `atomos.project.brake/<machine>.ledger`.
+Every `atomos` run in the project's directory says the record's alerts
+first. `atomos brake show` shows the whole record:
+
+- The alerts: a publication blocked until it is approved, and a count at
+  half its limit or more.
+- For each machine, each class it counts, with its limits for one
+  administrator and for all of them, and the counts in the last hour and
+  the last day.
+- Every plan and publication.
+- Last, what the versions kept of each machine hold back and have
+  published, and which of them have an approval beside them.
+
+The record is advice. Each machine counts on its own, by its own clocks,
+and decides. On the machine, `atomos-update brake` shows what the brake
+counts there -- the alerts first, then each class's limits and counts,
+every plan and every release -- reading the ledger and never writing it.
+`atomos-update brake metrics` answers the same over `io.systemd.Metrics`,
+on the connection its socket hands it, for `atomos-node` to ship to the
+project's telemetry receiver.
 
 ## Limits a project sets
 

@@ -29,7 +29,7 @@ with the claim it repeats, and says nothing the claim does not. What a
 service declares -- that it runs, is confined, and is reached where it is
 declared and from nowhere else -- atomos asks already; what only its
 author knows is what it answers ([coverage of the
-surface](../cli.md#atomos-coverage-show)).
+surface](../../manual/src/guides/testing/write-tests-of-your-own.md#see-what-your-tests-reach)).
 
 ## What to do
 

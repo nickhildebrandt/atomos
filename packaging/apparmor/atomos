@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# AppArmor profiles for atomos (docs/cli.md, "Ubuntu";
-# docs/build/sandbox-security.md, R5; roadmap M15.117, REQ-SEC-11).
+# AppArmor profiles for atomos (the atomos Manual, "Requirements",
+# "Ubuntu's restriction of user namespaces"; docs/build/sandbox-security.md, R5; roadmap M15.117, REQ-SEC-11).
 #
 # Ubuntu, from 23.10 on, lends an unprivileged user namespace only to a
 # program whose own profile allows it `userns`

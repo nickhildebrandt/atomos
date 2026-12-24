@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A run's timeline read back: the file `atomos` writes where
-//! `ATOMOS_TIMINGS` names one (`atomos_output`'s timeline, docs/cli.md "Its
-//! timeline"), in the Trace Event Format's JSON Array Format, its closing
+//! `ATOMOS_TIMINGS` names one (`atomos_output`'s timeline; the manual's
+//! "How atomos speaks", "The timeline"), in the Trace Event Format's JSON Array Format, its closing
 //! bracket left off. What the bench takes of it is every complete event:
 //! each step of each route, each route whole, and each span.
 //!

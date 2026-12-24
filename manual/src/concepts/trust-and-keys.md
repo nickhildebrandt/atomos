@@ -31,16 +31,106 @@ when the file is opened.
 The values are sealed with AES-256-GCM-SIV (RFC 8452), an authenticated cipher
 that stays safe when the same random nonce comes up twice. One random key, the
 file key, seals every value. The file key is in turn sealed once for each
-administrator, as `age` seals a file for an SSH key: the administrator's
-Ed25519 key is mapped to an X25519 key (RFC 7748), a key agreement with a key
+owner, each administrator who holds `full`, as `age` seals a file for an SSH
+key: the administrator's Ed25519 key is mapped to an X25519 key (RFC 7748), a key agreement with a key
 made for this seal alone gives a shared secret, and HKDF-SHA-256 (RFC 5869)
-derives the key that wraps the file key. So adding an administrator seals the
+derives the key that wraps the file key. So adding an owner seals the
 file key once more, and removing one seals the vault under a new file key.
 
 The recovery key is one more such recipient. atomos shows it once, as 27
 words, when it makes the project, and you write them on paper by hand. It
 opens the vault and admits a new administrator when no administrator is
 left. Keep the paper offline, apart from every administrator's machine.
+
+There is one vault for the whole project, because that is what a reference
+means: the configuration never holds a secret, only `vault:<entry>`, and
+the same entry is the same secret in every file of the project. The vault
+has no passphrase of its own. Each owner opens it with their own
+administrator key, so the passphrase an `atomos vault` command asks for is
+the passphrase of your administrator key.
+
+### Whom a new vault is sealed for
+
+The project file is anyone's who can write to the repository, so its list
+of administrators is no proof of whom to seal a vault for. `atomos vault
+init`, which makes a vault where the project has none, names each owner
+and the recovery key by name and fingerprint first, and writes nothing
+until you vouch for them: you type `yes`, or, where nobody is asked or under `--yes`,
+you give `--fingerprint` for each of them and for no other. It asks for no
+passphrase, because sealing needs only public keys.
+
+A project that lists no administrator is refused; `atomos admin init`
+makes the first administrator's vault itself. A second vault where one
+exists is refused too: it would lose every secret in the old one, with no
+way back.
+
+## How secrets go in and come out
+
+- **Everything is asked before the work starts.** A command asks for the
+  passphrase and the secret before its first step. A passphrase typed wrong
+  is found when the key is opened, right after you typed, not in the middle
+  of the command's work.
+- **Nothing secret is typed on the command line.** An argument is visible in
+  the process list to every account on the computer. A passphrase and a
+  secret are read from the terminal with the echo off or, where nobody is
+  there to type them, from standard input, one line each, in the order they
+  would have been asked. That is what a script uses. Under `--yes`, a
+  standard input that is the terminal is refused before anything is asked,
+  and the refusal names the answers that would have been read from it.
+- **The names are in the clear, on purpose.** `atomos vault list` shows the
+  entries without a passphrase, and `atomos validate` checks references
+  without one.
+- **A secret is printed only when you ask for it by name.** A command that
+  prints secrets ends up in a shell history, a terminal's scrollback and
+  somebody's screen recording, and what needs a secret is the machine, which
+  takes it from the vault itself. `atomos vault show` prints one entry, and
+  only with `--reveal`, which says that this is what you want. It prints the
+  secret as it was put in, with nothing added; a secret that is not text is
+  printed in base64, and the command says so.
+- **A check opens everything.** `atomos vault check` opens the vault and
+  every entry in it, names any entry that does not open and says how many
+  administrators' keys the vault is sealed for.
+
+## Secrets the project derives
+
+Some entries are keys atomos derives for the project rather than secrets a
+person chooses. Among them are the root of the project's internal
+certificate authority, `ca_root`; a WireGuard key, `wireguard_<network>`
+for a network reached by WireGuard and `wireguard_<link>_<end>` for each
+end of a link; and the SSH host authority, `ssh_host_authority`. The names
+of these entries contain an underscore, which no name a person gives can,
+so the two never meet. A build makes such an entry where it is missing.
+
+`atomos vault rotate` makes one of them anew, in place of the one the vault
+holds. You name it by its entry, by the network it gives access to or by the
+link it is an end of, which rotates both ends' keys at once. The new secret
+goes into the vault, and its public part into the project's keys directory,
+over the one there. The summary names the machines to build again: each of
+them trusts or carries the old one until it is built again. A device or a
+peer that was given the public part by hand needs the new one too. On the
+machine that issues the internal certificate authority's certificates, the
+keyring says every day, from sixty days before the root expires, that it is
+time to rotate it.
+
+An entry a person put in is not derived, and `atomos vault rotate` refuses
+it before it asks for anything: replace it with `atomos vault set`. The SSH
+host authority rotates through a transition, as [The project's SSH host
+authority](#the-projects-ssh-host-authority) explains.
+
+## What checking a configuration needs of the vault
+
+`atomos validate` resolves every `vault:` reference against the vault, and
+needs no passphrase to do so. A reference the vault does not hold is an
+error, with the line it is written on. The exception is an entry the project
+derives, which the build makes: the summary's `Secrets` row names it, with
+the field that needs it.
+
+A vault that is not there at all is only a note. A configuration is often
+checked on a computer that does not hold its secrets, and refusing it there
+would make `atomos validate` useless. What needs the secrets is the machine:
+`atomos build` refuses a machine whose own vault opens at boot, however it
+opens, the TPM's way too, when the project's vault is not beside the
+project file, because the image carries the machine's vault.
 
 ## The machine's vault
 
@@ -54,9 +144,9 @@ The machine's vault is kept in the machine's keys directory,
 `atomos.project.keys/<machine>/vault`, beside the keys its images are signed
 with. The first build makes it, and every later build keeps it, sealing it
 again only where what it holds changed. It has to be kept: the machine's
-state on its pool is opened by a key derived from it. So the keys directory is
-an input of the image like the configuration and the packages, and the same
-project and the same keys directory build the same image, bit for bit.
+state on its pool is opened by a key derived from it. [The keys of a
+build](the-keys-of-a-build.md#the-machines-vault) explains what that makes
+of the keys directory for the build.
 
 The vault and its passphrase, which the project's vault keeps as
 `passphrase_<machine>`, are one pair: the first build makes both, and every
@@ -97,6 +187,30 @@ machine's own, that names the PCR 11 values of every image signed for that
 machine (TPM 2.0 `PolicyAuthorize`). As soon as the machine leaves its early
 start, PCR 11 is extended again, and the seal no longer opens: a service that
 runs later cannot ask the TPM for the key.
+
+## The keys an image is signed with
+
+Each machine's keys directory, `atomos.project.keys/<machine>/`, holds the
+two keys its images are signed with. `atomos init` makes them for the
+project's first machine:
+
+- **The Secure Boot db key and its certificate**, `secure-boot-db.key` and
+  `secure-boot-db.crt`. The key is RSA-2048, stored as PKCS #8. The
+  certificate is self-signed and named after the project. It has no expiry
+  date of its own, because the firmware compares no time with it. The
+  firmware trusts what the certificate's key signed.
+- **The PCR policy key**, `pcr-policy.key`, an RSA-2048 key with the
+  exponent 65537, stored as PKCS #8. It is the machine's own and never
+  copied to another machine. It signs the PCR policy each image carries:
+  the policy the machine's secrets are sealed to, as the preceding section
+  says.
+
+What a build signs with each key, and what it refuses, [The keys of a
+build](the-keys-of-a-build.md) explains.
+
+A key that is already there is kept and never replaced. Each key is written
+next to its place and moved into it whole, so an interrupted write never
+leaves half a key.
 
 ## While the machine runs
 
@@ -156,10 +270,110 @@ change was real, deletes it. A machine without a TPM, which atomos does not
 support, makes a key of the start's own and says at every start that it keeps
 none.
 
+## The project's SSH host authority
+
+A client that learns a host key on first use trusts whatever answers first.
+atomos replaces that with an SSH certificate: the project's own SSH host
+authority certifies each machine's host key, and every client trusts the
+authority with one `@cert-authority` line, as [SSH and its
+keys](../foundations/services/ssh.md) explains. A person checks a
+machine's key once for the machine's life, not once for every client.
+
+The authority is a key pair a build makes in the project's vault, as the
+entry `ssh_host_authority`. It never goes onto a machine; its private half
+is opened only on the computer that builds, to issue certificates.
+
+### Recording a machine's key
+
+`atomos ssh admit` records a machine's host key under `host_keys` in the
+project file. You vouch for the key by its fingerprint as the machine's own
+console shows it. Recording a key replaces the one recorded before and revokes it. atomos
+refuses a fingerprint that is not the key's, a key that is not Ed25519, a
+key the project revoked and a machine that is not a single machine or a
+router pair's member: the devices of a class share one image, and a
+certificate of one device's key does not belong in it.
+
+### Certified at every build
+
+Where SSH answers on a single machine whose key the project records, the
+build opens the authority from the vault -- asking for your administrator
+key's passphrase once, as for any key it makes -- and issues a certificate
+for the machine's names, valid for 365 days. It keeps the certificate in
+the machine's keys directory as `ssh-host-certificate.pub`, and the image
+carries it, with the authority's public half and the list of revoked keys.
+
+A certificate that still holds -- the same key, the same names, the same
+authority and more than 60 days left -- is used again, and the vault is not
+opened for it. A build on a computer without an administrator key -- an
+automatic update -- never opens the vault: it ships the certificate it has.
+From 60 days before that certificate ends, or where the image carries none,
+the build says so with the warning `ssh-host-certificate-ending`, and
+`atomos validate` says the same of the certificate kept.
+
+### Revoking a key
+
+`atomos ssh revoke` moves a machine's recorded key from `host_keys` to
+`revoked_host_keys`. Every machine built after that carries it in its
+revocation list, and every computer `atomos ssh trust` wrote for refuses it,
+certified or not. A revoked key is never admitted again; the machine's next
+key is.
+
+### Trusting the project's machines from your computer
+
+`atomos ssh trust` makes your OpenSSH client take the project's machines by
+their certificates alone. It writes in `~/.ssh`, or in the directory
+`--ssh-directory` names:
+
+- **In `known_hosts`**, an `@cert-authority` line for the project's names --
+  every name below the project's domain, or, where it has none, each single
+  machine's and router pair member's name -- with the authority's public
+  half, and a `@revoked` line for each revoked key. Each line is marked
+  `atomos:<project>`, and the lines marked so before are replaced.
+- **`atomos-<project>.revoked`**, the list of revoked keys.
+- **`atomos-<project>.conf`**, a `Host` block for the project's names with
+  `StrictHostKeyChecking yes`, Ed25519 alone for host keys, for the
+  authorities' signatures and for the keys it signs in with
+  (`HostKeyAlgorithms`, `CASignatureAlgorithms`,
+  `PubkeyAcceptedAlgorithms`), and `RevokedHostKeys` naming that list: a key
+  of one of the project's machines that the authority did not certify is
+  refused, never asked about.
+- **In `config`**, an `Include` of that file, first in the file under a
+  `# atomos:<project>` line, so that nothing after it can weaken it.
+
+Nothing else in either file is touched. atomos refuses to write where
+another project's authority is trusted for names that this project's
+patterns also match -- by OpenSSH's own pattern rules, so `*.example`
+meets `*.office.example` and `g?` meets `gw` -- and names both projects,
+their patterns and the name. It also refuses before a build has made the
+authority, and for a project of classes alone without a domain, which
+names no machine a certificate is for.
+
+Run `atomos ssh trust` again after `atomos ssh revoke`, after an `atomos
+ssh admit` that replaced a key and after the authority is rotated or
+retired.
+
+### Rotating the authority
+
+`atomos vault rotate ssh_host_authority` makes a new authority through a
+transition. The old authority's public half is kept as
+`ssh-host-authority.previous.pub` and trusted beside the new one, by every
+machine built and by every client `atomos ssh trust` writes for, so that a
+machine not yet built again stays reachable. `atomos ssh retire` ends the
+transition: from then on, the next build of each machine and `atomos ssh
+trust` trust the old authority no longer. It is refused while a machine
+whose keys are kept beside the project still carries a certificate of the
+old authority -- build that machine first -- and where no rotation is in its
+transition.
+
+Where the authority's key left with somebody, `atomos vault rotate
+ssh_host_authority --at-once` trusts the old authority no longer from the
+next build on, with no transition. Either way, the summary tells you to run
+`atomos ssh trust`.
+
 ## What this protects, and what it does not
 
-- **Every administrator can read every secret**, and the Git history keeps
-  every older value. Removing an administrator stops future reads; it does not
+- **Every owner can read every secret**, and the Git history keeps
+  every older value. Removing an owner stops future reads; it does not
   take back what they could read. Change the secrets they knew.
 - **A vault file replaced whole by an older copy still opens.** The seal over
   the file notices a line changed, not the whole file rolled back; Git's
@@ -175,11 +389,14 @@ none.
   opens it and seals it again, bound to PCR 12 besides, and every later start
   opens it before the system starts. The passphrase is never asked for on
   the machine: a vault that no longer opens -- another Secure Boot state,
-  another TPM -- is recovered through atomos Setup (decision 0258).
+  another TPM -- is recovered through atomos Setup.
 
 ## Related
 
 - [Keep a secret](../get-started/keep-a-secret.md)
+- [Projects, machines and settings](projects-machines-and-settings.md)
+- [Administrators and their rights](administrators-and-rights.md)
+- [SSH and its keys](../foundations/services/ssh.md)
 - [Manage administrators and the recovery key](../guides/users/manage-administrators.md)
 - [Manage Secure Boot keys and the TPM policy](../guides/secrets/manage-secure-boot-keys.md)
 - [Image-based and stateless](image-based-and-stateless.md)

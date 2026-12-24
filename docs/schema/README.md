@@ -518,7 +518,7 @@ through beside it (`runner.vmdk`, Q-427; not yet run on VMware: roadmap
 M11.7), and in the logical sectors
 `--sector-size` says its hypervisor presents
 ([decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md),
-[the command](../cli.md#a-virtual-machines-disk)): a partition table, an EFI
+[the command](../../manual/src/concepts/how-a-machine-is-installed.md#a-virtual-machines-disk)): a partition table, an EFI
 System Partition of a gibibyte with the UKI on it, the system's two slots,
 and **one partition per pool**, in the order `pools` declares them, empty and
 marked by a GUID drawn as the disk is written and listed on the ESP, which
@@ -857,7 +857,7 @@ code cannot drift.
 | [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | Installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A virtual machine with a pool for work, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
 | [`laptop-desktop/`](../../examples/laptop-desktop/atomos.project.yaml), [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml) | A person's laptop: the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and the home on its work disk, a btrfs subvolume, so that it outlives a start -- [how it is installed](../planning/the-laptop-desktop.md) |
-| [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |
+| [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../../manual/src/concepts/how-a-configuration-is-checked.md#a-project-read-whole)) |
 
 Several rather than one because the interesting rules are the ones that apply to
 only some machines -- a virtual machine's disk partitions, a machine with no
@@ -2565,7 +2565,7 @@ directory has the ownership an application expects. Those are yours to write;
 the fields above are ours to check.
 
 **How much of your own surface your tests reach** is what [`atomos coverage
-show`](../cli.md#atomos-coverage-show) says (decision 0277 §9): each service's
+show`](../../manual/src/guides/testing/write-tests-of-your-own.md#see-what-your-tests-reach) says (decision 0277 §9): each service's
 ports by every network `reachable_from` names, its unit, the paths it `reads`
 and the datasets that hold them, each beside the claims atomos derives for it
 and the tests of yours that ask it -- by what each asks: a port from its
@@ -2582,7 +2582,7 @@ and counts for nothing: each property is tested once (Q-566), and the claim
 already asks it.
 
 **How much of your own code your tests run** is what a coverage run says,
-`atomos test --coverage` ([a coverage run](../cli.md#a-coverage-run),
+`atomos test --coverage` ([a coverage run](../../manual/src/concepts/how-a-machine-is-tested.md#a-coverage-run),
 decision 0277 §9): on request, and in the run before a publication, gating
 nothing. It measures each `services` entry as your tests ask it -- of your
 project's own files, those `files:` copies from the project -- and says for

@@ -3,8 +3,9 @@
 //! The archive as the bench found it, served to both versions alike
 //! (roadmap M15.49): a forward proxy on the loopback, which every `atomos`
 //! the bench runs fetches its plain-HTTP addresses through (`http_proxy`,
-//! as docs/cli.md's fetching reads it), and which keeps the first answer it
-//! had for each address, for the rest of the bench.
+//! as a build's fetching reads it, the manual's "How a build fetches"), and
+//! which keeps the first answer it had for each address, for the rest of
+//! the bench.
 //!
 //! **Why.** Debian publishes several times a day, and a bench takes hours.
 //! An archive that moved between the version before's seed and the
@@ -50,9 +51,9 @@ use crate::process::Program;
 const FETCHING: Duration = Duration::from_mins(30);
 
 /// The one host whose addresses the archive answers: Debian's archive, the
-/// plain-HTTP host every build fetches its packages from (docs/cli.md's
-/// fetching); snapshot.debian.org and every other host are asked over
-/// HTTPS, past the archive.
+/// plain-HTTP host every build fetches its packages from (the manual's
+/// "How a build fetches"); snapshot.debian.org and every other host are
+/// asked over HTTPS, past the archive.
 const ARCHIVE: &str = "deb.debian.org";
 
 /// The most a request's head may be: an address and a few headers.

@@ -102,7 +102,7 @@ Each package step resolves its share: what the step's install takes, given
 the image as earlier steps left it -- dpkg's own database read from the
 tree -- each an entry above. The build's
 record holds the whole list of one image, and `atomos build --from-record`
-builds from exactly it ([built from a record](../cli.md#built-from-a-record)).
+builds from exactly it ([built from a record](../../manual/src/concepts/building-from-a-record.md)).
 
 ### The project's lock list
 
@@ -597,6 +597,6 @@ out eight packages and keeps Perl; what it saves is in
 - [The sandbox](sandbox.md) -- where the programs run, and what is bound into it
 - [The cache](cache.md) -- what it keeps, and where it is
 - [The manifest](manifest.md) -- the record, the lock list of one build
-- [`atomos lock update`](../cli.md#atomos-lock-update-project) -- raising the lock list
+- [`atomos lock update`](../../manual/src/concepts/debian-underneath.md#raising-the-lock-list) -- raising the lock list
 - [The package module](../modules/apt.md) -- how it lays the root and installs
 - [Measurement 0091](../measurements/0091-a-root-from-debians-packages.md) -- the root from Debian's packages, and why dpkg installs

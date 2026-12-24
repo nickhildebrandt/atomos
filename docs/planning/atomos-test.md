@@ -99,5 +99,5 @@ that KVM is — before anything is built.
    and [the UKI out of a disk](../output/disks.md#read-back) in each of the four
    formats.
 4. The QEMU runner in the command line, under its exception: `atomos test`.
-   **Built** — [the command](../cli.md#atomos-test-file), CONTRIBUTING §15.9.
+   **Built** — [the command](../../manual/src/concepts/how-a-machine-is-tested.md), CONTRIBUTING §15.9.
 5. `build --test` running it.

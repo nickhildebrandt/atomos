@@ -83,7 +83,7 @@ its claims: text, nothing that runs.
 - The acceptance tests: the flagship example booted from its ESP with
   `atomos.break`, no claim held while broken, none left unmended and none
   without a breaker; and on their wires, with their disks and the world at
-  the other end, through [`atomos test`'s breaking run](../cli.md#breaking-what-it-claims)
+  the other end, through [`atomos test`'s breaking run](../../manual/src/concepts/how-a-machine-is-tested.md#breaking-what-it-claims)
   (Q-239) — the gateway with four networks, a machine that dials, a vault
   with its pools in both ways it opens, the vault and its tunnel beside a
   wire and the program that keeps its domain, a machine that joins a WLAN —

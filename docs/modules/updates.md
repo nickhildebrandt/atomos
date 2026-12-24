@@ -14,7 +14,7 @@ and what decides whether a new version stays.
 A version is the moment of the image's locked inputs, `20261209T0130Z`
 ([Q-325](../QUESTIONS.md)), written into the image's own `os-release` and so
 into its UKI's signed `.osrel`. Without a Management Server, an administrator's
-[`atomos publish`](../cli.md) pushes it to the machine over mutual TLS, hop by hop
+[`atomos publish`](../../manual/src/concepts/updates-and-boot-assessment.md#writing-an-update) pushes it to the machine over mutual TLS, hop by hop
 along its chain of generations, each hop waited for until the machine runs
 it and marked it good. What it hands the machine's writer, file by
 file as the writer asks:
@@ -690,5 +690,5 @@ finished build instead.
 - [Decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md) -- the slots, dm-verity and the boot counting
 - [atomos-init](../boot/atomos-init.md) -- the version and the slot the running machine is told
 - [Decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md) -- the push, its receiver, its certificates and its chain of generations
-- [`atomos publish`](../cli.md) -- what an administrator runs
+- [`atomos publish`](../../manual/src/concepts/updates-and-boot-assessment.md#writing-an-update) -- what an administrator runs
 - [Migrations](../build/migrations.md) -- atomos's release, the component this module declares, moved one release at a time
