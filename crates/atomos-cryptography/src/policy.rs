@@ -3,7 +3,9 @@
 //! The cryptography standard as data: what atomos uses for each purpose,
 //! with its parameters and its sources, and the standing exceptions a
 //! constraint outside atomos dictates -- the tables of sections 3.1 and 3.8
-//! of the standard the owner accepted on 2026-12-13 (decision 0074).
+//! of the standard the owner accepted on 2026-12-13 (decision 0074), and
+//! the rows added beside them since, each saying which of the standard's it
+//! applies ([`Purpose::SealedObjects`]).
 //!
 //! A row says the standard, not today's code: where the code does not yet
 //! meet it, the row's [`Status`] names the item of the standard's phase-2
@@ -11,8 +13,8 @@
 //! reader sees the gap rather than a claim.
 //!
 //! What this crate implements, it reads from here: the parameters are typed
-//! values -- [`SEAL`], [`PASSWORD`], [`KEY_DERIVATION`], [`MAC`],
-//! [`TLS_CLIENT`], [`TLS_SERVER`] -- that the modules take their constants
+//! values -- [`SEAL`], [`OBJECT_SEAL`], [`PASSWORD`], [`KEY_DERIVATION`],
+//! [`MAC`], [`TLS_CLIENT`], [`TLS_SERVER`] -- that the modules take their constants
 //! from, so that the table and the code cannot say two things. A row is
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
@@ -52,6 +54,12 @@ pub enum Purpose {
     LongLivedAead,
     /// A one-time key inside a standard construction.
     OneTimeAead,
+    /// Objects atomos stores sealed, too large to hold at once: each under
+    /// a key of its own, wrapped by a long-lived one. A row added beside
+    /// the standard's on 2026-12-24 (archreview-r28 R28-10), which applies
+    /// two of them: the one-time key inside a standard construction, and
+    /// the seal under a long-lived key.
+    SealedObjects,
     /// Pool encryption.
     DiskEncryption,
     /// The digest of everything atomos signs.
@@ -146,6 +154,8 @@ pub struct Row {
 pub enum Profile {
     /// [`crate::seal`]'s.
     Seal(&'static SealProfile),
+    /// [`crate::object`]'s.
+    ObjectSeal(&'static ObjectSealProfile),
     /// [`crate::password`]'s.
     Password(&'static PasswordProfile),
     /// [`crate::derive`]'s.
@@ -197,6 +207,12 @@ impl Profile {
     pub fn primary(self) -> String {
         match self {
             Self::Seal(seal) => seal.aead.word().to_owned(),
+            Self::ObjectSeal(object) => {
+                format!(
+                    "STREAM over {}, a key of its own per object",
+                    object.aead.word()
+                )
+            }
             Self::Password(_) => "Argon2id".to_owned(),
             Self::KeyDerivation(derivation) => format!("HKDF-{}", derivation.digest.word()),
             Self::Mac(mac) => format!("HMAC-{}, where a protocol asks", mac.digest.word()),
@@ -236,6 +252,15 @@ impl Profile {
                 seal.aead.key() * 8,
                 seal.nonce * 8,
                 seal.tag * 8
+            )),
+            Self::ObjectSeal(object) => Some(format!(
+                "{} KiB segments; a {}-bit nonce of the segment's number and the final-segment \
+                 flag; {}-bit tags; the object's key wrapped by {} under the caller's key, bound \
+                 to the object's name",
+                object.segment / 1024,
+                object.nonce * 8,
+                object.tag * 8,
+                object.wrap.aead.word()
             )),
             Self::Password(password) => Some(format!(
                 "version {}; default {}; floor {}; salt {} bytes",
@@ -335,6 +360,9 @@ pub enum Aead {
     /// AES-256-GCM-SIV (RFC 8452): misuse-resistant, so a nonce that came
     /// up twice tells only that one secret was sealed twice under it.
     Aes256GcmSiv,
+    /// AES-256-GCM (NIST SP 800-38D): for a key used once, whose nonces a
+    /// construction numbers, so that none comes up twice.
+    Aes256Gcm,
 }
 
 impl Aead {
@@ -343,6 +371,7 @@ impl Aead {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Aes256GcmSiv => "AES-256-GCM-SIV",
+            Self::Aes256Gcm => "AES-256-GCM",
         }
     }
 
@@ -350,7 +379,7 @@ impl Aead {
     #[must_use]
     pub const fn key(self) -> usize {
         match self {
-            Self::Aes256GcmSiv => 32,
+            Self::Aes256GcmSiv | Self::Aes256Gcm => 32,
         }
     }
 }
@@ -364,6 +393,24 @@ pub struct SealProfile {
     pub nonce: usize,
     /// How long the tag is, in bytes.
     pub tag: usize,
+}
+
+/// How atomos seals an object too large to hold at once: the STREAM
+/// construction over an AEAD, under a key of the object's own, wrapped by
+/// the long-lived seal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectSealProfile {
+    /// The cipher each segment is sealed with.
+    pub aead: Aead,
+    /// How many bytes of the object a segment holds, the last excepted.
+    pub segment: usize,
+    /// How long a segment's nonce is, in bytes: the segment's number, then
+    /// the flag that says whether it is the last.
+    pub nonce: usize,
+    /// How long each segment's tag is, in bytes.
+    pub tag: usize,
+    /// How the object's key is wrapped under the caller's.
+    pub wrap: &'static SealProfile,
 }
 
 /// How atomos derives a key from a passphrase: Argon2id.
@@ -449,6 +496,23 @@ pub const SEAL: SealProfile = SealProfile {
     aead: Aead::Aes256GcmSiv,
     nonce: 12,
     tag: 16,
+};
+
+/// How atomos seals an object too large to hold at once (archreview-r28
+/// R28-10): the STREAM construction of Hoang, Reyhanitabar, Rogaway and
+/// Vizar (CRYPTO 2015) over AES-256-GCM, each object under a key drawn for
+/// it alone -- the standard's one-time key inside a standard construction,
+/// whose nonces the construction numbers, so GCM-SIV's resistance to a
+/// repeated nonce has nothing to resist -- in segments of 64 KiB, each
+/// nonce the segment's number and the flag that marks the last, the key
+/// wrapped under the caller's by [`SEAL`]. GCM against GCM-SIV, and the
+/// segment's length, as measured in measurement 0335.
+pub const OBJECT_SEAL: ObjectSealProfile = ObjectSealProfile {
+    aead: Aead::Aes256Gcm,
+    segment: 64 * 1024,
+    nonce: 12,
+    tag: 16,
+    wrap: &SEAL,
 };
 
 /// How atomos derives a key from a passphrase (RFC 9106, decision 0001):
@@ -686,7 +750,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -701,6 +765,7 @@ impl Purpose {
         Self::PppAuthentication,
         Self::LongLivedAead,
         Self::OneTimeAead,
+        Self::SealedObjects,
         Self::DiskEncryption,
         Self::SignedDigest,
         Self::FormatDigest,
@@ -732,7 +797,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 34] = [
+const PURPOSES: [Row; 35] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -900,6 +965,21 @@ const PURPOSES: [Row; 34] = [
             item: "phase 2, item 3",
             today: None,
         },
+    },
+    Row {
+        purpose: Purpose::SealedObjects,
+        primary: "STREAM over AES-256-GCM, a key of its own per object",
+        parameters: "64 KiB segments; a 96-bit nonce of the segment's number and the \
+                     final-segment flag; 128-bit tags; the object's key wrapped by \
+                     AES-256-GCM-SIV under the caller's key, bound to the object's name",
+        sources: &[
+            "Hoang, Reyhanitabar, Rogaway and Vizar, CRYPTO 2015",
+            "NIST SP 800-38D",
+            "RFC 8452",
+            "measurement 0335",
+        ],
+        exception: None,
+        status: Status::Held(Profile::ObjectSeal(&OBJECT_SEAL)),
     },
     Row {
         purpose: Purpose::DiskEncryption,
