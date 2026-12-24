@@ -60,6 +60,10 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             "overview::launcher_entries_leave_with_their_sender",
             launcher_entries_leave_with_their_sender,
         ),
+        test(
+            "overview::a_sender_under_check_leaves_with_its_waiting_updates",
+            a_sender_under_check_leaves_with_its_waiting_updates,
+        ),
         test("overview::started_hidden", overview_started_hidden),
         test(
             "overview::a_launch_that_fails_is_said",
@@ -528,6 +532,60 @@ fn app_connection() -> gio::DBusConnection {
     .unwrap_or_else(|error| panic!("{}", crate::said(&error)))
 }
 
+/// A stranger on the session bus saying, as the bus would, that `sender`'s
+/// unique name has no owner -- broadcast, and sent to the shell on `bus`
+/// --, then updating an entry of its own, as the app Games its files
+/// under `directory` say it runs as: once the shell shows that, in the
+/// order the bus keeps, it has heard the forgeries too. The stranger gone
+/// again.
+fn forged_departure(
+    state: &State,
+    bus: &gio::DBusConnection,
+    sender: &str,
+    directory: &std::path::Path,
+) {
+    state.set_processes(running_as(directory, "test.atomos.Games"));
+    let stranger = app_connection();
+    let leaving = (sender, sender, "").to_variant();
+    let shell = bus.unique_name().map(|name| name.to_string());
+    for to in [None, shell.as_deref()] {
+        stranger
+            .emit_signal(
+                to,
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameOwnerChanged",
+                Some(&leaving),
+            )
+            .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    }
+    let counted = glib::VariantDict::new(None);
+    counted.insert_value("count", &3_i64.to_variant());
+    counted.insert_value("count-visible", &true.to_variant());
+    stranger
+        .emit_signal(
+            None,
+            "/test",
+            launcher_entry::INTERFACE,
+            launcher_entry::SIGNAL,
+            Some(&glib::Variant::tuple_from_iter([
+                "application://test.atomos.Games.desktop".to_variant(),
+                counted.end(),
+            ])),
+        )
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    until("the stranger's count on the dock", || {
+        state
+            .dock()
+            .iter::<AppItem>()
+            .filter_map(Result::ok)
+            .any(|item| item.id() == "test.atomos.Games.desktop" && item.count_visible())
+    });
+    stranger
+        .close_sync(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+}
+
 /// An app that crashed mid-download leaves no progress on the dock: its
 /// connection closed, the bus says its unique name has no owner, and the
 /// entries it last updated are dropped -- another app's are kept.
@@ -582,24 +640,96 @@ fn launcher_entries_leave_with_their_sender() {
     }
     let both = [("Music", true), ("Pictures", true)].map(|(name, on)| (name.to_owned(), on));
     assert_eq!(shown(), both);
-    // A well-known name released, or a unique name that held no entry,
-    // leaving changes nothing.
-    let held = |name: &str| (name, ":1.999999", "").to_variant();
-    launcher_entry::owner_changed(&state, &held("org.gnome.Nautilus"));
-    launcher_entry::owner_changed(&state, &held(":1.999999"));
+    // Each sender told -- each holding an entry here -- is followed, and
+    // nobody else.
+    let unique = |connection: &gio::DBusConnection| {
+        connection
+            .unique_name()
+            .map(|name| name.to_string())
+            .expect("a unique name")
+    };
+    let mut both_senders = vec![unique(&crashing), unique(&staying)];
+    both_senders.sort();
+    assert_eq!(state.launchers_followed(), both_senders);
+    // A name that held no entry leaving changes nothing.
+    state.launcher_vanished(":1.999999");
     assert_eq!(shown(), both);
+    assert_eq!(state.launchers_followed(), both_senders);
+    // A stranger saying, as the bus would, that the crashing app's name
+    // has no owner is no word of the bus's: its entry stays.
+    forged_departure(&state, &bus, &unique(&crashing), directory.path());
+    assert_eq!(shown(), both);
+    until("the stranger no longer followed", || {
+        state.launchers_followed() == both_senders
+    });
     crashing
         .close_sync(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     until("the crashed app's progress gone", || {
         shown() == [("Music", false), ("Pictures", true)].map(|(name, on)| (name.to_owned(), on))
     });
+    assert_eq!(state.launchers_followed(), [unique(&staying)]);
+    // Listening again: the last listening's followers end with it, and the
+    // new one follows each sender told.
+    atomos_shell::application::listen_on(&state, Ok(bus.clone()));
+    assert_eq!(state.launchers_followed(), [unique(&staying)]);
     staying
         .close_sync(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     until("the other app's progress gone", || {
         shown() == [("Music", false), ("Pictures", false)].map(|(name, on)| (name.to_owned(), on))
     });
+}
+
+/// Verifies: REQ-PERM-97, R22.35. Technique: state transition, on the test's
+/// bus -- the sender leaves while it is being told, the bus asked nothing
+/// of it so that it stays so. Oracle: invariant -- an app that ended
+/// leaves no progress on the dock, whenever the bus's answer comes: the
+/// shell hears its leaving and its updates that waited go with it.
+fn a_sender_under_check_leaves_with_its_waiting_updates() {
+    let (state, _) = state();
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    atomos_shell::application::listen_on(&state, Ok(bus.clone()));
+    let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    state.set_processes(running_as(directory.path(), "test.atomos.Games"));
+    let leaving = app_connection();
+    let sender = leaving.unique_name().map_or_else(
+        || panic!("the app's connection has no name"),
+        |name| name.to_string(),
+    );
+    let games = "application://test.atomos.Games.desktop";
+    let counted = [
+        ("count", Value::Integer(4)),
+        ("count-visible", Value::Boolean(true)),
+    ];
+    // Heard as the bus hands it on, but asked about by nobody: the sender
+    // stays under check, its updates waiting, and is followed.
+    assert_eq!(state.launcher_heard(&sender, games, &counted), Heard::Ask);
+    assert_eq!(
+        state.launcher_heard(&sender, games, &counted),
+        Heard::Waiting
+    );
+    assert_eq!(state.launchers_followed(), std::slice::from_ref(&sender));
+    leaving
+        .close_sync(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    until("the sender under check no longer followed", || {
+        state.launchers_followed().is_empty()
+    });
+    // What the bus and the kernel say of it after finds nothing waiting.
+    assert_eq!(
+        state.launcher_told(&sender, Identity::App("test.atomos.Games".to_owned())),
+        []
+    );
+    assert_eq!(state.launchers_followed(), Vec::<String>::new());
+    assert!(
+        !state
+            .dock()
+            .iter::<AppItem>()
+            .filter_map(Result::ok)
+            .any(|item| item.id() == "test.atomos.Games.desktop" && item.count_visible())
+    );
 }
 
 fn overview_started_hidden() {

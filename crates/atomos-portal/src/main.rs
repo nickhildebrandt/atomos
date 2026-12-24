@@ -37,7 +37,7 @@ fn main() -> std::process::ExitCode {
         );
         return std::process::ExitCode::FAILURE;
     };
-    let mut portal = Portal::new(places(), journal);
+    let portal = Portal::new(places(), journal);
     let mut connection = match Connection::open(&address, PATIENCE) {
         Ok(connection) => connection,
         Err(error) => {
@@ -49,14 +49,17 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    if let Err(error) = portal.follow(&mut connection, journal) {
-        say(
-            journal,
-            Priority::Error,
-            format_args!("dconf could not be followed: {}", said(&error)),
-        );
-        return std::process::ExitCode::FAILURE;
-    }
+    let mut portal = match portal.follow(&mut connection, journal) {
+        Ok(serving) => serving,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!("dconf could not be followed: {}", said(&error)),
+            );
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     match connection.request_name(
         const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
         DO_NOT_QUEUE,

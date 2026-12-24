@@ -28,26 +28,19 @@
 //! - **The lid** is the manager's `LidClosed`, announced as it changes,
 //!   and `Docked`, read when it does; the machine's virtualisation is
 //!   systemd's `Virtualization`.
-//! - **Only logind is believed** ([`heard`]): a signal counts where the
-//!   unique name that holds `org.freedesktop.login1` now broadcast it --
-//!   the bus says who that is (`GetNameOwner`) and when it changes
-//!   (`NameOwnerChanged`, [`owner_rule`]), and no other peer can send as
-//!   it or as the bus. The match rules already name logind's well-known
-//!   name, so a bus delivers no stranger's broadcast; the daemon checks the
-//!   sender itself all the same, as it cannot see whether the broker
-//!   honours a rule, nor who held the name a moment before.
+//! - **Only logind is believed**: a signal counts where the unique name
+//!   that holds `org.freedesktop.login1` now broadcast it ([`broadcast`]),
+//!   as atomos-dbus's follower of the name's owner
+//!   ([`atomos_dbus::owner::Followed`]) says who that is. The match rules
+//!   already name logind's well-known name, so a bus delivers no
+//!   stranger's broadcast; the daemon checks the sender itself all the
+//!   same, as it cannot see whether the broker honours a rule, nor who held
+//!   the name a moment before.
 
 use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::value::{Array, Value};
-
-/// The bus's own name: the sender of its signals, which no peer can send
-/// as.
-pub const BUS: &str = "org.freedesktop.DBus";
-
-/// The bus's object.
-const BUS_PATH: &str = "/org/freedesktop/DBus";
 
 /// logind's name on the system bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -175,57 +168,12 @@ pub fn rules(session: &str) -> Result<Vec<MatchRule>, matching::Error> {
     ])
 }
 
-/// The bus's `NameOwnerChanged` of logind's name: who holds it from now
-/// on, followed.
-///
-/// # Errors
-///
-/// None in practice: every name in it is fixed.
-pub fn owner_rule() -> Result<MatchRule, matching::Error> {
-    MatchRule::new()
-        .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
-        .member("NameOwnerChanged")?
-        .path(BUS_PATH)?
-        .argument(0, LOGIND)
-}
-
-/// Whom a message on the system bus comes from, as the daemon heeds it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Heard {
-    /// A broadcast of logind's: from the unique name that holds its name.
-    Logind,
-    /// The bus's word that logind's name is held by this unique name from
-    /// now on, or by nobody.
-    Owner(Option<String>),
-    /// Anything else, which is never believed: a call, a signal sent to the
-    /// daemon alone, or one from another sender.
-    Other,
-}
-
-/// Whom `message` comes from, where `logind` is the unique name that
-/// holds logind's name -- `None` while nobody does.
+/// Whether `message` is a broadcast signal: what logind says to every
+/// session's daemon, never one sent to this daemon alone, which no rule of
+/// the bus's stops whoever sends it.
 #[must_use]
-pub fn heard(message: &Message, logind: Option<&str>) -> Heard {
-    if message.kind() != Kind::Signal || message.destination().is_some() {
-        return Heard::Other;
-    }
-    let sender = message.sender().map(|sender| -> &str { sender });
-    let member = message.member().map(|member| -> &str { member });
-    let body = message.body().unwrap_or_default();
-    let named = body.first().and_then(Value::string);
-    match (sender, member, named) {
-        // Only the bus sends as the bus.
-        (Some(BUS), Some("NameOwnerChanged"), Some(LOGIND)) => Heard::Owner(
-            body.get(2)
-                .and_then(Value::string)
-                .filter(|owner| !owner.is_empty())
-                .map(str::to_owned),
-        ),
-        (Some(sender), _, _) if Some(sender) == logind => Heard::Logind,
-        _ => Heard::Other,
-    }
+pub fn broadcast(message: &Message) -> bool {
+    message.kind() == Kind::Signal && message.destination().is_none()
 }
 
 /// The manager's `ListInhibitors`: every inhibitor, with who holds it.
@@ -349,8 +297,8 @@ mod tests {
     use atomos_dbus::value::{Array, Value};
 
     use super::{
-        BUS, Heard, LOGIND, MANAGER_PATH, Told, heard, held, list_inhibitors, lock, owner_rule,
-        rules, session_path, set_brightness, set_idle_hint, suspend, told, virtual_machine,
+        MANAGER_PATH, Told, broadcast, held, list_inhibitors, lock, rules, session_path,
+        set_brightness, set_idle_hint, suspend, told, virtual_machine,
     };
 
     /// The session the tests' signals are about.
@@ -617,61 +565,18 @@ mod tests {
             rules[2]
         );
         assert!(super::rules("bad path").is_err());
-        assert_eq!(
-            owner_rule().expect("a rule").to_string(),
-            "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',path='/org/freedesktop/DBus',arg0='org.freedesktop.login1'"
-        );
-    }
-
-    /// The bus's `NameOwnerChanged` of `name`, from `old` to `new`, as
-    /// `sender` sent it.
-    fn owner_changed(sender: &str, name: &str, old: &str, new: &str) -> Message {
-        Message::signal("/org/freedesktop/DBus", BUS, "NameOwnerChanged")
-            .and_then(|signal| signal.with_sender(sender))
-            .and_then(|signal| signal.with_body(vec![name.into(), old.into(), new.into()]))
-            .expect("a signal")
     }
 
     #[test]
-    fn only_the_holder_of_logind_s_name_is_heard_and_the_bus_says_who_it_is() {
+    fn a_broadcast_signal_alone_is_logind_s_word() {
         let lid = || changed(MANAGER_PATH, vec![("LidClosed", true.into())]);
-        let from = |sender: &str| lid().with_sender(sender).expect("a sender");
-        // logind's broadcast, from the name that holds logind's name.
-        assert_eq!(heard(&from(":1.4"), Some(":1.4")), Heard::Logind);
-        // The same words from anybody else, from nobody, or while nobody
-        // holds logind's name: not heard.
-        assert_eq!(heard(&from(":1.9"), Some(":1.4")), Heard::Other);
-        assert_eq!(heard(&lid(), Some(":1.4")), Heard::Other);
-        assert_eq!(heard(&from(":1.4"), None), Heard::Other);
+        assert!(broadcast(&lid()));
         // logind's own, sent to the daemon alone, or no signal at all.
-        let addressed = from(":1.4").with_destination(":1.7").expect("addressed");
-        assert_eq!(heard(&addressed, Some(":1.4")), Heard::Other);
-        let call = Message::method_call(MANAGER_PATH, "LidClosed")
-            .and_then(|call| call.with_sender(":1.4"))
-            .expect("a call");
+        let addressed = lid().with_destination(":1.7").expect("addressed");
+        assert!(!broadcast(&addressed));
+        let call = Message::method_call(MANAGER_PATH, "LidClosed").expect("a call");
         assert_eq!(call.kind(), Kind::MethodCall);
-        assert_eq!(heard(&call, Some(":1.4")), Heard::Other);
-        // The bus's word that logind's name moved, or is let go of.
-        assert_eq!(
-            heard(&owner_changed(BUS, LOGIND, ":1.4", ":1.12"), Some(":1.4")),
-            Heard::Owner(Some(":1.12".to_owned()))
-        );
-        assert_eq!(
-            heard(&owner_changed(BUS, LOGIND, ":1.4", ""), Some(":1.4")),
-            Heard::Owner(None)
-        );
-        // Of another name, or said by a peer that is not the bus: not heard.
-        assert_eq!(
-            heard(
-                &owner_changed(BUS, "org.example.Other", "", ":1.9"),
-                Some(":1.4")
-            ),
-            Heard::Other
-        );
-        assert_eq!(
-            heard(&owner_changed(":1.9", LOGIND, ":1.4", ":1.9"), Some(":1.4")),
-            Heard::Other
-        );
+        assert!(!broadcast(&call));
     }
 
     #[test]

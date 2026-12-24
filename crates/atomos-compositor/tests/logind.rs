@@ -127,9 +127,12 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
     let bus = system_bus();
     let refused =
         Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err("no logind");
-    assert!(
-        matches!(refused, Error::Refused { asked, .. } if asked == "hold its name on the bus"),
-        "{refused:?}"
+    // Nobody holds the name: logind is absent, and no refusal of the bus's
+    // is made up for it.
+    assert!(matches!(refused, Error::Absent), "{refused:?}");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "nobody holds logind's name on the bus"
     );
     let _stand_in = LogindStandIn::start(&bus, Keeping::default());
     let refused = Logind::connect_to_session(Some(bus.address()), Some("99"))

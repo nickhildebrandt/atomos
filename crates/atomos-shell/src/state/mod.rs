@@ -11,6 +11,8 @@
 
 mod imp;
 
+use std::collections::BTreeSet;
+
 use atomos_gettext::filled;
 use atomos_shell_model::desktop::{Changes, Desktop};
 use atomos_shell_model::dock::{self, App};
@@ -84,9 +86,12 @@ impl State {
         self.imp().sink.replace(Some(sink));
     }
 
-    /// Keeps the launcher entries' subscriptions while the state lives.
+    /// Keeps the launcher entries' subscriptions while the state lives,
+    /// in place of any before, and follows each sender that holds an
+    /// entry, is being told or was told on them.
     pub fn set_listening(&self, listening: Listening) {
-        self.imp().listening.replace(Some(listening));
+        drop(self.imp().listening.replace(Some(listening)));
+        self.follow_senders();
     }
 
     /// Asks the compositor `request`, where a sink is set.
@@ -159,16 +164,25 @@ impl State {
             .launchers
             .borrow_mut()
             .heard(sender, uri, properties);
-        if matches!(heard, Heard::Merged(Ok(_))) {
-            self.refresh_dock();
+        match heard {
+            // Followed while it is told, so that its leaving the bus takes
+            // the updates that wait along.
+            Heard::Ask => self.follow_senders(),
+            Heard::Merged(Ok(_)) => {
+                self.follow_senders();
+                self.refresh_dock();
+            }
+            Heard::Waiting | Heard::Merged(Err(_)) => {}
         }
         heard
     }
 
     /// Who the bus name `sender` is, as the bus and the kernel told it:
-    /// its updates that waited, each merged or refused in their order.
+    /// its updates that waited, each merged or refused in their order. A
+    /// sender told stays followed, one not told no longer.
     pub fn launcher_told(&self, sender: &str, identity: Identity) -> Vec<Result<String, Refused>> {
         let merged = self.imp().launchers.borrow_mut().told(sender, identity);
+        self.follow_senders();
         if merged.iter().any(Result::is_ok) {
             self.refresh_dock();
         }
@@ -189,12 +203,50 @@ impl State {
     }
 
     /// Drops the launcher entries the bus name `sender` last updated, which
-    /// has left the bus; the dock is made again where one was dropped.
+    /// has left the bus, and what was told of it or waits for it; the dock
+    /// is made again where an entry was dropped.
     pub fn launcher_vanished(&self, sender: &str) {
         let gone = self.imp().launchers.borrow_mut().vanished(sender);
+        self.follow_senders();
         if !gone.is_empty() {
             self.refresh_dock();
         }
+    }
+
+    /// The launcher entries' senders followed on the session bus -- those
+    /// that hold an entry, are being told or were told
+    /// ([`atomos_shell_model::launcher::Launchers::senders`]) -- and the
+    /// others no longer: where the dock listens.
+    fn follow_senders(&self) {
+        let imp = self.imp();
+        let senders: BTreeSet<String> = imp
+            .launchers
+            .borrow()
+            .senders()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if let Some(listening) = imp.listening.borrow_mut().as_mut() {
+            listening.follow(&senders, self);
+        }
+    }
+
+    /// The unique names the dock follows on the session bus: the launcher
+    /// entries' senders that hold an entry, are being told or were told,
+    /// once it listens.
+    #[must_use]
+    pub fn launchers_followed(&self) -> Vec<String> {
+        self.imp()
+            .listening
+            .borrow()
+            .as_ref()
+            .map_or_default(|listening| {
+                listening
+                    .followed()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect()
+            })
     }
 
     /// Searches the apps for `text`, by GLib's ranking of desktop entries

@@ -37,11 +37,13 @@
 //! sender's unique name, `:1.42` -- and is dropped with every other entry
 //! of that name once the name leaves the bus ([`Launchers::vanished`]),
 //! which the bus says by `org.freedesktop.DBus.NameOwnerChanged` with no
-//! new owner: an app that ends mid-download, by a crash or otherwise,
-//! leaves no progress on the dock. dash-to-dock's reader does the same:
-//! its `launcherAPI.js` drops a remote's entries when its bus name's owner
-//! goes away. An update that waits for its sender to be told goes with
-//! it: what the bus says of the sender after is no longer heard.
+//! new owner, and the shell follows for each sender that holds an entry,
+//! is being told or was told ([`Launchers::senders`]): an app that ends
+//! mid-download, by a crash or otherwise, leaves no progress on the dock.
+//! dash-to-dock's reader does the same: its `launcherAPI.js` drops a
+//! remote's entries when its bus name's owner goes away. An update that
+//! waits for its sender to be told goes with it: what the bus says of the
+//! sender after is no longer heard.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -479,6 +481,19 @@ impl Launchers {
         }
     }
 
+    /// The bus names whose leaving the bus drops something, each once:
+    /// those that hold an entry, and those being told -- with the updates
+    /// that wait -- or told that hold none, what was told of them: at most
+    /// [`ENTRIES`] + [`TOLD`] + [`ASKING`].
+    #[must_use]
+    pub fn senders(&self) -> BTreeSet<&str> {
+        self.entries
+            .values()
+            .map(|held| held.sender.as_str())
+            .chain(self.senders.keys().map(String::as_str))
+            .collect()
+    }
+
     /// Merges one `Update` the bus name `sender` sent, whose entry it is
     /// from now on: the desktop identifier it changed.
     ///
@@ -735,6 +750,7 @@ mod tests {
         }
         assert_eq!(launchers.sender("a.desktop"), Some(":1.7"));
         assert_eq!(launchers.sender("gone.desktop"), None);
+        assert_eq!(launchers.senders(), [":1.7", SENDER].into());
         // A name that held nothing drops nothing.
         assert_eq!(launchers.vanished(":1.99"), Vec::<String>::new());
         assert_eq!(launchers.len(), 3);
@@ -751,6 +767,7 @@ mod tests {
         assert_eq!(launchers.len(), 1);
         assert_eq!(launchers.entry("a.desktop").progress(), Some(0.5));
         assert_eq!(launchers.vanished(SENDER), Vec::<String>::new());
+        assert_eq!(launchers.senders(), [":1.7"].into());
     }
 
     #[test]
@@ -765,7 +782,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let id = "org.gnome.Nautilus.desktop";
         assert_eq!(launchers.sender(id), Some(":1.43"));
-        // The first one leaving drops nothing: the entry is no longer its.
+        // The first one leaving drops nothing: the entry is no longer its,
+        // and it is followed no more.
+        assert_eq!(launchers.senders(), [":1.43"].into());
         assert_eq!(launchers.vanished(SENDER), Vec::<String>::new());
         assert_eq!(launchers.entry(id).progress(), Some(0.25));
         assert_eq!(launchers.vanished(":1.43"), [id]);
@@ -909,6 +928,8 @@ mod tests {
             ":1.7 runs as no app, and only an app sets its entry"
         );
         assert_eq!(launchers.heard(SENDER, FILES, &progress(0.5)), Heard::Ask);
+        // Both followed: the one told of no app, the other being told.
+        assert_eq!(launchers.senders(), [":1.7", SENDER].into());
         let untold = Refused::Untold {
             sender: SENDER.to_owned(),
         };
@@ -916,6 +937,8 @@ mod tests {
             launchers.told(SENDER, Identity::Untold),
             [Err(untold.clone())]
         );
+        // What was not told is kept no more, nor followed.
+        assert_eq!(launchers.senders(), [":1.7"].into());
         assert_eq!(
             untold.to_string(),
             format!("who {SENDER} is could not be told")
@@ -948,7 +971,10 @@ mod tests {
     fn a_sender_that_leaves_while_it_is_told_leaves_nothing() {
         let mut launchers = Launchers::new();
         assert_eq!(launchers.heard(SENDER, FILES, &progress(0.5)), Heard::Ask);
+        // Followed while it is told, though it holds no entry yet.
+        assert_eq!(launchers.senders(), [SENDER].into());
         assert_eq!(launchers.vanished(SENDER), Vec::<String>::new());
+        assert!(launchers.senders().is_empty());
         assert_eq!(launchers.told(SENDER, files()), []);
         assert!(launchers.is_empty());
         // Its name is never another's: it is not asked again, nor told.

@@ -9,7 +9,8 @@
 //! --, a bus's service files, which make a name activatable ([`service`]),
 //! and a synchronous client ([`connection`]) for every
 //! atomos program that links no GLib, with its connection to a peer
-//! without a bus ([`peer_to_peer`]).
+//! without a bus ([`peer_to_peer`]) and its one follower of a name's owner
+//! ([`owner`]).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -48,6 +49,7 @@ pub mod marshalling;
 pub mod matching;
 pub mod message;
 pub mod names;
+pub mod owner;
 pub mod peer_to_peer;
 pub mod service;
 pub mod signature;

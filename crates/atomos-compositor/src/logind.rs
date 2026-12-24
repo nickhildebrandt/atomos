@@ -54,9 +54,13 @@
 //!   whether the session is locked.
 //! - **logind leaving the bus** -- stopped, or restarted under a name of
 //!   another owner -- is the bus's `NameOwnerChanged` for logind's name,
-//!   taken only from the bus itself. It is [`Change::Lost`]: every signal
-//!   of a new logind would be refused as no logind's, and the session could
-//!   not follow its seat; it ends instead, said.
+//!   taken only from the bus itself, as atomos-dbus's follower of a name's
+//!   owner ([`atomos_dbus::owner::Followed`]) reads it; the follower asks
+//!   for the change before it asks who holds the name, so that none falls
+//!   between. **The compositor's one reaction** to logind's name changing
+//!   hands is [`Change::Lost`]: the session it controls is the old
+//!   logind's, every device it holds with it, and the session could not
+//!   follow its seat; it ends instead, said.
 //!
 //! Every call waits at most [`ANSWER`] for logind's answer. A signal is
 //! taken only from logind -- the name's owner when the session was taken,
@@ -80,9 +84,10 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::connection::{self, Connection, PROPERTIES};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::owner::{Followed, Heard};
 use atomos_dbus::value::Value;
 
 /// logind's name on the bus.
@@ -131,6 +136,13 @@ pub enum Error {
     /// logind refused an inhibitor of sleep, as the sleep runs already.
     #[error("logind did not let the compositor delay sleep: the sleep runs already")]
     SleepUnderway(#[source] connection::Error),
+    /// The bus did not say who holds logind's name: it refused to send its
+    /// changes, or to name its holder.
+    #[error("the bus did not say who holds logind's name")]
+    Follow(#[source] connection::Error),
+    /// Nobody holds logind's name, as the bus said: logind is not running.
+    #[error("nobody holds logind's name on the bus")]
+    Absent,
     /// The bus refused to send the compositor its session's signals.
     #[error("the bus refused to send the compositor its session's signals")]
     Listen(#[source] connection::Error),
@@ -320,7 +332,8 @@ pub enum Change {
 /// The compositor's session, controlled through logind.
 pub struct Logind {
     connection: Connection,
-    owner: String,
+    /// Who holds logind's name, followed.
+    holder: Followed,
     session: String,
     seat: String,
     seat_path: String,
@@ -370,18 +383,16 @@ impl Logind {
     pub fn connect_to_session(address: Option<&str>, session: Option<&str>) -> Result<Self, Error> {
         let address = address.unwrap_or(atomos_dbus::address::SYSTEM_BUS);
         let mut connection = Connection::open(address, ANSWER).map_err(Error::Connect)?;
-        // Who logind is on the bus now: a signal from anybody else, which
-        // the bus delivers when it is sent to the compositor by name, is
-        // not logind's.
-        let owner = call(
-            &mut connection,
-            Call::new(BUS, BUS_PATH, BUS, "GetNameOwner", vec![LOGIND.into()]),
-            "hold its name on the bus",
-        )?;
-        let owner = text(&owner, "GetNameOwner", "hold its name on the bus")?;
+        // Who logind is on the bus now, and each change of it: a signal
+        // from anybody else, which the bus delivers when it is sent to the
+        // compositor by name, is not logind's.
+        let logind = Followed::follow(&mut connection, LOGIND, ANSWER).map_err(Error::Follow)?;
+        if logind.owner().is_none() {
+            return Err(Error::Absent);
+        }
         // Nobody else's word is heeded, so nobody else's is kept while a
         // call waits: a stranger's flood is discarded as it comes.
-        connection.keep_only_from(vec![BUS.to_owned(), owner.clone()]);
+        connection.keep_only_from(logind.heeded());
         let asked = match session {
             Some(id) => Call::new(
                 LOGIND,
@@ -403,7 +414,7 @@ impl Logind {
         let path = text(&path, member, "name the compositor's session")?;
         // Listened for before anything is read, so that nothing said in
         // between is missed: logind's signals on the session and the
-        // manager, and the bus's that logind's name changed hands.
+        // manager.
         let logind_signal = |path: &str, interface: &str, member: &str| {
             MatchRule::new()
                 .kind(Kind::Signal)
@@ -419,13 +430,6 @@ impl Logind {
             logind_signal(&path, SESSION_INTERFACE, "Unlock"),
             logind_signal(&path, PROPERTIES, "PropertiesChanged"),
             logind_signal(MANAGER, MANAGER_INTERFACE, "PrepareForSleep"),
-            MatchRule::new()
-                .kind(Kind::Signal)
-                .interface(BUS)
-                .and_then(|rule| rule.member("NameOwnerChanged"))
-                .and_then(|rule| rule.sender(BUS))
-                .and_then(|rule| rule.path(BUS_PATH))
-                .and_then(|rule| rule.argument(0, LOGIND)),
         ];
         for rule in rules {
             listen(&mut connection, rule)?;
@@ -464,7 +468,7 @@ impl Logind {
         )?;
         Ok(Self {
             connection,
-            owner,
+            holder: logind,
             session: path,
             seat,
             seat_path,
@@ -714,31 +718,27 @@ impl Logind {
     /// session, or the bus's that logind's name changed hands, read into a
     /// change; anything else let go.
     fn take(&mut self, mut message: Message) -> Result<(), Error> {
+        // Every message heard, in order: the follower counts what came
+        // before its answer.
+        let heard = self.holder.heard(&message);
         if message.kind() != Kind::Signal {
             return Ok(());
         }
-        let sender = message.sender().map(ToString::to_string);
+        match heard {
+            // logind's name gone to another, or to nobody: the bus says
+            // so, and nobody else.
+            Heard::Owner(_) => {
+                self.changes.push(Change::Lost);
+                return Ok(());
+            }
+            Heard::FromOwner => {}
+            Heard::Other => return Ok(()),
+        }
         let path = message.path().map(ToString::to_string);
         let interface = message.interface().map(ToString::to_string);
         let member = message.member().map(ToString::to_string);
         // A body that does not read is one that says nothing taken.
         let body = message.body().unwrap_or(&[]);
-        // logind's name gone to another, or to nobody: the bus says so,
-        // and nobody else.
-        if sender.as_deref() == Some(BUS)
-            && path.as_deref() == Some(BUS_PATH)
-            && interface.as_deref() == Some(BUS)
-            && member.as_deref() == Some("NameOwnerChanged")
-            && let [name, _, owner] = body
-            && name.string() == Some(LOGIND)
-            && owner.string().is_some_and(|owner| owner != self.owner)
-        {
-            self.changes.push(Change::Lost);
-            return Ok(());
-        }
-        if sender.as_deref() != Some(self.owner.as_str()) {
-            return Ok(());
-        }
         // The manager says only that the machine sleeps or woke.
         if path.as_deref() == Some(MANAGER) {
             if interface.as_deref() == Some(MANAGER_INTERFACE)
