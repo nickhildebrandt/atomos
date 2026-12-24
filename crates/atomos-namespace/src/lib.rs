@@ -146,17 +146,22 @@ pub enum Standard {
     /// BlueZ's, the Bluetooth stack's: `org.bluez`, which is also the name
     /// its service owns on the system bus.
     BlueZ,
+    /// systemd's Varlink interfaces: `io.systemd`, among them
+    /// `io.systemd.Metrics`, which every provider of a program's metrics
+    /// serves (decision 0324).
+    Systemd,
 }
 
 impl Standard {
     /// Every standard, in the order of their declarations.
-    pub const EVERY: [Self; 6] = [
+    pub const EVERY: [Self; 7] = [
         Self::Varlink,
         Self::FreeDesktop,
         Self::Gtk,
         Self::Dconf,
         Self::WpaSupplicant,
         Self::BlueZ,
+        Self::Systemd,
     ];
 
     /// The namespace the standard's names are within.
@@ -169,6 +174,7 @@ impl Standard {
             Self::Dconf => "ca.desrt",
             Self::WpaSupplicant => "fi.w1",
             Self::BlueZ => "org.bluez",
+            Self::Systemd => "io.systemd",
         }
     }
 }
@@ -443,6 +449,7 @@ mod tests {
             (Standard::Dconf, "ca.desrt", "ca.desrt.dconf"),
             (Standard::WpaSupplicant, "fi.w1", "fi.w1.wpa_supplicant1"),
             (Standard::BlueZ, "org.bluez", "org.bluez.Adapter1"),
+            (Standard::Systemd, "io.systemd", "io.systemd.Metrics"),
         ] {
             assert_eq!(standard.namespace(), namespace);
             assert_eq!(ReverseDomainName::standard(standard, name).word(), name);
