@@ -537,6 +537,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Daniel Korostil"
 
+msgid "Print version information and exit"
+msgstr "Вивести інформацію про версію та вийти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показати довідку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Відкрити меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показати налаштування"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрити вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -649,9 +684,6 @@ msgstr "Годинники для перегляду часу, а також б�
 
 msgid "_About Clocks"
 msgstr "_Про Годинники"
-
-msgid "Print version information and exit"
-msgstr "Вивести інформацію про версію та вийти"
 
 msgid "Edit Timer"
 msgstr ""
@@ -807,30 +839,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Загальне"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Показати довідку"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Відкрити меню"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Клавіатурні скорочення"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Вийти"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

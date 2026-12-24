@@ -85,8 +85,6 @@ pub const NO_FONT: Message = Message::new("No Font Set");
 /// `%i%%`, its number written in the reader's digits here).
 pub const PERCENT: Message = Message::new("%s%%");
 
-/// The option `--version` (new in the port: upstream's has no text).
-pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
 /// The option `--working-directory`.
 pub const OPTION_DIRECTORY: Message = Message::new("Set the working directory");
 /// Its value's name.
@@ -118,12 +116,6 @@ pub const SECTION_TABS: Message = Message::in_context(SHORTCUTS, "Tabs");
 pub const SECTION_WINDOW: Message = Message::in_context(SHORTCUTS, "Window");
 /// `win.new-window`.
 pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "New Window");
-/// `app.quit` (new in the port's dialog).
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
-/// `app.preferences` (new in the port's dialog: upstream's item 39).
-pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Preferences");
-/// `app.shortcuts` (new in the port's dialog).
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
 /// `win.find`.
 pub const SHORTCUT_FIND: Message = Message::in_context(SHORTCUTS, "Find");
 /// `term.copy`.
@@ -138,8 +130,6 @@ pub const SHORTCUT_ZOOM_OUT: Message = Message::in_context(SHORTCUTS, "Shrink Te
 pub const SHORTCUT_ZOOM_NORMAL: Message = Message::in_context(SHORTCUTS, "Reset Size");
 /// `win.new-tab`.
 pub const SHORTCUT_NEW_TAB: Message = Message::in_context(SHORTCUTS, "New Tab");
-/// `win.close-tab`.
-pub const SHORTCUT_CLOSE_TAB: Message = Message::in_context(SHORTCUTS, "Close Tab");
 /// `overview.open`.
 pub const SHORTCUT_SHOW_ALL_TABS: Message = Message::in_context(SHORTCUTS, "Show All Tabs");
 /// libadwaita's next tab.
@@ -185,7 +175,6 @@ pub fn all() -> Vec<Message> {
         CLOSE,
         NO_FONT,
         PERCENT,
-        OPTION_VERSION,
         OPTION_DIRECTORY,
         OPTION_DIRECTORY_VALUE,
         OPTION_TITLE,
@@ -197,9 +186,6 @@ pub fn all() -> Vec<Message> {
         BOTH_COMMANDS,
         SECTION_APPLICATION,
         SHORTCUT_NEW_WINDOW,
-        SHORTCUT_QUIT,
-        SHORTCUT_PREFERENCES,
-        SHORTCUT_SHORTCUTS,
         SECTION_TERMINAL,
         SHORTCUT_FIND,
         SHORTCUT_COPY,
@@ -209,7 +195,6 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_ZOOM_NORMAL,
         SECTION_TABS,
         SHORTCUT_NEW_TAB,
-        SHORTCUT_CLOSE_TAB,
         SHORTCUT_SHOW_ALL_TABS,
         SHORTCUT_NEXT_TAB,
         SHORTCUT_PREVIOUS_TAB,

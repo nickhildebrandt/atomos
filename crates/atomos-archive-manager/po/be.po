@@ -214,6 +214,41 @@ msgstr ""
 "Ihar Hrachyshka\n"
 "Юрась Шумовіч"
 
+msgid "Print version information and exit"
+msgstr "Паказаць версію праграмы"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Стварыць мэтавую папку, не просячы пацв
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Апавясціць пра завяршэнне аперацыі праз сістэмныя апавяшчэнні"
-
-msgid "Show version"
-msgstr "Паказаць версію праграмы"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -665,26 +697,6 @@ msgstr "_Адкрыць архіў"
 
 msgid "Archive not found"
 msgstr "Архіў не знойдзены"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Агульныя"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Паказаць даведку"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Спалучэнні клавіш"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Закрыць акно"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Выйсці"
 
 msgctxt "shortcut window"
 msgid "Archive"

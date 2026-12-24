@@ -145,6 +145,41 @@ msgstr ""
 "Anna Jonna Ármannsdóttir annajonna@gmail.com 2009. \n"
 "Sveinn í Felli, sv1@fellnet.is, 2008, 2009, 2011, 2017."
 
+msgid "Print version information and exit"
+msgstr "Sýna útgáfu forrits."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Flýtilyklar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Aðalvalmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Birta kjörstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Loka glugga eða flipa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
+
 msgid "_Preferences"
 msgstr "_Kjörstillingar"
 
@@ -250,9 +285,6 @@ msgstr "Aðgangur og skipulag skráa"
 
 msgid "_About Files"
 msgstr "_Um hugbúnaðinn"
-
-msgid "Show the version of the program."
-msgstr "Sýna útgáfu forrits."
 
 msgid "[URI…]"
 msgstr "[Slóð...]"
@@ -459,10 +491,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Forrit"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Aðgerðir"
 
@@ -585,26 +613,6 @@ msgstr "Leita í núverandi möppu"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nýr gluggi"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Loka glugga eða flipa"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Flýtilyklar"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Birta hjálp"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Hætta"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Skráaheiti mega ekki innihalda \"/\""

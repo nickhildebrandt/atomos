@@ -221,6 +221,41 @@ msgstr ""
 "  Lucian Adrian Grijincu\n"
 "  Mircea MITU"
 
+msgid "Print version information and exit"
+msgstr "Afișează versiunea"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături de tastatură"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ieșire"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -363,9 +398,6 @@ msgstr "Creează dosarul destinație fără a cere confirmarea"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Folosește sistemul de notficare pentru a notifica despre completarea operației"
-
-msgid "Show version"
-msgstr "Afișează versiunea"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -672,26 +704,6 @@ msgstr "Deschide ar_hiva"
 
 msgid "Archive not found"
 msgstr "Arhiva nu a fost găsită"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generale"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Arată ajutorul"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Scurtături de tastatură"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Închide fereastra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ieșire"
 
 msgctxt "shortcut window"
 msgid "Archive"

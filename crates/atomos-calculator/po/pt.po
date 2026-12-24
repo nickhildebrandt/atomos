@@ -1977,6 +1977,41 @@ msgstr ""
 "João Carvalhinho\n"
 "Cátia Silva"
 
+msgid "Print version information and exit"
+msgstr "Mostrar a versão da aplicação"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Teclas de atalho"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fechar janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar separador"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair da aplicação"
+
 msgid "_Preferences"
 msgstr "_Preferências"
 
@@ -2126,9 +2161,6 @@ msgstr "Resolver a equação indicada"
 msgid "Start with given equation"
 msgstr "Começar com a equação indicada"
 
-msgid "Show release version"
-msgstr "Mostrar a versão da aplicação"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Unidade Angular: %s"
@@ -2206,19 +2238,11 @@ msgid "Defined Variables"
 msgstr "Variáveis definidas"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Geral"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Abrir numa nova janela"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2232,26 +2256,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Sair da aplicação"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostrar a ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Mostrar preferências"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Teclas de atalho"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

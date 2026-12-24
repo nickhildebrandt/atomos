@@ -1971,6 +1971,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მენიუს გახსნა"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "აპლიკაციიდან გასვლა"
+
 msgid "_Preferences"
 msgstr "_მორგება"
 
@@ -2120,9 +2155,6 @@ msgstr "მითითებული განტოლების ამო�
 msgid "Start with given equation"
 msgstr "მითითებული განტოლებით გაშვება"
 
-msgid "Show release version"
-msgstr "ვერსიის ჩვენება"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "კუთხის ერთეული: %s"
@@ -2200,19 +2232,11 @@ msgid "Defined Variables"
 msgstr "აღწერილი ცვლადები"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ზოგადი"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "ახალ ფანჯრის გახსნა"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2226,26 +2250,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "აპლიკაციიდან გასვლა"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "დახმარების ჩვენება"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "მენიუს გახსნა"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "პარამეტრების ჩვენება"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

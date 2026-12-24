@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ຄະນະແປພາສາລາວ"
 
+msgid "Print version information and exit"
+msgstr "ສະແດງຂໍ້ມູນເວີຊັນ ແລະ ອອກ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ທາງລັດແປ້ນພິມ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ເມນູຫຼັກ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ສະແດງການຕັ້ງຄ່າ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ປິດແຖບ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ອອກ"
+
 msgid "_Preferences"
 msgstr "_ການຕັ້ງຄ່າ"
 
@@ -297,9 +332,6 @@ msgstr "ບໍ່ໄດ້ຕັ້ງຄ່າຟອນ"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "ຕັ້ງຄ່າໄດເຣັກທໍຣີເຮັດວຽກ"
 
@@ -336,18 +368,6 @@ msgid "New Window"
 msgstr "ໜ້າຕ່າງໃໝ່"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "ເທີມິນໍ"
 
@@ -382,10 +402,6 @@ msgstr "ແຖບ"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "ແຖບໃໝ່"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "ປິດແຖບ"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

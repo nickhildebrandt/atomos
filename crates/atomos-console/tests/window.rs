@@ -26,9 +26,10 @@ use atomos_console::settings::{self, keys};
 use atomos_console::tab::Tab;
 use atomos_console::window::Window;
 use atomos_console_model::status::Status;
+use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, ran_for, until};
-use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
+use atomos_desktop_testkit::{accessibility, activation, conformance, picture, window_state};
 use atomos_shell_interface::file_actions;
 use atomos_systemd_client::unit::Unit;
 use atomos_testkit::run::{Run, ended};
@@ -88,6 +89,14 @@ fn main() -> ExitCode {
         Test::new("a_tab_moves_to_a_new_window", move_tab),
         Test::new("the_preferences_change_the_terminals", preferences),
         Test::new("the_window_keeps_the_rulebook", rulebook),
+        Test::new(
+            "the_shortcuts_dialog_shows_every_key_help_on_ctrl_f1",
+            shortcuts,
+        ),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
         Test::new("the_status_icons_are_in_the_resource", icons),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
@@ -123,7 +132,7 @@ fn main() -> ExitCode {
         ),
     ];
     Harness::new(tests)
-        .language(atomos_console::application::translate_from)
+        .language(|directory| atomos_console::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -153,7 +162,13 @@ fn said(error: &dyn std::error::Error) -> String {
 thread_local! {
     /// The Console: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
-    static APPLICATION: adw::Application = application::application(&gio::Settings::new(settings::SCHEMA));
+    static APPLICATION: adw::Application = {
+        let application = application::application();
+        // The settings a launch opens, which the tests' application, never
+        // launched, is given as the launch would give them.
+        program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+        application
+    };
 }
 
 /// The Console, registered, its startup run, and the tests' host service
@@ -1242,6 +1257,78 @@ fn rulebook() {
     closed();
 }
 
+/// The shortcuts dialog shows every key of the whole table -- the kit's
+/// common rows in the terminal's keyboard and the Console's own -- as the
+/// application has them: Help on Ctrl+F1 among the kit's General rows, so
+/// that F1 is left to the program in the terminal (the rulebook, R7.1).
+/// Technique: golden of the dialog's tree; oracle: the table's first keys,
+/// as GTK labels them, and the application's accelerators.
+fn shortcuts() {
+    let (window, _) = window();
+    let application = APPLICATION.with(Clone::clone);
+    application.activate_action("shortcuts", None);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let dialog = window
+        .visible_dialog()
+        .unwrap_or_else(|| panic!("no shortcuts dialog"));
+    let tree = accessibility::tree(&dialog);
+    accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        application
+            .accels_for_action("app.help")
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["<Control>F1"]
+    );
+    // The label after the row's title is its key.
+    let help_key = tree
+        .lines()
+        .skip_while(|line| !line.ends_with("Label GtkLabel \"Show Help\" [named]"))
+        .filter(|line| line.contains("Label GtkLabel"))
+        .nth(1)
+        .map(str::trim);
+    assert_eq!(help_key, Some("Label GtkLabel \"Ctrl+F1\" [named]"));
+    for row in shortcuts::table(&PROGRAM) {
+        let first = row
+            .keys
+            .first()
+            .unwrap_or_else(|| panic!("a row without keys"));
+        let (key, modifiers) =
+            gtk::accelerator_parse(*first).unwrap_or_else(|| panic!("{first} is no accelerator"));
+        let label = gtk::accelerator_get_label(key, modifiers);
+        assert!(
+            tree.contains(&label.escape_default().to_string()),
+            "{first} ({label}) is not in the dialog"
+        );
+    }
+    dialog.close();
+    drained();
+    closed();
+}
+
+/// The main window opens at the size the last one closed at, which the kit
+/// keeps in the Console's settings (the rulebook, R23.13). Technique:
+/// state transition, a window closed and one opened; oracle: the size the
+/// first was closed at.
+fn reopened() {
+    let application = registered();
+    let settings = fresh_settings();
+    let opened = || {
+        let window = Window::new(&application, &settings);
+        window.add_tab(None, None, Some("Shell"));
+        window.upcast::<gtk::Window>()
+    };
+    assert_eq!(
+        window_state::reopened(&application, &settings, opened),
+        Vec::<String>::new()
+    );
+    fresh_settings();
+    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+    closed();
+}
+
 /// The committed resource is what GLib's compiler makes of its list.
 fn compiled_resource() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
@@ -1593,15 +1680,20 @@ fn bare() {
     let view = orphan.tab_view();
     view.emit_by_name::<()>("setup-menu", &[&view.page(&orphan.tabs()[0])]);
     act(&orphan, "tab.move-to-new-window");
-    // A window whose settings have no keys of its size keeps its template's.
-    let before = plain.default_size();
-    atomos_console::window::remembered(
-        &plain,
-        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
-    );
-    assert_eq!(plain.default_size(), before);
     plain.destroy();
     orphan.destroy();
+    // Settings without the keys of a window's size, given the kit as a
+    // launch gives them, leave a window its template's size
+    // (data/ui/window.ui).
+    let application = APPLICATION.with(Clone::clone);
+    program::set_settings(
+        &application,
+        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
+    );
+    let kept = Window::new(&application, &fresh_settings());
+    assert_eq!(kept.default_size(), (720, 480));
+    kept.destroy();
+    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
     closed();
 }
 
@@ -1686,8 +1778,8 @@ fn application_paths() {
     let application = registered();
     application::started(Err(glib::Error::new(gio::IOErrorEnum::Failed, "no bundle")));
     application::started(Ok(()));
-    application::translate_from(Path::new("in\0valid"));
-    application::translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     application.activate();
     until("a window", || application.active_window().is_some());
     let first = application.active_window().expect("the window");

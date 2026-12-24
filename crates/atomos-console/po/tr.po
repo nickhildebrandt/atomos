@@ -114,6 +114,41 @@ msgstr ""
 "Sabri Ünal\n"
 "Emin Tufan Çetin"
 
+msgid "Print version information and exit"
+msgstr "Sürüm bilgisini yazdır ve çık"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye Kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı Göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
 msgid "_Preferences"
 msgstr "Ter_cihler"
 
@@ -297,9 +332,6 @@ msgstr "Yazı Tipi Ayarlanmadı"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Çalışma dizinini belirle"
 
@@ -336,18 +368,6 @@ msgid "New Window"
 msgstr "Yeni Pencere"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Uçbirim"
 
@@ -382,10 +402,6 @@ msgstr "Sekmeler"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Yeni Sekme"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Sekmeyi Kapat"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

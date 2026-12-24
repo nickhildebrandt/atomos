@@ -380,6 +380,41 @@ msgstr ""
 "יוסף אור בוצ׳קו <yoseforb@gmail.com>\n"
 "מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
 
+msgid "Print version information and exit"
+msgstr "הצגת מספר הגרסה"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "הצגת העדפות"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "סגירת לשונית"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -494,9 +529,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_על אודות ההגדרות"
 
-msgid "Display version number"
-msgstr "הצגת מספר הגרסה"
-
 msgid "List possible panel names and exit"
 msgstr "הצגת שמות הלוחות האפשריים ואז לצאת"
 
@@ -514,10 +546,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "כללי"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "לוחות"
 
@@ -526,28 +554,12 @@ msgid "Search"
 msgstr "חיפוש"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "יציאה"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "הצגת עזרה"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "צירופי מקשים"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "חזרה ללוח הקודם"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "ביטול החיפוש"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

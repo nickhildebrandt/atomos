@@ -198,6 +198,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Daniel Martinez, 2015"
 
+msgid "Print version information and exit"
+msgstr "Amostrar información d'a versión y salir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Alcorces de teclau"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,13 +386,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr ""
@@ -372,30 +400,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Delete"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

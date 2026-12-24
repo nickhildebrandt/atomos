@@ -372,6 +372,41 @@ msgstr "Spałučenni kłaviš"
 msgid "translator-credits"
 msgstr "Juraś Šumovič <shumovichy@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Pakazać numar viersii"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahulnyja"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Spałučenni kłaviš"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pakazać daviedku"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hałoŭnaje mieniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Vyjsci"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -482,9 +517,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Ab prahramie"
 
-msgid "Display version number"
-msgstr "Pakazać numar viersii"
-
 msgid "List possible panel names and exit"
 msgstr "Vyviesci spis mahčymych nazvaŭ panelaŭ i vyjsci"
 
@@ -502,10 +534,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Ahulnyja"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Paneli"
 
@@ -514,28 +542,12 @@ msgid "Search"
 msgstr "Pošuk"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Vyjsci"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Pakazać daviedku"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Spałučenni kłaviš"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Da papiaredniaj paneli"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Skasavać pošuk"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

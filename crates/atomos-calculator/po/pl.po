@@ -1979,6 +1979,41 @@ msgstr ""
 "Aviary.pl, 2007-2025\n"
 "Daniel, 2026"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla wersję wydania"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otwarcie menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania programu"
+
 msgid "_Preferences"
 msgstr "_Preferencje"
 
@@ -2132,9 +2167,6 @@ msgstr "Rozwiązuje podane równanie"
 msgid "Start with given equation"
 msgstr "Uruchamia z podanym równaniem"
 
-msgid "Show release version"
-msgstr "Wyświetla wersję wydania"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Jednostka kątowa: %s"
@@ -2213,19 +2245,11 @@ msgid "Defined Variables"
 msgstr "Określone zmienne"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Ogólne"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Otwarcie nowego okna"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2239,26 +2263,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Zakończenie działania programu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Otwarcie menu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Wyświetlenie preferencji"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Skróty klawiszowe"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

@@ -401,6 +401,41 @@ msgstr ""
 "Научете повече за нас на уеб сайта ни.\n"
 "Докладвайте за грешки в превода в съответния раздел ."
 
+msgid "Print version information and exit"
+msgstr "Извеждане на информация за версията и изход"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Помощ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отваряне на менюто"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr "_Настройки"
 
@@ -506,9 +541,6 @@ msgstr "Показване на текущите процеси и следен�
 
 msgid "_About System Monitor"
 msgstr "_Относно „Наблюдение на системата“"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Показване на подпрозорец „Процеси“"
@@ -693,34 +725,6 @@ msgstr "Превключване към процесите"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Превключване към файловите системи"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Програмата"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Отваряне на менюто"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Настройки"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Клавишни комбинации"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Помощ"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Затваряне на прозореца"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Спиране на програмата"
 
 msgid "Today %l∶%M %p"
 msgstr "Днес, %H:%M"

@@ -58,7 +58,12 @@ fn main() -> ExitCode {
     tests.extend(suspension::suspension_tests());
     tests.extend(top_bar::top_bar_tests());
     Harness::new(tests)
-        .language(atomos_greeter::program::translate_from)
+        .language(|directory| {
+            atomos_desktop_kit::translation::bind_or_warn(
+                atomos_greeter::messages::DOMAIN,
+                directory,
+            );
+        })
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .system_bus(Configuration::system().owning(atomos_greeter::power::LOGIND))
         .run()

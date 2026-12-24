@@ -159,6 +159,41 @@ msgstr ""
 "  Tomi Juntunen https://launchpad.net/~tojuntu\n"
 "  Tommi Saira https://launchpad.net/~tommisaira"
 
+msgid "Print version information and exit"
+msgstr "Näytä ohjelman versio."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna tai välilehti"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr "_Asetukset"
 
@@ -264,9 +299,6 @@ msgstr "Käsittele ja järjestä tiedostoja"
 
 msgid "_About Files"
 msgstr "_Tietoja - Tiedostot"
-
-msgid "Show the version of the program."
-msgstr "Näytä ohjelman versio."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -473,10 +505,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Sovellus"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Toiminnot"
 
@@ -599,26 +627,6 @@ msgstr "Etsi nykyisestä kansiosta"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Uusi ikkuna"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Sulje ikkuna tai välilehti"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Pikanäppäimet"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Näytä ohje"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Lopeta"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Tiedoston nimi ei voi sisältää merkkiä “/”"

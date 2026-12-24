@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME"
 
+msgid "Print version information and exit"
+msgstr "In thông tin phiên bản và thoát"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Phím tắt bàn phím"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hiển thị trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Đóng thanh"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
 msgid "_Preferences"
 msgstr "Tuỳ chọn"
 
@@ -297,9 +332,6 @@ msgstr "Chưa đặt phông chữ"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Đặt thư mục làm việc"
 
@@ -336,18 +368,6 @@ msgid "New Window"
 msgstr "Cửa sổ mới"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Hộp Lệnh"
 
@@ -382,10 +402,6 @@ msgstr "Thanh"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Thanh mới"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Đóng thanh"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

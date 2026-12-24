@@ -148,6 +148,41 @@ msgstr ""
 "  * Christopher R. Gabriel\n"
 "  * i revisori del Translator Project http://www.linux.it/tp/"
 
+msgid "Print version information and exit"
+msgstr "Mostra la versione del programma."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra o la scheda"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr "Preferen_ze"
 
@@ -253,9 +288,6 @@ msgstr "Accede ai file e li organizza"
 
 msgid "_About Files"
 msgstr "I_nformazioni su File"
-
-msgid "Show the version of the program."
-msgstr "Mostra la versione del programma."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -462,10 +494,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Applicazione"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Azioni"
 
@@ -588,26 +616,6 @@ msgstr "Cerca nella cartella attuale"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nuova finestra"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Chiude la finestra o la scheda"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Scorciatoie"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostra l'aiuto"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Esce"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "I nomi dei file non possono contenere «/»"

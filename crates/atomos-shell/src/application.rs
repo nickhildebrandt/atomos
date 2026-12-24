@@ -94,7 +94,7 @@ pub fn run() -> glib::ExitCode {
     // The person's settings the unit handed it, judged before they are
     // read.
     let handed = Handed::judged();
-    translate_from(Path::new(LOCALE_DIRECTORY));
+    translation::bind_or_warn(DOMAIN, Path::new(LOCALE_DIRECTORY));
     // The private protocol's connection, its own beside GTK's to the same
     // socket: the compositor grants both the role of the unit the process
     // runs in.
@@ -141,19 +141,6 @@ pub fn ended(ran: glib::ExitCode) -> glib::ExitCode {
         glib::ExitCode::FAILURE
     } else {
         ran
-    }
-}
-
-/// Binds the shell's messages to the catalogues under `directory`. Where
-/// the binding is refused, the journal says so and the messages stay
-/// English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
     }
 }
 

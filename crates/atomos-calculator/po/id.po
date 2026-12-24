@@ -1973,6 +1973,41 @@ msgstr ""
 "Andika Triwidada, 2012, 2013, 2021, 2023-2026.\n"
 "Kukuh Syafaat, 2022-2024."
 
+msgid "Print version information and exit"
+msgstr "Tampilkan versi rilis"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Buka Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar Aplikasi"
+
 msgid "_Preferences"
 msgstr "_Preferensi"
 
@@ -2118,9 +2153,6 @@ msgstr "Pecahkan persamaan yang diberikan"
 msgid "Start with given equation"
 msgstr "Mulai dengan persamaan yang diberikan"
 
-msgid "Show release version"
-msgstr "Tampilkan versi rilis"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Satuan Sudut: %s"
@@ -2197,19 +2229,11 @@ msgid "Defined Variables"
 msgstr "Variabel yang Ditetapkan"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Umum"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Buka Jendela Baru"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2223,26 +2247,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Keluar Aplikasi"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Tampilkan Bantuan"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Buka Menu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Tampilkan Preferensi"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Pintasan Papan Tik"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

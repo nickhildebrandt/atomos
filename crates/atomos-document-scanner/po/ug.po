@@ -288,6 +288,41 @@ msgstr ""
 " Gheyret Kenji <gheyret@gmail.com>\n"
 "ئابدۇقادىر ئابلىز <sahranbay@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "نەشرىنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "تىزىملىك ئاچ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
 
@@ -392,9 +427,6 @@ msgstr "سۈرەت ۋە پۈتۈكنى رەقەملەشتۈرۈپ كومپيۇت
 
 msgid "_About Document Scanner"
 msgstr "پۈتۈك تارىغۇچ ھەققىدە(_A)"
-
-msgid "Show release version"
-msgstr "نەشرىنى كۆرسەت"
 
 msgid "Searching for Scanners…"
 msgstr "تارىغۇچنى ئىزدەۋاتىدۇ…"
@@ -526,10 +558,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "ئادەتتىكى"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "تاراۋاتىدۇ"
 
@@ -540,26 +568,6 @@ msgstr "پۈتۈك ئۆزگەرتىش"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "پۈتۈك باشقۇرۇش"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "تىزىملىك ئاچ"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "مايىللىقنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسى"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "چېكىن"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -604,10 +612,6 @@ msgstr "يېڭى پۈتۈك باشلايدۇ"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "تارىغان پۈتۈكنى ساقلايدۇ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
