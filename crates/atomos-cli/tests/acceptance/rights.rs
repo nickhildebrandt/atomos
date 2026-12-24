@@ -8,6 +8,7 @@ use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use super::building::plane_written;
 use super::vaulted::{PASSPHRASE, atomos_typed};
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
@@ -35,6 +36,9 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> PathBuf {
     // acknowledges.
     acknowledging(at, "bounded.atomos.yaml", BY_STICK);
     let dora = admitted_holding_diagnostics(at, "dora", "bounded");
+    // Two administrators: the project is managed, its plane on its one
+    // machine.
+    plane_written(at, "bounded");
     let listed = std::fs::read_to_string(&project).expect("the project");
     assert!(
         listed.contains("      - right: diagnostics\n        machines:\n          - bounded\n"),

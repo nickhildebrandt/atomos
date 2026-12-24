@@ -672,6 +672,35 @@ pub(crate) fn started_from(at: &Path) -> PathBuf {
     at.join("started-from.qcow2")
 }
 
+/// The project in `at` managed with its plane on `machine`, one of its
+/// machines, whose file is `<machine>.atomos.yaml` there: a project of two
+/// administrators or more is managed and writes where its plane runs
+/// (Q-511, Q-515), and the plane's machine never sleeps, so the `sleep`
+/// line of its file goes. The plane is written before the administrators,
+/// to which a test may add an entry by hand, where the project handed over
+/// from a build before does not write it already.
+pub(crate) fn plane_written(at: &Path, machine: &str) {
+    let file = at.join(format!("{machine}.atomos.yaml"));
+    let text = std::fs::read_to_string(&file).expect("the machine");
+    let kept: String = text
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("sleep: allowed"))
+        .collect();
+    assert_ne!(kept, text, "its file allows it to sleep: {text}");
+    std::fs::write(&file, kept).expect("written");
+    let project = at.join(atomos_config::project::FILE);
+    let text = std::fs::read_to_string(&project).expect("the project");
+    let plane = format!("plane: {machine}  # a project of two administrators is managed\n");
+    if text.contains(&format!("\n{plane}")) {
+        return;
+    }
+    let text = match text.find("\nadministrators:\n") {
+        Some(at) => format!("{}\n{plane}{}", &text[..at], &text[at + 1..]),
+        None => format!("{text}{plane}"),
+    };
+    std::fs::write(&project, text).expect("written");
+}
+
 /// `described`, the machine built in `at`, held to the floor its image
 /// carries in its world (Q-513, decision 0099), as `atomos test` holds a
 /// machine to it: its memory raised to the floor's, and a blank `NVMe` disk

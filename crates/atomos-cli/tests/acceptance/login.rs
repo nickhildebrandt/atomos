@@ -13,7 +13,7 @@ use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
-use super::building::{build_from, enrolled_firmware, its_raw_disk, started_from};
+use super::building::{build_from, enrolled_firmware, its_raw_disk, on_its_floor, started_from};
 use super::kept::with_ssh_forwarded;
 use super::vm::changed_in_its_project;
 use crate::common::fixtures::edited;
@@ -243,13 +243,18 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
-            &machine::Machine {
-                memory,
-                disks: vec![booted_from(&started_from(at))],
-                cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
-                ports: vec![asked(at)],
-                ..described(at)
-            },
+            // On its image's floor: a plane's, where `told` made its
+            // project a managed one.
+            &on_its_floor(
+                at,
+                machine::Machine {
+                    memory,
+                    disks: vec![booted_from(&started_from(at))],
+                    cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
+                    ports: vec![asked(at)],
+                    ..described(at)
+                },
+            ),
         )
     });
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));

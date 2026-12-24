@@ -144,8 +144,9 @@ mod tests {
     /// Verifies: REQ-CI-42. Technique: partition (a module at the top, one
     /// in a directory's `mod.rs`, one under a raw string, one indented in an
     /// inline module, one of another visibility, one whose value is no
-    /// string, a file that does not lex, a file that is no Rust). Oracle:
-    /// specification -- a module declares `pub const ID: ModuleId =
+    /// string, three whose `ModuleId::new` is handed its id bare, in brackets
+    /// or beside a second, a file that does not lex, a file that is no Rust).
+    /// Oracle: specification -- a module declares `pub const ID: ModuleId =
     /// ModuleId::new("<id>");` among its own items.
     #[test]
     fn a_module_is_a_file_whose_own_items_declare_its_id_as_a_string() {
@@ -174,6 +175,12 @@ mod tests {
             (
                 "crates/atomos-modules/src/computed.rs",
                 "pub const ID: &str = \"plain\";\npub const ID: ModuleId = ModuleId::new(concat!(\"a\", \"b\"));\npub const ID: ModuleId;\n",
+            ),
+            (
+                "crates/atomos-modules/src/argued.rs",
+                "pub const ID: ModuleId = ModuleId::new \"bare\";\n\
+                 pub const ID: ModuleId = ModuleId::new[\"square\"];\n\
+                 pub const ID: ModuleId = ModuleId::new(\"one\", \"two\");\n",
             ),
             (
                 "crates/atomos-modules/src/byte.rs",
