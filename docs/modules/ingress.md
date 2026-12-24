@@ -17,7 +17,9 @@ What the build writes:
 
 - **The object**, `/usr/lib/atomos/xdp/ingress.o`: the program's C sources,
   which `atomos-ingress` carries (`crates/atomos-ingress/data/xdp`), compiled by
-  Debian's `clang-19` in the build facility
+  the compiler its one record names (`xdp::layout::COMPILER`: the package,
+  its path, its release, and the SHA-256 of the object it makes) in the
+  build facility
   ([decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md))
   with `-target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra -Werror
   -mllvm -no-stack-slot-sharing` -- no spilled register's stack slot
@@ -26,7 +28,13 @@ What the build writes:
   environment of its own that never becomes the image. The result is kept
   under the hash of this module's code, the sources, the arguments and
   every package of the environment by version and checksum: the same
-  inputs give the same bytes, and a second build compiles nothing.
+  inputs give the same bytes, and a second build compiles nothing. The
+  environment's compiler is held to the record's release before it
+  compiles, and the object to the record's digest before it is kept or
+  laid; a move of the compiler is a change of the record and of the two
+  cells of `ci/oracles.tsv` its test holds to the record's path, in one
+  commit (the host's `clang-19` of `ci/tools.tsv` is 04-basesdk's to
+  replace).
 - **The account** `atomos-ingress` and **its BPF file system**,
   `run-atomos\x2dingress-bpf.mount` at `/run/atomos-ingress/bpf`
   (`nodev,nosuid,noexec`, mode 0750, owned by the account): the program,
@@ -174,12 +182,12 @@ advertisements are the ruleset's.
 
 ## Prerequisites
 
-[`apt`](apt.md) lays the facility's environment and installs `clang-19`
-into it as it installs an image's packages, every one from the verified
-indexes; [`systemd-unit`](systemd-unit.md) writes the unit under its
-baseline, and [`account`](account.md) the system account.
-`atomos-ingress` is put into the image by the build, as every program
-atomos ships is.
+[`apt`](apt.md) lays the facility's environment and installs the
+compiler's package the record names into it as it installs an image's
+packages, every one from the verified indexes;
+[`systemd-unit`](systemd-unit.md) writes the unit under its baseline,
+and [`account`](account.md) the system account. `atomos-ingress` is put
+into the image by the build, as every program atomos ships is.
 
 ## Declared ports
 
@@ -218,12 +226,12 @@ where dm-verity holds the object as it holds the loader.
 
 | Test | Level | What it proves |
 | --- | --- | --- |
-| `ingress::tests` (unit) | L1 | The object compiled once in the facility and kept, or laid from the store without a compile; a compile whose SHA-256 is not the pinned one refused, naming both, and never kept; every refusal says what it was doing; the key moves with every package, with the module's code and with the pin; the one compile command |
+| `ingress::tests` (unit) | L1 | The object compiled once in the facility and kept, or laid from the store without a compile; the environment's compiler of another release than the record's, one the environment does not hold, and a version Debian's rule does not read refused before anything is compiled, each naming what it found; a compile whose SHA-256 is not the record's refused, naming both, and never kept; every refusal says what it was doing; the key moves with every package, with the module's code and with the pin; the one compile command |
 | `tests/ingress.rs` and `ingress::tests` | L1 | The units a router and a client get: the loader, one per network, the assessment, the clients' unit where DHCP is limited; the commands, the account and the two capabilities, no address family, the device each is bound to, the clients' notify, watchdog, restarts and hidden paths, the loader and the assessment checks of the boot, the udev rule by name and by card, the BPF file system's mount; a machine on no network gets nothing |
-| `clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice` (oracle) | L2 | Debian's clang compiles the sources by the module's own command to an ELF object for BPF, the same bytes in two directories, naming neither |
+| `clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice` (oracle) | L2 | The record's compiler compiles the sources by the module's own command to an ELF object for BPF, the same bytes in two directories, naming neither |
 | `systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings` (oracle) | L2 | The three units as the build writes them score under their ceilings |
 | `every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in` (oracle) | L2 | Every link file Debian's udev and systemd ship that asks no virtual kind -- the default, and USB cards' own -- is one the build drops the VLAN offload's drop-in beside |
-| `atomos-ingress` `tests/object.rs` (oracle) | L2 | The object defines the maps and the program the loader asks for, as aya's own reader reads it, and its digest is the pinned one |
+| `atomos-ingress` `tests/object.rs` (oracle) | L2 | The record's compiler on the machine is the record's release; the object defines the maps and the program the loader asks for, as aya's own reader reads it, and its digest is the one the record holds; and the oracle groups that compile it need the record's compiler (unit) |
 | `atomos-ingress` `program`, `assessment`, `xdp::ports`, `xdp::links` (unit, property) | L1 | Against a stand-in kernel that refuses as Linux does: a network entered at (interface, VID) and taken from any other; a port linked once, whatever networks share it, natively or generically; a bond's networks and a VLAN on it judged on its cards, found by `lower_*` and by the identity the binding names; a link the kernel no longer runs linked again; each class of the assessment, and the boot's check failed for the version's alone; the last network's detach unlinking its port and no other; the statement written after the program protects, withdrawn first; the loader's unload taking every pin; a link's interface read off its descriptor's information |
 | `atomos-ingress` `protected` (unit, property) and `read_protection` (fuzz) | L1 | A statement read back as written, and every other text refused; written whole and readable by everybody, and withdrawn |
 | `atomos-ingress` `clients`, `xdp::leases` (unit, property) and `read_kea_leases` (fuzz) | L1 | Each network's Kea's lease file read as Kea reads it, the last line of an address its lease; the clients told per network, the table holding those and no other; the next round at a Kea's next write, the first lease's end or half the watchdog; ready told after the first round written, alive after each; the directory watched from above until it is made |

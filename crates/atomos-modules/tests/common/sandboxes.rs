@@ -15,6 +15,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use atomos_ingress::xdp::layout::COMPILER;
 use atomos_modulekit::download::{Downloads, Pin};
 use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned};
 use atomos_modulekit::module::{Error, ModuleId};
@@ -152,10 +153,12 @@ impl Sandbox for Nothing {
     }
 }
 
-/// A build facility that builds nothing: every package named is there, and
-/// what is asked to be built was built already -- the two modules and a
-/// program of OpenZFS, and the XDP program's object, a few bytes each -- and
-/// is signed by a mark at its end.
+/// A build facility that builds nothing: every package named is there --
+/// the XDP program's compiler at the release `atomos-ingress`'s record
+/// names, every other at version 1 -- and what is asked to be built was
+/// built already -- the two modules and a program of OpenZFS, and the XDP
+/// program's object, a few bytes each -- and is signed by a mark at its
+/// end.
 pub(crate) struct StandIn;
 
 impl Facility for StandIn {
@@ -164,7 +167,11 @@ impl Facility for StandIn {
             .iter()
             .map(|name| Package {
                 name: name.clone(),
-                version: "1".to_owned(),
+                version: if *name == COMPILER.package {
+                    format!("{}-1", COMPILER.release)
+                } else {
+                    "1".to_owned()
+                },
                 architecture: "amd64".to_owned(),
                 sha256: String::new(),
             })
