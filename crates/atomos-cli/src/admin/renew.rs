@@ -34,15 +34,15 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_config::edit::Replacement;
+use atomos_config::schema::administrators::change::{self, Admission, Change};
 use atomos_output::{Output, Summary};
 use atomos_secret::SecretBox;
-use atomos_vault::administrator::{self, Administrator, PrivateKey, PublicKey};
+use atomos_vault::administrator::{self, Administrator, Day, PrivateKey, PublicKey};
 use atomos_vault::project;
 
 use super::{
-    PRIVATE, READABLE, Recipient, Undoing, admitted_in, applied, directory_of, file_name,
-    public_file, read, readable, recipients_of, recovery, renewed_in, same_recipients, taken_away,
-    today, without_renewals,
+    PRIVATE, READABLE, Recipient, Undoing, applied, directory_of, file_name, public_file, read,
+    readable, recipients_of, recovery, same_recipients, taken_away,
 };
 use crate::vault::{self, Asking};
 
@@ -390,7 +390,7 @@ fn renewed(
 ) -> Result<Renewed, Error> {
     let listed = &read.administrators;
     let display = project.display().to_string();
-    let today = today();
+    let today = Day::today();
     record.renews_on(today)?;
     let next = Administrator {
         name: record.name.clone(),
@@ -400,9 +400,9 @@ fn renewed(
     };
     let original = crate::reading::hand_written(project)?;
     let signature = next.renewed_with(old)?.to_string();
-    let mut source = renewed_in(&original, &record.name, record, &signature, &next)?;
     // Those the person admitted, admitted again by the new key, over their
     // entries as they are now: the old key signs nothing from today.
+    let mut readmitted: Vec<(String, String)> = Vec::new();
     for entry in listed {
         let admitter = entry.admitted.as_ref().map(|by| by.by.value.as_str());
         if admitter != Some(record.name.as_str()) || entry.name.value == record.name {
@@ -412,12 +412,30 @@ fn renewed(
         let admission = theirs
             .admitted_by(new, &read.appointment(&display, entry)?)?
             .to_string();
-        source = admitted_in(&source, &theirs.name, (&record.name, &admission), None)?;
-        source = without_renewals(&source, &theirs.name)?;
+        readmitted.push((theirs.name, admission));
     }
+    let mut changes = vec![Change::Renewed {
+        name: &record.name,
+        previous: record,
+        next: &next,
+        signature: &signature,
+    }];
+    for (name, admission) in &readmitted {
+        changes.push(Change::Admitted {
+            name,
+            admission: Admission {
+                by: &record.name,
+                signature: admission,
+                appointment: None,
+            },
+        });
+        changes.push(Change::Unchained { name });
+    }
+    let source = change::changed(&original, &changes)?;
     // The recovery key, where the person vouched for it, vouched for again
     // by the new key.
-    source = recovery::vouched_again(source, (project, read), &record.name, (&record.name, new))?;
+    let source =
+        recovery::vouched_again(source, (project, read), &record.name, (&record.name, new))?;
     readable(project, &source)?;
     if !owner(project, read, record) {
         return Ok(Renewed {
