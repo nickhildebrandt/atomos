@@ -7,7 +7,9 @@
 //! session locked; a second lock is refused while one holds it; and every
 //! change is recorded in systemd's store, so that a compositor that comes
 //! back to a session not known to be unlocked starts locked
-//! (`atomos_compositor::lock_record`, the security review's S3).
+//! (`atomos_compositor::lock_record`, the security review's S3). A window
+//! of the lock's role, suspended in the dark, is shown again only as it
+//! draws after its return, as the greeter's is.
 
 mod common;
 
@@ -27,6 +29,9 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat};
 
 use common::desktop::{active, held};
+use common::returns::{
+    dark_until_suspended_and_lit, darkening_session, shown_full, withheld_until_it_draws,
+};
 use common::world::{
     Guest, World, background, drawn, heard_by, id, near, passed, surface_location,
 };
@@ -774,4 +779,17 @@ fn a_record_that_cannot_be_written_is_said() {
             "{lines:?}"
         );
     }
+}
+
+/// Verifies: R22.29. Technique: state-transition. Oracle: specification --
+/// the lock's role is the greeter's here (`desktop::occlusion`, "Drawn
+/// anew"): its old picture is never shown on a return.
+#[test]
+fn a_lock_s_window_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return() {
+    let (session, clock) = darkening_session();
+    let mut world = World::shell_stepped(session, ShellRole::Lock, clock);
+    let (window, size) = shown_full(&mut world, RED);
+    assert_eq!(world.pixel(160, 120), RED_READ);
+    dark_until_suspended_and_lit(&mut world);
+    withheld_until_it_draws(&mut world, &window, size, RED_READ);
 }

@@ -246,7 +246,7 @@ pub(crate) fn fixed_clock() -> atomos_greeter::clock::Now {
 pub(crate) struct Rig {
     pub(crate) window: Window,
     /// Held: the window reaches it only weakly.
-    _greeter: Greeter,
+    pub(crate) greeter: Greeter,
     pub(crate) peer: Peer,
     pub(crate) said: Said,
     pub(crate) finished: Rc<RefCell<Vec<Finish>>>,
@@ -266,8 +266,29 @@ impl Rig {
 
     /// The greeter started on `stream`, `peer` its daemon.
     pub(crate) fn on(peer: Peer, stream: UnixStream, within: Duration) -> Self {
+        Self::shown(peer, stream, within, None)
+    }
+
+    /// The greeter started, its daemon given an answer's timeout to reply,
+    /// its window shown on `display` rather than the harness's.
+    pub(crate) fn on_display(display: &gtk::gdk::Display) -> Self {
+        let (peer, stream) = Peer::pair();
+        Self::shown(peer, stream, Timeout::Answer.duration(), Some(display))
+    }
+
+    /// The greeter started on `stream`, `peer` its daemon, its window on
+    /// `display` where one is named.
+    fn shown(
+        peer: Peer,
+        stream: UnixStream,
+        within: Duration,
+        display: Option<&gtk::gdk::Display>,
+    ) -> Self {
         styled();
         let window = Window::new();
+        if let Some(display) = display {
+            window.set_display(display);
+        }
         window.follow_clock(fixed_clock());
         let said = Said::default();
         let finished: Rc<RefCell<Vec<Finish>>> = Rc::default();
@@ -280,7 +301,7 @@ impl Rig {
         greeter.start();
         Self {
             window,
-            _greeter: greeter,
+            greeter,
             peer,
             said,
             finished,
