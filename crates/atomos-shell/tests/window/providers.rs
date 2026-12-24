@@ -995,6 +995,12 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     assert_eq!(provided.sections().n_items(), 0);
     // Items that do not read are passed over, those held kept.
     provided.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
+    // The same items said again -- the answer to the first ask, crossing
+    // the provider's first signal -- keep the rows shown: their objects
+    // stay, and no row is made again.
+    let shown = provided.live_items().item(0);
+    provided.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
+    assert_eq!(provided.live_items().item(0), shown);
     provided.told(Kind::LiveItems, CLOCKS, &("not a list",).to_variant());
     provided.told(Kind::LiveItems, CLOCKS, &().to_variant());
     assert_eq!(provided.live_items().n_items(), 1);

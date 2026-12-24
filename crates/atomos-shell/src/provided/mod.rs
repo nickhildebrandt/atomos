@@ -254,7 +254,10 @@ impl Provided {
     }
 
     /// `items` of `kind` the provider named `provider` holds from now on,
-    /// and the list shown again.
+    /// and the list shown again; the items it holds already leave the list
+    /// as it is. The answer to the first ask can cross the provider's
+    /// first `ItemsChanged` and say the same: its rows were made again for
+    /// nothing, the ones shown taken from the bar.
     pub fn set_items(&self, kind: Kind, provider: &str, items: Vec<Item>) {
         let imp = self.imp();
         let held = match kind {
@@ -262,6 +265,9 @@ impl Provided {
             _ => &imp.live,
         };
         let mut held = held.borrow_mut();
+        if held.get(provider).map_or(&[][..], Vec::as_slice) == items.as_slice() {
+            return;
+        }
         if items.is_empty() {
             held.remove(provider);
         } else {
