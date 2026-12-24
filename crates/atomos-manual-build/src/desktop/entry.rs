@@ -3,78 +3,82 @@
 //! An app's desktop entry with its translations merged in, as GNU gettext's
 //! `msgfmt --desktop` merges them -- written by atomos's own code, since no
 //! build of atomos's runs a program (§3, decision 0105), and held to
-//! `msgfmt` byte for byte by an oracle test.
+//! `msgfmt` byte for byte by an oracle test over every app's template.
 //!
-//! What `msgfmt` 0.23 does, read from its output (the oracle holds the
-//! rest):
-//!
-//! - **Every key line** `Key = value` is written `Key=value`: the key's
-//!   trailing blanks and the value's leading ones dropped, the value as it
-//!   was written. Every other line -- a group header, a comment, a blank
-//!   line -- is copied as it is.
-//! - **A translatable key** -- [`KEYS`], the Desktop Entry Specification's
-//!   localestrings `xgettext` extracts -- is looked up by its value,
-//!   unescaped, in each language's catalogue, in the order `LINGUAS` names
-//!   the languages; each translation found, neither fuzzy nor empty, is
-//!   written as `Key[language]=` before the key's own line, escaped.
-//! - **Escaping** is the specification's: a newline `\n`, a carriage
-//!   return `\r`, a backslash `\\`, and a blank that begins the value --
-//!   a space `\s`, a tab `\t`; a tab or a space within it is written as it
-//!   is. In a list (`Keywords`), a backslash before `;` stays as it is: it
-//!   escapes the separator.
+//! The template is read by the one reader of desktop entries
+//! (`atomos_desktop_entry::entry`, decision 0342), held to the Desktop
+//! Entry Specification, and written back by its writer: a key's line
+//! `Key=value` -- the blanks around `=` dropped, the value as it was
+//! written -- as `msgfmt` 0.23 writes it, and every other line as it was
+//! but where the writer normalises it and `msgfmt` copies it as it stands:
+//! the blanks before a comment or a group's header and after the header, a
+//! line of blanks alone, a carriage return before a line feed, a last line
+//! without its line feed. No app's template holds such a line; the oracle
+//! test's equality holds for the templates as they are. Before the line of each
+//! key a translation gives a value of (`entry::Localised`: `Name`,
+//! `GenericName`, `Comment`, `Keywords`), each language's translation of
+//! its message is written as `Key[language]=`, in the order `LINGUAS`
+//! names the languages: the message the value is, a list whole, looked up
+//! in the language's catalogue, a translation found neither fuzzy nor
+//! empty, escaped as `msgfmt` escapes a value (`keyfile::Value`'s
+//! writers): a blank that begins it, every line break and backslash.
 
-use std::fmt::Write as _;
-
+use atomos_desktop_entry::entry;
+use atomos_desktop_entry::keyfile::{Pair, Unwritable};
 use atomos_gettext::Catalogue;
 
-/// The keys whose values are translated: the localestrings of the Desktop
-/// Entry Specification that `xgettext` extracts, and `msgfmt --desktop`
-/// merges, by default.
-pub(super) const KEYS: [&str; 4] = ["Name", "GenericName", "Comment", "Keywords"];
-
-/// The key whose value is a list of strings, each closed by `;`.
-const LIST: &str = "Keywords";
+/// Why a template could not be merged.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum Error {
+    /// The template is no desktop entry the specification allows.
+    #[error("the template is no desktop entry")]
+    Template(#[source] entry::Error),
+    /// A translation that cannot be written as a value of its key.
+    #[error("the {language} translation of {key} cannot be written")]
+    Translation {
+        /// The language.
+        language: String,
+        /// The key.
+        key: &'static str,
+        /// Why.
+        #[source]
+        source: Unwritable,
+    },
+}
 
 /// The entry `template` with every translation of `languages` merged in:
 /// each language by its code, with its catalogue, in the order given.
-pub(super) fn merged(template: &str, languages: &[(String, Catalogue)]) -> String {
-    let mut out = String::with_capacity(template.len());
-    for line in template.split_inclusive('\n') {
-        let (text, end) = line
-            .strip_suffix('\n')
-            .map_or((line, ""), |text| (text, "\n"));
-        let Some((key, value)) = key_line(text) else {
-            out.push_str(line);
+///
+/// # Errors
+///
+/// [`Error`] where the template is no desktop entry, or a translation
+/// cannot be written as its key's value.
+pub(super) fn merged(template: &str, languages: &[(String, Catalogue)]) -> Result<String, Error> {
+    let entry = entry::read(template).map_err(Error::Template)?;
+    let mut merged = entry.key_file().clone();
+    // From the last key to the first, and each key's languages from the
+    // last, so that every line is put before its key's line where the
+    // template has it, and the languages stand in their order.
+    for message in entry.messages().iter().rev() {
+        if message.text.is_empty() {
             continue;
-        };
-        if KEYS.contains(&key) && !value.is_empty() {
-            let original = unescaped(value);
-            for (language, catalogue) in languages {
-                if let Some(translation) = translated(catalogue, &original) {
-                    let _ = writeln!(
-                        out,
-                        "{key}[{language}]={}",
-                        escaped(translation, key == LIST)
-                    );
-                }
-            }
         }
-        let _ = write!(out, "{key}={value}{end}");
+        let key = message.key.word();
+        for (language, catalogue) in languages.iter().rev() {
+            let Some(translation) = translated(catalogue, &message.text) else {
+                continue;
+            };
+            let refused = |source| Error::Translation {
+                language: language.clone(),
+                key,
+                source,
+            };
+            let value = message.key.value(translation).map_err(refused)?;
+            let line = Pair::new(key, Some(language), value).map_err(refused)?;
+            merged.insert(message.line, line).map_err(refused)?;
+        }
     }
-    out
-}
-
-/// A line's key and value where it is a key line: neither a comment nor a
-/// group header, with `=` in it.
-fn key_line(text: &str) -> Option<(&str, &str)> {
-    if text.starts_with('#') || text.starts_with('[') {
-        return None;
-    }
-    let (key, value) = text.split_once('=')?;
-    Some((
-        key.trim_end_matches([' ', '\t']),
-        value.trim_start_matches([' ', '\t']),
-    ))
+    Ok(merged.to_string())
 }
 
 /// The translation of `original` in `catalogue`: an entry without a context
@@ -90,61 +94,12 @@ fn translated<'a>(catalogue: &'a Catalogue, original: &str) -> Option<&'a str> {
         .filter(|translation| !translation.is_empty())
 }
 
-/// A value as the specification reads it: `\s`, `\n`, `\t`, `\r` and `\\`
-/// unescaped, and any other backslash -- the list separator's `\;` among
-/// them -- kept with what follows it, as the catalogue's original has it.
-fn unescaped(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    let mut characters = value.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            out.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('s') => out.push(' '),
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some('r') => out.push('\r'),
-            // `\\`, and a backslash that ends the value.
-            Some('\\') | None => out.push('\\'),
-            Some(other) => {
-                out.push('\\');
-                out.push(other);
-            }
-        }
-    }
-    out
-}
-
-/// A translation written as a value: see the module's escaping.
-fn escaped(translation: &str, list: bool) -> String {
-    let mut out = String::with_capacity(translation.len());
-    let mut characters = translation.chars().peekable();
-    let mut first = true;
-    while let Some(character) = characters.next() {
-        match character {
-            ' ' if first => out.push_str("\\s"),
-            '\t' if first => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\\' if list && characters.peek() == Some(&';') => {
-                out.push_str("\\;");
-                characters.next();
-            }
-            '\\' => out.push_str("\\\\"),
-            other => out.push(other),
-        }
-        first = false;
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
+    use atomos_desktop_entry::keyfile::Unwritable;
     use atomos_gettext::{Catalogue, Entry};
 
-    use super::{escaped, merged, unescaped};
+    use super::{Error, merged};
 
     fn catalogue(entries: &[(&str, &str, bool)]) -> Catalogue {
         Catalogue {
@@ -160,54 +115,87 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SEC-19, REQ-SEC-20. Technique: scenario. Oracle: specification.
     #[test]
     fn each_translatable_key_gains_its_languages_before_it_in_their_order() {
-        let template = "# a comment\n[Desktop Entry]\n\nName=Calculator\nComment = Count\n\
-                        Keywords=sum;add\\;more;\nExec=atomos-calculator\nIcon=Calculator\n";
+        // Technique: equivalence partitioning over the keys a translation
+        // gives a value of and a catalogue's entries; oracle: msgfmt
+        // --desktop's merge (the oracle test holds every app's to it).
+        let template = "# a comment\n[Desktop Entry]\nType=Application\n\nName=Calculator\n\
+                        Comment = Count\nKeywords=sum;add\\;more;\nExec=atomos-calculator\n\
+                        Icon=Calculator\nActions=new;\n[Desktop Action new]\nName=New\nExec=n\n";
         let german = catalogue(&[
-            ("Calculator", "Rechner", false),
+            ("Calculator", " Rechner", false),
             ("Count", "Z\u{e4}hlen", true),
             ("sum;add\\;more;", "Summe;mehr\\;dazu;", false),
             ("Calculator ", "unused", false),
+            ("New", "Neu", false),
         ]);
         let french = catalogue(&[("Calculator", "Calculatrice", false), ("Count", "", false)]);
         let languages = [("fr".to_owned(), french), ("de".to_owned(), german)];
         assert_eq!(
-            merged(template, &languages),
-            "# a comment\n[Desktop Entry]\n\nName[fr]=Calculatrice\nName[de]=Rechner\n\
-             Name=Calculator\nComment=Count\nKeywords[de]=Summe;mehr\\;dazu;\n\
-             Keywords=sum;add\\;more;\nExec=atomos-calculator\nIcon=Calculator\n"
+            merged(template, &languages).as_deref(),
+            Ok(
+                "# a comment\n[Desktop Entry]\nType=Application\n\nName[fr]=Calculatrice\n\
+                Name[de]=\\sRechner\nName=Calculator\nComment=Count\n\
+                Keywords[de]=Summe;mehr\\;dazu;\nKeywords=sum;add\\;more;\n\
+                Exec=atomos-calculator\nIcon=Calculator\nActions=new;\n[Desktop Action new]\n\
+                Name[de]=Neu\nName=New\nExec=n\n"
+            )
         );
     }
 
+    /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
+    /// The lines the writer normalises where `msgfmt` copies them.
     #[test]
-    fn a_key_line_is_written_trimmed_and_a_line_without_a_key_as_it_is() {
+    fn the_blanks_around_a_line_and_its_end_are_written_as_the_writer_writes_them() {
         assert_eq!(
             merged(
-                "X-Other = x \nno key here\nName=\n[Group]",
-                &[("de".to_owned(), catalogue(&[("", "header", false)]))]
+                "[Desktop Entry]  \r\n  # a note\n \t\nType=Application\nName=a\nExec=x",
+                &[]
             ),
-            "X-Other=x \nno key here\nName=\n[Group]"
+            Ok("[Desktop Entry]\n# a note\n\nType=Application\nName=a\nExec=x\n".to_owned())
         );
-        // The last line without its newline keeps none.
-        assert_eq!(merged("Name=a", &[]), "Name=a");
     }
 
+    /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
     #[test]
-    fn a_value_is_unescaped_as_the_specification_reads_it() {
-        assert_eq!(unescaped("a\\sb\\nc\\td\\re\\\\f"), "a b\nc\td\re\\f");
-        assert_eq!(unescaped("k;l\\;m;"), "k;l\\;m;");
-        assert_eq!(unescaped("end\\"), "end\\");
-    }
-
-    #[test]
-    fn a_translation_is_escaped_as_msgfmt_escapes_it() {
+    fn a_key_line_is_written_trimmed_and_an_empty_message_is_not_translated() {
         assert_eq!(
-            escaped(" lead\ttab\nnl\\back ", false),
-            "\\slead\ttab\\nnl\\\\back "
+            merged(
+                "[Desktop Entry]\nType=Application\nExec=x\nX-Other = x \nName=\n[X-Group]",
+                &[("de".to_owned(), catalogue(&[("", "header", false)]))]
+            )
+            .as_deref(),
+            Ok("[Desktop Entry]\nType=Application\nExec=x\nX-Other=x \nName=\n[X-Group]\n")
         );
-        assert_eq!(escaped("\tlead\r\\;x", false), "\\tlead\\r\\\\;x");
-        assert_eq!(escaped("K\\a;L\\;M;", true), "K\\\\a;L\\;M;");
-        assert_eq!(escaped("", true), "");
+    }
+
+    /// Verifies: REQ-SEC-19, REQ-SEC-20. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_template_or_a_translation_that_does_not_read_back_is_refused() {
+        assert!(matches!(
+            merged("[Desktop Entry]\nno key here\n", &[]),
+            Err(Error::Template(_))
+        ));
+        let template = "[Desktop Entry]\nType=Application\nName=Calculator\nExec=x\n";
+        let bell = catalogue(&[("Calculator", "Rechner\u{7}", false)]);
+        assert_eq!(
+            merged(template, &[("de".to_owned(), bell)]),
+            Err(Error::Translation {
+                language: "de".to_owned(),
+                key: "Name",
+                source: Unwritable::Control('\u{7}')
+            })
+        );
+        let plain = catalogue(&[("Calculator", "Rechner", false)]);
+        assert_eq!(
+            merged(template, &[("d e".to_owned(), plain)]),
+            Err(Error::Translation {
+                language: "d e".to_owned(),
+                key: "Name",
+                source: Unwritable::KeyName("Name[d e]".to_owned())
+            })
+        );
     }
 }

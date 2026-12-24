@@ -67,9 +67,6 @@ const TEMPLATE_PLURAL_FORMS: &str = "Plural-Forms: nplurals=INTEGER; plural=EXPR
 /// The first line of every file this test writes that takes a comment.
 const LICENCE_LINE: &str = "# SPDX-License-Identifier: GPL-3.0-or-later";
 
-/// The desktop entry keys `xgettext` extracts.
-const DESKTOP_KEYS: [&str; 4] = ["Name", "GenericName", "Comment", "Keywords"];
-
 /// The metainfo elements that are a message wherever they are, but under an
 /// element marked `translate="no"`.
 const METAINFO_ELEMENTS: [&str; 5] = ["name", "summary", "caption", "keyword", "developer_name"];
@@ -737,30 +734,22 @@ fn interface_definitions(template: &mut Template) {
     }
 }
 
-/// The desktop entry's messages: each key `xgettext` extracts, its value
-/// whole, the comment lines just before it its notes.
+/// The desktop entry's messages, read by the one reader of desktop entries
+/// (decision 0342): each key `xgettext` extracts, its value as `msgfmt`
+/// looks it up, a list whole, the comment lines just before it its notes.
 fn desktop_entry(template: &mut Template) {
     let path = data().join("de.ts13.atomos.DocumentScanner.desktop.in");
     let origin = path.display().to_string();
-    let mut comments: Vec<String> = Vec::new();
-    for line in text_of(&path).lines() {
-        let line = line.trim();
-        if let Some(comment) = line.strip_prefix('#') {
-            comments.extend(note_lines(comment));
-            continue;
-        }
-        let notes = std::mem::take(&mut comments);
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
+    let entry = atomos_desktop_entry::entry::read(&text_of(&path))
+        .unwrap_or_else(|error| panic!("{origin}: {}", atomos_error::said(&error)));
+    for message in entry.messages() {
+        let comments = entry.key_file().comments_above(message.line);
+        let source = Source {
+            identifier: message.text.clone(),
+            notes: comments.into_iter().flat_map(note_lines).collect(),
+            ..Source::default()
         };
-        if DESKTOP_KEYS.contains(&key.trim()) {
-            let source = Source {
-                identifier: value.trim().to_owned(),
-                notes,
-                ..Source::default()
-            };
-            template.add(&source, &origin);
-        }
+        template.add(&source, &origin);
     }
 }
 

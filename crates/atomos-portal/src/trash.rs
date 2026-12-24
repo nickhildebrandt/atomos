@@ -45,6 +45,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_desktop_entry::keyfile::{KeyFile, Value};
 use atomos_syscall::fs::{
     Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, mkdirat,
     openat, openat2, statat, unlinkat,
@@ -158,11 +159,9 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, data: &Path) -> Result<String,
     if trash_status.st_dev != status.st_dev {
         return Err(Error::Elsewhere);
     }
-    let record = format!(
-        "[Trash Info]\nPath={}\nDeletionDate={}\n",
-        escaped(path.as_os_str()),
-        jiff::ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S")
-    );
+    let deleted = jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%dT%H:%M:%S")
+        .to_string();
     for attempt in 1..=ATTEMPTS {
         let candidate = trash_name(name, attempt);
         let record_name = format!("{candidate}.trashinfo");
@@ -181,6 +180,7 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, data: &Path) -> Result<String,
             let _ = unlinkat(&information, record_name.as_str(), AtFlags::empty());
             Error::Unmoved(path.clone(), error)
         };
+        let record = record(path.as_os_str(), &deleted).map_err(unmoved)?;
         std::fs::File::from(written)
             .write_all(record.as_bytes())
             .map_err(unmoved)?;
@@ -277,6 +277,21 @@ fn trash_name(name: &OsStr, attempt: u32) -> String {
     }
 }
 
+/// The trash's record of `path`, deleted at `deleted`, as the Trash
+/// specification writes it, written by the one writer of the format
+/// (decision 0342).
+///
+/// # Errors
+///
+/// The writer's refusal of a line ([`atomos_desktop_entry::keyfile::Unwritable`]),
+/// which an escaped path and a date never make it.
+fn record(path: &OsStr, deleted: &str) -> Result<String, std::io::Error> {
+    let path = Value::from_string(&escaped(path)).map_err(std::io::Error::other)?;
+    let deleted = Value::from_string(deleted).map_err(std::io::Error::other)?;
+    let file = KeyFile::of_group("Trash Info", [("Path", path), ("DeletionDate", deleted)]);
+    Ok(file.map_err(std::io::Error::other)?.to_string())
+}
+
 /// `path` escaped as the Trash specification asks, as GLib escapes it
 /// (`g_uri_escape_string` with `/` allowed): every byte but the unreserved
 /// characters of RFC 3986 and `/` as `%XX`.
@@ -299,7 +314,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, escaped, trash_name, trashed};
+    use super::{Error, escaped, record, trash_name, trashed};
     use crate::caller::App;
 
     #[test]
@@ -320,6 +335,17 @@ mod tests {
             trashed(None, &App::Host, data.path()),
             Err(Error::Undescribed)
         ));
+    }
+
+    /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_record_is_the_trash_specification_s_written_by_the_one_writer() {
+        assert_eq!(
+            record(OsStr::new("/home/p/a b;c"), "2026-12-24T11:50:00")
+                .ok()
+                .as_deref(),
+            Some("[Trash Info]\nPath=/home/p/a%20b%3Bc\nDeletionDate=2026-12-24T11:50:00\n")
+        );
     }
 
     #[test]
