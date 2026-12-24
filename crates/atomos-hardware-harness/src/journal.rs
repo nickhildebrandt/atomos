@@ -40,7 +40,7 @@ pub const IDENTIFIER: &str = "atomos-hardware-harness";
 pub const fn priority(verdict: Verdict) -> u8 {
     match verdict {
         Verdict::Held | Verdict::Recorded => 6,
-        Verdict::Unmet | Verdict::Invalid => 4,
+        Verdict::Unmet | Verdict::Invalid | Verdict::Undecided => 4,
         Verdict::Failed => 3,
     }
 }
@@ -234,6 +234,7 @@ mod tests {
         assert_eq!(priority(Verdict::Recorded), 6);
         assert_eq!(priority(Verdict::Unmet), 4);
         assert_eq!(priority(Verdict::Invalid), 4);
+        assert_eq!(priority(Verdict::Undecided), 4);
         assert_eq!(priority(Verdict::Failed), 3);
         let mut bare = record();
         bare.measures.clear();

@@ -191,3 +191,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |
 | atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |
+| atomos-statistics | yes | yes | yes | no -- it reads no text and no bytes: its inputs are numbers, each refused where it is not finite, and its properties and simulations are its tests (decision 0343) |

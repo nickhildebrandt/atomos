@@ -7,7 +7,20 @@ coordinator's disposition of its review: the animation by its duration,
 motion latency in idle scenes, a retimed blank's frame excluded, and the
 commands in the CI folder; their grammar moved into the CI's driver with
 decision 0200's `cargo xtask`, 2026-12-22) · **Measurement:**
-[0160](../measurements/0160-the-fluidity-harness-on-vkms.md)
+[0160](../measurements/0160-the-fluidity-harness-on-vkms.md) ·
+**Amended by:** [0343](0343-the-statistics-of-every-measurement.md):
+every percentile by Hyndman and Fan's eighth definition in place of the
+nearest rank; input to latch's interval a confidence sequence, valid at
+whatever count a run stops, in place of the binomial interval of a fixed
+count; a latency claim measuring in recordings until its samples decide,
+its budget fixed by the refresh of the first valid recording that knows
+it, in place of the median of the recordings'; a recording invalid by
+FL-22 -- its vblank handlers late among the reasons, judged in each
+recording as before -- dropped and measured again, at most three times a
+run; an input left unanswered counted beyond the budget; and a run its
+samples do not decide said `undecided`, not read by its point, its stopped
+e-values multiplied with those of the claim's runs before it on the
+machine and image
 
 ## Context
 

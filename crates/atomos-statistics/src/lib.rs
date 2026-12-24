@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The statistics every measurement atomos judges is said in, each defined
+//! once (decision 0343): the CI's judge of a run's time, the bench's
+//! comparison of two versions, the fluidity harness's frames and latencies
+//! and the hardware harness's claims ask it, and none has an estimator of
+//! its own.
+//!
+//! - **A sample** ([`Sample`]) is one or more finite values, so that an
+//!   empty sample or a NaN cannot reach an estimator: each is refused, with
+//!   its place, where the sample is made.
+//! - **A level** ([`Level`]) -- a quantile's, a confidence -- is a
+//!   probability strictly between nought and one, refused where it is made
+//!   and, written as a percentage, where it is compiled.
+//! - **A quantile** is Hyndman and Fan's eighth definition
+//!   ([`Sample::quantile`]), the one they recommend: approximately
+//!   median-unbiased whatever the distribution, so that a percentile held
+//!   to a budget is read neither low nor high. Its median is the textbook
+//!   one, the mean of the two middle values of an even count.
+//! - **The spread** ([`Sample::spread`]) is the median absolute deviation
+//!   scaled to a normal distribution's standard deviation.
+//! - **Two versions are compared** ([`compared`]) by the Hodges-Lehmann
+//!   shift in the logarithm of time and the exact distribution-free
+//!   interval of the Wilcoxon-Mann-Whitney test (decision 0279, section 4);
+//!   the verdict is `same` only where the whole interval lies within the
+//!   least change that counts, and `undecided` where it reaches past it.
+//! - **A quantile against a budget** is judged sequentially
+//!   ([`QuantileSequence`], [`BudgetSequence`]): a confidence sequence that
+//!   holds the quantile at every sample at once, so that a run may stop as
+//!   soon as it lies wholly on one side of the budget, and a run continued
+//!   is the same test, not a second one (Howard and Ramdas, *Bernoulli*,
+//!   2022).
+//!
+//! The crate depends on nothing of this project, and of others on
+//! `thiserror`'s derive alone: it is a leaf every side of the workspace may
+//! reach.
+
+#![forbid(unsafe_code)]
+
+mod level;
+mod refused;
+mod runs;
+mod sample;
+mod sequence;
+mod shift;
+
+pub use level::Level;
+pub use refused::Refused;
+pub use runs::{Evidence, Runs};
+pub use sample::Sample;
+pub use sequence::{BudgetSequence, QuantileSequence, Standing};
+pub use shift::{Shift, Verdict, compared};

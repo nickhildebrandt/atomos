@@ -29,6 +29,10 @@ atomos-frametrace = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }
+# The statistics every measure is said in, defined once (decision 0343):
+# a claim's percentiles, and the latency's confidence sequence, by which a
+# latency claim measures until its samples decide it.
+atomos-statistics = { workspace = true }
 # uinput's requests, the one place atomos makes them (§3, decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).

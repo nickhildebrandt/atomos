@@ -639,6 +639,9 @@ fn moving(early_us: i64, late_us: i64) -> Scene {
     scene
 }
 
+/// Verifies: REQ-CI-633. Technique: scenario (a quick, a slow and a noisy
+/// trace, a key never marked). Oracle: specification (the budget a
+/// refresh and a millisecond; the handlers judged in each trace given).
 #[test]
 fn input_to_latch_is_held_to_its_budget() {
     let directory = place("latency");
@@ -659,6 +662,7 @@ fn input_to_latch_is_held_to_its_budget() {
         "5.000 ms [5.000 ms, none]",
         "17.667 ms: within, not decisively",
         "every scene as asked",
+        "Always-valid p-values",
     ] {
         assert!(passed.stdout.contains(line), "{line}: {}", passed.stdout);
     }
@@ -677,15 +681,50 @@ fn input_to_latch_is_held_to_its_budget() {
         noisy.to_str().expect("UTF-8"),
     ]);
     assert_eq!(again.code, Some(75), "{}", again.stdout);
+    // The handlers are judged in each run, as a run of an animation's are.
+    assert!(again.stdout.contains("noisy.trace:"), "{}", again.stdout);
+    // A trace that lost events is invalid on its own, said by its path.
+    let mut lossy = moving(5_000, 30);
+    lossy.account(1, 5);
+    let lossy = written(directory.path(), "lossy.trace", &lossy.text());
+    let lost = harness([
+        "latency",
+        "--input",
+        "motion",
+        quick.to_str().expect("UTF-8"),
+        lossy.to_str().expect("UTF-8"),
+    ]);
+    assert_eq!(lost.code, Some(75), "{}", lost.stdout);
+    assert!(lost.stdout.contains("lossy.trace:"), "{}", lost.stdout);
+    // A trace of no blank knows no refresh: no budget, nothing judged.
+    let mut blankless = Scene::new();
+    blankless
+        .mark(Scene::blank_us(0) - 500, "frametrace start")
+        .mark(Scene::blank_us(0), "frametrace input motion")
+        .mark(Scene::blank_us(1), "frametrace stop");
+    let blankless = written(directory.path(), "blankless.trace", &blankless.text());
+    let unjudged = harness([
+        "latency",
+        "--input",
+        "motion",
+        blankless.to_str().expect("UTF-8"),
+    ]);
+    assert_eq!(unjudged.code, Some(1), "{}", unjudged.stdout);
     assert!(
-        again.stdout.contains("invalid, recorded again"),
+        unjudged
+            .stdout
+            .lines()
+            .any(|line| line.contains("Always-valid p-values") && line.contains("not measured")),
         "{}",
-        again.stdout
+        unjudged.stdout
     );
     // No key was marked: nothing is measured, and nothing passes.
     let none = harness(["latency", "--input", "key", quick.to_str().expect("UTF-8")]);
     assert_eq!(none.code, Some(1), "{}", none.stdout);
-    assert!(none.stdout.contains("p95, 95 % interval") && none.stdout.contains("not measured"));
+    assert!(
+        none.stdout.contains("p95, 95 % confidence sequence")
+            && none.stdout.contains("not measured")
+    );
     // Motions while the scene draws are no measurement: the scene failed.
     let mut animated = Scene::animation(&[true; 30], 4_000, 30);
     for index in 4..24 {

@@ -1132,6 +1132,7 @@ can test.
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile (Hyndman and Fan's eighth), the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1811,16 +1812,15 @@ inherited from the workspace, each by the crate it is:
   `atomos-cyclonedx` is, and the direction table names it on no crate's
   line.
 - `atomos-frametrace` depends on `atomos-output`, through which its
-  commands say what they judged, and on nothing else of this project.
+  commands say what they judged, and on `atomos-statistics`, the
+  statistics every measure is said in, and on nothing else of this
+  project.
   `atomos-ci` depends on it, whose `cargo xtask frametrace` gives its
   commands their grammar -- every tool of the project lives in the CI
   folder -- and `atomos-hardware-harness`, whose latency claims take its
   recorder and judgement onto hardware (decision 0263); nothing else does
   but as a development dependency: the
   desktop's QEMU suites judge their traces with it (roadmap M22.32), and
-  the desktop's time to serve is said in its order statistics (atomos-cli's
-  QEMU test, [measurement
-  0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)), and
   no crate of a build reaches it. It reads the kernel's
   trace of the display, never the compositor's own word, so that it judges
   any compositor alike; the compositor's frame records are held to it, and
@@ -1835,8 +1835,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-dbus`, whose synchronous client its `wifi` claim asks
   `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose
   table says where its rollback finds the ESP the boot loader started
-  from, on `atomos-syscall-process`, `atomos-version` and `atomos-error`, as every
-  program does; nothing depends on it but its fuzz targets. It is a
+  from, on `atomos-statistics`, whose confidence sequence its latency
+  claims measure until their samples decide, on `atomos-syscall-process`,
+  `atomos-version` and `atomos-error`, as every program does; nothing depends on it but its fuzz targets. It is a
   program of its own, not a task of `atomos-ci`, because it links
   `atomos-syscall`, which the driver may not (decision 0059): `cargo xtask
   hardware` copies it to the machine under test for one run and keeps the
@@ -1993,6 +1994,18 @@ inherited from the workspace, each by the crate it is:
   links Giac alone; nothing depends on it but the Calculator's helper
   process and, for its tests, the model (decision 0204). The GPL crates
   among them (§11) are depended on by GPL crates alone.
+- `atomos-statistics` depends on nothing of this project, and of others
+  on `thiserror`'s derive alone: a leaf every side of the table may
+  reach, so that every measurement atomos judges is said in one
+  definition of each statistic ([decision
+  0343](docs/decisions/0343-the-statistics-of-every-measurement.md)). The
+  CI's driver judges a run's time and compares two versions with it, the
+  fluidity harness says its frames and latencies in it, the hardware
+  harness measures its latency claims by its confidence sequence, and
+  `atomos-cli`'s QEMU test says the desktop's time to serve in it
+  ([measurement
+  0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)), as a
+  development dependency.
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first
@@ -2409,7 +2422,7 @@ lint level a root sets but §3's.
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, oci, peer,
     permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
-    network-pppoe, output, provider-simulator, settings, template. A crate may
+    network-pppoe, output, provider-simulator, settings, statistics, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root -- and https, revision, tui and version are one file each.

@@ -36,6 +36,9 @@ atomos-frametrace = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
+# The statistics every measurement is judged in, defined once (decision
+# 0343): the judge's median and spread, the bench's shift and its interval.
+atomos-statistics = { workspace = true }
 # A process group ended, the run's own signals taken, the orphans reaped,
 # the parent's end heard, the mask of permissions fixed: the calls beneath
 # atomos-syscall, so that the driver builds while atomos-syscall does not

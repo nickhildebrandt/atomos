@@ -368,6 +368,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-statistics",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -397,7 +398,6 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-feeds",
- "atomos-frametrace",
  "atomos-hardware",
  "atomos-https",
  "atomos-image",
@@ -421,6 +421,7 @@ dependencies = [
  "atomos-scan",
  "atomos-secret",
  "atomos-settings",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
@@ -1077,6 +1078,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-output",
+ "atomos-statistics",
  "proptest",
  "serde",
  "serde_json",
@@ -1184,6 +1186,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-mounts",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2344,6 +2347,14 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-statistics"
+version = "0.1.0"
+dependencies = [
  "proptest",
  "thiserror",
 ]

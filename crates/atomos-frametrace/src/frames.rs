@@ -43,7 +43,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::statistics::median;
 use crate::trace::{Kind, NONBLOCK, TEST_ONLY, Trace};
 
 /// A vertical blank.
@@ -315,7 +314,10 @@ impl Output {
             .filter(|pair| blanks_between(pair[0].sequence, pair[1].sequence) == 1)
             .map(|pair| pair[1].time_ns.saturating_sub(pair[0].time_ns))
             .collect();
-        median(&periods)
+        atomos_statistics::Sample::of_integers(&periods)
+            .ok()
+            .as_ref()
+            .map(atomos_statistics::Sample::median_rounded)
     }
 
     /// How late the blanks' handlers ran, in nanoseconds, in the blanks'
@@ -569,7 +571,9 @@ mod tests {
         );
         assert_eq!(output.vblanks[0].lateness_ns(), 30_000);
         assert_eq!(output.handler_lateness_ns(), [30_000; 3]);
-        assert_eq!(output.refresh_ns(), Some(16_666_000));
+        // The median of the two periods, 16,666,000 and 16,667,000 ns: their
+        // mean (decision 0343).
+        assert_eq!(output.refresh_ns(), Some(16_666_500));
         assert_eq!(
             output.flips,
             [
