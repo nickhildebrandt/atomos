@@ -135,6 +135,9 @@ pub struct Clients {
     /// read.
     machine: Arc<Machine>,
     dropped: Vec<Dropped>,
+    /// The clients forgotten since they were last taken: those whose
+    /// connection ended, for whatever cause.
+    ended: Vec<Ended>,
     /// When they began to be served: what the spans of each client's
     /// window are counted from.
     began: Instant,
@@ -253,26 +256,42 @@ pub enum Dropped {
     },
 }
 
+/// A client in a line to say: by its process, where it is known.
+fn who(pid: Option<i32>) -> String {
+    pid.map_or_else(
+        || "a client".to_owned(),
+        |pid| format!("the client of process {pid}"),
+    )
+}
+
+/// A client whose connection ended, forgotten by a dispatch
+/// ([`Clients::take_ended`]): a line to say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ended {
+    /// Its process, where it is known.
+    pub pid: Option<i32>,
+}
+
+impl fmt::Display for Ended {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} ended its connection", who(self.pid))
+    }
+}
+
 impl fmt::Display for Dropped {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let who = |pid: &Option<i32>| {
-            pid.map_or_else(
-                || "a client".to_owned(),
-                |pid| format!("the client of process {pid}"),
-            )
-        };
         match self {
             Self::Failed { pid, cause } => write!(
                 formatter,
                 "{} was disconnected: the compositor failed in serving it ({cause}); the other \
                  clients go on",
-                who(pid)
+                who(*pid)
             ),
             Self::Overran { pid, judged } => write!(
                 formatter,
                 "{} was disconnected: one dispatch of its requests kept the compositor for {} ms \
                  of processor time, past the {} ms one dispatch may use; {}",
-                who(pid),
+                who(*pid),
                 judged.used.as_millis(),
                 quota::DISPATCH_TIME.as_millis(),
                 judged.said()
@@ -281,7 +300,7 @@ impl fmt::Display for Dropped {
                 formatter,
                 "{} was disconnected: its dispatches kept the compositor for {} ms of processor \
                  time within {} s, past the {} ms a client may use in that time; {}",
-                who(pid),
+                who(*pid),
                 judged.used.as_millis(),
                 quota::DISPATCH_WINDOW.as_secs(),
                 quota::DISPATCH_TIME.as_millis(),
@@ -290,7 +309,7 @@ impl fmt::Display for Dropped {
             Self::Objects { pid, objects } => write!(
                 formatter,
                 "{} was disconnected: it held {objects} objects, past the {} a client may",
-                who(pid),
+                who(*pid),
                 quota::OBJECTS
             ),
         }
@@ -342,6 +361,7 @@ impl Clients {
             )?,
             machine,
             dropped: Vec::new(),
+            ended: Vec::new(),
             began: Instant::now(),
             waker: Waker::new()?,
         })
@@ -440,6 +460,14 @@ impl Clients {
         std::mem::take(&mut self.dropped)
     }
 
+    /// The clients whose connections ended since the last call, each by
+    /// its process as the kernel said it at its connection: every client
+    /// forgotten -- that hung up, that was disconnected for what it did,
+    /// or whose socket failed -- in the order it was forgotten.
+    pub fn take_ended(&mut self) -> Vec<Ended> {
+        std::mem::take(&mut self.ended)
+    }
+
     /// Dispatches every client with something to read, each on its own,
     /// with `state`; forgets the clients the backend disconnected.
     ///
@@ -460,8 +488,14 @@ impl Clients {
         let backend = handle.backend_handle();
         // A client forgotten closes its duplicate, the backend its own
         // socket before: the kernel takes it out of the waker's instance.
-        self.served
-            .retain(|served| backend.get_client_data(served.id.clone()).is_ok());
+        let ended = &mut self.ended;
+        self.served.retain(|served| {
+            let alive = backend.get_client_data(served.id.clone()).is_ok();
+            if !alive {
+                ended.push(Ended { pid: served.pid });
+            }
+            alive
+        });
         Ok(())
     }
 
@@ -765,7 +799,7 @@ fn cause(panic: &(dyn Any + Send)) -> String {
 mod tests {
     use std::time::Duration;
 
-    use super::{Dropped, Ending, Judged, cause};
+    use super::{Dropped, Ended, Ending, Judged, cause};
 
     #[test]
     fn a_client_ended_is_told_the_code_of_its_cause_and_nothing_of_the_compositor() {
@@ -836,6 +870,18 @@ mod tests {
             .to_string(),
             "the client of process 7 was disconnected: it held 65537 objects, past the 65536 a \
              client may"
+        );
+    }
+
+    #[test]
+    fn an_ended_connection_says_its_client_as_a_disconnection_does() {
+        assert_eq!(
+            Ended { pid: Some(42) }.to_string(),
+            "the client of process 42 ended its connection"
+        );
+        assert_eq!(
+            Ended { pid: None }.to_string(),
+            "a client ended its connection"
         );
     }
 }

@@ -25,7 +25,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::clients::machine::Machine;
-use atomos_wayland::clients::{Clients, Dropped, Error, Judged, RECOUNT};
+use atomos_wayland::clients::{Clients, Dropped, Ended, Error, Judged, RECOUNT};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
 use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
@@ -524,6 +524,40 @@ fn a_handler_that_panics_ends_its_client_alone() {
     // Gone, and the other one served as before.
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+#[test]
+fn every_client_whose_connection_ended_is_taken_once_by_its_process() {
+    // One hangs up, one is ended for a handler that failed: each is taken
+    // once, by the process the kernel named at its connection, and the
+    // client still served is not.
+    let mut served = Served::new(Hostile {
+        release: Failure::Panics,
+        ..Hostile::default()
+    });
+    let ended = Ended {
+        pid: Some(i32::try_from(std::process::id()).expect("a pid")),
+    };
+    let mut well = served.connect();
+    let leaving = served.connect();
+    let mut hostile = served.connect();
+    assert!(still_served(&mut served, &mut well, NEXT));
+    assert_eq!(served.clients.take_ended(), []);
+    drop(leaving);
+    served.turn().expect("a turn");
+    assert_eq!(served.clients.take_ended(), [ended]);
+    assert_eq!(served.clients.take_ended(), []);
+    hostile
+        .write_all(&bind(OUTPUT, "wl_output", 4))
+        .expect("written");
+    hostile
+        .write_all(&wire::message(BOUND, 0, &[]))
+        .expect("written");
+    let _dropped = served.until_dropped();
+    assert_eq!(served.clients.take_ended(), [ended]);
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+    assert_eq!(served.clients.take_ended(), []);
 }
 
 #[test]
