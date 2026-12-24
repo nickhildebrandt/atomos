@@ -118,6 +118,7 @@ pub mod recipes;
 pub mod release;
 pub mod replay;
 pub mod repository;
+pub mod restructure;
 pub mod rules;
 pub mod run;
 pub mod schedule;
