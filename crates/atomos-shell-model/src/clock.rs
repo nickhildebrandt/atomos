@@ -59,13 +59,6 @@ impl Format {
         let seconds = if self.seconds { 0 } else { 1 };
         text::CLOCK_FORMATS[hours * 8 + shown * 2 + seconds]
     }
-
-    /// How often the clock changes, in seconds: every second where it shows
-    /// them, else every minute.
-    #[must_use]
-    pub const fn period(&self) -> i64 {
-        if self.seconds { 1 } else { 60 }
-    }
 }
 
 /// A translated format made ready for `strftime`: a ratio sign a translator
@@ -125,19 +118,6 @@ mod tests {
         assert_eq!(format([true, true, false, false]), "%a %l:%M %p");
         assert_eq!(format([true, false, false, true]), "%l:%M:%S %p");
         assert_eq!(format([true, false, false, false]), "%l:%M %p");
-    }
-
-    #[test]
-    fn the_period_follows_the_seconds() {
-        assert_eq!(Format::default().period(), 60);
-        assert_eq!(
-            Format {
-                seconds: true,
-                ..Format::default()
-            }
-            .period(),
-            1
-        );
     }
 
     #[test]
