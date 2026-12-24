@@ -369,7 +369,8 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   (`CPUWeight=100`, the base's ten times it under decision 0152), four
   fifths of the machine's tasks (`TasksMax=80%`) and, laid by
   `atomos-init` at every start, its memory's bounds; k3s is held to its
-  measured 1 GiB (measurement 0136) by the requirements and `k3s:memory`.
+  measured share, 836 MiB (measurement 0136, amended 2026-12-25), by the
+  requirements and `k3s:memory`.
 - **The kubelet's reservations, derived per machine at every start** by
   `atomos-node cluster-join` from `/proc` (`atomos_node::kubelet`):
   `system-reserved` the memory that is not the workload's, less what the
@@ -462,8 +463,10 @@ Pods' egress to anything else is NetworkPolicies' (M5.13).
 `k3s:release` (the binary's SHA-256 the pinned one; level 2),
 `k3s:memory` (k3s's unit -- every process of it -- took no more memory at
 its peak than the requirements' minimum for it, the peak said: a claim
-kind of its own, `memory-peak`, which reads the unit's control group's
-`memory.peak`),
+kind of its own, `memory-peak`, which asks systemd for the unit's
+`MemoryPeak` -- amended 2026-12-25: the same reader as testd's memory line,
+one source for both, and systemd keeps the peak of a unit that has ended,
+whose control group and its `memory.peak` are gone),
 `k3s:running`, `k3s:ready` (`/readyz` of the API server answers),
 `k3s:node` (this member's node `Ready`; level 4), `k3s:voters` (every
 member a node with the etcd role), `k3s:tls/api`, `k3s:tls/kubelet`,
