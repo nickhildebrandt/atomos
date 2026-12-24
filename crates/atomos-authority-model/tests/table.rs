@@ -17,7 +17,7 @@ use atomos_authority_model::rights::{
 use atomos_authority_model::table::{Error, Sources, compile, read};
 use proptest::prelude::*;
 
-use common::{PERSONS, bare, borrowed, files, scripts, table};
+use common::{PERSONS, bare, borrowed, declared, files, scripts, table};
 
 /// The golden table, written with `ATOMOS_BLESS=1`.
 fn golden() -> std::path::PathBuf {
@@ -454,6 +454,232 @@ fn an_action_a_person_could_be_granted_stands_classified_or_the_build_fails() {
             .iter()
             .all(|granting| !granting.reason.is_empty())
     );
+}
+
+/// The action an implied one's tests classify ordinary.
+const OPEN: &str = "org.example.Implied.open";
+
+/// The action they imply, on no row, an administrator's alone by its own
+/// defaults.
+const INNER: &str = "org.example.Implied.inner";
+
+/// What the tables of `file` and `script`, the implying action [`OPEN`]
+/// on a row, compile to: the refusal said, or none.
+fn implied_refusal(file: &str, script: Option<&str>) -> Option<String> {
+    let scripts: Vec<(&str, &[u8])> = script
+        .map(|script| ("10-x.rules", script.as_bytes()))
+        .into_iter()
+        .collect();
+    compile(&Sources {
+        policies: &[("i.policy", file.as_bytes())],
+        scripts: &scripts,
+        ordinary: &[Ordinary {
+            action: OPEN,
+            reason: "the tests' implying action",
+        }],
+        ..bare()
+    })
+    .err()
+    .map(|refusal| atomos_error::said(&refusal))
+}
+
+/// [`OPEN`], its defaults `defaults`, implying [`INNER`], which needs an
+/// administrator in every standing.
+fn implying_file(defaults: [Implicit; 3]) -> String {
+    declared(&[
+        (OPEN, defaults, &[INNER]),
+        (INNER, [Implicit::AuthAdminKeep; 3], &[]),
+    ])
+}
+
+/// Verifies: REQ-SEC-7. An action a person who is no administrator could
+/// be granted only through an action that implies it stands classified,
+/// or the build fails naming both and what grants the implying one: its
+/// defaults `yes` or `auth_self` (an `auth_self_keep` is met by the
+/// authorisation kept from its answer), a package's rule, or a decided
+/// rule for the login daemon of an action that grants root. Where the
+/// implying action is an administrator's alone, where its rule is for the
+/// administrators, where the implied action grants root (the decision
+/// never implies one) or stands on a row, the build takes it. Technique:
+/// breaker and its controls, each way the implying action is granted.
+/// Oracle: polkit(8), `org.freedesktop.policykit.imply`, one step as the
+/// decision takes it, and the coordinator's 2026-12-24 01:35 ruling.
+#[test]
+fn an_action_implied_by_one_a_person_could_be_granted_stands_classified_or_the_build_fails() {
+    let said = |by: &str| {
+        format!(
+            "{INNER}, implied by {OPEN}, which a person who is no administrator is granted by \
+             {by}, is classified neither root-granting nor ordinary"
+        )
+    };
+    let no = Implicit::No;
+    let admin = Implicit::AuthAdmin;
+    // By its defaults: yes, auth_self, and auth_self_keep, whose kept
+    // authorisation meets its challenge -- in any one standing.
+    for granting in [Implicit::Yes, Implicit::AuthSelf, Implicit::AuthSelfKeep] {
+        for standing in 0..3 {
+            let mut defaults = [admin; 3];
+            defaults[standing] = granting;
+            assert_eq!(
+                implied_refusal(&implying_file(defaults), None),
+                Some(said("its defaults")),
+                "{granting:?} in standing {standing}"
+            );
+        }
+    }
+    // An administrator's alone, or nobody's: no row needed.
+    for defaults in [[admin; 3], [no; 3], [Implicit::AuthAdminKeep; 3]] {
+        assert_eq!(implied_refusal(&implying_file(defaults), None), None);
+    }
+    // By a package's rule, for an account or a group's members; a rule for
+    // the administrators needs no row.
+    let rule = |whom: &str, result: &str| {
+        format!(
+            "polkit.addRule(function(action, subject) {{ if (action.id == \"{OPEN}\" && \
+             {whom}) {{ return polkit.Result.{result}; }} }});"
+        )
+    };
+    for whom in ["subject.user == \"bob\"", "subject.isInGroup(\"example\")"] {
+        for result in ["YES", "AUTH_SELF", "AUTH_SELF_KEEP"] {
+            assert_eq!(
+                implied_refusal(&implying_file([admin; 3]), Some(&rule(whom, result))),
+                Some(said("the package's rules file 10-x.rules")),
+                "{whom} {result}"
+            );
+        }
+        for result in ["NO", "AUTH_ADMIN", "AUTH_ADMIN_KEEP"] {
+            assert_eq!(
+                implied_refusal(&implying_file([admin; 3]), Some(&rule(whom, result))),
+                None
+            );
+        }
+    }
+    assert_eq!(
+        implied_refusal(
+            &implying_file([admin; 3]),
+            Some(&rule("subject.isInGroup(\"sudo\")", "YES"))
+        ),
+        None
+    );
+    // Through an action that grants root, which a decided rule grants the
+    // login daemon -- itself no administrator.
+    let manage = "org.freedesktop.systemd1.manage-units";
+    let through_root = declared(&[
+        (OPEN, [admin; 3], &[]),
+        (manage, [Implicit::AuthAdminKeep; 3], &[INNER]),
+        (INNER, [Implicit::AuthAdminKeep; 3], &[]),
+    ]);
+    let decided = DECIDED
+        .iter()
+        .find(|decided| decided.action == manage)
+        .expect("the login daemon's rule");
+    assert_eq!(
+        implied_refusal(&through_root, None),
+        Some(format!(
+            "{INNER}, implied by {manage}, which a person who is no administrator is granted by \
+             {}, is classified neither root-granting nor ordinary",
+            decided.reason
+        ))
+    );
+}
+
+/// Verifies: REQ-SEC-7. What an action implies needs no row where the
+/// decision never grants it through the implication -- an action that
+/// grants root, one the image lacks, the implying action itself -- or
+/// where it stands on one; and an implying action on no row is named
+/// before what it implies, whatever their order. Technique: controls of
+/// the breaker above, and the order of findings. Oracle: the decision's
+/// steps 1 and 5, and the classification's purpose: a row is asked for
+/// an action a person is reached by.
+#[test]
+fn what_an_action_implies_needs_a_row_only_where_a_person_is_granted_it() {
+    let manage = "org.freedesktop.systemd1.manage-units";
+    let to_root = declared(&[
+        (
+            OPEN,
+            [Implicit::Yes; 3],
+            &[OPEN, manage, "org.example.Absent.do"],
+        ),
+        (manage, [Implicit::AuthAdminKeep; 3], &[]),
+    ]);
+    assert_eq!(implied_refusal(&to_root, None), None);
+    // An implying action on no row is named itself first, even where the
+    // action it implies comes before it: classified root-granting, it
+    // would reach nobody, and no row is asked for its implied one.
+    let outer = "org.example.Implied.zouter";
+    let unrowed = declared(&[
+        (outer, [Implicit::Yes; 3], &[INNER]),
+        (INNER, [Implicit::AuthAdminKeep; 3], &[]),
+    ]);
+    assert_eq!(
+        implied_refusal(&unrowed, None),
+        Some(format!(
+            "{outer}, which a person who is no administrator is granted by its defaults, is \
+             classified neither root-granting nor ordinary"
+        ))
+    );
+    let rowed = compile(&Sources {
+        policies: &[("i.policy", implying_file([Implicit::Yes; 3]).as_bytes())],
+        ordinary: &[
+            Ordinary {
+                action: OPEN,
+                reason: "the tests' implying action",
+            },
+            Ordinary {
+                action: INNER,
+                reason: "the tests' implied action",
+            },
+        ],
+        ..bare()
+    })
+    .expect("taken");
+    assert_eq!(
+        rowed
+            .implying(INNER)
+            .map(|(identifier, _)| identifier)
+            .collect::<Vec<_>>(),
+        [OPEN]
+    );
+    assert_eq!(rowed.implying(OPEN).count(), 0);
+}
+
+/// Verifies: REQ-SEC-7. logind's message of a scheduled shutdown, which
+/// systemd 257 implies from `login1.power-off` -- `yes` at the active seat
+/// -- stands classified ordinary by atomos itself: an image with logind's
+/// actions and no rows of its own compiles. Technique: positive check on
+/// the real declarations' defaults and implication (the images' survey of
+/// trixie's `org.freedesktop.login1.policy`). Oracle: the coordinator's
+/// 2026-12-24 19:20 ruling.
+#[test]
+fn logind_s_shutdown_message_implied_by_power_off_stands_classified_ordinary() {
+    let admin_keep = Implicit::AuthAdminKeep;
+    let wall = "org.freedesktop.login1.set-wall-message";
+    let logind = declared(&[
+        (
+            "org.freedesktop.login1.power-off",
+            [admin_keep, admin_keep, Implicit::Yes],
+            &[wall],
+        ),
+        (wall, [admin_keep; 3], &[]),
+    ]);
+    let table = compile(&Sources {
+        policies: &[("org.freedesktop.login1.policy", logind.as_bytes())],
+        ordinary: &[],
+        ..bare()
+    })
+    .expect("taken");
+    assert_eq!(
+        table
+            .implying(wall)
+            .map(|(identifier, _)| identifier)
+            .collect::<Vec<_>>(),
+        ["org.freedesktop.login1.power-off"]
+    );
+    let row = ORDINARY
+        .iter()
+        .find(|row| row.action == wall)
+        .expect("an ordinary row");
+    assert!(row.reason.contains("login1.power-off") && row.reason.contains("login1.reboot"));
 }
 
 /// A file of the tests' named `name`, its bytes.

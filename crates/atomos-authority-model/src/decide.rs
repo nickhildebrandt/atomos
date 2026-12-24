@@ -34,9 +34,10 @@
 //!    these details, as polkit checks its temporary authorisations after
 //!    the implicit answer;
 //! 5. a challenge, or the action's own implicit refusal, is met by an
-//!    action that implies this one and that the subject is authorised for
-//!    without a question -- by its implicit `yes`, a rule's or a temporary
-//!    authorisation -- from where that one's authorisation came (polkit(8),
+//!    action that implies this one and that steps 3 and 4 authorise the
+//!    subject for without a question -- a rule's `yes`, its implicit
+//!    `yes`, or a temporary authorisation meeting its challenge -- from
+//!    where that one's authorisation came (polkit(8),
 //!    `org.freedesktop.policykit.imply`; one step, as polkit takes it),
 //!    never for an action that grants root to whoever is no administrator.
 //!
@@ -44,6 +45,14 @@
 //! the person is present ([`verdict`]), and is refused where nobody is:
 //! a challenge on a machine without a screen, or at a locked one, refuses
 //! at once (never a hang).
+//!
+//! **What a person who is no administrator could be granted** is read
+//! from the same steps at build (`granted_to_a_person`): step 3's
+//! answer, `answered_by`, is the one both take, for every rule that may
+//! apply and for every standing at once, so that the table's
+//! classification (`table::compile`) counts every action the decision
+//! can authorise such a person for, or ask them for, and through which
+//! implying action.
 
 use std::collections::BTreeSet;
 
@@ -52,7 +61,8 @@ use atomos_access::record::Source;
 use atomos_access::verdict::Verdict;
 use atomos_dbus::value::Value;
 
-use crate::action::{Implicit, LONGEST_IDENTIFIER, Standing};
+use crate::action::{Action, Implicit, LONGEST_IDENTIFIER, Standing};
+use crate::rights::Rule;
 use crate::subject::Details;
 use crate::table::Table;
 use crate::temporary::Temporary;
@@ -216,15 +226,81 @@ pub fn decide<I: Eq + Clone>(
     if subject.uid == 0 {
         return Outcome::Authorised(Source::Default);
     }
+    let barred = table.grants_root(action) && !table.administrator(subject.uid);
+    let (outcome, ruled) =
+        steps_three_and_four(table, temporary, subject, (action, known), details, now);
+    // 5. A challenge, or the action's own refusal, met by an implying
+    // action that steps 3 and 4 authorise without a question.
+    let open = match outcome {
+        Outcome::Challenged(..) => true,
+        Outcome::Refused(Refusal::Implicit | Refusal::Administrator) => !ruled,
+        Outcome::Refused(Refusal::Root | Refusal::Unregistered(_)) | Outcome::Authorised(_) => {
+            false
+        }
+    };
+    if open && !barred {
+        let implied = table.implying(action).find_map(|implying| {
+            match steps_three_and_four(table, temporary, subject, implying, details, now).0 {
+                Outcome::Authorised(source) => Some(source),
+                Outcome::Refused(_) | Outcome::Challenged(..) => None,
+            }
+        });
+        if let Some(source) = implied {
+            return Outcome::Authorised(source);
+        }
+    }
+    outcome
+}
+
+/// Steps 3 and 4 for `subject`, who is not root, checked for `action`
+/// (by its identifier and declaration) with `details` at `now`: the
+/// answer, and whether a rule gave it.
+fn steps_three_and_four<I: Eq + Clone>(
+    table: &Table,
+    temporary: &Temporary<I>,
+    subject: &Subject<I>,
+    (action, known): (&str, &Action),
+    details: &Details,
+    now: u64,
+) -> (Outcome, bool) {
     let administrator = table.administrator(subject.uid);
-    let barred = table.grants_root(action) && !administrator;
     // 3. A rule, decided elsewhere or a package's; root for the
     // administrators alone; the action's own implicit authorisation.
     let ruled = table
         .rules
         .iter()
         .find(|rule| rule.applies(action, subject, administrator, details));
-    let outcome = match ruled {
+    let outcome = answered_by(
+        table,
+        (action, known),
+        ruled,
+        subject.standing,
+        administrator,
+    );
+    // 4. A challenge met by a temporary authorisation.
+    let met = matches!(outcome, Outcome::Challenged(..))
+        && temporary.covering(subject, action, details, now).is_some();
+    if met {
+        return (Outcome::Authorised(Source::Temporary), ruled.is_some());
+    }
+    (outcome, ruled.is_some())
+}
+
+/// Step 3: what `ruled`, the first rule that applies, answers a subject
+/// who is an administrator or not and stands so, checked for `action` (by
+/// its identifier and declaration) -- where no rule applies, an action
+/// that grants root is refused to whoever is no administrator, and any
+/// other answered by its own implicit authorisation for the standing.
+/// The decision and the build's `granted_to_a_person` both answer by
+/// it.
+fn answered_by(
+    table: &Table,
+    (action, known): (&str, &Action),
+    ruled: Option<&Rule>,
+    standing: Standing,
+    administrator: bool,
+) -> Outcome {
+    match ruled {
         Some(rule) => {
             let source = if rule.packaged {
                 Source::Package
@@ -233,72 +309,52 @@ pub fn decide<I: Eq + Clone>(
             };
             implicitly(administrator, rule.implicit, source)
         }
-        None if barred => return Outcome::Refused(Refusal::Root),
-        None => implicitly(
-            administrator,
-            known.defaults.of(subject.standing),
-            Source::Default,
-        ),
-    };
-    // 4. A challenge met by a temporary authorisation.
-    let challenged = matches!(outcome, Outcome::Challenged(..));
-    if challenged && temporary.covering(subject, action, details, now).is_some() {
-        return Outcome::Authorised(Source::Temporary);
+        None if table.grants_root(action) && !administrator => Outcome::Refused(Refusal::Root),
+        None => implicitly(administrator, known.defaults.of(standing), Source::Default),
     }
-    // 5. A challenge, or the action's own refusal, met by an implying
-    // action authorised without a question.
-    let implicitly_refused = ruled.is_none()
-        && matches!(
-            outcome,
-            Outcome::Refused(Refusal::Implicit | Refusal::Administrator)
-        );
-    if (challenged || implicitly_refused) && !barred {
-        let implied = table
-            .actions
-            .iter()
-            .filter(|(identifier, implying)| {
-                implying.implies.contains(action) && identifier.as_str() != action
-            })
-            .find_map(|(identifier, _)| {
-                unasked(table, temporary, subject, identifier, details, now)
-            });
-        if let Some(source) = implied {
-            return Outcome::Authorised(source);
-        }
-    }
-    outcome
 }
 
-/// Where `subject`'s authorisation for `action` without a question comes
-/// from, where it has one: a rule's `yes`, a temporary authorisation, or
-/// its implicit `yes` -- the root-granting actions to an administrator
-/// alone.
-fn unasked<I: Eq + Clone>(
+/// By what a subject who is no administrator could be authorised for
+/// `action` (by its identifier and declaration), or asked for it as
+/// themselves, by steps 3 and 4 for some subject, standing and details:
+/// `its defaults`, or the reason of a rule that may apply to them. Each
+/// rule is counted as though it were the first that applies, and the
+/// defaults for every standing as though none did; a temporary
+/// authorisation only meets a challenge, which is counted already --
+/// every challenge, `auth_self` too, since one kept from an
+/// `auth_self_keep` of another standing or rule meets it. So it says no
+/// less than the decision can answer, whatever the temporary
+/// authorisations kept. It may say more, on the safe side: a rule that
+/// comes first for every subject still lets the later ones count, and a
+/// rule for an administrator's own account counts. None where every way
+/// refuses.
+pub(crate) fn granted_to_a_person(
     table: &Table,
-    temporary: &Temporary<I>,
-    subject: &Subject<I>,
-    action: &str,
-    details: &Details,
-    now: u64,
-) -> Option<Source> {
-    let administrator = table.administrator(subject.uid);
-    let ruled = table
+    (action, known): (&str, &Action),
+) -> Option<String> {
+    let grants = |outcome: Outcome| !matches!(outcome, Outcome::Refused(_));
+    let by_defaults = [Standing::Any, Standing::Inactive, Standing::Active]
+        .into_iter()
+        .any(|standing| grants(answered_by(table, (action, known), None, standing, false)));
+    if by_defaults {
+        return Some("its defaults".to_owned());
+    }
+    // A rule for the administrators alone applies to nobody else
+    // (`Rule::applies`); its standing is the subject's own to meet.
+    table
         .rules
         .iter()
-        .find(|rule| rule.applies(action, subject, administrator, details));
-    match ruled {
-        Some(rule) if rule.implicit == Implicit::Yes && rule.packaged => Some(Source::Package),
-        Some(rule) if rule.implicit == Implicit::Yes => Some(Source::Project),
-        Some(_) => None,
-        None if table.grants_root(action) && !administrator => None,
-        None if temporary.covering(subject, action, details, now).is_some() => {
-            Some(Source::Temporary)
-        }
-        None => table
-            .action(action)
-            .filter(|known| known.defaults.of(subject.standing) == Implicit::Yes)
-            .map(|_| Source::Default),
-    }
+        .filter(|rule| rule.names(action) && !rule.administrators)
+        .find(|rule| {
+            grants(answered_by(
+                table,
+                (action, known),
+                Some(rule),
+                Standing::Active,
+                false,
+            ))
+        })
+        .map(|rule| rule.reason.clone())
 }
 
 /// What `implicit` answers a subject, an administrator or not, from
