@@ -43,7 +43,7 @@ pub(super) fn is_row(text: &str) -> bool {
 }
 
 /// Whether `text` is a question's id: `Q-` and its number.
-pub(crate) fn is_question(text: &str) -> bool {
+pub(super) fn is_question(text: &str) -> bool {
     text.strip_prefix("Q-").is_some_and(digits)
 }
 
@@ -54,17 +54,17 @@ fn digits(text: &str) -> bool {
 
 /// A question of `docs/QUESTIONS.md`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Question {
+pub(super) struct Question {
     /// Whether it waits for the owner's answer: its answer begins with the
     /// word `**Open`, bold -- `**OpenSSL` is a settled answer's first word.
-    pub(crate) open: bool,
+    pub(super) open: bool,
     /// Its row as written: what the owner granted, and for which list.
-    pub(crate) text: String,
+    pub(super) text: String,
 }
 
 /// The questions of `docs/QUESTIONS.md`, each by its id: a line of its
 /// table, `| Q-322 | ...`.
-pub(crate) fn questions(text: &str) -> BTreeMap<String, Question> {
+pub(super) fn questions(text: &str) -> BTreeMap<String, Question> {
     let mut questions = BTreeMap::new();
     for line in text.lines() {
         let Some((id, rest)) = line.strip_prefix('|').and_then(|line| line.split_once('|')) else {

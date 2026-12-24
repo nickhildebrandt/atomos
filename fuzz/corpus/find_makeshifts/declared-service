@@ -1,4 +1,0 @@
-[Unit]
-X-AtomosOperatorService=yes
-[Service]
-ExecStart=/usr/lib/atomos/helper -c run

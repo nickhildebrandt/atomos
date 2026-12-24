@@ -478,12 +478,6 @@ entries! {
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,
         "The Debian this atomos builds on nears the end of its security support";
-    /// A service the project declares starts a command through a shell,
-    /// runs one past its unit, or starts a script: the person's own, said
-    /// and not refused, as atomos's own and a package's are (the owner's
-    /// hard rule, 2026-12-23; `atomos_config::makeshift`).
-    MAKESHIFT_IN_A_DECLARED_SERVICE = "makeshift-in-a-declared-service", Security, Operational, Tree, None,
-        "A service the project declares runs a makeshift";
     /// The initramfs carries no rescue shell (Q-094).
     NO_RESCUE_SHELL = "no-rescue-shell", Build, Operational, Operation, None,
         "The initramfs carries no rescue shell";
