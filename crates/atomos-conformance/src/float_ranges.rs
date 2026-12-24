@@ -690,7 +690,7 @@ mod tests {
             [
                 "crates/atomos-alpha/tests/properties.rs:3:64: a range of floats as a property \
                  test's strategy, which proptest 1.12.0 draws by a sampler whose assertion fails \
-                 now and then; draw it by atomos_testkit::floats::within(range) (\u{a7}5d rule 34)"
+                 now and then; draw it by atomos_testkit::floats::within(range) (C-TESTCODE-6, \u{a7}5d rule 34)"
             ]
         );
     }

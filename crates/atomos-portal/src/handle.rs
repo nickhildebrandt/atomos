@@ -1049,6 +1049,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_token_read_makes_an_element_of_a_path_and_reads_back_as_itself(
             text in prop_oneof!["[A-Za-z0-9_]{0,300}", "[A-Za-z0-9_.-]{1,20}", "\\PC{0,300}"]

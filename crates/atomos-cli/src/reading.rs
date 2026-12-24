@@ -1709,8 +1709,7 @@ mod tests {
         // and the value read beside `b`'s file, not the project's.
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        let choices = "target: installation\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d \
-                       }\nsleep: allowed\n";
+        let choices = "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n";
         std::fs::write(
             at.join("atomos.project.yaml"),
             "name: two\ndescription: \"two of ${edition}\"\nsites:\n  - name: office\n    \

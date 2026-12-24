@@ -431,10 +431,8 @@ fn project_and_machine(
             project: None,
         },
     )?;
-    let machine_source = format!(
-        "target: installation\nkeyboard: us\nlocale: C.UTF-8\njournal: {{ keep: 90d }}\nsleep: \
-         allowed\n{machine}"
-    );
+    let machine_source =
+        format!("target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n{machine}");
     let file = project::machine_with(
         FILE,
         &machine_source,
@@ -503,12 +501,12 @@ fn a_name_the_project_and_a_machine_both_declare_is_refused_naming_both() {
         panic!("one name, one value");
     };
     assert_eq!(error.path, FILE);
-    assert_eq!(error.location.line, 7);
+    assert_eq!(error.location.line, 6);
     assert_eq!(error.problem, "a name a variable of the project has");
     assert!(
         error
             .found
-            .contains("atomos.project.yaml at line 11, column 11"),
+            .contains("atomos.project.yaml at line 13, column 11"),
         "{}",
         error.found
     );
@@ -528,7 +526,7 @@ fn a_variable_nothing_uses_is_refused_at_its_name() {
     ) else {
         panic!("a machine's variable nothing uses");
     };
-    assert_eq!((machine.path.as_str(), machine.location.line), (FILE, 7));
+    assert_eq!((machine.path.as_str(), machine.location.line), (FILE, 6));
     assert_eq!(machine.problem, "a variable nothing uses");
     let Err(Error::Invalid(project)) = project_and_machine(
         "variables:\n  - name: spare\n    value: 1\n",
@@ -539,7 +537,7 @@ fn a_variable_nothing_uses_is_refused_at_its_name() {
         panic!("a project's variable nothing uses");
     };
     assert_eq!(project.path, atomos_config::project::FILE);
-    assert_eq!(project.location.line, 11);
+    assert_eq!(project.location.line, 13);
     assert!(
         project.expected.contains("any machine's file"),
         "{}",
@@ -558,7 +556,8 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
     let declared = "variables:\n  - name: release\n    value: 2.4.1\n";
     let project_source = format!(
         "name: two\nsites:\n  - name: office\n    timezone: UTC\n    people: 1\nmachines:\n  - \
-         name: a\n    instances: one\n  - name: b\n    instances: one\nproprietary: true\n{declared}"
+         name: a\n    instances: one\n  - name: b\n    instances: one\nproprietary: true\nretention:\n  \
+         security_evidence: 90d\n{declared}"
     );
     let project_values = values(&[("release", Datum::Text("2.4.1".to_owned()))]);
     let read = project::read_with(
@@ -575,10 +574,7 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
         let at = format!("{name}.atomos.yaml");
         let file = project::machine_with(
             &at,
-            &format!(
-                "target: installation\nkeyboard: us\nlocale: C.UTF-8\njournal: {{ keep: 90d }}\n\
-                 sleep: allowed\n{rest}"
-            ),
+            &format!("target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n{rest}"),
             &Scope {
                 own: Some(&none),
                 project: Some(Inherited {
@@ -620,7 +616,7 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
         (refused.path.as_str(), refused.problem.as_str()),
         (project::FILE, "a variable nothing uses")
     );
-    assert_eq!(refused.location.line, 13);
+    assert_eq!(refused.location.line, 15);
 }
 
 #[test]

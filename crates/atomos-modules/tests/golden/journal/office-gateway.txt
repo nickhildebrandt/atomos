@@ -123,6 +123,7 @@ What to do: Nothing, where it held or was recorded. Where it failed, read the re
 enable fstrim.timer
 
 # The units the firewall module runs:
+enable atomos-connection-table.service
 enable nftables.service
 
 # The units the health module runs:
@@ -170,6 +171,7 @@ enable atomos-pool-reserve-system.service
 enable atomos-pool-room-system.timer
 enable atomos-scrub-system.timer
 enable atomos-trim-system.timer
+enable atomos-zfs-arc.service
 enable srv.mount
 enable var-lib-atomos\x2dfeeds.mount
 enable var-lib-atomos\x2dkeyring-vault.mount

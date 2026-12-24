@@ -1,5 +1,5 @@
 == /etc/systemd/journald.conf.d/atomos.conf  file, 0644, 0:0
-# Written by atomos: where the journal is kept, that journald removes nothing by age, and how long a file is written for journal.keep.
+# Written by atomos: where the journal is kept, that journald removes nothing by age, and how long a file is written for the security evidence's period (retention.security_evidence).
 # Changes here are replaced on the next build; change the configuration instead.
 [Journal]
 # Kept on the pool data, in the dataset mounted here.
@@ -10,10 +10,10 @@ SplitMode=uid
 Seal=no
 RuntimeMaxUse=64M
 Compress=yes
-# Kept for journal.keep by the clock as the time service set it, by
+# Kept for retention.security_evidence by the clock as the time service set it, by
 # atomos-time-retain-journal: never by the clock as it read when an entry came.
 MaxRetentionSec=0
-# A file spans a tenth of journal.keep at most: no entry outlives its days by more.
+# A file spans a tenth of those days at most: no entry outlives them by more.
 MaxFileSec=777600s
 # Files enough for those days in every journal: a file goes by its days, not count.
 SystemMaxFiles=1100
@@ -29,14 +29,14 @@ ForwardToSyslog=no
 # Written by atomos: the atomos-time-retain-journal service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Keep the journal for journal.keep by the clock the time service set
+Description=Keep the journal for the security evidence's period by the clock the time service set
 
 [Service]
 Type=oneshot
 Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-time retain-journal 90 steered /var/log/journal -/run/log/journal
 Restart=no
-# As root (§12b): this unit removes the journal's files once journal.keep has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
+# As root (§12b): this unit removes the journal's files once the security evidence's period has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
 PrivatePIDs=yes
@@ -78,7 +78,7 @@ DevicePolicy=closed
 # Written by atomos: when atomos-time-retain-journal runs.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Keep the journal for journal.keep by the clock the time service set, every hour
+Description=Keep the journal for the security evidence's period by the clock the time service set, every hour
 
 [Timer]
 OnCalendar=hourly
@@ -161,6 +161,7 @@ enable atomos-pool-reserve-data.service
 enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
+enable atomos-zfs-arc.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-rancher-k3s.mount
 enable var-lib-systemd-timers.mount

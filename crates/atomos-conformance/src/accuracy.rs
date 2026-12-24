@@ -855,8 +855,8 @@ mod tests {
     const NONE: &str = "returns a number that may be rounded and states no accuracy; the first \
                         paragraph of its documentation holds one line `Accuracy: exact`, \
                         `Accuracy: correctly rounded (nearest, ties to even)`, `Accuracy: \
-                        within <n> ulp` or `Accuracy: no bound: <reason>` (\u{a7}7 accuracy \
-                        statement)";
+                        within <n> ulp` or `Accuracy: no bound: <reason>` (C-ACCURACY-1, \
+                        \u{a7}7 accuracy statement)";
 
     /// The findings of the rule over `files`, each as the driver says it.
     fn said(files: &[(&str, &[u8])]) -> Vec<String> {
@@ -963,18 +963,18 @@ mod tests {
                 format!("crates/atomos-alpha/src/complex.rs:3:12: Complex::real {NONE}"),
                 format!("crates/atomos-alpha/src/float.rs:3:12: Float::missing {NONE}"),
                 "crates/atomos-alpha/src/float.rs:7:12: Float::twice states its accuracy 2 \
-                 times, on lines 5, 6; one line states it (\u{a7}7 accuracy statement)"
+                 times, on lines 5, 6; one line states it (C-ACCURACY-1, \u{a7}7 accuracy statement)"
                     .to_owned(),
                 "crates/atomos-alpha/src/float.rs:10:5: Float::late states its accuracy after \
                  the first paragraph of its documentation; the line belongs in the first \
-                 paragraph, which a reader sees first (\u{a7}7 accuracy statement)"
+                 paragraph, which a reader sees first (C-ACCURACY-1, \u{a7}7 accuracy statement)"
                     .to_owned(),
                 "crates/atomos-alpha/src/float.rs:13:5: Float::unformed states its accuracy as \
                  `Accuracy: approximately`, which is none of the four forms `Accuracy: exact`, \
                  `Accuracy: correctly rounded (nearest, ties to even)`, `Accuracy: within <n> \
                  ulp` or `Accuracy: no bound: <reason>`, the first three followed by nothing or \
                  by their qualification after a space, `.`, `,`, `;` or `:`, the last by its \
-                 reason (\u{a7}7 accuracy statement)"
+                 reason (C-ACCURACY-1, \u{a7}7 accuracy statement)"
                     .to_owned(),
             ]
         );
@@ -996,7 +996,7 @@ mod tests {
                      }\n";
         let list = "# The list.\ncrates/atomos-alpha\tFloat::root\ncrates/atomos-beta\tFloat::sum\n\
                     crates/atomos-alpha\tsum\n";
-        let rule = "(\u{a7}7 accuracy statement)";
+        let rule = "(C-ACCURACY-1, \u{a7}7 accuracy statement)";
         let missing = format!(
             "crates/atomos-alpha/src/float.rs:4:12: Float::sum states no bound and is no row of \
              {UNBOUNDED}: a function that has had a bound keeps it, and a new one enters the \
@@ -1057,14 +1057,14 @@ mod tests {
             said(&[("crates/atomos-alpha/src/types.rs", TYPES.as_bytes())]),
             [format!(
                 "{LIST}:0:0: is no file of the tree, and every crate that returns rounded \
-                 numbers is held to it: restore the list (\u{a7}7 accuracy statement)"
+                 numbers is held to it: restore the list (C-ACCURACY-1, \u{a7}7 accuracy statement)"
             )]
         );
         assert_eq!(
             said(&[(LIST, &[0xff, 0xfe])]),
             [format!(
                 "{LIST}:0:0: is no text the rule can read (invalid utf-8 sequence of 1 bytes \
-                 from index 0) (\u{a7}7 accuracy statement)"
+                 from index 0) (C-ACCURACY-1, \u{a7}7 accuracy statement)"
             )]
         );
         let list = "# A list.\n\ncrates/atomos-alpha\tFloat, Real\ncrates/atomos-gone\tFloat\n\
@@ -1073,7 +1073,7 @@ mod tests {
         let types = "pub struct Float(u32);\n#[cfg(test)]\npub struct Real;\n\
                      #[cfg(test)]\nmod tests { pub struct Complex; }\n";
         let row = |line: usize, said: &str| {
-            format!("{LIST}:{line}:0: {said} (\u{a7}7 accuracy statement)")
+            format!("{LIST}:{line}:0: {said} (C-ACCURACY-1, \u{a7}7 accuracy statement)")
         };
         let unread = "is no row of the list: a crate's directory, a tab, the names of its \
                       types held, separated by commas, a tab, then why";

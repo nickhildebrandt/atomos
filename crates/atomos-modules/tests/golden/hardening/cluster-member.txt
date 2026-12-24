@@ -43,6 +43,11 @@ vm.panic_on_oom = 0
 kernel.panic_on_oops = 1
 kernel.keys.root_maxkeys = 1000000
 kernel.keys.root_maxbytes = 25000000
+== /etc/udev/rules.d/72-atomos-graphics-device.rules  file, 0644, 0:0
+# Written by atomos: decision 0293, rule 1: no person is granted a graphics
+# card's primary node; the session's compositor is handed it by logind.
+# Changes here are replaced on the next build; change the configuration instead.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess"
 == /etc/udisks2/mount_options.conf  file, 0644, 0:0
 # Written by atomos: §12 and Q-636: UDF is mounted read-only alone.
 # Changes here are replaced on the next build; change the configuration instead.

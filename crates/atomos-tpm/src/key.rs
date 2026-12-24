@@ -347,6 +347,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TPM-5. Technique: property. Oracle: relation.
         /// A kept key reads back as the bytes it is kept as.
         #[test]
