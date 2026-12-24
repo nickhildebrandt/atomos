@@ -29,7 +29,7 @@ use atomos_testkit::timeout::Timeout;
 use serde_json::json;
 
 use crate::fakes::{Peer, Rig, password, step};
-use crate::{for_a_while, settled, until};
+use crate::{drained, ran_for, until};
 
 pub(crate) fn breaker_tests() -> Vec<Test> {
     vec![
@@ -146,7 +146,7 @@ fn a_daemon_that_answers_late_ends_the_attempt() {
     failed_closed(&mut rig, "the login daemon did not answer within 300ms");
     // What comes after the end is not read.
     rig.peer.reply(&password());
-    for_a_while(Duration::from_millis(50));
+    ran_for(Duration::from_millis(50));
     assert_eq!(rig.message(), "Authentication error");
 }
 
@@ -300,7 +300,7 @@ fn every_change_of_the_screen_empties_the_entry() {
     rig.peer.reply(&json!({}));
     rig.until_page("people");
     rig.window.not_listed_button().emit_clicked();
-    settled();
+    drained();
     rig.type_in("left behind");
     rig.escape();
     assert_eq!(rig.typed(), "");
@@ -326,7 +326,7 @@ fn every_change_of_the_screen_empties_the_entry() {
     ));
     rig.until_open();
     assert_eq!(rig.typed(), "");
-    for_a_while(SHORTEST_READING / 20);
+    ran_for(SHORTEST_READING / 20);
 }
 
 fn a_revealed_password_is_hidden_again() {
@@ -377,7 +377,7 @@ fn a_write_to_an_ended_connection_is_lost() {
     login.call("de.ts13.atomos.Login.ListPeople", serde_json::Map::new());
     until("the loss is heard", || !heard.borrow().is_empty());
     assert!(login.is_lost());
-    settled();
+    drained();
     assert_eq!(heard.borrow().len(), 1, "lost once");
     assert!(matches!(
         heard.borrow()[0],
@@ -385,6 +385,6 @@ fn a_write_to_an_ended_connection_is_lost() {
     ));
     // A call on a lost connection goes nowhere, and is heard of no more.
     login.call("de.ts13.atomos.Login.ListPeople", serde_json::Map::new());
-    settled();
+    drained();
     assert_eq!(heard.borrow().len(), 1);
 }

@@ -19,6 +19,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_text_editor::document::Document;
 use atomos_text_editor::language_dialog::LanguageDialog;
 use atomos_text_editor::language_dialog::row::Row as LanguageRow;
@@ -34,8 +35,8 @@ use atomos_text_editor_model::settings::{Settings, Source};
 use sourceview5::prelude::*;
 
 use super::{
-    activate, at, descendants, fresh_settings, half_read, of_type, opened, page, respond, said,
-    scratch, session, settled, text_of, until, window, windows,
+    activate, at, descendants, drained, fresh_settings, half_read, of_type, opened, page, respond,
+    said, scratch, session, text_of, until, window, windows,
 };
 
 /// The tests of this part.
@@ -235,23 +236,12 @@ fn ended_slot<T>(what: &str, slot: &Slot<T>) -> T {
     slot.take().unwrap_or_else(|| panic!("{what} gave nothing"))
 }
 
-/// What `future` gives, run on the main loop until it ends.
-fn finished<T: 'static>(what: &str, future: impl Future<Output = T> + 'static) -> T {
-    ended_slot(what, &started(future))
-}
-
-/// Runs the main loop for `pause`.
-fn rested(pause: Duration) {
-    atomos_desktop_testkit::main_loop::ran_for(pause);
-    settled();
-}
-
 /// The page of `document`, added to `window` and shown.
 pub(super) fn added(window: &Window, document: &Document) -> Page {
     let page = Page::new(document, &session().settings());
     window.add_page(&page, false);
     window.raise(&page);
-    settled();
+    drained();
     page
 }
 
@@ -291,7 +281,7 @@ fn info_button(page: &Page, action: &str) -> gtk::Button {
 /// Presses `button` as a person does.
 fn press_button(button: &gtk::Button) {
     button.emit_clicked();
-    settled();
+    drained();
 }
 
 /// The alert shown over `window`.
@@ -371,7 +361,7 @@ fn failed_load_is_said() {
     );
     document.set_text("");
     let saving = document.clone();
-    let refused = finished("the refused save", async move { saving.save(None).await });
+    let refused = completed("the refused save", async move { saving.save(None).await });
     assert!(
         refused.is_err_and(|error| error.matches(gio::IOErrorEnum::PartialInput)),
         "a document not read whole was saved over its file"
@@ -416,7 +406,7 @@ fn long_failure() {
         .map_or_default(|failure| failure.message().to_owned());
     assert!(reason.contains(&"x".repeat(200)), "{reason}");
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let (minimum, _, _, _) = page.measure(gtk::Orientation::Horizontal, -1);
     assert!(
         minimum <= width,
@@ -441,7 +431,7 @@ fn administrator_offered() {
     let window = window();
     let draft = page(&window);
     let asking = draft.clone();
-    finished("no administrator for a draft", async move {
+    completed("no administrator for a draft", async move {
         asking.open_as_administrator().await;
     });
     assert!(draft.document().is_draft());
@@ -486,7 +476,7 @@ fn administrator_offered() {
     );
     let before = document.file().map(|file| file.uri().to_string());
     let asking = page.clone();
-    finished("no second administrator", async move {
+    completed("no second administrator", async move {
         asking.open_as_administrator().await;
     });
     assert_eq!(document.file().map(|file| file.uri().to_string()), before);
@@ -533,9 +523,9 @@ fn fallback() {
         .visible_dialog()
         .unwrap_or_else(|| panic!("the encoding dialog is not shown"));
     dialog.close();
-    settled();
+    drained();
     let reading = document.clone();
-    finished("the reading in Latin-9", async move {
+    completed("the reading in Latin-9", async move {
         reading.reload(Some("ISO-8859-15")).await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -550,7 +540,7 @@ fn fallback() {
 /// Reads the document again in `charset`.
 fn reread(document: &Document, charset: &'static str) -> Result<(), glib::Error> {
     let reading = document.clone();
-    finished("the reading", async move {
+    completed("the reading", async move {
         reading.reload(Some(charset)).await.map(|_| ())
     })
 }
@@ -613,7 +603,7 @@ fn failed_reloads() {
     let draft = page(&window).document();
     draft.insert_at_cursor("kept");
     let reading = draft.clone();
-    let loaded = finished(
+    let loaded = completed(
         "the draft's reload",
         async move { reading.reload(None).await },
     )
@@ -631,12 +621,12 @@ fn failed_reloads() {
     std::fs::remove_file(scratch.path().join("bytes.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let reading = document.clone();
-    let gone = finished("the reload", async move { reading.reload(None).await });
+    let gone = completed("the reload", async move { reading.reload(None).await });
     assert!(gone.is_err_and(|error| error.matches(gio::IOErrorEnum::NotFound)));
     std::fs::write(scratch.path().join("bytes.txt"), "back\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let reading = document.clone();
-    finished("the reload", async move { reading.reload(None).await })
+    completed("the reload", async move { reading.reload(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!document.had_error());
     assert_eq!(text_of(&document), "back");
@@ -646,7 +636,7 @@ fn failed_reloads() {
 /// Reads `document` again from its file, as GtkSourceView detects it.
 fn reloaded(document: &Document) {
     let reading = document.clone();
-    finished("the reload", async move { reading.reload(None).await })
+    completed("the reload", async move { reading.reload(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
@@ -707,7 +697,7 @@ pub(super) fn draft_of(drafts: &Path, text: &str) -> String {
 /// Reads `document`, as the session does when it restores it.
 pub(super) fn loaded(document: &Document) {
     let reading = document.clone();
-    finished("the load", async move { reading.load(None).await })
+    completed("the load", async move { reading.load(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
@@ -776,7 +766,7 @@ fn restored_discarded() {
     });
     until("the draft deleted", || !drafts.join(&id).exists());
     assert_eq!(info_shown(&page), None);
-    finished("the discard without changes", {
+    completed("the discard without changes", {
         let page = page.clone();
         async move { page.discard_changes().await }
     });
@@ -824,7 +814,7 @@ fn refused_save() {
     let folder_mode = Withheld::new(&shut, 0o555);
     let saving = page.clone();
     assert!(
-        !finished("the save", async move { saving.save().await }),
+        !completed("the save", async move { saving.save().await }),
         "a refused save was said to succeed"
     );
     let dialog = page_alert(&window);
@@ -854,7 +844,7 @@ fn unsaved_restored() {
     let draft = page(&window).document();
     draft.insert_at_cursor("nowhere");
     let saving = draft.clone();
-    let nowhere = finished("the save", async move { saving.save(None).await });
+    let nowhere = completed("the save", async move { saving.save(None).await });
     assert!(nowhere.is_err_and(|error| error.matches(gio::IOErrorEnum::InvalidFilename)));
     draft.set_modified(false);
     let (page, _) = opened(&window, scratch.path(), "busy.txt", b"busy\n");
@@ -948,7 +938,7 @@ fn save_as_waits() {
     until("the answer taken", || {
         !settings.string(setting::LAST_SAVE_DIRECTORY).is_empty()
     });
-    settled();
+    drained();
     assert!(saving.borrow().is_none(), "the save as did not wait");
     assert_eq!(
         document.charset(),
@@ -1206,7 +1196,7 @@ fn missing() {
     assert!(!document.had_error());
     assert_eq!(page.title(), "not-yet.txt");
     let saving = document.clone();
-    finished(
+    completed(
         "the save of nothing",
         async move { saving.save(None).await },
     )
@@ -1228,7 +1218,7 @@ fn missing() {
 /// Reads `document` with the language the session remembers for it.
 fn loaded_as(document: &Document, syntax: Language) {
     let reading = document.clone();
-    finished("the load", async move { reading.load(Some(&syntax)).await })
+    completed("the load", async move { reading.load(Some(&syntax)).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
@@ -1408,7 +1398,7 @@ fn language_chosen_names_page() {
     kept.document().choose_language(Some(&rust));
     kept.document().insert_at_cursor("more ");
     let saving = kept.clone();
-    assert!(finished("the save", async move { saving.save().await }));
+    assert!(completed("the save", async move { saving.save().await }));
     assert!(
         is_language(&kept.document(), "rust"),
         "the save guessed over the choice"
@@ -1442,14 +1432,14 @@ fn language_without_session() {
         .and_downcast::<gtk::ListBox>()
         .unwrap_or_else(|| panic!("a row outside a list"))
         .emit_by_name::<()>("row-activated", &[&rust]);
-    settled();
+    drained();
     assert!(is_language(&document, "rust"));
     assert!(matches!(
         document.language_choice(),
         Some(Language::Id(id)) if id.as_str() == "rust"
     ));
     dialog.close();
-    settled();
+    drained();
     holder.destroy();
 }
 
@@ -1576,7 +1566,7 @@ fn unreadable_stream() {
     let document = page.document();
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_static(&[0; 4]));
     let reading = document.clone();
-    let read = finished("standard input", async move {
+    let read = completed("standard input", async move {
         reading.load_stream(stream.upcast_ref()).await
     });
     assert!(
@@ -1593,7 +1583,7 @@ fn unreadable_stream() {
 /// Writes `document`'s draft.
 fn drafted(document: &Document) -> Result<(), glib::Error> {
     let writing = document.clone();
-    finished("the draft", async move { writing.write_draft().await })
+    completed("the draft", async move { writing.write_draft().await })
 }
 
 /// The draft is written with the document's line ends, into a directory
@@ -1673,7 +1663,7 @@ fn drafts_written() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     document.discard_draft();
     until("the discard", || discarded.get() == 2);
-    rested(PAUSE);
+    ran_for(PAUSE);
     assert!(draft.is_dir(), "a draft not deleted is gone");
     assert!(
         drafted(&document).is_err(),
@@ -1739,7 +1729,7 @@ fn discarded_while_written() {
     ended_slot("the discard", &discarding);
     ended_slot("the write", &writing).unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the draft deleted", || !draft.exists());
-    rested(PAUSE);
+    ran_for(PAUSE);
     assert!(!draft.exists(), "a draft discarded while written came back");
     assert_eq!(written.get(), 0, "a discarded draft was told written");
     drafted(&document).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1808,7 +1798,7 @@ fn page_actions() {
     document.set_text("copied\ntext");
     activate(&page, "page.copy-all");
     let clipboard = page.clipboard();
-    let copied = finished("the clipboard", async move {
+    let copied = completed("the clipboard", async move {
         clipboard.read_text_future().await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1825,7 +1815,7 @@ fn page_actions() {
     assert!(!revealer.reveals_child());
     WidgetExt::activate_action(&page, "search.move-next", Some(&false.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(
         revealer.reveals_child(),
         "the next match was looked for unseen"
@@ -1848,7 +1838,7 @@ fn print_without_window() {
     document.set_text("paper");
     let page = Page::new(&document, &fresh_settings());
     let before = gtk::Window::list_toplevels().len();
-    finished("the print", {
+    completed("the print", {
         let page = page.clone();
         async move { page.print().await }
     });
@@ -2055,7 +2045,7 @@ fn discovered() {
     let deep = format!("{}/notes.txt", "d".repeat(5000));
     let unreachable = Document::for_file(&drafts, &gio::File::for_path(root.join(deep)));
     let far = PageSettings::new(&fresh_settings(), &unreachable);
-    rested(PAUSE);
+    ran_for(PAUSE);
     assert_eq!(far.source("indent-width"), Some(Source::Preferences));
     document.set_modified(false);
 }
@@ -2074,14 +2064,14 @@ fn released() {
     let weak = settings.downgrade();
     drop(settings);
     assert!(weak.upgrade().is_none(), "the settings outlived their page");
-    rested(PAUSE);
+    ran_for(PAUSE);
     let gone = Document::new(&drafts);
     let orphaned = PageSettings::new(&preferences, &gone);
     gone.insert_at_cursor("# vim: set ts=3:\n");
     let gone_weak = gone.downgrade();
     drop(gone);
     assert!(gone_weak.upgrade().is_none());
-    rested(PAUSE);
+    ran_for(PAUSE);
     assert_eq!(orphaned.property::<u32>("tab-width"), 8);
     assert_eq!(orphaned.source("tab-width"), Some(Source::Preferences));
     let orphaned_weak = orphaned.downgrade();
@@ -2092,7 +2082,7 @@ fn released() {
     let reading_weak = reading.downgrade();
     drop(reading);
     assert!(reading_weak.upgrade().is_none());
-    rested(PAUSE);
+    ran_for(PAUSE);
 }
 
 /// The page's font is the desktop's monospace font where the person chose

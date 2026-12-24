@@ -23,7 +23,7 @@ use atomos_sound_recorder_model::location;
 use atomos_sound_recorder_model::profile::{Channels, Profile, Quality};
 
 use super::{
-    fixture, fresh_settings, golden, places, registered, said, scratch, settled, three, until,
+    drained, fixture, fresh_settings, golden, places, registered, said, scratch, three, until,
     window,
 };
 
@@ -67,7 +67,7 @@ fn before_the_command_line() {
     let application = registered();
     let before = application.windows().len();
     application.activate();
-    settled();
+    drained();
     assert_eq!(application.windows().len(), before);
 }
 
@@ -93,7 +93,7 @@ fn runs() {
     let body = RefCell::new(Some(move |application: &adw::Application| {
         let first = application.windows().len();
         application.activate();
-        settled();
+        drained();
         held.borrow_mut().windows = (first, application.windows().len());
         application.activate_action("quit", None);
     }));
@@ -136,7 +136,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -154,7 +154,7 @@ fn german() {
     three(&places);
     let window = window(&places);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
@@ -189,7 +189,7 @@ fn drawn_in(topic: &str) {
         !interview.recording().peaks().is_empty()
     });
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
     picture::compare(&drawn, &golden(topic, "window.png"))
@@ -200,11 +200,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style, the waveform's unplayed bars stronger.
@@ -214,11 +214,11 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// Runs the program with `arguments` and the environment's schemas, or

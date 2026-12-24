@@ -29,8 +29,8 @@ use serde_json::json;
 
 use crate::service::{self, Answer, fake};
 use crate::{
-    OSLO, act, fresh_settings, in_oslo, now, of_type, part, registered, said, scratch, settled,
-    sources, test, toasted, until, window, window_on, window_with,
+    OSLO, act, drained, fresh_settings, in_oslo, now, of_type, part, registered, said, scratch,
+    sources, test, toasted, until_undrained, window, window_on, window_with,
 };
 
 /// The tests of the window's behaviour.
@@ -72,8 +72,8 @@ fn added() {
     // text changed, picks the first place of what is typed.
     popover.entry().set_text("Bergen");
     assert!(typing::enter(&popover.entry()));
-    settled();
-    until("Bergen's forecast", || !window.busy());
+    drained();
+    until_undrained("Bergen's forecast", || !window.busy());
     let kept: Vec<String> = settings
         .strv(setting::PLACES)
         .iter()
@@ -86,15 +86,15 @@ fn added() {
     assert_eq!(settings.string(setting::SHOWN), kept[0]);
     // A row of the places list shows its place.
     window.popover().popup();
-    settled();
+    drained();
     let rows = of_type::<PlaceRow>(&window.popover());
     let oslo = rows
         .iter()
         .find(|row| row.item().is_some_and(|item| item.identifier() == OSLO))
         .unwrap_or_else(|| panic!("no row of Oslo"));
     oslo.activate();
-    settled();
-    until("Oslo's forecast", || !window.busy());
+    drained();
+    until_undrained("Oslo's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Place(OSLO.to_owned()));
     // Enter with nothing found picks nothing.
     window.popover().pick_first();
@@ -149,15 +149,15 @@ fn removed() {
     assert_eq!(window.shown(), Shown::Place(OSLO.to_owned()));
     act(&window, "win.remove-place", Some(&"NO/Bergen".to_variant()));
     act(&window, "win.add-place", Some(&"NO/Bergen".to_variant()));
-    until("Bergen's forecast", || !window.busy());
+    until_undrained("Bergen's forecast", || !window.busy());
     act(&window, "win.show-place", Some(&OSLO.to_variant()));
-    until("Oslo's forecast", || !window.busy());
+    until_undrained("Oslo's forecast", || !window.busy());
     act(&window, "win.remove-place", Some(&OSLO.to_variant()));
-    until("Bergen's forecast", || !window.busy());
+    until_undrained("Bergen's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Place("NO/Bergen".to_owned()));
     // The row's own button removes its place.
     window.popover().popup();
-    settled();
+    drained();
     let rows = of_type::<PlaceRow>(&window.popover());
     let bergen = rows
         .iter()
@@ -168,7 +168,7 @@ fn removed() {
         .unwrap_or_else(|| panic!("no row of Bergen"));
     let remove: gtk::Button = part(bergen, "remove_button");
     remove.emit_clicked();
-    settled();
+    drained();
     assert_eq!(window.shown(), Shown::Nothing);
     assert_eq!(window.page_name().as_deref(), Some("welcome"));
     assert!(settings.strv(setting::PLACES).is_empty());
@@ -223,7 +223,7 @@ fn refreshed() {
     WidgetExt::activate_action(&shown, "win.refresh", None)
         .unwrap_or_else(|error| panic!("win.refresh: {}", said(&error)));
     assert_eq!(shown.refresh_face(), "spinner");
-    until("the forecast again", || !shown.busy());
+    until_undrained("the forecast again", || !shown.busy());
     assert_eq!(shown.refresh_face(), "icon");
     assert_eq!(own.seen(), vec!["de.ts13.atomos.Forecasts.Forecast"]);
     shown.destroy();
@@ -233,7 +233,7 @@ fn refreshed() {
     own.answer(Answer::Forecast { age: 300, left: 1 }, Answer::CURRENT);
     let expiring = window_on(&in_oslo("hourly"), &sources);
     own.answer(Answer::CURRENT, Answer::CURRENT);
-    until("the expired forecast asked again", || {
+    until_undrained("the expired forecast asked again", || {
         !own.seen().is_empty() && !expiring.busy()
     });
     assert_eq!(own.seen(), vec!["de.ts13.atomos.Forecasts.Forecast"]);
@@ -243,7 +243,7 @@ fn refreshed() {
     let welcome = window_on(&fresh_settings(), &crate::sources_of(&own));
     own.answer(Answer::CURRENT, Answer::CURRENT);
     welcome.refresh();
-    settled();
+    drained();
     assert_eq!(own.seen(), Vec::<String>::new());
     welcome.destroy();
 }
@@ -267,7 +267,7 @@ fn stale() {
     crate::looks(&window, "stale");
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     act(&window, "win.refresh", None);
-    until("the current forecast", || !window.busy());
+    until_undrained("the current forecast", || !window.busy());
     assert!(!window.banner_shown());
     window.destroy();
 }
@@ -295,7 +295,7 @@ fn failures() {
     for (answer, sentence) in cases {
         fake().answer(answer, Answer::CURRENT);
         act(&window, "win.refresh", None);
-        until("the answer", || !window.busy());
+        until_undrained("the answer", || !window.busy());
         assert!(window.banner_shown());
         assert_eq!(window.banner(), sentence);
         assert_eq!(
@@ -347,9 +347,9 @@ fn aged() {
     assert_eq!(columns[0].label, "Now");
     assert_eq!(columns[0].temperature, hours[1].temperature);
     window.set_visible(false);
-    settled();
+    drained();
     window.set_visible(true);
-    settled();
+    drained();
     // The next day: today is Tuesday, not Monday.
     let weekday = |window: &Window| {
         window
@@ -381,17 +381,17 @@ fn paging() {
     let adjustment = scroller.hadjustment();
     assert_eq!(window.paging_buttons(), (false, true));
     act(&window, "win.page-later", None);
-    until("a page later", || adjustment.value() > 0.0);
+    until_undrained("a page later", || adjustment.value() > 0.0);
     assert_eq!(window.paging_buttons(), (true, true));
     window.page(false);
     window.page(true);
     window.page(true);
-    until("back to the start", || adjustment.value() < 1.0);
+    until_undrained("back to the start", || adjustment.value() < 1.0);
     act(&window, "win.page-earlier", None);
     assert_eq!(window.paging_buttons(), (false, true));
     let stack: adw::ViewStack = part(&window, "forecast_stack");
     stack.set_visible_child_name("daily");
-    settled();
+    drained();
     assert_eq!(window.paging_buttons(), (false, false));
     window.destroy();
 }
@@ -416,7 +416,7 @@ fn location() {
         longitude: 10.75,
     };
     window.located(Ok(oslo));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Current);
     assert_eq!(window.current_location().description(), "Oslo, Norway");
     assert!(window.current_location().shown());
@@ -430,47 +430,47 @@ fn location() {
         latitude: -89.0,
         longitude: 0.0,
     }));
-    until("the pole's forecast", || !window.busy());
+    until_undrained("the pole's forecast", || !window.busy());
     // The portal's failure gives way to the places kept, or the welcome.
     window.located(Err(atomos_weather::portal::Error::Refused(2)));
     assert_eq!(window.location(), Location::Unavailable);
     assert_eq!(window.page_name().as_deref(), Some("welcome"));
     window.located(Ok(oslo));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     act(&window, "win.add-place", Some(&OSLO.to_variant()));
-    until("Oslo's forecast", || !window.busy());
+    until_undrained("Oslo's forecast", || !window.busy());
     act(&window, "win.show-place", Some(&"".to_variant()));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     act(&window, "win.remove-place", Some(&OSLO.to_variant()));
     // The switch's action is the setting's.
     act(&window, "win.automatic-location", None);
     assert!(!settings.boolean(setting::AUTOMATIC_LOCATION));
-    settled();
+    drained();
     assert_eq!(window.location(), Location::Off);
     assert_eq!(window.current_location().description(), "");
     assert_eq!(window.page_name().as_deref(), Some("welcome"));
     // With a place kept, turning it on asks the portal again, whose
     // failure gives way to the place; turning it off shows the place too.
     window.located(Ok(oslo));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     act(&window, "win.add-place", Some(&"NO/Bergen".to_variant()));
     act(&window, "win.show-place", Some(&"".to_variant()));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     settings
         .set_boolean(setting::AUTOMATIC_LOCATION, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     answered_by_the_portal(&window);
     assert_eq!(window.location(), Location::Unavailable);
-    until("Bergen's forecast", || !window.busy());
+    until_undrained("Bergen's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Place("NO/Bergen".to_owned()));
     window.located(Ok(oslo));
     act(&window, "win.show-place", Some(&"".to_variant()));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Current);
     settings
         .set_boolean(setting::AUTOMATIC_LOCATION, false)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("Bergen's forecast", || !window.busy());
+    until_undrained("Bergen's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Place("NO/Bergen".to_owned()));
     // Removing the last place with the current location known shows it.
     settings
@@ -478,11 +478,11 @@ fn location() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     answered_by_the_portal(&window);
     window.located(Ok(oslo));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     act(&window, "win.show-place", Some(&"NO/Bergen".to_variant()));
-    until("Bergen's forecast", || !window.busy());
+    until_undrained("Bergen's forecast", || !window.busy());
     act(&window, "win.remove-place", Some(&"NO/Bergen".to_variant()));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Current);
     window.destroy();
     // A window without an application has no bus to ask the portal on.
@@ -494,7 +494,7 @@ fn location() {
     settings
         .set_boolean(setting::AUTOMATIC_LOCATION, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(lone.location(), Location::Unavailable);
     lone.destroy();
 }
@@ -507,7 +507,7 @@ fn location() {
 /// position the test hands the window before then is cleared by that
 /// failure when it comes.
 fn answered_by_the_portal(window: &Window) {
-    until("the portal's answer", || {
+    until_undrained("the portal's answer", || {
         window.location() == Location::Unavailable
     });
 }
@@ -519,17 +519,17 @@ fn keys_pressed() {
     let window = window("hourly");
     act(&window, "win.search", None);
     let popover = window.popover();
-    until("the places popover", || popover.is_visible());
+    until_undrained("the places popover", || popover.is_visible());
     popover.popdown();
     window.destroy();
     let window = window_with(&fresh_settings());
     window.search("Troms\u{f8}");
     let popover = window.popover();
-    until("the welcome page's popover", || popover.is_visible());
+    until_undrained("the welcome page's popover", || popover.is_visible());
     assert_eq!(popover.entry().text(), "Troms\u{f8}");
     assert_eq!(popover.page().as_deref(), Some("results"));
     popover.popdown();
-    settled();
+    drained();
     assert_eq!(popover.entry().text(), "", "closing clears the search");
     window.destroy();
 }
@@ -542,7 +542,7 @@ fn view_kept() {
     let window = window_with(&settings);
     let stack: adw::ViewStack = part(&window, "forecast_stack");
     stack.set_visible_child_name("daily");
-    settled();
+    drained();
     assert_eq!(settings.string(setting::VIEW), "daily");
     window.destroy();
     let window = window_with(&settings);
@@ -560,7 +560,7 @@ fn size_kept() {
     assert_eq!(window.default_size(), (1050, 650));
     window.set_default_size(720, 520);
     window.close();
-    settled();
+    drained();
     assert_eq!(
         (
             settings.int(window_state::WIDTH),
@@ -634,7 +634,7 @@ fn enumerations() {
         settings
             .set_string(setting::VIEW, &nick)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        settled();
+        drained();
         assert_eq!(stack.visible_child_name().as_deref(), Some(nick.as_str()));
     }
     window.destroy();
@@ -648,19 +648,19 @@ fn closed() {
     // Presented, not waited for: the spinner of the fetch never lets the
     // window settle.
     window.present();
-    until("the fetch under way", || window.refresh_face() == "spinner");
+    until_undrained("the fetch under way", || window.refresh_face() == "spinner");
     let gone = window.downgrade();
     window.destroy();
     drop(window);
-    until("the window freed", || gone.upgrade().is_none());
+    until_undrained("the window freed", || gone.upgrade().is_none());
     // The last place removed while its forecast is fetched: the welcome
     // page ends the fetch.
     let window = Window::new(&registered(), &in_oslo("hourly"), &sources());
     window.present();
-    until("the fetch under way", || window.refresh_face() == "spinner");
+    until_undrained("the fetch under way", || window.refresh_face() == "spinner");
     window.remove(OSLO);
     assert_eq!(window.page_name().as_deref(), Some("welcome"));
-    until("the fetch ended", || !window.busy());
+    until_undrained("the fetch ended", || !window.busy());
     window.destroy();
     fake().answer(Answer::CURRENT, Answer::CURRENT);
 }
@@ -696,7 +696,7 @@ fn shown_first() {
     window.show("NO/Bergen");
     window.present();
     // The window's start has run once it offers the zone's city.
-    until("Bergen's forecast, after the window's start", || {
+    until_undrained("Bergen's forecast, after the window's start", || {
         window.page_name().as_deref() == Some("place") && !window.busy() && window.offered()
     });
     assert_eq!(window.shown(), Shown::Place("NO/Bergen".to_owned()));
@@ -736,7 +736,7 @@ fn backed_off() {
     let asked_again = |answer: Answer| {
         fake().answer(answer, Answer::CURRENT);
         act(&window, "win.refresh", None);
-        until("the answer", || !window.busy());
+        until_undrained("the answer", || !window.busy());
         window.planned()
     };
     assert_eq!(asked_again(failed()), Some(RETRY_FIRST * 2));
@@ -775,7 +775,7 @@ fn polar() {
         ("AQ/Amundsen-Scott South Pole Station", "Polar day"),
     ] {
         window.show(place);
-        until("the place's forecast", || {
+        until_undrained("the place's forecast", || {
             !window.busy() && window.shown() == Shown::Place(place.to_owned())
         });
         let report = window.report().unwrap_or_else(|| panic!("no report"));

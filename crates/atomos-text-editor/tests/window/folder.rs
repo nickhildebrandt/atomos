@@ -21,14 +21,14 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::layout;
-use atomos_desktop_testkit::main_loop::until_telling;
+use atomos_desktop_testkit::wait::until_telling;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::settings::keys;
 use atomos_text_editor::window::Window;
 
-use super::{activate, descendants, fresh_settings, page, said, scratch, settled, until, window};
+use super::{activate, descendants, drained, fresh_settings, page, said, scratch, until, window};
 
 /// The tests of this part.
 pub(super) fn folder_tests() -> Vec<Test> {
@@ -123,7 +123,7 @@ fn heading(pane: &FolderPane) -> String {
         .to_string()
 }
 
-/// Waits until the tree shows `expected`, within an answer's bound, and
+/// Waits until the tree shows `expected`, within the liveness bound, and
 /// says what it showed where it did not.
 #[track_caller]
 fn until_rows(pane: &FolderPane, what: &str, expected: &[&str]) {
@@ -148,7 +148,7 @@ fn activate_row(pane: &FolderPane, name: &str) {
     let position = position_of(pane, name);
     pane.list_view()
         .emit_by_name::<()>("activate", &[&position]);
-    settled();
+    drained();
 }
 
 /// Writes `contents` to `name` under `root`, its directories made first.
@@ -180,7 +180,7 @@ fn folder_opened(root: &Path) -> (Window, FolderPane) {
     fresh_settings();
     let window = window();
     window.open_folder(&gio::File::for_path(root));
-    settled();
+    drained();
     let pane = pane_of(&window);
     (window, pane)
 }
@@ -569,7 +569,7 @@ fn followed() {
     let rules = root.path().join(".gitignore");
     std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o600))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(rows(&pane), ["sub", "a.txt"], "a mode changed the rules");
     std::fs::remove_file(&rules).unwrap_or_else(|error| panic!("{}", said(&error)));
     until_rows(
@@ -687,7 +687,7 @@ fn toggled() {
     pane_of(&window).connect_folder_notify(move |_| counted.set(counted.get() + 1));
     window.open_folder(&gio::File::for_path(root.path()));
     window.open_folder(&gio::File::for_path(root.path()));
-    settled();
+    drained();
     assert_eq!(changes.get(), 1, "the folder shown opened again");
     assert!(window.show_folder());
     activate(&window, "win.toggle-folder");

@@ -15,6 +15,7 @@ use atomos_desktop_kit::help;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::wait::until_within;
 use atomos_testkit::timeout::Timeout;
 
 use common::fixture;
@@ -74,29 +75,38 @@ fn opened() {
     let window = adw::ApplicationWindow::new(&application);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let page = help::page(&fixture("help/manual"), &PROGRAM);
+    // The browser runs as a process of its own, and moves its word into
+    // place when it has started: the directory's monitor, watching before
+    // the first launch, says so on the main context.
+    let runtime =
+        std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
+    let launched = Path::new(&runtime).join("launched");
+    let monitor = gio::File::for_path(&runtime)
+        .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let asked = || {
+        until_within("the browser's start", Timeout::Start, || launched.is_file());
+        let asked = std::fs::read_to_string(&launched).unwrap_or_else(|error| {
+            panic!("{}: {}", launched.display(), atomos_error::said(&error))
+        });
+        std::fs::remove_file(&launched).unwrap_or_else(|error| {
+            panic!("{}: {}", launched.display(), atomos_error::said(&error))
+        });
+        asked
+    };
     glib::MainContext::default()
         .block_on(help::opened(Some(window.upcast_ref()), &page))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Opened as F1 opens it: nothing to say in the window.
+    // GIO hands a browser a page on the machine by its path, as the
+    // desktop entry specification allows of `%u`.
+    assert_eq!(Path::new(&asked()), page);
+    // Opened as F1 opens it: nothing to say in the window, the same page.
     glib::MainContext::default().block_on(help::said(
         Some(window.clone().upcast()),
         &PROGRAM,
         page.clone(),
     ));
-    // The browser runs as a process of its own, and writes when it has
-    // started.
-    let runtime =
-        std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
-    let launched = Path::new(&runtime).join("launched");
-    // It moves its file in whole, which the kernel tells the watch of.
-    assert!(
-        atomos_testkit::watched::made(&launched, Timeout::Start.duration()),
-        "the browser did not start within a start's bound"
-    );
-    let asked = std::fs::read_to_string(&launched)
-        .unwrap_or_else(|error| panic!("{}: {}", launched.display(), atomos_error::said(&error)));
-    // GIO hands a browser a page on the machine by its path, as the
-    // desktop entry specification allows of `%u`.
-    assert_eq!(Path::new(&asked), page);
+    assert_eq!(Path::new(&asked()), page);
+    drop(monitor);
     window.destroy();
 }

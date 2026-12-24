@@ -21,13 +21,14 @@ use atomos_camera_model::profile::{
     self, Codec, Container, Encoder, Library, PictureFormat, Sound,
 };
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::{announce, until_within};
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
 use super::{
-    Answers, BACK, FRONT, TESTED, act, asked_turn, closed, files, fresh_settings, opened,
-    opened_with, part, places, provider, recorded_for, running, said, scratch, settled, streaming,
-    toasted, turn, until,
+    Answers, BACK, FRONT, TESTED, act, asked_turn, closed, drained, files, fresh_settings, opened,
+    opened_with, part, places, provider, recorded_for, running, said, scratch, streaming, toasted,
+    turn, until,
 };
 
 /// A picture as upstream encodes it.
@@ -366,7 +367,7 @@ pub(crate) fn started(window: &window::Window) {
     WidgetExt::activate_action(window, "win.shutter", None)
         .unwrap_or_else(|error| panic!("win.shutter: {}", said(&error)));
     assert_eq!(window.state(), State::Recording);
-    settled();
+    drained();
 }
 
 /// A video: in the format the machine's table chooses -- VP9 and Opus in
@@ -730,9 +731,9 @@ fn stopped(graph: &gstreamer::Pipeline) -> bool {
 /// dispatched on the main context: a thread of the test's hears each
 /// message the pipeline posts, blocks in the pipeline's own wait for a
 /// change of its state under way to end -- its last, to `NULL`, posts
-/// nothing, its bus flushing by then -- and wakes the main context's poll
-/// once the pipeline is stopped (`g_main_context_wakeup`). An idle it asked
-/// for by `MainContext::invoke` was no wake: where no thread owns the
+/// nothing, its bus flushing by then -- and announces the stop once the
+/// pipeline is stopped ([`announce`]). An idle it asked for by
+/// `MainContext::invoke` was no announcement: where no thread owns the
 /// context -- the main thread between two of its wait's looks -- `invoke`
 /// runs the function at once on the calling thread and attaches nothing,
 /// and the wait's next poll was woken by its bound alone (the stop of a
@@ -756,7 +757,7 @@ pub(crate) fn until_stopped(graph: &gstreamer::Pipeline) {
                 break;
             }
         }
-        glib::MainContext::default().wakeup();
+        announce();
     });
     until("the camera stops", || stopped(graph));
     told.join()
@@ -1121,7 +1122,7 @@ fn cut_picture() {
     );
     toasted(&window, &translated(messages::PICTURE_FAILED));
     window.destroy();
-    super::settled();
+    super::drained();
 }
 
 /// The pipeline asked directly: a branch whose file cannot be opened does
@@ -1159,7 +1160,7 @@ fn refusals() {
     // long the recording runs: its time is its frames', never the
     // pipeline's clock, which runs on (2026-12-23). Two and a half seconds
     // pass at least one of the window's ticks, each a second apart.
-    atomos_desktop_testkit::main_loop::ran_for(std::time::Duration::from_millis(2_500));
+    atomos_desktop_testkit::wait::ran_for(std::time::Duration::from_millis(2_500));
     assert_eq!(pipeline.recorded(), None);
     assert_eq!(
         part::<gtk::Label>(&window, "recording_label").label(),
@@ -1231,7 +1232,7 @@ fn stuck() {
     window.close();
     assert_eq!(window.state(), State::Finishing);
     // A start's bound holds the finishing's own and an answer's after it.
-    atomos_desktop_testkit::main_loop::until_within(
+    until_within(
         "the window closed after its finishing",
         Timeout::Start,
         || !window.is_visible(),

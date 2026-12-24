@@ -20,7 +20,7 @@ use atomos_sound_recorder::waveform::Waveform;
 use atomos_sound_recorder::window::Window;
 
 use super::{
-    DAY, act, chmod, file, made, names, part, places, row, said, scratch, settled, three, toasted,
+    DAY, act, chmod, drained, file, made, names, part, places, row, said, scratch, three, toasted,
     until, window,
 };
 
@@ -220,7 +220,7 @@ fn key_pressed(widget: &impl IsA<gtk::Widget>, key: gtk::gdk::Key) -> bool {
             );
         }
     }
-    settled();
+    drained();
     handled
 }
 
@@ -254,11 +254,11 @@ fn waveform_moved() {
         .find_map(|controller| controller.downcast::<gtk::GestureDrag>().ok())
         .unwrap_or_else(|| panic!("no drag"));
     drag.emit_by_name::<()>("drag-begin", &[&10.0_f64, &10.0_f64]);
-    settled();
+    drained();
     until("the press pauses", || !row.playing());
     drag.emit_by_name::<()>("drag-update", &[&-1000.0_f64, &0.0_f64]);
     drag.emit_by_name::<()>("drag-end", &[&-1000.0_f64, &0.0_f64]);
-    settled();
+    drained();
     assert!(waveform.position() > 0.99, "{}", waveform.position());
     until("it is sought to the end", || position(&row) == duration);
     window.destroy();
@@ -271,7 +271,7 @@ fn typed(row: &Row, name: &str) -> gtk::Entry {
     let entry = part::<gtk::Entry>(row, "entry");
     entry.set_text(name);
     entry.emit_activate();
-    settled();
+    drained();
     entry
 }
 
@@ -358,7 +358,7 @@ fn escaped() {
     };
     assert!(!pressed(gtk::gdk::Key::b), "a letter is typed");
     assert!(pressed(gtk::gdk::Key::Escape));
-    settled();
+    drained();
     assert!(!row.editing());
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     window.destroy();
@@ -399,7 +399,7 @@ fn renamed_and_played() {
     until("the rename ends", || !row.editing());
     assert!(file(&places, "Talk").exists());
     window.player().stop();
-    settled();
+    drained();
     assert!(!position.is_visible());
     act(&row, "recording.rename", None);
     act(&row, "recording.delete", None);
@@ -551,7 +551,7 @@ fn exported() {
         .unwrap_or_else(|| panic!("no file dialog"));
     assert_eq!(dialog.title().as_deref(), Some("Export Recording"));
     dialog.close();
-    settled();
+    drained();
     let destination = scratch("exported-");
     let chosen = destination.path().join("Lecture.ogg");
     std::fs::write(&chosen, b"replaced").unwrap_or_else(|error| panic!("{}", said(&error)));

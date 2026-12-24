@@ -271,7 +271,6 @@ crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(5)	a fixed clock's tim
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(1)	how far a fixed clock is moved while its time since boot is withheld
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(7)	the time since boot of a fixed clock's deadline, which its description says
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(6)	a fixed clock's time since boot once moved, which it says again
-crates/atomos-sound-recorder/tests/recorder.rs	Duration::from_millis(5)	a poll's time: how long a wait for a thread that wakes no context leaves the processor between two looks
 crates/atomos-sound-recorder/tests/window.rs	Duration::from_hours(24)	a day, by which a test recording is aged through its modification time
 crates/atomos-archive-reader/tests/archives.rs	Duration::from_hours(24)	a file a day newer than the archive's entry, set as its modification time
 crates/atomos-archive-reader/tests/failures.rs	Duration::from_hours(24 * 3650)	ten years before 1970, a time neither a DOS time nor a ZIP extended timestamp holds
@@ -552,7 +551,7 @@ crates/atomos-camera/src/pipeline/tests.rs	Duration::from_millis(6250)	the stall
 crates/atomos-camera/src/pipeline/tests.rs	Duration::from_secs(50)	the stall bound of a camera of a frame in 2 seconds, 25 periods, which the bound is asserted to be: the subject
 crates/atomos-clocks-alarms/src/live.rs	Duration::from_secs(42)	a paused timer's remaining time, which its live item is asserted to stand at
 crates/atomos-clocks-alarms/src/live.rs	Duration::from_secs(1)	the remaining time of each of more paused timers than a list holds
-crates/atomos-weather/tests/window/provider.rs	Duration::from_millis(200)	the quiet the test waits for: no call to the fake service for that long means the date menu's asking is done; its end fails nothing
+crates/atomos-weather/tests/window/provider.rs	Duration::from_millis(200)	a window of the quiet wait: one that passes with no new call to the fake service is the date menu's asking done (until M0.394's event); a window with a call is followed by another, and only the liveness bound fails the test
 crates/atomos-ci/src/deadline.rs	Duration::from_mins(30)	the oracle: decision 0144's half an hour, a deadline drawn, and a stage's floor
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(1)	the subject: a fuzzing campaign asked, and a stage's bound
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(8)	the oracle: the flakes stage's bound of the never measured, a night's eight hours
@@ -774,3 +773,6 @@ crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer
 crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
 crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)	the time a recording is given and ends at with nothing to read, the test's subject
 crates/atomos-engine/src/watchdog.rs	Duration::from_mins(1)	an allowance handed to the code under test, which the stage keeps well within
+crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(20)	the bound under test: a wait whose effect never comes is ended by it alone, out; and the window under test, which lasts it at the least
+crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(5)	a timer due within the window under test, which the window runs; and the quiet wait's window under test
+crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(1)	a timer the future under test awaits: its output comes on a later dispatch; and the burst under test of the quiet wait, due within its first window

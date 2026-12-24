@@ -24,8 +24,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::waited;
 use atomos_desktop_testkit::session::{Ending, Services};
+use atomos_desktop_testkit::wait::waited;
 use atomos_shell::application;
 use atomos_shell::panel::Panel;
 use atomos_shell::quick_menu_toggle::QuickMenuToggle;
@@ -44,7 +44,7 @@ use glib::translate::IntoGlib;
 
 use crate::launching::bus;
 use crate::panel::panel;
-use crate::{descendants, looks, registered, said, settled, state, test, texts, until};
+use crate::{descendants, drained, looks, registered, said, state, test, texts, until_undrained};
 
 pub(crate) fn quick_settings_tests() -> Vec<Test> {
     vec![
@@ -460,7 +460,7 @@ pub(crate) fn followed(state: &State) -> QuickSettings {
     let model = state.quick_settings();
     quick_settings::own_shell_name(&bus());
     model.follow(&bus(), Some(&bus()));
-    until("the owners read", || {
+    until_undrained("the owners read", || {
         model.brightness() == 50
             && model.battery() == 57
             && model.notifications_reached()
@@ -476,7 +476,7 @@ pub(crate) fn quick_settings_opened(panel: &Panel) -> QuickSettingsMenu {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let button = panel.quick_settings_button();
     button.popup();
-    settled();
+    drained();
     button
         .popover()
         .and_then(|popover| popover.child())
@@ -553,14 +553,14 @@ fn power_menu(menu: &QuickSettingsMenu) -> gtk::Revealer {
 /// person's click does.
 fn pressed(menu: &QuickSettingsMenu, item: Item) {
     submenu_toggle(menu, item).opener().emit_clicked();
-    settled();
+    drained();
 }
 
 /// Runs `action` of `menu`, as a person's click or key does.
 fn activated(menu: &QuickSettingsMenu, action: &str) {
     menu.activate_action(action, None)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 fn the_menu_shows_what_its_owners_say() {
@@ -597,7 +597,7 @@ fn the_menu_shows_what_its_owners_say() {
     pressed(&shown, Item::System);
     assert_eq!(shown.open_submenu(), Some(Item::System));
     assert!(submenu_toggle(&shown, Item::System).menu_open());
-    until("the power menu revealed", || {
+    until_undrained("the power menu revealed", || {
         power_menu(&shown).is_child_revealed()
     });
     let offered: Vec<String> = texts(&power_menu(&shown));
@@ -611,7 +611,7 @@ fn the_menu_shows_what_its_owners_say() {
     let before = owners.session.asked_to_end().len();
     panel.quick_settings_button().popdown();
     panel.quick_settings_button().popup();
-    until("the owners asked again", || {
+    until_undrained("the owners asked again", || {
         let again = asked_to_end(&owners.session, before);
         owners
             .logind
@@ -625,7 +625,7 @@ fn the_menu_shows_what_its_owners_say() {
     pressed(&menu, Item::System);
     assert_eq!(menu.open_submenu(), Some(Item::System));
     panel.quick_settings_button().popdown();
-    settled();
+    drained();
     assert_eq!(menu.open_submenu(), None);
     assert!(!submenu_toggle(&menu, Item::System).menu_open());
     window.destroy();
@@ -653,11 +653,11 @@ fn a_desktop_without_battery_or_backlight() {
     model.set_show_percentage(true);
     quick_settings::own_shell_name(&bus());
     model.follow(&bus(), Some(&bus()));
-    until("the owners read", || model.do_not_disturb());
+    until_undrained("the owners read", || model.do_not_disturb());
     assert_eq!(model.brightness(), -1);
     // No backlight: a brightness asked is written nowhere.
     model.ask_brightness(30);
-    settled();
+    drained();
     assert_eq!(model.brightness(), -1);
     assert_eq!(power.1.borrow().brightness, -1);
     assert_eq!(model.power_icon(), "system-shutdown-symbolic");
@@ -686,14 +686,14 @@ fn the_brightness_is_the_settings_daemon_s() {
     // A key steps by the daemon's step, the slider moved as the daemon
     // announces it; the slider keeps its place in the grid and its focus.
     model.ask_brightness(30);
-    until("written", || owners.power.1.borrow().brightness == 30);
-    settled();
+    until_undrained("written", || owners.power.1.borrow().brightness == 30);
+    drained();
     owners.power.0.forget();
     assert!(scale.grab_focus());
     scale.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::StepRight]);
-    until("stepped up", || model.brightness() == 35);
+    until_undrained("stepped up", || model.brightness() == 35);
     scale.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::PageDown]);
-    until("stepped down", || model.brightness() == 30);
+    until_undrained("stepped down", || model.brightness() == 30);
     assert!((scale.value() - 30.0).abs() < f64::EPSILON);
     assert!(scale.is_focus(), "the slider keeps the focus as it moves");
     assert_eq!(
@@ -727,7 +727,7 @@ fn the_brightness_is_the_settings_daemon_s() {
         &owners.power.0.connection,
         &[("Battery", 56_i32.to_variant())],
     );
-    until("the battery followed", || model.battery() == 56);
+    until_undrained("the battery followed", || model.battery() == 56);
     assert_eq!(model.brightness(), 30);
     // The daemon's own change -- a brightness key -- moves the slider.
     properties_changed(
@@ -737,7 +737,7 @@ fn the_brightness_is_the_settings_daemon_s() {
             ("Charging", true.to_variant()),
         ],
     );
-    until("the change followed", || model.brightness() == 80);
+    until_undrained("the change followed", || model.brightness() == 80);
     assert!(model.charging());
     assert_eq!(model.power_icon(), "battery-level-50-charging-symbolic");
     // A value outside 0 to 100 is none.
@@ -745,14 +745,14 @@ fn the_brightness_is_the_settings_daemon_s() {
         &owners.power.0.connection,
         &[("Brightness", 101_i32.to_variant())],
     );
-    until("no brightness", || model.brightness() == -1);
+    until_undrained("no brightness", || model.brightness() == -1);
     assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
     // The daemon gone: neither brightness nor battery.
     properties_changed(
         &owners.power.0.connection,
         &[("Brightness", 40_i32.to_variant())],
     );
-    until("a brightness again", || model.brightness() == 40);
+    until_undrained("a brightness again", || model.brightness() == 40);
     assert_eq!(
         menu.laid(),
         [
@@ -771,10 +771,10 @@ fn the_brightness_is_the_settings_daemon_s() {
     } = owners;
     model.ask_brightness(20);
     drop(power);
-    until("the daemon gone", || {
+    until_undrained("the daemon gone", || {
         model.brightness() == -1 && model.battery() == -1
     });
-    settled();
+    drained();
     assert_eq!(model.brightness(), -1, "the refused write shows nothing");
     assert!(!model.charging());
     assert!(!quick_settings_menu::shown(Item::Brightness, &model));
@@ -796,7 +796,7 @@ fn a_drag_is_not_pulled_back_by_the_daemon_s_echoes() {
     // A drag writes the percent reached, shown at once.
     let _: bool = scale.emit_by_name("change-value", &[&gtk::ScrollType::Jump, &30.4_f64]);
     assert_eq!(model.brightness(), 30, "shown as dragged");
-    until("written", || owners.power.1.borrow().brightness == 30);
+    until_undrained("written", || owners.power.1.borrow().brightness == 30);
     // The daemon's word on an earlier value while a write runs -- the echo
     // of an earlier write -- does not pull the slider back; the write
     // answered, the daemon's last word is shown.
@@ -810,10 +810,10 @@ fn a_drag_is_not_pulled_back_by_the_daemon_s_echoes() {
         &owners.power.0.connection,
         &[("Brightness", 80_i32.to_variant())],
     );
-    until("the write answered", || {
+    until_undrained("the write answered", || {
         owners.power.1.borrow().brightness == 60
     });
-    settled();
+    drained();
     assert_eq!(model.brightness(), 60);
     assert_eq!(*seen.borrow(), [60], "never pulled back to the echo");
     model.disconnect(watch);
@@ -838,8 +838,8 @@ fn do_not_disturb_is_the_notification_daemon_s() {
     assert!(!indicator.is_visible());
     let (window, menu) = quick_settings_window(&model, &state);
     activated(&menu, DO_NOT_DISTURB);
-    until("Do Not Disturb on", || *owners.notifications.1.borrow());
-    until("shown on", || {
+    until_undrained("Do Not Disturb on", || *owners.notifications.1.borrow());
+    until_undrained("shown on", || {
         model.do_not_disturb() && indicator.is_visible()
     });
     // It was the shell that asked: the owner of its name.
@@ -854,12 +854,12 @@ fn do_not_disturb_is_the_notification_daemon_s() {
     // A refusal shows it as the daemon has it.
     *owners.notifications.2.borrow_mut() = true;
     activated(&menu, DO_NOT_DISTURB);
-    until("shown on again", || model.do_not_disturb());
+    until_undrained("shown on again", || model.do_not_disturb());
     assert!(*owners.notifications.1.borrow());
     *owners.notifications.2.borrow_mut() = false;
     // The daemon's own change, from another part of the shell.
     state_changed(&owners.notifications.0, &(false, 2_u32).to_variant());
-    until("told off", || {
+    until_undrained("told off", || {
         !model.do_not_disturb() && !indicator.is_visible()
     });
     // The daemon gone: nothing known, and an asking goes nowhere.
@@ -870,9 +870,9 @@ fn do_not_disturb_is_the_notification_daemon_s() {
         session,
     } = owners;
     drop(notifications);
-    until("nothing known", || !model.notifications_reached());
+    until_undrained("nothing known", || !model.notifications_reached());
     model.set_do_not_disturb(true);
-    until("the asking unanswered", || !model.do_not_disturb());
+    until_undrained("the asking unanswered", || !model.do_not_disturb());
     window.destroy();
     panel.destroy();
     drop((power, logind, session));
@@ -903,9 +903,9 @@ fn do_not_disturb_follows_the_shell_s_name() {
             gio::Cancellable::NONE,
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the name lost", || !model.notifications_reached());
+    until_undrained("the name lost", || !model.notifications_reached());
     quick_settings::own_shell_name(&bus());
-    until("the name back", || model.notifications_reached());
+    until_undrained("the name back", || model.notifications_reached());
     // A word of another shape: Do Not Disturb not known, its toggle not
     // to be used, until the daemon's next word.
     let toggle = descendants(menu.upcast_ref())
@@ -914,11 +914,11 @@ fn do_not_disturb_follows_the_shell_s_name() {
         .unwrap_or_else(|| panic!("no Do Not Disturb toggle"));
     assert!(toggle.is_sensitive());
     state_changed(&owners.notifications.0, &(true,).to_variant());
-    until("not known", || !model.notifications_reached());
+    until_undrained("not known", || !model.notifications_reached());
     assert!(!toggle.is_sensitive());
     assert!(!model.do_not_disturb());
     state_changed(&owners.notifications.0, &(false, 0_u32).to_variant());
-    until("known again", || {
+    until_undrained("known again", || {
         model.notifications_reached() && toggle.is_sensitive()
     });
     // Another connection asking for the name waits behind the shell's; a
@@ -934,12 +934,12 @@ fn do_not_disturb_follows_the_shell_s_name() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     quick_settings::own_shell_name(&other);
-    until("queued", || queued(&other));
+    until_undrained("queued", || queued(&other));
     other
         .close_sync(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     quick_settings::own_shell_name(&other);
-    settled();
+    drained();
     window.destroy();
     drop(owners);
 }
@@ -959,7 +959,7 @@ fn the_power_menu_offers_what_its_owners_offer() {
     for action in [SUSPEND, RESTART, POWER_OFF, LOG_OUT] {
         activated(&menu, action);
     }
-    until("every action asked", || {
+    until_undrained("every action asked", || {
         owners
             .logind
             .asked()
@@ -987,7 +987,7 @@ fn the_power_menu_offers_what_its_owners_offer() {
         .session
         .leave()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the session manager gone", || !model.can_log_out());
+    until_undrained("the session manager gone", || !model.can_log_out());
     assert!(!model.can_restart() && !model.can_power_off());
     assert!(model.power_menu_shown(), "Suspend is still offered");
     pressed(&menu, Item::System);
@@ -1002,10 +1002,10 @@ fn the_power_menu_offers_what_its_owners_offer() {
         .session
         .come_back()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the session manager asked", || {
+    until_undrained("the session manager asked", || {
         asked_to_end(&owners.session, gone).contains(&"CanShutdown()".to_owned())
     });
-    settled();
+    drained();
     assert!(!model.can_log_out() && !model.can_restart() && !model.can_power_off());
     // A session manager blocked by a busy app offers the end still: it
     // asks the person.
@@ -1014,7 +1014,7 @@ fn the_power_menu_offers_what_its_owners_offer() {
         shutdown: 0,
     });
     model.refresh();
-    until("the blocked session manager read", || model.can_restart());
+    until_undrained("the blocked session manager read", || model.can_restart());
     assert!(model.can_log_out() && !model.can_power_off());
     let blocked = owners.session.asked_to_end().len();
     model.act(atomos_shell_model::quick_settings::Action::LogOut);
@@ -1045,7 +1045,7 @@ fn the_power_menu_offers_what_its_owners_offer() {
     drop(logind);
     let refusing = self::logind("no");
     model.refresh();
-    until("Suspend not offered", || !model.can_suspend());
+    until_undrained("Suspend not offered", || !model.can_suspend());
     window.destroy();
     drop((power, notifications, refusing, session));
 }
@@ -1101,7 +1101,7 @@ fn the_menu_by_keyboard_alone() {
     // action.
     assert!(opener.grab_focus());
     assert!(opener.activate());
-    until("the power menu open", || {
+    until_undrained("the power menu open", || {
         menu.open_submenu() == Some(Item::System)
     });
     let first = focused()
@@ -1135,24 +1135,24 @@ fn the_menu_by_keyboard_alone() {
     assert!(!key(gtk::gdk::Key::Tab, 23));
     // Opened again, its first action runs by Enter, and the menu closes.
     assert!(opener.activate());
-    until("the power menu open again", || {
+    until_undrained("the power menu open again", || {
         menu.open_submenu() == Some(Item::System)
     });
     let suspend = focused()
         .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
         .unwrap_or_else(|| panic!("nothing focused"));
     assert!(suspend.activate());
-    until("suspended by Enter", || {
+    until_undrained("suspended by Enter", || {
         owners
             .logind
             .asked()
             .iter()
             .any(|(method, _)| method == "Suspend")
     });
-    until("the power menu closed", || menu.open_submenu().is_none());
+    until_undrained("the power menu closed", || menu.open_submenu().is_none());
     // Do Not Disturb by its key.
     assert!(do_not_disturb.activate());
-    until("Do Not Disturb on", || *owners.notifications.1.borrow());
+    until_undrained("Do Not Disturb on", || *owners.notifications.1.borrow());
     // Closing the power menu without the focus in the menu leaves the
     // focus where it is.
     menu.set_submenu(Item::System, true);
@@ -1189,7 +1189,7 @@ fn a_menu_toggle_runs_its_setting_and_its_arrow_opens_its_menu() {
     assert!(opener.is_visible());
     // The toggle runs its setting and opens nothing.
     toggle.toggle().emit_clicked();
-    settled();
+    drained();
     assert_eq!(setting.state(), Some(true.to_variant()));
     assert!(!toggle.menu_open());
     // The arrow opens the menu, and shows it open; asked closed from the
@@ -1222,8 +1222,8 @@ fn the_settings_start_by_activation() {
     let (panel, _, _) = panel(&state);
     let menu = quick_settings_opened(&panel);
     activated(&menu, SETTINGS);
-    until("the Settings activated", || settings.activated().len() == 1);
-    until("the menu closed", || {
+    until_undrained("the Settings activated", || settings.activated().len() == 1);
+    until_undrained("the menu closed", || {
         panel
             .quick_settings_button()
             .popover()
@@ -1232,7 +1232,7 @@ fn the_settings_start_by_activation() {
     // Refused: said, and nothing else happens.
     settings.refuse(true);
     activated(&menu, SETTINGS);
-    until("asked again", || settings.activated().len() == 2);
+    until_undrained("asked again", || settings.activated().len() == 2);
     // An icon that is no themed one is drawn as it is.
     let file = gio::FileIcon::new(&gio::File::for_path("/nonexistent/icon.svg"));
     assert_eq!(
@@ -1277,7 +1277,7 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     model.ask_brightness(30);
     model.step_brightness(true);
     model.refresh();
-    settled();
+    drained();
     assert!(!model.do_not_disturb(), "an asking with no bus is no state");
     assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
     window.destroy();
@@ -1287,7 +1287,7 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     let model = state.quick_settings();
     assert!(model.session().is_some());
     model.act(atomos_shell_model::quick_settings::Action::Suspend);
-    settled();
+    drained();
     assert!(!model.can_suspend());
     // A machine without the Settings: the system row has no button for
     // them.
@@ -1355,14 +1355,14 @@ fn the_top_bar_starts_the_quick_settings() {
         atomos_shell::handed::Handed::HERS,
     );
     let model = state.quick_settings();
-    until("the owners read", || model.battery() == 57);
+    until_undrained("the owners read", || model.battery() == 57);
     let interface = gio::Settings::new("org.gnome.desktop.interface");
     interface
         .set_boolean("show-battery-percentage", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the charge shown", || model.percentage_shown());
+    until_undrained("the charge shown", || model.percentage_shown());
     interface.reset("show-battery-percentage");
-    until("the charge hidden", || !model.percentage_shown());
+    until_undrained("the charge hidden", || !model.percentage_shown());
     for window in application.windows() {
         window.destroy();
     }

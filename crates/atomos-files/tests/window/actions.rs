@@ -21,7 +21,7 @@ use atomos_files_model::location::Location;
 
 use super::application::windows;
 use super::operations::{VIEWER, apps};
-use super::{AtHome, registered, said, scratch, settled, until};
+use super::{AtHome, drained, registered, said, scratch, until};
 
 /// The tests of the actions the search service activates.
 pub(crate) fn action_tests() -> Vec<Test> {
@@ -44,7 +44,7 @@ fn windows_closed(application: &adw::Application) {
     for window in windows(application) {
         window.destroy();
     }
-    settled();
+    drained();
 }
 
 /// The URI of `path`, as GIO spells it.
@@ -92,7 +92,7 @@ fn file_opened() {
     viewer.refuse(true);
     action_activated(OPEN_FILE, &notes);
     until("the app is asked again", || viewer.opened().len() == 2);
-    settled();
+    drained();
     let opened: Vec<Vec<String>> = viewer.opened().into_iter().map(|(uris, _)| uris).collect();
     assert_eq!(opened, [vec![notes.clone()], vec![notes]]);
     assert_eq!(windows(&application).len(), before, "no window opened");
@@ -171,7 +171,7 @@ fn refused() {
         assert_eq!(path_of(&home, given), Err(*refusal), "{given}");
         action_activated(OPEN_FILE, given);
     }
-    settled();
+    drained();
     assert_eq!(path_of(&home, &uri(&notes)), Ok(notes.clone()));
     let encoded = uri(&notes).replace("/notes.txt", "/%6Eotes.txt");
     assert_eq!(path_of(&home, &encoded), Ok(notes));

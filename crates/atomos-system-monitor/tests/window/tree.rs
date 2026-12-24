@@ -12,7 +12,7 @@ use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::processes::Column;
 
 use super::source::{FIREFOX, KTHREADD};
-use super::{activated, read, scripted, settled};
+use super::{activated, drained, read, scripted};
 
 /// The tests of this module.
 pub(crate) fn tree_tests() -> Vec<Test> {
@@ -168,7 +168,7 @@ fn expand(window: &Window, position: u32) {
         .and_downcast::<gtk::TreeListRow>()
         .unwrap_or_else(|| panic!("no row at {position}"));
     row.set_expanded(true);
-    settled();
+    drained();
 }
 
 /// Ctrl+D is the tree's key, as upstream's, and turns it on and off.
