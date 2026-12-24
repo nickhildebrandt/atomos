@@ -418,14 +418,24 @@ impl Exchange<'_> {
         }
     }
 
-    /// The next message and the descriptors beside it, by the deadline.
+    /// The next message and the descriptors beside it, by the deadline. A
+    /// message longer than any, which the receive cut, is refused by its
+    /// whole length ([`Malformed::Length`]); the descriptors beside it are
+    /// closed.
     fn received(&self) -> Result<Delivery, Stop> {
         let (readable, ended) = self.ready().map_err(Error::Channel)?;
         if readable {
-            let mut buffer = vec![0; LONGEST_MESSAGE + 1];
+            let mut buffer = vec![0; LONGEST_MESSAGE];
             // The channel is readable: the receive does not wait.
-            let received = recvmsg(self.channel, &mut buffer, RecvFlags::empty())
+            let received = recvmsg(self.channel, &mut buffer, RecvFlags::TRUNC)
                 .map_err(|errno| Error::Channel(io::Error::from(errno)))?;
+            if received.data_cut {
+                return Err(Error::Message(Malformed::Length {
+                    expected: LONGEST_MESSAGE,
+                    length: received.full_length,
+                })
+                .into());
+            }
             let message = protocol::read(&buffer[..received.length]).map_err(Error::Message)?;
             Ok(Delivery {
                 message,
@@ -570,7 +580,8 @@ mod tests {
 
     use super::{Breach, Error, Exchange, Frame, Loader, Stop, launch, looked_again};
     use crate::protocol::{
-        Colour, Format, Header, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message, Refusal, Request, Space,
+        Colour, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat,
+        Message, Refusal, Request, Space,
     };
 
     /// A frame's header of 4 by 3 RGB pixels of a picture of 8 by 6.
@@ -592,8 +603,7 @@ mod tests {
     fn memory(bytes: &[u8], seals: SealFlags) -> std::fs::File {
         use std::io::Write as _;
         let mut file = std::fs::File::from(
-            memfd_create("frame", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-                .expect("a memory file"),
+            memfd_create("frame", MemfdFlags::ALLOW_SEALING).expect("a memory file"),
         );
         file.write_all(bytes).expect("written");
         fcntl_add_seals(&file, seals).expect("sealed");
@@ -877,6 +887,31 @@ mod tests {
         assert!(matches!(
             answered(vec![no_metadata(), frame(header(), vec![file])]),
             Err(Stop::Failed(Error::Memory(_)))
+        ));
+    }
+
+    /// Technique: boundary value -- a message of [`LONGEST_MESSAGE`] bytes,
+    /// the most, and of one more. Oracle: the protocol (decision 0247) --
+    /// no message is longer than [`LONGEST_MESSAGE`] -- and recvmsg(2) and
+    /// recv(2) -- `MSG_TRUNC` in the flags says a datagram longer than the
+    /// buffer, and asked for, the receive returns its real length.
+    #[test]
+    fn a_message_longer_than_the_longest_is_refused_by_its_whole_length() {
+        let mut longest = Message::Metadata(Vec::new()).bytes();
+        longest.resize(LONGEST_MESSAGE, 0);
+        // The longest is read whole: its block reaches the metadata
+        // reader, which finds no EXIF in noughts.
+        assert!(matches!(
+            answered(vec![(longest.clone(), Vec::new())]),
+            Err(Stop::Failed(Error::Metadata(_)))
+        ));
+        longest.push(0);
+        assert!(matches!(
+            answered(vec![(longest, Vec::new())]),
+            Err(Stop::Failed(Error::Message(Malformed::Length {
+                expected: LONGEST_MESSAGE,
+                length,
+            }))) if length == LONGEST_MESSAGE + 1
         ));
     }
 

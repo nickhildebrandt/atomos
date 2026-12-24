@@ -61,15 +61,14 @@ const GTK_DOMAIN: &str = "gtk40";
 /// Runs the program with the process's arguments; its exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
+    // What the compositor handed, first, on the process's one thread,
+    // before GTK opens anything (`take_inherited`); GTK's own connection,
+    // `WAYLAND_SOCKET`, stays for libwayland, which takes it.
+    let socket = connection::taken(atomos_syscall::io::take_inherited(&[connection::VARIABLE]));
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, "atomos-shell") {
         return glib::ExitCode::from(status);
     }
-    // The compositor's socket is taken before GTK opens anything, so that
-    // its number is still the compositor's.
-    let socket = std::env::var(connection::VARIABLE)
-        .ok()
-        .map(|value| connection::taken(&value));
     translate_from(Path::new(LOCALE_DIRECTORY));
     match socket {
         Some(Err(error)) => {

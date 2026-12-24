@@ -265,8 +265,7 @@ pub(crate) fn hidden_of(folder: &Path) -> BTreeSet<OsString> {
 /// not there, is a link, a pipe, a device, a socket or a folder, or does
 /// not read.
 fn hidden_text(folder: &Path) -> Option<Vec<u8>> {
-    let flags =
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
     let opened = atomos_syscall::fs::open(folder.join(HIDDEN_FILE), flags, Mode::empty());
     let file = File::from(opened.ok()?);
     if !file.metadata().ok()?.is_file() {

@@ -21,7 +21,7 @@ use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
 
 /// `path` opened with `flags`, as an app opens it.
 fn opened(path: &Path, flags: OFlags) -> OwnedFd {
-    openat(CWD, path, flags | OFlags::CLOEXEC, Mode::empty()).expect("opened")
+    openat(CWD, path, flags, Mode::empty()).expect("opened")
 }
 
 /// A confined app, as the portal tells it.

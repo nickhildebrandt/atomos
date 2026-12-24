@@ -398,10 +398,7 @@ mod tests {
         assert_eq!(detached(&locked), Err(Errno::PERM));
         // A descriptor of no socket has no filter to take.
         let pipe = std::io::pipe().expect("a pipe").0;
-        assert_eq!(
-            super::attach_and_lock(&pipe, &filter),
-            Err(Errno::from_raw_os_error(libc::ENOTSOCK))
-        );
+        assert_eq!(super::attach_and_lock(&pipe, &filter), Err(Errno::NOTSOCK));
     }
 
     /// Verifies: REQ-SYSCALL-2. Technique: partition. Oracle: specification.
