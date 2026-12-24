@@ -934,6 +934,11 @@ mod tests {
     struct Machine {
         /// Its directory.
         directory: tempfile::TempDir,
+        /// Whether its programs run over the pinned environment, in a
+        /// namespace of their own: what they find in `/usr/bin` once a
+        /// stand-in is taken away is then the image's, Debian's, never the
+        /// machine's (decision 0077).
+        pinned: bool,
     }
 
     impl Machine {
@@ -943,7 +948,10 @@ mod tests {
                 .prefix("atomos-backup-")
                 .tempdir()
                 .expect("a directory of the test's own");
-            let machine = Self { directory };
+            let machine = Self {
+                directory,
+                pinned: false,
+            };
             let at = machine.at();
             for each in [
                 "bin",
@@ -1014,22 +1022,42 @@ mod tests {
         }
 
         /// `program` of the backup's run with `arguments`, what the client
-        /// asked being `asked`.
+        /// asked being `asked`. Where the machine is [`Machine::pinned`],
+        /// the pinned environment's `env` starts it, and gives it its
+        /// variables once the namespace is made: the stand-ins' `mount`,
+        /// first on its `PATH`, would otherwise be the one asked to lay the
+        /// environment over the machine's.
         fn run(&self, program: &str, arguments: &[&str], asked: Option<&str>) -> Output {
-            let mut command = atomos_testkit::run::cleared(self.at().join("bin").join(program));
-            command
-                .args(arguments)
-                .env(
+            let mut variables: Vec<(&str, std::ffi::OsString)> = vec![
+                (
                     "PATH",
-                    format!("{}:/usr/bin:/bin", self.at().join("bin").display()),
-                )
-                .env("S", self.at())
-                .env("TMPDIR", self.at().join("tmp"))
-                .env("CREDENTIALS_DIRECTORY", self.at().join("keys"));
+                    format!("{}:/usr/bin:/bin", self.at().join("bin").display()).into(),
+                ),
+                ("S", self.at().into()),
+                ("TMPDIR", self.at().join("tmp").into()),
+                ("CREDENTIALS_DIRECTORY", self.at().join("keys").into()),
+            ];
             if let Some(asked) = asked {
-                command.env("SSH_ORIGINAL_COMMAND", asked);
+                variables.push(("SSH_ORIGINAL_COMMAND", asked.into()));
             }
-            command.output().expect("ran")
+            let path = self.at().join("bin").join(program);
+            let mut command = if self.pinned {
+                let words = atomos_testkit::oracle::words("env");
+                let mut command = atomos_testkit::run::cleared(&words[0]);
+                command.args(&words[1..]);
+                command.args(variables.into_iter().map(|(name, value)| {
+                    let mut assignment = std::ffi::OsString::from(format!("{name}="));
+                    assignment.push(value);
+                    assignment
+                }));
+                command.arg(path);
+                command
+            } else {
+                let mut command = atomos_testkit::run::cleared(path);
+                command.envs(variables);
+                command
+            };
+            command.args(arguments).output().expect("ran")
         }
 
         /// The model of `zfs` asked `arguments`, which it answers.
@@ -2276,19 +2304,22 @@ mod tests {
         use super::{MONDAY, days_after, fetched, pulled, site, snapshotted, told};
 
         #[test]
-        #[ignore = "an oracle: needs ssh-keygen, and the mechanism stage runs it"]
+        #[ignore = "an oracle: needs the pinned ssh-keygen and env, and the mechanism stage runs it"]
         fn openssh_verifies_the_signature_a_snapshot_carries_and_refuses_one_changed() {
-            let (machine, hub) = site();
-            // OpenSSH's own `ssh-keygen` in the stand-in's place, and a key
-            // of its making that the machine signs with.
+            let (mut machine, hub) = site();
+            // OpenSSH's own `ssh-keygen` in the stand-in's place -- the
+            // image's, Debian's, pinned, which the machine's programs find
+            // once they run over the environment -- and a key of its making
+            // that the machine signs with.
             std::fs::remove_file(machine.at().join("bin/ssh-keygen")).expect("removed");
+            machine.pinned = true;
             let key = machine.at().join("keys/key");
             std::fs::remove_file(&key).expect("removed");
-            let made = atomos_testkit::run::command("ssh-keygen")
+            let made = atomos_testkit::run::pinned("ssh-keygen")
                 .args(["-q", "-t", "ed25519", "-N", "", "-C", "files", "-f"])
                 .arg(&key)
                 .status()
-                .expect("ssh-keygen runs");
+                .expect("unshare runs");
             assert!(made.success());
             let public = std::fs::read_to_string(key.with_extension("pub")).expect("read");
             let public: Vec<&str> = public.split_whitespace().take(2).collect();

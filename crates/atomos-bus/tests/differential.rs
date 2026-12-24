@@ -24,8 +24,10 @@
 //! `atomos-dbus`'s tests sent through `dbus-daemon` before they met the
 //! broker -- are a conversation here too.
 //!
-//! Oracles (§5d rule 33): they need the program, and the mechanism stage
-//! runs them (their oracle group, in `ci/oracles.tsv`).
+//! Oracles (§5d rule 33): they ask Debian's `dbus-daemon`, as an image
+//! installs it, pinned and laid over the machine's own in a namespace of
+//! its own (decision 0077), and the mechanism stage lays it out and runs
+//! them (their oracle group, in `ci/oracles.tsv`).
 
 mod common;
 
@@ -607,7 +609,7 @@ fn values_descriptors_and_a_large_message(conversation: &mut Conversation) {
 /// see that party hang up only then (seen 2026-12-22: the three run at
 /// once, a hang-up was said after an answer to a later call).
 #[test]
-#[ignore = "an oracle: needs dbus-daemon, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned dbus-daemon and setpriv, and unshare, and the mechanism stage runs it"]
 fn every_conversation_goes_as_it_goes_on_the_reference() {
     for (name, conversation) in [
         ("names", names as fn(&mut Conversation)),

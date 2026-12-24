@@ -2,10 +2,11 @@
 
 //! The accounts Debian makes, as copied into this crate (Q-090).
 
-/// base-passwd's two lists, against base-passwd's own on a Debian machine:
-/// the copy has not drifted from what every image starts with.
+/// base-passwd's two lists, against base-passwd's own as an image installs
+/// it -- Debian's pinned, read where it was laid out (decision 0077): the
+/// copy has not drifted from what every image starts with.
 #[test]
-#[ignore = "an oracle: needs base-passwd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned base-passwd, and the mechanism stage runs it"]
 fn base_passwds_lists_are_what_base_passwd_ships() {
     for (ours, theirs) in [
         (
@@ -17,21 +18,22 @@ fn base_passwds_lists_are_what_base_passwd_ships() {
             "/usr/share/base-passwd/group.master",
         ),
     ] {
-        let shipped = std::fs::read_to_string(theirs).expect("base-passwd's list");
+        let shipped = std::fs::read_to_string(atomos_testkit::oracle::path(theirs))
+            .expect("base-passwd's list");
         assert_eq!(ours, shipped, "data/base-passwd has drifted from {theirs}");
     }
 }
 
-/// The packages' list, against the release this machine is -- a machine that
-/// is Debian stable itself, which is what every image is built from (§12c): a
-/// list of an older release is one to write again with
+/// The packages' list, against the release the oracles' environment is --
+/// base-files' own, Debian's pinned (decision 0077), of the stable release
+/// every image is built from (§12c), whatever the machine that runs the
+/// tests is: a list of an older release is one to write again with
 /// `data/package-accounts.py`.
 #[test]
-#[ignore = "an oracle: needs a Debian machine, and the mechanism stage runs it"]
-fn the_packages_accounts_are_of_the_release_this_machine_is() {
-    let os_release = std::fs::read_to_string("/usr/lib/os-release")
-        .or_else(|_| std::fs::read_to_string("/etc/os-release"))
-        .expect("the machine says what it is");
+#[ignore = "an oracle: needs the pinned base-files, and the mechanism stage runs it"]
+fn the_packages_accounts_are_of_the_release_the_environment_is() {
+    let os_release = std::fs::read_to_string(atomos_testkit::oracle::path("/usr/lib/os-release"))
+        .expect("the environment says what it is");
     let codename = os_release
         .lines()
         .find_map(|line| line.strip_prefix("VERSION_CODENAME="))

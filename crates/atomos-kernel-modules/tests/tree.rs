@@ -334,13 +334,14 @@ proptest::proptest! {
 }
 
 #[test]
-#[ignore = "an oracle: needs /usr/sbin/modprobe, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned modprobe, and the mechanism stage runs it"]
 fn every_module_of_the_running_kernel_loads_in_the_order_modprobe_shows() {
     // Requirement: M15.71 -- `atomos-init` and the build load and carry as
     // `modprobe` would. Technique: differential; oracle: kmod's `modprobe
-    // --show-depends`, with no configuration but the tree's own files, over
-    // every module of the build machine's kernel: the same files in the
-    // same order, each where it first comes.
+    // --show-depends` -- the image's, Debian's pinned (decision 0077) --
+    // with no configuration but the tree's own files, over every module of
+    // the build machine's kernel: the same files in the same order, each
+    // where it first comes.
     let release = String::from_utf8(
         atomos_testkit::run::command("uname")
             .arg("-r")
@@ -371,7 +372,7 @@ fn every_module_of_the_running_kernel_loads_in_the_order_modprobe_shows() {
         .collect();
     assert!(modules.len() > 1000, "{} modules", modules.len());
     for name in modules {
-        let out = atomos_testkit::run::command("/usr/sbin/modprobe")
+        let out = atomos_testkit::run::pinned("/usr/sbin/modprobe")
             .args([
                 "-C",
                 "/dev/null",

@@ -1414,11 +1414,11 @@ impl Reader {
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
         let key = directory.path().join("host_key");
-        let made = atomos_testkit::run::command("ssh-keygen")
+        let made = atomos_testkit::run::pinned("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-f"])
             .arg(&key)
             .output()
-            .expect("ssh-keygen is installed; the mechanism stage checks for it");
+            .expect("unshare runs");
         assert!(made.status.success(), "a host key for the occasion");
         Self { directory, key }
     }
@@ -1429,14 +1429,14 @@ impl Reader {
         let file = self.directory.path().join("sshd_config");
         std::fs::write(&file, included_from(configuration, self.directory.path()))
             .expect("written");
-        atomos_testkit::run::command("/usr/sbin/sshd")
+        atomos_testkit::run::pinned("/usr/sbin/sshd")
             .args(arguments)
             .arg("-f")
             .arg(&file)
             .arg("-h")
             .arg(&self.key)
             .output()
-            .expect("sshd is installed; the mechanism stage checks for it")
+            .expect("unshare runs")
     }
 
     /// `sshd -T`'s reading for a connection by `user`, lowercase: what it
@@ -1455,13 +1455,15 @@ impl Reader {
     }
 }
 
-/// sshd's own reading of the file this build writes for it.
+/// sshd's own reading of the file this build writes for it: the `sshd` an
+/// image installs, Debian's, pinned and laid over the machine's own in a
+/// namespace of the test's own (decision 0077).
 ///
 /// `-t` checks the configuration and starts nothing, as any user; `-T` prints
 /// what sshd would then do for a given connection, which is the part a typo in
 /// a keyword's *value* would change without `-t` minding.
 #[test]
-#[ignore = "an oracle: needs sshd and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned /usr/sbin/sshd and ssh-keygen, and the mechanism stage runs it"]
 fn sshd_reads_the_file_this_build_writes_for_it() {
     let reader = Reader::new();
     // The host key named and the agent that holds it, as sshd reads the
@@ -1555,7 +1557,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
 /// and SFTP, sshd's own, whole for the person, and every SFTP request of
 /// any other account refused by the main part.
 #[test]
-#[ignore = "an oracle: needs sshd and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned /usr/sbin/sshd and ssh-keygen, and the mechanism stage runs it"]
 fn sshd_gives_sftp_to_the_persons_alone() {
     let reader = Reader::new();
     let image = common::build_config(&administered(), &OpensshPackaging::default());
@@ -1627,7 +1629,9 @@ fn unit_commands(unit: &str, directive: &str) -> Vec<Vec<String>> {
 }
 
 /// The host key agent's unit run as systemd runs it, its paths moved into
-/// a directory of a test's own: what each step answered.
+/// a directory of a test's own and its programs the image's, Debian's,
+/// pinned and laid over the machine's own (decision 0077): what each step
+/// answered.
 struct Agent {
     /// The words the unit's program runs, which fork once the socket is bound.
     forked: Option<std::process::Output>,
@@ -1643,15 +1647,16 @@ struct Agent {
     named: String,
 }
 
-/// The program run by its words, each moved by `here`, in `environment`:
-/// what it answered, or nothing where it could not be started.
+/// The program, the pinned environment's, run by its words, each moved by
+/// `here`, in `environment`: what it answered, or nothing where it could not
+/// be started.
 fn run_by_its_words(
     argv: &[String],
     here: &dyn Fn(&str) -> String,
     environment: &[(String, String)],
 ) -> Option<std::process::Output> {
     let argv: Vec<String> = argv.iter().map(|word| here(word)).collect();
-    atomos_testkit::run::command(argv.first()?)
+    atomos_testkit::run::pinned(argv.first()?)
         .args(&argv[1..])
         .envs(environment.iter().cloned())
         .stdin(std::process::Stdio::null())
@@ -1659,21 +1664,22 @@ fn run_by_its_words(
         .ok()
 }
 
-/// What `ssh-add` answers, asked of the agent at `socket`.
+/// What the pinned `ssh-add` answers, asked of the agent at `socket`.
 fn asked_of_the_agent(
     socket: &std::path::Path,
     arguments: &[&str],
 ) -> Option<std::process::Output> {
-    atomos_testkit::run::command("ssh-add")
+    atomos_testkit::run::pinned("ssh-add")
         .args(arguments)
         .env("SSH_AUTH_SOCK", socket)
         .output()
         .ok()
 }
 
-/// What a client is shown asking the server on `port` for its Ed25519 key.
+/// What a client, the pinned `ssh-keyscan`, is shown asking the server on
+/// `port` for its Ed25519 key.
 fn scanned(port: u16) -> Option<std::process::Output> {
-    atomos_testkit::run::command("ssh-keyscan")
+    atomos_testkit::run::pinned("ssh-keyscan")
         .args(["-T", "10", "-t", "ed25519", "-p"])
         .arg(port.to_string())
         .arg("127.0.0.1")
@@ -1683,9 +1689,11 @@ fn scanned(port: u16) -> Option<std::process::Output> {
 
 /// The agent's `unit` started as systemd starts it, its paths moved by
 /// `here`: the program, which forks once its socket at `socket` is bound,
-/// then what runs once it is up. Nothing here panics: the agent outlives the
-/// program that started it, and is stopped by its process, `pid`, whatever
-/// is found.
+/// then what runs once it is up. Nothing here panics once the agent is
+/// started: the agent outlives the program that started it, and is stopped
+/// by its process, `pid`, whatever is found. What runs after it is of its
+/// package or essential, which the environment holds where it holds the
+/// agent.
 fn the_agent_as_its_unit_runs_it(
     unit: &str,
     here: &dyn Fn(&str) -> String,
@@ -1746,7 +1754,7 @@ fn stopped(pid: &str, socket: &std::path::Path) {
     }
 }
 
-/// What the build's `sshd` shows a client, started on `configuration` at
+/// What the pinned `sshd` shows a client, started on `configuration` at
 /// `at` -- the whole file, its paths moved -- on a port proven its own, and
 /// keeping no client's penalty, so that each answer below is the agent's
 /// alone: as it is, once the agent at `socket` is emptied, and once the
@@ -1772,7 +1780,7 @@ fn shown_by_sshd(
                     at.join("sshd.pid").display()
                 ),
             )?;
-            atomos_testkit::run::orphanless("/usr/sbin/sshd")
+            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)
@@ -1807,7 +1815,7 @@ fn printed(output: Option<&std::process::Output>) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs sshd, ssh-agent, ssh-add, ssh-keygen and ssh-keyscan, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh-agent, ssh-add, ssh-keygen, ssh-keyscan and sh, and kill, and the mechanism stage runs it"]
 fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     // A shallow directory (§5d rule 31): ssh-agent binds its
     // socket by its path, which one under the target's could make longer
@@ -1832,11 +1840,11 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     // The key the agent is given, as systemd gives it: a file of the key's
     // name alone, nothing beside it.
     let key = credentials.join("ssh_host_ed25519_key");
-    let made = atomos_testkit::run::command("ssh-keygen")
+    let made = atomos_testkit::run::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&key)
         .output()
-        .expect("ssh-keygen is installed; the mechanism stage checks for it");
+        .expect("unshare runs");
     assert!(made.status.success(), "a host key for the occasion");
     let public = std::fs::read_to_string(key.with_extension("pub")).expect("its public half");
     std::fs::remove_file(key.with_extension("pub")).expect("taken away");
@@ -1910,16 +1918,17 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     }
 }
 
-/// The most `systemd-analyze security` may score the unit that makes the key
-/// at, in tenths, under the drop-ins this build lays over it. Debian's unit
-/// alone scores 9.4; with them it scores 1.6: root without a capability,
-/// reaching /etc/ssh and a local socket and nothing else. 2.0 leaves the room
-/// a systemd update moving a weight needs without letting a lost directive
-/// through.
+/// The most `systemd-analyze security` -- the image's, Debian's, pinned and
+/// laid over the machine's own (decision 0077) -- may score the unit that
+/// makes the key at, in tenths, under the drop-ins this build lays over it.
+/// Debian's unit alone scores 9.4; with them it scores 1.6: root without a
+/// capability, reaching /etc/ssh and a local socket and nothing else. 2.0
+/// leaves the room a systemd update moving a weight needs without letting a
+/// lost directive through.
 const KEYGEN_EXPOSURE: u32 = 20;
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
     let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
     let analysed = |drop_ins: bool| {
@@ -1948,14 +1957,14 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
                 std::fs::write(root.join(&path[1..]), text(&image, &path)).expect("written");
             }
         }
-        let out = atomos_testkit::run::command("systemd-analyze")
+        let out = atomos_testkit::run::pinned("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
             .arg(format!("--threshold={KEYGEN_EXPOSURE}"))
             .arg("sshd-keygen.service")
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         let said = String::from_utf8_lossy(&out.stdout).into_owned();
         let score = said
             .lines()
@@ -1984,7 +1993,7 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
 const AGENT_EXPOSURE: u32 = 12;
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
@@ -1996,14 +2005,14 @@ fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
         std::fs::create_dir_all(root.join(&AGENT[1..]).parent().expect("a directory"))
             .expect("made");
         std::fs::write(root.join(&AGENT[1..]), text(&image, AGENT)).expect("written");
-        let out = atomos_testkit::run::command("systemd-analyze")
+        let out = atomos_testkit::run::pinned("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
             .arg(format!("--threshold={AGENT_EXPOSURE}"))
             .arg("atomos-ssh-host-key-agent.service")
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         let said = String::from_utf8_lossy(&out.stdout).into_owned();
         let score = said
             .lines()
@@ -2024,7 +2033,7 @@ fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
 const SEALING_EXPOSURE: u32 = 17;
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling() {
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     for (unit, file) in [
@@ -2040,14 +2049,14 @@ fn systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling()
         std::fs::create_dir_all(root.join(&file[1..]).parent().expect("a directory"))
             .expect("made");
         std::fs::write(root.join(&file[1..]), text(&image, file)).expect("written");
-        let out = atomos_testkit::run::command("systemd-analyze")
+        let out = atomos_testkit::run::pinned("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
             .arg(format!("--threshold={SEALING_EXPOSURE}"))
             .arg(unit)
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         let said = String::from_utf8_lossy(&out.stdout).into_owned();
         let score = said
             .lines()
