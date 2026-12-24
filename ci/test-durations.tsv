@@ -590,3 +590,4 @@ crates/atomos-realtime/src/canary.rs	Duration::from_millis(812)	how long the can
 crates/atomos-realtime/src/canary.rs	Duration::from_secs(300)	RealtimeKit's refusal after a demotion, as the warning says it: the report's subject
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
+crates/atomos-arguments/tests/budgets.rs	Duration::from_micros(20)	the budget of one reading of a command line, its thread's own time at the median of the rounds the test measures and holds to it (§5d rule 45)

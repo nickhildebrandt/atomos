@@ -1,0 +1,30 @@
+[package]
+name = "atomos-arguments"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written"
+
+[dependencies]
+# A refusal, a library's error, said once (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A failure said whole, with its causes (§5d rule 39).
+atomos-error = { workspace = true }
+# The one way a test starts a program, atomos_testkit::run::command: the
+# oracles -- util-linux's getopt(1), which runs glibc's getopt_long, GNU's
+# programs, the shells a completion script is written for -- and a test's
+# own time, by which a budget is counted (§5d rule 45).
+atomos-testkit = { workspace = true }
+# The reader held to any words over any tree (§7).
+proptest = { workspace = true }
+# A test's directory, where GNU's cp copies and a shell completes paths
+# (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

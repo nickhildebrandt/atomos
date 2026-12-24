@@ -1,8 +1,19 @@
 # 0071 -- The command reference from the grammar
 
 **Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by the
-builder, as the implementation of roadmap M14.6 · **Paragraphs:** §4, §5d
-rule 4, §8a · **Amended by:** [0285](0285-the-command-line-standard.md)
+builder, as the implementation of roadmap M14.6; amended 2026-12-24: the
+grammar is the model of `atomos-arguments` (roadmap M3.219) · **Paragraphs:**
+§4, §5d rule 4, §8a · **Amended by:**
+[0285](0285-the-command-line-standard.md); 2026-12-24, the owner's
+decision of 2026-12-23 06:59 (D-20261223-0659-4), built by roadmap M3.219
+
+> **Amended 2026-12-24** (the owner's decision of 2026-12-23 06:59,
+> D-20261223-0659-4; built by roadmap M3.219): the grammar is the model of
+> `atomos-arguments` -- `static` commands, flags and operands -- read by
+> the rules of GNU's getopt_long, and the help, the completion, the surface
+> file and the manual's reference are written from that model. `atomos-cli`
+> moves onto it with roadmap M3.220 (25-climove); until then its grammar is
+> still declared to clap, as the amendment of 2026-12-22 describes.
 
 > **Amended 2026-12-22** ([decision 0285](0285-the-command-line-standard.md)):
 > the grammar is `atomos_cli::command_line` -- `atomos_cli::command_line::arguments`,
