@@ -62,7 +62,10 @@ fn main() -> ExitCode {
             "a_page_of_the_manual_written_and_listed_passes",
             manual_kept,
         ),
-        Test::new("a_page_unwritten_or_unlisted_is_said", manual_missing),
+        Test::new(
+            "a_page_unwritten_unlisted_or_outside_the_desktop_directory_is_said",
+            manual_missing,
+        ),
         Test::new("warnings_are_kept_and_taken_once", warnings_taken),
         Test::new("breakpoints_made_in_code_are_said", coded),
         Test::new("long_work_outside_the_indicator_is_said", long_work),
@@ -702,6 +705,7 @@ fn unpresented() {
     window.destroy();
 }
 
+/// Verifies: R23.11. Technique: partition. Oracle: specification.
 fn manual_kept() {
     assert_eq!(
         manual::missing(&fixture("manual"), "desktop/listed"),
@@ -709,6 +713,7 @@ fn manual_kept() {
     );
 }
 
+/// Verifies: R23.11. Technique: partition. Oracle: specification.
 fn manual_missing() {
     assert_eq!(
         manual::missing(&fixture("manual"), "desktop/unwritten"),
@@ -721,9 +726,28 @@ fn manual_missing() {
         manual::missing(&fixture("manual"), "desktop/unlisted"),
         ["the manual's SUMMARY.md does not list desktop/unlisted.md"]
     );
+    // Written and listed, and not an app's page in the desktop directory:
+    // outside it, or below an app's place in it.
+    assert_eq!(
+        manual::missing(&fixture("manual"), "guides/elsewhere"),
+        ["the page guides/elsewhere is not in the manual's desktop directory, desktop/<app>"]
+    );
+    assert_eq!(
+        manual::missing(&fixture("manual"), "desktop/nested/page"),
+        ["the page desktop/nested/page is not in the manual's desktop directory, desktop/<app>"]
+    );
+    assert_eq!(
+        manual::missing(&fixture("manual"), "desktop/"),
+        [
+            "the page desktop/ is not in the manual's desktop directory, desktop/<app>",
+            "the manual has no page desktop/.md",
+            "the manual's SUMMARY.md does not list desktop/.md",
+        ]
+    );
     assert_eq!(
         manual::missing(&fixture("ui"), "allowed"),
         [
+            "the page allowed is not in the manual's desktop directory, desktop/<app>",
             "the manual has no page allowed.md",
             "the manual's SUMMARY.md could not be read: No such file or directory (os error 2)",
         ]
