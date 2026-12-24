@@ -1,7 +1,7 @@
 # A desk: the image every PC of the class is enrolled with. It names no
 # server: the router hands it its address, its resolver and its clock on
 # `staff`, and the servers are found by their names under the domain. Its
-# desktop is roadmap M12.1's.
+# desktop is roadmap M12.1's, and its browser M12.68's.
 
 description: A desk in the studio
 
@@ -10,7 +10,6 @@ networks:
 
 hardware: [intel_graphics, audio]
 
-packages: [firefox-esr]
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

@@ -90,7 +90,7 @@ that deserves care:
 
 | Colour | Shown while |
 | --- | --- |
-| Red | a command runs with root's rights, such as `sudo` |
+| Red | a program the tab's shell started runs as root; a command run through `run0` is not marked |
 | Purple | you are connected to another machine, with `ssh`, `mosh`, `telnet` or `et` |
 | Blue | you are in a container, with `toolbox enter` or `distrobox enter` |
 

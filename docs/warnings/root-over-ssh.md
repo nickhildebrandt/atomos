@@ -25,8 +25,12 @@ on a machine several people administer nobody can tell afterwards who it was.
 
 ## What to do
 
-Give each person an account of their own, in `users`, under `ssh.users`,
-and in the group `sudo`: they log in as themselves, and what they do as root
-is said as theirs. Where root itself has to log in -- a tool that knows no
-other account, a machine one person keeps alone -- keep its private key where
+Give each person an account of their own, in `users` and under `ssh.users`:
+they log in as themselves, and what they do is said as theirs. Only the
+project's administrators who hold `full` on the machine act as root, through
+`run0` and under their own names (Q-364 as changed on 2026-12-23): an atomos
+machine has no `sudo`, and no group grants root. atomos's authority behind
+`run0` is not built yet (roadmap M4.125); until it is, no person's account
+reaches root. Where root itself has to log in -- a tool that knows no other
+account, a machine one person keeps alone -- keep its private key where
 nobody else can read it, and acknowledge the warning with what it is for.
