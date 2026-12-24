@@ -230,7 +230,7 @@ judgment; they wrote it twelve ways.
    any rule admits, a `Member` whatever a `Leader` does; a rule put first
    takes none away either, but from a connection whose process ended,
    which a rule that reads the process refuses (a property test holds
-   each, REQ-PEER-1 and REQ-PEER-2). The caller is borrowed, so that a service that judges each call
+   each, REQ-PERM-168 and REQ-PERM-169). The caller is borrowed, so that a service that judges each call
    anew -- the power service, as who is in front changes while a
    connection lasts -- holds its pidfd as long as the connection.
 2. **Who states their rule through it** (2026-12-23): the power service
@@ -259,7 +259,7 @@ judgment; they wrote it twelve ways.
    polkit lets pass where it has a seat. A person in front of no seat is
    refused from their sessions' scopes and records alone, before any group
    of their own manager is read, so that nobody makes a service read the
-   4,096 groups but the person in front (REQ-PEER-5). A group of the
+   4,096 groups but the person in front (REQ-PERM-172). A group of the
    manager that is no unit's -- a slice, the manager's own -- is no
    session's.
 4. **logind's state is read here alone, exactly as sd-login reads it**

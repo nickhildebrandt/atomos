@@ -60,7 +60,7 @@ fn owner(connection: &Connection) -> BusName {
     connection.unique_name().clone()
 }
 
-/// Verifies: REQ-DBUS-1, REQ-DBUS-2. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-BUS-1, REQ-BUS-2. Technique: scenario. Oracle: specification.
 #[test]
 fn a_name_is_followed_through_the_broker_and_its_owner_alone_believed() {
     let bus = Bus::start("dbus-owner");
@@ -133,7 +133,7 @@ fn answer(peer: &mut Peer, asked: &Message, body: Vec<atomos_dbus::value::Value>
     peer.send(&answer);
 }
 
-/// Verifies: REQ-DBUS-3. Technique: state-transition. Oracle: specification.
+/// Verifies: REQ-BUS-3. Technique: state-transition. Oracle: specification.
 ///
 /// The bus says the name's changes before it answers who owns it, and a
 /// change is lost later: the answer is the owner now, each message the
@@ -204,7 +204,7 @@ fn what_came_before_the_answer_is_judged_by_the_owner_it_came_under() {
     fake.ended();
 }
 
-/// Verifies: REQ-DBUS-2, REQ-DBUS-3. Technique: fault-injection. Oracle: specification.
+/// Verifies: REQ-BUS-2, REQ-BUS-3. Technique: fault-injection. Oracle: specification.
 ///
 /// More comes while the follower waits for its answer than the connection
 /// keeps, and a message is let go: it may have been the change the owner's

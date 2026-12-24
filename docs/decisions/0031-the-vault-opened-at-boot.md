@@ -4,7 +4,9 @@
 **Questions:** Q-115, Q-120, Q-123 · **Plan:** [the vault at
 boot](../planning/the-vault-at-boot.md), piece 1 · **Superseded in part
 by:** [0063](0063-one-machine-type.md); Q-499 (2026-12-16: its halt; the
-image runs on without secrets, with an alarm)
+image runs on without secrets, with an alarm) · **Amended by:**
+[0327](0327-who-acts-on-the-service-manager.md) (2026-12-23: the keyring's
+units see a `/run` of their own, its question answered beside it)
 
 > **Superseded in part 2026-12-13** ([decision 0063](0063-one-machine-type.md),
 > Q-405): the vault opens by the TPM, on every machine and every virtual

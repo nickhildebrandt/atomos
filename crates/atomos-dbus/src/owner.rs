@@ -344,7 +344,7 @@ mod tests {
         owner.map(|owner| BusName::read(&peer(owner)).expect("a unique name"))
     }
 
-    /// Verifies: REQ-DBUS-1. Technique: syntax. Oracle: specification.
+    /// Verifies: REQ-BUS-1. Technique: syntax. Oracle: specification.
     #[test]
     fn the_rule_asks_for_the_bus_s_word_of_the_name_alone() {
         let rule = rule(NAME).expect("a rule");
@@ -358,7 +358,7 @@ mod tests {
         assert!(!rule.matches(&changed(BUS, "org.example.Other", "", ":1.4")));
     }
 
-    /// Verifies: REQ-DBUS-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-BUS-1. Technique: partition. Oracle: specification.
     #[test]
     fn the_owner_changes_by_the_bus_s_word_of_the_name_alone() {
         let mut followed = believing(Some(":1.4"));
@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(followed.owner(), None);
     }
 
-    /// Verifies: REQ-DBUS-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-BUS-1. Technique: partition. Oracle: specification.
     #[test]
     fn a_word_of_the_bus_not_of_the_signal_s_shape_or_naming_no_unique_owner_trusts_nobody() {
         let mut followed = believing(Some(":1.4"));
@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(unique(":1.4"), owned(Some(4)));
     }
 
-    /// Verifies: REQ-DBUS-2. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-BUS-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_message_is_the_name_s_only_from_its_owner() {
         let mut followed = believing(Some(":1.4"));
@@ -452,7 +452,7 @@ mod tests {
         assert_eq!(nobody.heard(&said(BUS, "")), Heard::Other);
     }
 
-    /// Verifies: REQ-DBUS-3. Technique: state-transition. Oracle: specification.
+    /// Verifies: REQ-BUS-3. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_change_is_said_once_and_a_word_that_changes_nothing_not_at_all() {
         let mut followed = believing(None);
@@ -474,7 +474,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-DBUS-3. Technique: state-transition. Oracle: specification.
+    /// Verifies: REQ-BUS-3. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_answer_is_the_owner_now_and_the_queue_is_judged_by_the_owner_it_came_under() {
         // Nothing queued: the answer, said once.
@@ -569,7 +569,7 @@ mod tests {
         assert_eq!(followed.heard(&said(":1.4", "")), Heard::FromOwner);
     }
 
-    /// Verifies: REQ-DBUS-2. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-BUS-2. Technique: partition. Oracle: specification.
     #[test]
     fn the_heeded_are_the_bus_and_the_owner() {
         assert_eq!(believing(Some(":1.4")).heeded(), [BUS, ":1.4"]);
@@ -612,7 +612,7 @@ mod tests {
     }
 
     proptest! {
-        /// Verifies: REQ-DBUS-1, REQ-DBUS-2, REQ-DBUS-3. Technique: property. Oracle: specification.
+        /// Verifies: REQ-BUS-1, REQ-BUS-2, REQ-BUS-3. Technique: property. Oracle: specification.
         ///
         /// A bus's history -- changes of the name, peers' signals, forged
         /// changes, other names' changes -- from any owner, the follower
