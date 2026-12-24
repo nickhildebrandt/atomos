@@ -3,7 +3,7 @@
 # lane on the signing machine moves a request into the exchange directory
 # whole (`cargo xtask release request`), and this unit starts the signer.
 [Unit]
-Description=Sign atomos's release where two builders agree, on request (decision 0115)
+Description=Sign atomos's release build, on request (decision 0115)
 
 [Path]
 PathExists=/var/lib/atomos-release-sign/request
