@@ -257,6 +257,12 @@ impl Bus {
         listener: OwnedFd,
         configuration: Configuration,
     ) -> Self {
+        // Not blocking, as the broker's loop takes it from its launcher.
+        let listener = UnixListener::from(listener);
+        listener
+            .set_nonblocking(true)
+            .expect("the bus's socket, not blocking");
+        let listener = OwnedFd::from(listener);
         let (stop, stopped) = UnixStream::pair().expect("a pair of sockets");
         let (said, endings) = mpsc::channel();
         let (done, ended) = mpsc::channel();
@@ -266,9 +272,8 @@ impl Bus {
                 let mut ended = |peer: PeerId, why: &Ending| {
                     let _ = said.send((peer, why.clone()));
                 };
-                let served = EventLoop::new(listener, Broker::new(configuration.options)).and_then(
-                    |mut event_loop| event_loop.run(&mut Local::new(stopped.as_fd(), &mut ended)),
-                );
+                let served = EventLoop::new(listener, Broker::new(configuration.options))
+                    .run(&mut Local::new(stopped.as_fd(), &mut ended));
                 let _ = done.send(served);
             })
             .expect("the bus's thread");

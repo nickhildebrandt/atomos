@@ -26,6 +26,7 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc;
@@ -120,6 +121,10 @@ fn main() -> ExitCode {
         Trial::test(
             "landlock_refuses_a_file_under_the_broker_s_layer_and_without_it_the_file_opens",
             landlock_refuses_a_file_under_the_broker_s_layer_and_without_it_the_file_opens,
+        ),
+        Trial::test(
+            "the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone",
+            the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone,
         ),
         Trial::test(
             "the_broker_s_list_is_the_trace_of_its_work",
@@ -236,6 +241,18 @@ fn played(role: &OsStr) -> ExitCode {
             } else {
                 ExitCode::from(93)
             }
+        }
+        Some("filtered") => {
+            // The broker's own confinement, then the one command of `fcntl`
+            // it may make, and one it may not.
+            program::confine();
+            if atomos_syscall::io::fcntl_getfd(std::io::stdout()).is_ok() {
+                let _ = writeln!(std::io::stdout(), "F_GETFD ran");
+            }
+            if atomos_syscall::fs::fcntl_getfl(std::io::stdout()).is_ok() {
+                let _ = writeln!(std::io::stdout(), "F_GETFL ran");
+            }
+            ExitCode::SUCCESS
         }
         Some(landlock @ ("landlocked" | "unlandlocked")) => {
             let laid = layers::forbid_privileges().and_then(|()| {
@@ -723,6 +740,24 @@ fn the_launched_broker_runs_confined() -> Result<(), Failed> {
     Ok(())
 }
 
+/// Requirement: the broker's filter lets `fcntl` run only to read a
+/// descriptor's own flags (`F_GETFD`, the standard library's check), and
+/// ends the process at any other command: every socket it reads comes to
+/// it not blocking, made so by its launcher (decision 0139). Technique:
+/// breaker with its control, in one confined process. Oracle: seccomp(2)
+/// -- `SECCOMP_RET_KILL_PROCESS` ends the process by `SIGSYS`.
+fn the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone() -> Result<(), Failed> {
+    let output = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+        .env(ROLE, "filtered")
+        .output()
+        .expect("ran");
+    let said = String::from_utf8_lossy(&output.stdout);
+    if said.trim() != "F_GETFD ran" || output.status.signal() != Some(Signal::SYS.as_raw()) {
+        return Err(format!("{}: {said}", output.status).into());
+    }
+    Ok(())
+}
+
 /// Requirement: the broker's Landlock layer grants no path. Technique:
 /// breaker with its control. Oracle: landlock(7) -- a domain that handles
 /// every right of the file system and grants none refuses `open(2)` with
@@ -771,6 +806,9 @@ impl Played {
         let directory = atomos_testkit::shallow::directory("played").expect("a directory");
         let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
         let (ours, theirs) = UnixStream::pair().expect("a pair");
+        // Not blocking, as the launcher hands both to the broker.
+        listener.set_nonblocking(true).expect("not blocking");
+        theirs.set_nonblocking(true).expect("not blocking");
         let standard_error = std::io::stderr();
         let error: BorrowedFd<'_> = journal.map_or(standard_error.as_fd(), |file| file.as_fd());
         let environment: Vec<OsString> = if traced {
@@ -1220,6 +1258,8 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
     }
     // Told something else first.
     let (ours, theirs) = UnixStream::pair().expect("a pair");
+    // Not blocking, as the launcher makes the broker's end.
+    theirs.set_nonblocking(true).expect("not blocking");
     let journal = kept_journal();
     let descriptors: [(BorrowedFd<'_>, RawFd); 2] = [
         (theirs.as_fd(), program::CONTROLLER),
@@ -1323,6 +1363,8 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
 /// test its launcher, authenticated and told nothing yet.
 fn untold(journal: &std::fs::File) -> (Helper, PeerConnection) {
     let (ours, theirs) = UnixStream::pair().expect("a pair");
+    // Not blocking, as the launcher makes the broker's end.
+    theirs.set_nonblocking(true).expect("not blocking");
     let descriptors: [(BorrowedFd<'_>, RawFd); 2] =
         [(theirs.as_fd(), program::CONTROLLER), (journal.as_fd(), 2)];
     let environment = atomos_confinement::launch::environment();
@@ -1515,6 +1557,8 @@ fn a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start() ->
 /// `CapBnd` and `CapAmb` nought.
 fn the_broker_drops_every_capability_it_was_started_with() -> Result<(), Failed> {
     let (ours, theirs) = UnixStream::pair().expect("a pair");
+    // Not blocking, as the launcher makes the broker's end.
+    theirs.set_nonblocking(true).expect("not blocking");
     let journal = kept_journal();
     let descriptors: [(BorrowedFd<'_>, RawFd); 2] = [
         (theirs.as_fd(), program::CONTROLLER),

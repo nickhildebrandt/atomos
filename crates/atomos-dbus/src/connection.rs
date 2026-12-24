@@ -521,21 +521,32 @@ impl Wire {
         message: &Message,
         deadline: Deadline,
     ) -> Result<NonZeroU32, Error> {
+        let fds: Vec<BorrowedFd<'_>> = message.fds().iter().map(AsFd::as_fd).collect();
+        self.send_with(message, &fds, deadline)
+    }
+
+    /// `message` sent before `deadline` with `fds`, the descriptors its
+    /// `h` values index, borrowed: those it carries, or those its sender
+    /// lends ([`Message::lending`]). Its serial.
+    pub(crate) fn send_with(
+        &mut self,
+        message: &Message,
+        fds: &[BorrowedFd<'_>],
+        deadline: Deadline,
+    ) -> Result<NonZeroU32, Error> {
         self.whole()?;
-        if !message.fds().is_empty() && !self.unix_fds {
+        if !fds.is_empty() && !self.unix_fds {
             return Err(Error::NoUnixFds);
         }
-        let attached = message.fds().len();
-        if usize::try_from(message.unix_fds()) != Ok(attached) {
+        if usize::try_from(message.unix_fds()) != Ok(fds.len()) {
             return Err(Error::Message(message::Error::Descriptors {
                 declared: message.unix_fds(),
-                attached,
+                attached: fds.len(),
             }));
         }
         let serial = self.next_serial();
         let bytes = message.encode(serial).map_err(Error::Message)?;
-        let fds: Vec<BorrowedFd<'_>> = message.fds().iter().map(AsFd::as_fd).collect();
-        self.write(&bytes, &fds, deadline)?;
+        self.write(&bytes, fds, deadline)?;
         Ok(serial)
     }
 
