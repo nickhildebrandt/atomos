@@ -190,7 +190,7 @@ impl Desktop {
 /// key the test makes, root by the key its build made; booted with every
 /// claim it makes held, and `ada` logged in for as long as the value lives.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
-    a_desktop_with(at, |network| machine::Machine {
+    a_desktop_with(at, "", |network| machine::Machine {
         memory: machine::mebibytes(2048),
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
         ..described(at)
@@ -199,17 +199,9 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
 
 /// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- with
 /// no disk yet, its card plugged into the network the test reaches SSH
-/// through.
+/// through -- its machine's file carrying `lines` besides: a block of the
+/// configuration's, `packages: [...]` say, or nothing.
 pub(crate) fn a_desktop_with(
-    at: &Path,
-    hardware: impl Fn(machine::Network) -> machine::Machine,
-) -> Desktop {
-    a_desktop_carrying(at, "", hardware)
-}
-
-/// [`a_desktop_with`], its machine's file carrying `lines` besides: a
-/// block of the configuration's, `packages: [...]` say.
-pub(crate) fn a_desktop_carrying(
     at: &Path,
     lines: &str,
     hardware: impl Fn(machine::Network) -> machine::Machine,

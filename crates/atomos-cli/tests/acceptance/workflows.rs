@@ -20,7 +20,7 @@
 //! R22.35), so each case is started the same way by `systemd-run --user`
 //! from the person's SSH login: the same service manager, slice and
 //! credentials, which are what every restriction is decided by -- its
-//! output piped where the Console's has a terminal ([`started`]).
+//! output piped where the Console's has a terminal ([`script_of`]).
 //!
 //! **Walls hit.** Every refusal a case meets is a wall: a program that says
 //! `Operation not permitted` or `Permission denied`, a record of the
@@ -43,7 +43,7 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{card, described};
 use atomos_testkit::timeout::Timeout;
 
-use super::alarms::{Desktop, a_desktop_carrying};
+use super::alarms::{Desktop, a_desktop_with};
 
 /// The developer's packages the image carries for the suite, each a
 /// program a case runs (Q-575): the C compiler and its library's headers
@@ -81,7 +81,7 @@ fn patience() -> Duration {
 /// its compositor to serve on, and `ada` logged in -- at the seat, where
 /// the session opens at boot, and over SSH, where the test speaks to her.
 pub(crate) fn a_developer_s_desktop(at: &Path) -> Desktop {
-    let desktop = a_desktop_carrying(
+    let desktop = a_desktop_with(
         at,
         &format!("packages: [{}]\n", DEVELOPER_PACKAGES.join(", ")),
         |network| machine::Machine {
@@ -286,7 +286,7 @@ pub(crate) fn drops(ruleset: &str) -> BTreeMap<String, u64> {
 /// shell, and whatever the shell left running ends with it, so that a case
 /// that fails halfway leaves no server behind; and it is bounded by
 /// [`patience`], past which systemd ends it and the case fails.
-fn started(case: &Case) -> String {
+fn script_of(case: &Case) -> String {
     format!(
         "set -u\nmkdir -p ~/workflows/{name}\ncd ~/workflows/{name}\n\
          cat > case.sh <<'WORKFLOW_CASE'\n{script}\nWORKFLOW_CASE\n\
@@ -300,7 +300,7 @@ fn started(case: &Case) -> String {
     )
 }
 
-/// The status a started case's shell ended with, as [`started`] says it.
+/// The status a started case's shell ended with, as [`script_of`] says it.
 fn status_of(said: &str) -> Option<i32> {
     said.lines()
         .rev()
@@ -337,7 +337,7 @@ pub(crate) fn outcome_of(desktop: &Desktop, case: &Case) -> Outcome {
     let from = cursor(desktop);
     let before = firewall_dropped(desktop);
     let began = Instant::now();
-    let (_, said) = desktop.tried_as_ada(&started(case));
+    let (_, said) = desktop.tried_as_ada(&script_of(case));
     let took = began.elapsed();
     let said = said.replace('\r', "");
     let mut walls = said_walls(&said);
