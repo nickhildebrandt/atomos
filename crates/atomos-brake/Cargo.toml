@@ -16,6 +16,11 @@ domain = "foundation"
 # 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# Its metric families, of the one family type every provider of atomos's
+# answers io.systemd.Metrics with (roadmap M7.2).
+atomos-metrics = { workspace = true }
+# The brake's interface, built from atomos's one namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # An approval's signatures, each an administrator's, read and checked as
 # every signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }

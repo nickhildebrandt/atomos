@@ -602,10 +602,10 @@ const ROWS: &[Row] = &[
         // admits another project's clients alone, then the project's, and
         // goes away and comes back: every entry taken.
         scenario: Tests(&[
-            "a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away",
+            "a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away",
         ]),
         faults: Tests(&[
-            "a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away",
+            "a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away",
         ]),
     },
     Row {

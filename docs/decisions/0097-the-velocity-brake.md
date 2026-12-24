@@ -6,7 +6,10 @@ escrow is a security act under the brake);
 [0161](0161-graded-containment.md);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the brake's
 ledger onto the one log engine, its anchor's protocol
-`atomos_ledger::anchor`)
+`atomos_ledger::anchor`);
+[0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md), 2026-12-23
+(`brake metrics` a provider of `io.systemd.Metrics`; no administrator in a
+metric)
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
@@ -354,6 +357,18 @@ approval to the writer as it asks. `atomos brake show` shows
 the record; **every `atomos` run says its alerts first**. On the machine,
 `atomos-update brake` shows the ledger and `brake metrics` exposes it as
 OpenMetrics, reading and never writing.
+
+> **Amended 2026-12-23** ([decision 0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md),
+> roadmap M7.2): `brake metrics` answers `io.systemd.Metrics` on the
+> connection its socket hands it -- an instance for each reading of
+> `atomos-node`'s, at `/run/systemd/report/de.ts13.atomos.Brake` -- not
+> OpenMetrics, and no timer of its own runs it. Its families are named
+> under `de.ts13.atomos.Brake` (`Enforced`, `Limit`, `Counted`, `Alerting`,
+> `ProjectAlerting`, `Decisions`, `Blocked`, `LedgerEntries`,
+> `LedgerSound`, `LedgerAnchored`, `ClockAnchored`); the count by acting
+> administrator is gone, as personal data no alarm needs: `Alerting`
+> raises the alarm, and who acted is the ledger's, the audit log's and
+> the journal's to say.
 
 **Existing brakes are instances.** The containment engine's (F25), the
 hubs' deletion brake (decision 0058, M10.12) and SCIM's mass-change brake
