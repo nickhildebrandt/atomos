@@ -4,11 +4,19 @@
 //! bound, moved and unmounted in a mount namespace of the child's, and the
 //! same refused to a child without a capability.
 
+use std::io::{Read as _, Write as _};
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::unix::net::UnixStream;
+
 use atomos_error::said;
+use atomos_syscall::fs::{CWD, Mode, OFlags};
+use atomos_syscall::io::take_inherited;
 use atomos_syscall::mount::{
-    MountFlags, MountPropagationFlags, UnmountFlags, mount, mount_bind, mount_change, mount_move,
-    mount_remount, mount_remount_bind, unmount,
+    MountAttributes, MountFlags, MountPropagationFlags, UnmountFlags, fsconfig_create,
+    fsconfig_set_flag, fsconfig_set_string, fsmount, fsopen, mount, mount_bind, mount_change,
+    mount_move, mount_remount, mount_remount_bind, move_mount_attach, unmount,
 };
+use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall_process::Errno;
 use atomos_test_harness::Failed;
 
@@ -33,6 +41,22 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_bind_is_remounted_read_only_and_says_so",
         body: a_bind_is_remounted_read_only_and_says_so,
     },
+    Test {
+        name: "a_file_system_made_from_its_context_is_detached_until_attached",
+        body: a_file_system_made_from_its_context_is_detached_until_attached,
+    },
+    Test {
+        name: "what_the_file_system_does_not_know_is_refused",
+        body: what_the_file_system_does_not_know_is_refused,
+    },
+    Test {
+        name: "mounting_by_a_context_without_the_right_to_is_refused",
+        body: mounting_by_a_context_without_the_right_to_is_refused,
+    },
+    Test {
+        name: "a_mount_made_in_one_user_namespace_is_attached_in_another",
+        body: a_mount_made_in_one_user_namespace_is_attached_in_another,
+    },
 ];
 
 /// The topic's child parts.
@@ -56,6 +80,26 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "remounting_refused",
         run: remounting_refused,
+    },
+    Part {
+        name: "made_from_a_context",
+        run: made_from_a_context,
+    },
+    Part {
+        name: "unknown_to_the_file_system",
+        run: unknown_to_the_file_system,
+    },
+    Part {
+        name: "context_mounting_refused",
+        run: context_mounting_refused,
+    },
+    Part {
+        name: "mount_handed",
+        run: mount_handed,
+    },
+    Part {
+        name: "mount_attached",
+        run: mount_attached,
     },
 ];
 
@@ -271,4 +315,283 @@ fn remounting_refused() -> Result<(), String> {
     check(answered == Err(Errno::PERM), || {
         format!("mount_remount_bind: {answered:?}")
     })
+}
+
+/// A tmpfs of a mebibyte made by its context and mounted detached with
+/// `attributes`.
+fn context_tmpfs(attributes: MountAttributes) -> Result<OwnedFd, String> {
+    let context = fsopen("tmpfs").map_err(|error| format!("fsopen: {}", said(&error)))?;
+    done("its size", fsconfig_set_string(&context, "size", "1m"))?;
+    done("made", fsconfig_create(&context))?;
+    fsmount(&context, attributes).map_err(|error| format!("fsmount: {}", said(&error)))
+}
+
+/// Whether `contents` was written to a new file `name` in `directory`.
+fn written_beneath(directory: &OwnedFd, name: &str, contents: &[u8]) -> bool {
+    atomos_syscall::fs::openat(
+        directory,
+        name,
+        OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
+        Mode::from_raw_mode(0o600),
+    )
+    .is_ok_and(|file| std::fs::File::from(file).write_all(contents).is_ok())
+}
+
+/// What the file `name` in `directory` holds, read through it.
+fn read_beneath(directory: &OwnedFd, name: &str) -> Option<Vec<u8>> {
+    let file = atomos_syscall::fs::openat(directory, name, OFlags::RDONLY, Mode::empty()).ok()?;
+    let mut contents = Vec::new();
+    std::fs::File::from(file).read_to_end(&mut contents).ok()?;
+    Some(contents)
+}
+
+/// The one stream the test handed its child at descriptor 3, as systemd
+/// hands a socket.
+fn handed_stream() -> Result<UnixStream, String> {
+    let mut inherited = take_inherited(&[]).map_err(|error| said(&error))?;
+    let mut listening = inherited.listening();
+    check(listening.len() == 1, || {
+        format!("{} descriptors handed, not one", listening.len())
+    })?;
+    listening
+        .pop()
+        .map(|(_, stream)| UnixStream::from(stream))
+        .ok_or_else(|| "nothing handed".to_owned())
+}
+
+/// Technique: state transition (made, reached through its descriptor
+/// alone, attached in the child's tree, refused where the target is of
+/// another namespace's tree); oracle: fsopen(2), fsmount(2) and
+/// `move_mount(2)` -- a detached mount is in no tree until it is moved, a
+/// target in another mount namespace is `EINVAL`, an absolute target
+/// ignores the directory, and `MOUNT_ATTR_RDONLY` refuses a write with
+/// `EROFS`.
+///
+/// Verifies: decision 0334 (a view is mounted detached and attached where
+/// the app's helper names).
+fn a_file_system_made_from_its_context_is_detached_until_attached() -> Result<(), Failed> {
+    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    for name in ["attached", "working", "read-only"] {
+        std::fs::create_dir(directory.path().join(name)).map_err(|error| said(&error))?;
+    }
+    let start = Start::bare().set(DIRECTORY, directory.path().to_string_lossy());
+    ran("made_from_a_context", start)?.passed()?;
+    // The mounts were the child's namespace's alone.
+    if directory.path().join("attached/inside").exists() {
+        return Err("the child's mount is seen outside its namespace".into());
+    }
+    Ok(())
+}
+
+fn made_from_a_context() -> Result<(), String> {
+    let directory = the_test_s_directory()?;
+    let (attached, working, read_only) = (
+        directory.join("attached"),
+        directory.join("working"),
+        directory.join("read-only"),
+    );
+    // Opened before the namespace is made: a place in another namespace's
+    // tree than the child's, which `move_mount(2)` refuses.
+    let outside = std::fs::File::open(&directory).map_err(|error| said(&error))?;
+    in_namespaces()?;
+    let place = std::fs::File::open(&directory).map_err(|error| said(&error))?;
+    let mount =
+        context_tmpfs(MountAttributes::NOSUID | MountAttributes::NODEV | MountAttributes::NOEXEC)?;
+    // Reached through its descriptor alone, in no tree.
+    check(
+        written_beneath(&mount, "inside", b"made")
+            && read_beneath(&mount, "inside").as_deref() == Some(b"made".as_slice()),
+        || "not reached through its descriptor".to_owned(),
+    )?;
+    check(!attached.join("inside").exists(), || {
+        "in a tree before it was attached".to_owned()
+    })?;
+    let elsewhere = move_mount_attach(&mount, &outside, "attached");
+    check(elsewhere == Err(Errno::INVAL), || {
+        format!("attached in another namespace's tree: {elsewhere:?}")
+    })?;
+    done("attached", move_mount_attach(&mount, &place, "attached"))?;
+    check(
+        std::fs::read(attached.join("inside")).ok().as_deref() == Some(b"made".as_slice()),
+        || "not seen where it was attached".to_owned(),
+    )?;
+    // The working directory, carried into the namespace by unshare(2)
+    // with the rest of the tree.
+    std::env::set_current_dir(&directory).map_err(|error| said(&error))?;
+    let mount = context_tmpfs(MountAttributes::empty())?;
+    check(written_beneath(&mount, "here", b"working"), || {
+        "not written".to_owned()
+    })?;
+    done(
+        "attached beneath the working directory",
+        move_mount_attach(&mount, CWD, "working"),
+    )?;
+    check(
+        std::fs::read(working.join("here")).ok().as_deref() == Some(b"working".as_slice()),
+        || "not seen beneath the working directory".to_owned(),
+    )?;
+    // An absolute target: the directory, of the other namespace's tree, is
+    // not consulted.
+    let mount = context_tmpfs(MountAttributes::RDONLY)?;
+    done(
+        "attached by an absolute path",
+        move_mount_attach(&mount, &outside, &read_only),
+    )?;
+    let refused = std::fs::write(read_only.join("file"), b"x");
+    check(
+        refused
+            .as_ref()
+            .is_err_and(|error| error.raw_os_error() == Some(libc::EROFS)),
+        || format!("written to a read-only mount: {refused:?}"),
+    )
+}
+
+/// Technique: partition (a file system the kernel does not know; an option
+/// it does not know, a flag, a string option set as a flag, a flag it does
+/// not know); oracle: fsopen(2) -- `ENODEV` -- and fsconfig(2) -- `EINVAL`
+/// for what the file system does not take.
+fn what_the_file_system_does_not_know_is_refused() -> Result<(), Failed> {
+    ran("unknown_to_the_file_system", Start::bare())?.passed()
+}
+
+fn unknown_to_the_file_system() -> Result<(), String> {
+    in_namespaces()?;
+    let unknown = fsopen("no-such-fs").map(drop);
+    check(unknown == Err(Errno::NODEV), || {
+        format!("an unknown file system: {unknown:?}")
+    })?;
+    let context = fsopen("tmpfs").map_err(|error| format!("fsopen: {}", said(&error)))?;
+    for (what, answered, expected) in [
+        (
+            "an unknown option",
+            fsconfig_set_string(&context, "no-such-option", "1"),
+            Err(Errno::INVAL),
+        ),
+        // A flag tmpfs takes, unprivileged as here.
+        ("a flag", fsconfig_set_flag(&context, "inode64"), Ok(())),
+        // An option that takes a string is no flag.
+        (
+            "a string option as a flag",
+            fsconfig_set_flag(&context, "size"),
+            Err(Errno::INVAL),
+        ),
+        (
+            "an unknown flag",
+            fsconfig_set_flag(&context, "no-such-flag"),
+            Err(Errno::INVAL),
+        ),
+    ] {
+        check(answered == expected, || format!("{what}: {answered:?}"))?;
+    }
+    Ok(())
+}
+
+/// Technique: partition (each call, without `CAP_SYS_ADMIN`; attributes
+/// this crate does not name); oracle: fsopen(2), fsmount(2) and
+/// `move_mount(2)` -- `EPERM` without the capability -- and the function's
+/// contract that an attribute it does not name is `EINVAL` before the
+/// kernel is asked.
+fn mounting_by_a_context_without_the_right_to_is_refused() -> Result<(), Failed> {
+    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    let start = Start::bare().set(DIRECTORY, directory.path().to_string_lossy());
+    ran("context_mounting_refused", start)?.passed()
+}
+
+fn context_mounting_refused() -> Result<(), String> {
+    // Attributes this crate does not name -- an ID-mapped mount, which
+    // asks for a user namespace's descriptor this call does not take --
+    // are refused before the kernel is asked: it would refuse the process
+    // without a capability for want of the right to.
+    let idmapped = MountAttributes::from_bits_retain(0x0010_0000);
+    let file = std::fs::File::open(the_test_s_directory()?).map_err(|error| said(&error))?;
+    without_capabilities()?;
+    for (call, answered, expected) in [
+        ("fsopen", fsopen("tmpfs").map(drop), Errno::PERM),
+        (
+            "fsmount",
+            fsmount(&file, MountAttributes::RDONLY).map(drop),
+            Errno::PERM,
+        ),
+        (
+            "fsmount of an attribute not named",
+            fsmount(&file, idmapped).map(drop),
+            Errno::INVAL,
+        ),
+        (
+            "move_mount",
+            move_mount_attach(&file, &file, "x"),
+            Errno::PERM,
+        ),
+    ] {
+        check(answered == Err(expected), || {
+            format!("{call}: {answered:?}")
+        })?;
+    }
+    Ok(())
+}
+
+/// Technique: state transition (made in one namespace, handed over a Unix
+/// socket, attached in a sibling's); oracle: fsmount(2) and `move_mount(2)`
+/// -- a detached mount is a descriptor any process that holds it may
+/// attach in its own tree -- as the store makes a view in a namespace of
+/// its own and an app's sandbox attaches it (decision 0334).
+fn a_mount_made_in_one_user_namespace_is_attached_in_another() -> Result<(), Failed> {
+    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
+    std::fs::create_dir(directory.path().join("attached")).map_err(|error| said(&error))?;
+    let (store, sandbox) = UnixStream::pair().map_err(|error| said(&error))?;
+    ran("mount_handed", handing(&store, directory.path()))?.passed()?;
+    ran("mount_attached", handing(&sandbox, directory.path()))?.passed()?;
+    if directory.path().join("attached/inside").exists() {
+        return Err("the sandbox's mount is seen outside its namespace".into());
+    }
+    Ok(())
+}
+
+/// How a child is started with `stream` at descriptor 3, as systemd hands
+/// a socket, and the test's `directory`.
+fn handing<'a>(stream: &'a UnixStream, directory: &std::path::Path) -> Start<'a> {
+    let mut start = Start::bare()
+        .with(stream.as_fd(), 3)
+        .set("LISTEN_FDS", "1")
+        .set(DIRECTORY, directory.to_string_lossy());
+    start.as_systemd_starts = true;
+    start
+}
+
+fn mount_handed() -> Result<(), String> {
+    let store = handed_stream()?;
+    in_namespaces()?;
+    let mount = context_tmpfs(MountAttributes::NOSUID | MountAttributes::NODEV)?;
+    check(written_beneath(&mount, "inside", b"handed"), || {
+        "not written".to_owned()
+    })?;
+    let sent = sendmsg(&store, b"m", &[mount.as_fd()], SendFlags::empty());
+    check(sent == Ok(1), || format!("not handed: {sent:?}"))
+}
+
+fn mount_attached() -> Result<(), String> {
+    let sandbox = handed_stream()?;
+    let directory = the_test_s_directory()?;
+    in_namespaces()?;
+    // Opened in the sandbox's own tree, where it attaches.
+    let place = std::fs::File::open(&directory).map_err(|error| said(&error))?;
+    let mut byte = [0_u8; 1];
+    let received = recvmsg(&sandbox, &mut byte, RecvFlags::empty())
+        .map_err(|error| format!("recvmsg: {}", said(&error)))?;
+    check(
+        received.length == 1 && received.descriptors.len() == 1,
+        || format!("received {received:?}"),
+    )?;
+    let mount = received
+        .descriptors
+        .first()
+        .ok_or_else(|| "no descriptor".to_owned())?;
+    done("attached", move_mount_attach(mount, &place, "attached"))?;
+    check(
+        std::fs::read(directory.join("attached/inside"))
+            .ok()
+            .as_deref()
+            == Some(b"handed".as_slice()),
+        || "not seen where it was attached".to_owned(),
+    )
 }

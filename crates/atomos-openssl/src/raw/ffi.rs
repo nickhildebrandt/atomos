@@ -2073,8 +2073,8 @@ unsafe extern "C" {
     /// OpenSSL's `X509_VERIFY_PARAM_set_purpose`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_set_purpose(
         param: *mut X509_VERIFY_PARAM,
-        purpose: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        purpose: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_VERIFY_PARAM_get_purpose`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_get_purpose(param: *const X509_VERIFY_PARAM) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_VERIFY_PARAM_set_auth_level`, declared in `<openssl/x509_vfy.h>`.
