@@ -108,7 +108,7 @@ fn uids(bytes: &[u8]) -> BTreeSet<String> {
 /// The names of the records `received` took, each as often as it took it.
 fn taken(received: &Received) -> Vec<String> {
     received
-        .bodies()
+        .bodies(atomos_node::settings::LOGS)
         .iter()
         .filter(|(status, _)| *status == 200)
         .flat_map(|(_, body)| otlp::request::read(body).expect("a request").records)
@@ -217,7 +217,10 @@ fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
         shipper.round(&mut Vec::new(), (0, 0.0), &mut || {}),
         Round::Wait(_)
     ));
-    assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
+    assert_eq!(
+        received.bodies(atomos_node::settings::LOGS),
+        Vec::<(u16, Vec<u8>)>::new()
+    );
     assert!(received.refused() >= 3, "{}", received.refused());
     assert!(!state.path().join(CURSOR).exists());
     // The machine's own: taken.

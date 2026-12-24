@@ -71,7 +71,7 @@
 //! fails no start.
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::net::{IpAddr, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 
@@ -138,10 +138,20 @@ pub const LISTED: &str = "listed";
 /// in the runtime directory systemd makes for it, which `nft` then reads.
 pub const TRANSACTION: &str = "/run/atomos-feeds-sets/sets.nft";
 
-/// Where the firewall's loader says what each set holds, for the
-/// monitoring to read ([`crate::loading`]): in its runtime directory, kept
-/// until the machine stops.
-pub const METRICS: &str = "/run/atomos-feeds-sets/sets.prom";
+/// The firewall's loader's unit, whose runtime directory keeps what each
+/// set holds as its record ([`METRICS`]) until the machine stops.
+pub const SETS: &str = "atomos-feeds-sets";
+
+/// Where the settling puts what each set holds ([`crate::loading::metrics`]),
+/// as the record of the families the sets' provider answers
+/// ([`atomos_metrics::record`]): once `nft` committed them.
+pub const METRICS: &str = "/run/atomos-feeds-sets/metrics";
+
+/// The interface the sets' families are under, and its socket's name in
+/// `/run/systemd/report/` ([`atomos_metrics::socket`]): `atomos-feeds
+/// metrics` answers there, which `atomos-node` reads and ships (roadmap
+/// M7.2).
+pub const INTERFACE: &str = "io.atomos.FeedsSets";
 
 /// What becomes of the connections the kernel tracks to and from the
 /// networks of the firewall's sets: on a machine, those forgotten
@@ -341,6 +351,7 @@ enum Outcome {
 pub fn run(
     arguments: impl IntoIterator<Item = OsString>,
     context: &Context,
+    (input, output): (&mut dyn BufRead, &mut dyn Write),
     journal: &mut dyn Write,
 ) -> u8 {
     let rest: Vec<OsString> = arguments.into_iter().skip(1).collect();
@@ -350,15 +361,18 @@ pub fn run(
             journal,
             Priority::Error,
             format_args!(
-                "asked {rest:?}: atomos-feeds is started as `fetch`, `load`, `settle`, `take \
-                 {CHANGED}` or `take {LISTED}` by its units"
+                "asked {rest:?}: atomos-feeds is started as `fetch`, `load`, `settle`, `metrics`, \
+                 `take {CHANGED}` or `take {LISTED}` by its units"
             ),
         );
         return 2;
     };
-    // A request is taken before anything is read, and needs no settings.
-    if let Command::Take(request) = run {
-        return taken(&context.requests.join(request), journal);
+    // A request is taken before anything is read, and needs no settings;
+    // what the sets hold is read from where the settling put it.
+    match run {
+        Command::Take(request) => return taken(&context.requests.join(request), journal),
+        Command::Metrics => return crate::loading::provided(context, (input, output), journal),
+        Command::Fetch | Command::Load | Command::Settle => {}
     }
     let settings = match std::fs::read_to_string(&context.settings)
         .map_err(|error| atomos_error::said(&error))
@@ -377,7 +391,7 @@ pub fn run(
     match run {
         Command::Load => return crate::loading::run(&settings, context, journal),
         Command::Settle => return crate::settling::run(&settings, context, journal),
-        Command::Fetch | Command::Take(_) => {}
+        Command::Fetch | Command::Take(_) | Command::Metrics => {}
     }
     let (needed, resolved) = needed(&settings, context, journal);
     let mut changes = Changes::default();
@@ -451,6 +465,7 @@ fn command(rest: &[OsString]) -> Option<Command> {
         [asked] if asked == "fetch" => Some(Command::Fetch),
         [asked] if asked == "load" => Some(Command::Load),
         [asked] if asked == "settle" => Some(Command::Settle),
+        [asked] if asked == "metrics" => Some(Command::Metrics),
         [asked, request] if asked == "take" => [CHANGED, LISTED]
             .into_iter()
             .find(|name| request == name)
@@ -468,6 +483,8 @@ enum Command {
     Load,
     /// Follow the transaction `nft` committed.
     Settle,
+    /// Answer a reading of what the sets hold, over the connection.
+    Metrics,
     /// Take a request away, by its name: [`CHANGED`] or [`LISTED`].
     Take(&'static str),
 }
@@ -1209,7 +1226,7 @@ mod tests {
                 requests: self.requests(),
                 credentials: Some(self.directory.path().join("credentials")),
                 transaction: self.directory.path().join("sets.nft"),
-                metrics: self.directory.path().join("sets.prom"),
+                metrics: self.directory.path().join("metrics"),
                 floor: self.directory.path().join("floor"),
                 forgetting: Box::new(|_| Ok(0)),
                 agent: atomos_https::agent_trusting_only(
@@ -1252,6 +1269,7 @@ mod tests {
             let status = run(
                 [OsString::from("atomos-feeds"), OsString::from("fetch")],
                 context,
+                (&mut &b""[..], &mut std::io::sink()),
                 &mut journal,
             );
             (status, String::from_utf8(journal).expect("text"))
@@ -1697,6 +1715,7 @@ mod tests {
             run(
                 [OsString::from("p"), OsString::from("fetch")],
                 &context,
+                (&mut &b""[..], &mut std::io::sink()),
                 &mut journal
             ),
             0
@@ -1883,18 +1902,31 @@ mod tests {
         let world = World::new("feed adblock\n");
         let mut journal = Vec::new();
         assert_eq!(
-            run([OsString::from("p")], &world.context(0), &mut journal),
+            run(
+                [OsString::from("p")],
+                &world.context(0),
+                (&mut &b""[..], &mut std::io::sink()),
+                &mut journal
+            ),
             2
         );
         assert_eq!(
             String::from_utf8_lossy(&journal),
             "<3>atomos-feeds: asked []: atomos-feeds is started as `fetch`, `load`, `settle`, \
-             `take changed` or `take listed` by its units\n"
+             `metrics`, `take changed` or `take listed` by its units\n"
         );
         // A request it does not know of is no request to take.
         let mut journal = Vec::new();
         let asked = ["p", "take", "resolved"].map(OsString::from);
-        assert_eq!(run(asked, &world.context(0), &mut journal), 2);
+        assert_eq!(
+            run(
+                asked,
+                &world.context(0),
+                (&mut &b""[..], &mut std::io::sink()),
+                &mut journal
+            ),
+            2
+        );
         assert!(
             String::from_utf8_lossy(&journal).contains("asked [\"take\", \"resolved\"]"),
             "{}",
@@ -1913,7 +1945,12 @@ mod tests {
     fn taking(world: &World, request: &str) -> (u8, String) {
         let mut journal = Vec::new();
         let asked = ["atomos-feeds", "take", request].map(OsString::from);
-        let status = run(asked, &world.context(0), &mut journal);
+        let status = run(
+            asked,
+            &world.context(0),
+            (&mut &b""[..], &mut std::io::sink()),
+            &mut journal,
+        );
         (status, String::from_utf8(journal).expect("text"))
     }
 
@@ -2357,7 +2394,7 @@ mod tests {
         assert_eq!(context.directory, Path::new(DIRECTORY));
         assert_eq!(context.requests, Path::new(REQUESTS));
         assert!(format!("{context:?}").contains("/etc/atomos/feeds"));
-        assert!(format!("{context:?}").contains("/run/atomos-feeds-sets/sets.prom"));
+        assert!(format!("{context:?}").contains("/run/atomos-feeds-sets/metrics"));
         assert!(format!("{context:?}").contains("/usr/share/atomos-feeds"));
         assert!(
             resolved("localhost")

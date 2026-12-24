@@ -1087,6 +1087,74 @@ fn approval_of(
     .text()
 }
 
+/// A reading's two calls, `Describe` and `List` with `more`, as
+/// `atomos-node` sends them.
+fn reading_calls() -> Vec<u8> {
+    let mut calls = Vec::new();
+    for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
+        let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
+        call.more = true;
+        calls.extend(call.json());
+        calls.push(0);
+    }
+    calls
+}
+
+/// `brake metrics` as its socket's instance runs it on `machine`: a
+/// reading's two calls answered over the connection it is handed -- read
+/// back by the one reader `atomos-node` reads every provider with -- the
+/// clock anchored; a connection that carries what is no call ended with 1.
+fn brake_metrics_published(context: &Context) {
+    let calls = reading_calls();
+    let arguments = ["atomos-update", "brake", "metrics"].map(OsString::from);
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(arguments.clone(), context, &mut &calls[..], &mut answers),
+        0
+    );
+    let read = atomos_metrics::record::read(atomos_brake::metrics::INTERFACE, &answers)
+        .expect("a reading");
+    let anchored = read
+        .families
+        .iter()
+        .find(|family| family.name().as_str() == "io.atomos.Brake.ClockAnchored")
+        .expect("the clock's family");
+    let atomos_metrics::Points::Gauge(values) = anchored.points() else {
+        panic!("a gauge: {anchored:?}");
+    };
+    assert_eq!(
+        values.values().copied().collect::<Vec<_>>(),
+        [atomos_metrics::Number::from(true)]
+    );
+    // A connection that carries what is no call: ended, 1.
+    assert_eq!(
+        run_with(arguments, context, &mut &b"nothing\0"[..], &mut Vec::new()),
+        1
+    );
+}
+
+/// `brake metrics` where the ledger at `ledger` does not read: a reading
+/// answered as an error, `io.systemd.System`, which atomos-node says once
+/// -- the ledger left as it is.
+fn brake_metrics_refused(context: &Context, ledger: &std::path::Path) {
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(
+            ["atomos-update", "brake", "metrics"].map(OsString::from),
+            context,
+            &mut &reading_calls()[..],
+            &mut answers
+        ),
+        0
+    );
+    let answered = String::from_utf8_lossy(&answers);
+    assert!(
+        answered.contains(atomos_metrics::serving::SYSTEM),
+        "{answered}"
+    );
+    assert_eq!(std::fs::read(ledger).expect("left"), b"not a ledger\n");
+}
+
 #[test]
 fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects() {
     // Decision 0097: the writer's `newer` passes a publish -- one
@@ -1154,13 +1222,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         "{shown}"
     );
     machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
-    let (status, exposed) = answered(&context, &["brake", "metrics"]);
-    assert_eq!(status, 0);
-    assert!(exposed.ends_with("# EOF\n"), "{exposed}");
-    assert!(
-        exposed.contains("\natomos_brake_clock_anchored 1\n"),
-        "{exposed}"
-    );
+    brake_metrics_published(&context);
     // The anchor never read: nothing to raise; nor where the TPM holds one
     // and the ledger, kept with none read, never asked for one.
     for count in [None, Some(7)] {
@@ -1180,6 +1242,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     std::fs::write(&ledger, "not a ledger\n").expect("spoilt");
     assert_eq!(ran(&context, &["brake"]), 1, "unread, shown");
     assert_eq!(std::fs::read(&ledger).expect("left"), b"not a ledger\n");
+    brake_metrics_refused(&context, &ledger);
     assert_eq!(ran(&context, &["newer"]), 1, "unsound");
     machine.write(&named, approval(&recovery));
     assert_eq!(ran(&context, &["newer"]), 0, "released");

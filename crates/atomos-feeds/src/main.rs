@@ -25,6 +25,7 @@ fn main() -> std::process::ExitCode {
     std::process::ExitCode::from(atomos_feeds::program::run(
         std::env::args_os(),
         &atomos_feeds::program::Context::of_the_machine(),
+        (&mut std::io::stdin().lock(), &mut std::io::stdout().lock()),
         &mut std::io::stderr().lock(),
     ))
 }

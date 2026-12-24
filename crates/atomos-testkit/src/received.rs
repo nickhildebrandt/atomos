@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A receiver of OpenTelemetry's logs, a test's: what a machine's shipper
-//! sends to (roadmap M7.5), stood up by the harness on the host, where a
-//! guest on QEMU's user network reaches it by the receiver's name, which
-//! the test image names at the host, or by a test of the shipper itself on
-//! the loopback.
+//! A receiver of OpenTelemetry's logs and metrics, a test's: what a
+//! machine's shippers send to (roadmap M7.5, M7.2), stood up by the harness
+//! on the host, where a guest on QEMU's user network reaches it by the
+//! receiver's name, which the test image names at the host, or by a test of
+//! the shippers themselves on the loopback.
 //!
 //! It speaks OTLP/HTTP as far as a shipper needs: TLS with a certificate
 //! the test gives it, a certificate asked of every client and checked
@@ -12,8 +12,10 @@
 //! no such root issued, completes no handshake, and is counted
 //! ([`Received::refused`]) -- and one `POST` per connection, its body kept
 //! whole and answered with the next status the test set
-//! ([`Received::answering`]), 200 once none is left. It reads no body: the
-//! test reads what it kept with the shipper's own reader.
+//! ([`Received::answering`]), 200 once none is left -- kept by the path it
+//! was posted to, `/v1/logs` or `/v1/metrics` ([`Received::bodies`]). It
+//! reads no body: the test reads what it kept with the shipper's own
+//! reader.
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
@@ -43,9 +45,9 @@ const BODY: usize = 16 << 20;
 /// What the receiver heard and is to answer, shared with its thread.
 #[derive(Debug, Default)]
 struct Heard {
-    /// The bodies of the requests it answered, in order, with the status
-    /// each was answered.
-    bodies: Vec<(u16, Vec<u8>)>,
+    /// The requests it answered, in order: the path each was posted to,
+    /// the status it was answered, and its body.
+    bodies: Vec<(String, u16, Vec<u8>)>,
     /// The statuses the next requests are answered, in order.
     answers: VecDeque<u16>,
     /// Connections that completed no handshake.
@@ -151,15 +153,19 @@ impl Received {
             .extend(statuses);
     }
 
-    /// The bodies of the requests it answered, in order, each with the
-    /// status it was answered.
+    /// The bodies of the requests posted to `path` -- `/v1/logs`,
+    /// `/v1/metrics` -- that it answered, in order, each with the status it
+    /// was answered.
     #[must_use]
-    pub fn bodies(&self) -> Vec<(u16, Vec<u8>)> {
+    pub fn bodies(&self, path: &str) -> Vec<(u16, Vec<u8>)> {
         self.heard
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .bodies
-            .clone()
+            .iter()
+            .filter(|(posted, _, _)| posted == path)
+            .map(|(_, status, body)| (*status, body.clone()))
+            .collect()
     }
 
     /// How many connections completed no handshake: a client without a
@@ -233,7 +239,7 @@ fn answered(server: &Server, heard: &Mutex<Heard>, connection: TcpStream) {
 /// request that ends early, or one whose answer cannot be written, is the
 /// shipper's to send again, and nothing of it is kept.
 fn answer(stream: &mut (impl std::io::Read + std::io::Write), heard: &Mutex<Heard>) {
-    let Some(body) = request(stream) else {
+    let Some((path, body)) = request(stream) else {
         return;
     };
     let status = heard
@@ -254,13 +260,14 @@ fn answer(stream: &mut (impl std::io::Read + std::io::Write), heard: &Mutex<Hear
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .bodies
-            .push((status, body));
+            .push((path, status, body));
     }
 }
 
-/// A request's body, read after its head: none where the connection ends
-/// first, or the head or the body is larger than is read.
-fn request(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
+/// A request's path, from its request line, and its body, read after its
+/// head: none where the connection ends first, or the head or the body is
+/// larger than is read.
+fn request(stream: &mut impl std::io::Read) -> Option<(String, Vec<u8>)> {
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
@@ -269,7 +276,10 @@ fn request(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
         }
         head.push(byte[0]);
     }
-    let length = String::from_utf8_lossy(&head)
+    let head = String::from_utf8_lossy(&head);
+    // The request line: a method, the path, the version.
+    let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
+    let length = head
         .lines()
         .find_map(|line| {
             let (name, value) = line.split_once(':')?;
@@ -282,7 +292,7 @@ fn request(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
     }
     let mut body = vec![0u8; length];
     stream.read_exact(&mut body).ok()?;
-    Some(body)
+    Some((path, body))
 }
 
 #[cfg(test)]
@@ -373,7 +383,10 @@ mod tests {
         let heard = heard.into_inner().expect("heard");
         assert_eq!(
             heard.bodies,
-            [(503, b"abc".to_vec()), (200, b"abc".to_vec())]
+            [
+                ("/v1/logs".to_owned(), 503, b"abc".to_vec()),
+                ("/v1/logs".to_owned(), 200, b"abc".to_vec())
+            ]
         );
     }
 
@@ -400,9 +413,15 @@ mod tests {
     #[test]
     fn a_request_s_body_is_read_after_its_head_by_its_length() {
         let mut sent: &[u8] = b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabcdef";
-        assert_eq!(request(&mut sent), Some(b"abc".to_vec()));
-        let mut sent: &[u8] = b"POST /v1/logs HTTP/1.1\r\n\r\n";
-        assert_eq!(request(&mut sent), Some(Vec::new()));
+        assert_eq!(
+            request(&mut sent),
+            Some(("/v1/logs".to_owned(), b"abc".to_vec()))
+        );
+        let mut sent: &[u8] = b"POST /v1/metrics HTTP/1.1\r\n\r\n";
+        assert_eq!(
+            request(&mut sent),
+            Some(("/v1/metrics".to_owned(), Vec::new()))
+        );
     }
 
     #[test]
@@ -448,7 +467,7 @@ mod tests {
         );
         assert_eq!(received.address().port(), port);
         assert_eq!(refused(&received, 2), 2, "and again, by the other roots");
-        assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
+        assert_eq!(received.bodies("/v1/logs"), Vec::<(u16, Vec<u8>)>::new());
         // Back while it serves is no rebinding: the same listener answers
         // on the same port. Away twice is away. (Away and back again is the
         // shipper's tests' to show: a port given up may be another test's

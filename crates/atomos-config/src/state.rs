@@ -68,6 +68,10 @@ pub enum Keeper {
     /// start together, which loses nothing the journal does not -- and no
     /// place is kept.
     Shipper,
+    /// The shipper of the machine's own metrics, where the journal's is
+    /// kept and the machine runs a producer of them (roadmap M7.2): its
+    /// buffer shares the journal's fate, as the cursor does.
+    Metrics,
 }
 
 /// A place a service keeps state in that outlives a start where the machine
@@ -219,8 +223,32 @@ pub const CURSOR: Place = Place {
            receiver holds every entry many times over",
 };
 
+/// The readings of the machine's own metrics the receiver has not taken
+/// (roadmap M7.2, Q-366's buffer on disk): they share the journal's fate,
+/// as the cursor does -- kept on the pool the journal is kept on, so that
+/// a start while the receiver is away ships what was read before it.
+pub const BUFFER: Place = Place {
+    keeper: Keeper::Metrics,
+    path: "/var/lib/atomos-node-metrics",
+    dataset: crate::schema::telemetry::METRICS_STATE,
+    unit: crate::schema::telemetry::METRICS_UNIT,
+    // The journal shipper's account, which both of the agent's units run
+    // as.
+    user: crate::schema::telemetry::STATE,
+    group: crate::schema::telemetry::STATE,
+    mode: 0o755,
+    // The buffer's bound, 64 MiB (`atomos_node::buffer::BOUND`), and the
+    // reading written beside it before the oldest goes.
+    reservation: 80 << 20,
+    content: None,
+    holds: "the machine's own metrics the receiver has not taken",
+    lost: "the readings of the machine's own metrics the receiver had not taken before the \
+           start, so that the history of the brake's and the firewall's sets' figures has a \
+           gap where the receiver was away",
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 3] = [LEASES, FEEDS, CURSOR];
+pub const PLACES: [Place; 4] = [LEASES, FEEDS, CURSOR, BUFFER];
 
 /// A state directory that is not a place of the model, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,6 +434,11 @@ impl Config {
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
+            // The buffer where its shipper runs -- a producer of metrics
+            // there -- and the journal is kept: both share its fate.
+            Keeper::Metrics => {
+                self.keeps(Keeper::Shipper) && !crate::schema::telemetry::providers(self).is_empty()
+            }
         }
     }
 

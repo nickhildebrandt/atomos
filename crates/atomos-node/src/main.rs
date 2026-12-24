@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
-//! ship-journal` ships the machine's journal, as its unit runs it
-//! ([`atomos_node::program`]).
+//! ship-journal` ships the machine's journal ([`atomos_node::program`]),
+//! `atomos-node ship-metrics` the metrics of atomos's own programs
+//! ([`atomos_node::sampling`]), each as its unit runs it.
 
 #![forbid(unsafe_code)]
 
@@ -26,8 +27,13 @@ fn main() -> ExitCode {
             &mut std::io::stderr(),
             None,
         ),
+        [command] if command == "ship-metrics" => atomos_node::sampling::ship_metrics(
+            &atomos_node::program::Context::of_the_process(),
+            &mut std::io::stderr(),
+            None,
+        ),
         _ => {
-            eprintln!("usage: atomos-node ship-journal");
+            eprintln!("usage: atomos-node ship-journal | ship-metrics");
             ExitCode::from(2)
         }
     }
