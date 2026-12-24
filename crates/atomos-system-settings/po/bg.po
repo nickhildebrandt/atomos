@@ -92,8 +92,8 @@ msgstr "клавишни;комбинации;бързи;работно;мяст
 msgid "System"
 msgstr "Система"
 
-msgid "Language and time settings, system information"
-msgstr "Настройки за език и време, информация за системата"
+msgid "View information about your system"
+msgstr "Извеждане на информация за компютъра"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "числа;типове;часовник;часови;пояс;дата;държава;регион;език;модел;устройство;система;информация;подробности;име;хост;памет;процесор;версия;стандартна;софтуер;операционна;програма;предпочитана;cd;dvd;usb;звук;видео;диск;преносим;носител;автоматично;стартиране;сигурна;връзка;обвивка;device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "числа;типове;часовник;часови;пояс;дата;
 msgid "Date & Time"
 msgstr "Дата и час"
 
-msgid "Change the date and time, including time zone"
-msgstr "Смяна на датата, часа, часовия пояс"
+msgid "Time zone and clock settings"
+msgstr "Часови пояс и настройки на часовника"
 
 msgid "Clock;Timezone;Location;"
 msgstr "часовник;часови;пояс;местоположение;часова;зона;време;clock;timezone;location;"
@@ -110,8 +110,8 @@ msgstr "часовник;часови;пояс;местоположение;ча
 msgid "Users"
 msgstr "Потребители"
 
-msgid "Add or remove users and change your password"
-msgstr "Добавяне или премахване на потребители и смяна на парола"
+msgid "Your Account"
+msgstr "Моята регистрация"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "login;name;fingerprint;avatar;logo;face;password;parental;controls;restrictions;usage;kid;child;вход;влизане;име;отпечатък;аватар;лого;снимка;лице;парола;възрастови;ограничения;родителски;контрол;ограничения;забрани;употреба;лимит;граница;време;дете;деца;"
@@ -119,8 +119,8 @@ msgstr "login;name;fingerprint;avatar;logo;face;password;parental;controls;restr
 msgid "About"
 msgstr "Относно"
 
-msgid "View information about your system"
-msgstr "Извеждане на информация за компютъра"
+msgid "Hardware details and software versions"
+msgstr "Подробности за хардуера и версии на софтуера"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "устройство;система;информация;име;хост;памет;процесор;версия;стандартна;програма;предпочитана;cd;dvd;usb;звук;видео;диск;преносим;носител;автоматично;стартиране;версия;device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
@@ -224,20 +224,11 @@ msgstr "Връзката е неуспешна"
 msgid "_Date &amp; Time"
 msgstr "_Дата и час"
 
-msgid "Time zone and clock settings"
-msgstr "Часови пояс и настройки на часовника"
-
 msgid "_Users"
 msgstr "_Потребители"
 
-msgid "Add and remove accounts, change password"
-msgstr "Добавяне и премахване на потребители и смяна на парола"
-
 msgid "_About"
 msgstr "_Относно"
-
-msgid "Hardware details and software versions"
-msgstr "Подробности за хардуера и версии на софтуера"
 
 msgid "Software Information"
 msgstr "Информация за софтуера"

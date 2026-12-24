@@ -93,8 +93,8 @@ msgstr ""
 msgid "System"
 msgstr "Sistem"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "Pregled informacija o vašem sistemu"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -102,8 +102,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "Datum i vrijeme"
 
-msgid "Change the date and time, including time zone"
-msgstr "Promijeni datum i vrijeme, uključujući vremensku zonu"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "Sat;Vrijemenskazona;Lokacija;"
@@ -111,8 +111,8 @@ msgstr "Sat;Vrijemenskazona;Lokacija;"
 msgid "Users"
 msgstr "Korisnici"
 
-msgid "Add or remove users and change your password"
-msgstr "Dodaj ili ukloni korisnike i promijeni svoju lozinku"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -120,8 +120,8 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-msgid "View information about your system"
-msgstr "Pregled informacija o vašem sistemu"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -225,19 +225,10 @@ msgstr "Veza nije uspjela"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"

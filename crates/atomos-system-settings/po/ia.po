@@ -97,8 +97,8 @@ msgstr ""
 msgid "System"
 msgstr "Systema"
 
-msgid "Language and time settings, system information"
-msgstr "Parametros de lingua e tempore, information del systema"
+msgid "View information about your system"
+msgstr "Vider information re tu systema"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -106,8 +106,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "Data e hora"
 
-msgid "Change the date and time, including time zone"
-msgstr ""
+msgid "Time zone and clock settings"
+msgstr "Parametros de horologio e fuso horari"
 
 msgid "Clock;Timezone;Location;"
 msgstr "\t"
@@ -115,8 +115,8 @@ msgstr "\t"
 msgid "Users"
 msgstr "Usatores"
 
-msgid "Add or remove users and change your password"
-msgstr ""
+msgid "Your Account"
+msgstr "Tu conto"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -124,8 +124,8 @@ msgstr ""
 msgid "About"
 msgstr "A proposito de"
 
-msgid "View information about your system"
-msgstr "Vider information re tu systema"
+msgid "Hardware details and software versions"
+msgstr "Detalios de hardware e versiones de software"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -229,20 +229,11 @@ msgstr ""
 msgid "_Date &amp; Time"
 msgstr "_Data e hora"
 
-msgid "Time zone and clock settings"
-msgstr "Parametros de horologio e fuso horari"
-
 msgid "_Users"
 msgstr "_Usatores"
 
-msgid "Add and remove accounts, change password"
-msgstr "Adde e remove contos, cambia le contrasigno"
-
 msgid "_About"
 msgstr "_A proposito"
-
-msgid "Hardware details and software versions"
-msgstr "Detalios de hardware e versiones de software"
 
 msgid "Software Information"
 msgstr "Information de software"

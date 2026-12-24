@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Pūnaha"
 
-msgid "Language and time settings, system information"
-msgstr "Ngā tautuhinga reo me te wā, ngā mōhiohio pūnaha"
+msgid "View information about your system"
+msgstr "Tirohia ngā mōhiohio mō tō pūnaha"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;pūrere;pūnaha;mōhiohio;taipitopito;ingoa taurima;pūmahara;pūtukatuka;putanga;pūmanawa;pūnaha whakahaere;tauira;reo;rohe;whenua;hōputu;tau;wae;karaka;rohe wā;rā;tauwāhi;tawhiti;papamahi;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Rā me te Wā"
 
-msgid "Change the date and time, including time zone"
-msgstr "Huri i te rā me te wā, tae atu ki te rohe wā"
+msgid "Time zone and clock settings"
+msgstr "Ngā tautuhinga rohe wā me te karaka"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;Karaka;Rohe wā;Tauwāhi;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Location;Karaka;Rohe wā;Tauwāhi;"
 msgid "Users"
 msgstr "Ngā kaiwhakamahi"
 
-msgid "Add or remove users and change your password"
-msgstr "Tāpiri, tango rānei i ngā kaiwhakamahi, huri hoki i tō kupuhuna"
+msgid "Your Account"
+msgstr "Tō Pūkete"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Takiuru;Ingoa;Tapukara;Atahanga;Waitohu;Kanohi;Kupuhuna;Mātua;Herenga;Whakamahinga;Tamaiti;Tamariki;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Mō"
 
-msgid "View information about your system"
-msgstr "Tirohia ngā mōhiohio mō tō pūnaha"
+msgid "Hardware details and software versions"
+msgstr "Ngā taipitopito pūmārō me ngā putanga pūmanawa"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;pūrere;pūnaha;mōhiohio;ingoa pūtaurima;pūmahara;pūtukatuka;putanga;taunoa;taupānga;manakohia;cd;dvd;usb;oro;ataata;kōpae;ka taea te tango;pāpāho;whakahaere aunoa;winver;"
@@ -224,20 +224,11 @@ msgstr "Kua rahua te tūhononga"
 msgid "_Date &amp; Time"
 msgstr "Rā me te _Wā"
 
-msgid "Time zone and clock settings"
-msgstr "Ngā tautuhinga rohe wā me te karaka"
-
 msgid "_Users"
 msgstr "_Ngā kaiwhakamahi"
 
-msgid "Add and remove accounts, change password"
-msgstr "Tāpiri, tango hoki i ngā pūkete, huri i te kupuhuna"
-
 msgid "_About"
 msgstr "_Mō"
-
-msgid "Hardware details and software versions"
-msgstr "Ngā taipitopito pūmārō me ngā putanga pūmanawa"
 
 msgid "Software Information"
 msgstr "Mōhiohio Pūmanawa"

@@ -93,8 +93,8 @@ msgstr ""
 msgid "System"
 msgstr "সিস্টেম"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "আপনার সিস্টেম সম্বন্ধে তথ্য দেখুন"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -102,8 +102,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "তিথি এবং সময়"
 
-msgid "Change the date and time, including time zone"
-msgstr "সময় অঞ্চল সমেত তারিখ এবং সময় পরিবর্তন করুন"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "ঘড়ি;সময় অঞ্চল;অবস্থান;"
@@ -111,8 +111,8 @@ msgstr "ঘড়ি;সময় অঞ্চল;অবস্থান;"
 msgid "Users"
 msgstr "ব্যবহারকারী"
 
-msgid "Add or remove users and change your password"
-msgstr "ব্যবহারকারীদের যোগ করুন বা সরান এবং আপনার পাসওয়ার্ড পরিবর্তন করুন"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -120,8 +120,8 @@ msgstr ""
 msgid "About"
 msgstr "সম্পর্কিত"
 
-msgid "View information about your system"
-msgstr "আপনার সিস্টেম সম্বন্ধে তথ্য দেখুন"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -225,19 +225,10 @@ msgstr "সংযোগ বিফল"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"
