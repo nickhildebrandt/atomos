@@ -1,0 +1,36 @@
+[package]
+name = "atomos-pipewire"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332)"
+
+[dependencies]
+# The connection's socket, the descriptors that come beside its bytes
+# (SCM_RIGHTS), the waits on it and the runtime directory it is reached
+# through (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# A client's permissions on an object, PipeWire's bits as its own
+# permission.h names them.
+bitflags = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The timeouts a test waits by (§5d rule 35), the daemon's shallow runtime
+# directory (§5d rule 31) and the programs it runs.
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# `pw-dump`'s listing, the oracle the registry is held to.
+serde_json = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
