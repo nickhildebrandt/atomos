@@ -889,6 +889,7 @@ entered by the block that adds it.
 | decided.md "Round 15" | amended 2026-12-20 | in force in part; superseded in part by Q-454 | owed: CONFIG, BUILD, BACKUP, OBSERVE, DESKTOP, IMAGE, FLEET |
 | decided.md "Volumes that do not replicate themselves" | - | in force | owed: CLUSTER, STORAGE, BACKUP |
 | decided.md "Logging" | - | in force | owed: OBSERVE, IDENTITY |
+| decided.md "The owner's decisions by their ids" | - | in force | none: an internal rule of how atomos is written, which CONTRIBUTING.md states |
 
 ## Roadmap rows
 
