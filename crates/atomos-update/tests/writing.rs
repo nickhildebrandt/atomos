@@ -421,6 +421,57 @@ fn a_manifest_signed_by_another_than_an_administrator_is_refused() {
 }
 
 #[test]
+fn a_machine_whose_list_refuses_a_line_takes_no_update_and_names_the_line() {
+    // The contract of the administrators' list (decisions 0057, 0097): a
+    // list with one line its reader refuses is refused whole -- the update
+    // its listed administrator signed refused before a byte is written,
+    // the line and the field said -- never read without that line. A
+    // refused line of each class after the good one: nick's name twice,
+    // nick's key under another name, no name of the project's, an expiry
+    // before the day the key was made. Each line's key nick's where
+    // `nicks`, another's otherwise.
+    for (name, days, nicks, field) in [
+        ("nick", "2026-12-02 2027-12-02", false, "name"),
+        ("anna", "2026-12-01 2027-12-01", true, "key"),
+        ("Anna", "2026-12-01 2027-12-01", false, "name"),
+        ("anna", "2026-12-01 2026-11-01", false, "expires"),
+    ] {
+        let written = format!("{name} {days}");
+        let error = refused(Left::AsItWas, |machine| {
+            let nick = &common::administrators(&machine.key)[0];
+            let key = if nicks {
+                nick.key.clone()
+            } else {
+                PrivateKey::generate()
+                    .and_then(|key| key.public())
+                    .expect("a key")
+            };
+            machine.write(
+                atomos_update::administrators::FILE,
+                format!("# Written by atomos.\n{nick}\n{written} {key}\n"),
+            );
+            Handing::of(Update::of(NEWER, &machine.key).served(&machine.key))
+        });
+        let said = atomos_error::said(&error);
+        assert!(
+            matches!(
+                error,
+                Error::Machine(atomos_update::machine::Error::Administrators(
+                    atomos_update::administrators::Error::Line { line: 3, .. }
+                ))
+            ),
+            "{written}: {said}"
+        );
+        assert!(
+            said.contains(&format!(
+                "the administrators the image carries: line 3 is refused at its `{field}`: "
+            )),
+            "{written}: {said}"
+        );
+    }
+}
+
+#[test]
 fn a_manifest_changed_after_it_was_signed_or_past_its_day_is_refused() {
     let error = refused(Left::AsItWas, |machine| {
         let mut served = Update::of(NEWER, &machine.key).served(&machine.key);
