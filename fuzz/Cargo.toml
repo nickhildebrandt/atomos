@@ -4342,3 +4342,7 @@ path = "targets/read_git_answer.rs"
 [[bin]]
 name = "read_git_pack"
 path = "targets/read_git_pack.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"

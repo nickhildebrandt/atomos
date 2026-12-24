@@ -122,6 +122,7 @@ mod tests {
             local: prefix(text),
             protocol: 0,
             failed: false,
+            global: true,
         }
     }
 
@@ -254,7 +255,13 @@ mod tests {
                 && number(prefix.address()) <= number(network.last());
             let found = overlaps(
                 &[("uplink", Some(UPLINK))],
-                &[KernelAddress { link: UPLINK, local: held, protocol: 0, failed: false }],
+                &[KernelAddress {
+                    link: UPLINK,
+                    local: held,
+                    protocol: 0,
+                    failed: false,
+                    global: true,
+                }],
                 &[Carried { tunnel: "ber-ham", prefix }],
             );
             assert_eq!(!found.is_empty(), shared, "{held} and {prefix}");
