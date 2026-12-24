@@ -324,7 +324,12 @@ fn file_folder() {
     activate(&panel, "panel.open-folder");
     until("the file manager asked", || !asked.borrow().is_empty());
     assert_eq!(*asked.borrow(), [file.uri().to_string()]);
-    settled();
+    // Its answer, which comes after the asking, taken in: the file manager
+    // is served on the editor's own connection.
+    let own = bus
+        .unique_name()
+        .unwrap_or_else(|| panic!("the session bus's connection has no name"));
+    atomos_desktop_testkit::main_loop::answered_through(&bus, &own);
     assert!(
         window.visible_dialog().is_none(),
         "a folder shown was said to fail"

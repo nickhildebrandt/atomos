@@ -627,7 +627,7 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
 
 #[test]
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
-    atomos_testkit::heard::listen();
+    let hearing = atomos_testkit::heard::Thread::from_now();
     // Locked as trixie was; the archive's trixie is another now.
     let locking = locked("trixie.InRelease", Mode::Kept);
     let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
@@ -703,7 +703,8 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
         atomos_error::said(&missing)
     );
     assert!(
-        atomos_testkit::heard::heard()
+        hearing
+            .heard()
             .iter()
             .any(|(level, line)| *level == tracing::Level::DEBUG && *line == said),
         "{said}"

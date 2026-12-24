@@ -70,7 +70,9 @@ fn answer(window: &Window, response: &str) {
     alert(window).emit_by_name::<()>("response", &[&response]);
     alert(window).close();
     settled();
-    until("the signals are sent", || !window.is_reading());
+    until("the signals are sent", || {
+        !window.is_sending() && !window.is_reading()
+    });
 }
 
 /// Ending Firefox asks first, in upstream's words, and sends `SIGTERM`
@@ -231,8 +233,12 @@ fn gone() {
     let (window, signals) = signalled();
     source::refuse(&signals, Some(signal::Error::Gone));
     window.processes_page().select(0, true);
+    // Counted as sending from the asking on, synchronously.
     ask(&window, "resume");
-    until("the signal is asked", || !source::sent(&signals).is_empty());
+    until("the signal sent, and what refused it taken in", || {
+        !window.is_sending()
+    });
+    assert_eq!(source::sent(&signals).len(), 1);
     until("the refresh after it is read", || !window.is_reading());
     assert!(window.visible_dialog().is_none());
     window.destroy();

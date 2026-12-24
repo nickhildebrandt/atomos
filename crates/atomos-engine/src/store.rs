@@ -1131,7 +1131,7 @@ mod tests {
         // lock. Oracle: `recipe_making`'s documentation: none held where
         // the cache serves nothing, and an unholdable key said, with why,
         // and not held -- which only costs a build twice.
-        atomos_testkit::heard::listen();
+        let hearing = atomos_testkit::heard::Thread::from_now();
         let temporary = tempfile::Builder::new()
             .prefix("atomos-making-")
             .tempdir()
@@ -1152,7 +1152,7 @@ mod tests {
             "the recipe {}: not held, so another build may make it too: ",
             hex::encode(key)
         );
-        let heard = atomos_testkit::heard::heard();
+        let heard = hearing.heard();
         assert!(
             heard
                 .iter()

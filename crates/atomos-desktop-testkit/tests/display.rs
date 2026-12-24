@@ -4,13 +4,17 @@
 //! sees of the machine, a widget held to its reference picture, its
 //! accessibility tree read, and a language compiled for it.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{self, BUS, answered_through, followed};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
 use gtk::{gio, glib};
@@ -81,6 +85,10 @@ fn main() -> ExitCode {
         Test::new(
             "the_notification_server_s_fake_records_each_notification",
             notifications,
+        ),
+        Test::new(
+            "what_a_peer_or_the_bus_answered_is_taken_in_with_their_ping",
+            answered,
         ),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
         // In this order: the first fails, in the run the second starts.
@@ -939,4 +947,90 @@ fn notifications() {
     );
     services.forget();
     assert_eq!(services.notified(), []);
+}
+
+/// The fake app [`answered`] asks.
+const ANSWERING: &str = "org.atomos.DisplayTest.Answering";
+
+/// What a peer answered, and what the bus refused in place of a peer gone
+/// from it, taken in once the ping after it is answered: the event a
+/// judgement waits on where an answer is to change nothing. Technique:
+/// state transition of a call -- asked, answered, taken in -- for each of
+/// the two that answer, and of a peer -- served, gone -- and the ping
+/// nobody answers; oracle the D-Bus Specification's order of one
+/// connection's messages, and the refusals each gives.
+/// Verifies: STD-TEST-12
+fn answered() {
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let app =
+        App::served(ANSWERING).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    app.refuse(true);
+    let answers: Rc<RefCell<Vec<Result<(), glib::Error>>>> = Rc::default();
+    let ask = |name: &str| {
+        let kept = Rc::clone(&answers);
+        bus.call(
+            Some(name),
+            &format!("/{}", name.replace('.', "/")),
+            "org.freedesktop.Application",
+            "Activate",
+            Some(&(HashMap::<String, glib::Variant>::new(),).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+            move |answered| kept.borrow_mut().push(answered.map(drop)),
+        );
+    };
+    // The app's refusal: its handler has run, and the answer is taken in
+    // with the app's ping.
+    ask(ANSWERING);
+    main_loop::until("the app asked", || !app.activated().is_empty());
+    let name = app
+        .connection()
+        .unique_name()
+        .unwrap_or_else(|| panic!("the app's connection has no name"));
+    answered_through(&bus, &name);
+    // GIO's text of a remote refusal: the error's name, then its message.
+    assert!(
+        answers.borrow()[..]
+            .iter()
+            .map(|answer| answer.as_ref().map_err(glib::Error::message))
+            .eq([Err(
+                "GDBus.Error:org.freedesktop.DBus.Error.Failed: Refused by the test."
+            )]),
+        "{:?}",
+        answers.borrow()
+    );
+    // The app let go and gone from the bus, as the bus says: the bus
+    // refuses a call to its name, and the refusal is taken in with the
+    // bus's own ping.
+    let leaving = followed(&bus, ANSWERING);
+    drop(app);
+    leaving.until_gone();
+    ask(ANSWERING);
+    answered_through(&bus, BUS);
+    assert_eq!(answers.borrow().len(), 2);
+    assert!(
+        answers.borrow()[1]
+            .as_ref()
+            .is_err_and(|error| error.matches(gio::DBusError::ServiceUnknown)),
+        "{:?}",
+        answers.borrow()[1]
+    );
+    // A peer that cannot be pinged fails the test where it waited, saying
+    // the bus's refusal.
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        answered_through(&bus, ANSWERING);
+    }))
+    .expect_err("a ping to a name nobody owns is refused");
+    let said = failed
+        .downcast_ref::<String>()
+        .unwrap_or_else(|| panic!("a panic that says no text"));
+    assert!(
+        said.starts_with(&format!(
+            "{ANSWERING} refused its ping: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown"
+        )),
+        "{said}"
+    );
 }

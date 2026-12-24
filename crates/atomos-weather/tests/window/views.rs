@@ -23,6 +23,7 @@ use atomos_weather::report::{Reading, Report};
 use atomos_weather::window::Window;
 use serde_json::json;
 
+use crate::behaviour::answered_by_the_portal;
 use crate::service::{Answer, fake};
 use crate::{
     act, descendants, fresh_settings, golden, looks, narrowest, of_type, part, registered, said,
@@ -271,6 +272,9 @@ fn shown(popover: &impl IsA<gtk::Popover>) -> gtk::Widget {
 /// places a search finds, and "No Results".
 fn popover() {
     let window = hourly();
+    // The current location's row says what the portal answered: that it
+    // is not available here, the tests' bus having none.
+    answered_by_the_portal(&window);
     let popover = window.popover();
     // The test's compositor grants no grab without a person's input: a
     // popover that hides itself on a click elsewhere is not shown.

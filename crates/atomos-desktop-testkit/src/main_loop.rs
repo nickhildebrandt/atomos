@@ -7,7 +7,10 @@
 //! [`ran_on`] a context of the test's own).
 //! The picture's frames and an activation's window are waited for by a
 //! deadline ([`ran_until`]) and what is pending dispatched until one
-//! ([`drained`]).
+//! ([`drained`]). And what a peer on the bus sent before now, taken in
+//! ([`answered_through`]): the event a judgement of an answer waits on
+//! where the answer is to change nothing a test could wait on itself; and
+//! a name followed until the bus says it is gone ([`followed`]).
 //!
 //! A wait blocks in the context's own `poll(2)` on its sources --
 //! `g_main_context_iteration` with `may_block` -- and is woken by the
@@ -29,12 +32,14 @@
 //! file monitor, a subscription to the bus's signal -- or on the thread or
 //! the process itself.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_testkit::timeout::Timeout;
-use gtk::glib;
+use gtk::{gio, glib};
 
 /// What a wait missed: why what it waited for was not seen to hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -134,6 +139,132 @@ pub fn waited(bound: Timeout, done: impl Fn() -> bool) -> Result<(), Missed> {
     let ended = held(&context, &limit, done);
     drop(limit);
     ended.within(bound)
+}
+
+/// The bus's own name: the peer that answers in place of a peer that is
+/// not there, a call to a name nobody owns refused by it.
+pub const BUS: &str = "org.freedesktop.DBus";
+
+/// Runs the default main context until what `peer` sent `connection` before
+/// now has been taken in -- an answer to a call `connection` made, a
+/// refusal, a signal -- and then until nothing is pending ([`settled`]).
+///
+/// A test judges an answer by the event that brings it. Where the answer
+/// is to change nothing -- a refusal said to the journal alone, an answer
+/// that does not read and is passed over -- there is no such event to wait
+/// for, and a judgement made at once is made before the answer has come
+/// and holds whatever it brings. This is the event then: what is ready runs
+/// first, so that a call a future has yet to send is sent; then `peer` is
+/// pinged from `connection` (`org.freedesktop.DBus.Peer`), and its answer
+/// comes after whatever `peer` sent `connection` before it -- a bus hands
+/// on one connection's messages in the order they were sent -- and is
+/// dispatched after them, as GIO dispatches one connection's messages in
+/// the order they came.
+///
+/// `peer` is a connection's unique name or a name it owns -- the bus hands
+/// the ping to the same connection -- or [`BUS`] for a refusal the bus
+/// made of a call to a name nobody owns. A peer of the test's own that
+/// answers on this main context has answered once its handler has run --
+/// GIO answers a ping without it -- so a test first waits for what the
+/// handler recorded.
+///
+/// # Panics
+///
+/// Where the ping is not answered within an answer's bound, or `peer`
+/// refuses it, saying so: the test fails where it waited.
+#[track_caller]
+pub fn answered_through(connection: &gio::DBusConnection, peer: &str) {
+    settled();
+    let pinged: Rc<RefCell<Option<Result<(), glib::Error>>>> = Rc::default();
+    let answer = Rc::clone(&pinged);
+    connection.call(
+        Some(peer),
+        "/",
+        "org.freedesktop.DBus.Peer",
+        "Ping",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        // The bus's own bound; the wait's is an answer's.
+        -1,
+        gio::Cancellable::NONE,
+        move |answered| {
+            answer.replace(Some(answered.map(drop)));
+        },
+    );
+    until_unsettled(&format!("{peer}'s ping answered"), || {
+        pinged.borrow().is_some()
+    });
+    if let Some(Err(error)) = pinged.take() {
+        panic!("{peer} refused its ping: {}", atomos_error::said(&error));
+    }
+    settled();
+}
+
+/// A name on the bus followed from before its owner is let go: the bus's
+/// word that it has none ([`followed`], [`Followed::until_gone`]).
+#[derive(Debug)]
+pub struct Followed {
+    /// The name.
+    name: String,
+    /// Whether the bus said last that the name has no owner.
+    gone: Rc<Cell<bool>>,
+    /// The subscription to the bus's `NameOwnerChanged` of the name,
+    /// ended as this is dropped.
+    _subscription: gio::SignalSubscription,
+}
+
+/// `name` followed on the bus of `connection` from now on, before the test
+/// lets its owner go: a peer let go has closed its connection, and the bus
+/// sees it go only when it reads the connection's end -- a call to the
+/// name before then still reaches the peer, and is answered in its place
+/// only once the bus has seen it go, which it says (`NameOwnerChanged`).
+/// The bus has taken the subscription when this returns: what it is asked
+/// next, it answers after the subscription ([`answered_through`] the bus),
+/// so the owner's leaving is never said before it.
+///
+/// # Panics
+///
+/// As [`answered_through`], where the bus does not answer.
+#[must_use]
+#[track_caller]
+pub fn followed(connection: &gio::DBusConnection, name: &str) -> Followed {
+    let gone = Rc::new(Cell::new(false));
+    let said = Rc::clone(&gone);
+    let subscription = connection.subscribe_to_signal(
+        Some(BUS),
+        Some(BUS),
+        Some("NameOwnerChanged"),
+        Some("/org/freedesktop/DBus"),
+        Some(name),
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            // The name, its former owner and its owner now: none, gone.
+            let owner = signal.parameters.get::<(String, String, String)>();
+            said.set(owner.is_some_and(|(_, _, now)| now.is_empty()));
+        },
+    );
+    answered_through(connection, BUS);
+    Followed {
+        name: name.to_owned(),
+        gone,
+        _subscription: subscription,
+    }
+}
+
+impl Followed {
+    /// Runs the default main context until the bus has said that the name
+    /// has no owner, and then until nothing is pending ([`settled`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`until`], where the name keeps its owner.
+    #[track_caller]
+    pub fn until_gone(&self) {
+        until(&format!("{} gone from the bus", self.name), || {
+            self.gone.get()
+        });
+    }
 }
 
 /// Runs the default main context for `window`, dispatching what comes in

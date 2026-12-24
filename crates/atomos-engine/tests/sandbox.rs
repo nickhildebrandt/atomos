@@ -786,6 +786,7 @@ fn past_the_range(work: &Path) {
 fn under_no_new_privs(work: &Path) {
     use atomos_modulekit::sandbox::Sandbox as _;
 
+    let hearing = atomos_testkit::heard::Process::from_now();
     let sandbox = sandbox_in(work);
     let (ran, ready) = std::thread::scope(|scope| {
         scope
@@ -820,7 +821,7 @@ fn under_no_new_privs(work: &Path) {
         panic!("one sandbox, one directory");
     };
     assert!(!kept.join("root").exists(), "nothing was written out");
-    let heard = atomos_testkit::heard::heard();
+    let heard = hearing.heard();
     assert!(
         heard
             .iter()
@@ -2546,7 +2547,7 @@ fn killed_leaves_nothing(work: &Path) {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn killed_build(beside: &Path) -> ExitCode {
-    atomos_testkit::heard::listen();
+    let hearing = atomos_testkit::heard::Process::from_now();
     let sandbox = sandbox_in(beside);
     let mut image = with_a_shell();
     if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only()) {
@@ -2562,7 +2563,7 @@ fn killed_build(beside: &Path) -> ExitCode {
             );
         });
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        if atomos_testkit::heard::awaited(|line| line.trim() == "started", until) {
+        if hearing.awaited(|line| line.trim() == "started", until) {
             let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
                 .expect("this process's ID");
             let _ = atomos_syscall_process::process::kill_process(
@@ -2685,6 +2686,7 @@ fn a_first_process_left_runs_nothing(work: &Path) {
 /// takes it away, the tree of the range's ids in it, through a warden of
 /// its own.
 fn its_warden_killed(work: &Path) {
+    let hearing = atomos_testkit::heard::Process::from_now();
     let beside = work.join("sandboxes");
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
@@ -2719,7 +2721,7 @@ fn its_warden_killed(work: &Path) {
         kept.join("root/base/run/systemd/netif").exists(),
         "left behind"
     );
-    let heard = atomos_testkit::heard::heard();
+    let heard = hearing.heard();
     assert!(
         heard.iter().any(|(_, line)| line.starts_with(
             "the sandbox's directory was not taken away, and the next build clears it: "

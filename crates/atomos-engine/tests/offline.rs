@@ -477,14 +477,10 @@ fn installed_the_root_and_the_greeting(built: &Built) {
 fn installs_and_says(work: &Path) {
     let served = Served::start();
     let (cache, lock) = empty_cache(work);
-    let before = atomos_testkit::heard::heard().len();
+    let hearing = atomos_testkit::heard::Process::from_now();
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let built = finished(&outcome);
-    let logged: Vec<String> = atomos_testkit::heard::heard()
-        .split_off(before)
-        .into_iter()
-        .map(|(_, line)| line)
-        .collect();
+    let logged: Vec<String> = hearing.heard().into_iter().map(|(_, line)| line).collect();
 
     // Of the one Debian, as the root's own release says.
     assert_eq!(built.release, "trixie");

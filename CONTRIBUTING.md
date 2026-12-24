@@ -2987,7 +2987,16 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     a program's word on a named pipe (`atomos_testkit::told`), a state of
     the file system as inotify says its directory changed
     (`atomos_testkit::watched`), a server's readiness, a GLib main context
-    blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`). A pause that is no wait says
+    blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`).
+    **A judgement waits for the fact it judges** (roadmap M0.313): a
+    context `settled()` has dispatched what was ready, never what is on
+    its way, so what a bus, a thread or a child brings is waited for by
+    its own event; where it is to change nothing (a refusal said to the
+    journal alone), by the peer's answer to a ping sent after it, which
+    comes after it (`main_loop::answered_through`). A test that asks the
+    log hears its own thread (`atomos_testkit::heard::Thread`); only a
+    program that runs one test at a time hears the whole process
+    (`heard::Process`). A pause that is no wait says
     why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
     statement: a product's backoff or pacing, a window or a slow start that
     is the case's subject, the test kit's own timed wait where the kernel

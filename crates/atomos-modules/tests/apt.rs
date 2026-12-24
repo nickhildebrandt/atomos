@@ -687,6 +687,8 @@ fn who_the_answers_say(
         ),
         orphan.0,
     );
+    // What this run says, from the sandbox's thread too.
+    let hearing = atomos_testkit::heard::Process::from_now();
     if let Err(error) = sandbox.run(&mut image, &commands, &environment) {
         return vec![
             orphaned,
@@ -725,15 +727,18 @@ fn who_the_answers_say(
         let found = said(file);
         (format!("{claim}: {found}"), found == *expected)
     }));
-    claims.push(acls_said(&image));
+    claims.push(acls_said(&image, &hearing));
     claims
 }
 
 /// Each access control list a program set is said, with its path and kind,
 /// and none is in the image (Q-305): squashfs, the image's filesystem, has no
 /// place for one.
-fn acls_said(image: &atomos_modulekit::rootfs::Rootfs) -> (String, bool) {
-    let heard = atomos_testkit::heard::heard();
+fn acls_said(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    hearing: &atomos_testkit::heard::Process,
+) -> (String, bool) {
+    let heard = hearing.heard();
     let said: Vec<&String> = heard
         .iter()
         .filter(|(level, line)| {

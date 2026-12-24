@@ -500,7 +500,7 @@ fn location() {
 /// also holds before the setting's change has reached the window. A
 /// position the test hands the window before then is cleared by that
 /// failure when it comes.
-fn answered_by_the_portal(window: &Window) {
+pub(crate) fn answered_by_the_portal(window: &Window) {
     until("the portal's answer", || {
         window.location() == Location::Unavailable
     });

@@ -193,10 +193,10 @@ fn locking(lock: Lock, mode: Mode) -> Locking {
 
 #[test]
 fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
-    // Listened to by this test itself: the line a pin taken says is
-    // formatted only where something listens, and another test of this
-    // program that listens may start after this one.
-    atomos_testkit::heard::listen();
+    // Heard by this test itself, on its own thread: the line a pin taken
+    // says is formatted only where something listens, and another test of
+    // this program that listens may start after this one.
+    let hearing = atomos_testkit::heard::Thread::from_now();
     let published = Published::start();
     let wanted = countries(&published, 1 << 20);
     let (_, plan) = planned(wanted, wanted.name);
@@ -238,7 +238,8 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
         pin.url
     );
     assert!(
-        atomos_testkit::heard::heard()
+        hearing
+            .heard()
             .iter()
             .any(|(level, line)| *level == tracing::Level::DEBUG && *line == said),
         "{said:?} was not said"
@@ -849,7 +850,7 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
 #[test]
 fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     use std::os::unix::fs::PermissionsExt as _;
-    atomos_testkit::heard::listen();
+    let hearing = atomos_testkit::heard::Thread::from_now();
     let published = Published::start();
     posted(&published, "2026-12", b"DE");
     let wanted = countries(&published, 1 << 20);
@@ -867,10 +868,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     };
     let pins = download::resolved(&plan, None, &fetching, december()).expect("pinned");
     assert_eq!(pins["dbip-country-lite"], pin_of(&wanted, "2026-12", b"DE"));
-    let heard: Vec<String> = atomos_testkit::heard::heard()
-        .into_iter()
-        .map(|(_, line)| line)
-        .collect();
+    let heard: Vec<String> = hearing.heard().into_iter().map(|(_, line)| line).collect();
     let start = format!(
         "the download dbip-country-lite, {}: not kept, so fetched again when a step needs it: ",
         wanted.address("2026-12")
