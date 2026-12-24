@@ -3264,6 +3264,7 @@ planted_test_steps() {
     printf '#!/bin/sh\nprintf "test planted::hangs ... "\necho $$ >"%s/hanging.pid"\nexec sleep 60\n' "$root" \
         >"$root/hanging"
     printf 'raise SystemExit(1)\n' >"$root/crashing.py"
+    printf 'raise SystemExit("test-programs: step 0: its network is the planted refusal")\n' >"$root/refusing.py"
     chmod +x "$root/bin/cargo" "$root/program" "$root/other" "$root/failing" "$root/hanging" "$root/network"
     printf 'the first build\n' >"$root/binary"
     PATH="$root/bin:$PATH"
@@ -3375,6 +3376,18 @@ planted_test_steps() {
         TEST_PROGRAMS="$root/crashing.py" test_steps_run
         if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] || ! grep -q 'said nothing of this step' "$TEST_STEPS/0.log"; then
             printf 'FAIL\ta step the runner said nothing of passed: %s\n' "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
+            wrong=1
+        fi
+        test_steps_end
+        # A runner that refused the steps before it ran one: its refusal is
+        # what each step's log says, never that it said nothing.
+        test_steps_begin
+        test_step_record 0 "refused" - cargo test plain "$root/program"
+        TEST_PROGRAMS="$root/refusing.py" test_steps_run 2>/dev/null
+        if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] \
+            || ! grep -q '^test-programs: step 0: its network is the planted refusal$' "$TEST_STEPS/0.log"; then
+            printf 'FAIL\ta step the runner refused does not say the refusal: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
             wrong=1
         fi
         test_steps_end
@@ -3705,17 +3718,26 @@ test_steps_run() {
         # programs it started, each of its own, when it is ended.
         timeout -k 60 "$backstop" python3 -I "$TEST_PROGRAMS" run "$jobs" "$STEP_FLOOR" \
             "$STEP_UNMEASURED" "$(machine_program_times)" "$PROGRAM_TIMES" "$TIER" "$commit" "$TEST_STEPS" \
-            <"$listed" &
+            <"$listed" 2>"$TEST_STEPS/runner.said" &
         local scheduler=$!
         interrupts_end_group "$scheduler"
         wait "$scheduler"; status=$?
         trap - INT TERM HUP
+        cat -- "$TEST_STEPS/runner.said" >&2
     fi
     local outcome took slowest programs late result
     for step in "${running[@]}"; do
         if ! read -r outcome took slowest programs deadline late 2>/dev/null <"$TEST_STEPS/$step.done"; then
-            printf '\nci/test-programs.py ended with status %s and said nothing of this step\n' "$status" \
-                >>"$TEST_STEPS/$step.log"
+            # What the runner said as it ended -- a refusal of the steps run
+            # together, which no step of them ran past -- is this step's word.
+            if [ -s "$TEST_STEPS/runner.said" ]; then
+                printf '\nci/test-programs.py ended with status %s before this step was done, saying:\n' "$status" \
+                    >>"$TEST_STEPS/$step.log"
+                cat -- "$TEST_STEPS/runner.said" >>"$TEST_STEPS/$step.log"
+            else
+                printf '\nci/test-programs.py ended with status %s and said nothing of this step\n' "$status" \
+                    >>"$TEST_STEPS/$step.log"
+            fi
             step_status_of unreported >"$TEST_STEPS/$step.status"
             continue
         fi
