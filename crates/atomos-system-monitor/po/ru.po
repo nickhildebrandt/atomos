@@ -398,6 +398,41 @@ msgstr ""
 "Julia Dronova, 2015.\n"
 "Yuri Myasoedov, 2012-2015."
 
+msgid "Print version information and exit"
+msgstr "Показать информацию о версии и выйти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Справка"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Открыть меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
+
 msgid "_Preferences"
 msgstr "П_араметры"
 
@@ -507,9 +542,6 @@ msgstr "Просмотр текущих процессов и мониторин
 
 msgid "_About System Monitor"
 msgstr "_О приложении"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Показать вкладку «Процессы»"
@@ -694,34 +726,6 @@ msgstr "Переключиться на процессы"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Переключиться на файловые системы"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Приложение"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Открыть меню"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Параметры"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Комбинации клавиш"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Справка"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Закрыть окно"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Закрыть"
 
 msgid "Today %l∶%M %p"
 msgstr "Сегодня %H:%M"

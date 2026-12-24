@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use adw::prelude::*;
-use atomos_desktop_kit::{journal, settings};
+use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_places::{Coordinates, Place, Table};
 use atomos_weather_model::forecast::Forecast;
@@ -173,14 +173,14 @@ impl DBusMethodCall for Call {
     }
 }
 
-/// What the provider answers from: the Weather's settings, which hold the
-/// places kept, and the table the places are found in. Each may be
-/// missing; a call then answers `org.freedesktop.DBus.Error.Failed`,
-/// saying which.
+/// What the provider answers from: the Weather's settings, the launch's,
+/// which hold the places kept, and the table the places are found in. The
+/// table may not read; a call then answers
+/// `org.freedesktop.DBus.Error.Failed`, saying so.
 #[derive(Debug, Clone)]
 pub struct Places {
-    /// The settings, or why they could not be opened.
-    pub settings: Result<gio::Settings, settings::Error>,
+    /// The settings.
+    pub settings: gio::Settings,
     /// The table, read the first time a call asks for it -- after the
     /// window's first frame (R16.2) -- or none where it does not read:
     /// [`places::table`] in the program.
@@ -188,11 +188,11 @@ pub struct Places {
 }
 
 impl Places {
-    /// The program's: the Weather's settings, and the table compiled in.
+    /// The program's, on `settings`, the launch's: the table compiled in.
     #[must_use]
-    pub fn system() -> Self {
+    pub fn of(settings: &gio::Settings) -> Self {
         Self {
-            settings: settings::open(SCHEMA),
+            settings: settings.clone(),
             table: places::table,
         }
     }
@@ -319,18 +319,15 @@ async fn answered(
 ///
 /// # Errors
 ///
-/// `org.freedesktop.DBus.Error.Failed`, saying why, where the settings
-/// could not be opened or the table does not read.
+/// `org.freedesktop.DBus.Error.Failed`, saying why, where the table does
+/// not read.
 fn searched<T>(
     application: &adw::Application,
     places: &Places,
     search: &dyn Fn(&Searched<'_>) -> T,
 ) -> Result<T, glib::Error> {
     let failed = |message: &str| glib::Error::new(gio::DBusError::Failed, message);
-    let settings = places
-        .settings
-        .as_ref()
-        .map_err(|error| failed(&atomos_error::said(error)))?;
+    let settings = &places.settings;
     let table = (places.table)().ok_or_else(|| failed(UNREAD))?;
     let setting: Vec<String> = settings
         .strv(keys::PLACES)

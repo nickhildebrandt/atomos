@@ -117,6 +117,41 @@ msgstr ""
 "Julien Humbert\n"
 "Lucien Luiz"
 
+msgid "Print version information and exit"
+msgstr "Afficher les informations de version et quitter"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afficher les préférences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermer l’onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitter"
+
 msgid "_Preferences"
 msgstr "_Préférences"
 
@@ -308,9 +343,6 @@ msgstr "Aucune police définie"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Définir le répertoire de travail"
 
@@ -347,18 +379,6 @@ msgid "New Window"
 msgstr "Nouvelle fenêtre"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -393,10 +413,6 @@ msgstr "Onglets"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nouvel onglet"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Fermer l’onglet"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

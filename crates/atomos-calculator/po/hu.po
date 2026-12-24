@@ -1976,6 +1976,41 @@ msgstr ""
 "Tímár András\n"
 "Úr Balázs"
 
+msgid "Print version information and exit"
+msgstr "Verziószám megjelenítése"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü megnyitása"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés az alkalmazásból"
+
 msgid "_Preferences"
 msgstr "_Beállítások"
 
@@ -2125,9 +2160,6 @@ msgstr "A megadott egyenlet megoldása"
 msgid "Start with given equation"
 msgstr "Kezdés a megadott egyenlettel"
 
-msgid "Show release version"
-msgstr "Verziószám megjelenítése"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Szögmértékegység: %s"
@@ -2205,19 +2237,11 @@ msgid "Defined Variables"
 msgstr "Definiált változók"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Általános"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Új ablak megnyitása"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2231,26 +2255,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Kilépés az alkalmazásból"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Menü megnyitása"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Beállítások megjelenítése"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Gyorsbillentyűk"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

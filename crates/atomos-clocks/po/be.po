@@ -537,6 +537,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Yuras Shumovich"
 
+msgid "Print version information and exit"
+msgstr "Вывесці звесткі пра версію і выйсці"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Адкрыць меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -649,9 +684,6 @@ msgstr "Гадзіннік з паказам часу ў розных кутка
 
 msgid "_About Clocks"
 msgstr "_Пра гадзіннік"
-
-msgid "Print version information and exit"
-msgstr "Вывесці звесткі пра версію і выйсці"
 
 msgid "Edit Timer"
 msgstr ""
@@ -807,30 +839,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Агульныя"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Паказаць даведку"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Адкрыць меню"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Спалучэнні клавіш"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Выйсці"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

@@ -114,6 +114,41 @@ msgstr ""
 "Arlewatyerre Tuhoro-Bell\n"
 "Te Rōpū Whakamāori GNOME"
 
+msgid "Print version information and exit"
+msgstr "Tā i ngā mōhiohio putanga, ka puta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ngā Pokatata Papapātuhi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Whakaatu Āwhina"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Kati Matapihi"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Kati Ripa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Whakamutu"
+
 msgid "_Preferences"
 msgstr "_Manakohanga"
 
@@ -301,9 +336,6 @@ msgstr ""
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr ""
 
@@ -340,18 +372,6 @@ msgid "New Window"
 msgstr "Matapihi Hōu"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr ""
 
@@ -386,10 +406,6 @@ msgstr "Ngā ripa"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Ripa Hou"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Kati Ripa"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

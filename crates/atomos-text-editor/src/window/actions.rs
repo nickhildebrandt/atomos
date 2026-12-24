@@ -99,6 +99,24 @@ pub(super) fn install(class: &mut <super::imp::Window as ObjectSubclass>::Class)
     });
 }
 
+/// Gives `window` F10, the kit's Main Menu row, as `win.show-primary-menu`,
+/// which opens the primary menu over the tabs' overview too. Taken as the
+/// key goes down to the focus (the capture phase), before any binding of
+/// a class: `GtkWindow`'s own F10 binding comes first among those, and over
+/// the overview it takes the key and shows no menu.
+pub(super) fn main_menu_key(window: &Window) {
+    let controller = gtk::ShortcutController::new();
+    controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    controller.add_shortcut(gtk::Shortcut::new(
+        Some(gtk::KeyvalTrigger::new(
+            gtk::gdk::Key::F10,
+            gtk::gdk::ModifierType::empty(),
+        )),
+        Some(gtk::NamedAction::new("win.show-primary-menu")),
+    ));
+    window.add_controller(controller);
+}
+
 /// Moves `page` from `window` into a new window among `windows`.
 fn move_to_new_window(window: &Window, windows: &Windows, page: &Page) {
     let created = windows.empty_window();

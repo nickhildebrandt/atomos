@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ଶୁଭ୍ରାଂଶୁ ବେହେରା <arya_subhransu@yahoo.co.in>"
 
+msgid "Print version information and exit"
+msgstr "ପ୍ରଗ୍ରାମର ସଂସ୍କରଣ ଦର୍ଶାନ୍ତୁ।"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "କିବୋର୍ଡ ସର୍ଟକଟଗୁଡିକ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -247,9 +282,6 @@ msgstr "ଫାଇଲମାନଙ୍କୁ ଅଭିଗମ କରନ୍ତୁ ଏ
 
 msgid "_About Files"
 msgstr ""
-
-msgid "Show the version of the program."
-msgstr "ପ୍ରଗ୍ରାମର ସଂସ୍କରଣ ଦର୍ଶାନ୍ତୁ।"
 
 msgid "[URI…]"
 msgstr ""
@@ -456,10 +488,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -581,26 +609,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

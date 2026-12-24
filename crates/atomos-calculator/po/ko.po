@@ -1973,6 +1973,41 @@ msgstr ""
 "류창우\n"
 "박열"
 
+msgid "Print version information and exit"
+msgstr "릴리스 버전을 표시합니다"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "메뉴 열기"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정 표시"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "탭 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "프로그램 끝내기"
+
 msgid "_Preferences"
 msgstr "기본 설정(_P)"
 
@@ -2118,9 +2153,6 @@ msgstr "주어진 방정식을 풉니다"
 msgid "Start with given equation"
 msgstr "주어진 방정식으로 시작합니다"
 
-msgid "Show release version"
-msgstr "릴리스 버전을 표시합니다"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "각도 단위: %s"
@@ -2197,19 +2229,11 @@ msgid "Defined Variables"
 msgstr "정의된 변수"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "일반"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "새 창 열기"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2223,26 +2247,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "프로그램 끝내기"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "도움말 표시"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "메뉴 열기"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "기본 설정 표시"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "키보드 바로 가기"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

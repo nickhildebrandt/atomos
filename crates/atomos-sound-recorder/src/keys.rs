@@ -6,9 +6,10 @@
 //! and its `data/ui/help-overlay.ui`). It is the program's `keys`: the kit
 //! sets the application's accelerators from it and builds the shortcuts
 //! dialog from it, so that neither can name a key the other does not (the
-//! rulebook, R7.3). The common keys are in it with the kit's keys
-//! (`Program::common_keys`), so that the dialog
-//! shows them.
+//! rulebook, R7.3). The keys every app has -- the shortcuts, the manual,
+//! the main menu, the preferences, closing and quitting -- are the kit's
+//! common rows (`shortcuts::common`), which the dialog lists first; the
+//! Sound Recorder's own general keys join their section.
 //!
 //! A key has one row and one meaning. Upstream gives Space and Delete to
 //! several actions each -- Space pauses or resumes a recording in progress
@@ -18,8 +19,9 @@
 //! the recorder where a recording runs, else the row the focus is in, and
 //! the key goes on to the focused widget where neither takes it
 //! ([`crate::window::Window`]). F10 opens the main menu through the menu
-//! button's own `primary` property, which GTK gives F10; upstream's
-//! `win.open-primary-menu` changed a state that nothing read.
+//! button's own `primary` property, which GTK gives F10, and is the kit's
+//! row; upstream's `win.open-primary-menu` changed a state that nothing
+//! read.
 //!
 //! The recording's keys act on the recording the focus is in: the row's
 //! actions are found from the focus. A row being renamed leaves its seek
@@ -27,107 +29,65 @@
 //! Delete to every text field.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_kit::translation::SECTION_GENERAL;
 
 use crate::messages;
 
 /// Space: pauses or resumes the recording in progress, or plays or pauses
 /// the recording the focus is in.
-pub const PLAY_PAUSE: Shortcut = Shortcut {
-    action: None,
-    keys: &["space"],
-    section: messages::SECTION_GENERAL,
-    title: messages::SHORTCUT_PLAY_PAUSE,
-};
+pub const PLAY_PAUSE: Shortcut =
+    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_PLAY_PAUSE, &["space"]);
 
 /// Delete: deletes the recording in progress, or the recording the focus
 /// is in; a toast undoes either.
-pub const DELETE: Shortcut = Shortcut {
-    action: None,
-    keys: &["Delete"],
-    section: messages::SECTION_GENERAL,
-    title: messages::SHORTCUT_DELETE,
-};
+pub const DELETE: Shortcut =
+    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_DELETE, &["Delete"]);
 
-/// Every key of the Sound Recorder, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 15] = [
-    Shortcut {
-        action: Some("recorder.start"),
-        keys: &["<Control>r"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_RECORD,
-    },
-    Shortcut {
-        action: Some("recorder.stop"),
-        keys: &["s"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_STOP,
-    },
+/// The Sound Recorder's own keys, in the order of the shortcuts dialog,
+/// after the kit's common rows.
+pub static TABLE: [Shortcut; 9] = [
+    Shortcut::action(
+        SECTION_GENERAL,
+        messages::SHORTCUT_RECORD,
+        "recorder.start",
+        &["<Control>r"],
+    ),
+    Shortcut::action(
+        SECTION_GENERAL,
+        messages::SHORTCUT_STOP,
+        "recorder.stop",
+        &["s"],
+    ),
     PLAY_PAUSE,
     DELETE,
-    Shortcut {
-        action: Some("win.search"),
-        keys: &["<Control>f"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_SEARCH,
-    },
-    Shortcut {
-        action: None,
-        keys: &["F10"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_MENU,
-    },
-    Shortcut {
-        action: Some("app.preferences"),
-        keys: &["<Control>comma"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_PREFERENCES,
-    },
-    Shortcut {
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_SHORTCUTS,
-    },
-    Shortcut {
-        action: Some("app.help"),
-        keys: &["F1"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_HELP,
-    },
-    Shortcut {
-        action: Some("window.close"),
-        keys: &["<Control>w"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_CLOSE_WINDOW,
-    },
-    Shortcut {
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_QUIT,
-    },
-    Shortcut {
-        action: Some("recording.seek-backward"),
-        keys: &["b"],
-        section: messages::SECTION_RECORDING,
-        title: messages::SHORTCUT_SEEK_BACKWARD,
-    },
-    Shortcut {
-        action: Some("recording.seek-forward"),
-        keys: &["n"],
-        section: messages::SECTION_RECORDING,
-        title: messages::SHORTCUT_SEEK_FORWARD,
-    },
-    Shortcut {
-        action: Some("recording.rename"),
-        keys: &["F2"],
-        section: messages::SECTION_RECORDING,
-        title: messages::SHORTCUT_RENAME,
-    },
-    Shortcut {
-        action: Some("recording.export"),
-        keys: &["<Control>s"],
-        section: messages::SECTION_RECORDING,
-        title: messages::SHORTCUT_EXPORT,
-    },
+    Shortcut::action(
+        SECTION_GENERAL,
+        messages::SHORTCUT_SEARCH,
+        "win.search",
+        &["<Control>f"],
+    ),
+    Shortcut::action(
+        messages::SECTION_RECORDING,
+        messages::SHORTCUT_SEEK_BACKWARD,
+        "recording.seek-backward",
+        &["b"],
+    ),
+    Shortcut::action(
+        messages::SECTION_RECORDING,
+        messages::SHORTCUT_SEEK_FORWARD,
+        "recording.seek-forward",
+        &["n"],
+    ),
+    Shortcut::action(
+        messages::SECTION_RECORDING,
+        messages::SHORTCUT_RENAME,
+        "recording.rename",
+        &["F2"],
+    ),
+    Shortcut::action(
+        messages::SECTION_RECORDING,
+        messages::SHORTCUT_EXPORT,
+        "recording.export",
+        &["<Control>s"],
+    ),
 ];

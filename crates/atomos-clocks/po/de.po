@@ -540,6 +540,41 @@ msgstr ""
 "Philipp Kiemle\n"
 "Jürgen Benvenuti"
 
+msgid "Print version information and exit"
+msgstr "Versionsnummer anzeigen und beenden"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü öffnen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -648,9 +683,6 @@ msgstr "Uhren für die Weltzeit mit Wecker, Stoppuhr und einem Timer"
 
 msgid "_About Clocks"
 msgstr "_Info zu Uhren"
-
-msgid "Print version information and exit"
-msgstr "Versionsnummer anzeigen und beenden"
 
 msgid "Edit Timer"
 msgstr ""
@@ -800,30 +832,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allgemein"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Hilfe anzeigen"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menü öffnen"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastenkürzel"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Beenden"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

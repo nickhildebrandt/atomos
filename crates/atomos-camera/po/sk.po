@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Dušan Kazik"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Zobraziť skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Otvoriť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr "_Predvoľby"
 
@@ -318,37 +353,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Všeobecné"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Zobraziť skratky"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Hlavná ponuka"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Otvoriť predvoľby"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Zatvorenie okna"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončiť"
 
 msgctxt "shortcut window"
 msgid "Camera"

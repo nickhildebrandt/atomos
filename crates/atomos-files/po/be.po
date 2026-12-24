@@ -147,6 +147,41 @@ msgstr ""
 "Юрась Шумовіч <shumovichy@gmail.com>, 2017-2018\n"
 "Аляксандр Клюеў <katoshrodingera@protonmail.ch>, 2026"
 
+msgid "Print version information and exit"
+msgstr "Паказаць нумар версіі праграмы."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно або ўкладку"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr "_Параметры"
 
@@ -256,9 +291,6 @@ msgstr "Доступ і кіраванне файламі"
 
 msgid "_About Files"
 msgstr "_Пра Файлы"
-
-msgid "Show the version of the program."
-msgstr "Паказаць нумар версіі праграмы."
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -473,10 +505,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Праграма"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Дзеянні"
 
@@ -599,26 +627,6 @@ msgstr "Пошук у бягучай папцы"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Новае акно"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Закрыць акно або ўкладку"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Спалучэнні клавіш"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Паказаць даведку"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Выйсці"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Назва файла не можа змяшчаць «/»"

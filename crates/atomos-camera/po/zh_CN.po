@@ -151,6 +151,41 @@ msgstr ""
 "Eni, 2023.\n"
 "lumingzh, 2023-2025."
 
+msgid "Print version information and exit"
+msgstr "打印版本信息并退出"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "显示快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "打开首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr "首选项(_P)"
 
@@ -313,37 +348,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "常规"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "显示快捷键"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "主菜单"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "打开首选项"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "关闭窗口"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "退出"
 
 msgctxt "shortcut window"
 msgid "Camera"

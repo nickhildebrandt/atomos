@@ -417,6 +417,41 @@ msgstr ""
 "cumulus007\n"
 "i386DX"
 
+msgid "Print version information and exit"
+msgstr "Versieinformatie tonen en afsluiten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Het menu openen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Het venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sluiten"
+
 msgid "_Preferences"
 msgstr "Voor_keuren"
 
@@ -522,9 +557,6 @@ msgstr "Bekijk actieve processen bekijken en beheer de systeemstatus"
 
 msgid "_About System Monitor"
 msgstr "_Over Systeemmonitor"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Het processen-tabblad weergeven"
@@ -709,34 +741,6 @@ msgstr "Schakelen naar Processen"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Schakelen naar Bestandssystemen"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Toepassing"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Het menu openen"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Voorkeuren"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Sneltoetsen"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Hulp"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Het venster sluiten"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sluiten"
 
 msgid "Today %l∶%M %p"
 msgstr "Vandaag %H∶%M"

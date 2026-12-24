@@ -221,6 +221,41 @@ msgstr ""
 "Dick Groskamp\n"
 "Meer info over GNOME-NL"
 
+msgid "Print version information and exit"
+msgstr "versie tonen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -359,9 +394,6 @@ msgstr "doelmap aanmaken zonder toestemming te vragen"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "notificatiesysteem gebruiken om afronding van de bewerking te melden"
-
-msgid "Show version"
-msgstr "versie tonen"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -666,26 +698,6 @@ msgstr "Het archief _openen"
 
 msgid "Archive not found"
 msgstr "Archief niet gevonden"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Sneltoetsen"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Venster sluiten"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afsluiten"
 
 msgctxt "shortcut window"
 msgid "Archive"

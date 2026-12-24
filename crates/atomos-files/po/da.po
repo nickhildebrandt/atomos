@@ -156,6 +156,41 @@ msgstr ""
 "Websted https://l10n.gnome.org/teams/da/\n"
 "E-mail <danskgruppen@groups.io>"
 
+msgid "Print version information and exit"
+msgstr "Vis programmets version."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Genveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue eller faneblad"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr "_Indstillinger"
 
@@ -261,9 +296,6 @@ msgstr "Tilgå og organisér filer"
 
 msgid "_About Files"
 msgstr "_Om Filer"
-
-msgid "Show the version of the program."
-msgstr "Vis programmets version."
 
 msgid "[URI…]"
 msgstr "[URI …]"
@@ -470,10 +502,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Handlinger"
 
@@ -596,26 +624,6 @@ msgstr "Søg i den aktuelle mappe"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nyt vindue"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Luk vindue eller faneblad"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Genveje"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Vis hjælp"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Afslut"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Filnavne må ikke indeholde “/”"

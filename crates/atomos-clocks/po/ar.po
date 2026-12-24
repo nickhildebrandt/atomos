@@ -556,6 +556,41 @@ msgstr ""
 "علي الجشي\n"
 "أحمد النجماوي"
 
+msgid "Print version information and exit"
+msgstr "اعرض رقم الإصدار ثم اخرُج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "افتح القائمة"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرُج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -680,9 +715,6 @@ msgstr "ساعات لتوقيتات العالم، مع منبِّه ومُؤق�
 
 msgid "_About Clocks"
 msgstr "_عن الساعات"
-
-msgid "Print version information and exit"
-msgstr "اعرض رقم الإصدار ثم اخرُج"
 
 msgid "Edit Timer"
 msgstr ""
@@ -856,30 +888,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "عام"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "أظهر المساعدة"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "افتح القائمة"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "اختصارات لوحة المفاتيح"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "اخرُج"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

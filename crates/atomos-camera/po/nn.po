@@ -147,6 +147,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Roy-Magne Mo"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versjonsinformasjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Vis snarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Opne innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr "_Innstillingar"
 
@@ -313,37 +348,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Vis snarvegar"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Hovudmeny"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Opne innstillingar"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Lukk vindauget"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgctxt "shortcut window"
 msgid "Camera"

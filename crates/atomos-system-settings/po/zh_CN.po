@@ -404,6 +404,41 @@ msgstr ""
 "Luke Na <narukeu@outlook.com>, 2026.\n"
 "Zeqian Sun <jianshusdd@outlook.com>, 2026."
 
+msgid "Print version information and exit"
+msgstr "显示版本号"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "显示首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -506,9 +541,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "关于设置(_A)"
 
-msgid "Display version number"
-msgstr "显示版本号"
-
 msgid "List possible panel names and exit"
 msgstr "列出所有面板名称并退出"
 
@@ -526,10 +558,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "常规"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "面板"
 
@@ -538,28 +566,12 @@ msgid "Search"
 msgstr "搜索"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "退出"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "显示帮助"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "键盘快捷键"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "后退到上个面板"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "取消搜索"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

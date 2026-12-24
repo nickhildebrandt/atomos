@@ -539,6 +539,41 @@ msgstr ""
 "Carmen Bianca BAKKER\n"
 "Tirifto"
 
+msgid "Print version information and exit"
+msgstr "Eligi versian informon kaj ĉesi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Malfermi menuon"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -647,9 +682,6 @@ msgstr "Horloĝoj por mondaj horoj, plus alarmoj, klikhorloĝo kaj ĝisnombrilo"
 
 msgid "_About Clocks"
 msgstr "_Pri Horloĝoj"
-
-msgid "Print version information and exit"
-msgstr "Eligi versian informon kaj ĉesi"
 
 msgid "Edit Timer"
 msgstr ""
@@ -799,30 +831,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ĝenerala"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Montri helpon"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Malfermi menuon"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klavkombinoj"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ĉesi"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

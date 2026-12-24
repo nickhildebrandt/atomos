@@ -114,6 +114,41 @@ msgstr ""
 "ਅ ਸ ਆਲਮ (A S Alam) ੨੦੨੫\n"
 "Punjabi OpenSource Team (POST)"
 
+msgid "Print version information and exit"
+msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਨੂੰ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
+
 msgid "_Preferences"
 msgstr "ਪਸੰਦਾਂ(_P)"
 
@@ -305,9 +340,6 @@ msgstr "ਕੋਈ ਫ਼ੋਂਟ ਸੈੱਟ ਨਹੀਂ ਹੈ"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "ਕਾਰਜਕਾਰੀ ਡਾਇਰੈਕਟਰੀ ਸੈੱਟ ਕਰੋ"
 
@@ -344,18 +376,6 @@ msgid "New Window"
 msgstr "ਨਵੀਂ ਵਿੰਡੋ"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "ਟਰਮੀਨਲ"
 
@@ -390,10 +410,6 @@ msgstr "ਟੈਬਾਂ"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "ਨਵੀਂ ਟੈਬ"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

@@ -403,6 +403,41 @@ msgstr ""
 "יוסף אור בוצ׳קו\n"
 "מיזם תרגום GNOME לעברית"
 
+msgid "Print version information and exit"
+msgstr "Print version information and exit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "עזרה"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "פתיחת תפריט"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "העדפות"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "סגירת לשונית"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה"
+
 msgid "_Preferences"
 msgstr "ה_עדפות"
 
@@ -516,9 +551,6 @@ msgstr "הצגת התהליכים הנוכחיים ומעקב אחר מצב המ
 
 msgid "_About System Monitor"
 msgstr "_על צג המערכת"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Show the Processes tab"
@@ -703,34 +735,6 @@ msgstr "הצגת תהליכים"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "הצגת מערכות קבצים"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "יישום"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "פתיחת תפריט"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "העדפות"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "צירופי מקשים"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "עזרה"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "סגירת חלון"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "יציאה"
 
 msgid "Today %l∶%M %p"
 msgstr "היום, %p ‎%l∶%M"

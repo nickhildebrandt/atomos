@@ -166,6 +166,41 @@ msgstr ""
 "Seiji Iizuka <seiji@iizuka.dev>\n"
 "Makoto Sakaguchi <ycco34vx@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "プログラムのバージョンを表示する。"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ショートカット一覧を表示する"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウもしくはタブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr "設定(_P)"
 
@@ -267,9 +302,6 @@ msgstr "ファイルにアクセスして整理"
 
 msgid "_About Files"
 msgstr "“ファイル”について(_A)"
-
-msgid "Show the version of the program."
-msgstr "プログラムのバージョンを表示する。"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -468,10 +500,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "アプリ"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "操作"
 
@@ -594,26 +622,6 @@ msgstr "現在のフォルダーを検索"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "新しいウィンドウ"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "ウィンドウもしくはタブを閉じる"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "ショートカット一覧を表示する"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "ヘルプを表示する"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "終了する"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "“/” はファイル名に含められません"

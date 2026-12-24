@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use adw::prelude::*;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_syscall::process::{Resource, Rlimit, setrlimit};
@@ -82,7 +83,9 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
-        .language(atomos_system_settings::application::translate_from)
+        .language(|directory| {
+            atomos_system_settings::application::PROGRAM.translate_from(directory);
+        })
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .system_bus(
@@ -332,7 +335,11 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
 /// A window of the Settings on `sources`, presented.
 pub(crate) fn window_on(sources: Sources) -> Window {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings(), &fresh_interface(), sources);
+    let settings = fresh_settings();
+    // The settings a launch opens, which the kit keeps the window's size in
+    // and hands an activation.
+    program::set_settings(&application, &settings);
+    let window = Window::new(&application, &settings, &fresh_interface(), sources);
     window.set_default_size(980, 640);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window

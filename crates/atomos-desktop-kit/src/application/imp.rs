@@ -20,6 +20,9 @@ pub struct Application {
     /// The session bus connection and the object path GIO exported it at,
     /// once registered there: where the dock is told its progress from.
     pub(super) exported: RefCell<Option<(gio::DBusConnection, String)>>,
+    /// Its settings, opened as it was launched, or given by a caller that
+    /// opened them itself.
+    pub(super) settings: RefCell<Option<gio::Settings>>,
 }
 
 #[glib::object_subclass]

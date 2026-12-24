@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Emilio Sepúlveda"
 
+msgid "Print version information and exit"
+msgstr "Imprimer version de information e exir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Monstrar vias breve"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Monstrar adjuta"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Aperir preferentias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Clauder fenestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Clauder scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr "_Preferentias"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Monstrar vias breve"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Menu principal"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Aperir preferentias"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Clauder fenestra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quitar"
 
 msgctxt "shortcut window"
 msgid "Camera"

@@ -152,6 +152,41 @@ msgstr ""
 "Dansk-gruppen\n"
 "Mere info: http://www.dansk-gruppen.dk"
 
+msgid "Print version information and exit"
+msgstr "Vis versionsoplysninger og afslut"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Vis genveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Åbn indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr "_Indstillinger"
 
@@ -318,37 +353,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Vis genveje"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Hovedmenu"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Åbn indstillinger"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Luk vindue"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afslut"
 
 msgctxt "shortcut window"
 msgid "Camera"

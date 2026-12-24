@@ -36,9 +36,6 @@ pub const ABOUT: Message = Message::new("_About Weather");
 /// well, each ended by a semicolon, as the entry writes them.
 pub const KEYWORDS: Message = Message::new("Weather;Forecast;");
 
-/// The option `--version`.
-pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
-
 /// What the about dialog says of the forecasts' source, MET Norway, `%s`
 /// its licence's text on the machine (CC BY 4.0's attribution, decision
 /// 0206 point 6).
@@ -46,18 +43,6 @@ pub const SOURCE_NOTICE: Message = Message::new(
     "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence.",
 );
 
-/// The shortcuts dialog's section of every key.
-pub const SECTION_GENERAL: Message = Message::new("General");
-/// The help's shortcut.
-pub const SHORTCUT_HELP: Message = Message::new("Show Help");
-/// The main menu's shortcut.
-pub const SHORTCUT_MENU: Message = Message::new("Open Menu");
-/// The shortcuts dialog's own shortcut.
-pub const SHORTCUT_SHORTCUTS: Message = Message::new("Keyboard Shortcuts");
-/// Closing the window's shortcut.
-pub const SHORTCUT_CLOSE: Message = Message::new("Close Window");
-/// Quitting's shortcut.
-pub const SHORTCUT_QUIT: Message = Message::new("Quit");
 /// Refreshing's shortcut: upstream's Refresh button's tooltip.
 pub const REFRESH: Message = Message::new("Refresh");
 /// The places search's shortcut: upstream's search entry's placeholder.
@@ -167,14 +152,7 @@ pub fn all() -> Vec<Message> {
         SUMMARY,
         ABOUT,
         KEYWORDS,
-        OPTION_VERSION,
         SOURCE_NOTICE,
-        SECTION_GENERAL,
-        SHORTCUT_HELP,
-        SHORTCUT_MENU,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_CLOSE,
-        SHORTCUT_QUIT,
         REFRESH,
         SEARCH_CITY,
         NO_SERVICE,

@@ -1976,6 +1976,41 @@ msgstr ""
 "روزبه پورنادر\n"
 "میلاد زکریا"
 
+msgid "Print version information and exit"
+msgstr "نمایش نگارش انتشار"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "گشودن فهرست"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "نمایش ترجیحات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بستن زبانه"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ترک برنامه"
+
 msgid "_Preferences"
 msgstr "_ترجیحات"
 
@@ -2125,9 +2160,6 @@ msgstr "حل معادله داده شده"
 msgid "Start with given equation"
 msgstr "شروع کردن با معادله داده شده"
 
-msgid "Show release version"
-msgstr "نمایش نگارش انتشار"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "یکای زاویه: %s"
@@ -2205,19 +2237,11 @@ msgid "Defined Variables"
 msgstr "متغیّرهای تعریف‌شده"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "عمومی"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "گشودن پنجرهٔ جدید"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2231,26 +2255,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "ترک برنامه"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "نمایش راهنما"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "گشودن فهرست"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "نمایش ترجیحات"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "میان‌برهای صفحه‌کلید"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

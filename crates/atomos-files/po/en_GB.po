@@ -153,6 +153,41 @@ msgstr ""
 "Zander Brown <zbrown@gnome.org>\n"
 "Andi Chandler <andi@gowling.com>"
 
+msgid "Print version information and exit"
+msgstr "Show the version of the program."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Show Help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Show Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window or Tab"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
+
 msgid "_Preferences"
 msgstr "_Preferences"
 
@@ -258,9 +293,6 @@ msgstr "Access and organise files"
 
 msgid "_About Files"
 msgstr "_About Files"
-
-msgid "Show the version of the program."
-msgstr "Show the version of the program."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -467,10 +499,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Actions"
 
@@ -593,26 +621,6 @@ msgstr "Search Current Folder"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "New Window"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Close Window or Tab"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Shortcuts"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Show Help"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quit"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "File names cannot contain “/”"

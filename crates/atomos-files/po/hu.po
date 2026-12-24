@@ -152,6 +152,41 @@ msgstr ""
 "Tímár András <timar at gnome dot hu>\n"
 "Úr Balázs <ur dot balazs at fsf dot hu>"
 
+msgid "Print version information and exit"
+msgstr "A program verziószámának megjelenítése."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak vagy lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr "_Beállítások"
 
@@ -257,9 +292,6 @@ msgstr "Fájlok elérése és rendszerezése"
 
 msgid "_About Files"
 msgstr "A Fájlok _névjegye"
-
-msgid "Show the version of the program."
-msgstr "A program verziószámának megjelenítése."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -466,10 +498,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Alkalmazás"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Műveletek"
 
@@ -592,26 +620,6 @@ msgstr "Keresés a jelenlegi mappában"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Új ablak"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Ablak vagy lap bezárása"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Gyorsbillentyűk"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Kilépés"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "A fájlnevek nem tartalmazhatnak „/” karaktert"

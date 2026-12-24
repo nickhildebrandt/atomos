@@ -8,9 +8,9 @@
 //! as every app is (decision 0239): the archives on the command line or a
 //! launcher's `Open` open each in a window. A batch option -- add, extract
 //! -- runs a process apart (`program::separate`), which works on them and
-//! then ends. The settings are opened before anything else, so that a
-//! missing schema is said on the command line and the program ends, rather
-//! than GLib aborting it.
+//! then ends. The kit opens the settings as the program is launched, so
+//! that a missing schema is said on the command line and the program ends,
+//! rather than GLib aborting it.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -21,8 +21,8 @@ use adw::prelude::*;
 use atomos_archive_manager_model::format::TYPES;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::register::Register;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 
@@ -84,17 +84,12 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
-/// What the command line asked, and the settings opened for it before the
-/// application started.
-#[derive(Debug, Default)]
-struct Launch {
-    /// The settings, once opened.
-    settings: Option<gio::Settings>,
-    /// The batch operation the options asked for, if any.
-    batch: Option<Batch>,
-}
+/// The batch operation the command line asked for, if any, read before
+/// the application started.
+type Launch = Rc<RefCell<Option<Batch>>>;
 
 /// Runs the Archive Manager with the process's arguments, and returns its
 /// exit code.
@@ -108,56 +103,68 @@ pub fn run() -> glib::ExitCode {
 /// the installed reader, and its tests', with the reader they built.
 #[must_use]
 pub fn run_with(reader: &Reader) -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application(reader).run()
-}
-
-/// Binds the Archive Manager's messages to the catalogues under
-/// `directory`. Where the binding is refused, the journal says so and the
-/// messages stay English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
+    PROGRAM.run(|| application(reader))
 }
 
 /// The Archive Manager's application, its options and actions in place,
 /// its windows reading archives by `reader`: the one instance a launcher
 /// reaches on the bus, and asks to open archives (decision 0239), or a
-/// process apart for a batch, which ends with its work.
+/// process apart for a batch, which ends with its work. The kit says the
+/// version and opens the settings as it is launched.
 #[must_use]
 pub fn application(reader: &Reader) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_OPEN);
-    let launch = Rc::new(RefCell::new(Launch::default()));
+    let launch = Launch::default();
     let reader = reader.clone();
     options(&application);
-    application.connect_handle_local_options(glib::clone!(
-        #[strong]
-        launch,
-        move |application, options| local_options(application, options, &mut launch.borrow_mut())
-    ));
-    application.connect_activate(glib::clone!(
-        #[strong]
-        launch,
-        #[strong]
-        reader,
-        move |application| activated(application, &launch.borrow(), &reader, &[])
-    ));
-    application.connect_open(glib::clone!(
-        #[strong]
-        launch,
-        #[strong]
-        reader,
-        move |application, files, _| {
-            let paths: Vec<PathBuf> = files.iter().filter_map(gio::File::path).collect();
-            activated(application, &launch.borrow(), &reader, &paths);
-        }
-    ));
-    application.connect_shutdown(|_| gio::Settings::sync());
+    program::connect_local_options(
+        &application,
+        glib::clone!(
+            #[strong]
+            launch,
+            move |application, options, _| {
+                local_options(application, options, &launch);
+                ControlFlow::Continue(())
+            }
+        ),
+    );
+    program::connect_activate(
+        &application,
+        glib::clone!(
+            #[strong]
+            launch,
+            #[strong]
+            reader,
+            move |application, settings| {
+                activated(
+                    application,
+                    settings,
+                    launch.borrow().as_ref(),
+                    &reader,
+                    &[],
+                );
+            }
+        ),
+    );
+    program::connect_open(
+        &application,
+        glib::clone!(
+            #[strong]
+            launch,
+            #[strong]
+            reader,
+            move |application, settings, files, _| {
+                let paths: Vec<PathBuf> = files.iter().filter_map(gio::File::path).collect();
+                activated(
+                    application,
+                    settings,
+                    launch.borrow().as_ref(),
+                    &reader,
+                    &paths,
+                );
+            }
+        ),
+    );
     // What a process left behind is swept once this one runs, off the
     // main thread.
     application.connect_startup(|_| {
@@ -242,55 +249,36 @@ fn options(application: &adw::Application) {
         messages::OPTION_NOTIFY,
         None,
     );
-    option(
-        "version",
-        b'v',
-        glib::OptionArg::None,
-        messages::OPTION_VERSION,
-        None,
-    );
 }
 
-/// What the options ask before the application starts: the version, or a
-/// window or a batch operation, for which the settings are opened now.
-fn local_options(
-    application: &adw::Application,
-    options: &glib::VariantDict,
-    launch: &mut Launch,
-) -> ControlFlow<glib::ExitCode> {
-    if options.contains("version") {
-        glib::g_print!("atomos-archive-manager {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
-    let opened = match settings::open(SCHEMA) {
-        Ok(opened) => opened,
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
-            return ControlFlow::Break(glib::ExitCode::FAILURE);
-        }
-    };
-    launch.batch = batch::from_options(options);
+/// What the options ask before the application starts, once the kit has
+/// opened the settings: a window, or a batch operation, which runs in a
+/// process apart.
+fn local_options(application: &adw::Application, options: &glib::VariantDict, launch: &Launch) {
+    let batch = batch::from_options(options);
     // A batch is this launch's own work, which ends the process with it:
     // it runs apart from the instance a launcher reaches.
-    if launch.batch.is_some() {
+    if batch.is_some() {
         program::separate(application);
     }
-    launch.settings = Some(opened);
-    ControlFlow::Continue(())
+    launch.replace(batch);
 }
 
-/// A window for what the command line or a launcher asked, reading
-/// archives by `reader`: the batch operation on `paths`, or each archive of
-/// `paths` in a window of its own -- the window that already shows or opens
-/// one presented again, so that an archive asked for twice is read by one
-/// reader -- or, asked for none, the window shown last presented again --
-/// as upstream's `fr_application_activate` presents a window it has -- or
-/// an empty one.
-fn activated(application: &adw::Application, launch: &Launch, reader: &Reader, paths: &[PathBuf]) {
-    let Some(settings) = &launch.settings else {
-        return;
-    };
-    if let Some(batch) = &launch.batch {
+/// A window for what the command line or a launcher asked, with
+/// `settings`, reading archives by `reader`: the `batch` operation on
+/// `paths`, or each archive of `paths` in a window of its own -- the window
+/// that already shows or opens one presented again, so that an archive
+/// asked for twice is read by one reader -- or, asked for none, the window
+/// shown last presented again -- as upstream's `fr_application_activate`
+/// presents a window it has -- or an empty one.
+fn activated(
+    application: &adw::Application,
+    settings: &gio::Settings,
+    batch: Option<&Batch>,
+    reader: &Reader,
+    paths: &[PathBuf],
+) {
+    if let Some(batch) = batch {
         batch::run(application, settings, reader, batch, paths);
         return;
     }

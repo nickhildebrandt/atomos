@@ -150,6 +150,41 @@ msgstr ""
 "Išvertė:\n"
 "Aurimas Černius"
 
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rodyti trumpinius"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Atverti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr "_Nuostatos"
 
@@ -320,37 +355,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Esmė"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Rodyti trumpinius"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Pagrindinis meniu"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Atverti nuostatas"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Užverti langą"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Išeiti"
 
 msgctxt "shortcut window"
 msgid "Camera"

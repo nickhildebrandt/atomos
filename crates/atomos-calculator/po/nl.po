@@ -2011,6 +2011,41 @@ msgstr ""
 "koen noens https://launchpad.net/~knpa01\n"
 "rob https://launchpad.net/~rvdb"
 
+msgid "Print version information and exit"
+msgstr "Uitgaveversie tonen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Het menu openen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Toepassing afsluiten"
+
 msgid "_Preferences"
 msgstr "_Voorkeuren"
 
@@ -2160,9 +2195,6 @@ msgstr "Opgegeven vergelijking oplossen"
 msgid "Start with given equation"
 msgstr "Met opgegeven vergelijking starten"
 
-msgid "Show release version"
-msgstr "Uitgaveversie tonen"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Hoekeenheid: %s"
@@ -2240,19 +2272,11 @@ msgid "Defined Variables"
 msgstr "Gedefinieerde variabelen"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Algemeen"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Een nieuw venster openen"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2266,26 +2290,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Toepassing afsluiten"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Het menu openen"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Voorkeuren tonen"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Sneltoetsen"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

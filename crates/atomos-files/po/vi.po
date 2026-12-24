@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME <gnome-vi-list@gnome.org>"
 
+msgid "Print version information and exit"
+msgstr "Hiển thị phiên bản của chương trình."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Phím tắt"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hiển thị trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Đóng cửa sổ hoặc thẻ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Đóng thanh"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
 msgid "_Preferences"
 msgstr "Tù_y chỉnh"
 
@@ -243,9 +278,6 @@ msgstr "Truy cập và sắp xếp tập tin"
 
 msgid "_About Files"
 msgstr "_Giới thiệu"
-
-msgid "Show the version of the program."
-msgstr "Hiển thị phiên bản của chương trình."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -444,10 +476,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Ứng dụng"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Hành động"
 
@@ -570,26 +598,6 @@ msgstr "Tìm kiếm trong thư mục hiện tại"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Cửa sổ mới"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Đóng cửa sổ hoặc thẻ"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Phím tắt"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Hiển thị trợ giúp"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Thoát"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Tên tập tin không được phép chứa ký tự “/”"

@@ -213,6 +213,41 @@ msgstr ""
 "Alastair McKinstry\n"
 "Seán de Búrca"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Aicearraí Méarchláir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Scoir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -362,9 +397,6 @@ msgid "Create destination folder without asking confirmation"
 msgstr ""
 
 msgid "Use the notification system to notify the operation completion"
-msgstr ""
-
-msgid "Show version"
 msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
@@ -668,26 +700,6 @@ msgstr "_Oscail an Chartlann"
 #, fuzzy
 msgid "Archive not found"
 msgstr "Cartlann gan cruthú"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

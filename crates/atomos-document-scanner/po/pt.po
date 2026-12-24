@@ -289,6 +289,41 @@ msgstr ""
 "Hugo Carvalho <hugokarvalho@hotmail.com>\n"
 "Cátia Silva <catias89@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Mostrar versão de lançamento"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Teclas de atalho"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fechar janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar separador"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
+
 msgid "_Preferences"
 msgstr "_Preferências"
 
@@ -397,9 +432,6 @@ msgstr "Faz uma digitalização de tuas fotos e documentos"
 
 msgid "_About Document Scanner"
 msgstr "_Acerca do Digitalizador de Documentos"
-
-msgid "Show release version"
-msgstr "Mostrar versão de lançamento"
 
 msgid "Searching for Scanners…"
 msgstr "À procura de digitalizadores…"
@@ -531,10 +563,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Geral"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Digitalizar"
 
@@ -545,26 +573,6 @@ msgstr "Modificar Documento"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Gestão de documentos"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostrar ajuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Abrir menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Mostrar preferências"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Teclas de atalho"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Sair"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -609,10 +617,6 @@ msgstr "Iniciar um novo documento"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Gravar documento digitalizado"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

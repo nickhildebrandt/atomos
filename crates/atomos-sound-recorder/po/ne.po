@@ -198,6 +198,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Pawan Chitrakar"
 
+msgid "Print version information and exit"
+msgstr "मुद्रण संस्करण विवरण अनि बाहिरनुहोस्"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "साधारण"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "मद्दत देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ट्याब बन्द गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "अन्त्य गर्नुहोस्"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,13 +386,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr ""
@@ -372,30 +400,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Delete"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

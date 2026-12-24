@@ -376,6 +376,41 @@ msgstr ""
 "Daniel Rusek <mail@asciiwolf.com>\n"
 "Patrik Sivek <patriksivek@gnome.org>"
 
+msgid "Print version information and exit"
+msgstr "Zobrazit číslo verze"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobrazit předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -486,9 +521,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "O _aplikaci Nastavení"
 
-msgid "Display version number"
-msgstr "Zobrazit číslo verze"
-
 msgid "List possible panel names and exit"
 msgstr "Vypsat všechny možné názvy panelů a skončit"
 
@@ -506,10 +538,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Obecné"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panely"
 
@@ -518,28 +546,12 @@ msgid "Search"
 msgstr "Hledání"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ukončit"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Zobrazit nápovědu"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Klávesové zkratky"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Zpět na předchozí panel"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Zrušit vyhledávání"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

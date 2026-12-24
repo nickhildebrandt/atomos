@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_testkit::conformance;
 use atomos_desktop_testkit::harness::Test;
 use atomos_shell::application;
@@ -48,6 +48,7 @@ static PROGRAM: Program = Program {
     close: CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 fn the_shell_s_departures() {
@@ -77,10 +78,12 @@ fn the_shell_s_departures() {
             // or opens a manual page from: the compositor starts it again
             // when it ends (R22.38), and its keys -- Super, Alt+Tab -- are
             // the compositor's to bind.
-            "the table does not list app.quit with its key <Control>q",
-            "the table does not list window.close with its key <Control>w",
-            "the table does not list app.shortcuts with its key <Control>question",
-            "the table does not list app.help with its key F1",
+            // The kit's common rows are every app's table's first; the
+            // shell's application, no kit's, sets none of their keys.
+            "app.shortcuts has the keys [], and the table says [\"<Control>question\"]",
+            "app.help has the keys [], and the table says [\"F1\"]",
+            "window.close has the keys [], and the table says [\"<Control>w\"]",
+            "app.quit has the keys [], and the table says [\"<Control>q\"]",
             // Nor is it an app a launcher starts (decision 0239): the
             // compositor starts it, apart from the session bus's names, and
             // no desktop entry offers it in the dock or the search.

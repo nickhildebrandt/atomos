@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ဇေယျာလွင် <zyl.pol.mm@zohomail.com>"
 
+msgid "Print version information and exit"
+msgstr "ပရိုဂရမ်၏ဗားရှင်း ပြမည်"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ဖြတ်လမ်းခလုတ်များ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "အကူအညီပြရန်"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ပင်မမီနူး"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ဝင်းဒိုး သို့ တပ်ဘ် ပိတ်မည်"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ထွက်ရန်"
+
 msgid "_Preferences"
 msgstr "_လိုလားချက်များ"
 
@@ -243,9 +278,6 @@ msgstr "ဖိုင်များစီမံရန်"
 
 msgid "_About Files"
 msgstr "ဖိုင်မန်နေဂျာအကြော_င်း"
-
-msgid "Show the version of the program."
-msgstr "ပရိုဂရမ်၏ဗားရှင်း ပြမည်"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -444,10 +476,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "အပ်"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "လုပ်ဆောင်ချက်ဆိုင်ရာ"
 
@@ -570,26 +598,6 @@ msgstr "လက်ရှိဖိုင်တွဲကိုရှာမည်"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "ဝင်းဒိုးအသစ်"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "ဝင်းဒိုး သို့ တပ်ဘ် ပိတ်မည်"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "ဖြတ်လမ်းခလုတ်များ"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "အကူအညီပြရန်"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "ထွက်ရန်"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "ဖိုင်အမည်များတွင် \"/\" ပါဝင်ခွင့်မပြုပါ"

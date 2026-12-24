@@ -404,6 +404,41 @@ msgstr ""
 "gogo\n"
 "kost"
 
+msgid "Print version information and exit"
+msgstr "Ispiši podatke o inačici i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori karticu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -508,9 +543,6 @@ msgid "View current processes and monitor system state"
 msgstr "Pregled trenutnih procesa i nadzor stanja sustava"
 
 msgid "_About System Monitor"
-msgstr ""
-
-msgid "Print version information and exit"
 msgstr ""
 
 msgid "Show the Processes tab"
@@ -695,34 +727,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

@@ -51,8 +51,6 @@ atomos-journal = { workspace = true }
 # The model: the processes, the resources and the file systems, read from
 # the kernel and signalled, without a screen.
 atomos-system-monitor-model = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

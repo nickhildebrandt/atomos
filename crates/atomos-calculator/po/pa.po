@@ -1975,6 +1975,41 @@ msgstr ""
 "Punjabi OpenSource Team\n"
 "http://www.punlinux.org"
 
+msgid "Print version information and exit"
+msgstr "ਰੀਲਿਜ਼ ਵਰਜਨ ਵੇਖਾਓ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਨੂੰ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -2124,9 +2159,6 @@ msgstr "ਦਿੱਤੀ ਸਮੀਕਰਨ ਹੱਲ ਕਰੋ"
 msgid "Start with given equation"
 msgstr "ਦਿੱਤੇ ਸਮੀਕਰਨ ਨਾਲ ਸ਼ੁਰੂ"
 
-msgid "Show release version"
-msgstr "ਰੀਲਿਜ਼ ਵਰਜਨ ਵੇਖਾਓ"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr ""
@@ -2204,19 +2236,11 @@ msgid "Defined Variables"
 msgstr "ਪਰਿਭਾਸ਼ਿਤ ਵੇਰੀਬਲ"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2229,26 +2253,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
 msgstr ""
 
 msgctxt "shortcuts dialog"

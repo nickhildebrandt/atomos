@@ -371,6 +371,41 @@ msgstr "Laster-teklak"
 msgid "translator-credits"
 msgstr "Asier Sarasua Garmendia <asiersarasua@ni.eus>"
 
+msgid "Print version information and exit"
+msgstr "Erakutsi bertsio-zenbakia"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -477,9 +512,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Ezarpenak aplikazioari _buruz"
 
-msgid "Display version number"
-msgstr "Erakutsi bertsio-zenbakia"
-
 msgid "List possible panel names and exit"
 msgstr "Zerrendatu panel posibleen izenak eta irten"
 
@@ -497,10 +529,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Orokorra"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panelak"
 
@@ -509,28 +537,12 @@ msgid "Search"
 msgstr "Bilatu"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Irten"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Erakutsi laguntza"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Laster-teklak"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Itzuli aurreko panelera"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Utzi bilaketa"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

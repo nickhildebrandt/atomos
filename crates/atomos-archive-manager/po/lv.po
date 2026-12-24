@@ -214,6 +214,41 @@ msgstr ""
 "Pēteris Krišjānis\n"
 "Rūdolfs Mazurs"
 
+msgid "Print version information and exit"
+msgstr "Rādīt versiju"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Aizvērt logu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt cilni"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Izveidot mērķa mapi, neprasot apstiprinājumu"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Izmantot paziņojumu sistēmu, lai ziņotu par darbību pabeigšanu"
-
-msgid "Show version"
-msgstr "Rādīt versiju"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -665,26 +697,6 @@ msgstr "_Atvērt arhīvu"
 
 msgid "Archive not found"
 msgstr "Arhīvs nav atrasts"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Vispārīgi"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Rādīt palīdzību"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastatūras īsinājumtaustiņi"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Aizvērt logu"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Iziet"
 
 msgctxt "shortcut window"
 msgid "Archive"

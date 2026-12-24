@@ -30,7 +30,6 @@ use atomos_archive_manager::application;
 use atomos_archive_manager::clock::Local;
 use atomos_archive_manager::delete_dialog::DeleteDialog;
 use atomos_archive_manager::extract_dialog::{ExtractDialog, Selection};
-use atomos_archive_manager::keys;
 use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::properties::Properties;
 use atomos_archive_manager::settings::{
@@ -44,7 +43,7 @@ use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
-use atomos_desktop_kit::program;
+use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::Services;
 use atomos_desktop_testkit::wait::{drained, until, until_telling};
@@ -81,7 +80,8 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
-    let mut tests = vec![
+    let mut tests = application_run::unlaunched_tests();
+    tests.extend([
         Test::new("an_empty_window_is_drawn_and_named", empty),
         Test::new("an_opened_archive_is_drawn_and_named", opened_archive),
         Test::new(
@@ -105,13 +105,15 @@ fn main() -> ExitCode {
             "an oracle: needs glib-compile-schemas, and the mechanism stage runs it",
             compiled_schema,
         ),
-    ];
+    ]);
     tests.extend(navigation::navigation_tests());
     tests.extend(operations::operation_tests());
     tests.extend(application_run::application_tests());
     tests.extend(interaction::interaction_tests());
     Harness::new(tests)
-        .language(atomos_archive_manager::application::translate_from)
+        .language(|directory| {
+            atomos_archive_manager::application::PROGRAM.translate_from(directory);
+        })
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -158,7 +160,7 @@ fn linked_as(name: &str) -> PathBuf {
 
 /// The reader the tests' windows read their archives by: the one linked
 /// from this program.
-fn linked_reader() -> Reader {
+pub(crate) fn linked_reader() -> Reader {
     Reader::at(reader_path())
 }
 
@@ -204,7 +206,7 @@ fn registered() -> adw::Application {
 }
 
 /// The settings, reset to their defaults.
-fn fresh_settings() -> gio::Settings {
+pub(crate) fn fresh_settings() -> gio::Settings {
     let settings = gio::Settings::new(settings::SCHEMA);
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
@@ -258,6 +260,8 @@ fn window_with(prepared: impl FnOnce(&gio::Settings)) -> Window {
     let application = registered();
     let settings = fresh_settings();
     prepared(&settings);
+    // The settings a launch opens, which the kit keeps the window's size in.
+    program::set_settings(&application, &settings);
     let window = Window::new(&application, &settings, &linked_reader());
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
@@ -776,8 +780,8 @@ fn keyboard_walk() {
     window.destroy();
 }
 
-/// Every accelerator the table sets is in the shortcuts dialog, and every
-/// key it writes out.
+/// Every accelerator the whole table sets -- the kit's common rows and the
+/// app's own -- is in the shortcuts dialog, and every key it writes out.
 fn shortcuts() {
     let application = registered();
     let window = window();
@@ -786,7 +790,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&shown);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in keys::TABLE {
+    for row in shortcuts::table(&application::PROGRAM) {
         if let Some(action) = row.action {
             assert_eq!(
                 application
@@ -825,7 +829,7 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let root = scratch("german-");
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
@@ -834,7 +838,7 @@ fn german() {
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("german", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -862,7 +866,7 @@ fn dialogs_drawn() {
         (Path::new(program::LOCALE_DIRECTORY), "window.png"),
         (compiled.path(), "german.png"),
     ] {
-        application::translate_from(language);
+        application::PROGRAM.translate_from(language);
         let window = pictured();
         opened(&window, &path);
         let archive = window
@@ -913,7 +917,7 @@ fn dialogs_drawn() {
         rename.force_close();
         window.destroy();
     }
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
 }
 
 /// `window` drawn as it is now, held to `golden(topic, picture)`.

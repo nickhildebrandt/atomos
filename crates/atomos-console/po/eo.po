@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Kristjan SCHMIDT"
 
+msgid "Print version information and exit"
+msgstr "Eligi versian informon kaj ĉesi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr "_Agordoj"
 
@@ -303,9 +338,6 @@ msgstr "Neniu fonto agordita"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Agordi la laboran dosierujon"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Nova fenestro"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminalo"
 
@@ -388,10 +408,6 @@ msgstr "Langetoj"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nova langeto"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Fermi langeton"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

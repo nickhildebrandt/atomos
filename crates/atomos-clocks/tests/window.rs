@@ -34,6 +34,7 @@ use atomos_clocks_interface::interface::{self, Call};
 use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::layout as widths;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until};
 // The app's tests read the state a wait ended on, before what else was
@@ -62,7 +63,7 @@ mod timers;
 mod world;
 
 fn main() -> ExitCode {
-    let mut tests = Vec::new();
+    let mut tests = application_run::unlaunched_tests();
     tests.extend(faces::face_tests());
     tests.extend(interaction::interaction_tests());
     tests.extend(world::tests());
@@ -76,7 +77,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     tests.extend(faces::last_tests());
     Harness::new(tests)
-        .language(atomos_clocks::application::translate_from)
+        .language(|directory| atomos_clocks::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         // The app's icons, which the about dialog shows.
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
@@ -139,7 +140,17 @@ pub(crate) fn said(error: &dyn std::error::Error) -> String {
 thread_local! {
     /// The Clocks: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
-    static APPLICATION: adw::Application = application::application();
+    static APPLICATION: adw::Application = {
+        let application = application::application();
+        // The settings a launch opens, which the tests' application, never
+        // launched, is given as the launch would give them, before its
+        // start-up serves the lists on them.
+        program::set_settings(
+            &application,
+            &gio::Settings::new(atomos_clocks::settings::SCHEMA),
+        );
+        application
+    };
 }
 
 /// The boot the alarm service's fixed clocks are of: another than the
@@ -245,9 +256,11 @@ pub(crate) fn fresh_settings() -> gio::Settings {
 }
 
 /// A window on `clock` with `settings`, presented and drawn, the alarm
-/// service holding nothing at its time.
+/// service holding nothing at its time. The settings are the application's
+/// too, as a launch opens them: the kit keeps the window's size in them.
 pub(crate) fn window_with(clock: &Clock, settings: &gio::Settings) -> Window {
     let application = registered();
+    program::set_settings(&application, settings);
     serve(clock);
     let window = Window::new(&application, settings, clock, None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

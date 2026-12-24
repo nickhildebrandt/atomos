@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "თარგმანი-შესრულებულია"
 
+msgid "Print version information and exit"
+msgstr "პროგრამის ვერსიის ჩვენება."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის ან ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
 msgid "_Preferences"
 msgstr "_მორგება"
 
@@ -247,9 +282,6 @@ msgstr "ფაილებზე წვდომა და დალაგებ
 
 msgid "_About Files"
 msgstr "ფაილების შესახებ"
-
-msgid "Show the version of the program."
-msgstr "პროგრამის ვერსიის ჩვენება."
 
 msgid "[URI…]"
 msgstr "[URI]"
@@ -456,10 +488,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "აპი"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "ქმედებები"
 
@@ -582,26 +610,6 @@ msgstr "ძებნა მიმდინარე საქაღალდე�
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "ახალი ფანჯარა"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "ფანჯრის ან ჩანართის დახურვა"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "მალსახმობები"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "დახმარების ჩვენება"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "გასვლა"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "ფაილის სახელი არ შეიძლება, \"/\"-ს შეიცავდეს"

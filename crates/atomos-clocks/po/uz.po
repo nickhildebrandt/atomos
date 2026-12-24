@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov"
 
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordamni koʼrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menyuni ochish"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "Dunyo vaqtlari uchun soatlar, shuningdek signallar, sekundomer va taymer
 
 msgid "_About Clocks"
 msgstr "_Soatlar haqida"
-
-msgid "Print version information and exit"
-msgstr "Versiya ma’lumotlarini chop eting va chiqing"
 
 msgid "Edit Timer"
 msgstr ""
@@ -792,30 +824,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Yordamni koʼrsatish"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menyuni ochish"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klaviatura yorliqlari"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Chiqish"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

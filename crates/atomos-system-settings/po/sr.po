@@ -381,6 +381,41 @@ msgstr ""
 "Мирослав Николић <miroslavnikolic@rocketmail.com>\n"
 "Превод на српски јези https://гном.срб"
 
+msgid "Print version information and exit"
+msgstr "Прикажи број издања"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Опште"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице тастатуре"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Прикажи помоћ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главни мени"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Прикажи поставке"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затвори прозор"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затвори језичак"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Изађи"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -495,9 +530,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_О Подешавањима"
 
-msgid "Display version number"
-msgstr "Прикажи број издања"
-
 msgid "List possible panel names and exit"
 msgstr "Испиши могуће називе површи и изађи"
 
@@ -515,10 +547,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Опште"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Површи"
 
@@ -527,28 +555,12 @@ msgid "Search"
 msgstr "Претрага"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Изађи"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Прикажи помоћ"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Пречице тастатуре"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Врати се на претходну површ"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Откажи претрагу"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

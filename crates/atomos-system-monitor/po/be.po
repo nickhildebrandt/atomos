@@ -399,6 +399,41 @@ msgstr ""
 "Ihar Hrachyshka\n"
 "Юрась Шумовіч"
 
+msgid "Print version information and exit"
+msgstr "Вывесці звесткі пра версію і выйсці"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Даведка"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Адкрыць меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr "_Налады"
 
@@ -508,9 +543,6 @@ msgstr "Прагляд актыўных працэсаў і назіранне �
 
 msgid "_About System Monitor"
 msgstr "_Аб праграме"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Паказаць укладку працэсаў"
@@ -695,34 +727,6 @@ msgstr "Паказаць працэсы"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Паказаць файлавыя сістэмы"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Праграма"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Адкрыць меню"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Налады"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Спалучэнні клавіш"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Даведка"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Закрыць акно"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Выйсці"
 
 msgid "Today %l∶%M %p"
 msgstr "Сёння, %H:%M"

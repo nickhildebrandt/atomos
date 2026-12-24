@@ -7,30 +7,25 @@
 //! rulebook, R7.1 and R23.2).
 //!
 //! The Document Scanner is unique, as upstream: a second launch shows the
-//! window of the first. The settings are opened before anything else, so
+//! window of the first. The kit opens the settings as it is launched, so
 //! that a missing schema is said on the command line and the program ends,
 //! rather than GLib aborting it. It scans through the scan service at its
 //! socket ([`atomos_scanner_interface::service::SOCKET`]) and nothing
 //! else: upstream's `--debug`, `--fix-pdf` and device argument are not
 //! taken, as the service is the one way to a scanner.
 
-use std::cell::RefCell;
-use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
-use atomos_journal::Priority;
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_scanner_interface::service::SOCKET;
 
 use crate::keys;
-use crate::messages::{self, DOMAIN, translated};
+use crate::messages::{self, DOMAIN};
 use crate::preferences;
 use crate::scanning::Scanning;
 use crate::settings::SCHEMA;
-use crate::window::{self, Window};
+use crate::window::Window;
 
 /// The Document Scanner.
 pub static PROGRAM: Program = Program {
@@ -57,21 +52,18 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
-
-/// The settings, opened before the application starts.
-type Launch = Rc<RefCell<Option<gio::Settings>>>;
 
 /// Runs the Document Scanner with the process's arguments, and returns its
 /// exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
     let mut scanning = Scanning::at(Path::new(SOCKET));
     if let Some(directory) = draft_directory() {
         scanning = scanning.drafting_in(directory);
     }
-    let code = application(scanning.clone()).run();
+    let code = PROGRAM.run(|| application(scanning.clone()));
     scanning.finish();
     code
 }
@@ -85,69 +77,24 @@ fn draft_directory() -> Option<PathBuf> {
         .then(|| state.join(DOMAIN).join("draft"))
 }
 
-/// Binds the Document Scanner's messages to the catalogues under
-/// `directory`. Where the binding is refused, the journal says so and the
-/// messages stay English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
-}
-
-/// The Document Scanner's application, its options and actions in place,
-/// its window scanning through `scanning`.
+/// The Document Scanner's application, its window scanning through
+/// `scanning`. The kit says the version and opens the settings as it is
+/// launched.
 #[must_use]
 pub fn application(scanning: Scanning) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
-    let launch = Launch::default();
-    application.add_main_option(
-        "version",
-        glib::Char::from(b'v'),
-        glib::OptionFlags::NONE,
-        glib::OptionArg::None,
-        &translated(messages::OPTION_VERSION),
-        None,
-    );
-    application.connect_handle_local_options({
-        let launch = launch.clone();
-        move |_, options| local_options(options, &launch)
+    program::connect_activate(&application, move |application, settings| {
+        activated(application, settings, &scanning);
     });
-    application.connect_activate(move |application| activated(application, &launch, &scanning));
     application
 }
 
-/// What the options ask before the application starts: the version, or a
-/// window, for which the settings are opened now.
-fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<glib::ExitCode> {
-    if options.contains("version") {
-        glib::g_print!("atomos-document-scanner {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
-    let opened = match settings::open(SCHEMA) {
-        Ok(opened) => opened,
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
-            return ControlFlow::Break(glib::ExitCode::FAILURE);
-        }
-    };
-    launch.replace(Some(opened));
-    ControlFlow::Continue(())
-}
-
-/// The window, shown again where it is open; made in the size it last
-/// closed in where it is not.
-fn activated(application: &adw::Application, launch: &Launch, scanning: &Scanning) {
+/// The window, shown again where it is open; made where it is not, the
+/// kit giving it the size the last one closed in.
+fn activated(application: &adw::Application, settings: &gio::Settings, scanning: &Scanning) {
     if let Some(window) = application.active_window() {
         window.present();
         return;
     }
-    if let Some(settings) = launch.borrow().as_ref() {
-        let window = Window::new(application, settings, scanning.clone());
-        window::remembered(&window, settings);
-        window.present();
-    }
+    Window::new(application, settings, scanning.clone()).present();
 }

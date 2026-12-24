@@ -349,6 +349,41 @@ msgstr ""
 "Torstein Adolf Winterseth <kvikende@fsfe.org>\n"
 "Åka Sikrom <a4NOSPAMPLEASETHANKYOU@hush.com>"
 
+msgid "Print version information and exit"
+msgstr "Skriv versjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Vis tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis innstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fil"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -569,9 +604,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Skriv versjon og avslutt"
-
 msgid "Reset Zoom"
 msgstr "Tilbakestill"
 
@@ -699,10 +731,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Lukk fil"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopier alt"
 
@@ -765,10 +793,6 @@ msgstr "Søk etter fil"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Søk og erstatt"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -847,10 +871,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Gjør om"
 
@@ -897,18 +917,6 @@ msgstr "Marker gjeldende linje"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Markering"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Vis tastatursnarveier"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Vis innstillinger"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

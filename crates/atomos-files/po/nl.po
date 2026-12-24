@@ -158,6 +158,41 @@ msgstr ""
 "Philip Goto\n"
 "Meer info over GNOME-NL https://nl.gnome.org"
 
+msgid "Print version information and exit"
+msgstr "Toepassingsversie tonen."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster of tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sluiten"
+
 msgid "_Preferences"
 msgstr "_Voorkeuren"
 
@@ -263,9 +298,6 @@ msgstr "Gebruik en organiseer bestanden"
 
 msgid "_About Files"
 msgstr "_Over Bestanden"
-
-msgid "Show the version of the program."
-msgstr "Toepassingsversie tonen."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -472,10 +504,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Toepassing"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Acties"
 
@@ -598,26 +626,6 @@ msgstr "Zoeken in huidige map"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nieuw venster"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Venster of tabblad sluiten"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Sneltoetsen"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sluiten"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Bestandsnamen kunnen geen ‘/’ bevatten"

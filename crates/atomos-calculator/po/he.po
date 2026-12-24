@@ -1978,6 +1978,41 @@ msgstr ""
 "יוסף אור בוצ׳קו\n"
 "מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
 
+msgid "Print version information and exit"
+msgstr "הצגת גרסת המערכת"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "פתיחת תפריט"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "הצגת העדפות"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "סגירת לשונית"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה מהיישום"
+
 msgid "_Preferences"
 msgstr "_העדפות"
 
@@ -2135,9 +2170,6 @@ msgstr "לפתור משוואה נתונה"
 msgid "Start with given equation"
 msgstr "להתחיל עם משוואה נתונה"
 
-msgid "Show release version"
-msgstr "הצגת גרסת המערכת"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "יחידות זווית: %s"
@@ -2217,19 +2249,11 @@ msgid "Defined Variables"
 msgstr "הקצאת משתנה"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "כללי"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "פתיחת חלון חדש"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2243,26 +2267,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "יציאה מהיישום"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "הצגת עזרה"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "פתיחת תפריט"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "הצגת העדפות"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "צירופי מקשים"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

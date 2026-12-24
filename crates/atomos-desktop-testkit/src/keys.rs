@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An app's key table held to the desktop's rulebook (R7.3, R23.9), so
-//! that a table that breaks it fails a test:
+//! An app's whole key table -- the kit's common rows and the app's own
+//! (`atomos_desktop_kit::shortcuts::table`) -- held to the desktop's
+//! rulebook (R7.3, R23.9), so that a table that breaks it fails a test:
 //!
-//! - every common key the kit gives is in the table, with the kit's key, so
-//!   that the shortcuts dialog shows it;
 //! - every key of the table is the application's key for its action, and
 //!   every key can be read;
 //! - no key stands for two actions, or for an action and a widget's own
@@ -20,26 +19,11 @@ pub const RESERVED: [&str; 3] = ["<Alt>Tab", "<Alt>F4", "<Alt>space"];
 /// one carries the keys, and the keys.
 pub type Row<'a> = (Option<&'a str>, &'a [&'a str]);
 
-/// What breaks the rulebook in `table`, `application`'s key table, given
-/// the kit's `common` keys (an action and its key each). One sentence
-/// each; empty where nothing does.
+/// What breaks the rulebook in `table`, `application`'s whole key table.
+/// One sentence each; empty where nothing does.
 #[must_use]
-pub fn violations(
-    application: &impl IsA<gtk::Application>,
-    table: &[Row<'_>],
-    common: &[(&str, &str)],
-) -> Vec<String> {
+pub fn violations(application: &impl IsA<gtk::Application>, table: &[Row<'_>]) -> Vec<String> {
     let mut found = Vec::new();
-    for (action, key) in common {
-        let listed = table
-            .iter()
-            .any(|(row, keys)| *row == Some(*action) && keys.first() == Some(key));
-        if !listed {
-            found.push(format!(
-                "the table does not list {action} with its key {key}"
-            ));
-        }
-    }
     let mut taken: Vec<(gtk::gdk::Key, gtk::gdk::ModifierType, &str)> = Vec::new();
     for (row, keys) in table {
         let name = row.unwrap_or("a key without an action");

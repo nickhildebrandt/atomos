@@ -348,6 +348,41 @@ msgstr ""
 "\n"
 "https://gnom.srb — prevod Gnoma na srpski jezik."
 
+msgid "Print version information and exit"
+msgstr "Prikaži podatke o izdanju i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prikaži prečice na tastaturi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "_Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -578,9 +613,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Prikaži podatke o izdanju i izađi"
-
 msgid "Reset Zoom"
 msgstr "Vrati uvećanje"
 
@@ -708,10 +740,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zatvori dokument"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopiraj sve u ostavu"
 
@@ -774,10 +802,6 @@ msgstr "Pronađi dokument po nazivu"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Nađi i zameni"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Opšte"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -856,10 +880,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Ponovi prethodnu naredbu"
 
@@ -906,18 +926,6 @@ msgstr "Izaberi trenutni red"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Odabiri"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Prikaži pomoć"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Prikaži prečice na tastaturi"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "_Prikaži postavke"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

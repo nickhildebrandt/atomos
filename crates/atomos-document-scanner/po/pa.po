@@ -288,6 +288,41 @@ msgstr ""
 "ਅ ਸ ਆਲਮ (A S Alam) ੨੦੦੩-੨੦੨੫\n"
 "Punjabi OpenSource Team (POST) www.punlinux.org"
 
+msgid "Print version information and exit"
+msgstr "ਰੀਲਿਜ਼ ਵਰਜ਼ਨ ਵੇਖਾਓ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਨੂੰ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
+
 msgid "_Preferences"
 msgstr "ਪਸੰਦਾਂ(_P)"
 
@@ -396,9 +431,6 @@ msgstr "ਆਪਣੀਆਂ ਫ਼ੋਟੋ ਅਤੇ ਦਸਤਾਵੇਜ਼ਾਂ
 
 msgid "_About Document Scanner"
 msgstr "ਦਸਤਾਵੇਜ਼ ਸਕੈਨਰ ਬਾਰੇ(_A)"
-
-msgid "Show release version"
-msgstr "ਰੀਲਿਜ਼ ਵਰਜ਼ਨ ਵੇਖਾਓ"
 
 msgid "Searching for Scanners…"
 msgstr "…ਸਕੈਨਰ ਲੱਭੇ ਜਾ ਰਹੇ ਹਨ"
@@ -530,10 +562,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "ਆਮ"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "ਸਕੈਨ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
 
@@ -544,26 +572,6 @@ msgstr "ਡੌਕੂਮੈਂਟ ਸੋਧ"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "ਡੌਕੂਮੈਂਟ ਪਰਬੰਧ"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ਬਾਹਰ"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -607,10 +615,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

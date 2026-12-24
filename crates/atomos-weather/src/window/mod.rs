@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::{journal, window_state};
+use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_places::{Coordinates, Place};
 use atomos_weather_model::forecast::Forecast;
@@ -212,7 +212,6 @@ impl Window {
         );
         imp.location_changed
             .replace(Some((settings.clone(), changed)));
-        settings::remembered(window_state::remember(&window, settings));
         let settings = settings.clone();
         window.add_tick_callback(move |window, _| {
             window.start(&settings);

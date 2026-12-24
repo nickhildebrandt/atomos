@@ -296,6 +296,41 @@ msgstr ""
 "GNOME L10n Contributions:\n"
 "  Aefgh Threenine <aefgh39622@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "แสดงรุ่นที่ออก"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr "_ปรับแต่ง"
 
@@ -400,9 +435,6 @@ msgstr "ทำสำเนาดิจิทัลของภาพถ่าย
 
 msgid "_About Document Scanner"
 msgstr "เ_กี่ยวกับ “เครื่องสแกนเอกสาร”"
-
-msgid "Show release version"
-msgstr "แสดงรุ่นที่ออก"
 
 msgid "Searching for Scanners…"
 msgstr "กำลังค้นหาเครื่องสแกน…"
@@ -534,10 +566,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "ทั่วไป"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "การสแกน"
 
@@ -548,26 +576,6 @@ msgstr "การแก้ไขเอกสาร"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "การจัดการเอกสาร"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ออก"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -611,10 +619,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

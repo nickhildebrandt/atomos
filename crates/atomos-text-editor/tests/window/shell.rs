@@ -88,6 +88,10 @@ pub(super) fn shell_tests() -> Vec<Test> {
             "the_open_popover_and_the_menu_open_by_their_actions",
             popovers,
         ),
+        Test::new(
+            "f10_opens_the_primary_menu_over_the_document_and_the_overview",
+            main_menu_key,
+        ),
         Test::new("dropped_files_open_in_the_window", dropped),
     ]
     .into_iter()
@@ -783,6 +787,91 @@ fn popovers() {
     }
     drained();
     window.destroy();
+}
+
+/// F10, the kit's Main Menu row, pressed on the window: the window's own
+/// shortcut opens the primary menu over the document, and over the tabs'
+/// overview, which closes -- where `GtkWindow`'s own F10, were it first,
+/// takes the key and shows nothing. Pressed through the window's shortcut
+/// controllers in the order GTK hands a key to them.
+fn main_menu_key() {
+    let window = window();
+    let menus = || {
+        all::<gtk::MenuButton>(&window)
+            .into_iter()
+            .filter_map(|button| button.popover().and_downcast::<gtk::PopoverMenu>())
+            .collect::<Vec<_>>()
+    };
+    assert!(menus().iter().all(|menu| !menu.is_visible()));
+    assert!(f10_pressed(&window), "the window binds F10");
+    until("the primary menu", || {
+        menus().iter().any(WidgetExt::is_visible)
+    });
+    for menu in menus() {
+        menu.popdown();
+    }
+    drained();
+    let overview = all::<adw::TabOverview>(&window)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("the window has no tab overview"));
+    activate(&page(&window), "overview.open");
+    until("the overview", || overview.is_open());
+    assert!(
+        f10_pressed(&window),
+        "the window binds F10 over the overview"
+    );
+    until("the primary menu over the closed overview", || {
+        !overview.is_open() && menus().iter().any(WidgetExt::is_visible)
+    });
+    for menu in menus() {
+        menu.popdown();
+    }
+    drained();
+    window.destroy();
+}
+
+/// Presses F10 on `window`'s shortcut controllers as GTK hands a key to
+/// them: those of the capture phase first, as the key goes down to the
+/// focus, then the others -- the classes' bindings, `GtkWindow`'s own F10
+/// first among them -- each controller's shortcuts in their order, the
+/// first that takes the key ending it; whether one took it.
+fn f10_pressed(window: &Window) -> bool {
+    let mut controllers: Vec<gtk::ShortcutController> = window
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .filter_map(|controller| controller.downcast::<gtk::ShortcutController>().ok())
+        .collect();
+    controllers
+        .sort_by_key(|controller| controller.propagation_phase() != gtk::PropagationPhase::Capture);
+    controllers
+        .into_iter()
+        .flat_map(|controller| {
+            controller
+                .iter::<glib::Object>()
+                .flatten()
+                .filter_map(|shortcut| shortcut.downcast::<gtk::Shortcut>().ok())
+                .collect::<Vec<_>>()
+        })
+        .filter(|shortcut| {
+            shortcut
+                .trigger()
+                .and_downcast::<gtk::KeyvalTrigger>()
+                .is_some_and(|trigger| {
+                    trigger.keyval() == gtk::gdk::Key::F10
+                        && trigger.modifiers() == gtk::gdk::ModifierType::empty()
+                })
+        })
+        .any(|shortcut| {
+            shortcut.action().is_some_and(|action| {
+                action.activate(
+                    gtk::ShortcutActionFlags::EXCLUSIVE,
+                    window,
+                    shortcut.arguments().as_ref(),
+                )
+            })
+        })
 }
 
 /// A list of files dropped on the tabs opens them; anything else dropped
@@ -1777,9 +1866,9 @@ fn forgotten_and_cleared() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn untranslated_stays_english() {
-    application::translate_from(Path::new("in\0valid"));
+    application::PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(translated(messages::TEXT_EDITOR), "Text Editor");
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
 }
 
 /// The texts of the labels under `widget`.

@@ -1973,6 +1973,41 @@ msgstr ""
 "Cédric Valmary\n"
 "Quentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Afichar las informacions de version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis de clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Dobrir lo menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar l'aplicacion"
+
 msgid "_Preferences"
 msgstr "_Preferéncias"
 
@@ -2122,9 +2157,6 @@ msgstr "Resòlvre l'equacion donada"
 msgid "Start with given equation"
 msgstr "Aviar amb l'equacion donada"
 
-msgid "Show release version"
-msgstr "Afichar las informacions de version"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Unitat d'angle : %s"
@@ -2202,19 +2234,11 @@ msgid "Defined Variables"
 msgstr "Variablas definidas"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Dobrir una fenèstra novèla"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2228,26 +2252,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Quitar l'aplicacion"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Afichar l'ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Dobrir lo menú"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Afichar las preferéncias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Acorchis de clavièr"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

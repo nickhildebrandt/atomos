@@ -289,6 +289,41 @@ msgstr ""
 "  Cédric VALMARY (Tot en òc) https://launchpad.net/~cvalmary\n"
 "  Quentin Pagès https://launchpad.net/~kwentin"
 
+msgid "Print version information and exit"
+msgstr "Aficha la version del logicial"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis de clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Dobrir lo menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr "_Preferéncias"
 
@@ -397,9 +432,6 @@ msgstr "Realizatz una còpia numerica de vòstras fòtos e documents"
 
 msgid "_About Document Scanner"
 msgstr "_A prepaus de Numerizador de documents"
-
-msgid "Show release version"
-msgstr "Aficha la version del logicial"
 
 msgid "Searching for Scanners…"
 msgstr "Recèrca de periferics de numerizacion…"
@@ -531,10 +563,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Numerizacion"
 
@@ -545,26 +573,6 @@ msgstr "Modification del document"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Gestion de documents"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Afichar l'ajuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Dobrir lo menú"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Afichar las preferéncias"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Acorchis de clavièr"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quitar"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -609,10 +617,6 @@ msgstr "Crear un document novèl"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Salvar lo document numerizat"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

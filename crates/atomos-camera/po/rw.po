@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Angelo Verlain"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Rusange"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kwerekana Amahinanzira"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ibikubiyemo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Guhindura Ibyifuzo"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Gusohoka"
+
 msgid "_Preferences"
 msgstr "I_byifuzo"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Rusange"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Kwerekana Amahinanzira"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Ibikubiyemo"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Guhindura Ibyifuzo"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Gusohoka"
 
 msgctxt "shortcut window"
 msgid "Camera"

@@ -6,8 +6,8 @@
 //! the checks it passes:
 //!
 //! - its main window's primary [`menu`];
-//! - its key table against the common keys its program gives
-//!   (`Program::common_keys`, [`keys`]);
+//! - its whole key table, the kit's common rows and its own
+//!   (`shortcuts::table`, [`keys`]);
 //! - the widths its templates' breakpoints name, and no breakpoint made in
 //!   its code ([`layout`]);
 //! - its page of the [`manual`];
@@ -29,6 +29,7 @@ use std::path::Path;
 
 use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::Program;
+use atomos_desktop_kit::shortcuts;
 use gtk::prelude::*;
 
 use crate::{
@@ -48,17 +49,13 @@ pub fn violations(
     window: &impl IsA<gtk::Window>,
     crate_directory: &Path,
 ) -> Vec<String> {
-    let table: Vec<keys::Row<'_>> = program
-        .keys
+    let whole = shortcuts::table(program);
+    let table: Vec<keys::Row<'_>> = whole
         .iter()
-        .map(|row| (row.action, row.keys))
+        .map(|row| (row.accelerated(), row.keys))
         .collect();
     let mut found = menu::violations(window);
-    found.extend(keys::violations(
-        application,
-        &table,
-        &program.common_keys(),
-    ));
+    found.extend(keys::violations(application, &table));
     found.extend(layout::conditions(
         &crate_directory.join("data/ui"),
         &CONDITIONS,

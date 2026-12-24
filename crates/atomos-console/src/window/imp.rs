@@ -62,6 +62,7 @@ impl ObjectSubclass for Window {
 
     fn class_init(class: &mut Self::Class) {
         class.bind_template();
+        class.bind_template_instance_callbacks();
         super::actions(class);
     }
 

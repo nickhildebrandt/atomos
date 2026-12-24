@@ -10,7 +10,7 @@
 //! (`atomos_desktop_kit::window_state`), as every app of the desktop keeps
 //! them.
 
-use atomos_desktop_kit::{journal, window_state};
+use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
 /// The schema's identifier: the application's.
@@ -28,17 +28,6 @@ pub mod keys {
     pub const CLOCK_FORMAT: &str = "clock-format";
 }
 
-/// Says in the journal a window whose size cannot be remembered.
-pub fn remembered(result: Result<(), window_state::Error>) {
-    if let Err(error) = result {
-        journal::failed(
-            Priority::Warning,
-            "the window's size cannot be kept",
-            &error,
-        );
-    }
-}
-
 /// Says in the journal a panel that could not be kept as the last shown.
 pub fn written(result: Result<(), glib::BoolError>) {
     if let Err(error) = result {
@@ -52,18 +41,7 @@ pub fn written(result: Result<(), glib::BoolError>) {
 
 #[cfg(test)]
 mod tests {
-    use atomos_desktop_kit::window_state;
-
-    use super::{SCHEMA, remembered, written};
-
-    #[test]
-    fn a_window_s_size_not_remembered_is_said() {
-        remembered(Err(window_state::Error {
-            schema: SCHEMA.to_owned(),
-            key: window_state::WIDTH,
-        }));
-        remembered(Ok(()));
-    }
+    use super::written;
 
     #[test]
     fn a_last_panel_not_written_is_said() {

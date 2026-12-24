@@ -148,6 +148,41 @@ msgstr ""
 "Hugo Carvalho <hugokarvalho@hotmail.com>\n"
 "João Carvalhinho <joao.carvalhinho@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Ver versão da aplicação."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atalhos"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela ou o separador"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar separador"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr "_Preferências"
 
@@ -253,9 +288,6 @@ msgstr "Aceder e organizar ficheiros"
 
 msgid "_About Files"
 msgstr "_Acerca do Ficheiros"
-
-msgid "Show the version of the program."
-msgstr "Ver versão da aplicação."
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -462,10 +494,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicação"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Ações"
 
@@ -588,26 +616,6 @@ msgstr "Pesquisar pasta atual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nova janela"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Fecha a janela ou o separador"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Atalhos"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostra a ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sai"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Nomes de ficheiros não podem conter \"/\""

@@ -6,183 +6,138 @@
 //! `src/fr-window-actions-entries.h`, and `src/ui/help-overlay.ui`). The
 //! kit sets the application's accelerators from it and builds the
 //! shortcuts dialog of it, so that neither can name a key the other does
-//! not (the rulebook, R7.3); it lists the kit's common keys too, with the
-//! kit's keys, so that the dialog shows them (R23.9).
+//! not (the rulebook, R7.3). The keys every app has -- the shortcuts, the
+//! manual, the main menu, closing and quitting -- are the kit's common rows
+//! (`shortcuts::common`), which the dialog lists first (R23.9).
 //!
 //! A key an action carries names the action, and the dialog shows the keys
-//! the application has for it at the time. A key the window or GTK handles
-//! itself (`F10` on the primary menu, `Delete` on the list) is written
-//! out. Escape is the path bar's, ending its search or its location entry,
-//! and work running is cancelled in the operations indicator.
+//! the application has for it at the time. A key the window handles itself
+//! (`Delete` on the list) is written out. Escape is the path bar's, ending
+//! its search or its location entry, and work running is cancelled in the
+//! operations indicator.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_gettext::Message;
 
 use crate::messages;
 
-/// A key an action carries.
-const fn bound(
-    section: Message,
-    title: Message,
-    action: &'static str,
-    keys: &'static [&'static str],
-) -> Shortcut {
-    Shortcut {
-        action: Some(action),
-        keys,
-        section,
-        title,
-    }
-}
-
-/// Every key of the Archive Manager, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 26] = [
-    bound(
-        messages::SECTION_GENERAL,
-        messages::SHORTCUT_HELP,
-        "app.help",
-        &["F1"],
-    ),
-    bound(
-        messages::SECTION_GENERAL,
-        messages::SHORTCUT_SHORTCUTS,
-        "app.shortcuts",
-        &["<Control>question"],
-    ),
-    // GTK opens the menu button marked primary on F10.
-    Shortcut {
-        action: None,
-        keys: &["F10"],
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_MENU,
-    },
-    bound(
-        messages::SECTION_GENERAL,
-        messages::SHORTCUT_CLOSE,
-        "window.close",
-        &["<Control>w"],
-    ),
-    bound(
-        messages::SECTION_GENERAL,
-        messages::SHORTCUT_QUIT,
-        "app.quit",
-        &["<Control>q"],
-    ),
-    bound(
+/// The Archive Manager's own keys, in the order of the shortcuts dialog,
+/// after the kit's common rows.
+pub const TABLE: [Shortcut; 21] = [
+    Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_NEW,
         "app.new",
         &["<Control>n"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_OPEN,
         "app.open",
         &["<Control>o"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_EXTRACT,
         "win.extract-files",
         &["<Control>e"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_ADD,
         "win.add-files",
         &["<Control>plus"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_SAVE_AS,
         "win.save-as",
         &["<Shift><Control>s"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_PROPERTIES,
         "win.view-properties",
         &["<Alt>Return"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_RENAME,
         "win.rename",
         &["F2"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_SIDEBAR,
         "win.view-sidebar",
         &["F9"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_FLAT,
         "win.list-mode::all-files",
         &["<Control>1"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_AS_FOLDER,
         "win.list-mode::as-folder",
         &["<Control>2"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_HIDDEN,
         "win.show-hidden",
         &["<Control>h"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_RELOAD,
         "win.reload",
         &["<Control>r"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_LOCATION,
         "win.focus-location",
         &["<Control>l"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_BACK,
         "win.go-back",
         &["<Alt>Left"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_FORWARD,
         "win.go-forward",
         &["<Alt>Right"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_UP,
         "win.go-up",
         &["<Alt>Up"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_HOME,
         "win.go-home",
         &["<Alt>Home"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_COMMON,
         messages::SHORTCUT_FIND,
         "win.find",
         &["<Control>f"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_COMMON,
         messages::SHORTCUT_SELECT_ALL,
         "win.select-all",
         &["<Control>a"],
     ),
-    bound(
+    Shortcut::action(
         messages::SECTION_COMMON,
         messages::SHORTCUT_DESELECT_ALL,
         "win.deselect-all",
@@ -190,37 +145,9 @@ pub const TABLE: [Shortcut; 26] = [
     ),
     // A key of the list, not an accelerator: an accelerator would take it
     // from every entry.
-    Shortcut {
-        action: None,
-        keys: &["Delete"],
-        section: messages::SECTION_COMMON,
-        title: messages::SHORTCUT_DELETE,
-    },
+    Shortcut::focused(
+        messages::SECTION_COMMON,
+        messages::SHORTCUT_DELETE,
+        &["Delete"],
+    ),
 ];
-
-#[cfg(test)]
-mod tests {
-    use atomos_desktop_kit::shortcuts::Shortcut;
-
-    use super::{TABLE, bound};
-    use crate::messages;
-
-    #[test]
-    fn a_bound_key_names_its_action() {
-        assert_eq!(
-            bound(
-                messages::SECTION_GENERAL,
-                messages::SHORTCUT_HELP,
-                "app.help",
-                &["F1"],
-            ),
-            Shortcut {
-                action: Some("app.help"),
-                keys: &["F1"],
-                section: messages::SECTION_GENERAL,
-                title: messages::SHORTCUT_HELP,
-            }
-        );
-        assert_eq!(TABLE[0].action, Some("app.help"));
-    }
-}

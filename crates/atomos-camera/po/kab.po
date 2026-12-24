@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
+msgid "Print version information and exit"
+msgstr "Siggez talɣut n lqem syen ffeɣ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sken inegzumen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken-d tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Ldi ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel iccer"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
+
 msgid "_Preferences"
 msgstr "Ismenyafen (_P)"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Amatu"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Sken inegzumen"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Umuɣ agejdan"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Ldi ismenyifen"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ffeɣ"
 
 msgctxt "shortcut window"
 msgid "Camera"

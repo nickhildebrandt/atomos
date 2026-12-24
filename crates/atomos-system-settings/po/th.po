@@ -374,6 +374,41 @@ msgstr ""
 "Atirut Wattanamongkol <atirut.wattanamongkol@gmail.com>\n"
 "Aefgh Threenine <aefgh39622@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "แสดงหมายเลขรุ่น"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -476,9 +511,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "เ_กี่ยวกับ “การตั้งค่า”"
 
-msgid "Display version number"
-msgstr "แสดงหมายเลขรุ่น"
-
 msgid "List possible panel names and exit"
 msgstr "แสดงรายชื่อแผงควบคุมที่เป็นไปได้และออก"
 
@@ -496,10 +528,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ทั่วไป"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "แผง"
 
@@ -508,28 +536,12 @@ msgid "Search"
 msgstr "ค้นหา"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "ออก"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "แสดงวิธีใช้"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "ปุ่มลัดแป้นพิมพ์"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "ย้อนกลับไปยังแผงก่อนหน้า"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "ยกเลิกการค้นหา"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

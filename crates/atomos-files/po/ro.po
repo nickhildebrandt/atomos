@@ -149,6 +149,41 @@ msgstr ""
 "Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\n"
 "Antonio Marin <gnmer.6qxyg@slmail.me>"
 
+msgid "Print version information and exit"
+msgstr "Arată versiunea programului."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra sau fila"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide"
+
 msgid "_Preferences"
 msgstr "_Preferințe"
 
@@ -258,9 +293,6 @@ msgstr "Accesează și organizează fișiere"
 
 msgid "_About Files"
 msgstr "_Despre Fișiere"
-
-msgid "Show the version of the program."
-msgstr "Arată versiunea programului."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -475,10 +507,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicație"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Acțiuni"
 
@@ -601,26 +629,6 @@ msgstr "Caută în dosarul actual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Fereastră nouă"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Închide fereastra sau fila"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Scurtături"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Arată ajutorul"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Închide"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Numele fișierelor nu pot conține „/”"

@@ -218,6 +218,41 @@ msgstr ""
 "Научете повече за нас на <a href=' сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href=' раздел</a>."
 
+msgid "Print version information and exit"
+msgstr "Извеждане на версията"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Създаване на папката за файловете, без �
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Оповестяване за завършване на операция чрез системата за известяване"
-
-msgid "Show version"
-msgstr "Извеждане на версията"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -663,26 +695,6 @@ msgstr "_Отваряне на архив"
 
 msgid "Archive not found"
 msgstr "Архивът не е намерен."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общи"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Извеждане на помощта"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Клавишни комбинации"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Затваряне на прозореца"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Спиране на програмата"
 
 msgctxt "shortcut window"
 msgid "Archive"

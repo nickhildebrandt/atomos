@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Uladzimir Manulenka <vlma@tut.by>"
 
+msgid "Print version information and exit"
+msgstr "Паказаць версію"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Адкрыць меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr "_Налады"
 
@@ -398,9 +433,6 @@ msgstr "Зрабіце лічбавыя копіі сваіх фатаграфі
 
 msgid "_About Document Scanner"
 msgstr "_Аб праграме"
-
-msgid "Show release version"
-msgstr "Паказаць версію"
 
 msgid "Searching for Scanners…"
 msgstr "Пошук сканераў…"
@@ -532,10 +564,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Агульныя"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Сканаванне"
 
@@ -546,26 +574,6 @@ msgstr "Змена дакумента"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Кіраванне дакументамі"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Паказаць даведку"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Адкрыць меню"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Паказаць налады"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Спалучэнні клавіш"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Выйсці"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -610,10 +618,6 @@ msgstr "Стварыць новы дакумент"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Захаваць адсканаваны дакумент"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

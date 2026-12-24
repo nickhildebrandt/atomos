@@ -215,6 +215,41 @@ msgstr ""
 "Roberto Rosselli Del Turco\n"
 "Davide Falanga"
 
+msgid "Print version information and exit"
+msgstr "Mostra la versione"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,9 +388,6 @@ msgstr "Crea la cartella di destinazione senza chiedere conferma"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Usa il sistema di notifica per avvisare il completamento dell'operazione"
-
-msgid "Show version"
-msgstr "Mostra la versione"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -660,26 +692,6 @@ msgstr "_Apri archivio"
 
 msgid "Archive not found"
 msgstr "Archivio non trovato"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generale"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostra l'aiuto"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Scorciatoie da tastiera"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Chiude la finestra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Esce"
 
 msgctxt "shortcut window"
 msgid "Archive"

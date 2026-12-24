@@ -32,7 +32,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_clocks_interface::messages::{PAUSE, RESET, START};
 use atomos_clocks_model::stopwatch::State;
-use atomos_desktop_kit::{journal, settings};
+use atomos_desktop_kit::journal;
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_label_colour::Colour;
@@ -129,17 +129,13 @@ impl Provider {
 }
 
 /// Serves the Clocks' lists on `application`'s connection at its object
-/// path, the world clocks read from `settings` and followed, the
-/// stopwatches of every window the application holds followed: the
-/// provider; none where the application is on no bus, as a test's may be,
-/// or the lists could not be served, which the journal says. Without the
-/// settings -- their schema not installed, which the journal says -- the
-/// date menu is told of no world clock.
+/// path, the world clocks read from `settings`, the launch's, and
+/// followed, the stopwatches of every window the application holds
+/// followed: the provider; none where the application is on no bus, as a
+/// test's may be, or the lists could not be served, which the journal
+/// says.
 #[must_use]
-pub fn provided(
-    application: &adw::Application,
-    settings: Result<gio::Settings, settings::Error>,
-) -> Option<Rc<Provider>> {
+pub fn provided(application: &adw::Application, settings: &gio::Settings) -> Option<Rc<Provider>> {
     let connection = application.dbus_connection()?;
     let path = application.dbus_object_path()?;
     let provider = Rc::new(
@@ -153,25 +149,16 @@ pub fn provided(
             })
             .ok()?,
     );
-    match settings {
-        Ok(settings) => {
-            provider.world_changed(&settings.strv(keys::WORLD_CLOCKS));
-            settings.connect_changed(
-                Some(keys::WORLD_CLOCKS),
-                glib::clone!(
-                    #[strong]
-                    provider,
-                    move |settings, key| provider.world_changed(&settings.strv(key))
-                ),
-            );
-            let _ = provider.watched.set(settings);
-        }
-        Err(error) => journal::failed(
-            Priority::Warning,
-            "the world clocks are not said to the shell",
-            &error,
+    provider.world_changed(&settings.strv(keys::WORLD_CLOCKS));
+    settings.connect_changed(
+        Some(keys::WORLD_CLOCKS),
+        glib::clone!(
+            #[strong]
+            provider,
+            move |settings, key| provider.world_changed(&settings.strv(key))
         ),
-    }
+    );
+    let _ = provider.watched.set(settings.clone());
     application.connect_window_added(glib::clone!(
         #[strong]
         provider,

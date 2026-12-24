@@ -542,6 +542,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "GunChleoc"
 
+msgid "Print version information and exit"
+msgstr "Seall fiosrachadh an tionndaidh is fàg an-seo"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Coitcheann"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ath-ghoiridean a’ mheur-chlàir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Fàg an-seo"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -658,9 +693,6 @@ msgstr "Uaireadairean airson àm an t-saoghail le caismeachdan, stad-uaireadair 
 
 msgid "_About Clocks"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr "Seall fiosrachadh an tionndaidh is fàg an-seo"
 
 msgid "Edit Timer"
 msgstr ""
@@ -822,30 +854,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Coitcheann"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Fàg an-seo"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

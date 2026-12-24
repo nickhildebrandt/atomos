@@ -401,6 +401,41 @@ msgstr ""
 "Makoto Sakaguchi\n"
 "Seiji Iizuka"
 
+msgid "Print version information and exit"
+msgstr "バージョン情報を表示して終了する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカット"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メニューを開く"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了"
+
 msgid "_Preferences"
 msgstr "設定(_P)"
 
@@ -502,9 +537,6 @@ msgstr "現在のプロセスを表示してシステムの状態を監視しま
 
 msgid "_About System Monitor"
 msgstr "システムモニターについて(_A)"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "起動時にプロセスのタブを表示する"
@@ -689,34 +721,6 @@ msgstr "プロセスに切り替える"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "ファイルシステムに切り替える"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "アプリ"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "メニューを開く"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "設定"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "キーボードショートカット"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "ヘルプ"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "ウィンドウを閉じる"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "終了"
 
 msgid "Today %l∶%M %p"
 msgstr "今日の%p %l:%M"

@@ -150,6 +150,41 @@ msgstr ""
 "Francesc Busquets, 2025\n"
 "Victor Dargallo"
 
+msgid "Print version information and exit"
+msgstr "Mostra la informació de la versió i surt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostra les dreceres"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Obre les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
 msgid "_Preferences"
 msgstr "_Preferències"
 
@@ -316,37 +351,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Mostra les dreceres"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Menú principal"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Obre les preferències"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Tanca la finestra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surt"
 
 msgctxt "shortcut window"
 msgid "Camera"

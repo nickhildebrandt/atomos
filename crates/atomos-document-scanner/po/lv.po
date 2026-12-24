@@ -291,6 +291,41 @@ msgstr ""
 "  Rihards Pfeifle https://launchpad.net/~spr1nt3r\n"
 "  Rūdolfs Mazurs https://launchpad.net/~rudolfs-mazurs"
 
+msgid "Print version information and exit"
+msgstr "Rādīt laidiena versiju"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt cilni"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
 msgid "_Preferences"
 msgstr "_Iestatījumi"
 
@@ -403,9 +438,6 @@ msgstr "Izveidojiet digitālas kopijas jūsu fotogrāfijām un dokumentiem"
 
 msgid "_About Document Scanner"
 msgstr "P_ar Dokumentu skenētāju"
-
-msgid "Show release version"
-msgstr "Rādīt laidiena versiju"
 
 msgid "Searching for Scanners…"
 msgstr "Meklē skenerus…"
@@ -537,10 +569,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Vispārīgi"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skenēšana"
 
@@ -551,26 +579,6 @@ msgstr "Dokumenta modifikācijas"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumentu pārvaldība"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Iziet"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -614,10 +622,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

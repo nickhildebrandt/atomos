@@ -544,6 +544,41 @@ msgstr ""
 "Matej Urbančič\n"
 "Martin Srebotnjak"
 
+msgid "Print version information and exit"
+msgstr "Izpiši podatke o različici in končaj"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Odpre meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -660,9 +695,6 @@ msgstr "Ure za prikazovanje svetovnega časa, alarmi, štoparica in časomer"
 
 msgid "_About Clocks"
 msgstr "_O programu"
-
-msgid "Print version information and exit"
-msgstr "Izpiši podatke o različici in končaj"
 
 msgid "Edit Timer"
 msgstr ""
@@ -824,30 +856,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Splošno"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Pokaže pomoč"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Odpre meni"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tipkovne bližnjice"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Konča program"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

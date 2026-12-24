@@ -286,6 +286,41 @@ msgstr "കീബോർഡ് കുറുക്കുവഴികൾ"
 msgid "translator-credits"
 msgstr "translator-credits"
 
+msgid "Print version information and exit"
+msgstr "പ്രസിദ്ധപ്പെടുത്തിയ പതിപ്പ് കാണിക്കുക"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "പൊതുവിവരം"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "കീബോർഡ് കുറുക്കുവഴികൾ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "പുറത്തു കടക്കുക"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -394,9 +429,6 @@ msgstr ""
 
 msgid "_About Document Scanner"
 msgstr ""
-
-msgid "Show release version"
-msgstr "പ്രസിദ്ധപ്പെടുത്തിയ പതിപ്പ് കാണിക്കുക"
 
 msgid "Searching for Scanners…"
 msgstr "സ്കാനറുകൾ തിരയുന്നു ..."
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "സ്കാൻ ചെയ്യുന്നു"
 
@@ -542,26 +570,6 @@ msgstr "ഡോക്യുമെന്റ്‌ പരിഷ്കരണം"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "ഡോക്യുമെന്റ്‌ പരിപാലനം"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -605,10 +613,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

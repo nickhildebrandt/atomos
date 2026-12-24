@@ -7,7 +7,7 @@
 //! (the rulebook, R7.1 and R23.2).
 //!
 //! The Sound Recorder is unique, as upstream: a second launch shows the
-//! window of the first. The settings are opened before anything else, so
+//! window of the first. The kit opens the settings as it is launched, so
 //! that a missing schema is said on the command line and the program ends,
 //! rather than GLib aborting it. The list of recordings is read after the
 //! window's first frame, and `GStreamer` started then, on a worker thread:
@@ -17,26 +17,19 @@
 //! request, as the kit's `app.quit` closes every app's, and so finishes a
 //! recording in progress and carries out the deletions still pending,
 //! rather than ending the process under them; the window's size is
-//! remembered; and the microphone's stream is described to the sound server
+//! remembered, as the kit remembers every app's; and the microphone's stream is described to the sound server
 //! by the element's own properties, not by the environment.
 
-use std::cell::RefCell;
-use std::ops::ControlFlow;
-use std::path::Path;
-use std::rc::Rc;
-
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
-use atomos_journal::Priority;
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
 
 use crate::devices;
 use crate::keys;
-use crate::messages::{self, DOMAIN, translated};
+use crate::messages::{self, DOMAIN};
 use crate::places::Places;
 use crate::preferences;
 use crate::settings::{self as recorder_settings, SCHEMA};
-use crate::window::{self, Window};
+use crate::window::Window;
 
 /// The Sound Recorder.
 pub static PROGRAM: Program = Program {
@@ -84,88 +77,39 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
-
-/// The settings, opened before the application starts.
-type Launch = Rc<RefCell<Option<gio::Settings>>>;
 
 /// Runs the Sound Recorder with the process's arguments, and returns its
 /// exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application().run()
+    PROGRAM.run(application)
 }
 
-/// Binds the Sound Recorder's messages to the catalogues under
-/// `directory`. Where the binding is refused, the journal says so and the
-/// messages stay English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
-}
-
-/// The Sound Recorder's application, its options and actions in place.
+/// The Sound Recorder's application: the kit's, which says the version and
+/// opens the settings as it is launched, with the Sound Recorder's window.
 #[must_use]
 pub fn application() -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
-    let launch = Launch::default();
-    application.add_main_option(
-        "version",
-        glib::Char::from(b'v'),
-        glib::OptionFlags::NONE,
-        glib::OptionArg::None,
-        &translated(messages::OPTION_VERSION),
-        None,
-    );
-    application.connect_handle_local_options({
-        let launch = launch.clone();
-        move |_, options| local_options(options, &launch)
-    });
-    application.connect_activate(move |application| activated(application, &launch));
+    program::connect_activate(&application, activated);
     application
 }
 
-/// What the options ask before the application starts: the version, or a
-/// window, for which the settings are opened now.
-fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<glib::ExitCode> {
-    if options.contains("version") {
-        glib::g_print!("atomos-sound-recorder {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
-    let opened = match settings::open(SCHEMA) {
-        Ok(opened) => opened,
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
-            return ControlFlow::Break(glib::ExitCode::FAILURE);
-        }
-    };
-    launch.replace(Some(opened));
-    ControlFlow::Continue(())
-}
-
-/// The window, shown again where it is open; made in the size it last
-/// closed in, shown and its list read after its first frame where it is
-/// not.
-fn activated(application: &adw::Application, launch: &Launch) {
+/// The window, shown again where it is open; made, shown and its list read
+/// after its first frame where it is not. The kit gives it the size it
+/// last closed in.
+fn activated(application: &adw::Application, settings: &gio::Settings) {
     if let Some(window) = application.active_window() {
         window.present();
         return;
     }
-    if let Some(settings) = launch.borrow().as_ref() {
-        let places = Places::of_user(recorder_settings::recordings_folder(settings));
-        let window = Window::new(application, settings, &places, devices::SESSION);
-        window::remembered(&window, settings);
-        window.present();
-        glib::idle_add_local_once(glib::clone!(
-            #[weak]
-            window,
-            move || window.load()
-        ));
-    }
+    let places = Places::of_user(recorder_settings::recordings_folder(settings));
+    let window = Window::new(application, settings, &places, devices::SESSION);
+    window.present();
+    glib::idle_add_local_once(glib::clone!(
+        #[weak]
+        window,
+        move || window.load()
+    ));
 }

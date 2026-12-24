@@ -35,9 +35,6 @@ pub const SUMMARY: Message =
 /// The primary menu's item that shows the about dialog.
 pub const ABOUT: Message = Message::new("_About Clocks");
 
-/// The option `--version`.
-pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
-
 /// The world face's "+" button: its tooltip and its accessible name.
 pub const ADD_WORLD_CLOCK: Message = Message::new("Add World Clock");
 /// The title of the alarm setup that adds an alarm, and the alarm face's
@@ -133,19 +130,6 @@ pub const EXPORT_LAPS: Message = Message::new("Export Laps");
 /// The toast where the laps could not be written to the file chosen.
 pub const LAPS_NOT_WRITTEN: Message = Message::new("The laps could not be written");
 
-/// The shortcuts dialog's first section.
-pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
-/// The help's shortcut.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
-/// The main menu's shortcut.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
-/// The shortcuts dialog's own shortcut.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
-/// Closing the window's shortcut (new in the port: upstream's dialog did
-/// not list it).
-pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close Window");
-/// Quitting's shortcut.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// The next section's shortcut.
 pub const SHORTCUT_NEXT: Message = Message::in_context(SHORTCUTS, "Go to the Next Section");
 /// The previous section's shortcut.
@@ -197,7 +181,6 @@ pub fn all() -> Vec<Message> {
         CLOCKS,
         SUMMARY,
         ABOUT,
-        OPTION_VERSION,
         ADD_WORLD_CLOCK,
         NEW_ALARM,
         NEW_TIMER,
@@ -245,12 +228,6 @@ pub fn all() -> Vec<Message> {
         LAPS_COPIED,
         EXPORT_LAPS,
         LAPS_NOT_WRITTEN,
-        SECTION_GENERAL,
-        SHORTCUT_HELP,
-        SHORTCUT_MENU,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_CLOSE,
-        SHORTCUT_QUIT,
         SHORTCUT_NEXT,
         SHORTCUT_PREVIOUS,
         SHORTCUT_WORLD,

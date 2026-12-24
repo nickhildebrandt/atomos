@@ -295,6 +295,41 @@ msgstr ""
 "  Launchpad Translations Administrators https://launchpad.net/~rosetta\n"
 "  Willem van der Colff https://launchpad.net/~wilalla"
 
+msgid "Print version information and exit"
+msgstr "Vertoon vrystellingsweergawe"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sleutelbordkortpaaie"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sluit af"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -403,9 +438,6 @@ msgstr ""
 
 msgid "_About Document Scanner"
 msgstr ""
-
-msgid "Show release version"
-msgstr "Vertoon vrystellingsweergawe"
 
 msgid "Searching for Scanners…"
 msgstr "Soek tans vir skandeerders…"
@@ -537,10 +569,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skandeer tans"
 
@@ -551,26 +579,6 @@ msgstr "Dokument wysiging"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumentbestuurder"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -614,10 +622,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

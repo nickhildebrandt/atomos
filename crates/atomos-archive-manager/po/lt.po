@@ -212,6 +212,41 @@ msgstr ""
 "Žygimantas Beručka\n"
 "Aurimas Černius"
 
+msgid "Print version information and exit"
+msgstr "Rodyti versiją"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -354,9 +389,6 @@ msgstr "Sukurti paskirties aplanką neklausiant patvirtinimo"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Naudoti pranešimų sistemą pranešti apie veiksmo užbaigimą"
-
-msgid "Show version"
-msgstr "Rodyti versiją"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -663,26 +695,6 @@ msgstr "_Atverti archyvą"
 
 msgid "Archive not found"
 msgstr "Archyvas nerastas."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Esmė"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Rodyti žinyną"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klaviatūros trumpiniai"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Užverti langą"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Išeiti"
 
 msgctxt "shortcut window"
 msgid "Archive"

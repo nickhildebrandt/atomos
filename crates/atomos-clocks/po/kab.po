@@ -535,6 +535,41 @@ msgstr ""
 "  tasutlelli17 https://launchpad.net/~tafziri13\n"
 "  ButterflyOfFire"
 
+msgid "Print version information and exit"
+msgstr "Siggez talɣut n lqem syen ffeɣ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Inegzumen n unasiw"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken-d tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ldi umuɣ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Sken-d ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel iccer"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -643,9 +678,6 @@ msgstr "Timrilin i yimakuden n umaḍal, tingedwiyin, akrunumetr akked umakud"
 
 msgid "_About Clocks"
 msgstr "Ɣef Timrilin (_A)"
-
-msgid "Print version information and exit"
-msgstr "Siggez talɣut n lqem syen ffeɣ"
 
 msgid "Edit Timer"
 msgstr ""
@@ -795,30 +827,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Amatu"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Sken-d tallalt"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Ldi umuɣ"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Inegzumen n unasiw"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ffeɣ"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

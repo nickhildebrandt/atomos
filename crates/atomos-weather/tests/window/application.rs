@@ -10,20 +10,29 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_weather::application;
+use atomos_desktop_testkit::window_state;
+use atomos_weather::application::{self, PROGRAM};
 use atomos_weather::window::Window;
 
 use crate::service::{Answer, fake};
-use crate::{drained, fresh_settings, registered, said, test};
+use crate::{drained, fresh_settings, registered, said, sources, test};
+
+/// The tests of the application before anything gave it its settings.
+pub(crate) fn unlaunched_tests() -> Vec<Test> {
+    vec![test(
+        "before_the_command_line_nothing_opens",
+        before_the_command_line,
+    )]
+}
 
 /// The tests of the application.
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
-        test(
-            "before_the_command_line_nothing_opens",
-            before_the_command_line,
-        ),
         test("the_application_runs_and_quits", runs),
+        test(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
         test("resources_that_do_not_register_are_said", unregistered),
         test(
             "refused_translations_leave_the_messages_english",
@@ -66,12 +75,21 @@ fn windows(application: &adw::Application) -> Vec<Window> {
 /// Before the command line has opened the settings, an activation and the
 /// search provider's actions open no window.
 fn before_the_command_line() {
-    let application = alone();
+    let application = application::application(&sources());
+    // An identifier of its own: the target's application, which a launch
+    // would have given its settings, holds the program's on the bus.
+    application.set_application_id(Some("de.ts13.atomos.Weather.Unlaunched"));
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     application.activate();
     application.activate_action("show-place", Some(&"current".to_variant()));
     application.activate_action("show-search", Some(&"oslo".to_variant()));
     drained();
     assert_eq!(windows(&application), Vec::<Window>::new());
+    // Not finalised while it is registered, as a program's application is
+    // not either.
+    std::mem::forget(application);
 }
 
 /// The program's run: its window, the same window for a second
@@ -119,12 +137,27 @@ fn unregistered() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn translations() {
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_weather::messages::translated(atomos_weather::messages::WEATHER),
         "Weather"
     );
-    application::translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+}
+
+/// The main window opens at the size the last one closed at, which the
+/// kit keeps in the settings (R23.13).
+fn reopened() {
+    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    let application = alone();
+    let settings = fresh_settings();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            Window::new(&application, &settings, &sources()).upcast()
+        }),
+        Vec::<String>::new()
+    );
+    drained();
 }
 
 /// The program, run with `arguments` and the environment's settings.

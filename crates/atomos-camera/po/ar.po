@@ -150,6 +150,41 @@ msgstr ""
 "عمار\n"
 "أحمد النجماوي"
 
+msgid "Print version information and exit"
+msgstr "اعرض رقم الإصدار ثم اخرُج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "أظهِر الاختصارات"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "افتح التفضيلات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr "ال_تفضيلات"
 
@@ -316,37 +351,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "عام"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "أظهِر الاختصارات"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "القائمة الرئيسية"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "افتح التفضيلات"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "أغلٍق النافذة"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "اخرج"
 
 msgctxt "shortcut window"
 msgid "Camera"

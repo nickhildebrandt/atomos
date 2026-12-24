@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Юрій Чорноіван, 2023"
 
+msgid "Print version information and exit"
+msgstr "Вивести інформацію про версію та вийти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Показати клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показати довідку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Головне меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Відкрити налаштування"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрити вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти з програми"
+
 msgid "_Preferences"
 msgstr "_Налаштування"
 
@@ -322,37 +357,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Загальне"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Показати клавіатурні скорочення"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Головне меню"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Відкрити налаштування"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Закрити вікно"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Вийти з програми"
 
 msgctxt "shortcut window"
 msgid "Camera"

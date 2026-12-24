@@ -378,6 +378,41 @@ msgstr "Миёнбурҳои клавиатура"
 msgid "translator-credits"
 msgstr ""
 
+msgid "Print version information and exit"
+msgstr "Иттилооти версияро намоиш диҳед ва бароед"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Миёнбурҳои клавиатура"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Тарк кардан"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -484,10 +519,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr ""
 
-#, fuzzy
-msgid "Display version number"
-msgstr "Равшании дисплей"
-
 msgid "List possible panel names and exit"
 msgstr "Пайванд гузоштани номҳои эҳтимолии наворҳо ва баромад"
 
@@ -505,10 +536,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -517,27 +544,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

@@ -218,6 +218,41 @@ msgstr ""
 "Skicka synpunkter på översättningen till\n"
 "."
 
+msgid "Print version information and exit"
+msgstr "Visa version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Huvudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Skapa målmapp utan att fråga efter bekräftelse"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Använd aviseringssystemet för att meddela om åtgärdens slutförande"
-
-msgid "Show version"
-msgstr "Visa version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -663,26 +695,6 @@ msgstr "_Öppna arkivet"
 
 msgid "Archive not found"
 msgstr "Arkivet hittades inte"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allmänt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tangentbordsgenvägar"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Stäng fönster"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avsluta"
 
 msgctxt "shortcut window"
 msgid "Archive"
