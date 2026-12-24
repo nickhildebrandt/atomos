@@ -286,6 +286,45 @@ mod tests {
         assert!(leaked.as_raw_fd() > 2);
     }
 
+    /// A child starts with no signal blocked, though the thread that spawns
+    /// it blocks one, as a program holding the event loop's `Signals` does.
+    ///
+    /// Verifies: decision 0149's amendment of 2026-12-23 (a program that
+    /// holds the source starts its children by `pidfd_spawn`, which
+    /// empties the mask). Technique: state transition, the parent's mask
+    /// set before the spawn. Oracle: observation, the child's own
+    /// `SigBlk:` line.
+    #[test]
+    fn a_child_starts_with_no_signal_blocked_though_its_parent_blocks_one() {
+        use atomos_syscall_process::process::Signal;
+
+        use crate::signal::{Masking, SignalSet, pthread_sigmask};
+        let term = SignalSet::empty().with(Signal::TERM).expect("a set");
+        let before = pthread_sigmask(Masking::Block, term).expect("blocked");
+        let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let started = pidfd_spawn(
+            c"/bin/cat",
+            &[c"cat", c"/proc/self/status"],
+            &[],
+            &[Descriptor {
+                source: theirs.as_fd(),
+                number: 1,
+            }],
+        );
+        // The thread's mask as it was, before anything is asserted.
+        pthread_sigmask(Masking::Unblock, term.without(before)).expect("restored");
+        let child = started.expect("started");
+        drop(theirs);
+        let mut said = String::new();
+        ours.read_to_string(&mut said).expect("read");
+        assert_eq!(ended(&child), ChildStatus::Exited(0));
+        let blocked = said
+            .lines()
+            .find_map(|line| line.strip_prefix("SigBlk:"))
+            .expect("the child's mask");
+        assert_eq!(u64::from_str_radix(blocked.trim(), 16), Ok(0), "{said}");
+    }
+
     /// The child `pidfd_spawn` starts, through its hand-written declaration,
     /// has exactly the environment and arguments it was handed.
     ///
