@@ -34,7 +34,7 @@ use super::{
     Area, CONTRIBUTING, Cell, DIRECTORY, Index, PLACES, README, Row, SOURCES, Vocabulary, areas,
     is_requirement, tables, text,
 };
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-1";
@@ -493,6 +493,9 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every requirement is a row of its area's page in rule 1's form, its id given once",
     class: Class::Positive,
     set: Set::Lint,
+    // A requirement's page against every other page and the index: one
+    // id given once across the tree.
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

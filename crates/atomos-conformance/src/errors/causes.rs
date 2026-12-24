@@ -34,7 +34,7 @@ use syn::visit::Visit;
 
 use super::{Place, judged};
 use crate::syntax::{is_rust, place, unraw};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-6";
@@ -55,6 +55,10 @@ pub(crate) const CAUSES: Rule = Rule {
     // from the syntax tree, against the paragraph's form: the cause once.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

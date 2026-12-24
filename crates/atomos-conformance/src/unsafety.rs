@@ -44,7 +44,7 @@ use std::collections::BTreeMap;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-UNSAFE-1";
@@ -155,6 +155,7 @@ pub(crate) const RULE: Rule = Rule {
     // the property of §3 itself.
     class: Class::Security,
     set: Set::Unsafe,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
@@ -594,7 +595,7 @@ fn file(path: &str, text: &str, counted: &Counted) -> Vec<Finding> {
 /// The finding that `tree` holds no Rust file of the crates for `rule` to
 /// read, where it holds none: nothing to read is no pass (D8).
 pub(crate) fn unread(tree: &Tree, rule: &'static str) -> Option<Finding> {
-    let crates = tree.under(&["crates/"]).any(|(path, _)| is_rust(path));
+    let crates = tree.holds_any(&["crates/"], is_rust);
     (!crates).then(|| Finding {
         path: "crates/".to_owned(),
         line: 0,
