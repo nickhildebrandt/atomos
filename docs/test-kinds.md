@@ -203,3 +203,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-qr | yes | yes | yes | yes |
 | atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |
 | atomos-pipewire | yes | yes | yes | yes |
+| atomos-recovery | yes | yes | yes | yes |
