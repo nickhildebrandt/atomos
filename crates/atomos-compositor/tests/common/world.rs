@@ -2,9 +2,16 @@
 
 //! A session and a Wayland client of it in one thread: the client speaks
 //! the protocol through `wayland-client`, the session runs its frames on
-//! its screen's clock -- the real one, or a [`Stepped`] one a test that
-//! counts frames moves --, and the screen -- headless, unless a test brings
-//! its own -- is read back.
+//! the clock of its screen, and the screen -- headless, unless a test
+//! brings its own -- is read back.
+//!
+//! A headless world's screen presents on a clock the test moves
+//! ([`Stepped`]), which the world moves on to each time the session names
+//! as its next ([`World::until`]): what it draws when follows from the
+//! steps the test takes alone, never from how fast the machine runs them,
+//! and nothing waits for real time to pass. A world on a screen a test
+//! brings runs on that screen's clock, unless the test hands it the
+//! stepped clock the screen reads ([`World::stepped_by`]).
 
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
@@ -17,7 +24,6 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{Screen, Seat, Session};
-use atomos_compositor::time::{Clock, Monotonic};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -66,6 +72,30 @@ pub(crate) fn whole() -> Rectangle<Logical> {
 /// The longest a test waits for anything: the session, in the test's own
 /// thread, answers.
 const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// How many steps in a row [`World::step`] lets the session name a time
+/// its clock already reached: work due at one instant takes a few turns at
+/// the most, a frame and its presentation.
+const UNMOVED_STEPS: u32 = 64;
+
+/// A headless screen of `width` x `height` at `refresh_millihertz` on a
+/// stepped clock of its own, its vertical blanks falling on the clock's
+/// start; and the clock, for the world the screen's session serves
+/// ([`World::stepped_by`]).
+pub(crate) fn stepped_headless(
+    width: u32,
+    height: u32,
+    refresh_millihertz: u32,
+) -> (Headless, Stepped) {
+    let clock = Stepped::new();
+    let screen = Headless::new(
+        atomos_graphics::Size { width, height },
+        refresh_millihertz,
+        clock.clone(),
+    )
+    .expect("a headless screen");
+    (screen, clock)
+}
 
 /// An empty memfd, as a client makes a pool's file: the only kind of file
 /// the compositor takes as a pool.
@@ -196,6 +226,9 @@ pub(crate) struct World<S: Screen = Headless> {
     /// The clock the session's screen reads, where the test moves it: the
     /// session's deadlines are reached by moving it there, not waited for.
     stepped: Option<Stepped>,
+    /// How many steps in a row found the session's time already reached
+    /// ([`World::step`]).
+    unmoved: u32,
 }
 
 /// A window of the client: its surface, roles and buffer.
@@ -215,45 +248,25 @@ impl World {
         Self::sized(WIDTH, HEIGHT, refresh_millihertz)
     }
 
-    /// A world as [`World::new`] makes it, its screen on a clock the test
-    /// moves ([`Stepped`]): every deadline the session names is reached by
-    /// moving the clock there.
-    pub(crate) fn stepped(refresh_millihertz: u32) -> Self {
-        let clock = Stepped::new();
-        let mut world = Self::headless(WIDTH, HEIGHT, refresh_millihertz, None, clock.clone());
-        world.stepped = Some(clock);
-        world
-    }
-
     /// A headless session of `width` x `height` at `refresh_millihertz`,
     /// and a client as [`World::new`] makes it.
     pub(crate) fn sized(width: u32, height: u32, refresh_millihertz: u32) -> Self {
-        Self::headless(width, height, refresh_millihertz, None, Monotonic)
+        Self::headless(width, height, refresh_millihertz, None)
     }
 
     /// A headless session of the tests' size at 60 Hz on `seat`, logind's,
     /// and a client as [`World::new`] makes it.
     pub(crate) fn on_seat(seat: Seat) -> Self {
-        Self::headless(WIDTH, HEIGHT, 60_000, Some(seat), Monotonic)
+        Self::headless(WIDTH, HEIGHT, 60_000, Some(seat))
     }
 
     /// A headless session of `width` x `height` at `refresh_millihertz` on
-    /// `clock`, on `seat` where it is logind's, and a client.
-    fn headless(
-        width: u32,
-        height: u32,
-        refresh_millihertz: u32,
-        seat: Option<Seat>,
-        clock: impl Clock + 'static,
-    ) -> Self {
-        let screen = Headless::new(
-            atomos_graphics::Size { width, height },
-            refresh_millihertz,
-            clock,
-        )
-        .expect("a headless screen");
+    /// a stepped clock of its own, on `seat` where it is logind's, and a
+    /// client.
+    fn headless(width: u32, height: u32, refresh_millihertz: u32, seat: Option<Seat>) -> Self {
+        let (screen, clock) = stepped_headless(width, height, refresh_millihertz);
         let session = Session::new(screen, us(), seat).expect("a session");
-        Self::serving(session)
+        Self::serving(session).stepped_by(clock)
     }
 
     /// The screen's pixel at `x`, `y`, as RGBA.
@@ -276,13 +289,11 @@ impl<S: Screen> World<S> {
         Self::of_client(session, connection, queue)
     }
 
-    /// `session`, whose screen reads `clock`, and a client as
-    /// [`World::new`] makes it: the session's deadlines are reached by
-    /// moving `clock` there.
-    pub(crate) fn serving_stepped(session: Session<S>, clock: Stepped) -> Self {
-        let mut world = Self::serving(session);
-        world.stepped = Some(clock);
-        world
+    /// The world, its session's screen reading `clock`: the session's
+    /// deadlines are reached by moving `clock` there.
+    pub(crate) fn stepped_by(mut self, clock: Stepped) -> Self {
+        self.stepped = Some(clock);
+        self
     }
 
     /// `session` made a kiosk's as `kiosk` says, and a client connected to
@@ -304,6 +315,7 @@ impl<S: Screen> World<S> {
             queue,
             told: Told::default(),
             stepped: None,
+            unmoved: 0,
         };
         world.introduce();
         world
@@ -371,6 +383,39 @@ impl<S: Screen> World<S> {
         self.queue.handle()
     }
 
+    /// The stepped clock the session's screen reads, where it does.
+    pub(crate) fn stepped(&self) -> Option<Stepped> {
+        self.stepped.clone()
+    }
+
+    /// Moves the stepped clock on to the next time the session names as its
+    /// own -- a frame, its presentation, a list to show -- and does there
+    /// only what is due, as its own loop does with no client and no input
+    /// to wake it: whether it named one. A session that names none while
+    /// something still moves would sleep for ever; one that names a time
+    /// already reached, turn after turn, and does nothing there would spin
+    /// for ever: after [`UNMOVED_STEPS`] such steps in a row, it fails.
+    pub(crate) fn step(&mut self) -> bool {
+        let clock = self.stepped().expect("a world on a stepped clock");
+        let Some(deadline) = self.session.deadline() else {
+            return false;
+        };
+        self.unmoved = if deadline > clock.now() {
+            0
+        } else {
+            self.unmoved + 1
+        };
+        assert!(
+            self.unmoved < UNMOVED_STEPS,
+            "the session names {deadline} again and again and does nothing there"
+        );
+        clock.reach(deadline);
+        self.session
+            .advance(clock.now())
+            .expect("the session's frame");
+        true
+    }
+
     /// One exchange: the client's requests to the session, the session's
     /// work due now, its events back to the client.
     pub(crate) fn pump(&mut self) {
@@ -394,18 +439,18 @@ impl<S: Screen> World<S> {
         }
     }
 
-    /// Pumps until `done` holds, sleeping until the session's next deadline
-    /// between pumps; panics after the harness's patience, naming `what`.
+    /// Pumps until `done` holds, resting between pumps ([`World::rest`]);
+    /// panics after the harness's patience, naming `what`.
     pub(crate) fn until(&mut self, done: impl Fn(&Told) -> bool, what: &str) {
-        self.wait(|world| done(&world.told), what);
+        self.pumped_until(|world| done(&world.told), what);
     }
 
     /// Pumps until `done` holds of the session, as [`World::until`] waits.
     pub(crate) fn until_session(&mut self, done: impl Fn(&Session<S>) -> bool, what: &str) {
-        self.wait(|world| done(&world.session), what);
+        self.pumped_until(|world| done(&world.session), what);
     }
 
-    fn wait(&mut self, done: impl Fn(&Self) -> bool, what: &str) {
+    fn pumped_until(&mut self, done: impl Fn(&Self) -> bool, what: &str) {
         let start = Instant::now();
         loop {
             self.pump();
@@ -413,20 +458,7 @@ impl<S: Screen> World<S> {
                 return;
             }
             assert!(start.elapsed() < PATIENCE, "waited in vain for {what}");
-            match (&self.stepped, self.session.deadline()) {
-                (Some(clock), Some(deadline)) => clock.reach(deadline),
-                (_, deadline) => {
-                    let wait = deadline.map_or(Duration::from_millis(2), |deadline| {
-                        Duration::from_micros(u64::try_from(deadline - self.now_us()).unwrap_or(0))
-                            .min(Duration::from_millis(2))
-                    });
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): what a client sent and the session's next deadline, pumped for every 2 ms in a session the test runs in its own thread; the event would be the session's own loop, its display's descriptor and a timer at its deadline"
-                    )]
-                    thread::sleep(wait);
-                }
-            }
+            self.rest();
         }
     }
 
@@ -448,6 +480,37 @@ impl<S: Screen> World<S> {
                 u64::try_from(deadline_us - self.now_us()).unwrap_or(0),
             )),
         }
+    }
+
+    /// Waits until the session's next deadline -- on a stepped clock, moved
+    /// on to it at once: nothing else is due before it, so no time passes
+    /// between that the session could tell -- or, where it names none, a
+    /// little for what a client or another thread sends, the time standing.
+    /// So while a peer's answer is on its way -- an input method's, a
+    /// bus's --, the stepped clock runs on from deadline to deadline as fast
+    /// as the session meets them: a test may judge what the session did
+    /// with an answer, never how much of its time passed before it came.
+    pub(crate) fn rest(&mut self) {
+        let deadline = self.session.deadline();
+        if let (Some(clock), Some(deadline)) = (&self.stepped, deadline) {
+            clock.reach(deadline);
+            return;
+        }
+        let wait = deadline.map_or(Duration::from_millis(2), |deadline| {
+            Duration::from_micros(u64::try_from(deadline - self.now_us()).unwrap_or(0))
+                .min(Duration::from_millis(2))
+        });
+        Self::wait(wait);
+    }
+
+    /// Lets `duration` pass on the thread, for what a client or another
+    /// thread sends meanwhile ([`World::rest`]).
+    fn wait(duration: Duration) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): what a client or another thread sends, waited for 2 ms at the most where the session names no deadline or runs on the monotonic clock; the event would be the session's own loop, its display's descriptor and a timer at its deadline"
+        )]
+        thread::sleep(duration);
     }
 
     /// Hands the session `event`, and pumps.

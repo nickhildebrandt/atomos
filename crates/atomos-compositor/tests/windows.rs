@@ -16,6 +16,9 @@ use atomos_compositor::desktop::{
     ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, ShellChange, Side, Snap,
     WindowNumber,
 };
+use atomos_compositor::headless::Headless;
+use atomos_compositor::session::{Head, Rendered, Screen, Session};
+use atomos_motion::Curve;
 use atomos_testkit::floats;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
@@ -23,6 +26,7 @@ use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 
+use common::clock::Stepped;
 use common::desktop::{active, held};
 use common::world::{HEIGHT, WIDTH, Window, World, background};
 
@@ -66,7 +70,7 @@ const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
 /// draw are counted at the times the session's deadlines name, whatever
 /// the machine's load.
 fn with_seat() -> (World, WlSeat) {
-    let mut world = World::stepped(60_000);
+    let mut world = World::new(60_000);
     let (seat, _keyboard, _pointer) = world.seat();
     world.told.take_heard();
     (world, seat)
@@ -148,7 +152,7 @@ fn overview_settled(world: &mut World, open: bool) {
 
 /// Waits until a frame shows every change made so far, and nothing
 /// moves any more.
-fn settled(world: &mut World) {
+fn settled<S: Screen>(world: &mut World<S>) {
     world.until_session(
         |session| !session.desktop().is_damaged() && !session.desktop().is_animating(),
         "the frame drawn",
@@ -1466,46 +1470,34 @@ fn a_window_minimised_while_it_is_dragged_is_let_go_untiled() {
 const KEY_ENTER: u32 = 28;
 
 /// Drives the session as its own loop does with no client and no input to
-/// wake it -- its clock at each deadline it names, then doing only the
-/// work due -- until the overview's progress is `end`, or two seconds
-/// passed; answers each frame that showed a change -- its progress, its
-/// time and whether the window of `pointed` was highlighted at it --, in
-/// order. A session that names no deadline while the passage still moves
-/// would sleep for ever: that ends the drive at once.
-fn passage_alone(
-    world: &mut World,
+/// wake it -- the stepped clock moved on to each time it names, and only
+/// the work due done there ([`World::step`]) -- until the overview's
+/// progress is `end`, or [`DRIVEN_US`] passed on the clock; answers each
+/// frame drawn -- its progress, its time and whether the window of
+/// `pointed` was highlighted at it --, in order. A session that names no
+/// time while the passage still moves would sleep for ever: that ends the
+/// drive at once.
+fn passage_alone<S: Screen>(
+    world: &mut World<S>,
     end: f64,
     pointed: Option<&wayland_server::backend::ObjectId>,
 ) -> Vec<Frame> {
-    let start = world.now_us();
+    let until_us = world.now_us() + DRIVEN_US;
     let mut drawn = Vec::new();
-    let mut last = world.session.desktop().overview_progress();
-    let mut turns = 0;
-    while world.now_us() - start < 2_000_000 {
-        let Some(deadline) = world.session.deadline() else {
-            break;
-        };
-        turns += 1;
-        assert!(turns <= TURNS, "{}", stuck(deadline));
-        world.reach(deadline);
-        let now_us = world.now_us();
-        world.session.advance(now_us).expect("the session's frame");
+    let mut last = world.session.desktop().frame_time_us();
+    while world.now_us() < until_us && world.step() {
         let desktop = world.session.desktop();
+        if desktop.frame_time_us() == last {
+            continue;
+        }
+        last = desktop.frame_time_us();
         let progress = desktop.overview_progress();
         let highlighted = pointed.is_some() && desktop.overview_highlighted() == pointed;
-        #[expect(clippy::float_cmp, reason = "a frame drew the same value, or another")]
-        if progress != last
-            || drawn
-                .last()
-                .is_some_and(|frame: &Frame| frame.lit != highlighted)
-        {
-            drawn.push(Frame {
-                progress,
-                at_us: desktop.frame_time_us(),
-                lit: highlighted,
-            });
-            last = progress;
-        }
+        drawn.push(Frame {
+            progress,
+            at_us: last,
+            lit: highlighted,
+        });
         #[expect(clippy::float_cmp, reason = "the passage ends exactly at its end")]
         if progress == end && (pointed.is_none() || highlighted) {
             break;
@@ -1514,12 +1506,16 @@ fn passage_alone(
     drawn
 }
 
+/// The longest [`passage_alone`] drives a session, in microseconds of its
+/// clock: ten passages' time.
+const DRIVEN_US: i64 = 10 * ANIMATION_US;
+
 /// A frame [`passage_alone`] saw drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Frame {
     /// How far the overview was open.
     progress: f64,
-    /// Its predicted presentation, in microseconds of `CLOCK_MONOTONIC`.
+    /// Its predicted presentation, in microseconds of the session's clock.
     at_us: i64,
     /// Whether the window pointed at was highlighted.
     lit: bool,
@@ -1532,9 +1528,8 @@ fn progress(drawn: &[Frame]) -> Vec<f64> {
 
 /// The Super key pressed and let go alone, handed to the session as its
 /// devices hand it on and nothing else done -- no client's event read, no
-/// frame drawn; answers when it was let go, in microseconds of
-/// `CLOCK_MONOTONIC`.
-fn super_alone(world: &mut World) -> i64 {
+/// frame drawn; answers when it was let go, on the session's clock.
+fn super_alone<S: Screen>(world: &mut World<S>) -> i64 {
     use atomos_compositor::input::Event;
     for pressed in [true, false] {
         let time_us = world.now_us();
@@ -1550,76 +1545,313 @@ fn super_alone(world: &mut World) -> i64 {
     world.now_us()
 }
 
-/// The refresh interval of the tests' output at 60 Hz, in microseconds.
+/// The refresh interval of the tests' output at 60 Hz, in microseconds,
+/// as the frame clock rounds it.
 const REFRESH_US: i64 = 16_667;
 
-/// The turns of the session a test's loop of frames takes at most: some
-/// six times the frames of its two seconds at 60 Hz. On the clock the test
-/// moves, a turn that leaves the session's deadline where the clock already
-/// is moves nothing, and the loop would turn without end (the frame
-/// clock's deadline at a blank equal to now, 2026-12-23).
-const TURNS: usize = 720;
-
-/// What a loop of frames says when it ran out of turns.
-fn stuck(deadline: i64) -> String {
-    format!(
-        "the session turned {TURNS} times without its frames ending, its deadline at {deadline} us"
-    )
+/// The passage from `from` to `to` as the frames show it that are
+/// presented a refresh apart from the first: each frame's progress, the
+/// first's `from`, on the motion's curve, until the frame at or past its
+/// duration, which shows `to`. Computed as the desktop computes it, so
+/// that a frame shows exactly what this says.
+fn passage(from: f64, to: f64) -> Vec<f64> {
+    let at = |elapsed_us: i64| from + (to - from) * Curve::Move.at(share(elapsed_us));
+    let refreshes = (ANIMATION_US + REFRESH_US - 1) / REFRESH_US;
+    (0..=refreshes)
+        .map(|refresh| at(refresh * REFRESH_US))
+        .collect()
 }
 
-/// The frames the overview's passage is drawn in, as a passage and not a
-/// jump: one at each refresh its duration reaches at 60 Hz, twelve of the
-/// desktop's one 200 ms, the last at its end. On the clock the test moves
-/// none is missed, however loaded the machine; a passage that stalls
-/// draws one, and one that jumps two.
-fn passage_frames() -> usize {
-    usize::try_from((ANIMATION_US + REFRESH_US - 1) / REFRESH_US).expect("a count of frames")
+/// The time of each frame of `drawn` after the one before it.
+fn spacing(drawn: &[Frame]) -> Vec<i64> {
+    drawn
+        .windows(2)
+        .map(|pair| pair[1].at_us - pair[0].at_us)
+        .collect()
 }
 
 #[test]
 fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session() {
     // Before, the passage drew its first frame and stopped until a client
     // or the pointer woke the loop: Super showed nothing, then the
-    // overview at once (the owner, on the laptop, 2026-12-22).
+    // overview at once (the owner, on the laptop, 2026-12-22). Technique:
+    // state transition on the test's clock; oracle: the passage computed
+    // as the motion's curve says, frame by frame.
     let (mut world, _seat) = with_seat();
     let _window = world.shown(100, 80, RED);
     settled(&mut world);
+    assert_eq!(world.session.clock().refresh_interval_us(), REFRESH_US);
     let let_go_us = super_alone(&mut world);
-    let frames = passage_alone(&mut world, 1.0, None);
-    let opening = progress(&frames);
-    println!("the overview opening, each frame's progress: {opening:?}");
-    // The passage starts at its first frame's presentation, which shows
-    // its start, as a Clutter timeline's first frame does: at the next
-    // vertical blank after the key let go, on the refresh's grid. The
-    // first frame that moves comes a refresh later; a frame clock left
-    // idle, or a frame waiting for anything else, misses it, though the
-    // passage counts from its first frame whenever that comes.
-    let first = frames.first().expect("a frame drawn");
-    let latency_us = first.at_us - let_go_us;
-    println!("the overview's first frame that moves, from Super let go: {latency_us} us");
-    assert_eq!(latency_us, 2 * REFRESH_US, "{latency_us} us");
-    assert_eq!(opening.last().copied(), Some(1.0), "{opening:?}");
-    // The first frame that moves shows a refresh of the passage, not more:
-    // the passage's time counts from a frame presented, never from before
-    // it; every frame after moves on, and it is drawn as a passage, not a
-    // jump.
-    assert!(opening[0] > 0.0 && opening[0] < 0.3, "{opening:?}");
+    let opening = passage_alone(&mut world, 1.0, None);
+    println!("the overview opening: {opening:?}");
+    // The passage starts at its first frame, which shows its start, as a
+    // Clutter timeline's first frame does: the session draws it at once,
+    // for the next vertical blank. How long that takes on a machine is
+    // the hardware harness's `overview` claim (decision 0263).
+    let first = opening.first().expect("a frame drawn");
     assert!(
-        opening.windows(2).all(|pair| pair[0] < pair[1]),
+        (1..=REFRESH_US).contains(&(first.at_us - let_go_us)),
+        "{opening:?} from {let_go_us}"
+    );
+    // Every frame after it is drawn for the next refresh, with nothing to
+    // wake the session but the times it names, and moves on by a refresh
+    // of the passage until its end: a passage, never a jump.
+    assert!(
+        spacing(&opening).iter().all(|gap| *gap == REFRESH_US),
         "{opening:?}"
     );
-    assert_eq!(opening.len(), passage_frames(), "{opening:?}");
+    assert_eq!(progress(&opening), passage(0.0, 1.0));
     assert!(!world.session.desktop().is_animating());
     // Left, it runs back to its end on its own as well.
     super_alone(&mut world);
-    let leaving = progress(&passage_alone(&mut world, 0.0, None));
-    println!("the overview leaving, each frame's progress: {leaving:?}");
-    assert_eq!(leaving.last().copied(), Some(0.0), "{leaving:?}");
+    let leaving = passage_alone(&mut world, 0.0, None);
+    println!("the overview leaving: {leaving:?}");
     assert!(
-        leaving.windows(2).all(|pair| pair[0] > pair[1]),
+        spacing(&leaving).iter().all(|gap| *gap == REFRESH_US),
         "{leaving:?}"
     );
-    assert_eq!(leaving.len(), passage_frames(), "{leaving:?}");
+    assert_eq!(progress(&leaving), passage(1.0, 0.0));
+}
+
+/// A headless screen on a stepped clock whose drawing of a frame takes the
+/// time `costs` names, frame by frame -- none once they are used up --,
+/// as a GPU slower than a refresh draws: each frame is presented at the
+/// first vertical blank after its drawing ends, as the headless screen
+/// presents, and kept.
+#[derive(Debug)]
+struct Costly {
+    inner: Headless,
+    clock: Stepped,
+    costs: std::collections::VecDeque<i64>,
+    /// When each frame drawn was presented.
+    shown: Vec<i64>,
+}
+
+impl Screen for Costly {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
+    fn heads(&self) -> Vec<Head> {
+        self.inner.heads()
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut atomos_compositor::desktop::Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, atomos_compositor::session::Error> {
+        self.clock
+            .advance(self.costs.pop_front().unwrap_or_default());
+        let rendered = self.inner.render(head, desktop, area, interval_us)?;
+        if let Rendered::Shown(at_us) = rendered {
+            self.shown.push(at_us);
+        }
+        Ok(rendered)
+    }
+
+    fn painted(&self, head: usize) -> atomos_compositor::scene::Painted {
+        self.inner.painted(head)
+    }
+
+    fn is_busy(&self, head: usize) -> bool {
+        self.inner.is_busy(head)
+    }
+
+    fn blank(&mut self) -> Result<(), atomos_compositor::session::Error> {
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
+    }
+}
+
+/// A world as [`with_seat`] makes it, whose screen draws at `costs`
+/// ([`Costly`]) from the frame after the window's first on.
+fn with_costly_screen(costs: &[i64]) -> (World<Costly>, WlSeat, Window) {
+    let (inner, clock) = common::world::stepped_headless(WIDTH, HEIGHT, 60_000);
+    let screen = Costly {
+        inner,
+        clock: clock.clone(),
+        costs: std::collections::VecDeque::new(),
+        shown: Vec::new(),
+    };
+    let session = Session::new(screen, common::keyboard::us(), None).expect("a session");
+    let mut world = World::serving(session).stepped_by(clock);
+    let (seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, RED);
+    settled(&mut world);
+    world.told.take_heard();
+    world.session.screen().costs = costs.iter().copied().collect();
+    world.session.screen().shown.clear();
+    (world, seat, window)
+}
+
+/// The progress each frame of `drawn` shows where the passage from `from`
+/// to `to` counts from `origin_us`, as the desktop computes it.
+fn counted_from(drawn: &[Frame], origin_us: i64, from: f64, to: f64) -> Vec<f64> {
+    drawn
+        .iter()
+        .map(|frame| from + (to - from) * Curve::Move.at(share(frame.at_us - origin_us)))
+        .collect()
+}
+
+#[test]
+fn a_first_frame_drawn_late_has_its_lateness_counted_out_and_no_frame_time_jumps() {
+    // The passage's first frame shows its start, which the screen shows
+    // already: it changes nothing. The next draws the overview anew, the
+    // costliest of its frames: drawn here in two and a half refreshes, it
+    // is presented blanks after the one it was predicted for. Technique:
+    // fault injection on the test's clock; oracle: the passage counted
+    // from its first frame, that frame's lateness counted out once it was
+    // presented, so that no frame's time moves on by what it missed.
+    let (mut world, _seat, _window) = with_costly_screen(&[0, 5 * REFRESH_US / 2]);
+    super_alone(&mut world);
+    let opening = passage_alone(&mut world, 1.0, None);
+    let shown = world.session.screen().shown.clone();
+    println!(
+        "the overview opening after a late first frame drawn: {opening:?}, presented at {shown:?}"
+    );
+    // Its first frame drew nothing: every other frame was presented.
+    assert_eq!(shown.len(), opening.len() - 1, "{opening:?} {shown:?}");
+    let (start, drawn) = opening.split_first().expect("frames drawn");
+    assert_eq!(start.progress, 0.0);
+    // The first frame drawn, a refresh into the passage, was presented
+    // two refreshes and more late.
+    let late_us = shown[0] - drawn[0].at_us;
+    assert_eq!(drawn[0].at_us - start.at_us, REFRESH_US, "{opening:?}");
+    assert!(late_us >= 2 * REFRESH_US, "{late_us} us");
+    // Every frame shows the passage counted from its first frame and that
+    // lateness counted out, to its end.
+    assert_eq!(
+        progress(drawn),
+        std::iter::once(counted_from(&drawn[..1], start.at_us, 0.0, 1.0)[0])
+            .chain(counted_from(&drawn[1..], start.at_us + late_us, 0.0, 1.0))
+            .collect::<Vec<f64>>()
+    );
+    assert_eq!(drawn.last().map(|frame| frame.progress), Some(1.0));
+    // The frame after the late one is drawn for its time counted from the
+    // late one's presentation, not for the refreshes that one missed.
+    assert_eq!(
+        drawn[1].progress,
+        Curve::Move.at(share(REFRESH_US + drawn[1].at_us - shown[0]))
+    );
+    // From it on, every frame is drawn for the refresh after the one
+    // before and presented a refresh after it: none skipped, none twice.
+    assert!(
+        spacing(&drawn[1..]).iter().all(|gap| *gap == REFRESH_US),
+        "{opening:?}"
+    );
+    assert!(
+        shown.windows(2).all(|pair| pair[1] - pair[0] == REFRESH_US),
+        "{shown:?}"
+    );
+    // What the screen still shows, pinned until roadmap M22.358 holds a
+    // commit to the blank it was aimed at: the frame clock, its estimate
+    // raised by the costly frame, aims the next frames two refreshes past
+    // the blank the screen, handing each on as it is drawn, shows them at
+    // -- the overview at 0.2297 at the late frame's presentation, at
+    // 0.7037 a refresh later. That block turns this red.
+    assert_eq!(
+        drawn[1].at_us - shown[1],
+        2 * REFRESH_US,
+        "{opening:?} {shown:?}"
+    );
+    assert!(
+        (drawn[0].progress - 0.2297).abs() < 1e-4 && (drawn[1].progress - 0.7037).abs() < 1e-4,
+        "{opening:?}"
+    );
+}
+
+/// The capture's flash in each frame from the capture on, its time and
+/// its opacity, until it is over, with nothing else to wake the session.
+fn flash_alone<S: Screen>(world: &mut World<S>) -> Vec<(i64, f32)> {
+    let until_us = world.now_us() + DRIVEN_US;
+    let mut drawn = Vec::new();
+    let mut last = world.session.desktop().frame_time_us();
+    while world.now_us() < until_us && world.step() {
+        let desktop = world.session.desktop();
+        if desktop.frame_time_us() == last {
+            continue;
+        }
+        last = desktop.frame_time_us();
+        let Some((_, colour)) = desktop.flash() else {
+            break;
+        };
+        drawn.push((last, colour.alpha));
+    }
+    drawn
+}
+
+#[test]
+fn a_capture_s_first_flash_frame_presented_late_has_its_lateness_counted_out() {
+    // Decision 0257: the flash counts its duration as the overview counts
+    // its move. Technique: fault injection on the test's clock, the
+    // flash's first frame drawn in two and a half refreshes; oracle: the
+    // fade's curve from that frame's time and its lateness.
+    use atomos_compositor::capture::{Asked, FLASH_US};
+    let (mut world, _seat, _window) = with_costly_screen(&[5 * REFRESH_US / 2]);
+    let now_us = world.now_us();
+    world
+        .session
+        .capture(
+            Asked {
+                area: None,
+                cursor: false,
+            },
+            now_us,
+        )
+        .expect("a picture");
+    let flash = flash_alone(&mut world);
+    let shown = world.session.screen().shown.clone();
+    println!("the flash: {flash:?}, presented at {shown:?}");
+    let (first_us, first) = flash[0];
+    assert_eq!(first, 1.0, "{flash:?}");
+    let late_us = shown[0] - first_us;
+    assert!(late_us >= 2 * REFRESH_US, "{late_us} us");
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        reason = "an opacity from 0 to 1, which a float holds, of spans far below 2^52"
+    )]
+    let opacity = |at_us: i64| {
+        (1.0 - Curve::Fade.at((at_us - first_us - late_us) as f64 / FLASH_US as f64)) as f32
+    };
+    assert_eq!(
+        flash[1..]
+            .iter()
+            .map(|(_, alpha)| *alpha)
+            .collect::<Vec<f32>>(),
+        flash[1..]
+            .iter()
+            .map(|(at_us, _)| opacity(*at_us))
+            .collect::<Vec<f32>>(),
+        "{flash:?}"
+    );
+    // It shows until its whole length passed after its first frame was
+    // seen, and not after.
+    let (last_us, _) = flash[flash.len() - 1];
+    assert!(last_us < first_us + late_us + FLASH_US, "{flash:?}");
+    assert!(
+        last_us + REFRESH_US >= first_us + late_us + FLASH_US,
+        "{flash:?}"
+    );
+}
+
+/// `elapsed_us` as a share of the desktop's one duration.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "spans of microseconds of an animation, far below 2^52"
+)]
+fn share(elapsed_us: i64) -> f64 {
+    elapsed_us as f64 / ANIMATION_US as f64
 }
 
 #[test]
@@ -1638,19 +1870,16 @@ fn super_pressed_mid_way_turns_the_passage_back_from_where_it_shows() {
     super_alone(&mut world);
     assert!(!world.session.desktop().is_overview_shown());
     // Until the next frame, the value shown stays; then it goes back from
-    // there, never jumping to the far end.
+    // there, never jumping to the far end, a refresh at a time.
     #[expect(clippy::float_cmp, reason = "the very value the last frame showed")]
     let held = world.session.desktop().overview_progress() == shown;
     assert!(held);
-    let leaving = progress(&passage_alone(&mut world, 0.0, None));
+    let leaving = passage_alone(&mut world, 0.0, None);
     assert!(
-        leaving[0] < shown && leaving[0] > shown - 0.3,
-        "{shown} {leaving:?}"
-    );
-    assert!(
-        leaving.windows(2).all(|pair| pair[0] > pair[1]),
+        spacing(&leaving).iter().all(|gap| *gap == REFRESH_US),
         "{leaving:?}"
     );
+    assert_eq!(progress(&leaving), passage(shown, 0.0));
 }
 
 /// The slot the overview gives `window`, once it is open.
@@ -1924,24 +2153,16 @@ fn with_no_window_focused_the_overview_s_keys_start_from_the_first() {
     assert_eq!(world.session.desktop().overview_highlighted(), Some(&id));
 }
 
-/// Drives the session only at the deadlines it names until nothing of
-/// the desktop's moves or waits to be drawn, or 240 frames were drawn;
-/// answers how many frames that took.
+/// Drives the session only at the deadlines it names ([`World::step`])
+/// until nothing of the desktop's moves or waits to be drawn, or 240
+/// frames were drawn; answers how many frames that took.
 fn frames_until_still(world: &mut World) -> usize {
     let mut frames = 0;
     let mut last = world.session.desktop().frame_time_us();
-    let mut turns = 0;
     while frames < 240
         && (world.session.desktop().is_animating() || world.session.desktop().is_damaged())
+        && world.step()
     {
-        let Some(deadline) = world.session.deadline() else {
-            break;
-        };
-        turns += 1;
-        assert!(turns <= TURNS, "{}", stuck(deadline));
-        world.reach(deadline);
-        let now_us = world.now_us();
-        world.session.advance(now_us).expect("the session's frame");
         let at = world.session.desktop().frame_time_us();
         if at != last {
             frames += 1;
@@ -1964,14 +2185,10 @@ fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
     settled(&mut world);
     // The window under the pointer is lifted whole in one frame.
     let (x, y) = centre(slot(&world, &window));
-    let now_us = world.now_us();
+    let time_us = world.now_us();
     world.session.input(
-        atomos_compositor::input::Event::Position {
-            time_us: now_us,
-            x,
-            y,
-        },
-        now_us,
+        atomos_compositor::input::Event::Position { time_us, x, y },
+        time_us,
     );
     assert_eq!(
         world.session.desktop().overview_highlighted(),
@@ -1982,5 +2199,5 @@ fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
     world.session.desktop_mut().set_reduced_motion(false);
     super_alone(&mut world);
     let leaving = progress(&passage_alone(&mut world, 0.0, None));
-    assert_eq!(leaving.len(), passage_frames(), "{leaving:?}");
+    assert_eq!(leaving, passage(1.0, 0.0));
 }

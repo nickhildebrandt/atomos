@@ -13,13 +13,12 @@ mod common;
 use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
-use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
@@ -29,9 +28,12 @@ use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_server::Resource as _;
 
+use common::clock::Stepped;
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
-use common::world::{FULLSCREEN, HEIGHT, WIDTH, Window, World, id, last_configure, states_of};
+use common::world::{
+    FULLSCREEN, HEIGHT, WIDTH, Window, World, id, last_configure, states_of, stepped_headless,
+};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -49,23 +51,17 @@ const BTN_LEFT: u32 = 0x110;
 /// A pixel of the windows, ARGB.
 const GREY: u32 = 0xff80_8080;
 
-/// A headless screen of the tests' size.
-fn screen_of_the_tests_size() -> Headless {
-    Headless::new(
-        atomos_graphics::Size {
-            width: WIDTH,
-            height: HEIGHT,
-        },
-        60_000,
-        Monotonic,
-    )
-    .expect("a headless screen")
+/// A headless screen of the tests' size, on a stepped clock of its own,
+/// and the clock.
+fn screen_of_the_tests_size() -> (Headless, Stepped) {
+    stepped_headless(WIDTH, HEIGHT, 60_000)
 }
 
 /// A kiosk's session of `kiosk` with no seat, and its program's client.
 fn kiosk(kiosk: Kiosk) -> World {
-    let session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
-    World::kiosk(session, kiosk)
+    let (screen, clock) = screen_of_the_tests_size();
+    let session = Session::new(screen, us(), None).expect("a session");
+    World::kiosk(session, kiosk).stepped_by(clock)
 }
 
 /// The window of `window` as the session holds it: its place, and whether
@@ -304,15 +300,16 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
             ..Keeping::default()
         },
     );
-    let session =
-        Session::new(screen_of_the_tests_size(), us(), Some(seat(&bus))).expect("a session");
+    let (screen, clock) = screen_of_the_tests_size();
+    let session = Session::new(screen, us(), Some(seat(&bus))).expect("a session");
     let mut world = World::kiosk(
         session,
         Kiosk {
             administrator_key: atomos_kiosk_options::Chord::read("Ctrl+Alt+F12").ok(),
             blank_after_us: None,
         },
-    );
+    )
+    .stepped_by(clock);
     let _seat = world.seat();
     let window = world.window();
     let (width, height, _) = last_configure(&world);
@@ -426,19 +423,16 @@ fn said_until<S: Screen>(world: &mut World<S>, wanted: &str) -> Vec<(Priority, S
             started.elapsed() < Timeout::Answer.duration(),
             "never said {wanted:?}: {said:?}"
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session pumped every 5 ms until it said the line; the event it should wait on instead: the session's deadline or its display socket readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
+        world.rest();
     }
     said
 }
 
 #[test]
 fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_reaches_nobody() {
+    let (inner, clock) = screen_of_the_tests_size();
     let screen = Stubborn {
-        inner: screen_of_the_tests_size(),
+        inner,
         refusing: true,
     };
     let session = Session::new(screen, us(), None).expect("a session");
@@ -448,7 +442,8 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
             administrator_key: None,
             blank_after_us: Some(1_000_000),
         },
-    );
+    )
+    .stepped_by(clock);
     let _seat = world.seat();
     let window = world.window();
     let (width, height, _) = last_configure(&world);
@@ -477,14 +472,11 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     let frames = world.told.done.len();
     let _frame = window.surface.frame(&world.handle(), ());
     window.surface.commit();
-    // Six refreshes' time and more, pumped.
+    // Off, it names no time of its own: no time it could tell passes,
+    // pumped.
     for _ in 0..20 {
         world.pump();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): twenty turns 5 ms apart, six refreshes and more given for answers nothing waits on; the event it should wait on instead: the frame callback's done, or the session's deadline"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
+        world.rest();
     }
     assert_eq!(world.told.done.len(), frames, "no frame while off");
     assert_eq!(world.session.deadline(), None);
@@ -536,15 +528,16 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
 fn a_session_back_in_front_turns_its_blank_screen_on() {
     let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
-    let session =
-        Session::new(screen_of_the_tests_size(), us(), Some(seat(&bus))).expect("a session");
+    let (screen, clock) = screen_of_the_tests_size();
+    let session = Session::new(screen, us(), Some(seat(&bus))).expect("a session");
     let mut world = World::kiosk(
         session,
         Kiosk {
             administrator_key: None,
             blank_after_us: Some(1_000_000),
         },
-    );
+    )
+    .stepped_by(clock);
     said_until(&mut world, "the screen is off: 1 s without input");
     // Away, it does not blank; back, it is on again at once.
     fake.say(common::logind::Say::Active(false, true));
@@ -588,6 +581,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
     );
     // The program leaves and connects again: its first frame since is
     // said again.
+    let clock = world.stepped().expect("a stepped clock");
     let World {
         mut session,
         connection,
@@ -602,11 +596,11 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
         .any(|(_, line)| line.starts_with("the kiosk's program left"))
     {
         session
-            .dispatch_clients(now_us().expect("the clock"))
+            .dispatch_clients(session.now_us().expect("the clock"))
             .expect("the clients read");
         assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
     }
-    let mut world = World::kiosk(session, Kiosk::default());
+    let mut world = World::kiosk(session, Kiosk::default()).stepped_by(clock);
     first_frame_said(&mut world);
 }
 
@@ -646,19 +640,15 @@ fn said_until_prefix(world: &mut World, prefix: &str) -> Vec<(Priority, String)>
             started.elapsed() < Timeout::Answer.duration(),
             "never said {prefix:?}: {said:?}"
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session pumped every 5 ms until it said the line; the event it should wait on instead: the session's deadline or its display socket readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
+        world.rest();
     }
     said
 }
 
 #[test]
 fn a_kiosk_client_that_cannot_be_served_is_said() {
-    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
-    session.set_kiosk(Kiosk::default(), now_us().expect("the clock"));
+    let mut session = Session::new(screen_of_the_tests_size().0, us(), None).expect("a session");
+    session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
     // A stream the display cannot watch: a regular file, which epoll
     // refuses.
     let file = OwnedFd::from(std::fs::File::open("/proc/self/stat").expect("a file"));
@@ -701,8 +691,8 @@ fn connected<S: Screen>(session: &mut Session<S>) -> UnixStream {
 
 #[test]
 fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
-    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
-    session.set_kiosk(Kiosk::default(), now_us().expect("the clock"));
+    let mut session = Session::new(screen_of_the_tests_size().0, us(), None).expect("a session");
+    session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
     let first = connected(&mut session);
     assert_eq!(
         session.take_said(),
@@ -725,7 +715,7 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
     let mut said = Vec::new();
     while said.is_empty() {
         session
-            .dispatch_clients(now_us().expect("the clock"))
+            .dispatch_clients(session.now_us().expect("the clock"))
             .expect("the clients read");
         said = session.take_said();
         assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
@@ -744,20 +734,20 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
         [(Priority::Info, "the kiosk's program connected".to_owned())]
     );
     session
-        .dispatch_clients(now_us().expect("the clock"))
+        .dispatch_clients(session.now_us().expect("the clock"))
         .expect("the clients read");
     assert!(!closed(&third));
 }
 
 #[test]
 fn a_client_that_left_before_the_next_connects_is_said_to_have_left_first() {
-    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
-    session.set_kiosk(Kiosk::default(), now_us().expect("the clock"));
+    let mut session = Session::new(screen_of_the_tests_size().0, us(), None).expect("a session");
+    session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
     let first = connected(&mut session);
     drop(first);
     // Its end read with the clients', before the next connects.
     session
-        .dispatch_clients(now_us().expect("the clock"))
+        .dispatch_clients(session.now_us().expect("the clock"))
         .expect("the clients read");
     let _second = connected(&mut session);
     let said: Vec<String> = session

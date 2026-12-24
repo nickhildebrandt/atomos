@@ -21,14 +21,15 @@ use atomos_compositor::firmware_logo::{Image, Logo};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Error, Head, Rendered, STOP_BOUND_US, Screen, Seat, Session};
-use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
+use common::clock::Stepped;
+use common::desktop::frame;
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, Say, seat};
-use common::world::{HEIGHT, WIDTH, World};
+use common::world::{HEIGHT, WIDTH, World, stepped_headless};
 
 /// The frames a screen drew, each as RGBA rows from the top.
 type Frames = Rc<RefCell<Vec<Vec<u8>>>>;
@@ -38,6 +39,8 @@ type Frames = Rc<RefCell<Vec<Vec<u8>>>>;
 #[derive(Debug)]
 struct Recording {
     inner: Headless,
+    /// The stepped clock it presents on, for the world its session serves.
+    clock: Stepped,
     frames: Frames,
     busy: Rc<Cell<bool>>,
     /// Whether the device refuses to leave the frame on the screen.
@@ -50,16 +53,10 @@ impl Recording {
     fn new() -> (Self, Frames, Rc<Cell<bool>>) {
         let frames = Rc::new(RefCell::new(Vec::new()));
         let busy = Rc::new(Cell::new(false));
+        let (inner, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
         let screen = Self {
-            inner: Headless::new(
-                atomos_graphics::Size {
-                    width: WIDTH,
-                    height: HEIGHT,
-                },
-                60_000,
-                Monotonic,
-            )
-            .expect("a headless screen"),
+            inner,
+            clock,
             frames: Rc::clone(&frames),
             busy: Rc::clone(&busy),
             refusing: Rc::new(Cell::new(false)),
@@ -203,9 +200,11 @@ fn handed_over(logo: Option<Logo>) -> (World<Recording>, Frames) {
 /// the switch that makes its screen busy.
 fn taken_on(logo: Option<Logo>, seat: Option<Seat>) -> (World<Recording>, Frames, Rc<Cell<bool>>) {
     let (screen, frames, busy) = Recording::new();
+    let clock = screen.clock.clone();
     let mut session = Session::new(screen, us(), seat).expect("a session");
-    session.take_screen(logo, true, now_us().expect("the clock"));
-    (World::serving(session), frames, busy)
+    let now_us = session.now_us().expect("the clock");
+    session.take_screen(logo, true, now_us);
+    (World::serving(session).stepped_by(clock), frames, busy)
 }
 
 /// Says the session is (`true`) or is not in front, as logind does, and
@@ -221,7 +220,7 @@ fn in_front(world: &mut World<Recording>, fake: &FakeLogind, active: bool) {
     loop {
         world
             .session
-            .read_logind(now_us().expect("the clock"))
+            .read_logind(world.now_us())
             .expect("logind read");
         if world
             .session
@@ -235,7 +234,8 @@ fn in_front(world: &mut World<Recording>, fake: &FakeLogind, active: bool) {
     }
 }
 
-/// Turns the session until `done` holds of it, its frames' clock running.
+/// Turns the session until `done` holds of it, its stepped clock moved on
+/// to each time it names ([`World::rest`]).
 fn turn_until(
     world: &mut World<Recording>,
     done: impl Fn(&mut Session<Recording>) -> bool,
@@ -245,7 +245,19 @@ fn turn_until(
     while !done(&mut world.session) {
         world.pump();
         assert!(started.elapsed() < Timeout::Answer.duration(), "{what}");
+        world.rest();
     }
+}
+
+/// The refresh interval of the tests' output at 60 Hz, in microseconds,
+/// as the frame clock rounds it.
+const REFRESH_US: i64 = 16_667;
+
+/// The frames a passage of the handover frame is drawn in on the manual
+/// clock, a refresh apart: its first, one at each refresh of its
+/// duration, and its last.
+fn passage_frames() -> u32 {
+    u32::try_from((PASSAGE_US + REFRESH_US - 1) / REFRESH_US + 1).expect("a count")
 }
 
 /// The frames a passage the session said it ended -- `revealed` or
@@ -307,7 +319,7 @@ fn the_first_frame_is_the_firmware_s_and_the_content_fades_in_through_it_without
     // The session says how the fade went on its screen: a frame at least
     // between the first, covered, and the last, shown.
     let revealed = frames_said_of_the_passage(&world.session.take_said(), "revealed");
-    assert!(revealed.is_some_and(|frames| frames >= 3), "{revealed:?}");
+    assert_eq!(revealed, Some(passage_frames()));
     let frames = frames.borrow();
     // The logo fades out as the content fades in, a frame at a time: its
     // pixel goes from the logo's red, 200, to the background's, 36, and
@@ -334,13 +346,15 @@ fn the_first_frame_is_the_firmware_s_and_the_content_fades_in_through_it_without
     );
     let between = centres
         .iter()
-        .filter(|value| (8..=247).contains(*value))
+        .filter(|value| (1..=254).contains(*value))
         .count();
-    // The desktop's one duration at 60 Hz is 12 frames; a loaded machine
-    // drops some, never all: a jump from covered to shown is no animation.
-    assert!(
-        between >= 3,
-        "{between} frames between covered and shown: {centres:?}"
+    // The desktop's one duration at 60 Hz is 12 refreshes: every frame
+    // between the first, covered, and the last, shown, shows the window
+    // partly.
+    assert_eq!(
+        u32::try_from(between).expect("a count"),
+        passage_frames() - 2,
+        "frames between covered and shown: {centres:?}"
     );
     let last = frames.last().expect("frames");
     assert_eq!(at(last, WIDTH / 2, HEIGHT / 2), [255, 255, 255, 255]);
@@ -358,19 +372,22 @@ fn a_compositor_that_awaits_no_client_reveals_from_its_first_frame() {
     // still the firmware's, and the content fades in from it.
     let logo = logo();
     let (screen, frames, _busy) = Recording::new();
+    let clock = screen.clock.clone();
     let mut session = Session::new(screen, us(), None).expect("a session");
-    session.take_screen(Some(logo.clone()), false, now_us().expect("the clock"));
-    let mut world = World::serving(session);
-    let started = Instant::now();
+    let started_us = session.now_us().expect("the clock");
+    session.take_screen(Some(logo.clone()), false, started_us);
+    let mut world = World::serving(session).stepped_by(clock);
     turn_until(
         &mut world,
         |session| session.desktop().handover_frame().is_none(),
         "the content revealed",
     );
+    // Revealed through the passage from the first frame, never held for
+    // the deadline.
+    let waited_us = world.now_us() - started_us;
     assert!(
-        started.elapsed().as_micros() < u128::try_from(REVEAL_DEADLINE_US).expect("a span"),
-        "waited {:?} for nothing",
-        started.elapsed()
+        (PASSAGE_US..PASSAGE_US + 3 * REFRESH_US).contains(&waited_us),
+        "waited {waited_us} us"
     );
     let said = world.session.take_said();
     assert!(
@@ -389,7 +406,7 @@ fn a_compositor_that_awaits_no_client_reveals_from_its_first_frame() {
         "{said:?}"
     );
     let revealed = frames_said_of_the_passage(&said, "revealed");
-    assert!(revealed.is_some_and(|frames| frames >= 3), "{revealed:?}");
+    assert_eq!(revealed, Some(passage_frames()));
     let frames = frames.borrow();
     assert!(
         frames.first().expect("a frame") == &firmware_s_frame(&logo),
@@ -413,10 +430,12 @@ fn a_compositor_that_awaits_no_client_reveals_from_its_first_frame() {
 #[test]
 fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
     let (screen, frames, _busy) = Recording::new();
+    let clock = screen.clock.clone();
     screen.refusing.set(true);
     let mut session = Session::new(screen, us(), None).expect("a session");
-    session.take_screen(Some(logo()), true, now_us().expect("the clock"));
-    let mut world = World::serving(session);
+    let now_us = session.now_us().expect("the clock");
+    session.take_screen(Some(logo()), true, now_us);
+    let mut world = World::serving(session).stepped_by(clock);
     turn_until(
         &mut world,
         |_| !frames.borrow().is_empty(),
@@ -425,7 +444,7 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
     // Covered from its first frame, it is concealed as soon as it is asked;
     // the screen is given up once that frame is shown.
     world.session.ask_to_stop("the test");
-    assert!(world.session.may_stop(now_us().expect("the clock")));
+    assert!(world.session.may_stop(world.now_us()));
     let started = Instant::now();
     let said = loop {
         world.pump();
@@ -438,6 +457,7 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
             started.elapsed() < Timeout::Answer.duration(),
             "the screen never given up"
         );
+        world.rest();
     };
     assert!(
         said.iter().any(|(priority, line)| *priority == Priority::Warning
@@ -462,33 +482,33 @@ fn asked_to_stop_the_session_conceals_its_content_and_leaves_the_firmware_s_fram
         |session| session.desktop().handover_frame().is_none(),
         "the content revealed",
     );
-    assert!(
-        !world.session.may_stop(now_us().expect("the clock")),
-        "not asked"
-    );
+    assert!(!world.session.may_stop(world.now_us()), "not asked");
     let revealed = frames.borrow().len();
     world.session.ask_to_stop("the test");
-    let asked = now_us().expect("the clock");
+    let asked = world.now_us();
     assert!(!world.session.may_stop(asked), "concealed at once");
     turn_until(
         &mut world,
-        |session| session.may_stop(now_us().expect("the clock")),
+        |session| session.may_stop(session.now_us().expect("the clock")),
         "the content concealed",
     );
-    let stopped = now_us().expect("the clock") - asked;
-    assert!(stopped < STOP_BOUND_US, "{stopped} us to conceal");
+    let stopped = world.now_us() - asked;
+    assert!(
+        (PASSAGE_US..STOP_BOUND_US).contains(&stopped),
+        "{stopped} us to conceal"
+    );
     let concealed = frames_said_of_the_passage(&world.session.take_said(), "concealed");
-    assert!(concealed.is_some_and(|frames| frames >= 3), "{concealed:?}");
+    assert_eq!(concealed, Some(passage_frames()));
     // Concealed, it draws no more: a frame a client asks for now would be
     // the same picture, and drawing it would hold the screen it gives up.
     let drawn = frames.borrow().len();
     let _late = world.shown(50, 50, 0xff00_ff00);
     world
         .session
-        .advance(now_us().expect("the clock") + STOP_BOUND_US)
+        .advance(world.now_us() + STOP_BOUND_US)
         .expect("the frame due");
     assert_eq!(frames.borrow().len(), drawn, "a frame drawn once concealed");
-    assert!(world.session.may_stop(now_us().expect("the clock")));
+    assert!(world.session.may_stop(world.now_us()));
     // The handover frame alone on the screen: it is left there for the
     // next holder.
     world.session.give_up_screen();
@@ -521,16 +541,24 @@ fn without_a_logo_the_handover_frame_is_black_and_a_screen_nobody_draws_on_is_re
         "the first frame",
     );
     assert!(all_black(&frames.borrow()[0]), "the first frame is black");
-    let started = now_us().expect("the clock");
+    let deadline = world
+        .session
+        .desktop()
+        .handover_deadline()
+        .expect("a deadline from the first frame");
+    let first_us = world.session.desktop().frame_time_us();
+    assert_eq!(deadline, first_us + REVEAL_DEADLINE_US);
     turn_until(
         &mut world,
         |session| session.desktop().handover_frame().is_none(),
         "the screen revealed at the deadline",
     );
-    let waited = now_us().expect("the clock") - started;
+    // The reveal starts at the first frame at the deadline or after it and
+    // ends at the first frame its passage's time after that.
+    let revealed_us = world.session.desktop().frame_time_us();
     assert!(
-        waited >= REVEAL_DEADLINE_US - 100_000,
-        "revealed after {waited} us"
+        (deadline + PASSAGE_US..deadline + PASSAGE_US + 2 * REFRESH_US).contains(&revealed_us),
+        "revealed at {revealed_us}, the deadline {deadline}"
     );
     let said = world.session.take_said();
     assert!(
@@ -591,7 +619,7 @@ fn a_screen_never_handed_over_is_given_up_at_once() {
     let _window = world.shown(10, 10, 0xffff_ffff);
     assert!(world.session.desktop().handover_frame().is_none());
     world.session.ask_to_stop("the test");
-    assert!(world.session.may_stop(now_us().expect("the clock")));
+    assert!(world.session.may_stop(world.now_us()));
     assert!(world.session.desktop().is_concealed(), "nothing to conceal");
     // Its content is on the screen: nothing is left there.
     world.session.give_up_screen();
@@ -630,7 +658,7 @@ fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once()
     // reaches the screen, so nothing is concealed.
     in_front(&mut world, &fake, false);
     world.session.ask_to_stop("the test");
-    assert!(world.session.may_stop(now_us().expect("the clock")));
+    assert!(world.session.may_stop(world.now_us()));
     // The screen is another holder's: nothing of this one is left on it.
     world.session.give_up_screen();
     assert_eq!(left_on_the_screen(&mut world), 0);
@@ -739,7 +767,7 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
         let desktop = world.session.desktop_mut();
         desktop.conceal(&pace);
         let first = desktop.frame_time_us() + 1_000_000;
-        desktop.set_frame_time(first, area);
+        desktop.set_frame_time(frame(first), area);
         let coverage = desktop.handover_frame().map_or(0.0, |cover| cover.coverage);
         let said = desktop.take_said();
         let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
@@ -760,9 +788,9 @@ fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on
             assert!(coverage < 1e-6, "{coverage}");
             assert!(!desktop.is_concealed());
             assert_eq!(lines, Vec::<&str>::new());
-            desktop.set_frame_time(first + PASSAGE_US / 2, area);
+            desktop.set_frame_time(frame(first + PASSAGE_US / 2), area);
             assert!(!desktop.is_concealed());
-            desktop.set_frame_time(first + PASSAGE_US, area);
+            desktop.set_frame_time(frame(first + PASSAGE_US), area);
             assert!(desktop.is_concealed());
             let said = desktop.take_said();
             assert_eq!(
@@ -804,7 +832,7 @@ fn under_reduced_motion_the_concealing_is_drawn_at_once_with_no_reason_of_the_pa
             i32::try_from(HEIGHT).expect("a height"),
         ),
     );
-    desktop.set_frame_time(desktop.frame_time_us() + 1_000_000, area);
+    desktop.set_frame_time(frame(desktop.frame_time_us() + 1_000_000), area);
     assert!(desktop.is_concealed());
     let said = desktop.take_said();
     assert_eq!(
@@ -834,7 +862,7 @@ fn a_screen_that_cannot_show_the_concealing_is_given_up_at_the_stop_bound() {
     );
     let drawn = frames.borrow().len();
     world.session.ask_to_stop("the test");
-    let asked = now_us().expect("the clock");
+    let asked = world.now_us();
     assert!(!world.session.may_stop(asked));
     assert_eq!(
         world.session.deadline(),
@@ -905,7 +933,7 @@ fn taken_from(firmware: Option<&std::path::Path>) -> (Vec<(Priority, String)>, b
     world.session.take_said();
     world
         .session
-        .take_screen_from(firmware, true, now_us().expect("the clock"));
+        .take_screen_from(firmware, true, world.now_us());
     let said = world.session.take_said();
     (said, world.session.desktop().handover_frame().is_some())
 }
@@ -957,9 +985,7 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
 #[test]
 fn a_screen_nobody_handed_over_is_not_taken() {
     let mut world = World::new(60_000);
-    world
-        .session
-        .take_screen_from(None, true, now_us().expect("the clock"));
+    world.session.take_screen_from(None, true, world.now_us());
     assert_eq!(world.session.take_said(), []);
     assert!(world.session.desktop().handover_frame().is_none());
 }

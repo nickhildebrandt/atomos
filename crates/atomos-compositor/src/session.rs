@@ -80,8 +80,8 @@ use wayland_server::{Display, Resource as _};
 use crate::capture::{self, Asked, Flash, Picture};
 use crate::compose::Check;
 use crate::cursor;
-use crate::desktop::Desktop;
 use crate::desktop::handover::Pace;
+use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::bindings::Keys;
@@ -482,6 +482,10 @@ struct Waiting {
     /// The vertical blank the frame clock aimed a drawn frame at, where it
     /// aimed at one.
     target_us: Option<i64>,
+    /// The presentation predicted of a frame drawn, which its animations
+    /// were drawn at ([`Desktop::set_frame_time`]); none where nothing was
+    /// drawn.
+    predicted_us: Option<i64>,
     /// When the frame was committed, in the session's time: its dispatch,
     /// and the time drawing it on the processor and committing it took --
     /// a mode set first, at its first frame, among it.
@@ -602,6 +606,9 @@ struct Driven {
     /// shown. Only that frame may be left on the screen (decision 0294),
     /// known of the very frame there, not of the passage's state.
     shown_alone: bool,
+    /// What became of its last frame: what an animation its next frame
+    /// starts counts from ([`FrameTime`]).
+    before: Before,
 }
 
 /// What a head's frames' drawing has had said of it: what they are timed
@@ -1915,6 +1922,7 @@ impl<S: Screen> Session<S> {
                 kept.drawing = gone.drawing;
                 kept.drawn_alone = gone.drawn_alone;
                 kept.shown_alone = gone.shown_alone;
+                kept.before = gone.before;
                 continue;
             }
             for waiting in gone.waiting.drain(..) {
@@ -1961,11 +1969,21 @@ impl<S: Screen> Session<S> {
         // Animations and a capture's flash are drawn as they show when this
         // frame is presented.
         let presented_us = target.presentation_time_us.unwrap_or(now_us + interval_us);
-        self.desktop
-            .set_frame_time(presented_us, self.heads[index].area);
-        // A capture's flash starts in the first frame that draws it.
+        let frame = FrameTime {
+            at_us: presented_us,
+            before: self.heads[index].before,
+        };
+        self.desktop.set_frame_time(frame, self.heads[index].area);
+        // A capture's flash starts in the first frame that draws it, and
+        // is counted, as the overview's passage is, by the primary head's
+        // frames.
         if let Some(area) = self.flashing.take() {
-            self.flash = Some(Flash::new(area, presented_us));
+            self.flash = Some(Flash::new(area));
+        }
+        if index == 0
+            && let Some(flash) = &mut self.flash
+        {
+            flash.start(frame);
         }
         let flash = self
             .flash
@@ -2011,6 +2029,9 @@ impl<S: Screen> Session<S> {
         let done_us = self.screen.now_us()?;
         let head = &mut self.heads[index];
         head.dirty = false;
+        head.before = Before::Pending {
+            predicted_us: presented_us,
+        };
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
         let painted = self.screen.painted(index);
@@ -2031,6 +2052,7 @@ impl<S: Screen> Session<S> {
             at_us,
             sequence: None,
             target_us: target.presentation_time_us.filter(|_| target.is_target),
+            predicted_us: Some(presented_us),
             committed_us: now_us + (done_us - started_us),
             ready_us: done_us,
             overdue_said: false,
@@ -2148,6 +2170,7 @@ impl<S: Screen> Session<S> {
     ) {
         self.statistics.record_unchanged();
         let head = &mut self.heads[index];
+        head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
         head.waiting.push_back(Waiting {
             callbacks,
@@ -2155,6 +2178,7 @@ impl<S: Screen> Session<S> {
             at_us: Some(presented_us.max(now_us.saturating_add(1))),
             sequence: None,
             target_us: None,
+            predicted_us: None,
             committed_us: now_us,
             ready_us: 0,
             overdue_said: false,
@@ -2177,6 +2201,7 @@ impl<S: Screen> Session<S> {
     ) {
         self.screen.set_active(false);
         let head = &mut self.heads[index];
+        head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
         // Nothing of the frame is shown: its content never was.
         atomos_wayland::presentation::discarded(feedback);
@@ -2186,6 +2211,7 @@ impl<S: Screen> Session<S> {
             at_us: None,
             sequence: None,
             target_us: None,
+            predicted_us: None,
             committed_us: now_us,
             ready_us: 0,
             overdue_said: false,
@@ -2259,6 +2285,15 @@ impl<S: Screen> Session<S> {
         );
         if waiting.drew != Drew::Nothing {
             self.heads[index].shown_alone = waiting.drew == Drew::HandoverAlone;
+        }
+        let head = &mut self.heads[index];
+        if let Some(predicted_us) = waiting.predicted_us
+            && head.before == (Before::Pending { predicted_us })
+        {
+            head.before = Before::Presented(PresentationTime {
+                predicted_us,
+                at_us,
+            });
         }
         // A lock is told `locked` once every head showed a frame drawn for
         // it: a monitor still showing the session would betray it (SE-20).
@@ -2406,6 +2441,7 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
             drawing: DrawingSaid::Nothing,
             drawn_alone: false,
             shown_alone: false,
+            before: Before::Unchanged,
         });
         let millimetres = |value: u32| i32::try_from(value).unwrap_or_default();
         outputs.push(Output::new(

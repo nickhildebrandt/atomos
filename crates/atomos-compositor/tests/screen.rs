@@ -24,7 +24,7 @@ use atomos_compositor::monitor::Scale;
 use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, SWITCH_WAIT_US, Screen, Seat, Session,
 };
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, now_us};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
@@ -36,7 +36,7 @@ use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_callback;
 
-use common::clock::Stepped;
+use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
 use common::logind::{
@@ -328,7 +328,7 @@ fn flipping_on_a_stepped_clock() -> (World<Flipping>, Window, Stepped) {
         flips: Vec::new(),
     };
     let session = Session::new(screen, us(), None).expect("a session");
-    let mut world = World::serving_stepped(session, clock.clone());
+    let mut world = World::serving(session).stepped_by(clock.clone());
     let window = world.window();
     // The background, drawn as the session started, is shown.
     assert!(world.session.screen().is_busy(0));
@@ -1444,4 +1444,26 @@ fn a_lock_s_first_frame_is_drawn_into_buffers_that_never_held_the_session() {
     // Renewed once, before the first frame drawn locked.
     assert_eq!(world.session.screen().renewed, [drawn]);
     assert!(world.session.screen().renders > drawn);
+}
+
+/// A stepped clock moves only on, and only when moved; its copies are the
+/// one clock a screen reads through [`Clock`].
+#[test]
+fn a_stepped_clock_moves_only_on_and_only_when_moved() {
+    let clock = Stepped::new();
+    let screen_s: Box<dyn Clock> = Box::new(clock.clone());
+    assert_eq!(screen_s.now_us(), Ok(START_US));
+    clock.advance(16_667);
+    assert_eq!(screen_s.now_us(), Ok(START_US + 16_667));
+    // Never back: an earlier time leaves it standing.
+    clock.reach(START_US);
+    assert_eq!(clock.now(), START_US + 16_667);
+    clock.reach(START_US + 20_000);
+    assert_eq!(screen_s.now_us(), Ok(START_US + 20_000));
+}
+
+#[test]
+#[should_panic(expected = "a monotonic clock moves on")]
+fn a_stepped_clock_refuses_a_step_back() {
+    Stepped::new().advance(-1);
 }
