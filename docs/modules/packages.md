@@ -134,6 +134,19 @@ a real install is proved to resolve dependencies nobody named.
 - **A package that replaces a file a module wrote stops the build** — for
   example one that ships its own version of a file under `/etc` this project
   writes. The message names the file and the module.
+- **udisks is named for itself.** `udisks2` enters an image only where the
+  list names it: that is what lays its mount options -- UDF mounted
+  read-only alone -- and their claim ([hardening](hardening.md#udf-read-only),
+  decision 0203). A package that needs udisks, `gnome-disk-utility` say, is
+  refused unless `udisks2` is in the list beside it, before any step runs
+  and again on the finished tree: the refusal names the package that brings
+  udisks and the line to write, `- udisks2`, beside the list's first line.
+  And udisks never shares an image with `polkitd`: udisks asks polkit one
+  action for a check, a repair and a label alike, so a seated person would
+  check and repair a medium as root, unconfined. A list naming both is
+  refused at the entry that makes the pair, and an image that would hold
+  both, whatever brings `polkitd`, is refused by the build (decision 0203,
+  until Files' host-access profile, M22.23).
 - **One kernel only.** A second `linux-image-*` package puts a second kernel
   under `/boot`, and the build refuses an image with more than one
   ([kernel](kernel.md#pitfalls)).
