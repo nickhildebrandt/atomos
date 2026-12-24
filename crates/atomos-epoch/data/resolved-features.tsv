@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	94d37f7f80b6d83f
+inputs	9d08c3395eb9b036
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -82,6 +82,7 @@ workspace	atomos-forecasts 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
+workspace	atomos-git-configuration 0.1.0	-
 workspace	atomos-graph 0.1.0	-
 workspace	atomos-graphics 0.1.0	-
 workspace	atomos-greeter 0.1.0	-
@@ -581,6 +582,7 @@ workspace-tests	atomos-forecasts 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
+workspace-tests	atomos-git-configuration 0.1.0	-
 workspace-tests	atomos-graph 0.1.0	-
 workspace-tests	atomos-graphics 0.1.0	-
 workspace-tests	atomos-greeter 0.1.0	-
@@ -1033,6 +1035,7 @@ atomos-cli	atomos-error 0.1.0	-
 atomos-cli	atomos-escl 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-git-configuration 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
@@ -1201,6 +1204,7 @@ atomos-manual-build	atomos-escl 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
+atomos-manual-build	atomos-git-configuration 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-

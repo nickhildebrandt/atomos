@@ -1364,6 +1364,7 @@ can test.
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-git-configuration` | The one reader of Git's configuration file, `.git/config`, read as Git reads it -- sections, subsections, variables and their values, every refusal at Git's line -- and a value written in its grammar, so that what atomos tells a repository reads back as meant |
 | `atomos-pki` | The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 
@@ -2258,6 +2259,13 @@ inherited from the workspace, each by the crate it is:
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
+- `atomos-git-configuration` depends on nothing of this project: the
+  one reader of Git's configuration file, Git's own grammar read
+  character by character, and a value quoted in it, by which
+  `atomos-cli` tells a project's repository to sign its commits
+  (Q-349) without running Git (§3) and judges whether it already does
+  from the values Git takes -- a leaf, so that a fuzz target links it
+  and nothing else (roadmap M3.231).
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a

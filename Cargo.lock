@@ -452,6 +452,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-frametrace",
+ "atomos-git-configuration",
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-https",
@@ -1271,6 +1272,17 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-git-configuration"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -3470,6 +3482,7 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
  "thiserror",

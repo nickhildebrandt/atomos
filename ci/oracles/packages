@@ -56,3 +56,7 @@ fcitx5
 # that manual does not list with the same signature. Its files are read;
 # none of its programs is started.
 systemd
+# Git, which reads the configuration atomos-git-configuration reads and
+# atomos-cli's `init --sign-commits` writes: what it takes a file's
+# assignments to be, and the signing key it reads back (decision 0101).
+git
