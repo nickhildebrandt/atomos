@@ -1,1 +1,1 @@
-{% set ns = namespace(v=0) %}{% for i in range(10) if i is odd %}{% set pp,x = ns%}{% set ns.v = gx.v + i -o + i %}{% endfor %}{{ zo.v }}
+P{% set ns = namespace(v=0) %}{% for i in range(10) if i is odd %}{% set pp,x = ns%}{% set ns.v = gx.v + i -o + i %}{% endfor %}{{ zo.v }}

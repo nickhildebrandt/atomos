@@ -159,8 +159,10 @@ pub(crate) enum Instruction<'source> {
     /// The argument are loop flags.
     PushLoop(u8),
 
-    /// Starts a with block.
-    PushWith,
+    /// Starts a scope of names: a `with` block's, or the body of a `set`,
+    /// `filter` or `autoescape` block or of a loop's `else`, which
+    /// `PopFrame` ends.
+    PushScope,
 
     /// Does a single loop iteration
     ///
@@ -226,7 +228,7 @@ pub(crate) enum Instruction<'source> {
 #[derive(Clone, Copy)]
 struct LineInfo {
     first_instruction: u32,
-    line: u16,
+    line: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -285,7 +287,7 @@ impl<'source> Instructions<'source> {
         rv
     }
 
-    fn add_line_record(&mut self, instr: u32, line: u16) {
+    fn add_line_record(&mut self, instr: u32, line: u32) {
         let same_loc = self
             .line_infos
             .last()
@@ -299,7 +301,7 @@ impl<'source> Instructions<'source> {
     }
 
     /// Adds a new instruction with line number.
-    pub(crate) fn add_with_line(&mut self, instr: Instruction<'source>, line: u16) -> u32 {
+    pub(crate) fn add_with_line(&mut self, instr: Instruction<'source>, line: u32) -> u32 {
         let rv = self.add(instr);
         self.add_line_record(rv, line);
 

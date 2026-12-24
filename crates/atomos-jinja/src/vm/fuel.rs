@@ -174,7 +174,7 @@ fn fuel_for_instruction(instruction: &Instruction) -> u64 {
         Instruction::BeginCapture
         | Instruction::PushLoop(_)
         | Instruction::PushDidNotIterate
-        | Instruction::PushWith
+        | Instruction::PushScope
         | Instruction::PopFrame
         | Instruction::PopLoopFrame
         | Instruction::DupTop
