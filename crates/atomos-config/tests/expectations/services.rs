@@ -507,6 +507,39 @@ fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
     );
 }
 
+#[test]
+fn a_supplicant_the_bus_would_start_again_is_masked_while_broken() {
+    // Technique: the one unit the bus starts for its name, against the
+    // plain stop of every other. Oracle: the WLAN test's red of 2026-12-24,
+    // where NetworkManager's call on the bus started the supplicant again
+    // and replaced the breaker's stop: masked for the boot, the bus's start
+    // is refused; the mend unmasks it, starts it, and holds that no mask is
+    // left.
+    let expectations = claims_on(
+        "sites:\n  - name: here\n    timezone: Europe/Vienna\nnetworks:\n  - name: office\n    \
+         internet: exposed\n",
+        "networks:\n  - network: office\nhardware: [wifi]\n",
+    );
+    let breaker = expectations
+        .iter()
+        .find(|expectation| expectation.id == "hardening:running/wpa_supplicant.service")
+        .expect("the supplicant is claimed running")
+        .breaker
+        .clone();
+    assert_eq!(
+        breaker,
+        Breaker::Commands {
+            breaks: "systemctl mask --runtime 'wpa_supplicant.service' && systemctl stop \
+                     'wpa_supplicant.service'"
+                .to_owned(),
+            mends: "systemctl unmask --runtime 'wpa_supplicant.service' && systemctl start \
+                    'wpa_supplicant.service' && test ! -e \
+                    /run/systemd/system/wpa_supplicant.service"
+                .to_owned(),
+        }
+    );
+}
+
 /// Verifies: STD-SEC-34. Requirement: every packaged daemon atomos holds
 /// under a ceiling cites its dated research. Technique: every configuration
 /// a module's page shows and every example, every unit under a ceiling that

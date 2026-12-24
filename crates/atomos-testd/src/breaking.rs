@@ -686,16 +686,19 @@ pub(crate) struct OneByOne {
     mending: BTreeMap<String, Undo>,
     /// What asks systemd's manager to forget its units' starts.
     manager: String,
+    /// What a mend waits for.
+    startup: systemd::Startup,
 }
 
 impl OneByOne {
-    /// With the breakers file the build wrote, and what asks systemd's
-    /// manager to forget its units' starts, `manager`.
-    pub(crate) fn new(breakers: &str, manager: &str) -> Self {
+    /// With the breakers file the build wrote, and the manager it asks,
+    /// `machine`.
+    pub(crate) fn new(breakers: &str, machine: systemd::Machine<'_>) -> Self {
         Self {
             declared: declared(breakers),
             mending: BTreeMap::new(),
-            manager: manager.to_owned(),
+            manager: machine.forget.to_owned(),
+            startup: machine.startup,
         }
     }
 
@@ -730,8 +733,13 @@ impl OneByOne {
             .mending
             .remove(id)
             .ok_or_else(|| "it is not broken".to_owned())?;
-        let forgotten = systemd::forget_starts(&self.manager);
-        undo.apply().and(forgotten)
+        mend(
+            undo,
+            systemd::Machine {
+                forget: &self.manager,
+                startup: self.startup,
+            },
+        )
     }
 }
 
@@ -763,7 +771,8 @@ impl Broken {
 
 /// Break `claim`, ask it, mend it and ask it again -- each of the breaking
 /// and the mending begun with the starts of every unit forgotten, as
-/// `manager` asks systemd's manager to, and each time asked as `ask` asks:
+/// `machine` asks systemd's manager to, the mending ended as what it started
+/// finished starting ([`mend`]), and each time asked as `ask` asks:
 /// on the machine, with the files its test places placed just before and
 /// removed after each ask (roadmap M3.151), so that an ask that uses its
 /// file up leaves the next its own.
@@ -771,9 +780,10 @@ fn broken(
     claim: &Claim,
     declared: Option<&Declared>,
     patience: Patience,
-    manager: &str,
+    machine: systemd::Machine<'_>,
     ask: &dyn Fn(&Claim) -> Answer,
 ) -> Broken {
+    let manager = machine.forget;
     let undo = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
         Some(Declared::Commands { breaks, mends }) => {
@@ -800,11 +810,7 @@ fn broken(
     let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
         !answer.holds()
     }));
-    // Mended even where systemd did not forget first, which makes the
-    // breaker wrong all the same: a thing left broken would break the claims
-    // after it.
-    let forgotten = systemd::forget_starts(manager);
-    let mended = undo.apply().and(forgotten);
+    let mended = mend(undo, machine);
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
     match (failed, mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
@@ -817,6 +823,19 @@ fn broken(
         (None, Ok(()), _) => Broken::Held("it held while it was broken".to_owned()),
         (Some(why), Ok(()), _) => Broken::Failed(why),
     }
+}
+
+/// Mend what `undo` puts back, begun with systemd's count of every unit's
+/// starts forgotten as `machine` asks, and done as what it started again
+/// finished starting ([`systemd::finished_starting`]) -- the one place every
+/// mend ends, so that no breaker after it meets a service still starting.
+/// Mended even where systemd did not forget first, which makes the breaker
+/// wrong all the same: a thing left broken would break the claims after it.
+fn mend(undo: Undo, machine: systemd::Machine<'_>) -> Result<(), String> {
+    let forgotten = systemd::forget_starts(machine.forget);
+    undo.apply()
+        .and(forgotten)
+        .and_then(|()| systemd::finished_starting(machine.startup))
 }
 
 /// Why `answer` says a claim failed: what it found instead, or whose
@@ -865,7 +884,7 @@ pub(crate) fn run_over(
     claims: &[Claim],
     held: &[bool],
     (breakers, unbroken): (&str, &str),
-    manager: &str,
+    machine: systemd::Machine<'_>,
 ) -> bool {
     let declared = declared(breakers);
     // Answered, and not broken in this run, where it is told so: another
@@ -880,7 +899,7 @@ pub(crate) fn run_over(
                 claim,
                 declared.get(&claim.id),
                 PATIENCE,
-                manager,
+                machine,
                 &crate::fixtures::ask,
             )
         };
@@ -948,7 +967,7 @@ mod tests {
     /// a test's pace, before a manager that forgets.
     fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
         let manager = Manager::forgetting();
-        broken(claim, declared, QUICK, &manager.command, &answer::about)
+        broken(claim, declared, QUICK, manager.machine(), &answer::about)
     }
 
     fn scratch(name: &str) -> tempfile::TempDir {
@@ -1091,7 +1110,7 @@ mod tests {
         };
         let manager = Manager::forgetting();
         assert_eq!(
-            broken(&held, Some(&script), QUICK, &manager.command, &importing),
+            broken(&held, Some(&script), QUICK, manager.machine(), &importing),
             Broken::Failed("broken".to_owned())
         );
         assert_eq!(asks.get(), 2, "asked while broken and once mended");
@@ -1117,12 +1136,12 @@ mod tests {
             claims,
             &[true],
             (&breakers, &format!("{}\n", held.id)),
-            &manager.command
+            manager.machine()
         ));
         assert!(!marked.exists(), "its breaker was not run");
         assert_eq!(manager.times_asked(), 0, "nor systemd asked");
         assert!(
-            !run_over(claims, &[true], (&breakers, ""), &manager.command),
+            !run_over(claims, &[true], (&breakers, ""), manager.machine()),
             "and run, it would be"
         );
         assert!(marked.exists());
@@ -1130,7 +1149,7 @@ mod tests {
         assert_eq!(manager.times_asked(), 2);
         // Broken as its kind is, it fails while broken, as it should: the
         // run passes, and the file is as it was.
-        assert!(run_over(claims, &[true], ("", ""), &manager.command));
+        assert!(run_over(claims, &[true], ("", ""), manager.machine()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         assert_eq!(manager.times_asked(), 4);
     }
@@ -1611,14 +1630,14 @@ mod tests {
         let manager = Manager::forgetting();
         let mut one_by_one = OneByOne::new(
             "a:b\tunbreakable\twhat nothing on a running machine changes\n",
-            &manager.command,
+            manager.machine(),
         );
         assert_eq!(
             one_by_one.broke(&held),
             Err("what nothing on a running machine changes".to_owned()),
             "its module says why not"
         );
-        let mut one_by_one = OneByOne::new("", &manager.command);
+        let mut one_by_one = OneByOne::new("", manager.machine());
         assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
         assert_eq!(manager.times_asked(), 0);
         assert_eq!(one_by_one.broke(&held), Ok(()));
@@ -1654,18 +1673,18 @@ mod tests {
             &held,
             Some(&script),
             QUICK,
-            &manager.command,
+            manager.machine(),
             &answer::about,
         );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert!(!marked.exists(), "its breaker was not run");
-        let came = broken(&held, None, QUICK, &manager.command, &answer::about);
+        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         // Broken, and refused before the mending: mended all the same, and
         // a breaker that is wrong.
         let manager = Manager::start(1);
-        let came = broken(&held, None, QUICK, &manager.command, &answer::about);
+        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
         assert_eq!(
             came,
             Broken::Unmended("systemd did not forget its units' starts: Access denied".to_owned())
@@ -1677,14 +1696,14 @@ mod tests {
         let manager = Manager::start(0);
         let mut one_by_one = OneByOne::new(
             &format!("a:b\tcommands\t{}", "true\ttrue"),
-            &manager.command,
+            manager.machine(),
         );
         assert_eq!(one_by_one.broke(&held), Err(refused.to_owned()));
-        let mut one_by_one = OneByOne::new("", &manager.command);
+        let mut one_by_one = OneByOne::new("", manager.machine());
         assert_eq!(one_by_one.broke(&held), Err(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         let manager = Manager::start(1);
-        let mut one_by_one = OneByOne::new("", &manager.command);
+        let mut one_by_one = OneByOne::new("", manager.machine());
         assert_eq!(one_by_one.broke(&held), Ok(()));
         assert_eq!(
             one_by_one.mended("a:b"),
@@ -1735,7 +1754,7 @@ mod tests {
         let manager = Manager::forgetting();
         let breakers =
             format!("a:b\tcommands\techo broken > {quoted} && false\techo gw > {quoted}\n");
-        let mut one_by_one = OneByOne::new(&breakers, &manager.command);
+        let mut one_by_one = OneByOne::new(&breakers, manager.machine());
         let why = one_by_one
             .broke(&claim("file-equals", &[&path_text, "gw"]))
             .expect_err("it fails partway");

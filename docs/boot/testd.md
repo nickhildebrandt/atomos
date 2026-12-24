@@ -687,6 +687,19 @@ mend is run all the same, and `unmended` too. A breaker's script therefore resta
 plainly; only one that starts the same unit several times itself meets the
 guard, as a daemon failing over and over does.
 
+Each mending, here and one by one, ends only as what it started again has
+finished starting. systemd calls a unit started as its `Type=` says, which
+for most is their start finished; NetworkManager's unit is `Type=dbus`,
+started as it takes its name on the bus, while its own startup — its devices
+taken up, the supplicant's interfaces made — goes on for a second or more.
+A breaker run in that second met a NetworkManager still starting, which saw
+the supplicant's name go and asked the bus to start it again: that start
+replaced the breaker's stop (`Job for wpa_supplicant.service canceled.`,
+the WLAN test). So where NetworkManager runs, a mend waits for its own word,
+as `NetworkManager-wait-online.service` does — `nm-online
+--wait-for-startup`, within sixty seconds — and a NetworkManager that does
+not say it finished is `unmended`, with what it said.
+
 ### Asked on its line
 
 Where whoever runs the machine gives it a line to the daemon — a port of

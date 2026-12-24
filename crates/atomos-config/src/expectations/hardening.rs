@@ -1372,6 +1372,22 @@ fn confinement(config: &Config) -> Vec<Expectation> {
                      want the vault's passphrase again to start, and nothing on the machine has \
                      it",
                 )
+            } else if unit == SUPPLICANT_UNIT {
+                // Started by the bus whenever its name is called and gone:
+                // NetworkManager asks for it again as soon as it finds it
+                // gone -- a start that replaces a stop still under way
+                // (`Job for wpa_supplicant.service canceled.`), or brings it
+                // back while it is asked. Masked for the boot, the bus's
+                // start is refused while it is broken; the mend unmasks and
+                // starts it, and holds that no mask is left.
+                let quoted = quoted(unit);
+                Breaker::Commands {
+                    breaks: format!("systemctl mask --runtime {quoted} && systemctl stop {quoted}"),
+                    mends: format!(
+                        "systemctl unmask --runtime {quoted} && systemctl start {quoted} && test \
+                         ! -e /run/systemd/system/{unit}"
+                    ),
+                }
             } else {
                 Breaker::Commands {
                     breaks: format!("systemctl stop {}", quoted(unit)),
@@ -1417,6 +1433,10 @@ const KEYRING: &str = crate::schema::vault::KEYRING_UNIT;
 
 /// Bluetooth's daemon's unit, which runs where a controller is.
 const BLUETOOTH: &str = "bluetooth.service";
+
+/// The radio's supplicant's unit, which runs where a radio is named, and
+/// which the bus starts for its name ([`confinement`]).
+const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
@@ -1543,7 +1563,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         .iter()
         .any(|driver| driver.value == crate::schema::hardware::Hardware::Wifi)
     {
-        daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
+        daemons.push((SUPPLICANT_UNIT.to_owned(), SUPPLICANT_EXPOSURE));
     }
     // And Bluetooth's daemon, which starts when a controller appears.
     if config

@@ -135,7 +135,52 @@ pub(super) fn broken_by(
     // What AppArmor refused while every claim was broken and mended, asked
     // at the end of the breaking run.
     none_refused(&refusals(&mut running, carried)?, display)?;
-    Ok(said + &asked_from_the_networks)
+    Ok(told_while_broken(output, display, said) + &asked_from_the_networks)
+}
+
+/// `said`, the breaking run's console, once [`while_broken`]'s lines are
+/// said for each claim of it that held while broken or was not mended: what
+/// `display` did while it was broken -- who started or stopped what, and
+/// when -- relayed as the console said it.
+fn told_while_broken(output: &Output, display: &str, said: String) -> String {
+    for (id, lines) in while_broken(&said) {
+        output.note(&format!(
+            "what {display}'s console said while {id} was broken, its last {} lines:",
+            lines.len()
+        ));
+        output.relayed(&lines.join("\n"));
+    }
+    said
+}
+
+/// How many of the console's lines a claim that held while broken, or was
+/// not mended, is said with at most: the last, nearest its outcome.
+const CONSOLE_WHILE_BROKEN: usize = 40;
+
+/// For each claim of the breaking run's console `said` that held while
+/// broken or was not mended, the console's lines between the daemon's line
+/// before its outcome and its outcome, the daemon's own lines left out: the
+/// journal's lines -- the console carries them -- of the unit it broke and
+/// of every unit beside it, the last [`CONSOLE_WHILE_BROKEN`] of them. A breaker
+/// that went wrong is said with what started, stopped or asked for what
+/// while it ran, so that what went wrong is read rather than guessed.
+fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
+    let mut found = Vec::new();
+    let mut since: Vec<&str> = Vec::new();
+    for line in said.lines() {
+        if !line.contains("TESTD ") {
+            since.push(line);
+            continue;
+        }
+        if let Some(claim) = report::broken(line) {
+            if matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)) {
+                let from = since.len().saturating_sub(CONSOLE_WHILE_BROKEN);
+                found.push((claim.id, since.split_off(from)));
+            }
+            since.clear();
+        }
+    }
+    found
 }
 
 /// Whether the image was refused nothing by `AppArmor` while its claims were
@@ -419,7 +464,10 @@ mod tests {
 
     use atomos_output::{Output, Summary};
 
-    use super::{beyond, broken_summary, horizons, none_refused, to_break, unless_unbroken};
+    use super::{
+        CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, to_break,
+        told_while_broken, unless_unbroken, while_broken,
+    };
     use crate::testing::report::{Broken, BrokenClaim};
 
     fn claim(id: &str, broken: Broken) -> BrokenClaim {
@@ -464,6 +512,63 @@ mod tests {
             .row(["Not mended", "0"])
             .row(["Not broken", "0"]);
         assert_eq!(broken_summary("gw.efi", &claims[..1]), passed);
+    }
+
+    #[test]
+    fn a_breaker_that_went_wrong_is_said_with_the_console_while_it_ran() {
+        // Technique: partition of the four ways a claim comes out, and the
+        // bound at its edge. Oracle: the console as the red of 2026-12-24
+        // said it, the supplicant's stop cancelled by NetworkManager's
+        // activation -- each line between the outcome before and its own,
+        // the daemon's left out.
+        let said = "\
+[ 1.0] atomos-testd[9]: TESTD broken failed a:one [a:1]\tbroken
+[ 1.1] systemd[1]: Stopping wpa_supplicant.service - WPA supplicant...
+[ 1.2] atomos-testd[9]: TESTD ok a:one [a:1]
+[ 1.3] dbus-daemon[4]: [system] Activating via systemd: service name='fi.w1.wpa_supplicant1'
+[ 1.4] atomos-testd[9]: TESTD broken unmended b:two [b:2]\tit could not be broken
+[ 1.5] systemd[1]: Started atomos-broken.service.
+[ 1.6] atomos-testd[9]: TESTD broken held c:three [c:3]\tit held
+[ 1.7] atomos-testd[9]: TESTD broken none d:four [d:4]\tno breaker
+";
+        assert_eq!(
+            while_broken(said),
+            [
+                (
+                    "b:two".to_owned(),
+                    vec![
+                        "[ 1.1] systemd[1]: Stopping wpa_supplicant.service - WPA supplicant...",
+                        "[ 1.3] dbus-daemon[4]: [system] Activating via systemd: service \
+                         name='fi.w1.wpa_supplicant1'",
+                    ]
+                ),
+                (
+                    "c:three".to_owned(),
+                    vec!["[ 1.5] systemd[1]: Started atomos-broken.service."]
+                ),
+            ]
+        );
+        // The last lines alone, where there are more.
+        let long: String = (0..=CONSOLE_WHILE_BROKEN)
+            .map(|n| format!("line {n}\n"))
+            .chain(["TESTD broken unmended e:five [e:5]\twrong\n".to_owned()])
+            .collect();
+        let [(id, lines)] = &while_broken(&long)[..] else {
+            panic!("one claim");
+        };
+        assert_eq!(id, "e:five");
+        assert_eq!(lines.len(), CONSOLE_WHILE_BROKEN);
+        assert_eq!(lines.first(), Some(&"line 1"));
+        // A run where every breaker did as it should says nothing more.
+        assert_eq!(
+            while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\n"),
+            []
+        );
+        // Said, and the console handed on whole.
+        assert_eq!(
+            told_while_broken(&Output::new(false), "gw.efi", said.to_owned()),
+            said
+        );
     }
 
     #[test]

@@ -154,7 +154,7 @@ fn main() -> ExitCode {
     let unbroken = std::fs::read_to_string(UNBROKEN).unwrap_or_default();
     let broke = !breaking::asked()
         || asked::present()
-        || breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::FORGET);
+        || breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
@@ -166,7 +166,7 @@ fn main() -> ExitCode {
     // done to it -- the breaking run, and one claim broken and mended while a
     // prober asks it.
     let mut rounds = 1;
-    let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::FORGET);
+    let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
     asked::serve(|command| match command {
         asked::Command::Round => {
             rounds += 1;
@@ -174,7 +174,7 @@ fn main() -> ExitCode {
             let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
         }
         asked::Command::Breaking if breaking::asked() => {
-            let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::FORGET);
+            let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
         }
         asked::Command::Break(id) => reply(
             "broke",

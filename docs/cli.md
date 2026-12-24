@@ -2475,7 +2475,11 @@ should, and says why it failed while broken -- what was asked found instead;
 `✗` one that held while broken, or did not hold again once mended —
 either fails the command; `-` one nothing broke, and why. The record holds
 each as an entry of the phase `breaking` ([the record of a
-run](#the-record-of-a-run)).
+run](#the-record-of-a-run)). Each `✗` is said again once the run has broken
+everything, with what the image's console said while it was broken -- the
+journal's lines of every unit, the daemon's own left out, the last 40 -- so
+that a breaker that went wrong says who started, stopped or asked for what,
+and when, wherever the command's output is kept.
 
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test

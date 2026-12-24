@@ -64,11 +64,87 @@ fn forget_starts_within(asking: &str, patience: Duration) -> Result<(), String> 
     }
 }
 
+/// What a mend that started a service again waits for before its claim is
+/// asked again: the service finished starting, not merely its unit active.
+///
+/// systemd calls a unit started as its `Type=` says -- for most, as its
+/// process forked or said it was ready, and that is their start finished.
+/// NetworkManager's unit is `Type=dbus`: started as it takes its name on the
+/// bus, while its own startup -- its devices taken up, the supplicant's
+/// interfaces made -- goes on for a second or more, which it says by its
+/// `Startup` property. A breaker run in that second meets a daemon still
+/// starting: NetworkManager, seeing the supplicant's name go, asked the bus
+/// to start it again, and that start replaced the breaker's stop
+/// (`Job for wpa_supplicant.service canceled.`, the WLAN test, 2026-12-24).
+/// So a mend waits for NetworkManager's own word, where it runs, as its
+/// `NetworkManager-wait-online.service` waits for it: `nm-online
+/// --wait-for-startup`, bounded.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Startup {
+    /// Whether NetworkManager runs: a machine without it waits for nothing.
+    pub(crate) runs: &'static [&'static str],
+    /// Its own wait for its startup's end, within [`STARTUP_WITHIN`].
+    pub(crate) finished: &'static [&'static str],
+}
+
+/// The machine's: NetworkManager's unit asked, and its own program waited
+/// on.
+pub(crate) const STARTUP: Startup = Startup {
+    runs: &[
+        "systemctl",
+        "is-active",
+        "--quiet",
+        "NetworkManager.service",
+    ],
+    finished: &["nm-online", "--wait-for-startup", "--quiet", "--timeout=60"],
+};
+
+/// How long NetworkManager is given to finish starting: the sixty seconds
+/// its `--timeout=60` says, which cover its default `ipv4.dhcp-timeout` of
+/// 45 s for a device it takes up at its start
+/// ([`crate::settling::SETTLING`]), and ten more for the program to end.
+const STARTUP_WITHIN: Duration = Duration::from_secs(70);
+
+/// Wait until what `startup` asks of says it finished starting, where it
+/// runs: why not, where it did not within its time.
+pub(crate) fn finished_starting(startup: Startup) -> Result<(), String> {
+    let runs = answer::output_within(startup.runs, PATIENCE).is_ok_and(|ran| ran.worked);
+    if !runs {
+        return Ok(());
+    }
+    match answer::output_within(startup.finished, STARTUP_WITHIN) {
+        Ok(ran) if ran.worked => Ok(()),
+        Ok(ran) => Err(format!(
+            "NetworkManager did not say it finished starting: {}",
+            ran.said.trim()
+        )),
+        Err(why) => Err(format!(
+            "NetworkManager's startup could not be waited for: {why}"
+        )),
+    }
+}
+
+/// The manager a breaking run asks: what makes it forget its units' starts
+/// ([`forget_starts`]), and what a mend waits for ([`finished_starting`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Machine<'a> {
+    /// A script `sh -c` runs: [`FORGET`] on the machine.
+    pub(crate) forget: &'a str,
+    /// [`STARTUP`] on the machine.
+    pub(crate) startup: Startup,
+}
+
+/// The machine's own manager.
+pub(crate) const MACHINE: Machine<'static> = Machine {
+    forget: FORGET,
+    startup: STARTUP,
+};
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::time::Duration;
 
-    use super::{FORGET, forget_starts, forget_starts_within};
+    use super::{FORGET, Startup, finished_starting, forget_starts, forget_starts_within};
     use stand_in::Manager;
 
     /// A manager of a test's own: a script that counts each time it is
@@ -109,7 +185,69 @@ pub(crate) mod tests {
                 std::fs::read_to_string(self.directory.path().join("asked"))
                     .map_or(0, |asked| asked.lines().count())
             }
+
+            /// It, on a machine without NetworkManager.
+            pub(crate) fn machine(&self) -> super::super::Machine<'_> {
+                super::super::Machine {
+                    forget: &self.command,
+                    startup: WITHOUT_NETWORK_MANAGER,
+                }
+            }
         }
+
+        /// A machine NetworkManager does not run on: nothing is waited for.
+        pub(crate) const WITHOUT_NETWORK_MANAGER: super::super::Startup = super::super::Startup {
+            runs: &["false"],
+            finished: &["false"],
+        };
+    }
+
+    #[test]
+    fn a_mend_waits_for_network_manager_to_finish_starting_where_it_runs() {
+        // Not running: nothing waited for, whatever its wait would say.
+        assert_eq!(finished_starting(stand_in::WITHOUT_NETWORK_MANAGER), Ok(()));
+        // Running, and finished starting as its wait returns.
+        let finished = Startup {
+            runs: &["true"],
+            finished: &["true"],
+        };
+        assert_eq!(finished_starting(finished), Ok(()));
+        // Running, and not finished within its time: said, with what it said.
+        let unfinished = Startup {
+            runs: &["true"],
+            finished: &["sh", "-c", "echo still starting >&2; exit 1"],
+        };
+        assert_eq!(
+            finished_starting(unfinished),
+            Err("NetworkManager did not say it finished starting: still starting".to_owned())
+        );
+        // A wait that cannot be run.
+        let unrunnable = Startup {
+            runs: &["true"],
+            finished: &["/nonexistent/nm-online"],
+        };
+        let why = finished_starting(unrunnable).expect_err("not run");
+        assert!(
+            why.starts_with("NetworkManager's startup could not be waited for: "),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn the_machine_waits_on_network_manager_s_own_word() {
+        // As its wait-online unit waits: `nm-online` for its startup.
+        assert_eq!(super::MACHINE.forget, FORGET);
+        assert_eq!(
+            super::STARTUP.runs,
+            [
+                "systemctl",
+                "is-active",
+                "--quiet",
+                "NetworkManager.service"
+            ]
+        );
+        assert_eq!(super::STARTUP.finished[0], "nm-online");
+        assert!(super::STARTUP.finished.contains(&"--wait-for-startup"));
     }
 
     #[test]
