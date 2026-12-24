@@ -24,6 +24,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::waited;
 use atomos_desktop_testkit::session::{Ending, Services};
 use atomos_shell::application;
 use atomos_shell::panel::Panel;
@@ -38,6 +39,7 @@ use atomos_shell::quick_settings_menu::{
 use atomos_shell::role::Role;
 use atomos_shell::state::State;
 use atomos_shell_model::quick_settings::Item;
+use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 
 use crate::launching::bus;
@@ -408,6 +410,18 @@ pub(crate) fn session_manager(ending: Ending) -> Services {
 /// first `from` askings.
 fn asked_to_end(session: &Services, from: usize) -> Vec<String> {
     session.asked_to_end().into_iter().skip(from).collect()
+}
+
+/// What the session manager was asked to end the session by after its
+/// first `from` askings: `Reboot`, `Shutdown` and `Logout`, without the
+/// questions whether it may (`CanReboot`, `CanShutdown`), which the menu
+/// asks again as its owners come back and as it opens, and whose answers
+/// a refresh still on its way may bring in at any point.
+fn ended(session: &Services, from: usize) -> Vec<String> {
+    asked_to_end(session, from)
+        .into_iter()
+        .filter(|asked| !asked.starts_with("Can"))
+        .collect()
 }
 
 /// Every owner of a laptop's: a battery at 57 % not charging, a backlight
@@ -962,8 +976,10 @@ fn the_power_menu_offers_what_its_owners_offer() {
         .collect();
     assert_eq!(suspended, ["Suspend(true,)"]);
     assert_eq!(
-        asked_to_end(&owners.session, before),
-        ["Reboot()", "Shutdown()", "Logout(uint32 0,)"]
+        ended(&owners.session, before),
+        ["Reboot()", "Shutdown()", "Logout(uint32 0,)"],
+        "{:?}",
+        owners.session.asked_to_end()
     );
     // Without the session manager the session's end is not offered, and
     // its actions ask nothing.
@@ -1002,9 +1018,23 @@ fn the_power_menu_offers_what_its_owners_offer() {
     assert!(model.can_log_out() && !model.can_power_off());
     let blocked = owners.session.asked_to_end().len();
     model.act(atomos_shell_model::quick_settings::Action::LogOut);
-    until("Log Out asked", || {
-        asked_to_end(&owners.session, blocked) == ["Logout(uint32 0,)"]
-    });
+    // Missed, the wait says every call the stand-in received, in order,
+    // and what the menu offered as it ended.
+    if let Err(missed) = waited(Timeout::Answer, || {
+        ended(&owners.session, blocked) == ["Logout(uint32 0,)"]
+    }) {
+        panic!(
+            "Log Out asked {}: the session manager was asked {:?}, the {blocked} first before \
+             Log Out was taken; the menu offered log out {}, restart {}, power off {}, and was \
+             shown {}",
+            said(&missed),
+            owners.session.asked_to_end(),
+            model.can_log_out(),
+            model.can_restart(),
+            model.can_power_off(),
+            model.power_menu_shown(),
+        );
+    }
     // logind refusing: nothing offered by it.
     let Laptop {
         power,
