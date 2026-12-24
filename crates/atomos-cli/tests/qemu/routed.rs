@@ -136,8 +136,10 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // the router on its wire -- three minutes at most, then it goes on
     // without it -- and lays its routes, and says its round, empty, as it
     // was handed nothing to ask; where any of that failed, it says so and
-    // stands no more.
-    let stood = world.until(
+    // stands no more. Either line ends it: the prober says one of them,
+    // never both (until 2026-12-24 a wait for both sat out its patience
+    // in every run).
+    let stood = world.until_any(
         &["TESTD probed summary", "TESTD probed nothing"],
         Timeout::Scenario.duration(),
     );

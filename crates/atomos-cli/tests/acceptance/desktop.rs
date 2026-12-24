@@ -1055,10 +1055,14 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
         "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor asked to stop",
     );
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
-        let said = plain(said);
-        said.contains(LEFT) || said.contains(NOT_LEFT)
-    }));
+    let said = plain(&machine.waiting_for(
+        "whether the handover frame was left",
+        Timeout::Boot.duration(),
+        |said| {
+            let said = plain(said);
+            said.contains(LEFT) || said.contains(NOT_LEFT)
+        },
+    ));
     let lines = the_session_s_lines(&said);
     for (line, what) in [(CONCEALED, "concealed"), (LEFT, "left the handover frame")] {
         assert!(
@@ -1705,7 +1709,11 @@ fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str
             .find(|line| line.contains(&tag) && lines.iter().any(|wanted| line.contains(wanted)))
             .map(str::to_owned)
     };
-    let said = machine.waiting_for(Timeout::Start.duration(), |said| answered(said).is_some());
+    let said = machine.waiting_for(
+        &format!("{name}'s answer, any of {lines:?}"),
+        Timeout::Start.duration(),
+        |said| answered(said).is_some(),
+    );
     let line = answered(&said)
         .unwrap_or_else(|| panic!("{name} said none of {lines:?}:\n{}", tail(&plain(&said))));
     println!("{line}");

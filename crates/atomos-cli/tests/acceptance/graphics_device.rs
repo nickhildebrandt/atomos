@@ -149,9 +149,11 @@ fn times_said(machine: &Machine, line: &str) -> usize {
 /// console had said it, watched for on the console -- where the test
 /// image's journal is forwarded -- within the answer's bound.
 fn said_again(machine: &Machine, line: &str, before: usize) {
-    let said = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
-        plain(said).matches(line).count() > before
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{line:?} again"),
+        Timeout::Answer.duration(),
+        |said| plain(said).matches(line).count() > before,
+    ));
     assert!(
         said.matches(line).count() > before,
         "the compositor never said {line:?} again:\n{}",
@@ -223,9 +225,11 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
     // The compositor's lines of the refusal said since the chord, watched
     // for on the console -- where the test image's journal is forwarded --
     // until there is one.
-    let said = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
-        plain(said).matches(NO_SWITCH).count() > refused_before
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{NO_SWITCH:?} again"),
+        Timeout::Answer.duration(),
+        |said| plain(said).matches(NO_SWITCH).count() > refused_before,
+    ));
     let answered = said
         .lines()
         .filter(|line| line.contains(NO_SWITCH))
