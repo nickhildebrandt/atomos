@@ -72,6 +72,7 @@ mod processor;
 pub mod quarantine;
 mod records;
 mod rustdoc;
+mod search;
 pub mod secret_scan;
 mod secrets;
 pub mod specification;
@@ -403,6 +404,7 @@ pub const RULES: &[Rule] = &[
     data_places::RULE,
     desktop::CONFORMANCE_RULE,
     desktop::SHIPPED_RULE,
+    search::RULE,
     module_contract::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
@@ -573,6 +575,7 @@ mod tests {
                 "\u{a7}5d rule 7",
                 "R23",
                 "R9.5",
+                "R23.4",
                 "Q-230 contract",
                 "C-TEST-44",
                 "C-CODE-44",

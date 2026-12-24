@@ -18,6 +18,7 @@
 
 mod imp;
 
+use atomos_desktop_kit::search::Search;
 use atomos_places::SEARCH_LIMIT;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
@@ -46,15 +47,12 @@ impl PlacesPopover {
     /// Connects the search and the lists (from `constructed`).
     fn wire(&self) {
         let imp = self.imp();
-        imp.search_entry.connect_search_changed(glib::clone!(
+        // Enter picks the first place of what is typed, though GTK says the
+        // text changed a moment later (R23.4).
+        self.searched().on_enter(glib::clone!(
             #[weak(rename_to = popover)]
             self,
-            move |entry| popover.search(&entry.text())
-        ));
-        imp.search_entry.connect_activate(glib::clone!(
-            #[weak(rename_to = popover)]
-            self,
-            move |_| popover.pick_first()
+            move || popover.pick_first()
         ));
         imp.results_list
             .bind_model(Some(&imp.results), |item| PlaceRow::of(item).upcast());
@@ -102,12 +100,26 @@ impl PlacesPopover {
             .set_visible_child_name(if found.is_empty() { "none" } else { "results" });
     }
 
+    /// The search entry joined to the table's search, joined once.
+    fn searched(&self) -> &Search {
+        self.imp().search.get_or_init(|| {
+            Search::new(
+                &self.imp().search_entry,
+                glib::clone!(
+                    #[weak(rename_to = popover)]
+                    self,
+                    move |text: &str| popover.search(text)
+                ),
+            )
+        })
+    }
+
     /// Opens the popover with `text` searched, as the shell's search asks
     /// (`app.show-search`).
     pub fn search_for(&self, text: &str) {
         self.popup();
         self.imp().search_entry.set_text(text);
-        self.search(text);
+        self.searched().search_typed();
     }
 
     /// The places found, in their rank.

@@ -13,6 +13,7 @@ use gtk::subclass::prelude::*;
 
 use super::Mode;
 use crate::application::Watch;
+use crate::search::Search;
 use crate::translation;
 
 /// The characters of a crumb's name shown whole; a longer name is
@@ -175,15 +176,18 @@ impl ObjectImpl for PathBar {
         self.location_entry.add_controller(escape);
         // What is typed is searched for; what the bar shows of a query set
         // from outside is not typed.
-        self.search_entry.connect_search_changed(glib::clone!(
-            #[weak]
-            bar,
-            move |entry| {
-                if !bar.imp().showing_query.get() {
-                    bar.set_query(entry.text());
+        Search::new(
+            &self.search_entry,
+            glib::clone!(
+                #[weak]
+                bar,
+                move |text: &str| {
+                    if !bar.imp().showing_query.get() {
+                        bar.set_query(text);
+                    }
                 }
-            }
-        ));
+            ),
+        );
         self.search_entry.connect_stop_search(glib::clone!(
             #[weak]
             bar,

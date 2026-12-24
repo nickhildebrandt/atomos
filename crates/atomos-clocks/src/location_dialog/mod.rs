@@ -17,6 +17,7 @@
 mod imp;
 
 use adw::prelude::*;
+use atomos_desktop_kit::search::Search;
 use atomos_places::SEARCH_LIMIT;
 use glib::subclass::prelude::*;
 
@@ -61,11 +62,14 @@ impl LocationDialog {
                 dialog.close();
             }
         ));
-        imp.location_entry.connect_search_changed(glib::clone!(
-            #[weak(rename_to = dialog)]
-            self,
-            move |entry| dialog.search(&entry.text())
-        ));
+        Search::new(
+            &imp.location_entry,
+            glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |text: &str| dialog.search(text)
+            ),
+        );
         imp.listbox.connect_row_activated(glib::clone!(
             #[weak(rename_to = dialog)]
             self,

@@ -5,14 +5,15 @@
 //! the focus it takes, its picture and its accessibility tree -- and the
 //! label colours, drawn in libadwaita's standalone form of each accent
 //! colour in the light and the dark style, a title at a contrast of 4.5:1
-//! at least and a swatch at 3:1 against the backgrounds they are drawn on.
+//! at least and a swatch at 3:1 against the backgrounds they are drawn on;
+//! and a search, whose Enter and match keys act on what is typed.
 
 #[path = "common/app.rs"]
 mod app;
 #[path = "common/pictures.rs"]
 mod pictures;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::process::ExitCode;
 use std::rc::Rc;
 
@@ -20,9 +21,10 @@ use adw::prelude::*;
 use atomos_desktop_kit::colour;
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::search::Search;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::{accessibility, layout, picture};
+use atomos_desktop_testkit::{accessibility, layout, picture, typing};
 use atomos_error::said;
 use atomos_label_colour::Colour;
 
@@ -95,6 +97,11 @@ fn main() -> ExitCode {
         Test::new(
             "a_widget_keeps_the_class_of_one_colour_at_most",
             colours_applied,
+        ),
+        Test::new("enter_in_a_search_acts_on_what_is_typed", search_entered),
+        Test::new(
+            "a_match_s_key_in_a_search_finds_in_what_is_typed",
+            search_matched,
         ),
     ];
     Harness::new(tests)
@@ -352,4 +359,99 @@ fn colours_applied() {
     // The widget's own classes are left alone throughout.
     assert!(widget.has_css_class("title"));
     unwarned();
+}
+
+/// What a search and its keys did, in order.
+type Log = Rc<RefCell<Vec<String>>>;
+
+/// A search entry joined to a search, an Enter and the match keys that
+/// write what they do into a log, and the count of the `search-changed`
+/// signals GTK emitted, counted after the kit's own handler has run.
+fn logged_search() -> (gtk::SearchEntry, Search, Log, Rc<Cell<u32>>) {
+    let entry = gtk::SearchEntry::new();
+    let log: Log = Rc::default();
+    let written = |what: &'static str| {
+        let log = Rc::clone(&log);
+        move || log.borrow_mut().push(what.to_owned())
+    };
+    let searched = Rc::clone(&log);
+    let search = Search::new(&entry, move |text| {
+        searched.borrow_mut().push(format!("search {text}"));
+    });
+    search.on_enter(written("enter"));
+    search.on_next_match(written("next"));
+    search.on_previous_match(written("previous"));
+    let changes: Rc<Cell<u32>> = Rc::default();
+    let counted = Rc::clone(&changes);
+    entry.connect_search_changed(move |_| counted.set(counted.get() + 1));
+    (entry, search, log, changes)
+}
+
+/// Enter pressed in the turn a text is typed -- before GTK says the text
+/// changed, a delay after the last key -- searches what is typed and then
+/// acts; the change GTK says after for that text searches nothing again,
+/// and an Enter after a search of what is typed acts alone. A widget
+/// without a text takes no Enter.
+fn search_entered() {
+    let (entry, _search, log, changes) = logged_search();
+    entry.set_text("bergen");
+    assert_eq!(changes.get(), 0, "GTK says the change later");
+    assert!(typing::enter(&entry));
+    assert_eq!(changes.get(), 0, "Enter does not bring GTK's word forward");
+    assert_eq!(*log.borrow(), ["search bergen", "enter"]);
+    assert!(eventually(|| changes.get() == 1));
+    assert_eq!(*log.borrow(), ["search bergen", "enter"]);
+
+    // GTK says an emptied search at once, the next text after its delay.
+    entry.set_text("");
+    assert_eq!(*log.borrow(), ["search bergen", "enter", "search "]);
+    entry.set_text("oslo");
+    assert!(eventually(|| log.borrow().len() == 4));
+    assert_eq!(
+        *log.borrow(),
+        ["search bergen", "enter", "search ", "search oslo"]
+    );
+    assert!(typing::enter(&entry));
+    assert_eq!(
+        *log.borrow(),
+        ["search bergen", "enter", "search ", "search oslo", "enter"]
+    );
+
+    assert!(!typing::enter(&gtk::Button::new()));
+}
+
+/// A match's key pressed in the turn a text is typed -- Ctrl+G, Shift+Ctrl+G
+/// or a key the app binds to them -- searches what is typed and then finds;
+/// a text the app sets and searches at once is searched once, and the
+/// search says what it searched last.
+fn search_matched() {
+    let (entry, search, log, _) = logged_search();
+    entry.set_text("alpha");
+    entry.emit_next_match();
+    assert_eq!(*log.borrow(), ["search alpha", "next"]);
+    // Emptied, which GTK says at once, then typed anew.
+    entry.set_text("");
+    entry.set_text("beta");
+    entry.emit_previous_match();
+    assert_eq!(
+        *log.borrow(),
+        ["search alpha", "next", "search ", "search beta", "previous"]
+    );
+    entry.set_text("");
+    entry.set_text("gamma");
+    search.search_typed();
+    search.search_typed();
+    assert_eq!(
+        *log.borrow(),
+        [
+            "search alpha",
+            "next",
+            "search ",
+            "search beta",
+            "previous",
+            "search ",
+            "search gamma"
+        ]
+    );
+    assert!(format!("{search:?}").starts_with("Search { searched: Some(\"gamma\"), entry: "));
 }

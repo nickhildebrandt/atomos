@@ -45,6 +45,7 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
+use atomos_desktop_kit::search::Search;
 use atomos_desktop_kit::{journal, window_state};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
@@ -360,11 +361,14 @@ impl Window {
     fn watch(&self) {
         let imp = self.imp();
         self.connect_narrow_notify(Self::show_page);
-        imp.search_entry.connect_search_changed(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_| window.searched()
-        ));
+        Search::new(
+            &imp.search_entry,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: &str| window.searched()
+            ),
+        );
         imp.search_bar
             .connect_search_mode_enabled_notify(glib::clone!(
                 #[weak(rename_to = window)]
