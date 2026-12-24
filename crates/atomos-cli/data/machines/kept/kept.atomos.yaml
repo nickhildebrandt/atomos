@@ -101,7 +101,6 @@ pools:
   - name: data
     capacity: 1GiB
     disks: 1
-    mirrored: false
     datasets:
       - name: home
         path: /srv/home

@@ -1,0 +1,23 @@
+# The storage design's §5.2, six disks of mixed media: an NVMe pair that
+# holds the state and a database, and four rotational disks of media.
+pools:
+  - name: fast
+    disks: 2
+    holds: state
+    datasets:
+      - name: db
+        path: /srv/db
+        holds: database
+  - name: bulk
+    disks: 4
+    datasets:
+      - name: media
+        path: /srv/media
+        holds: media
+acknowledge:
+  - warning: unbuilt-dataset-properties
+    digest: ad7b5bdcba69ca64a70c5ed443ded5c4dd6307b8ce8c059e19fda5e816ae360d
+    because: the profiles per workload are set once they are built (M19.20)
+  - warning: data-without-backup
+    digest: 7237b733385f7ff1477f8d391276e9c35cbe60fac9538ca235b6c741fd726cf8
+    because: a test of the storage design's examples, whose data nobody restores

@@ -8,63 +8,32 @@ use super::{VM, accepts, accepts_on, gateway, pool};
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 
 #[test]
-fn integrity_enforcement_against_one_disk_is_the_canonical_contradiction() {
-    // btrfs detects a checksum error on one disk and cannot repair it:
-    // repair needs a second good copy.
-    let c = expect_contradiction(&pool(indoc! {"
+fn a_pool_of_one_disk_survives_nothing_by_the_table_and_is_taken() {
+    // Q-509's table: one disk survives none, with no line to say so -- a
+    // mirror of one disk is not a layout that can be written.
+    let config = accepts(&pool(indoc! {"
             - name: data
               disks: 1
               datasets:
                 - name: srv
                   path: /srv
     "}));
+    assert_eq!(config.pools[0].survives(), 0);
+}
+
+#[test]
+fn a_pool_on_a_virtual_machine_is_one_disk_and_no_faster_ones() {
+    // The remedy of two disks is the virtual disk's: one partition.
+    let c = expect_contradiction(&VM.replace("disks: 1", "disks: 2"));
     assert_eq!(c.primary.field, "pools.disks");
-    assert!(c.related.is_empty(), "nothing was written to point at: {c}");
-    assert!(
-        c.remedy.contains("on by default"),
-        "a default-derived failure must say the setting was not written: {}",
-        c.remedy
-    );
-}
-
-#[test]
-fn opting_out_of_integrity_explicitly_is_accepted() {
-    // §12: the safe setting is the default, the unsafe one is named.
-    accepts(&pool(indoc! {"
-            - name: data
-              disks: 1
-              mirrored: false
-              datasets:
-                - name: srv
-                  path: /srv
-    "}));
-}
-
-#[test]
-fn integrity_declared_against_one_disk_names_both_lines() {
-    let c = expect_contradiction(&pool(indoc! {"
-            - name: data
-              disks: 1
-              mirrored: true
-              datasets:
-                - name: srv
-                  path: /srv
-    "}));
-    assert_eq!(c.related.len(), 1, "the declaration has a line to point at");
-    assert_eq!(c.related[0].field, "pools.mirrored");
-    assert!(c.remedy.contains("two disks"), "{}", c.remedy);
-}
-
-#[test]
-fn integrity_on_a_virtual_machine_is_not_told_to_add_a_disk() {
-    // A virtual machine refuses a pool on two disks, so that remedy would lead
-    // straight into the next refusal.
-    for integrity in ["    mirrored: true\n", ""] {
-        let c = expect_contradiction(&VM.replace("    mirrored: false\n", integrity));
-        assert_eq!(c.primary.field, "pools.disks");
-        assert!(!c.remedy.contains("two disks"), "{}", c.remedy);
-        assert!(c.remedy.contains("mirrored: false"), "{}", c.remedy);
-    }
+    assert!(c.remedy.contains("write `disks: 1`"), "{}", c.remedy);
+    // Faster disks are the host's to give (zfs-tuning §4.4).
+    let c = expect_contradiction(&VM.replace(
+        "    disks: 1\n",
+        "    disks: 1\n    accelerate:\n      metadata: true\n",
+    ));
+    assert_eq!(c.primary.field, "pools.accelerate");
+    assert!(c.remedy.contains("take `accelerate` out"), "{}", c.remedy);
 }
 
 #[test]
@@ -254,7 +223,7 @@ fn a_pool_is_not_named_as_zfs_names_a_kind_of_device() {
         ("c1t0", "Solaris disk's"),
     ] {
         let refused = crate::common::refusals::expect_invalid(&pool(&format!(
-            "- name: {name}\n  disks: 1\n  mirrored: false\n  datasets:\n    \
+            "- name: {name}\n  disks: 1\n  datasets:\n    \
              - name: srv\n      path: /srv\n"
         )));
         assert_eq!(refused.field, "pools.name", "{name}");
@@ -263,7 +232,7 @@ fn a_pool_is_not_named_as_zfs_names_a_kind_of_device() {
     // A name that only resembles one is a name.
     for name in ["logs", "cache", "c", "data"] {
         accepts(&pool(&format!(
-            "- name: {name}\n  disks: 1\n  mirrored: false\n  datasets:\n    \
+            "- name: {name}\n  disks: 1\n  datasets:\n    \
              - name: srv\n      path: /srv\n"
         )));
     }

@@ -116,7 +116,7 @@ fn server(network: &str, address: &str) -> String {
 fn pooled(address: &str, holds: &str, more: &str) -> String {
     format!(
         "networks:\n  - network: a\n    address: {address}\nvault:\n  unlock: passphrase\npools:\n  \
-         - name: data\n    disks: 1\n    mirrored: false\n    encrypted: true\n    datasets:\n      \
+         - name: data\n    disks: 1\n    encrypted: true\n    datasets:\n      \
          - name: srv\n        path: /srv\n{holds}{more}"
     )
 }

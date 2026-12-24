@@ -277,5 +277,4 @@ fn collection_tests() -> String {
 /// The guarding gateway's pool: its first and only, with no dataset of its
 /// own, on which each place its services keep state in is a dataset of
 /// its own (decision 0094) -- one virtual disk, which the hypervisor keeps.
-pub(crate) const POOL: &str = "pools:\n  - name: state\n    capacity: 1GiB\n    disks: 1\n    \
-                    mirrored: false\n";
+pub(crate) const POOL: &str = "pools:\n  - name: state\n    capacity: 1GiB\n    disks: 1\n";

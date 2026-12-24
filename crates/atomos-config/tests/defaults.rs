@@ -161,9 +161,10 @@ fn no_example_writes_a_default() {
     let defaults = defaults();
     let machine = of_file(&defaults, "machine");
     // The table names one value for the fields a file most often repeats.
-    for (path, value) in [("networks.role", "consumer"), ("pools.mirrored", "true")] {
-        assert_eq!(machine.get(path).map(String::as_str), Some(value), "{path}");
-    }
+    assert_eq!(
+        machine.get("networks.role").map(String::as_str),
+        Some("consumer")
+    );
     // A choice and a fact have none: each is written where it applies, the
     // recommended value as much as another (decision 0100). And a default
     // said in words alone is none.
@@ -302,7 +303,6 @@ fn of_a_machine_s_blocks(out: &mut Defaults) {
         block("name: data\ndisks: 1\ndatasets:\n  - name: srv\n    path: /srv\n");
     default_of(out, m, "pools.encrypted", pool.is_encrypted().to_string());
     default_of(out, m, "pools.external", pool.is_external().to_string());
-    default_of(out, m, "pools.mirrored", pool.mirrored.value.to_string());
 }
 
 /// What a machine's own top-level fields and attachments default to.

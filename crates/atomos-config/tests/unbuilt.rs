@@ -59,7 +59,7 @@ fn a_vault_its_tpm_opens_is_said_to_wait_for_setup_and_no_other_way_is() {
     // Decision 0258: only atomos Setup seals the vault to the TPM, as it
     // installs the machine, and Setup is not built (M8.24) -- held, with
     // what the machine has instead; no other way of opening is said.
-    let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+    let pool = "pools:\n  - name: data\n    disks: 1\n    \
                 encrypted: true\n    datasets:\n      - name: work\n        path: /srv/work\n";
     let said = |unlock: &str| {
         let config = alone(&format!("{pool}vault:\n  unlock: {unlock}\n"))
@@ -94,7 +94,7 @@ fn a_pool_and_a_secret_are_built_however_the_vault_opens() {
     // pool's keys the vault's; a vault opened at boot answers NetworkManager
     // for the secrets the networks name (decision 0032) -- the TPM's as the
     // others' (decision 0258).
-    let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+    let pool = "pools:\n  - name: data\n    disks: 1\n    \
                 encrypted: true\n    datasets:\n      - name: work\n        path: /srv/work\n";
     for unlock in ["tpm", "passphrase"] {
         let rest = format!("{pool}vault:\n  unlock: {unlock}\n");
@@ -175,8 +175,7 @@ fn a_host_key_is_kept_however_the_vault_opens() {
                 "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              ada\n      keys:\n        - ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\npools:\n  - \
-             name: data\n    disks: 1\n    mirrored: \
-             false\n{size}    datasets:\n      - name: home\n        path: \
+             name: data\n    disks: 1\n{size}    datasets:\n      - name: home\n        path: \
              /srv/home\n{machine}"
             ),
         )

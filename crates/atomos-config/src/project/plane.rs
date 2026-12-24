@@ -325,10 +325,7 @@ impl Facts {
         Self {
             perimeter,
             desktop: file.desktop.is_some(),
-            unmirrored: !file
-                .pools
-                .iter()
-                .any(|pool| pool.mirrored.value && pool.disks.value >= 2),
+            unmirrored: !file.pools.iter().any(|pool| pool.survives() > 0),
             sleeps: file
                 .sleep
                 .as_ref()

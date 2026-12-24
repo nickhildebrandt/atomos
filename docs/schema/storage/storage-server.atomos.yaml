@@ -1,0 +1,20 @@
+# The storage design's §5.2, twenty-four rotational disks and a special vdev
+# on flash.
+pools:
+  - name: tank
+    disks: 24
+    accelerate:
+      metadata: true
+    datasets:
+      - name: srv
+        path: /srv
+acknowledge:
+  - warning: unbuilt-pool-acceleration
+    digest: 990c40f75c28d1fe5b9590d46624d89290ce646a84203db49860951cab2fcfef
+    because: the special vdev is laid out once the installation's plan is built (M19.18)
+  - warning: unbuilt-pool-layout
+    digest: 657bf0dc9c144aaec58634ba5cd83e1ed533dee4880a814a747468c3e84728a1
+    because: the plan lays the disks out in vdevs of a width before this machine is installed
+  - warning: data-without-backup
+    digest: b1c16c84bc736b17a1403b36ecc94874916e345189c3b8663eb0cee1071a02af
+    because: a test of the storage design's examples, whose data nobody restores
