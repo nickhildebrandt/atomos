@@ -72,6 +72,8 @@ members = [
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-ledger",
+    "crates/atomos-statement",
+    "crates/atomos-project-ledger",
     "crates/atomos-replication",
     "crates/atomos-pgwire",
     "crates/atomos-pooler",
@@ -555,6 +557,8 @@ atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }
 atomos-journal = { path = "crates/atomos-journal", version = "0.1.0" }
 atomos-jsonpath = { path = "crates/atomos-jsonpath", version = "0.1.0" }
 atomos-ledger = { path = "crates/atomos-ledger", version = "0.1.0" }
+atomos-statement = { path = "crates/atomos-statement", version = "0.1.0" }
+atomos-project-ledger = { path = "crates/atomos-project-ledger", version = "0.1.0" }
 atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
 atomos-kiosk-options = { path = "crates/atomos-kiosk-options", version = "0.1.0" }
 atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }
