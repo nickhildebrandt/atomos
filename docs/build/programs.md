@@ -47,11 +47,15 @@ the order a caller shows them:
    `Cargo.lock`'s crates and `.cargo/config.toml`'s settings -- and whether
    the sandbox can be made. A workspace that cannot be built is said before
    anything is fetched.
-2. **Verify signed Debian archive release** and 3. **read package
-   indexes**, as a build of an image does.
-4. **Lay the build environment**, then held to its lock list: one held to
-   it (for what is published) installs nothing it does not pin, and one
-   that keeps it pins what the environment holds.
+2. **Verify signed Debian archive release**, 3. **read package
+   indexes** and 4. **lay the Debian environment, or take it from the
+   store**: a [Debian environment](packages.md#a-debian-environment-the-root-as-a-function-of-its-inputs)
+   of the `required` variant every image's root is, with the compiler, the
+   linker, `pkgconf` and the libraries' development files named -- kept
+   under the key of its packages, so that a second build lays nothing --
+   then held to its lock list: one held to it (for what is published)
+   installs nothing it does not pin, and one that keeps it pins what the
+   environment holds.
 5. **Fetch Rust's toolchain** and 6. **the crates**, and lay them, the
    source and cargo's configuration into the environment.
 7. **Compile**: the environment is asked `/proc/self/uid_map` and

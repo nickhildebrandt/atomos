@@ -16,7 +16,7 @@
 //!
 //! | Input | Held to |
 //! | --- | --- |
-//! | **The environment**: Debian's root, laid as every image's and every recipe's is ([decision 0056]), with [`ENVIRONMENT`] installed into it | The environment's lock list ([`crate::lock`]), [`LOCKED_AS`] its name for the image it pins -- the archive's state, every package by version and SHA-256, from snapshot.debian.org where the archive has moved on |
+//! | **The environment**: a Debian environment ([`crate::environment`]) of the [`VARIANT`] every image's root is, with [`ENVIRONMENT`] installed into it, as every recipe's is laid ([decision 0056]) | The environment's lock list ([`crate::lock`]), [`LOCKED_AS`] its name for the image it pins -- the archive's state, every package by version and SHA-256, from snapshot.debian.org where the archive has moved on |
 //! | **The toolchain**: `rustc`, `cargo` and `rust-std`, the release `rust-toolchain.toml` names, where rustup lays one | The Rust project's release key, carried and pinned by the SHA-256 of its key packet (Q-283), over the release's manifest, which names each component's SHA-256 ([`toolchain`]) |
 //! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's | Each `.crate` to the checksum `Cargo.lock` names, the lock file read strictly ([`vendored`]) |
 //! | **The source**: the workspace's manifest, lock file and crates, and the revision the tooling states it is (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`) | A revision stated clean, or uncommitted changes allowed; the digest of what was read, and the revision, recorded and said by every program ([`workspace`]) |
@@ -51,8 +51,11 @@
 //! ## The entry point
 //!
 //! [`build`], given [`Inputs`] and the [`Means`] to fetch, keep, run and lay
-//! the environment with: `apt::lay_environment` of `atomos-modules`, the one
-//! place a Debian package is installed (§5a), which the engine cannot name.
+//! the environment with. The environment is a Debian environment
+//! ([`crate::environment`]): laid by `apt::lay_environment` of
+//! `atomos-modules`, the one place a Debian package is installed (§5a),
+//! which the engine cannot name, and kept in the store under the key of its
+//! packages, so that a second build takes it from there.
 //! What it answers ([`Built`]) is the programs, what each links, and what
 //! the build was made of, for a release to record. Nothing calls it yet:
 //! the release packs the effect stage's programs (decision 0069).
@@ -73,19 +76,17 @@ use std::time::SystemTime;
 // are: one reading of TOML's basic string.
 use atomos_cargo_configuration::basic_string;
 use atomos_config::warnings::Warning;
-use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::Facility;
 use atomos_modulekit::limit::Limit;
+use atomos_modulekit::packages::Variant;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::sources::Sources;
-use atomos_modulekit::written::Written;
+use atomos_modulekit::sandbox::{Refusal, SOURCE_DATE_EPOCH, Sandbox};
 use atomos_oci::digest::Digest;
 
 use crate::lock::Locking;
-use crate::progress::{Progress, stage};
-use crate::run::{Download, Supplied, Supplies};
+use crate::progress::{Progress, Shifted, stage};
+use crate::run::Download;
 use crate::store::{Cache, Downloaded, Retention, Undownloaded};
 use crate::watchdog::Bound;
 
@@ -119,6 +120,11 @@ pub const ENVIRONMENT: [&str; 6] = [
     "pkgconf",
     "zlib1g-dev",
 ];
+
+/// The variant of Debian's root the environment starts from: an image's,
+/// so that the programs link the very libraries the images they run in
+/// hold.
+pub const VARIANT: Variant = Variant::Required;
 
 /// The name the environment's lock list pins its packages under, where a
 /// project's names its machines.
@@ -168,10 +174,6 @@ fn toolchain(version: &str) -> String {
     format!("{RUSTUP_HOME}/toolchains/{version}-{}", toolchain::TARGET)
 }
 
-/// The largest release file or index fetched: what a build of an image
-/// fetches them up to.
-const FETCHED_AT_MOST: u64 = 256 << 20;
-
 /// The stages of a build, in order, each with its limit (decision 0051):
 /// what a caller shows as the route, and holds each to.
 pub const STAGES: [(&str, Limit); 8] = [
@@ -179,13 +181,9 @@ pub const STAGES: [(&str, Limit); 8] = [
         "Read the workspace: its crates, Cargo.lock and rust-toolchain.toml",
         Limit::minutes(2),
     ),
-    ("Verify signed Debian archive release", Limit::minutes(5)),
-    ("Read package indexes", Limit::minutes(10)),
-    (
-        "Lay the build environment: Debian's root, build-essential, libpam0g-dev, libssl-dev, \
-             libzstd-dev, pkgconf, zlib1g-dev",
-        Limit::minutes(40),
-    ),
+    crate::environment::STAGES[0],
+    crate::environment::STAGES[1],
+    crate::environment::STAGES[2],
     (
         "Fetch Rust's toolchain, held to its release key",
         Limit::minutes(20),
@@ -212,18 +210,14 @@ pub struct Inputs<'a> {
     pub toolchain: &'a toolchain::Project<'a>,
     /// Where each crate's `.crate` is fetched from: [`vendored::CRATES`].
     pub crates: &'a str,
+    /// What the environment is given besides Debian's root: [`ENVIRONMENT`].
+    pub environment: &'a [&'a str],
     /// The revision the workspace is, as the tooling states it
     /// (`ci/revision.py`); none where none was stated.
     pub revision: Option<&'a workspace::Revision>,
     /// Whether a work tree not stated to be its commit is built.
     pub uncommitted: workspace::Uncommitted,
 }
-
-/// Laying an environment into the tree `build` holds, which has nothing yet:
-/// Debian's root, and the packages named installed into it --
-/// `atomos_modules::apt::lay_environment`.
-pub type Lay<'a> =
-    dyn Fn(&mut Build<'_>, &[String]) -> Result<(), atomos_modulekit::module::Error> + Sync + 'a;
 
 /// What a build of the programs runs with.
 #[derive(Clone, Copy)]
@@ -244,7 +238,7 @@ pub struct Means<'a> {
     /// packages are fetched.
     pub packages: &'a dyn crate::pool::Fetcher,
     /// Laying the environment.
-    pub lay: &'a Lay<'a>,
+    pub lay: &'a atomos_modulekit::facility::Lay<'a>,
     /// Whoever watches, told each of [`STAGES`] as it begins and ends.
     pub progress: &'a dyn Progress,
 }
@@ -331,21 +325,9 @@ pub enum Error {
          (/etc/subuid, /etc/subgid)"
     )]
     AsRoot,
-    /// The archive's state could not be had.
-    #[error(transparent)]
-    Archive(Box<crate::build::Error>),
-    /// The indexes could not be read.
-    #[error(transparent)]
-    Indexes(crate::index::Error),
-    /// The environment is not what its lock list pins.
-    #[error(transparent)]
-    Unlocked(crate::lock::Unlocked),
-    /// The environment could not be laid.
-    #[error("the build environment: {0}")]
-    Environment(atomos_modulekit::module::Error),
-    /// The environment's dpkg database does not read.
-    #[error("the environment's dpkg database")]
-    Database(#[source] atomos_debian::status::Error),
+    /// The environment could not be laid, or taken from the store.
+    #[error("the build environment")]
+    Environment(#[source] crate::environment::Error),
     /// Rust's toolchain could not be had, or did not hold.
     #[error("Rust's toolchain {version}: {why}")]
     Toolchain {
@@ -441,62 +423,32 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
     let root =
         atomos_syscall::process::geteuid().is_root() || atomos_syscall::process::getuid().is_root();
     let (workspace, version, locked, settings) = stage(progress, 0, || read(inputs, means, root))?;
-    let fetch = |url: &str| (means.download)(url, FETCHED_AT_MOST);
-    let (heard, origin, behind) = stage(progress, 1, || {
-        let taken = (None, Some(inputs.locking));
-        crate::lock::heard(
-            taken,
-            (means.registry, means.cache),
-            true,
-            &fetch,
-            now,
-            &crate::snapshot::Patience::default(),
-        )
-        .map_err(|error| Error::Archive(Box::new(error)))
-    })?;
-    let fetch = |url: &str| origin.fetch(url, &fetch);
-    let (catalogue, _) = stage(progress, 2, || {
-        crate::index::read(&heard.indexes, means.cache, &fetch).map_err(Error::Indexes)
-    })?;
-    let universe = crate::resolve::Universe::of(&catalogue);
-    let packages = crate::recorded::Taken::new(None, &origin, means.packages);
-    let admitted = crate::lock::admitted(Some(inputs.locking));
-    let supplies = Supplies {
-        catalogue: &catalogue,
-        universe: &universe,
-        fetch: &packages,
-        epoch: heard.asked.epoch(),
-        admitted: admitted.as_ref(),
-        recipes: None,
-        downloads: None,
-        usage: means.cache.usage(),
-    };
-    let sandbox = Supplied {
-        sandbox: means.sandbox,
-        supplies: Some(&supplies),
-    };
-    let mut environment = Rootfs::new();
-    stage(progress, 3, || {
-        let sources = Sources::new(inputs.workspace);
-        let written = Written::default();
-        let mut laying = Build {
-            image: &mut environment,
-            sources: &sources,
-            sandbox: &sandbox,
-            written: &written,
-        };
-        let names: Vec<String> = ENVIRONMENT.iter().map(|name| (*name).to_owned()).collect();
-        (means.lay)(&mut laying, &names).map_err(Error::Environment)
-    })?;
-    let lock = crate::lock::held(
-        Some(inputs.locking),
-        (&environment, &[]),
-        (&catalogue, None),
-        (&heard.asked, &BTreeMap::new()),
+    let names: Vec<String> = inputs
+        .environment
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+    let debian = crate::environment::laid(
+        &crate::environment::Wanted {
+            variant: VARIANT,
+            names: &names,
+            locking: inputs.locking,
+        },
+        &crate::environment::Means {
+            registry: means.registry,
+            cache: means.cache,
+            sandbox: means.sandbox,
+            download: means.download,
+            packages: means.packages,
+            lay: means.lay,
+        },
+        &Shifted {
+            first: 1,
+            to: progress,
+        },
     )
-    .map_err(Error::Unlocked)?;
-    let installed =
-        crate::manifest::installed(&environment, &catalogue, &[]).map_err(Error::Database)?;
+    .map_err(Error::Environment)?;
+    let mut environment = debian.root;
     let toolchain = stage(progress, 4, || {
         let fetched = toolchain::fetched(
             inputs.toolchain,
@@ -519,7 +471,12 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
         )
     })?;
     let mapped = stage(progress, 6, || {
-        compiled(&sandbox, &mut environment, &version, inputs.revision)
+        let variables = variables(&version, inputs.revision, debian.epoch);
+        let facility = crate::run::Supplied {
+            sandbox: means.sandbox,
+            supplies: None,
+        };
+        compiled(&facility, &mut environment, (&version, &variables))
     })?;
     let programs = stage(progress, 7, || taken(&environment))?;
     Ok(Built {
@@ -527,10 +484,10 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
         toolchain,
         source,
         crates: locked.len(),
-        environment: installed,
+        environment: debian.installed,
         mapped,
-        lock,
-        warnings: heard.asked.warning().into_iter().chain(behind).collect(),
+        lock: debian.lock,
+        warnings: debian.warnings,
     })
 }
 
@@ -578,20 +535,18 @@ fn not_as_root(root: bool) -> Result<(), Error> {
 
 /// Ask the environment which ids it maps, refusing a map that reaches the
 /// machine's root; then compile every program of the toolchain `version`,
-/// saying `revision`, copy each out, and take the compiler's trees away --
+/// given `variables`, copy each out, and take the compiler's trees away --
 /// each through the build facility's door, under its grant (§15.11). What
 /// the environment said of its ids.
 fn compiled(
     facility: &dyn Facility,
     environment: &mut Rootfs,
-    version: &str,
-    revision: Option<&workspace::Revision>,
+    (version, variables): (&str, &BTreeMap<String, String>),
 ) -> Result<Mapped, Error> {
-    let variables = variables(version, revision);
     let mut asked = |map: &'static str| -> Result<String, Error> {
         let command = ["/usr/bin/cat", &format!("/proc/self/{map}")].map(str::to_owned);
         let said = facility
-            .ask(environment, &command, &variables)
+            .ask(environment, &command, variables)
             .map_err(|why| sandboxed("asking the environment its ids", why))?;
         let said = String::from_utf8_lossy(&said).trim().to_owned();
         if reaches_root(&said) {
@@ -604,7 +559,7 @@ fn compiled(
         gid_map: asked("gid_map")?,
     };
     facility
-        .run(environment, &commands(version), &variables)
+        .run(environment, &commands(version), variables)
         .map_err(|why| sandboxed("compiling the programs", why))?;
     Ok(mapped)
 }
@@ -668,14 +623,21 @@ fn commands(version: &str) -> Vec<Vec<String>> {
 /// animates, and the revision as it was stated, where it was, for
 /// `atomos-version`'s build script to hold to its form and every program to
 /// say (decision 0068). `SOURCE_DATE_EPOCH` is the archive's state's
-/// (Q-277), as every program in the sandbox is given it.
-fn variables(version: &str, revision: Option<&workspace::Revision>) -> BTreeMap<String, String> {
+/// (Q-277), `epoch`, where the environment was laid at a state that has one.
+fn variables(
+    version: &str,
+    revision: Option<&workspace::Revision>,
+    epoch: Option<u64>,
+) -> BTreeMap<String, String> {
     let stated = revision.into_iter().flat_map(|revision| {
         [
             ("ATOMOS_COMMIT", revision.commit.clone()),
             ("ATOMOS_COMMIT_DATE", revision.date.clone()),
         ]
     });
+    // Dated as a grant the build passes on dates every program it runs
+    // (`atomos_modulekit::sandbox::Grant::dated`).
+    let dated = epoch.map(|epoch| (SOURCE_DATE_EPOCH, epoch.to_string()));
     [
         ("PATH", format!("{}/bin:/usr/bin", toolchain(version))),
         ("HOME", "/root".to_owned()),
@@ -688,6 +650,7 @@ fn variables(version: &str, revision: Option<&workspace::Revision>) -> BTreeMap<
     ]
     .into_iter()
     .chain(stated)
+    .chain(dated)
     .map(|(name, value)| (name.to_owned(), value))
     .collect()
 }
@@ -944,7 +907,7 @@ mod tests {
             let commands = grant.commands();
             let variables = grant.variables();
             assert_eq!(commands, super::commands("1.100.1").as_slice());
-            assert_eq!(*variables, super::variables("1.100.1", None));
+            assert_eq!(*variables, super::variables("1.100.1", None, None));
             if self.runs {
                 Ok(())
             } else {
@@ -978,7 +941,11 @@ mod tests {
             sandbox,
             supplies: None,
         };
-        compiled(&facility, environment, "1.100.1", None)
+        compiled(
+            &facility,
+            environment,
+            ("1.100.1", &super::variables("1.100.1", None, None)),
+        )
     }
 
     #[test]
@@ -1102,7 +1069,7 @@ mod tests {
             commands[2],
             ["/usr/bin/rm", "-rf", SOURCE, CARGO_HOME, RUSTUP_HOME]
         );
-        let variables = variables("1.100.1", None);
+        let variables = variables("1.100.1", None, None);
         assert!(
             !variables.keys().any(|name| name.starts_with("ATOMOS_")),
             "no revision stated, none said: {variables:?}"
@@ -1111,7 +1078,7 @@ mod tests {
             commit: "7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf-dirty".to_owned(),
             date: "2026-12-21".to_owned(),
         };
-        let stated = super::variables("1.100.1", Some(&revision));
+        let stated = super::variables("1.100.1", Some(&revision), None);
         assert_eq!(stated["ATOMOS_COMMIT"], revision.commit);
         assert_eq!(stated["ATOMOS_COMMIT_DATE"], "2026-12-21");
         assert_eq!(stated.len(), variables.len() + 2);
@@ -1121,10 +1088,11 @@ mod tests {
         );
         assert_eq!(variables["CARGO_TARGET_DIR"], target());
         assert_eq!(variables["CARGO_HOME"], "/cargo");
-        assert!(
-            !variables.contains_key("SOURCE_DATE_EPOCH"),
-            "the archive's, which the sandbox gives every program"
-        );
+        // The archive's state's moment, where the environment has one, as
+        // every program in the sandbox is given it (Q-277).
+        let dated = super::variables("1.100.1", None, Some(1_790_812_800));
+        assert_eq!(dated["SOURCE_DATE_EPOCH"], "1790812800");
+        assert_eq!(dated.len(), variables.len() + 1);
         assert!(
             !variables.keys().any(|name| name.starts_with("RUST")),
             "no flags beside cargo's home: {variables:?}"
@@ -1505,6 +1473,7 @@ mod tests {
             panic!("nothing is fetched: {url}")
         };
         let lay = |_: &mut atomos_modulekit::build::Build<'_>,
+                   _: atomos_modulekit::packages::Variant,
                    _: &[String]|
          -> Result<(), atomos_modulekit::module::Error> {
             panic!("nothing is laid")
@@ -1532,6 +1501,7 @@ mod tests {
             locking: &locking,
             toolchain: &super::toolchain::RUST,
             crates: super::vendored::CRATES,
+            environment: &super::ENVIRONMENT,
             revision: None,
             uncommitted: super::workspace::Uncommitted::Allowed,
         };
@@ -1611,7 +1581,9 @@ mod tests {
             (doing, why.0.as_str()),
             ("asking the build sandbox", "no subordinate ids")
         );
-        let Error::Archive(error) = refused(at, Mode::Held, &Ready(true)) else {
+        let Error::Environment(crate::environment::Error::Archive(error)) =
+            refused(at, Mode::Held, &Ready(true))
+        else {
             panic!("a lock list held that names no state");
         };
         assert!(

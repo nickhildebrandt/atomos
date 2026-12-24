@@ -12,6 +12,7 @@
 //! virtual package two provide, and a cycle.
 
 use atomos_engine::resolve::{self, Held, Universe};
+use atomos_modulekit::packages::Variant;
 
 fn exercise(data: &[u8]) {
     let Ok(table) = atomos_engine::index::derived(data) else {
@@ -28,7 +29,12 @@ fn exercise(data: &[u8]) {
         return;
     };
     let universe = Universe::of(&catalogue);
-    assert_eq!(resolve::root(&universe), resolve::root(&universe));
+    for variant in [Variant::Essential, Variant::Required] {
+        assert_eq!(
+            resolve::root(&universe, variant),
+            resolve::root(&universe, variant)
+        );
+    }
     let names: Vec<String> = catalogue
         .packages()
         .map(|((name, _, _), _)| name.to_owned())
@@ -52,7 +58,8 @@ fn exercise(data: &[u8]) {
             assert!(once.contains(name.as_str()), "{name} not among {all:?}");
         }
     }
-    let _ = resolve::environment(&universe, &names);
+    let _ = resolve::environment(&universe, Variant::Essential, &names);
+    let _ = resolve::environment(&universe, Variant::Required, &names);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.
