@@ -5,6 +5,8 @@
 //! that answers it with a message, read and written -- inside a control
 //! packet's data ([`super::control`]).
 
+use crate::bounded::Bounded;
+
 /// The codes (RFC 1334 section 2.2).
 pub mod code {
     /// Authenticate-Request.
@@ -15,13 +17,22 @@ pub mod code {
     pub const NAK: u8 = 3;
 }
 
-/// What an Authenticate-Request says.
+/// The most bytes a Peer-ID or a Password carries: what its length byte
+/// says at the most (RFC 1334 section 2.2.1).
+pub const LONGEST: usize = 255;
+
+/// A Peer-ID, a Password or an Ack's or Nak's message, held in `B`: at
+/// most [`LONGEST`] bytes, what the length byte before each says.
+pub type Field<B> = Bounded<B, 0, LONGEST>;
+
+/// What an Authenticate-Request says. Its `Debug` withholds the password,
+/// which a [`Field`] borrowed from it would print.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Request<'a> {
     /// The account (the Peer-ID).
-    pub account: &'a [u8],
+    pub account: Field<&'a [u8]>,
     /// The password.
-    pub password: &'a [u8],
+    pub password: Field<&'a [u8]>,
 }
 
 /// The account and the password's length: never the password, which a
@@ -32,8 +43,8 @@ impl std::fmt::Debug for Request<'_> {
         write!(
             formatter,
             "Request {{ account: {:?}, password: {} bytes withheld }}",
-            self.account,
-            self.password.len()
+            self.account.bytes(),
+            self.password.bytes().len()
         )
     }
 }
@@ -58,13 +69,12 @@ pub enum Error {
 }
 
 /// One field: its length byte and as many bytes, and what follows.
-fn field(data: &[u8]) -> Result<(&[u8], &[u8]), Error> {
+fn field(data: &[u8]) -> Result<(Field<&[u8]>, &[u8]), Error> {
     let (length, rest) = data
         .split_first()
         .ok_or(Error::Length { said: 1, left: 0 })?;
-    let said = usize::from(*length);
-    rest.split_at_checked(said).ok_or(Error::Length {
-        said,
+    Field::counted::<0>(*length, rest).ok_or(Error::Length {
+        said: usize::from(*length),
         left: rest.len(),
     })
 }
@@ -96,29 +106,23 @@ pub fn message(data: &[u8]) -> &[u8] {
 
 /// An Authenticate-Request's data: `request`'s account and password, each
 /// after its length.
-///
-/// # Panics
-///
-/// Where either is longer than a length byte can say, which the settings a
-/// session is made from refuse.
 #[must_use]
 pub fn write(request: Request<'_>) -> Vec<u8> {
-    let mut data = Vec::with_capacity(2 + request.account.len() + request.password.len());
-    for value in [request.account, request.password] {
-        let length = u8::try_from(value.len())
-            .unwrap_or_else(|_| unreachable!("a session's account and password fit PAP"));
-        data.push(length);
-        data.extend(value);
+    let carried = [request.account, request.password];
+    let mut data = Vec::with_capacity(carried.iter().map(|value| 1 + value.slice().len()).sum());
+    for value in carried {
+        data.push(value.length_byte());
+        data.extend(value.slice());
     }
     data
 }
 
 /// An Authenticate-Ack's or -Nak's data: `text`, after its length.
 #[must_use]
-pub fn write_message(text: &[u8]) -> Vec<u8> {
-    let text = &text[..text.len().min(255)];
-    let mut data = vec![u8::try_from(text.len()).unwrap_or(u8::MAX)];
-    data.extend(text);
+pub fn write_message(text: Field<&[u8]>) -> Vec<u8> {
+    let mut data = Vec::with_capacity(1 + text.slice().len());
+    data.push(text.length_byte());
+    data.extend(text.slice());
     data
 }
 
@@ -127,7 +131,8 @@ mod tests {
     use proptest::collection::vec;
     use proptest::num::u8 as byte;
 
-    use super::{Error, Request, message, read, write, write_message};
+    use super::{Error, Field, LONGEST, Request, message, read, write, write_message};
+    use crate::bounded;
 
     #[test]
     fn a_request_is_never_printed_with_its_password() {
@@ -135,8 +140,8 @@ mod tests {
         // Technique: error guessing on Debug; oracle: the password is in
         // neither printing, the account and the password's length are.
         let request = Request {
-            account: b"me",
-            password: b"hunter2",
+            account: Field::fixed(b"me"),
+            password: Field::fixed(b"hunter2"),
         };
         for printed in [format!("{request:?}"), format!("{request:#?}")] {
             assert_eq!(
@@ -168,29 +173,57 @@ mod tests {
         assert_eq!(message(b"\x09welcome"), b"welcome");
         assert_eq!(message(b"\x03welcome"), b"wel");
         assert_eq!(message(b""), b"");
-        assert_eq!(write_message(b"wrong"), b"\x05wrong");
-        assert_eq!(write_message(&[b'x'; 300]).len(), 256);
+        assert_eq!(write_message(Field::fixed(b"wrong")), b"\x05wrong");
     }
 
     #[test]
-    #[should_panic(expected = "a session's account and password fit PAP")]
-    fn an_account_longer_than_pap_holds_is_never_written() {
-        let _ = write(Request {
-            account: &[0; 256],
-            password: b"",
-        });
+    fn a_field_holds_what_its_length_byte_can_say_and_no_more() {
+        // Requirement: a Peer-ID and a Password are each written after a
+        // length byte (RFC 1334 section 2.2.1), so a field holds 255 bytes
+        // at the most. Technique: boundary (0, 255, 256); oracle:
+        // specification -- the RFC's one-byte length field.
+        let longest = [b'p'; 255];
+        for length in [0, LONGEST] {
+            let field = Field::new(&longest[..length]).expect("within a length byte");
+            let written = write(Request {
+                account: field,
+                password: field,
+            });
+            assert_eq!(written.len(), 2 + 2 * length);
+            assert_eq!(usize::from(written[0]), length);
+            assert_eq!(usize::from(written[1 + length]), length);
+        }
+        assert_eq!(
+            Field::new(&[b'p'; 256][..]),
+            Err(bounded::Error {
+                length: 256,
+                least: 0,
+                most: 255
+            })
+        );
+        assert_eq!(
+            write_message(Field::fixed(&[b'm'; 255]))[0],
+            255,
+            "a message's length byte says its 255 bytes"
+        );
     }
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// What is written is read back, and whatever arrives is read or
-        /// refused, never a panic.
+        /// refused, never a panic. Requirement: RFC 1334 section 2.2.1's
+        /// request, written and read by its one grammar. Technique:
+        /// property, over every length a field holds; oracle: relation
+        /// (the round trip).
         #[test]
         fn a_request_written_is_read_back(
-            account in vec(byte::ANY, 0..255),
-            password in vec(byte::ANY, 0..255),
+            account in vec(byte::ANY, 0..=LONGEST),
+            password in vec(byte::ANY, 0..=LONGEST),
         ) {
-            let request = Request { account: &account, password: &password };
+            let request = Request {
+                account: Field::new(account.as_slice()).expect("within a length byte"),
+                password: Field::new(password.as_slice()).expect("within a length byte"),
+            };
             let written = write(request);
             proptest::prop_assert_eq!(read(&written), Ok(request));
             let _ = read(&account);
