@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The coverage stage's evaluation of each profile alone
-//! (`atomos_ci::conservation`, CONTRIBUTING.md §7, measurement 0180), over a
-//! program this toolchain builds with `-C instrument-coverage` and LLVM's own
-//! tools: the breaker that shows it can fail, and the guard of what it
-//! rests on.
+//! The coverage stage's settlement of each profile alone
+//! (`atomos_ci::conservation`, CONTRIBUTING.md §7, measurements 0180 and
+//! 0243), over programs this toolchain builds with `-C instrument-coverage`,
+//! read back by LLVM's own tools: the breakers that show it can fail, both
+//! ways, and the guard of what it rests on.
 //!
 //! The planted program has the shape of atomos-dbus's `Wire::answer`, where
 //! the cancellation was found (2026-12-22). One process runs every line of
@@ -13,8 +13,9 @@
 //! line that passes over a stranger's answer below zero -- a planted fall in
 //! a counter. Summed, as the stage summed before measurement 0180, that
 //! fall cancels the other process's count, and the line reads as never run;
-//! evaluated alone, the one process is set apart, and the rest, summed,
-//! reach the line. A third process races eight threads through one
+//! settled, the one function the process never left is set aside in it,
+//! and the run, summed, reaches the line. A third process races eight
+//! threads through one
 //! function whose arms count exactly: rustc updates the counters
 //! atomically, which a later toolchain could stop doing, and the stage
 //! would lose counts with no other sign.
@@ -25,13 +26,43 @@
 //! write that crosses a file size limit -- and its profiles are set apart
 //! and named by its whole one; one of a whole profile's length that LLVM
 //! refuses is damage, and fails the run.
+//!
+//! A reaper's loop in small, built as the coverage stage builds, is run to
+//! its end through the arm that counts an orphan and killed outright while
+//! it waits in its loop: each way the killed process skews the sum of the
+//! run is shown to skew it -- llvm-cov, the stage's own reporter, reads the
+//! run before it is settled -- and to skew it no more once it is: the
+//! orphan's arm, which the ended process reached, reached; the loop's end,
+//! which only the killed process seemed to reach, unreached.
 
+use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Instant;
 
-use atomos_ci::conservation::{self, Tools};
+use atomos_ci::conservation;
 use atomos_ci::process::{Exit, Program};
 use atomos_ci::shares;
+use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+/// LLVM's tools, by their names in the toolchain's `llvm-tools-preview`.
+struct Tools {
+    /// `llvm-profdata`.
+    profdata: PathBuf,
+    /// `llvm-cov`.
+    cov: PathBuf,
+}
+
+impl Tools {
+    /// The tools in `directory`.
+    fn in_directory(directory: &Path) -> Self {
+        Self {
+            profdata: directory.join("llvm-profdata"),
+            cov: directory.join("llvm-cov"),
+        }
+    }
+}
 
 /// The planted program: `answer` runs the call through, `ended` ends inside
 /// it, `race` races eight threads through `classify`.
@@ -224,7 +255,7 @@ fn count_of(counts: &[(usize, u64)], line: usize) -> u64 {
 }
 
 #[test]
-fn a_planted_fall_in_a_counter_is_set_apart_and_racing_threads_lose_no_count() {
+fn a_planted_fall_in_a_counter_is_set_aside_and_racing_threads_lose_no_count() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let tools = Tools::in_directory(&tools_directory());
     let source = directory.path().join("planted.rs");
@@ -273,43 +304,28 @@ fn a_planted_fall_in_a_counter_is_set_apart_and_racing_threads_lose_no_count() {
         "the coverage counters lost increments between threads (measurement 0180): {raced:?}"
     );
 
-    // Evaluated alone, the one process that ended inside the call is set
-    // apart, with the lines it counted; the rest, summed, reach the line.
-    let out = directory.path().join("lcov.info.apart");
-    let found = conservation::apart(
-        &run,
-        &out,
-        &tools,
-        &std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    )
-    .expect("evaluated");
-    assert_eq!(found.evaluated, 3);
-    assert_eq!(
-        found.by_program,
-        std::collections::BTreeMap::from([("planted".to_owned(), 1)])
-    );
+    // Settled, the one function the process that ended inside the call
+    // never left is set aside in its profile; every profile stays, and
+    // summed they reach the line.
+    let found = conservation::settle(&run).expect("settled");
+    assert_eq!(found.profiles, 3);
+    // The one call the process never left, `answer`, is among them.
+    let answer = line_of("fn answer(")..line_of("return Ok(message.reply);");
     assert!(
-        directory
-            .path()
-            .join("measured.apart/ended.profraw")
-            .exists()
+        found
+            .set_aside
+            .iter()
+            .any(|one| one.profile == "ended.profraw"
+                && answer.contains(&usize::try_from(one.line).expect("a line"))
+                && one.count == -1)
+            && found
+                .set_aside
+                .iter()
+                .all(|one| one.profile == "ended.profraw" && one.count < 0),
+        "{found:?}"
     );
-    let counted = std::fs::read_to_string(&out).expect("written");
-    assert!(
-        counted.starts_with("SF:") && counted.contains("planted.rs\n"),
-        "{counted}"
-    );
-    assert!(
-        counted.contains(&format!("DA:{},1\n", line_of("std::process::exit(0)"))),
-        "{counted}"
-    );
-    let kept = counts(
-        &tools,
-        &program,
-        &[profile("answer"), profile("race")],
-        &merged,
-    );
-    assert_eq!(count_of(&kept, passed), 1, "{kept:?}");
+    let settled = counts(&tools, &program, &all, &merged);
+    assert_eq!(count_of(&settled, passed), 1, "{settled:?}");
 }
 
 /// The profiles in `run`, each with its length, in order of their names.
@@ -402,9 +418,7 @@ fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fai
         );
     }
 
-    let out = directory.path().join("lcov.info.apart");
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let found = conservation::apart(&run, &out, &tools, &stop).expect("evaluated");
+    let found = conservation::settle(&run).expect("settled");
     let torn = |path: &PathBuf, length| conservation::Torn {
         profile: name_of(path),
         size: length,
@@ -416,9 +430,8 @@ fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fai
     let mut set_apart = found.torn.clone();
     set_apart.sort_by_key(|torn| torn.size);
     assert_eq!(set_apart, [torn(empty, 0), torn(cut, 1024)]);
-    assert_eq!(found.evaluated, 3);
-    assert!(found.by_program.is_empty());
-    assert_eq!(std::fs::read_to_string(&out).expect("written"), "");
+    assert_eq!(found.profiles, 1);
+    assert_eq!(found.set_aside, []);
     assert_eq!(profiles_in(&run), [(whole.clone(), *size)]);
 
     // A whole profile, its format version changed: refused for what no
@@ -427,15 +440,15 @@ fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fai
     damaged[8] ^= 0x40;
     let at = run.join(name_of(whole).replacen("atomos-", "atomos-1", 1));
     std::fs::write(&at, damaged).expect("written");
-    let failed = conservation::apart(&run, &out, &tools, &stop).expect_err("damaged");
+    let failed = conservation::settle(&run).expect_err("damaged");
     assert!(
         matches!(
             &failed,
             conservation::Error::Damaged {
                 why: conservation::Damage::Refusal,
-                said,
+                refused: conservation::profile::Malformed::Version(75),
                 ..
-            } if said.contains("raw profile version mismatch")
+            }
         ),
         "{}",
         atomos_error::said(&failed)
@@ -445,7 +458,6 @@ fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fai
 #[test]
 fn a_machine_s_record_of_no_bytes_is_read_off_its_share_and_set_apart_as_torn() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let tools = Tools::in_directory(&tools_directory());
     let (program, run) = built_as_the_stage_builds(directory.path());
     // A machine's share as `atomos_testkit::measured` makes one: its
     // records named as the machine's runtime names them (`%p-%m%c`), one
@@ -475,9 +487,7 @@ fn a_machine_s_record_of_no_bytes_is_read_off_its_share_and_set_apart_as_torn() 
     let read = shares::read(&shares, &run, Path::new(shares::DEBUGFS)).expect("read off");
     assert_eq!(read, 2);
     assert!(!shares.join("boot.ext4").exists());
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let found = conservation::apart(&run, &directory.path().join("lcov"), &tools, &stop)
-        .expect("evaluated");
+    let found = conservation::settle(&run).expect("settled");
     assert_eq!(
         found.torn,
         [conservation::Torn {
@@ -501,4 +511,302 @@ fn name_of(path: &Path) -> String {
         .expect("a name")
         .to_string_lossy()
         .into_owned()
+}
+
+/// The cargo that built the tests.
+const CARGO: &str = env!("CARGO");
+
+/// The fixture's manifest.
+const MANIFEST: &str = "[package]\nname = \"reaping\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[workspace]\n";
+
+/// Its lock, as cargo writes it for a package of no dependency.
+const LOCK: &str = "# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\nversion = 4\n\n[[package]]\nname = \"reaping\"\nversion = \"0.0.0\"\n";
+
+/// The fixture's program: what it reads, a line a look, decides an arm of
+/// the loop -- `orphan`, `end`, or anything else, which it answers with
+/// `nothing yet` -- as the driver's reaper decides by `waitid`.
+const PROGRAM: &str = r#"fn look(input: &mut impl std::io::BufRead) -> Option<bool> {
+    let mut line = String::new();
+    let _ = input.read_line(&mut line);
+    match line.trim() {
+        "end" => Some(true),
+        "orphan" => Some(false),
+        _ => None,
+    }
+}
+
+fn reaping(input: &mut impl std::io::BufRead) -> u32 {
+    let mut orphans = 0;
+    let ended = loop {
+        match look(input) {
+            Some(true) => break true,
+            Some(false) => {
+                orphans += 1;
+            }
+            None => println!("nothing yet"),
+        }
+    };
+    if ended {
+        println!("ended after {orphans} orphan(s)");
+    }
+    orphans
+}
+
+fn main() {
+    let orphans = reaping(&mut std::io::stdin().lock());
+    std::process::exit(i32::try_from(orphans).unwrap_or(i32::MAX));
+}
+"#;
+
+/// The line of the orphan's arm, which only a process that read `orphan`
+/// runs.
+const ORPHAN: u32 = 17;
+
+/// The line said at the loop's end, which only a process that read `end`
+/// runs.
+const END: u32 = 23;
+
+/// The fixture: its crate, built for measuring, and a run's directory as
+/// the coverage stage lays one -- the program under `debug/1/`, the
+/// profiles beside it.
+struct Measured {
+    /// The test's directory.
+    directory: tempfile::TempDir,
+}
+
+impl Measured {
+    /// The crate written and built as the coverage stage builds.
+    fn built() -> Self {
+        let measured = Self {
+            directory: tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        };
+        for (path, text) in [
+            ("crate/Cargo.toml", MANIFEST),
+            ("crate/Cargo.lock", LOCK),
+            ("crate/src/main.rs", PROGRAM),
+        ] {
+            let path = measured.path(path);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+            std::fs::write(path, text).expect("written");
+        }
+        // The build of the test's own, never instrumented by a coverage
+        // run the test may be part of: no wrapper, the measurement's
+        // flags alone.
+        let built = Run::new(CARGO)
+            .args(["build", "--quiet", "--locked"])
+            .current_dir(measured.path("crate"))
+            .env("CARGO_TARGET_DIR", measured.path("built"))
+            .env("RUSTC_WRAPPER", "")
+            .env("RUSTC_WORKSPACE_WRAPPER", "")
+            .env_remove("CARGO_ENCODED_RUSTFLAGS")
+            .env_remove("LLVM_PROFILE_FILE")
+            .env(
+                "RUSTFLAGS",
+                "-C instrument-coverage -C llvm-args=-runtime-counter-relocation",
+            )
+            .timeout(Timeout::Build)
+            .output()
+            .expect("cargo ran");
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        std::fs::create_dir_all(measured.path("run/debug/1")).expect("made");
+        std::os::unix::fs::symlink(measured.program(), measured.path("run/debug/1/reaping"))
+            .expect("linked");
+        measured
+    }
+
+    /// `path` inside the test's directory.
+    fn path(&self, path: &str) -> PathBuf {
+        self.directory.path().join(path)
+    }
+
+    /// The program, where cargo's dev profile puts it in the build's
+    /// directory.
+    fn program(&self) -> PathBuf {
+        self.path("built").join("debug").join("reaping")
+    }
+
+    /// The coverage run's directory, which every process counts into.
+    fn run(&self) -> PathBuf {
+        self.path("run")
+    }
+
+    /// The program run to its end on `input`, counting into the run.
+    fn ended(&self, input: &str) {
+        let said = Run::new(self.program())
+            .env(
+                "LLVM_PROFILE_FILE",
+                self.run().join("ended-%p-%m%c.profraw"),
+            )
+            .stdin(input)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("it ran");
+        assert_eq!(
+            String::from_utf8_lossy(&said.stdout),
+            "ended after 1 orphan(s)\n"
+        );
+    }
+
+    /// The program killed outright while it waits in its loop for a line,
+    /// counting into the run: once it has answered a line it had nothing
+    /// in and sits in its next read of standard input.
+    fn killed(&self) {
+        let mut child = atomos_testkit::run::command(self.program())
+            .env(
+                "LLVM_PROFILE_FILE",
+                self.run().join("killed-%p-%m%c.profraw"),
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("started");
+        let mut input = child.stdin.take().expect("its input");
+        std::io::Write::write_all(&mut input, b"idle\n").expect("written");
+        let mut answer = String::new();
+        BufReader::new(child.stdout.take().expect("its output"))
+            .read_line(&mut answer)
+            .expect("read");
+        assert_eq!(answer, "nothing yet\n");
+        // In the read of its standard input (system call 0 on descriptor
+        // 0), as the kernel has it: inside the loop, the look begun.
+        let syscall = format!("/proc/{}/syscall", child.id());
+        let deadline = Instant::now() + Timeout::Start.duration();
+        while !std::fs::read_to_string(&syscall).is_ok_and(|now| now.starts_with("0 0x0 ")) {
+            assert!(Instant::now() < deadline, "it never waited for a line");
+            std::thread::yield_now();
+        }
+        child.kill().expect("killed");
+        let ended = child.wait().expect("reaped");
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&ended),
+            Some(9)
+        );
+        drop(input);
+    }
+
+    /// Each line of the program's source with its count, as llvm-cov
+    /// reports the run's profiles merged.
+    fn reported(&self) -> Vec<(u32, u64)> {
+        let tools = Tools::in_directory(&tools_directory());
+        let profiles: Vec<PathBuf> = std::fs::read_dir(self.run())
+            .expect("listed")
+            .map(|entry| entry.expect("an entry").path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "profraw")
+            })
+            .collect();
+        let merged = self.path("merged.profdata");
+        let said = Run::new(&tools.profdata)
+            .args(["merge", "--sparse", "-o"])
+            .args([&merged])
+            .args(&profiles)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("llvm-profdata ran");
+        assert!(
+            said.status.success(),
+            "{}",
+            String::from_utf8_lossy(&said.stderr)
+        );
+        let said = Run::new(&tools.cov)
+            .args(["export", "--format=lcov", "--instr-profile"])
+            .args([&merged, &self.program()])
+            .timeout(Timeout::Start)
+            .output()
+            .expect("llvm-cov ran");
+        assert!(
+            said.status.success(),
+            "{}",
+            String::from_utf8_lossy(&said.stderr)
+        );
+        String::from_utf8_lossy(&said.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix("DA:"))
+            .map(|line| {
+                let (number, count) = line.split_once(',').expect("a line and its count");
+                (
+                    number.parse().expect("a line"),
+                    count
+                        .split(',')
+                        .next()
+                        .expect("a count")
+                        .parse()
+                        .expect("a count"),
+                )
+            })
+            .collect()
+    }
+
+    /// The count llvm-cov reports of `line`.
+    fn count(&self, line: u32) -> u64 {
+        self.reported()
+            .into_iter()
+            .find(|(number, _)| *number == line)
+            .map(|(_, count)| count)
+            .expect("the line measured")
+    }
+}
+
+#[test]
+fn a_killed_process_takes_nothing_from_a_line_another_process_reached() {
+    let measured = Measured::built();
+    measured.ended("orphan\nend\n");
+    measured.killed();
+    // The hazard, as the run is before it is settled: the killed process
+    // counts the orphan's arm below zero and cancels the ended one's.
+    assert_eq!(measured.count(ORPHAN), 0);
+    let settlement = conservation::settle(&measured.run()).expect("settled");
+    assert_eq!(settlement.profiles, 2);
+    assert_eq!(settlement.set_aside.len(), 1);
+    let set_aside = &settlement.set_aside[0];
+    assert!(set_aside.profile.starts_with("killed-"), "{set_aside:?}");
+    assert_eq!((set_aside.line, set_aside.count), (ORPHAN, -1));
+    assert_eq!(measured.count(ORPHAN), 1);
+    assert_eq!(
+        std::fs::read_to_string(measured.run().join(conservation::SETTLED)).expect("recorded"),
+        conservation::recorded(&settlement.set_aside)
+    );
+}
+
+#[test]
+fn a_killed_process_adds_no_line_it_never_ran() {
+    let measured = Measured::built();
+    measured.killed();
+    // The hazard: the loop's end, which the killed process never reached,
+    // reads as reached before the run is settled.
+    assert_eq!(measured.count(END), 1);
+    let settlement = conservation::settle(&measured.run()).expect("settled");
+    assert_eq!(
+        settlement
+            .set_aside
+            .iter()
+            .map(|one| (one.line, one.count))
+            .collect::<Vec<_>>(),
+        [(ORPHAN, -1)]
+    );
+    assert_eq!(measured.count(END), 0);
+    assert_eq!(measured.count(ORPHAN), 0);
+}
+
+#[test]
+fn a_process_that_ended_is_reported_as_it_counted() {
+    let measured = Measured::built();
+    measured.ended("orphan\nend\n");
+    let before = measured.reported();
+    let settlement = conservation::settle(&measured.run()).expect("settled");
+    assert_eq!(settlement.set_aside, []);
+    assert!(settlement.counted >= 3, "{settlement:?}");
+    assert_eq!(measured.reported(), before);
+    assert!(
+        before
+            .iter()
+            .any(|&(line, count)| line == END && count == 1),
+        "{before:?}"
+    );
 }
