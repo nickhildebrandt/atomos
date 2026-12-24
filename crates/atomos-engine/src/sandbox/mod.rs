@@ -1118,7 +1118,7 @@ impl Sandbox {
         let pipe = named_pipe(&path).map_err(at)?;
         let ended = std::sync::atomic::AtomicBool::new(false);
         let (entered, read) = std::thread::scope(|scope| {
-            let reading = scope.spawn(|| read_back(&pipe, &ended));
+            let reading = scope.spawn(crate::threads::inherited(|| read_back(&pipe, &ended)));
             let entered = self.enter(commands, environment);
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
@@ -2556,7 +2556,7 @@ impl Said {
         let programs = child.stdout.take();
         let own = child.stderr.take();
         Self {
-            programs: std::thread::spawn(move || {
+            programs: std::thread::spawn(crate::threads::inherited(move || {
                 let mut last = std::collections::VecDeque::new();
                 for line in lines(programs) {
                     tracing::debug!("  {line}");
@@ -2566,8 +2566,8 @@ impl Said {
                     last.push_back(line);
                 }
                 last
-            }),
-            own: std::thread::spawn(move || {
+            })),
+            own: std::thread::spawn(crate::threads::inherited(move || {
                 let mut said = Vec::new();
                 for line in lines(own) {
                     if let Some(notice) = line.strip_prefix(NOTICE) {
@@ -2581,7 +2581,7 @@ impl Said {
                     }
                 }
                 said
-            }),
+            })),
         }
     }
 
