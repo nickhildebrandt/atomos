@@ -174,8 +174,8 @@ fn receiver() -> Service {
     program.restart = Restart::Never;
     program.credentials = vec![(RECEIVER_KEY.to_owned(), GIVE.to_owned())];
     program.own_run = Some(vec![Shown {
-        path: SOCKETS.to_owned(),
         needed: true,
+        ..Shown::read(SOCKETS)
     }]);
     program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
@@ -240,10 +240,7 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
             atomos_brake::clock::DIRECTORY,
         ]
         .into_iter()
-        .map(|path| Shown {
-            path: path.to_owned(),
-            needed: false,
-        })
+        .map(Shown::read)
         .collect(),
     );
     program.writable = vec!["/efi".to_owned()];
@@ -394,10 +391,7 @@ pub(super) fn brake_keep(days: u64, settable: bool) -> Service {
         "Keep the velocity brake's ledger for the security evidence's period",
     )
     .running(&command);
-    program.own_run = Some(vec![Shown {
-        path: atomos_brake::clock::DIRECTORY.to_owned(),
-        needed: false,
-    }]);
+    program.own_run = Some(vec![Shown::read(atomos_brake::clock::DIRECTORY)]);
     program.writable = vec!["/efi".to_owned()];
     program.clock = ClockAccess::Read;
     program.limits.time = Some("10min".to_owned());
@@ -429,10 +423,7 @@ fn reporter(clustered: bool) -> Service {
     program.own_run = Some(
         std::iter::once(atomos_image::floor::DIRECTORY)
             .chain(standings)
-            .map(|path| Shown {
-                path: path.to_owned(),
-                needed: false,
-            })
+            .map(Shown::read)
             .collect(),
     );
     program.limits.time = Some("1min".to_owned());
@@ -517,10 +508,7 @@ fn admission() -> Service {
         "admission",
         Some(ADMISSION_STANDING),
     );
-    program.own_run = Some(vec![Shown {
-        path: RESTART.to_owned(),
-        needed: false,
-    }]);
+    program.own_run = Some(vec![Shown::read(RESTART)]);
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
     service.then_starts = Some(name_of(REBOOT, ".service").to_owned());

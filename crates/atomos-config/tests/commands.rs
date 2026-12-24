@@ -17,6 +17,11 @@ use common::configurations;
 /// it where every atomos image or the module that asks it has it. A list that
 /// names only what is asked: one nothing asks any more comes off it.
 const PROGRAMS: &[(&str, &str)] = &[
+    // The test daemon, by its path: its `manager-out-of-reach`, what
+    // `hardening:manager_out_of_reach` runs (decision 0327). No package of
+    // Debian's: every image a claim is asked of carries it in atomos's test
+    // layer.
+    (atomos_config::expectations::reading::TESTD, "atomos-testd"),
     // The root's claims (decision 0061): Debian's essential shell, whose
     // `printf '%b'` writes a salt's bytes, NUL among them.
     ("bash", "bash"),
