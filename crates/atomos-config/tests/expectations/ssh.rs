@@ -721,13 +721,12 @@ fn the_moment_that_opens_a_sealed_key_is_over_by_the_time_the_claims_are_asked()
     assert_eq!(
         (breaks.as_str(), mends.as_str()),
         (
-            "mkdir -p /run/systemd/system/systemd-pcrphase-sysinit.service.d && printf \
-             '[Unit]\\nFailureAction=none\\n' > \
-             /run/systemd/system/systemd-pcrphase-sysinit.service.d/99-atomos-breaker.conf && \
+            "mkdir -p '/run/systemd/system/systemd-pcrphase-sysinit.service.d' && printf %s \
+             '[Unit]\nFailureAction=none\n' > \
+             '/run/systemd/system/systemd-pcrphase-sysinit.service.d/atomos-broken.conf' && \
              systemctl daemon-reload",
-            "rm /run/systemd/system/systemd-pcrphase-sysinit.service.d/99-atomos-breaker.conf && \
-             rmdir --ignore-fail-on-non-empty \
-             /run/systemd/system/systemd-pcrphase-sysinit.service.d && systemctl daemon-reload"
+            "rm '/run/systemd/system/systemd-pcrphase-sysinit.service.d/atomos-broken.conf' && \
+             systemctl daemon-reload"
         )
     );
     assert!(
@@ -1222,21 +1221,18 @@ fn the_withheld_claim_is_broken_by_giving_sshd_a_credential_until_the_boot_ends(
     let Breaker::Commands { breaks, mends } = &withheld.breaker else {
         panic!("broken by a command");
     };
-    let drop_in = "/run/systemd/system/ssh.service.d/99-atomos-breaker.conf";
+    let drop_in = "'/run/systemd/system/ssh.service.d/atomos-broken.conf'";
     assert_eq!(
         breaks,
         &format!(
-            "mkdir -p /run/systemd/system/ssh.service.d && \
-             printf '[Service]\\nSetCredential=withheld:x\\n' > {drop_in} && \
+            "mkdir -p '/run/systemd/system/ssh.service.d' && \
+             printf %s '[Service]\nSetCredential=withheld:x\n' > {drop_in} && \
              systemctl daemon-reload && systemctl restart ssh.service"
         )
     );
     assert_eq!(
         mends,
-        &format!(
-            "rm {drop_in} && rmdir --ignore-fail-on-non-empty /run/systemd/system/ssh.service.d \
-             && systemctl daemon-reload && systemctl restart ssh.service"
-        )
+        &format!("rm {drop_in} && systemctl daemon-reload && systemctl restart ssh.service")
     );
 }
 

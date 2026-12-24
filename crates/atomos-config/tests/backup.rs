@@ -447,7 +447,11 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
     ] {
         assert!(breaks.contains(needle), "{needle}: {breaks}");
     }
-    assert!(mends.contains("rm -f /run/systemd/system/"), "{mends}");
+    assert!(
+        mends.starts_with("rm -f /run/atomos-replayed/replay && rm '/run/systemd/system/")
+            && mends.ends_with(".d/atomos-replayed.conf' && systemctl daemon-reload"),
+        "{mends}"
+    );
     assert_eq!(
         ids("keeper"),
         [

@@ -238,7 +238,7 @@ fn run(block: &Block) -> Vec<String> {
             ));
             continue;
         }
-        let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, &home)
+        let ran = reader(common::released::alone(), &project, &home)
             .args(arguments)
             .timeout(Timeout::Start)
             .output()
@@ -588,7 +588,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
         .expect("a directory of the test's own");
     let project = directory.path().join("first-image");
     std::fs::create_dir(&project).expect("the project's directory");
-    let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, directory.path())
+    let ran = reader(common::released::alone(), &project, directory.path())
         .args(["init", "--mail", "you@example.org", "--people", "1"])
         .stdin(format!("true\n{0}\n{0}\n", common::manual::PASSPHRASE))
         .timeout(Timeout::Start)

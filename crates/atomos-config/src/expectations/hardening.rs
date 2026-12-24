@@ -26,8 +26,8 @@
 use std::fmt::Write as _;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
-    unit_written,
+    AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted,
+    reassigned,
 };
 use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
@@ -1479,9 +1479,10 @@ fn nothing_denied() -> Expectation {
 /// harness asks once more at the end of its run.
 pub const NOTHING_DENIED: &str = "hardening:apparmor/nothing_denied";
 
-/// Where a breaker writes a unit of root's for the machine that runs in the
-/// machine's PID namespace, and takes it away again.
-const SHARING: &str = "/etc/systemd/system/atomos-broken-pids.service";
+/// The unit of root's a breaker adds for the machine that runs in the
+/// machine's PID namespace, and takes away again: among the administrator's
+/// units, which the claim asks of.
+const SHARING: AddedUnit<'static> = AddedUnit::new("atomos-broken-pids.service");
 
 /// Every service unit written for the machine that runs as root runs each
 /// process the first of a PID namespace of its own (§12b), or says why it
@@ -1506,10 +1507,10 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
         // A unit of root's that says nothing of PID namespaces.
         breaker: Breaker::Commands {
             breaks: format!(
-                "printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\n' > {SHARING} && \
-                 systemctl daemon-reload"
+                "{} && systemctl daemon-reload",
+                SHARING.laid(&[(Section::Service, "Type=oneshot\nExecStart=/bin/true")])
             ),
-            mends: format!("rm -f {SHARING} && systemctl daemon-reload"),
+            mends: format!("rm -f {} && systemctl daemon-reload", SHARING.file()),
         },
         id: "hardening:root_in_its_own_pids".to_owned(),
         level: Level::Three,
@@ -2010,13 +2011,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// away again.
 fn not_periodic(unit: &str) -> Expectation {
     let named = quoted(unit);
-    let timer = unit_written(
-        &format!("/etc/systemd/system/{named}"),
-        &[
-            (Section::Timer, "OnCalendar=daily"),
-            (Section::Install, "WantedBy=timers.target"),
-        ],
-    );
+    // Enabled from the administrator's directory, where `systemctl enable`
+    // links what it enables from.
+    let added = AddedUnit::new(unit);
+    let timer = added.laid(&[
+        (Section::Timer, "OnCalendar=daily"),
+        (Section::Install, "WantedBy=timers.target"),
+    ]);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -2024,8 +2025,8 @@ fn not_periodic(unit: &str) -> Expectation {
                  {timer}; }} && systemctl daemon-reload && systemctl enable --quiet {named}"
             ),
             mends: format!(
-                "systemctl disable --quiet {named} && rm -f /etc/systemd/system/{named} && \
-                 systemctl daemon-reload"
+                "systemctl disable --quiet {named} && rm -f {} && systemctl daemon-reload",
+                added.file()
             ),
         },
         id: format!("hardening:not_periodic/{unit}"),

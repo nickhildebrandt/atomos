@@ -28,6 +28,20 @@ For each claim, one of three:
   elsewhere. A claim of another kind does not compile; a new kind is a
   variant a reviewer reads.
 
+A module's commands that change a systemd unit write it through one type
+(`atomos-config`'s `expectations::unit_files`): a **drop-in** over the unit,
+always `/run/systemd/system/<unit>.d/<name>.conf`, which systemd reads after
+the image's own unit and drop-ins of a name before it, or an **added unit**
+of a name the image does not carry, where the claim is that systemd knows no
+such unit, always under `/etc/systemd/system`, which systemd reads before
+every other directory. A unit of the image's own name written whole under
+`/run` would be overridden by the image's under `/etc` and break nothing;
+neither form writes under `/run` but a drop-in, and a section is a word
+systemd reads, never free text. What the type does not hold: an added unit's
+name is not checked against the image's units, and a breaker's free shell
+text can still write any file; the breaking run's oracle, that no claim holds
+while broken, holds those.
+
 ## How a run asks
 
 A test image booted with `atomos.break` on its command line: the daemon answers

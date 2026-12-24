@@ -2418,7 +2418,7 @@ mod tests {
         assert!(breaks.contains("PrivateNetwork=no\n' > "), "{breaks}");
         assert_eq!(
             mends,
-            "rm '/run/systemd/system/atomos-update-push-a@.service.d'/atomos-broken.conf && \
+            "rm '/run/systemd/system/atomos-update-push-a@.service.d/atomos-broken.conf' && \
              systemctl daemon-reload"
         );
         let Check::CommandSucceeds { argv } = &writer.check else {

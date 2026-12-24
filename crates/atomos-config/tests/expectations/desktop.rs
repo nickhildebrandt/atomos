@@ -184,12 +184,12 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
     };
     assert_eq!(
         breaks,
-        "printf '[Service]\\nExecStart=/bin/true\\n' > \
-         /run/systemd/system/atomos-kiosk.service && systemctl daemon-reload"
+        "printf '%s\\n' '[Service]\nExecStart=/bin/true' > \
+         '/etc/systemd/system/atomos-kiosk.service' && systemctl daemon-reload"
     );
     assert_eq!(
         mends,
-        "rm /run/systemd/system/atomos-kiosk.service && systemctl daemon-reload"
+        "rm '/etc/systemd/system/atomos-kiosk.service' && systemctl daemon-reload"
     );
 }
 
