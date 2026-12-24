@@ -566,8 +566,9 @@ fn bytes_in(value: &str) -> u64 {
         .unwrap_or_else(|| panic!("no size in bytes in {value:?}"))
 }
 
-/// What the report says about the file is the file.
-pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
+/// What the report says about the file is the file, and what it needs of a
+/// machine is what its record, `record`, says.
+pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8], record: &str) {
     assert_eq!(
         bytes_in(&report_line(said, "Boot image")),
         image.len() as u64,
@@ -586,10 +587,19 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
             .any(|word| word.starts_with("roothash=")),
         "the command line names its slot: {cmdline}"
     );
-    // The memory it needs (Q-289): the image three times and a gibibyte, in
-    // quarters of a gibibyte -- what this very test boots it in.
-    let needed = image.len() as u64 * 3 + (1 << 30);
-    let mebibytes = needed.div_ceil(256 << 20) * 256;
+    // The memory it needs (Q-289, decision 0099): what its record says --
+    // the image three times and the rest of the machine, and each part it
+    // carries (measurement 0240) -- in quarters of a gibibyte.
+    let recorded: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    let needs: atomos_hardware::requirements::Requirements =
+        serde_json::from_value(recorded["requirements"].clone())
+            .expect("the record says what the image needs");
+    let system = atomos_config::requirements::memory(image.len() as u64) >> 20;
+    let mebibytes = needs.minimum.memory >> 20;
+    assert!(
+        mebibytes >= system && mebibytes.is_multiple_of(256),
+        "{mebibytes} MiB, where the system alone needs {system}"
+    );
     assert!(
         report_line(said, "Memory").starts_with(&format!("{mebibytes} MiB to boot and run")),
         "{}",

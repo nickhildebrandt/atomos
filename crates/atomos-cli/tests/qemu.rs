@@ -147,6 +147,10 @@ mod atomos_test;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_config::requirements::{
+    FEEDS, INGRESS, INGRESS_ATTACHED, INGRESS_CLIENTS, JOURNAL, KEA, KEYRING, LEASE_NAMES,
+    Measured, NFTABLES, PUSHES, THE_REST, UNBOUND, UPDATER,
+};
 use atomos_hardware::level::BASELINE;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_testkit::qemu::{
@@ -190,12 +194,31 @@ use acceptance::projects::{
     with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
+use acceptance::shares::{every_part_held_within_its_share, its_uki};
 use acceptance::slots::on_the_esp;
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
 use acceptance::vm::{alone_in_a_project, changed_in_its_project, root_logs_in};
 use common::fixtures::edited;
+
+/// The parts the gateway the prober asks runs, each of which its readout
+/// judges.
+const GATEWAY: &[Measured] = &[
+    THE_REST,
+    UNBOUND,
+    KEA,
+    LEASE_NAMES,
+    NFTABLES,
+    INGRESS,
+    INGRESS_ATTACHED,
+    INGRESS_CLIENTS,
+    FEEDS,
+    JOURNAL,
+    KEYRING,
+    UPDATER,
+    PUSHES,
+];
 
 #[test]
 fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them_as_the_page_shows() {
@@ -909,7 +932,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .map(|(index, (_, mac, slot, _))| card(mac, Some(*slot), wire(&prober_at, index, false)))
         .collect();
     let own = vault_secret(&gateway_at, "passphrase_gateway");
-    let gateway = Machine::start(
+    let mut gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,
         &machine::Machine {
@@ -917,6 +940,9 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             disks: vec![booted_from(&started_from(&gateway_at))],
             cards: gateway_cards,
             credentials: vec![credential("atomos.vault", &own)],
+            // Asked on its line what each part of it held, once the prober
+            // asked everything.
+            ports: vec![qemu::asked(&gateway_at)],
             // On the prober's wires: started in the test's workspace, which
             // holds both machines' directories.
             directory: enclosing(&[&prober_at, &gateway_at]),
@@ -929,6 +955,15 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
     the_prober_asked_every_one(&claims, &prober_said);
+    // What each part of it held at most, its networks served to the prober
+    // and every claim answered, within what the requirements count it by
+    // (measurement 0240).
+    every_part_held_within_its_share(
+        &mut gateway,
+        "gateway",
+        GATEWAY,
+        its_uki(&output(&gateway_at, "manifest.json")),
+    );
 }
 
 // --- Secure Boot -------------------------------------------------------------

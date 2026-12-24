@@ -41,6 +41,7 @@ pub(crate) struct Slot {
     version: String,
     loader: Vec<u8>,
     proof: Option<Vec<u8>>,
+    minimum: Option<u64>,
 }
 
 impl Slot {
@@ -69,6 +70,7 @@ impl Slot {
             loader,
             version,
             proof,
+            minimum,
         } = beside_the_system(path)?;
         let held = atomos_image::verity::named(cmdline, &verity).ok_or_else(|| {
             anyhow!(
@@ -84,12 +86,24 @@ impl Slot {
             version,
             loader,
             proof,
+            minimum,
         })
     }
 
     /// The boot loader its build wrote beside it, which starts its UKI.
     pub(crate) fn loader(&self) -> &[u8] {
         &self.loader
+    }
+
+    /// The manifest that proves its version, where its build wrote one.
+    pub(crate) fn proof(&self) -> Option<&[u8]> {
+        self.proof.as_deref()
+    }
+
+    /// The memory its build's record says the image needs at its minimum
+    /// (decision 0099), in bytes: none where the record carries none.
+    pub(crate) fn minimum(&self) -> Option<u64> {
+        self.minimum
     }
 
     /// As a disk's slot A carries it, with the manifest that proves its
@@ -148,6 +162,8 @@ struct Beside {
     version: String,
     /// The manifest that proves the version, where the build wrote one.
     proof: Option<Vec<u8>>,
+    /// The memory the record says the image needs at its minimum.
+    minimum: Option<u64>,
 }
 
 /// What a build wrote beside the UKI at `path` but the system.
@@ -178,11 +194,19 @@ fn beside_the_system(path: &Path) -> Result<Beside, Error> {
             });
         }
     };
+    let minimum = minimum_of(&String::from_utf8_lossy(&record));
     Ok(Beside {
         loader,
         version,
         proof,
+        minimum,
     })
+}
+
+/// The memory the build's record `record` says its image needs at its
+/// minimum (decision 0099), in bytes: none where it carries none.
+fn minimum_of(record: &str) -> Option<u64> {
+    atomos_engine::manifest::requirements(record).map(|needs| needs.minimum.memory)
 }
 
 /// A finished build's machine as an installer medium carries it: its UKI,
@@ -200,6 +224,8 @@ pub(crate) struct Described {
     pub(crate) loader: Vec<u8>,
     /// The manifest that proves the version, where its build wrote one.
     pub(crate) proof: Option<Vec<u8>>,
+    /// The memory its build's record says its image needs at its minimum.
+    pub(crate) minimum: Option<u64>,
     /// The system image, opened.
     pub(crate) image: Held,
     /// Its verity partition, opened.
@@ -237,6 +263,7 @@ impl Described {
             version: self.version.clone(),
             loader: self.loader.clone(),
             proof: self.proof.clone(),
+            minimum: self.minimum,
         })
     }
 }
@@ -282,6 +309,7 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
         }
     };
     Ok(Described {
+        minimum: minimum_of(&built.record),
         uki: built.uki,
         version,
         loader: built.loader,
@@ -408,12 +436,28 @@ pub(crate) mod tests {
                 "{unnamed:#}"
             );
         }
-        booted_beside(
-            directory.path(),
-            "gw",
-            (&a_uki_of(Section::Cmdline, &line), &written.verity),
-        );
+        // A record that names its version and no requirements says no
+        // minimum the machine is booted in.
+        std::fs::write(
+            directory.path().join("gw.manifest.json"),
+            br#"{"version": "20261209T0130Z"}"#,
+        )
+        .expect("written");
+        assert_eq!(Slot::beside(&path, &line).expect("read").minimum(), None);
+        let uki = a_uki_of(Section::Cmdline, &line);
+        booted_beside(directory.path(), "gw", (&uki, &written.verity));
         let slot = Slot::beside(&path, &line).expect("read");
+        // The minimum its build's record says the image needs (decision
+        // 0099), which `atomos test` boots a version nobody proved in.
+        let record =
+            std::fs::read_to_string(directory.path().join("gw.manifest.json")).expect("the record");
+        let recorded = atomos_engine::manifest::requirements(&record).expect("its requirements");
+        assert_eq!(slot.minimum(), Some(recorded.minimum.memory));
+        // Every part the image carries counted beside the system's own.
+        assert!(
+            recorded.minimum.memory >= atomos_config::requirements::memory(uki.len() as u64),
+            "{recorded:?}"
+        );
         assert_eq!(slot.in_its_slot().version, "20261209T0130Z");
         assert_eq!(slot.in_its_slot().loader, b"MZ, systemd-boot");
         assert_eq!(slot.in_its_slot().held, written.verity);
@@ -541,6 +585,7 @@ pub(crate) mod tests {
         let mut slotted = described(&path, built(uki.clone(), &record)).expect("described");
         let slot = slotted.slot(&path).expect("its slot");
         assert_eq!(slot.in_its_slot().image, image.as_slice());
+        assert_eq!(slot.minimum(), slotted.minimum);
         slotted.uki = b"not a UKI".to_vec();
         let said = format!("{:#}", slotted.slot(&path).err().expect("refused"));
         assert!(said.contains("reading the command line of"), "{said}");
@@ -560,6 +605,12 @@ pub(crate) mod tests {
         assert_eq!(described_.version, "20261209T0130Z");
         assert_eq!(described_.loader, b"MZ, systemd-boot");
         assert_eq!(described_.proof, None);
+        // The minimum its record says, carried into the slot it describes.
+        assert_eq!(
+            described_.minimum,
+            atomos_engine::manifest::requirements(&record).map(|needs| needs.minimum.memory)
+        );
+        assert!(described_.minimum.is_some());
         assert_eq!(
             (described_.image.path, described_.image.bytes),
             (root.clone(), image.len() as u64)
