@@ -81,6 +81,15 @@ pub enum Error {
         /// The file.
         path: PathBuf,
     },
+    /// A desktop entry the Desktop Entry Specification does not allow.
+    #[error("{path} is no desktop entry the template is made of")]
+    Entry {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_desktop_entry::entry::Error,
+    },
     /// An XML source is one `atomos-xml` refuses.
     #[error("{path} is no XML the template is made of")]
     Markup {

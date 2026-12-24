@@ -995,6 +995,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-desktop-entry"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
@@ -1023,6 +1032,7 @@ name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-error",
  "atomos-gettext",
@@ -1095,6 +1105,7 @@ dependencies = [
 name = "atomos-document-scanner"
 version = "0.1.0"
 dependencies = [
+ "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-document-scanner-model",
@@ -1171,6 +1182,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dns",
  "atomos-epoch",
  "atomos-error",
@@ -1331,6 +1343,7 @@ name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -1877,6 +1890,7 @@ dependencies = [
  "atomos-cli",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-desktop-entry",
  "atomos-engine",
  "atomos-error",
  "atomos-gettext",
@@ -2047,6 +2061,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -2636,6 +2651,7 @@ name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3508,6 +3524,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-dyndns",

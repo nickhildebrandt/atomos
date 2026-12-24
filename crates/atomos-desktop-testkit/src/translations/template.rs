@@ -11,9 +11,6 @@ use atomos_gettext::{Catalogue, Entry, Message};
 use super::xml::{self, Element};
 use super::{Error, named, note_lines, unreadable};
 
-/// The desktop entry keys `xgettext` extracts.
-const DESKTOP_KEYS: [&str; 4] = ["Name", "GenericName", "Comment", "Keywords"];
-
 /// The metainfo elements that are a message wherever they are, but under an
 /// element marked `translate="no"`.
 const METAINFO_ELEMENTS: [&str; 5] = ["name", "summary", "caption", "keyword", "developer_name"];
@@ -166,31 +163,28 @@ impl Template {
             .schema(&directory.join(format!("{identifier}.gschema.xml")))
     }
 
-    /// Adds the messages of the desktop entry `path`: each key `xgettext`
-    /// extracts -- `Name`, `GenericName`, `Comment` and `Keywords`, the
-    /// keywords as one message, the list whole -- its value whole, the
-    /// comment lines just before it its notes.
+    /// Adds the messages of the desktop entry `path`, read by the one reader
+    /// of desktop entries (`atomos_desktop_entry::entry`, decision 0342):
+    /// each key `xgettext` extracts -- `Name`, `GenericName`, `Comment` and
+    /// `Keywords`, the keywords as one message, the list whole -- its value
+    /// as the message `msgfmt --desktop` looks it up by, the comment lines
+    /// just before it its notes.
     ///
     /// # Errors
     ///
-    /// When the file cannot be read, or a message is refused as
-    /// [`Template::messages`] refuses one.
+    /// When the file cannot be read or is no desktop entry the specification
+    /// allows, or a message is refused as [`Template::messages`] refuses one.
     pub fn desktop_entry(&mut self, path: &Path) -> Result<&mut Self, Error> {
         let origin = path.display().to_string();
         let text = std::fs::read_to_string(path).map_err(unreadable(path))?;
-        let mut comments: Vec<String> = Vec::new();
-        for line in text.lines() {
-            let line = line.trim();
-            if let Some(comment) = line.strip_prefix('#') {
-                comments.extend(note_lines(comment));
-                continue;
-            }
-            let notes = std::mem::take(&mut comments);
-            if let Some((key, value)) = line.split_once('=')
-                && DESKTOP_KEYS.contains(&key.trim())
-            {
-                self.add(&origin, None, value.trim(), None, notes)?;
-            }
+        let entry = atomos_desktop_entry::entry::read(&text).map_err(|source| Error::Entry {
+            path: path.to_owned(),
+            source,
+        })?;
+        for message in entry.messages() {
+            let comments = entry.key_file().comments_above(message.line);
+            let notes = comments.into_iter().flat_map(note_lines).collect();
+            self.add(&origin, None, &message.text, None, notes)?;
         }
         Ok(self)
     }
@@ -552,12 +546,16 @@ mod tests {
 
     #[test]
     fn a_desktop_entry_gives_the_keys_xgettext_extracts_with_the_comments_before_them() {
-        let data = directory(&[(
-            "entry.desktop",
-            "[Desktop Entry]\n# The app's name.\n#   Keep it short.\nName=Files\nType=Application\n\
-             # Not a note of Comment.\nExec=files\nComment= Browse files \nKeywords=folder;manager;\n\
-             Icon=files\nnot a key line\n",
-        )]);
+        let data = directory(&[
+            ("broken.desktop", "[Desktop Entry]\nnot a key line\n"),
+            (
+                "entry.desktop",
+                "[Desktop Entry]\n# The app's name.\n#   Keep it short.\nName=Files\n\
+             Type=Application\n# Not a note of Comment.\nExec=files\nComment= Browse\\sfiles \n\
+             Keywords=folder;manager\\;tool;\nIcon=files\nActions=new;\n\n# A window.\n\n\
+             [Desktop Action new]\n# Opens one.\nName=New Window\nExec=files --new\n",
+            ),
+        ]);
         let mut template = Template::new("x");
         let made = template
             .desktop_entry(&data.path().join("entry.desktop"))
@@ -567,10 +565,19 @@ mod tests {
             messages(&template),
             [
                 message(None, "Files", &["The app's name.", "Keep it short."]),
-                message(None, "Browse files", &[]),
-                message(None, "folder;manager;", &[]),
+                // Blanks before a value are no part of it, after it they
+                // are, as msgfmt looks the message up.
+                message(None, "Browse files ", &[]),
+                message(None, "folder;manager\\;tool;", &[]),
+                message(None, "New Window", &["Opens one."]),
             ]
         );
+        let refused = failed(
+            Template::new("x")
+                .desktop_entry(&data.path().join("broken.desktop"))
+                .map(|_| ()),
+        );
+        assert!(matches!(&refused, Error::Entry { .. }), "{refused:?}");
         let absent = failed(
             template
                 .desktop_entry(Path::new("/nonexistent.desktop"))
@@ -651,7 +658,10 @@ mod tests {
     #[test]
     fn an_app_s_descriptions_are_its_desktop_entry_metainfo_and_schema_in_that_order() {
         let data = directory(&[
-            ("de.example.App.desktop.in", "Name=Entry\n"),
+            (
+                "de.example.App.desktop.in",
+                "[Desktop Entry]\nType=Application\nName=Entry\nExec=app\n",
+            ),
             (
                 "de.example.App.metainfo.xml.in",
                 "<component><name>Metainfo</name></component>",
