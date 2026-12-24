@@ -43,6 +43,8 @@
 //! `systemd-measure` byte for byte, and to a software TPM that opens what is
 //! sealed with it.
 
+use std::collections::BTreeMap;
+
 use atomos_cryptography::digest::{Sha256, sha256};
 
 use crate::uki;
@@ -88,6 +90,13 @@ const NAMED: &str = "systemd-stub ";
 
 /// `TPM2_CC_PolicyPCR`, as a policy digest names the command.
 const POLICY_PCR: u32 = 0x0000_017F;
+
+/// `TPM2_CC_PolicyAuthorize`, as a policy digest names the command.
+const POLICY_AUTHORISE: u32 = 0x0000_016A;
+
+/// How many PCRs a selection's bitmap names: the 24 of a PC's TPM (TCG PC
+/// Client Platform TPM Profile), three bytes of eight.
+pub const PCRS: u8 = 24;
 
 /// `TPM2_ALG_SHA256`: the bank the policy reads.
 const SHA256_BANK: u16 = 0x000B;
@@ -213,24 +222,113 @@ pub fn measured(image: &[u8], profile: u32) -> Result<[u8; 32], Error> {
     Ok(pcr)
 }
 
-/// TPM2's `PolicyPCR` digest of PCR 11 holding `value` in the SHA-256 bank:
-/// SHA-256 of a policy of noughts, the command, the selection of PCR 11, and
-/// the SHA-256 of its value.
+/// `TPML_PCR_SELECTION` of the SHA-256 bank selecting `pcrs`: one
+/// selection, the bank, three bytes of bitmap, PCR `n` bit `n % 8` of byte
+/// `n / 8` (TPM 2.0 Part 2, 10.6.1). A PCR at or above [`PCRS`] is one no PC
+/// has, and is not selected.
+#[must_use]
+pub fn selection(pcrs: impl IntoIterator<Item = u8>) -> [u8; 10] {
+    let mut selection = [0u8; 10];
+    selection[..4].copy_from_slice(&1u32.to_be_bytes());
+    selection[4..6].copy_from_slice(&SHA256_BANK.to_be_bytes());
+    selection[6] = 3;
+    for pcr in pcrs {
+        // The bitmap's three bytes end the selection: a PCR past them has
+        // no byte, and no bit.
+        if let Some(byte) = selection.get_mut(7 + usize::from(pcr / 8)) {
+            *byte |= 1 << (pcr % 8);
+        }
+    }
+    selection
+}
+
+/// The arithmetic of a TPM's policies takes its SHA-256 from its caller:
+/// the product's is OpenSSL's, through this function; a program that links
+/// the C library alone -- the hardware harness (decision 0263) -- hands in
+/// the kernel's, whose call can fail. One formula, whichever digest
+/// computes it.
+///
+/// # Errors
+///
+/// None: OpenSSL's digest of bytes in memory does not fail, which the
+/// error type says.
+#[must_use]
+pub fn openssl_sha256(bytes: &[u8]) -> Result<[u8; 32], std::convert::Infallible> {
+    Ok(sha256(bytes))
+}
+
+/// TPM2's `PolicyPCR` digest after `old`, of the PCRs `values` names holding
+/// their values in the SHA-256 bank: SHA-256 of `old`, the command, the
+/// selection, and the SHA-256 of the values one after the other in the
+/// order of their PCRs (TPM 2.0 Part 3, 23.7), which the map keeps by
+/// construction; each SHA-256 by `sha256`.
+///
+/// # Errors
+///
+/// What `sha256` fails with.
+pub fn policy_pcrs<E>(
+    old: &[u8; 32],
+    values: &BTreeMap<u8, [u8; 32]>,
+    sha256: impl Fn(&[u8]) -> Result<[u8; 32], E>,
+) -> Result<[u8; 32], E> {
+    let concatenated: Vec<u8> = values.values().flatten().copied().collect();
+    let mut hashed = old.to_vec();
+    hashed.extend(POLICY_PCR.to_be_bytes());
+    hashed.extend(selection(values.keys().copied()));
+    hashed.extend(sha256(&concatenated)?);
+    sha256(&hashed)
+}
+
+/// TPM2's `PolicyPCR` digest of PCR 11 holding `value` in the SHA-256 bank,
+/// from a policy of noughts: [`policy_pcrs`] of PCR 11 alone.
 #[must_use]
 pub fn policy(value: &[u8; 32]) -> [u8; 32] {
-    // TPML_PCR_SELECTION: one selection, the bank, three bytes of bitmap,
-    // PCR 11 the fourth bit of the second.
-    let mut bitmap = [0u8; 3];
-    bitmap[usize::from(KERNEL_BOOT_PCR / 8)] = 1 << (KERNEL_BOOT_PCR % 8);
-    let mut hasher = Sha256::new();
-    hasher.update(&[0u8; 32]);
-    hasher.update(&POLICY_PCR.to_be_bytes());
-    hasher.update(&1u32.to_be_bytes());
-    hasher.update(&SHA256_BANK.to_be_bytes());
-    hasher.update(&[3]);
-    hasher.update(&bitmap);
-    hasher.update(&sha256(value));
-    hasher.finish()
+    let Ok(policy) = policy_pcrs(
+        &[0u8; 32],
+        &BTreeMap::from([(KERNEL_BOOT_PCR, *value)]),
+        openssl_sha256,
+    );
+    policy
+}
+
+/// TPM2's `PolicyAuthorize` digest: whatever came before is replaced by
+/// SHA-256 of noughts, the command and the Name of the key that approves,
+/// and that by SHA-256 of itself and the reference the approval is made
+/// under (TPM 2.0 Part 3, 23.16, its `PolicyUpdate`); each SHA-256 by
+/// `sha256`. A policy so authorised opens by an approval the key signed
+/// under that reference alone: an approval under another reference -- the
+/// empty one of a `.pcrsig` -- makes another digest.
+///
+/// # Errors
+///
+/// What `sha256` fails with.
+pub fn policy_authorised<E>(
+    name: &[u8],
+    reference: &[u8],
+    sha256: impl Fn(&[u8]) -> Result<[u8; 32], E>,
+) -> Result<[u8; 32], E> {
+    let mut first = vec![0u8; 32];
+    first.extend(POLICY_AUTHORISE.to_be_bytes());
+    first.extend(name);
+    let mut second = sha256(&first)?.to_vec();
+    second.extend(reference);
+    sha256(&second)
+}
+
+/// What a key signs to approve `approved` under `reference`, the TPM's
+/// `aHash`: SHA-256 of the policy and the reference, by `sha256` (TPM 2.0
+/// Part 3, 23.16). Under the empty reference it is the SHA-256 of the
+/// policy alone, as systemd-measure signs a `.pcrsig`.
+///
+/// # Errors
+///
+/// What `sha256` fails with.
+pub fn approval<E>(
+    approved: &[u8; 32],
+    reference: &[u8],
+    sha256: impl Fn(&[u8]) -> Result<[u8; 32], E>,
+) -> Result<[u8; 32], E> {
+    sha256(&[approved.as_slice(), reference].concat())
 }
 
 /// The policy `image`, a whole UKI, is to be signed for: PCR 11's as the
@@ -269,7 +367,105 @@ pub fn written(fingerprint: &[u8; 32], signed: &Signed) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Signed, extend, of_the_release, policy, stub_version, written};
+    use std::collections::BTreeMap;
+
+    use atomos_cryptography::digest::sha256;
+
+    use super::{
+        PCRS, Signed, approval, extend, of_the_release, openssl_sha256, policy, policy_authorised,
+        policy_pcrs, selection, stub_version, written,
+    };
+
+    /// `bytes` one after the other.
+    fn joined(parts: &[&[u8]]) -> Vec<u8> {
+        parts.concat()
+    }
+
+    #[test]
+    fn a_selection_names_each_pcr_by_its_bit_and_no_pcr_a_pc_lacks() {
+        // Partition and boundary; oracle: TPM 2.0 Part 2, 10.6.1 -- one
+        // selection, SHA-256 (0x000B), three bytes, PCR n bit n % 8 of byte
+        // n / 8. PCR 0 and PCR 23 are the bitmap's ends; 24 is past them.
+        assert_eq!(
+            selection([7, 11]),
+            [0, 0, 0, 1, 0x00, 0x0b, 3, 0x80, 0x08, 0x00]
+        );
+        assert_eq!(
+            selection([0, PCRS - 1]),
+            [0, 0, 0, 1, 0x00, 0x0b, 3, 0x01, 0x00, 0x80]
+        );
+        assert_eq!(selection([PCRS, 200]), selection([]));
+    }
+
+    #[test]
+    fn a_policy_of_several_pcrs_hashes_their_values_in_the_order_of_the_pcrs() {
+        // Oracle: TPM 2.0 Part 3, 23.7, written out byte by byte here; the
+        // swtpm oracle of the hardware harness holds it to a TPM's own
+        // `PolicyGetDigest`. Metamorphic: the order the values are given in
+        // changes nothing, the map orders them by their PCR.
+        let seven = [0x07u8; 32];
+        let eleven = [0x0bu8; 32];
+        let old = [0x5au8; 32];
+        let expected = sha256(&joined(&[
+            &old,
+            &0x0000_017Fu32.to_be_bytes(),
+            &[0, 0, 0, 1, 0x00, 0x0b, 3, 0x80, 0x08, 0x00],
+            &sha256(&joined(&[&seven, &eleven])),
+        ]));
+        let forward = BTreeMap::from([(7, seven), (11, eleven)]);
+        let backward: BTreeMap<u8, [u8; 32]> = [(11, eleven), (7, seven)].into_iter().collect();
+        assert_eq!(
+            policy_pcrs(&old, &forward, openssl_sha256).expect("infallible"),
+            expected
+        );
+        assert_eq!(
+            policy_pcrs(&old, &backward, openssl_sha256).expect("infallible"),
+            expected
+        );
+        // PCR 11 alone from noughts is the signed policy of decision 0065.
+        assert_eq!(
+            policy_pcrs(&[0u8; 32], &BTreeMap::from([(11, eleven)]), openssl_sha256)
+                .expect("infallible"),
+            policy(&eleven)
+        );
+    }
+
+    #[test]
+    fn an_authorised_policy_names_the_key_and_the_reference_and_nothing_before_it() {
+        // Oracle: TPM 2.0 Part 3, 23.16 and its PolicyUpdate, written out.
+        // Partition: the empty reference of a `.pcrsig` and a named one give
+        // two digests, so an approval under the one never opens the other.
+        let name = joined(&[&[0x00, 0x0b], &[0x42; 32]]);
+        let first = sha256(&joined(&[&[0u8; 32], &0x0000_016Au32.to_be_bytes(), &name]));
+        assert_eq!(
+            policy_authorised(&name, b"", openssl_sha256).expect("infallible"),
+            sha256(&joined(&[&first, b""]))
+        );
+        assert_eq!(
+            policy_authorised(&name, b"atomos-floor", openssl_sha256).expect("infallible"),
+            sha256(&joined(&[&first, b"atomos-floor"]))
+        );
+        assert_ne!(
+            policy_authorised(&name, b"", openssl_sha256).expect("infallible"),
+            policy_authorised(&name, b"atomos-floor", openssl_sha256).expect("infallible")
+        );
+    }
+
+    #[test]
+    fn an_approval_is_the_policy_and_its_reference_hashed() {
+        // Oracle: the TPM's aHash, TPM 2.0 Part 3, 23.16; under the empty
+        // reference the SHA-256 of the policy alone, which systemd-measure
+        // signs.
+        let approved = [0x33u8; 32];
+        assert_eq!(
+            approval(&approved, b"", openssl_sha256).expect("infallible"),
+            sha256(&approved)
+        );
+        assert_eq!(
+            approval(&approved, b"atomos-floor", openssl_sha256).expect("infallible"),
+            sha256(&joined(&[&approved, b"atomos-floor"]))
+        );
+    }
 
     #[test]
     fn the_stub_s_measurements_give_systemd_measure_s_value() {

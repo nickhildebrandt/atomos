@@ -368,3 +368,59 @@ A capture of tier 2 that reads the TPM's event log or the Secure Boot
 variables (laptopcapture2b) adds the forms those hold -- base64 among
 them -- to the table before it is written.
 
+
+## Amended 2026-12-24: the firmware's and the TPM's claims (roadmap M9.81)
+
+Three claims ask what only a machine's own firmware and TPM can prove of
+Q-489's condition (research ms-own-keys §6.2), each traced to M9.67,
+Q-489 and this decision:
+
+| Claim | Asks | Requirements |
+| --- | --- | --- |
+| `boot-authority` | the firmware's event log replayed to the PCR 7 the kernel reads; every `EV_EFI_VARIABLE_AUTHORITY` of `db` an entry of the `db` the same log measured, each measured once -- never the image's signer, so images of two signers under one `db` certificate give one PCR 7 (L2); each variable's event held to the digest it extended, since the replay proves the digests and the claim judges the data; unmet while Secure Boot is off, invalid where the log is not this boot's | M9.67, Q-489, 0065, 0263 |
+| `unlock-policy` | the TPM opens decision 0065's seal as systemd opens it -- `PolicyPCR` of PCR 11, `PolicyAuthorize`, then `PolicyPCR` of PCR 7 and 12 by their values -- in its per-signer form (0065 as amended) and its delegated form (47-planesigner1's addendum, reference `atomos-floor`), each by its signed approvals of PCR 11 as it is, and refuses seven breakers -- a stranger's key, another image's PCR 11, a signer never delegated to, the administrators' `.pcrsig`-shaped approval, an approval offered under another reference, a delegated signer's stale approval, a seal made under another PCR 7; each breaker refused by the command and the format-1 error number the design rests on (the parameter, handle and session bits masked), a refusal otherwise failing the claim; a format-0 warning (no room, yielded, a rate) no refusal and the claim invalid; the TPM's digests and Names held to what a build computes offline; its lockout counter read before and after, and unmoved (L3's TPM half). Left out: the addendum's floor term and epoch term, `PolicyNV` over indices the claim would have to define and write -- 47-planesigner1's on swtpm | M9.67, Q-489, 0065, Q-202, 0263 |
+| `tpm-parameters` | `TPM2_TestParms` of RSA 2048, 3072 and 4096 and P-256, P-384, and of 1000 bits, which every TPM refuses; each RSA size taken made, signing and its signature checked in the TPM; RSA-2048 required (every PCR policy key), the rest recorded (L5) | M9.67, Q-489, Q-202, 0263 |
+
+**How the TPM is asked.** As bytes over `/dev/tpmrm0` (TPM 2.0 Parts 2
+and 3; `atomos_hardware_harness::tpm`), the TPM shared with every program
+of the machine and, on the test laptop, with Windows. So the claims make
+nothing that outlives them: keys and seals in the null hierarchy, public
+keys loaded into the owner hierarchy only for a signature's check, each
+flushed once used -- `unlock-policy` flushes everything still loaded at
+the end whatever failed, and the resource manager flushes what a program
+left when it closes the device; no write of non-volatile memory, no
+definition, no PCR extended, no authorization but the empty one; every
+object `noDA`. The records carry digests, never a key, a certificate's
+bytes or a serial.
+
+**Their SHA-256 is the kernel's** (`atomos_syscall::net::alg`), handed
+into the one arithmetic of a TPM's policies (`atomos_image::pcr`) and the
+one reader of the firmware's event log (`atomos_image::event_log`), which
+take their digest from their caller: the program still links the C
+library's own parts alone, as its test holds.
+
+**Proven before the laptop is asked**: against a TPM simulated in the
+harness's tests (the policy rules, every breaker, every misbehaviour), by
+oracle tests against swtpm through the program itself -- on its socket,
+without the kernel's resource manager, so the laptop's run is the first
+through `/dev/tpmrm0`: an invalid first run is asked once more before
+anything is reported, and both runs are recorded (the coordinator's
+ruling of 2026-12-24; a guest running the program against swtpm through
+the resource manager is 47-planesigner1's O3) -- and on OVMF by the
+test kit's acceptance test (`firmware_claims`): a UKI signed by a leaf
+whose authority is the one entry of `db`, so that the entry and the
+signer are two and the claim holds only if EDK2 measured the entry; the
+breakers Secure Boot off (unmet) and another boot's PCR 7 (invalid). An
+authority that is no entry fails the claim in the harness's own tests
+alone: no firmware at hand measures one.
+
+**What stays open after the laptop's run.** L2 -- the one check Q-489's
+condition rests on (ms-own-keys §6.2) -- is not answered by it: Secure
+Boot is off on the laptop in December (dezember.md item 6), so
+`boot-authority` is unmet there and proves only that the firmware's log
+is the boot's. The one way to answer L2 on this firmware before
+2026-12-31 is the owner's question Q1 of the firmwareproof report, one
+boot with Secure Boot on under the factory keys; L1, L3's firmware half
+and L4 wait for the project's keys in `db`. L6 is struck (M9.67 as
+amended 2026-12-24: modules are signed by the release's module key,
+M24.14).

@@ -38,6 +38,7 @@ use atomos_dbus::value::Value as BusValue;
 use super::privacy::{Identifier, Kind, Value};
 use super::{edid, tpm};
 use crate::machine::Machine;
+use crate::tpm::{DEVICE, Error as TpmError};
 
 /// The system bus's socket.
 pub const BUS: &str = "/run/dbus/system_bus_socket";
@@ -497,8 +498,8 @@ fn keys<D: Read + Write>(
                 .is_ok_and(|major| major.trim() == "2")
         });
     if version_two {
-        let made = open(&machine.path(tpm::DEVICE))
-            .map_err(tpm::Error::Reached)
+        let made = open(&machine.path(DEVICE))
+            .map_err(TpmError::Reached)
             .and_then(|mut device| tpm::endorsement_keys(&mut device));
         match made {
             Ok(made) => {
@@ -507,11 +508,7 @@ fn keys<D: Read + Write>(
                 }
             }
             Err(error) => {
-                gathered.unread(
-                    Kind::EndorsementKey,
-                    tpm::DEVICE,
-                    atomos_error::said(&error),
-                );
+                gathered.unread(Kind::EndorsementKey, DEVICE, atomos_error::said(&error));
             }
         }
     }
@@ -1035,9 +1032,15 @@ mod tests {
         }
     }
 
-    /// A response of success with `body`.
+    /// A response of success with `body`: with an authorization area
+    /// where it has parameters, as `TPM2_CreatePrimary`'s, without one
+    /// where it has none, as `TPM2_FlushContext`'s (TPM 2.0 Part 1, 18.8).
     fn answered(body: &[u8]) -> Vec<u8> {
-        let mut bytes = vec![0x80, 0x02];
+        let mut bytes = if body.is_empty() {
+            vec![0x80, 0x01]
+        } else {
+            vec![0x80, 0x02]
+        };
         bytes.extend(u32::try_from(body.len() + 10).expect("small").to_be_bytes());
         bytes.extend(0_u32.to_be_bytes());
         bytes.extend(body);
@@ -1072,11 +1075,15 @@ mod tests {
             *byte = u8::try_from(index).expect("a byte");
         }
         let mut created = 0x8000_0000_u32.to_be_bytes().to_vec();
-        created.extend(0_u32.to_be_bytes());
+        created.extend(
+            u32::try_from(public.len() + 2)
+                .expect("small")
+                .to_be_bytes(),
+        );
         created.extend(u16::try_from(public.len()).expect("small").to_be_bytes());
         created.extend(&public);
         let found = super::gathered_through(&machine, |path| {
-            assert_eq!(path, machine.path(tpm::DEVICE));
+            assert_eq!(path, machine.path(crate::tpm::DEVICE));
             Ok(Answering {
                 // The ECC key refused with TPM_RC_CURVE: the chip has no
                 // P-256, and the RSA key is the one gathered.
