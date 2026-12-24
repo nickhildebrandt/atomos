@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::download::{Downloads, Pin};
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
 use atomos_modulekit::module::Error;
 use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
@@ -193,6 +193,11 @@ impl Facility for StandIn {
 
     fn environment(&self) -> &dyn Sandbox {
         &Nothing
+    }
+
+    /// Never asked: what is asked to be built was built already.
+    fn build(&self, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal> {
+        Nothing.build(recipe)
     }
 }
 

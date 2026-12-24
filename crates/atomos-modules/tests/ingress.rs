@@ -179,7 +179,7 @@ fn a_client_drops_early_alone_and_a_machine_on_no_network_gets_nothing() {
 }
 
 /// The object Debian's clang makes of the sources laid in `directory`, by
-/// the module's own command, its directory moved there.
+/// the module's own command, its build and output directories moved there.
 fn compiled(directory: &std::path::Path) -> Vec<u8> {
     for (name, bytes) in atomos_ingress::xdp::layout::SOURCES {
         std::fs::write(directory.join(name), bytes).expect("a source");
@@ -187,6 +187,9 @@ fn compiled(directory: &std::path::Path) -> Vec<u8> {
     let mut command = atomos_modules::ingress::commands().remove(0);
     assert_eq!(command[..2], ["env", "-C"]);
     command[2] = directory.display().to_string();
+    let object = command.len() - 1;
+    assert_eq!(command[object - 1], "-o");
+    command[object] = directory.join("ingress.o").display().to_string();
     let out = atomos_testkit::run::cleared(&command[0])
         .args(&command[1..])
         .env("PATH", "/usr/bin:/bin")

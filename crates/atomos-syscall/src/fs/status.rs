@@ -122,6 +122,12 @@ pub struct StatVfs {
     pub f_bfree: u64,
     /// The fragments free to an unprivileged user.
     pub f_bavail: u64,
+    /// How the file system is mounted there: `ST_RDONLY`, `ST_NOSUID`,
+    /// `ST_NODEV` and `ST_NOEXEC`, which have the values of the `MS_*`
+    /// flags of the same names (`statvfs(3)`), as those. What a mount made
+    /// in a user namespace has to keep when it is changed (`mount(2)`,
+    /// "locked" flags).
+    pub f_flag: crate::mount::MountFlags,
 }
 
 impl From<libc::statvfs> for StatVfs {
@@ -131,6 +137,7 @@ impl From<libc::statvfs> for StatVfs {
             f_blocks: status.f_blocks,
             f_bfree: status.f_bfree,
             f_bavail: status.f_bavail,
+            f_flag: crate::mount::MountFlags::from_bits_truncate(status.f_flag),
         }
     }
 }

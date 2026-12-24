@@ -365,14 +365,20 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
             "{path} is not dpkg's"
         );
     }
+    // Held by path, never by a word in it: OpenZFS's own test suite, which
+    // ships, has `zarcstat_001_pos.ksh`.
     for left_out in [
-        "zarcstat",
+        "/usr/bin/zarcstat",
+        "/usr/share/man/man1/zarcstat.1",
         "/usr/share/pam-configs/zfs_key",
         "/usr/share/initramfs-tools/",
         "/usr/lib/dracut/",
     ] {
         assert!(
-            !listed.contains(left_out),
+            !listed
+                .lines()
+                .any(|line| line == left_out
+                    || (left_out.ends_with('/') && line.starts_with(left_out))),
             "{left_out} is in the package: {listed}"
         );
     }
@@ -385,7 +391,7 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
             .contains("extra/zfs.ko.xz: extra/spl.ko.xz"),
         "depmod listed zfs and what it needs"
     );
-    for absent in ["usr/bin/gcc", "usr/bin/make", "usr/src/atomos-zfs"] {
+    for absent in ["usr/bin/gcc", "usr/bin/make", "build", "out"] {
         assert!(
             !image.exists(&format!("/{absent}")),
             "the image has {absent}"

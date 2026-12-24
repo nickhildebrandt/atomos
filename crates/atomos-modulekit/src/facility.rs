@@ -22,7 +22,12 @@
 //! - **a signature** made outside the sandbox with the operator's Secure Boot
 //!   db key, which never enters it;
 //! - **a sandbox for the environment**, which fetches for its programs what
-//!   the verified indexes name, as the image's does.
+//!   the verified indexes name, as the image's does;
+//! - **the build itself** ([`Facility::build`]): the recipe's commands over
+//!   the environment, read-only, in a user namespace that maps the person
+//!   building alone -- no set-user-ID helper, so it builds under
+//!   `no_new_privs` too -- writing one output directory, whose owners and
+//!   modes are data the recipe declares ([`Recipe`], roadmap M24.6).
 //!
 //! What a module builds is a function of these and of its own code: the key
 //! it keeps a result under is its own to work out from them, and a result
@@ -33,7 +38,9 @@
 //! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
-use crate::rootfs::Rootfs;
+use std::collections::BTreeMap;
+
+use crate::rootfs::{Owner, Rootfs};
 use crate::sandbox::{Refusal, Sandbox};
 
 /// Where a recipe's result came from ([`Facility::recipe`]).
@@ -43,6 +50,61 @@ pub enum Made {
     Kept,
     /// Built by this one, and kept for the next.
     Built,
+}
+
+/// Where a recipe's programs find its sources, and where they build: a
+/// directory of the build's own, writable, and gone once they are done.
+pub const BUILD_DIRECTORY: &str = "/build";
+
+/// The one directory a recipe's programs write what they built to -- `make
+/// install DESTDIR=/out` -- and the one whose contents come back: the
+/// result, with every path where the image has it.
+pub const OUTPUT_DIRECTORY: &str = "/out";
+
+/// Who owns a path of a recipe's output, and its mode, as the recipe says
+/// it: the one way an owner other than root, a set-user-ID or set-group-ID
+/// bit, enters a result (roadmap M24.6).
+///
+/// A recipe's programs cannot give a file away themselves: the user
+/// namespace they run in maps the person building, as root, and no other id,
+/// so the kernel refuses a `chown` to any other with `EINVAL`
+/// (`user_namespaces(7)`). What they make is root's; what a recipe declares
+/// here is what the result says instead, as Buildroot's `_PERMISSIONS`
+/// tables and Nix's normalised outputs say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Declared {
+    /// Its owner.
+    pub owner: Owner,
+    /// Its mode, the permission bits and the set-ID and sticky bits.
+    pub mode: u32,
+}
+
+/// A file a recipe's programs find in [`BUILD_DIRECTORY`] as they start: a
+/// release's archive, or a program's own sources. Data, read and written by
+/// them, never run from there as it was laid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Source<'a> {
+    /// Its name in the directory: one name, no slash.
+    pub name: &'a str,
+    /// What it holds.
+    pub contents: &'a [u8],
+}
+
+/// A recipe's build, as [`Facility::build`] runs it.
+#[derive(Debug, Clone, Copy)]
+pub struct Recipe<'a> {
+    /// The root its programs run in: the toolchain and what it needs. Read
+    /// only to them -- nothing they do changes it.
+    pub root: &'a Rootfs,
+    /// What [`BUILD_DIRECTORY`] holds when they start: the source, each
+    /// file by its name there.
+    pub sources: &'a [Source<'a>],
+    /// The programs, in order: the first that fails is the answer.
+    pub commands: &'a [Vec<String>],
+    /// Their environment: all of it, nothing of the builder's.
+    pub variables: &'a BTreeMap<String, String>,
+    /// The owners and modes the result has besides root's, by path in it.
+    pub declared: &'a BTreeMap<String, Declared>,
 }
 
 /// A package as the verified indexes name it: what an environment is made of,
@@ -153,9 +215,23 @@ pub trait Facility: Sync {
     /// [`Refusal`], where the key cannot sign.
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal>;
 
-    /// The sandbox an environment is built and used in: the image's, its
-    /// programs fetched for from the verified indexes as the image's are.
+    /// The sandbox an environment is laid in: the image's, its programs
+    /// fetched for from the verified indexes as the image's are -- Debian's
+    /// package path, which leaves with the exit's stage B5 (roadmap M24.29).
     fn environment(&self) -> &dyn Sandbox;
+
+    /// Build `recipe`: its commands, run over its root, read-only, with its
+    /// sources in [`BUILD_DIRECTORY`] and [`OUTPUT_DIRECTORY`] empty; what
+    /// that directory holds afterwards is the answer, every path root's but
+    /// what the recipe declares.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], saying whether the sandbox could not be made, a program
+    /// refused, or the result holds what an image takes only by declaration:
+    /// a set-ID bit or a file capability nobody declared, or a declaration
+    /// for a path the programs did not make.
+    fn build(&self, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal>;
 }
 
 #[cfg(test)]

@@ -832,9 +832,10 @@ fn a_summary_is_read_back_row_by_row_however_it_was_laid_out() {
 /// the hidden `__sandbox`, a path and `take-away`. The directory is one the
 /// tester cannot remove -- a file in a directory nobody may change -- so it
 /// is gone only where the shipped binary started its warden, in a namespace
-/// of the sandbox's ids. Under `no_new_privs`, where the ids cannot be
-/// mapped, it is refused saying why and left; then taken away, and asked
-/// again, one that is not there taken away already.
+/// where the tester is root. Under `no_new_privs`, where the subordinate ids
+/// cannot be mapped, that warden has the tester's own id alone, which is
+/// all a tree of the tester's own needs (roadmap M24.6): taken away there
+/// too; and asked again, one that is not there taken away already.
 #[test]
 fn the_harness_s_words_take_a_test_s_directory_away() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -856,7 +857,7 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
     let [sandbox, take_away] = atomos_testkit::qemu::TAKEN_AWAY_BY;
     let path = left.to_str().expect("a path in text");
 
-    let unmappable = common::atomos(atomos_testkit::run::SETPRIV)
+    let unmapped = common::atomos(atomos_testkit::run::SETPRIV)
         .args([
             "--no-new-privs",
             env!("CARGO_BIN_EXE_atomos"),
@@ -866,14 +867,13 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
         ])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(!unmappable.status.success(), "{}", stderr(&unmappable));
-    assert!(
-        stderr(&unmappable).contains("no_new_privs"),
-        "{}",
-        stderr(&unmappable)
-    );
-    assert!(left.join("shut/file").exists(), "left where it was refused");
+    assert!(unmapped.status.success(), "{}", stderr(&unmapped));
+    assert!(!left.exists(), "taken away under no_new_privs");
 
+    std::fs::create_dir_all(left.join("shut")).expect("a directory");
+    std::fs::write(left.join("shut/file"), b"x").expect("a file");
+    std::fs::set_permissions(left.join("shut"), std::fs::Permissions::from_mode(0o500))
+        .expect("shut");
     for asked in ["a directory only its warden may remove", "nothing"] {
         let out = ran(&[sandbox, path, take_away]);
         assert!(out.status.success(), "{asked}: {}", stderr(&out));
