@@ -61,6 +61,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
+use atomos_syscall_process::replacement;
 
 use crate::bus::{Bus, Call, Outbox, Record, Service, answer, refusal};
 use crate::changed::Changed;
@@ -1367,7 +1368,13 @@ fn brightness(kept: &Kept, index: usize, body: &[Value]) -> Answered {
             )
         })?;
     std::fs::write(place.join("brightness.new"), format!("{level}\n")).expect("the level");
-    std::fs::rename(place.join("brightness.new"), place.join("brightness")).expect("the level");
+    // Over the level said before.
+    replacement::moved(
+        replacement::Name::path(&place.join("brightness.new")),
+        replacement::Name::path(&place.join("brightness")),
+        replacement::Existing::Replaced,
+    )
+    .expect("the level");
     Ok(bare(Vec::new()))
 }
 
