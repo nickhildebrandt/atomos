@@ -44,8 +44,64 @@ const QUESTIONS_SELF_GRANTED: (&str, &str) = (
      | Q-9 | granted for `ci/a.tsv`, by the change itself |\n",
 );
 
+/// The owner's questions with the quarantine's standing grant, Q-643,
+/// which names its list -- and, in [`QUARANTINE_AND_A`], another list too.
+const QUARANTINE_GRANTED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-643 | a flaky test in `ci/quarantine.tsv` at most seven days |\n",
+);
+
+/// The owner's questions with Q-643 naming the quarantine and `ci/a.tsv`.
+const QUARANTINE_AND_A: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-643 | granted for `ci/quarantine.tsv` and `ci/a.tsv` |\n",
+);
+
+/// The owner's questions with Q-643 settled without naming the list.
+const QUARANTINE_UNNAMED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-643 | a flaky test out of a gate's way at most seven days |\n",
+);
+
+/// A quarantine of one test, granted by Q-643, as the base has it.
+const QUARANTINE: (&str, &str) = (
+    "ci/quarantine.tsv",
+    "# kind: exceptions\n# columns:\ttest\twhy\n\
+     a\tuntil: 2026-12-29\trow: M0.8\tgranted: Q-643\twhy\n",
+);
+
+/// The quarantine grown by a second test, granted by Q-643.
+const QUARANTINE_GROWN: (&str, &str) = (
+    "ci/quarantine.tsv",
+    "# kind: exceptions\n# columns:\ttest\twhy\n\
+     a\tuntil: 2026-12-29\trow: M0.8\tgranted: Q-643\twhy\n\
+     b\tuntil: 2026-12-29\trow: M0.8\tgranted: Q-643\twhy\n",
+);
+
+/// The quarantine's one test dated later, granted by Q-643: a widening,
+/// which the standing grant does not admit.
+const QUARANTINE_LATER: (&str, &str) = (
+    "ci/quarantine.tsv",
+    "# kind: exceptions\n# columns:\ttest\twhy\n\
+     a\tuntil: 2026-12-30\trow: M0.8\tgranted: Q-643\twhy\n",
+);
+
 /// The breakers of [`super::ROWS`].
 pub(super) const ROWS_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a quarantine one day past its seven days",
+        says: "a stands until 2026-12-30, more than 7 days after 2026-12-22",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                "# kind: exceptions\n# columns:\ttest\twhy\na\tuntil: 2026-12-30\trow: M0.8\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "no list in ci",
         says: "ci/ holds no list",
@@ -386,6 +442,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
 /// The passers of [`super::ROWS`].
 pub(super) const ROWS_PASSERS: &[Pair] = &[
     Pair {
+        name: "a quarantine at its seven days, by its standing grant",
+        says: "",
+        base: &[],
+        tree: &[QUARANTINE_GROWN, ROADMAP, QUARANTINE_GRANTED],
+        today: TODAY,
+    },
+    Pair {
         name: "a data list, its rows with their reasons, a debt among them",
         says: "",
         base: &[],
@@ -489,6 +552,40 @@ const WHOLE: (&str, &str) = (
 
 /// The breakers of [`super::BASE`].
 pub(super) const BASE_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a quarantine's last day moved later on its standing grant",
+        says: "moves the last day of a from 2026-12-29 to 2026-12-30 against the base",
+        base: &[QUARANTINE, QUARANTINE_GRANTED],
+        tree: &[QUARANTINE_LATER, QUARANTINE_GRANTED],
+        today: TODAY,
+    },
+    Pair {
+        name: "another list grown by the quarantine's grant its base cites",
+        says: "b.rs is a breach the base's list had not",
+        base: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-643\twhy\n",
+            ),
+            QUARANTINE_AND_A,
+        ],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-643\twhy\n\
+                 b.rs\tgranted: Q-643\twhy\n",
+            ),
+            QUARANTINE_AND_A,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "the quarantine grown by its grant, settled without naming the list",
+        says: "b is a breach the base's list had not",
+        base: &[QUARANTINE, QUARANTINE_UNNAMED],
+        tree: &[QUARANTINE_GROWN, QUARANTINE_UNNAMED],
+        today: TODAY,
+    },
     Pair {
         name: "an exception list grown without a grant",
         says: "b.rs is a breach the base's list had not",
@@ -881,6 +978,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 
 /// The passers of [`super::BASE`].
 pub(super) const BASE_PASSERS: &[Pair] = &[
+    Pair {
+        name: "the quarantine grown by its standing grant, which its base cites",
+        says: "",
+        base: &[QUARANTINE, QUARANTINE_GRANTED],
+        tree: &[QUARANTINE_GROWN, QUARANTINE_GRANTED],
+        today: TODAY,
+    },
     Pair {
         name: "a base that declares no list yet",
         says: "",

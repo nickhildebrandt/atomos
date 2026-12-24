@@ -216,10 +216,12 @@ impl<'ast> Visit<'ast> for Holders<'_> {
 }
 
 /// The ids `attributes`' documentation says the item holds: each of its
-/// `Verifies:` lines, the ids after it separated by commas; beside them,
-/// the attributes of the lines that follow a line of text rather than
-/// begin a paragraph.
-fn holds(attributes: &[syn::Attribute]) -> (Vec<String>, Vec<&syn::Attribute>) {
+/// `Verifies:` lines, the ids after it separated by commas, up to the end
+/// of its first sentence -- `Verifies: REQ-CI-8. Technique: ...` holds
+/// REQ-CI-8 -- beside them, the attributes of the lines that follow a line
+/// of text rather than begin a paragraph. The quarantine's rule over the
+/// tests of security reads a test's trace by it too.
+pub(crate) fn holds(attributes: &[syn::Attribute]) -> (Vec<String>, Vec<&syn::Attribute>) {
     let mut said = Vec::new();
     let mut joined = Vec::new();
     // Whether the next line begins a paragraph: the first does.
@@ -242,6 +244,7 @@ fn holds(attributes: &[syn::Attribute]) -> (Vec<String>, Vec<&syn::Attribute>) {
         // paragraph.
         for line in text.value().split('\n') {
             if let Some(ids) = line.trim().strip_prefix("Verifies:") {
+                let ids = ids.split_once(". ").map_or(ids, |(ids, _)| ids);
                 if !begins {
                     joined.push(attribute);
                 }

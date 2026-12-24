@@ -4521,8 +4521,9 @@ What follows from it:
 - **Test time is measured** — per test, per run, with its trend — and held to
   budgets: the whole suite under an hour, the long run well under half; each
   section runnable alone; everything as parallel as the machine allows.
-- **A flaky test is fixed, never repeated**: its cause shown, not retried until
-  it passes.
+- **A flaky test is fixed, never repeated until it passes**: its cause shown.
+  The repetitions of §7a rule 15 classify a failure, broken or flaky, and
+  never turn it green: a run in which a test failed never exits 0.
 - **Every key and artifact a build makes is tested**, with the user's own keys
   and artifacts where they exist.
 - **Analysis before tests**: a module's tests follow a written analysis of what
@@ -4923,9 +4924,9 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     of the environment, a check -- in the same block. The ledger counts
     escapes per month by class.
 15. **A flaky test -- one that passes now and then -- is mended at its
-    cause, never retried** (§7; decision 0259 §9, Q-643). *Built by
-    M0.134; until then §10's `flakes` stage and every gate fail on it as
-    they do.* Once its flakiness is proven, and until it is mended, it may
+    cause, never retried** (§7; decision 0259 §9, Q-643; built by M0.134,
+    rules C-QUARANTINE-1 and C-QUARANTINE-2, §10). Once its flakiness is
+    proven, and until it is mended, it may
     be in quarantine: a row of `ci/quarantine.tsv` with the test, the
     roadmap row that mends it and who does, its failures and runs as
     measured, and an expiry at most seven days after it entered. **A test
@@ -4937,7 +4938,12 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     exit 2, never 0. After its expiry it fails every gate again. It leaves
     when it has passed 300 times in a row under the condition it failed
     under, which bounds its failures below one in a hundred at 95 % (the
-    rule of three).
+    rule of three). The driver runs every failed test five times in all,
+    alone, under the start cargo gave its program; the repetitions only
+    classify it -- never retried until it passes -- and a job whose every
+    failure is a test in quarantine failing sometimes comes out
+    quarantined, counted apart from a skip, the run exiting 2
+    (`cargo xtask rerun` runs a test a run's logs name again).
 16. **A review holds the requirements and the tests of a block to a
     checklist**: every requirement necessary, unambiguous, singular and
     verifiable, in an EARS pattern, with its source, status and level;
@@ -5783,8 +5789,12 @@ runs test programs where it does; one always runs, so a job larger than the
 machine runs alone. What each says is shown in the plan's order, a job's
 lines once those before it have ended, and kept: every run writes
 `target/ci/<run>/` -- the plan, each job's log, and `events.jsonl`, each
-job's start and end and outcome. A failure ends the jobs still running and
-names the one to run again alone. Before the first job the driver checks
+job's start and end and outcome; the record of each test a test job ran
+is 02-testrecord's one record of a test run (archreview-r48 R48-6). A
+failure ends the jobs still running -- none with `--keep-going`, which
+runs every job to its end and fails all the same, and which a run of the
+feature tier, stage 2, does whether asked or not (R48-5) -- and names the
+one to run again alone. Before the first job the driver checks
 every row of `ci/tools.tsv` the planned stages need -- a package, a cargo
 tool and its version, a program and its version, a device, a setting of
 the kernel -- and stops at once on any missing, naming each and `cargo
@@ -6674,6 +6684,43 @@ continuous import` -- is judged as the data it wrote, not as a list kept by
 hand: its rows need no reason and admit no breach of their own, and its
 figures only fall per crate all the same. `.cargo/mutants.toml`'s exclusions are equivalent mutants, each with
 its reason: data, outside `ci/`.
+
+### The quarantine of flaky tests (C-QUARANTINE-1, C-QUARANTINE-2)
+
+`ci/quarantine.tsv` is a list of exceptions in this grammar (§7a rule 15;
+decision 0259 §9, Q-643): a row is a test -- its crate, its program as
+cargo builds it (`window`, a library's `atomos_files`), its name and its
+failure's signature in normal form (the panic's file and line, its
+message's first line, numbers as `<n>`, hashes as `<h>`, paths as
+`<path>`) -- with `failed:` and `runs:` as measured under one
+`condition:`, `captured:` two captures of one tree that differ in
+outcome, `owner:` the lane that mends it, `entered:` its day, and a debt's
+`until:` and `row:`. Its bound is seven days, the list's own: no day
+later than seven after it entered. `ci/quarantine-entries.tsv` is its
+ledger, data that only grows: every row ever entered, by its test and
+cause.
+
+**C-QUARANTINE-1** (class P, stage 1, `atomos-conformance`): a row that
+does not read, that is not proven -- failed at least once and less often
+than it ran, two distinct captures -- that has no owner, no debt, an entry
+after today or a last day beyond its seven, a signature not in normal
+form, or no row of the ledger fails; the ledger holds one row a cause;
+and against the base, a ledger row taken away or changed, and a test
+entered a second time for a cause the base's ledger holds -- a cause being
+its file and message without the site's line, so that an edit that moves
+the test makes no new one. **C-QUARANTINE-2** (class S): a test of security is
+never in quarantine -- the vault and its keys, the keyring and the Secret
+Service, signatures, updates and their rollback floor, boot, login,
+permissions with polkit and confinement, the firewall: a closed set of
+crates, test programs and modules, each with its reason. A test of that
+set is admitted only where its `Verifies:` trace names requirements of
+`docs/specification/` all outside the security characteristic; a missing
+trace refuses it, and so does one not read whole -- a `Verifies:` list that
+runs on past its line, or a documentation a macro writes -- since an id
+unread may be security's. A row may cite `granted: Q-643`, the owner's standing
+grant for this list alone, which C-LISTS-2 honours on every row of it,
+because C-QUARANTINE-1 proves its conditions on the same row; every other
+grant is given once.
 
 **Enforcement:** the script itself. Stage output follows §6: a failure names the
 stage, the file, what was expected, and what to do about it.

@@ -1,0 +1,5 @@
+---- a::b stdout ----
+error: test failed: /w/out/released-0123456789abcdef of atomos-cli ended with status 101
+     Running /w/deps/aborts-00ff
+error: test failed: /w/deps/aborts-00ff of atomos-c ended with status -11
+FAILED: a check

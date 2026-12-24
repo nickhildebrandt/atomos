@@ -200,7 +200,11 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
         let finished = of_stage.iter().all(|done| {
             matches!(
                 done.outcome,
-                Outcome::Passed | Outcome::Skipped(_) | Outcome::Failed(_) | Outcome::Overran(_)
+                Outcome::Passed
+                    | Outcome::Skipped(_)
+                    | Outcome::Quarantined(_)
+                    | Outcome::Failed(_)
+                    | Outcome::Overran(_)
             )
         });
         if !finished {
@@ -224,10 +228,11 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
             .any(|done| matches!(done.outcome, Outcome::Overran(_)))
         {
             (deadline::HUNG.to_owned(), None)
-        } else if of_stage
-            .iter()
-            .any(|done| matches!(done.outcome, Outcome::Failed(_)))
-        {
+        } else if of_stage.iter().any(|done| {
+            // A stage whose tests were run again is no pass of its own
+            // time: the deadlines are drawn from passes alone.
+            matches!(done.outcome, Outcome::Failed(_) | Outcome::Quarantined(_))
+        }) {
             ("failed".to_owned(), None)
         } else {
             match processor {

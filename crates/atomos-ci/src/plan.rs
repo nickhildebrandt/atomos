@@ -45,6 +45,9 @@ pub const TARGET: &str = "target";
 pub struct Asked {
     /// `--strict`: a skip is a failure.
     pub strict: bool,
+    /// `--keep-going`: a job's failure ends no other job; every job runs to
+    /// its end, and the run still fails, every failure said.
+    pub keep_going: bool,
     /// `--tier`, where it was given.
     pub tier: Option<Tier>,
     /// The stages named, in the order named; none for a whole run.
@@ -794,6 +797,7 @@ mod tests {
     fn named_stages_run_in_the_order_named_and_only_the_first_takes_arguments() {
         let asked = Asked {
             strict: true,
+            keep_going: false,
             tier: None,
             stages: vec![Stage::Commit, Stage::Deps],
             arguments: vec!["message".to_owned()],
@@ -1148,7 +1152,7 @@ mod tests {
             cores in 1usize..128,
             memory in 1u64..512,
         ) {
-            let asked = Asked { strict, tier, stages: stages.clone(), arguments: Vec::new() };
+            let asked = Asked { strict, keep_going: false, tier, stages: stages.clone(), arguments: Vec::new() };
             let first = plan(&asked, &machine(cores, memory));
             let second = plan(&asked, &machine(cores, memory));
             prop_assert_eq!(first.said(), second.said());

@@ -24,7 +24,7 @@
 
 /// What a list's rows are (decision 0279 §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     /// A row states a fact a rule needs, with its reason; a row of it that
     /// admits a breach says so as a debt.
     Data,
@@ -34,7 +34,7 @@ pub(super) enum Kind {
 
 /// A column a list declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Column {
+pub(crate) enum Column {
     /// A column every row has, by its name: `why` the reason.
     Named(String),
     /// A figure every row has: a whole number of the unit named.
@@ -45,18 +45,18 @@ pub(super) enum Column {
 
 /// What a list says of its rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Declaration {
+pub(crate) struct Declaration {
     /// Its kind.
-    pub(super) kind: Kind,
+    pub(crate) kind: Kind,
     /// Its columns, in order.
-    pub(super) columns: Vec<Column>,
+    pub(crate) columns: Vec<Column>,
     /// The unit whose whole a row without a keyed column excepts.
-    pub(super) whole: Option<String>,
+    pub(crate) whole: Option<String>,
 }
 
 /// What is wrong with a list's declaration, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Malformed {
+pub(crate) enum Malformed {
     /// No line says the kind.
     #[error(
         "declares no kind: write `# kind: data` (each row a fact a rule needs, with why) or `# kind: \
@@ -148,7 +148,7 @@ impl Declaration {
 /// The declaration of the list `text` holds, its reason required unless
 /// `reasonless`; or, where it is no declaration, what is wrong, each by its
 /// line (nought for the list as a whole).
-pub(super) fn declared(
+pub(crate) fn declared(
     text: &str,
     reasonless: bool,
 ) -> Result<Declaration, Vec<(usize, Malformed)>> {

@@ -5,7 +5,8 @@
 //! ends the other jobs unless the run keeps going, a job past its deadline
 //! is ended with its group and named, and a job's log taken away while it
 //! runs is relayed as far as it was there, where one that cannot be read
-//! ends the run with why.
+//! ends the run with why; a test job comes out as the judging of its tests
+//! says, held to its deadline.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -46,6 +47,16 @@ if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     exit 0
 fi
 case "$stage" in
+    affected)
+        if [ -n "$ATOMOS_FIXTURE_TESTS" ]; then
+            printf '%s\n' "     Running $ATOMOS_FIXTURE_TESTS" \
+                "test opens ... ok" "test closes ... FAILED" "---- closes stdout ----" \
+                "thread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:" \
+                "assertion failed: 3 windows" \
+                "error: test failed: $ATOMOS_FIXTURE_TESTS of atomos-files ended with status 101"
+            printf '  FAIL  affected failed\n  1 finding(s) in stage affected\n' >&2
+            exit 1
+        fi ;;
     contract)
         if [ -n "$ATOMOS_FIXTURE_FAIL" ]; then
             while [ ! -e "$ATOMOS_FIXTURE_MARK.started" ]; do sleep 0.02; done
@@ -67,12 +78,14 @@ esac
 exit 0
 "#;
 
-/// A repository with the stages above, and a run's directory beside it.
+/// A repository with the stages above and the judging below as the
+/// driver's own program, and a run's directory beside it.
 fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
+    atomos_testkit::executable::write(root.join("ci/verdict"), VERDICT, 0o755);
     let run = directory.path().join("run");
     (directory, root, run)
 }
@@ -86,13 +99,20 @@ fn ran(
     environment: &[(String, String)],
     keep_going: bool,
 ) -> std::io::Result<Vec<Done>> {
-    held(root, run, stages, environment, keep_going, &|job| {
-        deadline::of_job(job.stage, "commit", &[], &deadline::Work::default())
-    })
+    held(
+        root,
+        run,
+        stages,
+        environment,
+        keep_going,
+        &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
+        &Arc::new(AtomicI32::new(0)),
+    )
 }
 
 /// The run of `stages` on 2 cores, told `environment`, each job held to the
-/// deadline `deadline` draws for it.
+/// deadline `deadline` draws for it, asked to end once `interrupted` holds
+/// a signal.
 fn held(
     root: &Path,
     run: &Path,
@@ -100,6 +120,7 @@ fn held(
     environment: &[(String, String)],
     keep_going: bool,
     deadline: &dyn Fn(&Job) -> Deadline,
+    interrupted: &Arc<AtomicI32>,
 ) -> std::io::Result<Vec<Done>> {
     let mut plan = plan::plan(
         &Asked {
@@ -127,13 +148,14 @@ fn held(
         &plan,
         &Setting {
             root,
-            // The plans hold no job of the driver's own.
-            driver: Path::new("/nonexistent/atomos-xtask"),
+            // The plans hold no job of the driver's own: its program
+            // judges a test job's tests alone.
+            driver: &root.join("ci/verdict"),
             directory: run,
             environment,
             jobserver: &jobserver,
             output: &output,
-            interrupted: &Arc::new(AtomicI32::new(0)),
+            interrupted,
             keep_going,
             deadline,
         },
@@ -385,6 +407,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         &environment,
         false,
         &rule,
+        &Arc::new(AtomicI32::new(0)),
     )
     .expect("ran");
     let leader: i32 = std::fs::read_to_string(&group)
@@ -437,4 +460,210 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     assert!(events.contains(&deadline), "{events}");
     assert!(events.contains(r#""outcome":"overran""#), "{events}");
     assert!(events.contains(&named), "{events}");
+}
+
+/// A test job's judging as the run starts it, as `cargo xtask verdict`
+/// takes it (`atomos_ci::verdict::program`): it says what it was given and
+/// writes the verdict `$ATOMOS_FIXTURE_VERDICT` beside the job's log -- by
+/// default one that found nothing -- or, told so, writes none, fails, or
+/// hangs, saying so through `judging` in the run's directory first: the
+/// named pipe a test that waits for it made.
+const VERDICT: &str = r#"#!/bin/bash
+[ "$1" = verdict ] && [ "$#" = 5 ] || exit 3
+echo "judged by the fixture: $2 of $4 in $5 s"
+written="$4/${2//\//-}.verdict.json"
+case "$ATOMOS_FIXTURE_VERDICT" in
+    hang) echo started > "$4/judging"; exec sleep 600 ;;
+    killed) kill -KILL $$ ;;
+    fail) exit 1 ;;
+    none) exit 0 ;;
+    '') printf '%s' '{"found":false,"quarantined":null}' > "$written" ;;
+    *) printf '%s' "$ATOMOS_FIXTURE_VERDICT" > "$written" ;;
+esac
+"#;
+
+/// The run of the `affected` stage, its test `closes` failing as the
+/// fixture's log says where it is `failing`, its judging told `verdict`,
+/// each job held to `within` -- and the run asked to end, by SIGTERM, once
+/// a judging that hangs has started, where it is to be `interrupted`.
+fn affected_judged(
+    verdict: &str,
+    failing: bool,
+    within: Duration,
+    interrupted: bool,
+) -> (tempfile::TempDir, PathBuf, Vec<Done>) {
+    let (directory, root, run) = fixture();
+    let mut told = vec![("ATOMOS_FIXTURE_VERDICT".to_owned(), verdict.to_owned())];
+    if failing {
+        told.push((
+            "ATOMOS_FIXTURE_TESTS".to_owned(),
+            directory.path().join("window-01").display().to_string(),
+        ));
+    }
+    let signal = Arc::new(AtomicI32::new(0));
+    let asking = interrupted.then(|| {
+        let (signal, judging) = (Arc::clone(&signal), run.join("judging"));
+        std::fs::create_dir_all(&run).expect("made");
+        atomos_testkit::told::pipe(&judging);
+        std::thread::spawn(move || {
+            let _ = atomos_testkit::told::told("the judging's start", &judging, Timeout::Start);
+            signal.store(15, std::sync::atomic::Ordering::SeqCst);
+        })
+    });
+    let deadline = |_: &Job| Deadline {
+        within,
+        basis: Basis::Floor,
+    };
+    let done = held(
+        &root,
+        &run,
+        &[Stage::Affected],
+        &told,
+        false,
+        &deadline,
+        &signal,
+    )
+    .expect("ran");
+    if let Some(asking) = asking {
+        asking.join().expect("asked");
+    }
+    (directory, run, done)
+}
+
+/// Verifies: REQ-CI-603, REQ-CI-622. Technique: scenario -- a test job
+/// whose judging writes a judgement of a test in quarantine. Oracle: 0259 §9
+/// and archreview-r48 R48-6 -- the job comes out as its judgement makes
+/// it, the run's events hold no record of a test (02-testrecord's), and
+/// what the judging said follows the stage's own lines in the job's log,
+/// given the run's directory and a quarter of the job's deadline.
+#[test]
+fn a_test_job_comes_out_as_its_judging_says() {
+    use atomos_ci::verdict::program::Judgement;
+    let judgement = Judgement {
+        found: true,
+        quarantined: Some(vec![
+            "atomos-files window closes: failed 2 of 5 runs".to_owned(),
+        ]),
+    };
+    let within = Timeout::Start.duration();
+    let (_directory, run, done) = affected_judged(
+        &serde_json::to_string(&judgement).expect("said"),
+        true,
+        within,
+        false,
+    );
+    assert_eq!(
+        done[0].outcome,
+        Outcome::Quarantined(vec![
+            "atomos-files window closes: failed 2 of 5 runs".to_owned()
+        ])
+    );
+    let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
+    assert!(
+        events.lines().all(|line| {
+            let event: serde_json::Value = serde_json::from_str(line).expect("a line of JSON");
+            event["event"] == "started" || event["event"] == "ended"
+        }),
+        "{events}"
+    );
+    let log = std::fs::read_to_string(run.join("affected-legacy.log")).expect("read");
+    let share = format!("{:.3}", (within / 4).as_secs_f64());
+    assert!(
+        log.contains(&format!(
+            "judged by the fixture: affected/legacy of {} in {share} s",
+            run.display()
+        )),
+        "{log}"
+    );
+}
+
+/// Verifies: REQ-CI-622. Technique: decision table of the judging's end
+/// -- a verdict that does not read, a judging that fails after a job that
+/// failed and after one that passed, one a signal the driver did not send
+/// ends, one that hangs past the job's deadline, one the run asks to end.
+/// Oracle: decision 0200 and 0259 §9 -- a judging that fails or wrote
+/// nothing fails its job, saying why beside the job's own failure; the
+/// judging is held to the job's deadline, as every program of a job is; a
+/// judging the driver ended leaves the job as its program came out.
+#[test]
+fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
+    let within = Timeout::Start.duration();
+    let failed = |why: &str| {
+        Outcome::Failed(format!(
+            "it ended with status 1; its tests' judging failed: {why}"
+        ))
+    };
+    let (_directory, run, done) = affected_judged("none", true, within, false);
+    assert_eq!(
+        done[0].outcome,
+        failed(&format!(
+            "its judgement, {}, does not read: No such file or directory (os error 2)",
+            run.join("affected-legacy.verdict.json").display()
+        ))
+    );
+    let (_directory, _run, done) = affected_judged("fail", true, within, false);
+    assert_eq!(done[0].outcome, failed("it ended with status 1"));
+    // A job that passed, its judging failing: failed all the same.
+    let (_directory, _run, done) = affected_judged("fail", false, within, false);
+    assert_eq!(
+        done[0].outcome,
+        Outcome::Failed("its tests' judging failed: it ended with status 1".to_owned())
+    );
+    // A judging past what is left of the job's deadline: the job overran,
+    // ended as it judged.
+    let (_directory, run, done) = affected_judged("hang", true, Timeout::Answer.duration(), false);
+    assert_eq!(done[0].outcome.word(), "overran", "{:?}", done[0].outcome);
+    let log = std::fs::read_to_string(run.join("affected-legacy.log")).expect("read");
+    assert!(log.contains("judged by the fixture"), "{log}");
+    // A judging a signal the driver did not send ended fails its job.
+    let (_directory, _run, done) = affected_judged("killed", true, within, false);
+    assert_eq!(
+        done[0].outcome,
+        failed("it was ended by signal 9, which the driver did not send")
+    );
+    // A run asked to end as it judges: the judging ended, the job as its
+    // program came out, its tests unjudged.
+    let (_directory, run, done) = affected_judged("hang", true, within, true);
+    assert_eq!(
+        done[0].outcome,
+        Outcome::Failed("it ended with status 1".to_owned())
+    );
+    assert!(run.join("judging").exists());
+}
+
+/// Verifies: REQ-CI-604. Technique: scenario -- two jobs that fail, a
+/// third that passes, in a run asked to keep going. Oracle:
+/// archreview-r27 point 5 -- no failure ends another job, and each is its
+/// own failure.
+#[test]
+fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
+    let (directory, root, run) = fixture();
+    let told = [
+        ("ATOMOS_FIXTURE_FAIL".to_owned(), "1".to_owned()),
+        (
+            "ATOMOS_FIXTURE_MARK".to_owned(),
+            directory.path().join("failed").display().to_string(),
+        ),
+        (
+            "ATOMOS_FIXTURE_TESTS".to_owned(),
+            directory.path().join("window-01").display().to_string(),
+        ),
+    ];
+    let done = ran(
+        &root,
+        &run,
+        &[Stage::Contract, Stage::Outstanding, Stage::Affected],
+        &told,
+        true,
+    )
+    .expect("ran");
+    let mut came = outcomes(&done);
+    came.sort_unstable();
+    assert_eq!(came, ["failed", "failed", "passed"]);
+    assert_eq!(
+        done.iter()
+            .filter(|done| done.outcome.failure().is_some())
+            .count(),
+        2
+    );
 }

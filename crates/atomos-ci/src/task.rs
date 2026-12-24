@@ -146,6 +146,8 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
     match task.as_str() {
         "ci" => ci(rest),
         "judge" => judge(rest),
+        "rerun" => crate::verdict::rerun::main(rest),
+        crate::verdict::program::TASK => crate::verdict::program::main(rest),
         "recipes" => crate::recipes::main(rest),
         JOB => job(rest),
         "gating" => gating(rest),
@@ -194,6 +196,11 @@ fn usage() -> String {
          \x20                    a job of the driver's own work, as a run starts it: the rules,\n\
          \x20                    the commit messages, the secrets, the style, the replay, deps,\n\
          \x20                    the binding\n\
+         \x20 verdict <job> <root> <run> <share>\n\
+         \x20                    a test job's tests judged as a run starts it when the job's\n\
+         \x20                    program ended: failed tests run again, the verdict written\n\
+         \x20 rerun <run> <test> [--program <name>] [--times <n>]\n\
+         \x20                    a test of a run's record run again as its stage ran it\n\
          \x20 gating [--ignored [--module <module>]] <ignored>\n\
          \x20                    the tests a stage runs of a test program: its listing, read\n\
          \x20                    from standard input, less the --ignored listing in <ignored>;\n\
@@ -451,6 +458,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     while let Some(word) = words.peek() {
         match word.as_str() {
             "--strict" => asked.strict = true,
+            "--keep-going" => asked.keep_going = true,
             "--plan" => planned = true,
             "--tier" => {
                 words.next();
@@ -462,6 +470,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         }
         words.next();
     }
+    // A run of the feature tier, stage 2, keeps going: its verdict is every
+    // job's, a lane's run as a landing's (archreview-r48 R48-5).
+    asked.keep_going |= asked.tier == Some(Tier::Feature);
     let rest: Vec<&String> = words.collect();
     if let [first, second, ..] = rest.as_slice() {
         // Only the commit stage takes arguments, a message's file or a
@@ -908,7 +919,7 @@ fn pipeline(
             jobserver: &jobserver,
             output,
             interrupted,
-            keep_going: false,
+            keep_going: asked.keep_going,
             deadline: &deadline_of,
         },
     )
@@ -1025,6 +1036,32 @@ fn summarised(
     (times, signal): (&times::Said, i32),
     directory: &Path,
 ) -> ExitCode {
+    let (summary, skipped, quarantined) = summary_of(plan, done);
+    output.summary(&summary);
+    for note in &times.notes {
+        output.note(note);
+    }
+    if signal != 0 {
+        output.error(&format!(
+            "the run was ended by signal {signal}; every job's group was ended with it"
+        ));
+        return ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX));
+    }
+    let failed = failures_of(plan, done, directory);
+    for why in &failed {
+        output.error(why);
+    }
+    if !failed.is_empty() {
+        return ExitCode::FAILURE;
+    }
+    ended(plan, done, output, times, (&skipped, &quarantined))
+}
+
+/// The summary of the run of `plan` that came to `done`: a row each job,
+/// then a section of the checks that did not run and one of the tests in
+/// quarantine that failed sometimes, each beside its stage -- and those two
+/// lists, which the run's exit reads.
+fn summary_of(plan: &Plan, done: &[Done]) -> (Summary, Vec<String>, Vec<String>) {
     let mut summary = Summary::new(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -1037,56 +1074,62 @@ fn summarised(
         let processor = done.processor.map_or_else(String::new, |spent| {
             format!("{} of the processor", atomos_output::duration(spent))
         });
-        let how = match &done.outcome {
-            Outcome::Skipped(reasons) => format!("passed, {} skipped", reasons.len()),
-            other => other
-                .failure()
-                .map_or_else(|| other.word().to_owned(), |why| format!("failed: {why}")),
-        };
-        summary.row([job.id(), how, time, processor]);
+        summary.row([job.id(), how(&done.outcome), time, processor]);
     }
-    let skipped: Vec<String> = plan
-        .jobs
+    let skipped = said_of(plan, done, |outcome| match outcome {
+        Outcome::Skipped(reasons) => Some(reasons),
+        _ => None,
+    });
+    listed(
+        &mut summary,
+        format!("{} check(s) did not run", skipped.len()),
+        &skipped,
+    );
+    let quarantined = said_of(plan, done, |outcome| match outcome {
+        Outcome::Quarantined(tests) => Some(tests),
+        _ => None,
+    });
+    listed(
+        &mut summary,
+        format!(
+            "{} test(s) in quarantine failed sometimes (decision 0259 \u{a7}9)",
+            quarantined.len()
+        ),
+        &quarantined,
+    );
+    (summary, skipped, quarantined)
+}
+
+/// What the run says of each job of `plan` that failed in `done`, every
+/// one of them -- a run that kept going may have several -- with where its
+/// log is and how to run it alone.
+fn failures_of(plan: &Plan, done: &[Done], directory: &Path) -> Vec<String> {
+    plan.jobs
         .iter()
         .zip(done)
-        .flat_map(|(job, done)| match &done.outcome {
-            Outcome::Skipped(reasons) => reasons
-                .iter()
-                .map(|reason| format!("{}: {reason}", job.stage))
-                .collect(),
-            _ => Vec::new(),
+        .filter_map(|(job, done)| {
+            done.outcome.failure().map(|why| {
+                format!(
+                    "the pipeline failed at {}: {why}; its log is above, and in {}; rerun it alone \
+                     with: cargo xtask ci {}",
+                    job.id(),
+                    directory.display(),
+                    job.stage
+                )
+            })
         })
-        .collect();
-    if !skipped.is_empty() {
-        summary.section(format!("{} check(s) did not run", skipped.len()));
-        for reason in &skipped {
-            summary.row([reason.as_str()]);
-        }
-    }
-    output.summary(&summary);
-    for note in &times.notes {
-        output.note(note);
-    }
-    if signal != 0 {
-        output.error(&format!(
-            "the run was ended by signal {signal}; every job's group was ended with it"
-        ));
-        return ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX));
-    }
-    let failed = plan
-        .jobs
-        .iter()
-        .zip(done)
-        .find_map(|(job, done)| done.outcome.failure().map(|why| (job, why)));
-    if let Some((job, why)) = failed {
-        output.error(&format!(
-            "the pipeline failed at {}: {why}; its log is above, and in {}; rerun it alone with: cargo xtask ci {}",
-            job.id(),
-            directory.display(),
-            job.stage
-        ));
-        return ExitCode::FAILURE;
-    }
+        .collect()
+}
+
+/// How a run that neither a signal nor a failure ended exits, as its
+/// `times` judge it, `skipped` and `quarantined` as its summary said them.
+fn ended(
+    plan: &Plan,
+    done: &[Done],
+    output: &Output,
+    times: &times::Said,
+    (skipped, quarantined): (&[String], &[String]),
+) -> ExitCode {
     // No signal and no failure, and still a job that did not run to its
     // end: no pass, whatever stopped it.
     let unfinished: Vec<String> = plan
@@ -1112,14 +1155,23 @@ fn summarised(
         }
         return ExitCode::FAILURE;
     }
-    if plan.strict && !skipped.is_empty() {
-        // A strict run fails where a check did not run, whichever job let
-        // it pass (CONTRIBUTING.md 10).
+    if plan.strict && !(skipped.is_empty() && quarantined.is_empty()) {
+        // A strict run fails where a check did not run, or a test in
+        // quarantine failed, whichever job let it pass (CONTRIBUTING.md 10).
         output.error(&format!(
-            "the run is strict, and {} check(s) did not run",
-            skipped.len()
+            "the run is strict, and {} check(s) did not run and {} test(s) in quarantine failed",
+            skipped.len(),
+            quarantined.len()
         ));
         return ExitCode::FAILURE;
+    }
+    if !quarantined.is_empty() {
+        output.note(&format!(
+            "every job passed but for {} test(s) in quarantine, which failed sometimes: the run \
+             exits 2, never 0 (decision 0259 \u{a7}9)",
+            quarantined.len()
+        ));
+        return ExitCode::from(2);
     }
     if skipped.is_empty() {
         output.note("every job ran and passed");
@@ -1127,6 +1179,49 @@ fn summarised(
     } else {
         output.note("every job that ran passed, but the run is not complete: rerun with --strict to treat a skip as a failure");
         ExitCode::from(2)
+    }
+}
+
+/// How a job came out, as its row of the summary says it.
+fn how(outcome: &Outcome) -> String {
+    match outcome {
+        Outcome::Skipped(reasons) => format!("passed, {} skipped", reasons.len()),
+        Outcome::Quarantined(tests) => {
+            format!("failed sometimes, {} test(s) in quarantine", tests.len())
+        }
+        other => other
+            .failure()
+            .map_or_else(|| other.word().to_owned(), |why| format!("failed: {why}")),
+    }
+}
+
+/// What each job of `plan` said of itself, as `picked` takes it from its
+/// outcome, each line beside its stage.
+fn said_of(
+    plan: &Plan,
+    done: &[Done],
+    picked: impl Fn(&Outcome) -> Option<&Vec<String>>,
+) -> Vec<String> {
+    plan.jobs
+        .iter()
+        .zip(done)
+        .flat_map(|(job, done)| {
+            picked(&done.outcome)
+                .into_iter()
+                .flatten()
+                .map(move |said| format!("{}: {said}", job.stage))
+        })
+        .collect()
+}
+
+/// A section of `summary` headed `heading`, a row each of `lines`, where
+/// there are lines.
+fn listed(summary: &mut Summary, heading: String, lines: &[String]) {
+    if !lines.is_empty() {
+        summary.section(heading);
+        for line in lines {
+            summary.row([line.as_str()]);
+        }
     }
 }
 
@@ -1752,8 +1847,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Command, Error, Misused, NO_BUS, fix, fixed, outcome_said, read_command, read_setup,
-        summarised,
+        Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
+        read_setup, summarised, summary_of,
     };
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
@@ -1839,6 +1934,103 @@ mod tests {
             ..Asked::default()
         });
         assert_eq!(status(&strict, &ended, &quiet, 0), code(1));
+    }
+
+    /// Verifies: REQ-CI-603, REQ-CI-604. Technique: decision table over a
+    /// run's outcomes -- a quarantined job beside a skip, alone, in a
+    /// strict run, and two failures at once. Oracle: 0259 §9 (a
+    /// quarantined failure exits 2, never 0, counted apart from a skip)
+    /// and CONTRIBUTING §10's exit codes.
+    #[test]
+    fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
+        let output = Output::new(false);
+        let directory = std::path::Path::new("/run/ci");
+        let whole = planned(&Asked::default());
+        let status = |plan: &plan::Plan, done: &[Done]| {
+            format!(
+                "{:?}",
+                summarised(plan, done, &output, (&Said::default(), 0), directory)
+            )
+        };
+        let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+        let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        ended[1] = done(Outcome::Quarantined(vec![
+            "a b c: failed 2 of 5 runs".to_owned(),
+        ]));
+        assert_eq!(status(&whole, &ended), code(2));
+        ended[2] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
+        assert_eq!(status(&whole, &ended), code(2));
+        let strict = planned(&Asked {
+            strict: true,
+            ..Asked::default()
+        });
+        ended[2] = done(Outcome::Passed);
+        assert_eq!(status(&strict, &ended), code(1));
+        ended[2] = done(Outcome::Failed("it ended with status 1".to_owned()));
+        ended[3] = done(Outcome::Failed("it ended with status 2".to_owned()));
+        assert_eq!(status(&whole, &ended), code(1));
+        assert_eq!(Outcome::Quarantined(Vec::new()).word(), "quarantined");
+        assert_eq!(Outcome::Quarantined(Vec::new()).failure(), None);
+    }
+
+    /// Verifies: REQ-CI-604, REQ-CI-603. Technique: decision table of a
+    /// run's summary -- two jobs failed in a run that kept going, then a
+    /// skip beside a job in quarantine. Oracle: archreview-r27 point 5
+    /// (with `--keep-going` every failure is said) and 0259 §9 (a
+    /// quarantined failure counted apart from a skip).
+    #[test]
+    fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
+        let whole = planned(&Asked::default());
+        let directory = std::path::Path::new("/run/ci");
+        let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        ended[1] = done(Outcome::Failed("it ended with status 1".to_owned()));
+        ended[3] = done(Outcome::Failed("it ended with status 2".to_owned()));
+        let said = failures_of(&whole, &ended, directory);
+        assert_eq!(said.len(), 2, "{said:?}");
+        for (said, (job, why)) in said.iter().zip([(1, "status 1"), (3, "status 2")]) {
+            assert!(
+                said.starts_with(&format!(
+                    "the pipeline failed at {}: it ended with {why}; its log is above, and in \
+                     /run/ci; rerun it alone with: cargo xtask ci {}",
+                    whole.jobs[job].id(),
+                    whole.jobs[job].stage
+                )),
+                "{said}"
+            );
+        }
+        ended[1] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
+        ended[3] = done(Outcome::Quarantined(vec![
+            "a b c: failed 2 of 5 runs".to_owned(),
+        ]));
+        assert_eq!(failures_of(&whole, &ended, directory), Vec::<String>::new());
+        let (summary, skipped, quarantined) = summary_of(&whole, &ended);
+        assert_eq!(skipped, [format!("{}: no vale", whole.jobs[1].stage)]);
+        assert_eq!(
+            quarantined,
+            [format!(
+                "{}: a b c: failed 2 of 5 runs",
+                whole.jobs[3].stage
+            )]
+        );
+        let text = format!("{summary:?}");
+        assert!(text.contains("1 check(s) did not run"), "{text}");
+        assert!(
+            text.contains("1 test(s) in quarantine failed sometimes"),
+            "{text}"
+        );
+        assert!(text.contains("The commit tier"), "{text}");
+        // A run of stages named is titled so.
+        let named = planned(&Asked {
+            stages: vec![Stage::Commit],
+            ..Asked::default()
+        });
+        let passed: Vec<Done> = named.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        let (summary, skipped, quarantined) = summary_of(&named, &passed);
+        assert!(
+            format!("{summary:?}").contains("The stages named"),
+            "{summary:?}"
+        );
+        assert!(skipped.is_empty() && quarantined.is_empty());
     }
 
     // Requirement: a run whose driver cannot find its own program, which
@@ -1976,10 +2168,28 @@ mod tests {
         assert_eq!(read(&[]), Ok(Command::Run(Asked::default())));
         assert_eq!(read(&["--list"]), Ok(Command::List));
         assert_eq!(read(&["-h"]), Ok(Command::List));
+        // Stage 2, the feature tier, keeps going asked or not; another
+        // tier only where asked.
         assert_eq!(
             read(&["--strict", "--tier", "feature"]),
             Ok(Command::Run(Asked {
                 strict: true,
+                keep_going: true,
+                tier: Some(Tier::Feature),
+                ..Asked::default()
+            }))
+        );
+        assert_eq!(
+            read(&["--tier", "commit"]),
+            Ok(Command::Run(Asked {
+                tier: Some(Tier::Commit),
+                ..Asked::default()
+            }))
+        );
+        assert_eq!(
+            read(&["--keep-going", "--tier", "feature"]),
+            Ok(Command::Run(Asked {
+                keep_going: true,
                 tier: Some(Tier::Feature),
                 ..Asked::default()
             }))

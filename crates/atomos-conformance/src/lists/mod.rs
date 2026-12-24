@@ -8,15 +8,17 @@
 //! states a fact a rule needs, with why -- or **exceptions** -- each row
 //! admits a breach of a rule -- and which columns its rows have
 //! (`declaration`). A row that admits a breach is a **debt**, its last day
-//! (`until:`, at most 92 days ahead) and the roadmap row whose work ends it
+//! (`until:`, at most 92 days ahead -- seven in the quarantine of flaky
+//! tests, [`crate::quarantine`]) and the roadmap row whose work ends it
 //! (`row:`) in columns of their own, or stands by the owner's **grant**, a
 //! settled question (`granted: Q-<n>`), which carries its date (`row`).
 //!
 //! - `ROWS` holds each list to what it says it is: a list without its
 //!   declaration, a row not of its columns, a data row without its reason,
 //!   an exception that is neither a debt nor a grant, a debt past its day,
-//!   too long or whose row is built (90 % or more: a row built and landed
-//!   waits there until stage 3), and a grant that names no settled question.
+//!   longer than its list's horizon or whose row is built (90 % or more: a
+//!   row built and landed waits there until stage 3), and a grant that
+//!   names no settled question.
 //! - `BASE` holds the change against its base: a breach added to a list
 //!   the base has, a debt's last day moved later or dropped, a debt tied
 //!   to another roadmap row, a breach made data, a list of exceptions made
@@ -28,7 +30,8 @@
 //!   risen beyond what its granted rows rose by -- each only by the
 //!   owner's grant: a question settled on the base, never by the change
 //!   itself, that names the list and that the list's base cites on no row,
-//!   a grant given for what it comes with.
+//!   a grant given for what it comes with -- but the quarantine's standing
+//!   grant, given for every row of its list.
 //!
 //! One list is outside these rules while the owner decides it (`OPEN`),
 //! and the lists a program writes are judged as the data it wrote
@@ -42,10 +45,11 @@ mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use self::declaration::{Column, Declaration, Kind, declared};
 use self::records::{Question, is_question, is_row, questions, roadmap};
-use self::row::{Row, rows};
-use crate::{Change, ChangeRule, Class, Day, Finding, Tree};
+use crate::{Change, ChangeRule, Class, Day, Finding, Tree, quarantine};
+
+pub(crate) use self::declaration::{Column, Declaration, Kind, declared};
+pub(crate) use self::row::{Row, rows};
 
 /// The id of the rule over the lists' rows.
 const ROWS_ID: &str = "C-LISTS-1";
@@ -62,6 +66,17 @@ pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
 /// How many days ahead a debt's last day may be: about a quarter of a year
 /// (the owner's condition of 2026-12-22, a temporary exception goes soon).
 const HORIZON_DAYS: i64 = 92;
+
+/// How many days ahead a debt of the list at `path` may end: each class of
+/// list its own bound (archreview-r34 R34-8) -- the quarantine of flaky
+/// tests seven (decision 0259 §9), every other list [`HORIZON_DAYS`].
+fn horizon(path: &str) -> i64 {
+    if path == quarantine::LIST {
+        quarantine::HORIZON_DAYS
+    } else {
+        HORIZON_DAYS
+    }
+}
 
 /// The share of a roadmap row from which it counts as built: a row built
 /// and landed waits at 90 % until stage 3 has passed (the roadmap's own
@@ -103,8 +118,8 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
     paragraph: ROWS_ID,
     holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
             is of those columns; a data row says why; an exception is a debt -- its last day, at \
-            most 92 days ahead and not passed, and the roadmap row that ends it, not yet built -- \
-            or the owner's grant, a settled question",
+            most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
+            ends it, not yet built -- or the owner's grant, a settled question",
     class: Class::Positive,
     places: &["ci/", ROADMAP, QUESTIONS],
     check: held_rows,
@@ -327,7 +342,7 @@ fn held_rows(change: &Change) -> Vec<Finding> {
             }
             findings.extend(
                 records
-                    .wrong(row, excepted)
+                    .wrong(row, excepted, horizon(path))
                     .into_iter()
                     .map(|why| finding(ROWS_ID, path, row.line, why)),
             );
@@ -348,8 +363,9 @@ struct Records {
 
 impl Records {
     /// What is wrong with `row`'s debt and grant, a row of an exception list
-    /// where `excepted`.
-    fn wrong(&self, row: &Row, excepted: bool) -> Vec<String> {
+    /// where `excepted`, of a list whose debts end at most `horizon` days
+    /// ahead.
+    fn wrong(&self, row: &Row, excepted: bool, horizon: i64) -> Vec<String> {
         let mut wrong = Vec::new();
         let subject = said(row);
         match (&row.until, &row.ended_by, &row.granted) {
@@ -368,7 +384,7 @@ impl Records {
             _ => {}
         }
         if let Some(until) = &row.until {
-            wrong.extend(self.day_wrong(&subject, until));
+            wrong.extend(self.day_wrong(&subject, until, horizon));
         }
         if let Some(ended_by) = &row.ended_by {
             wrong.extend(self.row_wrong(&subject, ended_by));
@@ -379,9 +395,10 @@ impl Records {
         wrong
     }
 
-    /// What is wrong with the last day `until` of `subject`.
-    fn day_wrong(&self, subject: &str, until: &str) -> Option<String> {
-        let horizon = self.today.plus(HORIZON_DAYS);
+    /// What is wrong with the last day `until` of `subject`, which ends at
+    /// most `days` ahead.
+    fn day_wrong(&self, subject: &str, until: &str, days: i64) -> Option<String> {
+        let horizon = self.today.plus(days);
         match Day::written(until) {
             None => Some(format!(
                 "until: {until} is no day of the calendar, written YYYY-MM-DD"
@@ -391,8 +408,8 @@ impl Records {
                  is the owner's to grant (granted: Q-<n>)"
             )),
             Some(day) if day > horizon => Some(format!(
-                "{subject} stands until {until}, more than {HORIZON_DAYS} days after {}: a debt \
-                 ends soon, set until: no later than {horizon}",
+                "{subject} stands until {until}, more than {days} days after {}: a debt of \
+                 this list ends soon, set until: no later than {horizon}",
                 self.today
             )),
             Some(_) => None,
@@ -630,9 +647,28 @@ impl<'a> Grants<'a> {
     }
 
     /// Whether `row` cites a grant given for this change.
+    ///
+    /// A grant is given once, for what it comes with -- but one: the
+    /// owner's standing grant of the quarantine, [`quarantine::GRANT`],
+    /// cited on a row of [`quarantine::LIST`] alone, is given for every row
+    /// of it, cited on the base's rows or not (the follow-ups of 2026-12-22
+    /// 23:24; archreview-r20, item 1), provided it is settled on the base
+    /// and names the list, as any grant. What it grants is held by
+    /// C-QUARANTINE-1 over the same rows in the same run: each row's proof,
+    /// owner, debt of at most seven days, and its entry in the ledger, never
+    /// a second for the same cause.
     fn given(&self, row: &Row) -> bool {
+        self.given_as(row, true)
+    }
+
+    /// Whether `row` cites a grant given for this change, the quarantine's
+    /// standing grant counted where `standing`: it admits a row added to
+    /// its list, never one widened -- a last day moved later is the owner's
+    /// own grant, as in every list.
+    fn given_as(&self, row: &Row, standing: bool) -> bool {
         row.granted.as_deref().is_some_and(|grant| {
-            !self.cited.contains(grant)
+            (!self.cited.contains(grant)
+                || (standing && self.name == quarantine::LIST && grant == quarantine::GRANT))
                 && self
                     .questions
                     .get(grant)
@@ -706,7 +742,7 @@ fn against_base(path: &str, read: &Read, before: Option<&Read>, grants: &Grants)
         match was {
             Some(was) => {
                 if let Some(message) = widened(row, was, (breach(row), was_breach(was)), whole)
-                    && !grants.given(row)
+                    && !grants.given_as(row, false)
                 {
                     found(row, message);
                 }

@@ -555,6 +555,20 @@ without an expiry or a count, and amends 0059's "repeated once only to
 classify it, then the next task" and §10's rule that the stage fails on
 a known flake until it is mended.
 
+*Built 2026-12-23 (M0.134):* the list is `ci/quarantine.tsv`, its ledger
+`ci/quarantine-entries.tsv`, held by atomos-conformance's rules
+C-QUARANTINE-1 (proof, owner, seven days, one entry per cause) and
+C-QUARANTINE-2 (class S, the security set closed and named, a test of it
+admitted only by a trace wholly outside security). The driver runs every
+failed test five times in all, alone, under its program's recorded start,
+classes it broken, flaky, quarantined, unrepeated or unnamed -- the
+record of each test, with its conditions, being 02-testrecord's one
+record of a test run (archreview-r48 R48-6); a job failed by
+quarantined tests alone comes out quarantined and the run exits 2. The
+repetitions classify and never make a red green, so §7's "never retried
+until it passes" and the rejection of retries below stand. `cargo xtask
+rerun` runs a recorded test again, 300 times for the mending.
+
 ### 10. Verification beyond tests
 
 - **Undefined behaviour**: AddressSanitizer through the stable toolchain's

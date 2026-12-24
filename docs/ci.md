@@ -256,7 +256,63 @@ failure, does not pass.
 and `events.jsonl`, each job's start and end with its outcome; the newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
-failure names the command that runs it alone.
+failure names the command that runs it alone. `--keep-going` ends no job
+on another's failure: every job runs to its end, every failure is said at
+the end, and the run still fails -- the one way to a whole verdict, so
+that a run of the feature tier, stage 2, a lane's as a landing's, keeps
+going whether asked or not (archreview-r48 R48-5, the coordinator,
+2026-12-24 07:05); the plan's jobs depend on none of each other, so no job is left
+unrun by another's failure.
+
+**Each test of a test job, judged** (decision 0259 §9, Q-643; roadmap
+M0.134). As a job that runs the workspace's test programs ends --
+`affected`, `mechanism`, `coverage`; an acceptance test is never run
+again -- the driver reads its log, and for the coverage stage the whole run it
+keeps: every test it names, its crate, its program and the program's file,
+its name and how it came out. It keeps no record of each test: the record
+of a test run, with the conditions each ran under, is 02-testrecord's one
+record (archreview-r48 R48-6); the judging says in the job's log how many
+tests it named, how many it ran again and in how many seconds.
+The judging is a program, as every job is: the driver's own,
+`cargo xtask verdict`, started as the job's program ends, writing what the
+run reads of it -- whether the stage's log found something, and the tests
+in quarantine it said -- beside the job's log (`<job>.verdict.json`),
+held to what is left of the job's deadline and ended with its group, what
+its repetitions spend of the processor counted as the job's; a judging
+that fails, or writes no verdict that reads, fails its job.
+Every test that failed -- the first eight of a job -- is run again, alone,
+four times more, within a quarter of the job's deadline from its program's
+end (`JUDGING_SHARE`: a test the share does not reach stays `unrepeated`,
+one it ends among keeps the runs it had), each repetition's time recorded
+(`repeated_for`), under the start cargo gave its program, which
+`ci/legacy.sh` keeps in the run's `programs/` -- its own name exactly,
+ignored or not, in libtest's own format; a repetition passes only where
+libtest says the test passed, and a property's failure, its input's, is
+not run again. A failure its program's own `--list` does not name is the
+output of a child the test ran -- a cargo, a driver -- printed beside it,
+no test of that program: it is passed over, neither recorded nor counted.
+The repetitions classify and turn nothing green: failing every time it is
+`broken`, sometimes
+`flaky`, and a program that failed without naming a test is `unnamed`, a
+class of its own. A flaky test `ci/quarantine.tsv` holds in force, every
+run of it failing of the row's cause -- its signature, the panic's site and
+message in their normal form, matched without the site's line, so that an
+edit that moves the test makes no new cause -- is `quarantined`; only a row the run's base
+holds alike is honoured, so that no change quarantines its own reds. A job
+whose every failure is such a test, whose stage found nothing but failed
+tests, as many as it counted, and none of whose programs ran past its
+deadline comes out **quarantined**, counted apart from a skip, and the run
+exits 2, never 0 (1 with `--strict`). A test in quarantine that passed is
+run as often all the same, and its every outcome counted: failing in its
+repetitions, it leaves a job whose stage found nothing quarantined too, never
+passed; a job that failed with nothing found stays failed; a job that
+passed but for an allowed skip comes out quarantined, each skip said beside
+its test. `cargo xtask rerun <run> <test> [--program <name>] [--times <n>]`
+runs a test of a run's record again as its stage ran it -- its program
+whole, its sibling tests beside it, as cargo started it in that run, under
+the run's mask -- and reads the test's own result line; 300 passes in a
+row mend a test in quarantine, and the summary says that the stage's load
+is no part of what it reproduces.
 
 ## The stages
 

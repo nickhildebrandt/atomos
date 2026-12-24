@@ -3021,6 +3021,16 @@ test_steps_begin() {
 }
 
 test_steps_end() {
+    # How cargo started each program, kept in the driver's run: what the
+    # driver runs a failed test again with, alone (atomos-ci's verdict,
+    # decision 0259 §9), and `cargo xtask rerun` later.
+    if [ -n "${ATOMOS_CI_RUN:-}" ] && mkdir -p -- "$ATOMOS_CI_RUN/programs"; then
+        local recorded
+        for recorded in "$TEST_STEPS"/*.recorded; do
+            [ -s "$recorded" ] || continue
+            cp -- "$recorded" "$ATOMOS_CI_RUN/programs/$$-${TEST_STEPS##*/}-${recorded##*/}"
+        done
+    fi
     rm -rf -- "$TEST_STEPS"
     TEST_STEPS=""
     TEST_STEP_NAMES=()

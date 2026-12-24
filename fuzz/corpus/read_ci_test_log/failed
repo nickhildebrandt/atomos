@@ -1,0 +1,8 @@
+     Running /w/target/debug/build/atomos-b/01/out/window-0123456789abcdef
+test opens ... ok
+test closes ... FAILED
+---- closes stdout ----
+thread 'closes' (7) panicked at crates/atomos-b/tests/window.rs:61:9:
+assertion failed: 3 windows
+error: test failed: /w/target/debug/build/atomos-b/01/out/window-0123456789abcdef of atomos-b ended with status 101
+  FAIL  affected failed

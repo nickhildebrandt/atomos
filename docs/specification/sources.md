@@ -168,7 +168,7 @@ entered by the block that adds it.
 | [0160](../decisions/0160-three-retention-classes.md) | - | in force | owed: OBSERVE, CONFIG |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
 | [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | owed: SCAN, BUILD |
-| [0200](../decisions/0200-the-ci-in-rust.md) | amended 2026-12-22 | in force | REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-DEP-1, REQ-DEP-10 |
+| [0200](../decisions/0200-the-ci-in-rust.md) | amended 2026-12-22 | in force | REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-622, REQ-DEP-1, REQ-DEP-10 |
 | [0201](../decisions/0201-the-location-service.md) | amended 2026-12-22 | in force | REQ-PERM-102, REQ-PERM-103, REQ-PERM-104, REQ-PERM-105, REQ-PERM-106, REQ-PERM-107, REQ-PERM-108; owed: DESKTOP |
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
@@ -209,7 +209,7 @@ entered by the block that adds it.
 | [0251](../decisions/0251-one-reader-of-a-png-s-framing.md) | - | in force | owed: FORMAT |
 | [0252](../decisions/0252-folding-a-batch-three-way.md) | amended 2026-12-22 | in force | REQ-CI-29, REQ-CI-348, REQ-CI-505, REQ-CI-506, REQ-CI-507, REQ-CI-508, REQ-CI-509, REQ-CI-510, REQ-CI-511, REQ-CI-512, REQ-CI-513, REQ-CI-514, REQ-CI-515, REQ-CI-516 |
 | [0257](../decisions/0257-the-desktop-s-one-motion.md) | - | in force | REQ-PERM-98; owed: DESKTOP |
-| [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-23 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476; owed: TEST |
+| [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-23 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-622; owed: TEST |
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
 | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | - | in force | owed: DESKTOP |
 | [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | owed: TEST |
@@ -852,7 +852,7 @@ entered by the block that adds it.
 | Q-547 | amended 2026-12-21 | in force | none: carried by 0145 |
 | Q-533 | - | in force | none: carried by 0132 |
 | Q-642 | - | in force | REQ-CI-436, REQ-CI-437 |
-| Q-643 | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-453, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458 |
+| Q-643 | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-453, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-602, REQ-CI-603 |
 | Q-644 | - | in force | none: carried by 0259 |
 
 ## Entries of decided.md
@@ -1025,7 +1025,7 @@ entered by the block that adds it.
 | M0.131 | - | in force | REQ-CI-461, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-477 |
 | M0.132 | - | in force | REQ-CI-425 |
 | M0.133 | - | in force | REQ-CI-441 |
-| M0.134 | - | in force | REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458 |
+| M0.134 | - | in force | REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-606 |
 | M0.135 | - | in force | REQ-CI-436 |
 | M0.136 | - | in force | REQ-UPDATE-180, REQ-VAULT-57; owed: TEST, STORAGE |
 | M0.137 | - | in force | none: every area it names records why it yields none there |
@@ -2353,7 +2353,7 @@ entered by the block that adds it.
 | CONTRIBUTING §8a | - | in force | REQ-CI-349, REQ-CI-530, REQ-CI-534; owed: DOCS |
 | CONTRIBUTING §8b | - | in force | REQ-SIGN-135; owed: DOCS |
 | CONTRIBUTING §9 | amended 2026-12-20 | in force | REQ-CI-331, REQ-CI-334, REQ-CI-335, REQ-CI-336, REQ-CI-339, REQ-CI-505, REQ-CI-507 |
-| CONTRIBUTING §10 | - | in force | REQ-CI-330, REQ-CI-503 |
+| CONTRIBUTING §10 | - | in force | REQ-CI-330, REQ-CI-503, REQ-CI-604 |
 | CONTRIBUTING §10 "One driver" | amended by [0200](../decisions/0200-the-ci-in-rust.md) | in force | REQ-CI-330, REQ-CI-337, REQ-CI-340, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-348, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-381, REQ-CI-392, REQ-CI-394, REQ-CI-415, REQ-CI-419, REQ-CI-446, REQ-CI-447, REQ-CI-484, REQ-CI-489, REQ-CI-496, REQ-CI-497, REQ-CI-499, REQ-CI-500, REQ-CI-502, REQ-CI-507, REQ-CI-515, REQ-CI-516, REQ-CI-523, REQ-CI-534, REQ-CI-558 |
 | CONTRIBUTING §10 "The snapshots, portable jobs" | - | in force | owed: DEP |
 | CONTRIBUTING §10 "The test stages follow the level hierarchy, not cargo's target kinds" | - | in force | REQ-CI-387, REQ-CI-389, REQ-CI-390, REQ-CI-391, REQ-CI-392, REQ-CI-395, REQ-CI-396, REQ-CI-397, REQ-CI-398, REQ-CI-399, REQ-CI-400, REQ-CI-401, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-445, REQ-CI-489, REQ-CI-490, REQ-CI-491, REQ-CI-492, REQ-CI-493, REQ-CI-494, REQ-CI-561, REQ-CI-562, REQ-CI-573; owed: TEST |

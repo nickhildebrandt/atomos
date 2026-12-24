@@ -1,0 +1,3 @@
+# kind: exceptions
+# columns:	crate	target	test	signature	[failed:]	[runs:]	[condition:]	[captured:]	[owner:]	[entered:]	why
+atomos-files	window	browser::tests::a_window_opens	src/window.rs:61: assertion failed: <n> windows	failed: 3	runs: 41	condition: stage 2 coverage on the build VMs	captured: gate-1.log gate-2.log	owner: 00-windowflakes	entered: 2026-12-23	until: 2026-12-30	row: M0.180	granted: Q-643	a window opens before its compositor answers

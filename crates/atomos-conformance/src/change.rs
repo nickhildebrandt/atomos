@@ -86,6 +86,8 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::lists::ROWS,
     crate::lists::BASE,
     crate::makeshift::RULE,
+    crate::quarantine::PROOF,
+    crate::quarantine::SECURITY,
 ];
 
 /// Every place in `change` that breaks a rule of `rules`, in the order of

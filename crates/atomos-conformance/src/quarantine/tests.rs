@@ -1,0 +1,751 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of the quarantine: its reading, its signatures, its
+//! transitions, and its two rules at their boundaries, each against
+//! decision 0259 §9's text as the oracle.
+
+#![cfg(test)]
+
+use std::collections::BTreeSet;
+
+use proptest::prelude::*;
+
+use super::{
+    Entry, GUARDED, HORIZON_DAYS, LEDGER, LIST, MENDED_AFTER, PROOF, SECURITY, SECURITY_PLACES,
+    Standing, guarded, is_normal, normalised, read, signature, standing, unlined,
+};
+use crate::{Change, Day, Tree};
+
+/// The quarantine's header.
+const HEADER: &str = "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsignature\t[failed:]\t\
+                      [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+
+/// The ledger's header.
+const LEDGER_HEADER: &str =
+    "# kind: data\n# columns:\tcrate\ttarget\ttest\tsignature\tentered\twhy\n";
+
+/// The signature of the tests' failure, in its normal form.
+const CAUSE: &str = "src/window.rs:61: assertion failed: <n> windows";
+
+/// A day written `YYYY-MM-DD`.
+fn day(text: &str) -> Day {
+    Day::written(text).expect("a day")
+}
+
+/// A row of the quarantine for `a_window_opens` of the signature
+/// `signature`, `failed` failures in `runs` runs, entered on `entered` and
+/// standing until `until`.
+fn row(signature: &str, failed: u32, runs: u32, entered: &str, until: &str) -> String {
+    format!(
+        "atomos-files\twindow\tbrowser::tests::a_window_opens\t{signature}\tfailed: {failed}\t\
+         runs: {runs}\tcondition: stage 2 coverage\tcaptured: gate-1.log gate-2.log\towner: \
+         00-windowflakes\tentered: {entered}\tuntil: {until}\trow: M0.180\tgranted: Q-643\twhy\n"
+    )
+}
+
+/// The ledger's row of `a_window_opens` for `signature`, entered on
+/// `entered`.
+fn entered(signature: &str, entered: &str) -> String {
+    format!(
+        "atomos-files\twindow\tbrowser::tests::a_window_opens\t{signature}\t{entered}\tentered\n"
+    )
+}
+
+/// A tree of the quarantine `rows` and the ledger `ledger`, each after its
+/// header.
+fn tree(rows: &[String], ledger: &[String]) -> Tree {
+    let mut tree = Tree::new();
+    tree.insert(LIST, format!("{HEADER}{}", rows.concat()));
+    tree.insert(LEDGER, format!("{LEDGER_HEADER}{}", ledger.concat()));
+    tree
+}
+
+/// What C-QUARANTINE-1 finds in `now` against `base` on `today`.
+fn proven(base: Tree, now: Tree, today: &str) -> Vec<String> {
+    let change = Change {
+        base,
+        tree: now,
+        today: day(today),
+    };
+    (PROOF.check)(&change)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// What C-QUARANTINE-1 finds in one entry of `failed` failures in `runs`
+/// runs, entered on `entered` and standing until `until`, its ledger row
+/// beside it, judged on the day it entered.
+fn judged(failed: u32, runs: u32, entered_on: &str, until: &str) -> Vec<String> {
+    proven(
+        Tree::new(),
+        tree(
+            &[row(CAUSE, failed, runs, entered_on, until)],
+            &[entered(CAUSE, entered_on)],
+        ),
+        entered_on,
+    )
+}
+
+/// An entry entered on `entered` and standing until `until`.
+fn entry(entered_on: Day, until: Day) -> Entry {
+    Entry {
+        line: 3,
+        krate: "atomos-files".to_owned(),
+        target: "window".to_owned(),
+        test: "browser::tests::a_window_opens".to_owned(),
+        signature: CAUSE.to_owned(),
+        failed: 3,
+        runs: 41,
+        condition: "stage 2 coverage".to_owned(),
+        captured: vec!["gate-1.log".to_owned(), "gate-2.log".to_owned()],
+        owner: "00-windowflakes".to_owned(),
+        entered: entered_on,
+        until,
+        row: "M0.180".to_owned(),
+        granted: Some("Q-643".to_owned()),
+    }
+}
+
+/// Example: a row of the quarantine's grammar reads into its entry, each
+/// field as written; the oracle is the grammar of decision 0259 §9 and
+/// CONTRIBUTING §10, written out by hand.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn a_row_reads_into_its_entry() {
+    let text = format!(
+        "{HEADER}\n{}",
+        row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+    );
+    assert_eq!(
+        read(&text),
+        Ok(vec![Entry {
+            line: 4,
+            ..entry(day("2026-12-23"), day("2026-12-30"))
+        }])
+    );
+    let without_grant = text.replace("\tgranted: Q-643", "");
+    let ungranted = read(&without_grant).expect("read");
+    assert_eq!(ungranted[0].granted, None);
+    assert_eq!(read(HEADER), Ok(Vec::new()));
+}
+
+/// Partition over the ways a list is no quarantine: no declaration, a
+/// declaration of other columns or of data, a row not of its columns, and
+/// every field of a row missing at once; each error names its line and the
+/// field, and how to write it. The oracle is CONTRIBUTING §10's grammar.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
+    let wrong = |text: &str| match read(text) {
+        Ok(read) => panic!("{text:?} read as {read:?}"),
+        Err(wrong) => wrong,
+    };
+    assert_eq!(wrong("a\tb\n")[0].0, 0);
+    assert!(
+        wrong("# kind: data\n# columns:\tcrate\ttarget\ttest\tsignature\twhy\n")[0]
+            .1
+            .starts_with("declares another list than the quarantine")
+    );
+    assert!(
+        wrong(&HEADER.replace("exceptions", "data"))[0]
+            .1
+            .starts_with("declares another list than the quarantine")
+    );
+    assert_eq!(
+        wrong(&format!("{HEADER}a\t\tb\n")),
+        [(
+            3,
+            "has an empty column: separate its columns by one tab each".to_owned()
+        )]
+    );
+    let said: Vec<String> = wrong(&format!("{HEADER}atomos-a\tlib-x\tt\ts\twhy\n"))
+        .into_iter()
+        .map(|(line, why)| {
+            assert_eq!(line, 3);
+            why
+        })
+        .collect();
+    for field in [
+        "has no `captured:` column",
+        "has no `condition:` column",
+        "has no `entered:` column",
+        "has no `failed:` column",
+        "has no `owner:` column",
+        "has no `runs:` column",
+        "has no last day",
+        "names no roadmap row",
+        "names the test program `lib-x`",
+    ] {
+        assert!(
+            said.iter().any(|why| why.starts_with(field)),
+            "{field}: {said:?}"
+        );
+    }
+    let until = row(CAUSE, 3, 41, "2026-12-23", "2026-13-01").replace("runs: 41", "runs: -1");
+    let said = wrong(&format!("{HEADER}{until}"));
+    assert_eq!(
+        said,
+        [
+            (
+                3,
+                "`runs: -1` is no whole number: write `runs: <n>`, digits".to_owned()
+            ),
+            (
+                3,
+                "`until: 2026-13-01` is no day of the calendar: write `until: <YYYY-MM-DD>`"
+                    .to_owned()
+            ),
+        ]
+    );
+    let captured = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+        .replace("gate-1.log gate-2.log", "gate-1.log  gate-2.log");
+    assert!(
+        wrong(&format!("{HEADER}{captured}"))[0]
+            .1
+            .contains("is not two captures")
+    );
+}
+
+proptest! {
+    /// Property: any text as the quarantine is read without a panic -- its
+    /// entries, or each place that does not read, by a line of the text.
+    /// Verifies: C-QUARANTINE-1
+    #[test]
+    fn any_text_is_read_without_a_panic(text in ".{0,400}", rows in "[a-z0-9:\t ./<>-]{0,300}") {
+        for text in [text, format!("{HEADER}{rows}")] {
+            if let Err(wrong) = read(&text) {
+                let lines = text.lines().count();
+                prop_assert!(wrong.iter().all(|(line, _)| *line <= lines), "{:?}", wrong);
+            }
+        }
+    }
+
+    /// Property (state transition, decision 0259 §9): an entry is in
+    /// quarantine every day from its entry to its last day, expired every
+    /// day after, and mended at 300 passes in a row on any day; 299 do not
+    /// mend it.
+    /// Verifies: C-QUARANTINE-1
+    #[test]
+    fn an_entry_stands_quarantined_then_expired_unless_mended(
+        start in 18_000_i64..30_000,
+        length in 0_i64..=HORIZON_DAYS,
+        into in 0_i64..=HORIZON_DAYS,
+        after in 1_i64..400,
+        clean in 0_u32..MENDED_AFTER,
+        mended in MENDED_AFTER..u32::MAX,
+    ) {
+        let entered_on = Day::from_unix_days(start);
+        let until = entered_on.plus(length);
+        let entry = entry(entered_on, until);
+        let within = entered_on.plus(into.min(length));
+        prop_assert_eq!(standing(&entry, within, clean), Standing::Quarantined);
+        prop_assert_eq!(standing(&entry, until.plus(after), clean), Standing::Expired);
+        for today in [within, until.plus(after)] {
+            prop_assert_eq!(standing(&entry, today, mended), Standing::Mended);
+        }
+    }
+
+    /// Property (idempotence): a text in its normal form is its own, and a
+    /// signature is in its normal form; the oracle is the definition of a
+    /// normal form.
+    /// Verifies: C-QUARANTINE-1
+    #[test]
+    fn a_normal_form_is_its_own(
+        text in ".{0,300}",
+        shaped in "[0-9a-fA-F/ \t:.<>a-z\n-]{0,240}",
+        site in "[a-z0-9/:.-]{0,60}",
+    ) {
+        for text in [&text, &shaped, &format!("{site}: {shaped}")] {
+            let normal = normalised(text);
+            prop_assert_eq!(normalised(&normal), normal.clone());
+            prop_assert!(is_normal(&normal));
+            prop_assert!(normal.chars().count() <= 160);
+            prop_assert!(!normal.contains(['\n', '\t']));
+            let signed = signature(&site, text);
+            prop_assert!(is_normal(&signed), "{}", signed);
+        }
+    }
+
+    /// Property (metamorphic): the same panic in two checkouts at different
+    /// absolute paths, its message naming the checkout, has one signature,
+    /// which names the file within its crate.
+    /// Verifies: C-QUARANTINE-1
+    #[test]
+    fn a_panic_has_one_signature_wherever_it_is_checked_out(
+        first in "/[a-z]{1,8}(/[a-z0-9.-]{1,8}){0,3}",
+        second in "/[a-z]{1,8}(/[a-z0-9.-]{1,8}){0,3}",
+        line in 1_u32..10_000,
+        column in 1_u32..200,
+        count in 0_u32..1_000,
+    ) {
+        let at = |checkout: &str| {
+            signature(
+                &format!("{checkout}/crates/atomos-files/src/window.rs:{line}:{column}"),
+                &format!("assertion failed: {count} windows in {checkout}/target/x\nnext line"),
+            )
+        };
+        prop_assert_eq!(at(&first), at(&second));
+        prop_assert_eq!(
+            at(&first),
+            format!("src/window.rs:{line}: assertion failed: <n> windows in <path>")
+        );
+    }
+}
+
+/// Example and boundary over the normal form, each against its definition
+/// in decision 0259 §9's terms (one cause, one signature): the site reduced
+/// to its crate's file and line, the message's first line, numbers, long
+/// hexadecimal runs and absolute paths written as their kinds, a site
+/// beyond the crates kept absolute, the cut at 160 characters.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn a_signature_is_the_site_within_its_crate_and_the_message_s_kinds() {
+    assert_eq!(
+        signature(
+            "/home/x/tcc/atomos-y/crates/atomos-files/src/window.rs:61:9",
+            "  assertion failed: 2 windows  \nleft: 3"
+        ),
+        "src/window.rs:61: assertion failed: <n> windows"
+    );
+    assert_eq!(
+        signature(
+            "crates/atomos-a/tests/window.rs:7",
+            "hash deadbeef01 and cafe12, file /tmp/x.y:3\tnext"
+        ),
+        "tests/window.rs:7: hash <h> and cafe<n>, file <path> next"
+    );
+    // A crates directory within a crate, and a name that only ends in one.
+    assert_eq!(
+        signature("/a/crates/b/crates/c/src/d.rs:1:2", "x"),
+        "src/d.rs:1: x"
+    );
+    assert_eq!(signature("/a/mycrates/b/src/d.rs:4:2", "x"), "<path> x");
+    assert_eq!(signature("crates//x.rs:4", "x"), "crates//x.rs:4: x");
+    assert_eq!(signature("src/a.rs:x:1", ""), "src/a.rs:x:<n>:");
+    let long = "z".repeat(200);
+    let said = signature("src/a.rs:1:1", &long);
+    assert_eq!(said.chars().count(), 160);
+    assert!(said.starts_with("src/a.rs:1: zzz"));
+    assert_eq!(normalised(""), "");
+    assert_eq!(normalised("  \u{e9} 1  \n2"), "\u{e9} <n>");
+    assert!(is_normal(CAUSE));
+    assert!(!is_normal("src/window.rs:61: 2 windows"));
+}
+
+/// Boundary (decision 0259 §9: at most seven days after it entered): an
+/// entry standing seven days is admitted, eight refused.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn an_entry_stands_seven_days_at_most() {
+    assert_eq!(
+        judged(3, 41, "2026-12-23", "2026-12-30"),
+        Vec::<String>::new()
+    );
+    let found = judged(3, 41, "2026-12-23", "2026-12-31");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("more than 7 days after it entered on 2026-12-23"),
+        "{found:?}"
+    );
+}
+
+/// Boundary (decision 0259 §9: failing each time it is broken, not flaky;
+/// a quarantine stands on proof): a test that failed every run is refused,
+/// one that passed one run of them admitted, one that never failed refused.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn a_test_in_quarantine_failed_and_passed() {
+    assert_eq!(judged(41, 41, "2026-12-23", "2026-12-30").len(), 1);
+    assert_eq!(judged(42, 41, "2026-12-23", "2026-12-30").len(), 1);
+    assert_eq!(
+        judged(40, 41, "2026-12-23", "2026-12-30"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        judged(1, 2, "2026-12-23", "2026-12-30"),
+        Vec::<String>::new()
+    );
+    let never = judged(0, 41, "2026-12-23", "2026-12-30");
+    assert!(
+        never.len() == 1 && never[0].contains("failed in none of its 41 runs"),
+        "{never:?}"
+    );
+}
+
+/// Boundary (decision 0259 §9: 300 passes in a row under the condition it
+/// failed under, the rule of three): 299 leave it in quarantine, 300 mend
+/// it.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn three_hundred_passes_in_a_row_mend_a_test() {
+    let entry = entry(day("2026-12-23"), day("2026-12-30"));
+    let today = day("2026-12-24");
+    assert_eq!(standing(&entry, today, 299), Standing::Quarantined);
+    assert_eq!(standing(&entry, today, 300), Standing::Mended);
+    assert_eq!(MENDED_AFTER, 300);
+}
+
+/// Boundary values of a cause's site: a line, none, a file that is no
+/// relative path, and a message that names a line of its own. The oracle
+/// is decision 0259 §9's "the same cause": the file and the message.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn a_cause_is_its_file_and_message_without_its_line() {
+    assert_eq!(
+        unlined("src/window.rs:61: assertion failed: <n> windows"),
+        "src/window.rs: assertion failed: <n> windows"
+    );
+    assert_eq!(
+        unlined(&signature(
+            "crates/atomos-files/src/window.rs:64:9",
+            "assertion failed: 3 windows"
+        )),
+        unlined(CAUSE)
+    );
+    assert_eq!(unlined("-: boom"), "-: boom");
+    assert_eq!(
+        unlined("<path>: boom at a.rs:3: x"),
+        "<path>: boom at a.rs:3: x"
+    );
+    assert_eq!(
+        unlined("src/a.rs:1: at b.rs:2: x"),
+        "src/a.rs: at b.rs:2: x"
+    );
+}
+
+/// State transition (decision 0259 §9: not entered a second time for the
+/// same cause): a test whose cause the base's ledger holds is refused when
+/// it enters again; for another cause it is admitted; an entry the base's
+/// list has already is no second entry.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn a_cause_enters_the_quarantine_once() {
+    let old = "src/window.rs:9: an old cause";
+    let ledger = |rows: &[&str]| {
+        let mut tree = Tree::new();
+        tree.insert(LEDGER, format!("{LEDGER_HEADER}{}", rows.concat()));
+        tree
+    };
+    let again = proven(
+        ledger(&[&entered(CAUSE, "2026-12-01")]),
+        tree(
+            &[row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")],
+            &[entered(CAUSE, "2026-12-01"), entered(CAUSE, "2026-12-23")],
+        ),
+        "2026-12-23",
+    );
+    // Re-entered, the cause is found twice: its ledger's second row, and
+    // the row the base's ledger already holds.
+    assert_eq!(again.len(), 2, "{again:?}");
+    assert!(again[0].contains("a second time: the ledger holds one row a cause"));
+    assert!(again[1].contains("a test is not entered a second time for the same cause"));
+    // The same failure after an edit moved the test's lines: the same
+    // cause, refused all the same.
+    let moved = CAUSE.replace(":61:", ":64:");
+    let shifted = proven(
+        ledger(&[&entered(CAUSE, "2026-12-01")]),
+        tree(
+            &[row(&moved, 3, 41, "2026-12-23", "2026-12-30")],
+            &[entered(CAUSE, "2026-12-01"), entered(&moved, "2026-12-23")],
+        ),
+        "2026-12-23",
+    );
+    assert_eq!(shifted.len(), 2, "{shifted:?}");
+    assert!(shifted[0].contains("a second time: the ledger holds one row a cause"));
+    assert!(shifted[1].contains("a test is not entered a second time for the same cause"));
+    let other = proven(
+        ledger(&[&entered(old, "2026-12-01")]),
+        tree(
+            &[row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")],
+            &[entered(old, "2026-12-01"), entered(CAUSE, "2026-12-23")],
+        ),
+        "2026-12-23",
+    );
+    assert_eq!(other, Vec::<String>::new());
+    let kept = tree(
+        &[row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")],
+        &[entered(CAUSE, "2026-12-23")],
+    );
+    assert_eq!(
+        proven(kept.clone(), kept, "2026-12-24"),
+        Vec::<String>::new()
+    );
+}
+
+/// Partition: a list without a row that reads asks nothing of the ledger;
+/// a ledger changed against its base is found at the base's row. The
+/// oracle is decision 0259 §9 (the ledger only grows).
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn the_ledger_only_grows() {
+    let mut empty = Tree::new();
+    empty.insert(LIST, HEADER);
+    assert_eq!(
+        proven(Tree::new(), empty, "2026-12-23"),
+        Vec::<String>::new()
+    );
+    let base = tree(&[], &[entered(CAUSE, "2026-12-01")]);
+    let mut changed = Tree::new();
+    changed.insert(
+        LEDGER,
+        format!("{LEDGER_HEADER}{}", entered(CAUSE, "2026-12-02")),
+    );
+    let found = proven(base.clone(), changed, "2026-12-23");
+    assert_eq!(
+        found,
+        [
+            "ci/quarantine-entries.tsv:3:0: the base's row of browser::tests::a_window_opens, \
+          entered 2026-12-01, is gone or changed: the ledger only grows, so that no cause enters \
+          twice -- put the row back as the base has it (C-QUARANTINE-1)"
+        ]
+    );
+    assert_eq!(proven(base, Tree::new(), "2026-12-23").len(), 1);
+}
+
+/// What C-QUARANTINE-2 finds in a quarantine of the firewall's test
+/// `rules::tests::a_port_opens`, its documentation `doc`.
+fn firewall(doc: &str) -> Vec<String> {
+    let mut tree = Tree::new();
+    tree.insert(
+        LIST,
+        format!(
+            "{HEADER}atomos-ingress\tatomos_ingress\trules::tests::a_port_opens\tsrc/rules.rs:9: x\t\
+             failed: 1\truns: 2\tcondition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\t\
+             until: 2026-12-30\trow: M0.180\twhy\n"
+        ),
+    );
+    tree.insert(
+        "crates/atomos-ingress/src/rules.rs",
+        format!("#[cfg(test)]\nmod tests {{\n{doc}#[test]\nfn a_port_opens() {{}}\n}}\n"),
+    );
+    tree.insert(
+        "docs/specification/network.md",
+        "| Id | Requirement | Characteristic |\n| --- | --- | --- |\n\
+         | REQ-NET-1 | A port opens. | Reliability: faultlessness |\n\
+         | REQ-NET-2 | A port shuts. | security |\n",
+    );
+    tree.insert(
+        "docs/specification/old/network.md",
+        "| Id | Characteristic |\n| REQ-NET-9 | x |\n",
+    );
+    let change = Change {
+        base: Tree::new(),
+        tree,
+        today: day("2026-12-23"),
+    };
+    (SECURITY.check)(&change)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// Partition over a guarded test's trace (decision 0259 §9: a test of
+/// security is never exempt): without a trace, traced to a requirement of
+/// security by its id or its characteristic, or to one the specification
+/// has not, refused; traced to requirements all outside security, admitted.
+/// Verifies: C-QUARANTINE-2
+#[test]
+fn a_test_of_security_enters_only_traced_outside_security() {
+    assert_eq!(firewall("/// Verifies: REQ-NET-1\n"), Vec::<String>::new());
+    for (doc, why) in [
+        ("/// A port opens.\n", "says no `Verifies:` trace"),
+        ("/// Verifies:\n", "says no `Verifies:` trace"),
+        (
+            "/// Verifies: REQ-SEC-1\n",
+            "REQ-SEC-1, a requirement of security",
+        ),
+        (
+            "/// Verifies: STD-SEC-2\n",
+            "STD-SEC-2, a requirement of security",
+        ),
+        (
+            "/// Verifies: REQ-NET-1, REQ-NET-2\n",
+            "REQ-NET-2, whose quality characteristic is security",
+        ),
+        (
+            "/// Verifies: REQ-NET-9\n",
+            "REQ-NET-9, which no table of docs/specification/ holds",
+        ),
+    ] {
+        let found = firewall(doc);
+        assert!(
+            found.len() == 1
+                && found[0].contains(
+                    "is a test of the firewall, and a test of the firewall is never in quarantine"
+                )
+                && found[0].contains(why),
+            "{doc}: {found:?}"
+        );
+    }
+}
+
+/// Partition over the guarded set's three kinds of part -- a whole crate,
+/// a test program, a module -- each against the program, the module path
+/// and the crate one off; the oracle is decision 0259 §9's list.
+/// Verifies: C-QUARANTINE-2
+#[test]
+fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
+    let why =
+        |krate: &str, target: &str, test: &str| guarded(krate, target, test).map(|part| part.why);
+    assert_eq!(
+        why("atomos-vault", "atomos_vault", "a"),
+        Some("the vault and its keys")
+    );
+    assert_eq!(why("atomos-config", "filtering", "a"), Some("the firewall"));
+    assert_eq!(why("atomos-config", "atomos_config", "a"), None);
+    assert_eq!(
+        why(
+            "atomos-config",
+            "atomos_config",
+            "expectations::updates::tests::a"
+        ),
+        Some("updates")
+    );
+    assert_eq!(
+        why(
+            "atomos-config",
+            "atomos_config",
+            "expectations::updates_x::a"
+        ),
+        None
+    );
+    assert_eq!(
+        why("atomos-config", "atomos_config", "expectations::updates"),
+        None
+    );
+    assert_eq!(
+        why(
+            "atomos-network-manager",
+            "atomos_network_manager",
+            "supplicant::tests::a"
+        ),
+        Some("permissions")
+    );
+    // The tests the brief names as never admissible, each where it lives.
+    assert_eq!(
+        why(
+            "atomos-network-manager",
+            "supplicant",
+            "a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over"
+        ),
+        Some("permissions")
+    );
+    for target in ["atomos_cli", "atomos"] {
+        assert_eq!(
+            why(
+                "atomos-cli",
+                target,
+                "publish::tests::a_machine_a_generation_behind_and_more_is_pushed_each_barrier_and_each_proven_first"
+            ),
+            Some("updates")
+        );
+    }
+    assert_eq!(why("atomos-cli", "atomos_cli", "dns::tests::a"), None);
+    assert_eq!(
+        why(
+            "atomos-modules",
+            "firewall",
+            "a_configuration_that_never_mentions_a_firewall_still_gets_one"
+        ),
+        Some("the firewall")
+    );
+    assert_eq!(
+        why(
+            "atomos-modules",
+            "atomos_modules",
+            "firewall::tests::a_set_s_expired_elements_are_collected_every_tenth_of_its_timeout"
+        ),
+        Some("the firewall")
+    );
+    assert_eq!(
+        why(
+            "atomos-config",
+            "expectations",
+            "firewall::every_ordered_pair_of_networks_is_claimed_one_way_or_the_other"
+        ),
+        Some("the firewall")
+    );
+    assert_eq!(
+        why("atomos-config", "expectations", "vault::a"),
+        Some("the vault and its keys")
+    );
+    // A module of one program guards that program's alone.
+    assert_eq!(why("atomos-config", "expectations", "dns::a"), None);
+    assert_eq!(why("atomos-config", "atomos_config", "firewall::a"), None);
+    assert_eq!(why("atomos-node", "shipped", "a"), Some("signatures"));
+    assert_eq!(why("atomos-node", "atomos_node", "a"), None);
+    assert_eq!(why("atomos-files", "window", "a"), None);
+}
+
+/// Example over the registry: the rule over the tests of security reads
+/// the list, the specification and the crates of the guarded set, each
+/// once -- its places and the set cannot drift apart.
+/// Verifies: C-QUARANTINE-2
+#[test]
+fn the_security_rule_reads_every_guarded_crate() {
+    let read: BTreeSet<&str> = SECURITY_PLACES[2..].iter().copied().collect();
+    let guarded: BTreeSet<String> = GUARDED
+        .iter()
+        .map(|part| format!("crates/{}/", part.krate))
+        .collect();
+    assert_eq!(read, guarded.iter().map(String::as_str).collect());
+    assert_eq!(read.len(), SECURITY_PLACES.len() - 2);
+    assert_eq!(&SECURITY_PLACES[..2], [LIST, "docs/specification/"]);
+}
+
+/// Partition over the guarded set: each part -- a whole crate, a test
+/// program, a module -- is what the constructor of its kind builds, and
+/// none is both a program and a module; the oracle is the three kinds
+/// decision 0259 §9's list names.
+/// Verifies: C-QUARANTINE-2
+#[test]
+fn every_guarded_part_is_of_one_kind() {
+    for part in GUARDED {
+        let built = match (part.target, part.module) {
+            (Some(target), Some(beneath)) => super::within(part.krate, target, beneath, part.why),
+            (Some(target), None) => super::program(part.krate, target, part.why),
+            (None, Some(beneath)) => super::module(part.krate, beneath, part.why),
+            (None, None) => super::whole(part.krate, part.why),
+        };
+        assert_eq!(built, *part);
+    }
+}
+
+/// Example: a test of boot in its binary's root module and one in a binary
+/// of `src/bin/` are found and admitted by a trace outside security; the
+/// oracle is the program cargo builds of each file.
+/// Verifies: C-QUARANTINE-2
+#[test]
+fn a_binary_s_tests_are_found_in_its_root() {
+    let mut tree = Tree::new();
+    tree.insert(
+        LIST,
+        format!(
+            "{HEADER}atomos-init\tatomos_init\ta_unit_starts\tsrc/main.rs:1: x\tfailed: 1\truns: 2\t\
+             condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
+             row: M0.180\twhy\n\
+             atomos-init\tmount_all\tits::a_mount_holds\tsrc/bin/x.rs:1: x\tfailed: 1\truns: 2\t\
+             condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
+             row: M0.180\twhy\n"
+        ),
+    );
+    tree.insert(
+        "crates/atomos-init/src/main.rs",
+        "/// Verifies: REQ-NET-1\n#[test]\nfn a_unit_starts() {}\n",
+    );
+    tree.insert(
+        "crates/atomos-init/src/bin/mount-all.rs",
+        "mod its {\n    /// Verifies: REQ-NET-1\n    #[test]\n    fn a_mount_holds() {}\n}\n",
+    );
+    tree.insert(
+        "docs/specification/a.md",
+        "| Id | Characteristic |\n| REQ-NET-1 | Reliability |\n",
+    );
+    let change = Change {
+        base: Tree::new(),
+        tree,
+        today: day("2026-12-23"),
+    };
+    assert_eq!((SECURITY.check)(&change), []);
+}

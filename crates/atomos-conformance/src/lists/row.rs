@@ -12,26 +12,26 @@ use super::declaration::{Column, DEBT_KEYS, Declaration, WHY};
 
 /// A row of a list, as its declaration reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Row {
+pub(crate) struct Row {
     /// Its line in the list, from one.
-    pub(super) line: usize,
+    pub(crate) line: usize,
     /// What it is about: its named columns but the reason, a tab between.
-    pub(super) subject: String,
+    pub(crate) subject: String,
     /// Its first column, whose crate its figure counts to.
-    pub(super) first: String,
+    pub(crate) first: String,
     /// Its reason, where its list has one.
-    pub(super) why: String,
+    pub(crate) why: String,
     /// Its figure, where its list declares one: the unit and the number.
-    pub(super) figure: Option<(String, u64)>,
+    pub(crate) figure: Option<(String, u64)>,
     /// Its last day, as written.
-    pub(super) until: Option<String>,
+    pub(crate) until: Option<String>,
     /// The roadmap row whose work ends it, as written.
-    pub(super) ended_by: Option<String>,
+    pub(crate) ended_by: Option<String>,
     /// The owner's grant it cites, as written.
-    pub(super) granted: Option<String>,
+    pub(crate) granted: Option<String>,
     /// The list's optional `[key:]` columns it has, as written, in order:
     /// what narrows what it is about, as `lines: 3-9` does a file.
-    pub(super) keyed: Vec<String>,
+    pub(crate) keyed: Vec<String>,
 }
 
 impl Row {
@@ -43,7 +43,7 @@ impl Row {
 
 /// What makes a line no row of its list, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Misread {
+pub(crate) enum Misread {
     /// Two tabs in a row, or one at an end.
     #[error("has an empty column: separate its columns by one tab each")]
     EmptyColumn,
@@ -85,7 +85,7 @@ fn looks_keyed<'a>(column: &str, keys: &[&'a str]) -> Option<&'a str> {
 /// The rows of the list `text` holds, read against `declaration`; and,
 /// apart, each row that is not what the declaration says, by its line, with
 /// why.
-pub(super) fn rows(text: &str, declaration: &Declaration) -> (Vec<Row>, Vec<(usize, Misread)>) {
+pub(crate) fn rows(text: &str, declaration: &Declaration) -> (Vec<Row>, Vec<(usize, Misread)>) {
     let mut rows = Vec::new();
     let mut wrong = Vec::new();
     let mut keys: Vec<&str> = DEBT_KEYS.to_vec();

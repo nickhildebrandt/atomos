@@ -164,10 +164,10 @@
 //! Beside both, the rules over a change ([`ChangeRule`]), which read the
 //! tree against its base and the day of the run:
 //!
-//! - **C-LISTS-1** (§10), every list of `ci/` says whether it is data or
-//!   exceptions, and each exception is a debt that expires or the owner's
-//!   grant; **C-LISTS-2**, against the base, the exceptions and the figures
-//!   only fall but by the owner's grant ([`lists`]).
+//! - **C-LISTS-1** (§10), every list of `ci/` says whether it is data or exceptions, and each
+//!   exception is a debt that expires or the owner's grant; **C-LISTS-2**, against the base, the
+//!   exceptions and the figures only fall but by the owner's grant ([`lists`]); **C-QUARANTINE-1**
+//!   and **-2** (0259 §9), the quarantine of flaky tests ([`quarantine`]).
 
 #![forbid(unsafe_code)]
 
@@ -212,6 +212,7 @@ mod panics;
 mod pauses;
 mod preconditions;
 mod processor;
+pub mod quarantine;
 mod records;
 mod rustdoc;
 pub mod secret_scan;

@@ -15,7 +15,10 @@
 //! ([`crate::process::Started::processor`]): what its processes spent of
 //! the processor, never the clock's, which counts every wait on a loaded
 //! machine (CONTRIBUTING §5d rule 45). Work on a thread of the driver could
-//! be neither.
+//! be neither. So is the judging of a test job's tests, which starts as the
+//! job's program ends (`cargo xtask verdict`, [`crate::verdict::program`]):
+//! held to what is left of the job's deadline, its processor time the
+//! job's, the job's outcome what its verdict makes it.
 //!
 //! **Every job has a deadline** (decisions 0051 and 0200), drawn as it
 //! starts by the one rule of [`crate::deadline`] -- from its stage's own
@@ -46,8 +49,10 @@ use atomos_output::{Ended, Output};
 
 use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
+use crate::model::Stage;
 use crate::plan::{Job, Plan, Work};
 use crate::process::{Exit, Program, Started};
+use crate::verdict::program::Judgement;
 
 /// How often the run looks at its jobs.
 pub const LOOK: Duration = Duration::from_millis(25);
@@ -70,6 +75,10 @@ pub enum Outcome {
     Passed,
     /// It ran and passed, but something in it could not run: each said.
     Skipped(Vec<String>),
+    /// It failed by tests in quarantine alone, each failing only some of
+    /// the times it ran (decision 0259 §9, Q-643): each said. Counted apart
+    /// from a skip, and like one the run exits 2, never 0.
+    Quarantined(Vec<String>),
     /// It failed: how. A job ended by a signal the driver did not send --
     /// the kernel's, a person's, another program's -- failed.
     Failed(String),
@@ -90,6 +99,7 @@ impl Outcome {
         match self {
             Self::Passed => "passed",
             Self::Skipped(_) => "skipped",
+            Self::Quarantined(_) => "quarantined",
             Self::Failed(_) => "failed",
             Self::Overran(_) => "overran",
             Self::Cancelled => "cancelled",
@@ -97,13 +107,14 @@ impl Outcome {
         }
     }
 
-    /// Whether it did its work: it passed, with or without skips. A job
+    /// Whether it did its work: it passed, with or without skips, or failed
+    /// only by tests in quarantine, which the run's summary names. A job
     /// that failed, ran past its deadline or was ended by the driver did
     /// not, and the run's route shows it failed.
     #[must_use]
     pub fn succeeded(&self) -> bool {
         match self {
-            Self::Passed | Self::Skipped(_) => true,
+            Self::Passed | Self::Skipped(_) | Self::Quarantined(_) => true,
             Self::Failed(_) | Self::Overran(_) | Self::Cancelled | Self::NotRun => false,
         }
     }
@@ -114,7 +125,11 @@ impl Outcome {
         match self {
             Self::Failed(why) => Some(why.clone()),
             Self::Overran(overrun) => Some(overrun.to_string()),
-            Self::Passed | Self::Skipped(_) | Self::Cancelled | Self::NotRun => None,
+            Self::Passed
+            | Self::Skipped(_)
+            | Self::Quarantined(_)
+            | Self::Cancelled
+            | Self::NotRun => None,
         }
     }
 }
@@ -206,6 +221,19 @@ struct Supervised {
     began: Instant,
     at: SystemTime,
     deadline: Deadline,
+    /// What its program is held to from its own start: the job's
+    /// deadline, or what is left of it for the judging of its tests.
+    within: Duration,
+    /// Where its program judges the tests of the job's own, which ended
+    /// so ([`crate::verdict`]); none while the job's own program runs.
+    unjudged: Option<Unjudged>,
+}
+
+/// A test job whose program ended, its tests not judged yet: how its
+/// program came out, and what it spent of the processor.
+struct Unjudged {
+    outcome: Outcome,
+    processor: Option<Duration>,
 }
 
 /// The state of one job of the run.
@@ -215,21 +243,11 @@ struct Slot {
     running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
-}
-
-/// A slot for each job of `plan`, none of them started: its log and its
-/// skips under `directory`, named after the job.
-fn slots(plan: &Plan, directory: &Path) -> Vec<Slot> {
-    plan.jobs
-        .iter()
-        .map(|job| Slot {
-            log: directory.join(format!("{}.log", job.id().replace('/', "-"))),
-            skips: directory.join(format!("{}.skips", job.id().replace('/', "-"))),
-            running: None,
-            done: None,
-            relayed: 0,
-        })
-        .collect()
+    /// For a test job, the judging of its tests ([`crate::verdict`]), to
+    /// start as its program ends, but for its share of the job's deadline,
+    /// which the job's start draws; and where it writes its judgement.
+    judging: Option<Program>,
+    verdict: PathBuf,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -250,7 +268,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
     });
     let steps: Vec<usize> = plan.jobs.iter().map(|job| route.add(job.id())).collect();
     route.plan();
-    let mut slots = slots(plan, setting.directory);
+    let mut slots = slots(plan, setting);
     let mut allotment = Allotment::new(plan.machine.cores, plan.machine.memory);
     let mut bank = Bank::new(setting.jobserver)?;
     let mut ending: Option<Instant> = None;
@@ -262,7 +280,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
         // Each running job that ended, accounted for.
         for (index, job) in plan.jobs.iter().enumerate() {
             let slot = &mut slots[index];
-            let Some(done) = ended(&job.work, slot)? else {
+            let Some(done) = ended(&job.work, slot, ending.is_some())? else {
                 continue;
             };
             allotment.give(&job.need);
@@ -301,7 +319,9 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
                     tokens,
                     began: Instant::now(),
                     at: SystemTime::now(),
+                    within: deadline.within,
                     deadline,
+                    unjudged: None,
                 });
             }
         }
@@ -334,15 +354,67 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
         .collect())
 }
 
+/// The slots of `plan`'s jobs, each with its log, its skips and, for a
+/// test job, the judging of its tests.
+fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
+    plan.jobs
+        .iter()
+        .map(|job| {
+            let id = job.id();
+            Slot {
+                log: named(setting.directory, &id, "log"),
+                skips: named(setting.directory, &id, "skips"),
+                running: None,
+                done: None,
+                relayed: 0,
+                judging: judging(job, setting),
+                verdict: named(setting.directory, &id, crate::verdict::program::VERDICT),
+            }
+        })
+        .collect()
+}
+
+/// The file of the job `id` in the run's `directory` with `extension`: its
+/// log, its skips, its verdict.
+pub(crate) fn named(directory: &Path, id: &str, extension: &str) -> PathBuf {
+    directory.join(format!("{}.{extension}", id.replace('/', "-")))
+}
+
+/// The judging of the tests of `job`, where it runs the workspace's test
+/// programs as a stage of the shell script: the driver's own program
+/// (`cargo xtask verdict`, [`crate::verdict::program`]) but for its share
+/// of the job's deadline; none for any other job.
+fn judging(job: &Job, setting: &Setting<'_>) -> Option<Program> {
+    // The stages that run the workspace's own tests, a test of seconds
+    // each: an acceptance test, minutes of a machine booted, is never run
+    // again by the driver.
+    let tests = matches!(job.work, Work::Legacy { .. })
+        && matches!(
+            job.stage,
+            Stage::Affected | Stage::Mechanism | Stage::Coverage
+        );
+    tests.then(|| {
+        let program = Program::new(setting.driver)
+            .arg(crate::verdict::program::TASK)
+            .arg(job.id())
+            .arg(setting.root)
+            .arg(setting.directory);
+        setting.environment.iter().fold(
+            program.current_dir(setting.root),
+            |program, (name, value)| program.env(name, value),
+        )
+    })
+}
+
 /// Each running job held to its deadline, and asked to end where the run
 /// is `ending`.
 fn supervised(slots: &mut [Slot], ending: bool) -> Result<(), std::io::Error> {
     for slot in slots {
         if let Some(Supervised {
-            started, deadline, ..
+            started, within, ..
         }) = &mut slot.running
         {
-            started.hold_to(deadline.within)?;
+            started.hold_to(*within)?;
             if ending {
                 started.end();
             }
@@ -394,8 +466,11 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
 }
 
 /// How the job of `slot`, doing `work`, ended, where it has since the
-/// last look.
-fn ended(work: &Work, slot: &mut Slot) -> Result<Option<Done>, std::io::Error> {
+/// last look: a test job's once the judging of its tests ended too, which
+/// starts as its program ends -- unless the run is `ending` -- and runs in
+/// what is left of its deadline, holding its token and its share of the
+/// machine.
+fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
     let finished = match &mut slot.running {
         None => false,
         Some(Supervised { started, .. }) => started.ended()?,
@@ -406,35 +481,107 @@ fn ended(work: &Work, slot: &mut Slot) -> Result<Option<Done>, std::io::Error> {
         began,
         at,
         deadline,
+        unjudged,
+        ..
     }) = slot.running.take_if(|_| finished)
     else {
         return Ok(None);
     };
-    drop(tokens);
     let ran = began.elapsed();
     // What it started may outlive it in its group: ended too, while it is
     // unreaped and its ID is its group's alone.
     started.kill();
     let asked = started.asked();
     let exit = started.waited()?;
+    // A test job's processor time is its program's and its judging's.
+    let processor = unjudged
+        .as_ref()
+        .and_then(|unjudged| unjudged.processor)
+        .into_iter()
+        .chain(started.processor())
+        .reduce(|one, other| one + other);
     let outcome = if started.overran() {
         Outcome::Overran(Overrun {
             deadline,
             ran,
             log: slot.log.clone(),
         })
+    } else if let Some(unjudged) = unjudged {
+        judged(unjudged.outcome, exit, asked, slot)
     } else {
         // A stage of the shell script and the driver's own work say what
         // they skipped; cargo knows no skip.
         let skips =
             (work.is_own() || matches!(work, Work::Legacy { .. })).then_some(slot.skips.as_path());
-        reasoned(outcome_of(exit, skips, asked), work, &slot.log)
+        let outcome = reasoned(outcome_of(exit, skips, asked), work, &slot.log);
+        let judging = slot.judging.take().filter(|_| {
+            !ending
+                && matches!(
+                    outcome,
+                    Outcome::Passed | Outcome::Skipped(_) | Outcome::Failed(_)
+                )
+        });
+        if let Some(judging) = judging {
+            // Its share of the job's deadline, from its program's end.
+            let share = deadline.within / crate::verdict::JUDGING_SHARE;
+            let log = File::options().append(true).open(&slot.log)?;
+            slot.running = Some(Supervised {
+                started: judging
+                    .arg(format!("{:.3}", share.as_secs_f64()))
+                    .start(&log, None)
+                    .map_err(std::io::Error::other)?,
+                tokens,
+                began,
+                at,
+                within: deadline.within.saturating_sub(ran),
+                deadline,
+                unjudged: Some(Unjudged { outcome, processor }),
+            });
+            return Ok(None);
+        }
+        outcome
     };
+    drop(tokens);
     Ok(Some(Done {
         outcome,
         ran: Some((at, ran)),
-        processor: started.processor(),
+        processor,
     }))
+}
+
+/// The outcome of a test job whose program came out `unjudged`, once the
+/// judging of its tests ended with `exit`: as the judgement it wrote in
+/// `slot`'s place makes it ([`crate::verdict::outcome`]); as its program
+/// came out where the driver `asked` the judging to end; failed where the
+/// judging failed, or wrote no judgement that reads.
+fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> Outcome {
+    if asked {
+        return unjudged;
+    }
+    let read = match exit {
+        Exit::Code(0) => std::fs::read_to_string(&slot.verdict)
+            .map_err(|error| atomos_error::said(&error))
+            .and_then(|text| {
+                serde_json::from_str::<Judgement>(&text).map_err(|error| atomos_error::said(&error))
+            })
+            .map_err(|why| {
+                format!(
+                    "its judgement, {}, does not read: {why}",
+                    slot.verdict.display()
+                )
+            }),
+        Exit::Code(code) => Err(format!("it ended with status {code}")),
+        Exit::Signal(signal) => Err(format!(
+            "it was ended by signal {signal}, which the driver did not send"
+        )),
+    };
+    match read {
+        Ok(judgement) => crate::verdict::outcome(unjudged, judgement.found, judgement.quarantined),
+        Err(why) => Outcome::Failed(match unjudged.failure() {
+            Some(how) => format!("{how}; its tests' judging failed: {why}"),
+            None => format!("its tests' judging failed: {why}"),
+        }),
+    }
 }
 
 /// The outcome of a program of a job that ended with `exit` -- a stage of
@@ -732,8 +879,9 @@ mod tests {
 
     /// Verifies: REQ-CI-68. Technique: partition. Oracle: specification.
     /// How a job comes out, one representative of each. Decision 0200: a job
-    /// did its work where it passed, skips said or not; a failure, an overrun
-    /// and the driver's own end of it are each no success.
+    /// did its work where it passed, skips said or not, and where only tests
+    /// in quarantine failed (decision 0259 §9); a failure, an overrun and
+    /// the driver's own end of it are each no success.
     #[test]
     fn a_job_succeeded_where_it_passed_and_by_no_other_end() {
         let overrun = Overrun {
@@ -747,6 +895,7 @@ mod tests {
         for (outcome, succeeded) in [
             (Outcome::Passed, true),
             (Outcome::Skipped(vec!["no vale".to_owned()]), true),
+            (Outcome::Quarantined(vec!["a::flaky".to_owned()]), true),
             (Outcome::Failed("it ended with status 1".to_owned()), false),
             (Outcome::Overran(overrun), false),
             (Outcome::Cancelled, false),
@@ -829,13 +978,17 @@ mod tests {
                     within: Timeout::Build.duration(),
                     basis: Basis::Floor,
                 },
+                within: Timeout::Build.duration(),
+                unjudged: None,
             }),
             done: None,
             relayed: 0,
+            judging: None,
+            verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
         };
         let bound = Instant::now() + Timeout::Build.duration();
         let done = loop {
-            if let Some(done) = ended(&Work::Rules(Set::Lint), &mut slot).expect("looked") {
+            if let Some(done) = ended(&Work::Rules(Set::Lint), &mut slot, false).expect("looked") {
                 break done;
             }
             assert!(Instant::now() < bound, "it never ended");
@@ -938,6 +1091,8 @@ mod tests {
                 processor: None,
             }),
             relayed: 0,
+            judging: None,
+            verdict: log.with_extension("verdict.json"),
         }
     }
 

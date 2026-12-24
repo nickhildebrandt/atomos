@@ -316,6 +316,16 @@ grant itself an exception. Two tests hold this:
 - a change that adds its own settled question and cites it is refused;
 - a grant already on the base is honoured.
 
+**A standing grant for the quarantine** (the coordinator, 2026-12-22
+23:24; added 2026-12-23 by M0.134): a row of `ci/quarantine.tsv` may cite
+`granted: Q-643` only where the check itself proves every condition from
+the row and its evidence -- measured failures and runs, a named owner and
+a mending roadmap row, an expiry at most seven days after entry, no test
+of security (0259 §9's list, the firewall included), and no second entry
+for the same cause; a row that cites Q-643 without them is refused, naming
+the condition. Exceptions for `unsafe`, coverage and external commands
+still need the owner's own grant each time.
+
 When 31-exceptiontable lands, its table names the grant. A list's own
 "only shrinks" check that is no debt row of this rule is itself recorded
 as debt until it is converted; the cryptography dependents' list is
