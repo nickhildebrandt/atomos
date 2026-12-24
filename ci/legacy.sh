@@ -2929,7 +2929,7 @@ test_step_said() {
     # is known by what the registry and atomos-oci say of it alone -- the
     # status, Docker's code -- never by a word a build's output may hold
     # (OpenZFS's own sources are named zfs_ratelimit.h).
-    if [ "$status" -ne 0 ] && [ -f "$TEST_STEPS/$step.network" ] && ! past_deadline "$log" >/dev/null \
+    if [ "$status" -ne 0 ] && [ "$(test_step_network "$step")" = machine ] && ! past_deadline "$log" >/dev/null \
         && grep -qiE 'answered 429|toomanyrequests' "$log"; then
         skip "$what: the registry is rate-limiting anonymous callers right now"
         return 0
@@ -4225,7 +4225,6 @@ network_steps() {
         done
         test_step_record --machine-network 1 "${words[0]}'s tests over the network" "they ran no test" \
             cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
-        : >"$TEST_STEPS/$(( ${#TEST_STEP_NAMES[@]} - 1 )).network"
     done <<<"$listing"
 }
 
