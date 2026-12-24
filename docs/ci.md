@@ -372,6 +372,24 @@ the run's mask -- and reads the test's own result line; 300 passes in a
 row mend a test in quarantine, and the summary says that the stage's load
 is no part of what it reproduces.
 
+**The effect stage's timelines.** Every program a QEMU test runs to its
+end writes its [timeline](cli.md#its-timeline) into the test's record in
+the run's records (`target/ci/<run>/qemu/<program>/<test>/programs/<n>.json`,
+atomos-testkit's evidence): every `atomos` the acceptance tests start --
+an image built, a machine tested -- step by step. Once the effect stage's
+job ends, its log ends with their phases summed over them all and for each
+test, the longest first, and `effect-legacy.phases.tsv` beside it holds a
+row for each test and phase: said, never judged, as [the
+bench](#the-performance-gate-bench) says its phases -- a build that found
+its steps kept and one that ran them take two times by construction. A
+timeline that cannot be read is named with why, and the job's outcome
+stays its own. What no QEMU test runs keeps no record and is in no sum:
+the recipes job's builds of the example projects, and the engine's tests
+that build an image in their own process. Nor is a program a test starts on
+a thread other than its own, which its record does not follow: the
+prober's and the router's builds beside the client's in the routed test,
+and the variants the release tier boots at once.
+
 ## What stops a landing
 
 CONTRIBUTING §10 ("What stops a landing") is the rule, by the owner's
@@ -841,6 +859,12 @@ consoles too only after a red one. It holds
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](cli.md#its-machines-consoles)), passed or failed;
+- `breakers/<n>-<name>`: what each breaker of a breaking run did, passed or
+  failed -- each claim's line of the run, with what it was answered while
+  broken and once mended ([the daemon's breaking
+  run](boot/testd.md#breaking-what-it-asked)) -- from every `breakers.log`
+  in the workspace: the harness's beside a machine's daemon's log, and
+  those `atomos test` copies with its consoles;
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
@@ -1306,8 +1330,7 @@ and why:
   of the roadmap, and every look a day of the calendar.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
   the rules' reading of Rust, of the lists of `ci/` (`ci/pauses.tsv`,
-  `ci/polls.tsv`, `ci/test-durations.tsv` and `ci/generated.tsv` among
-  them), of the owner table
+  `ci/polls.tsv` and `ci/generated.tsv` among them), of the owner table
   and of the documentation's links, the command lines, the machine's
   files, a fold's sides and locks, a bless's list and the bench's
   timelines each have a fuzz target; so do the dependency rules over any
@@ -1327,13 +1350,14 @@ and why:
   A window test named for what its app says, said, told or warned of
   waits for the journal's entry by `atomos_desktop_testkit::journal`, or
   `ci/said-tests.tsv` names it with why, a debt (§5d rule 27 said).
-- **A timeout is a category, never a literal** (C-TEST-35, CONTRIBUTING
-  §5d rule 35). A literal `Duration` in test code -- what the compiler
-  compiles into the tests alone, by the module graph, and every item under
-  `#[test]` or a test's `cfg` -- is a pause handed to `sleep`, or the
-  test's subject listed in `ci/test-durations.tsv` by file and literal with
-  why; a timeout is one of `atomos_testkit::timeout::Timeout`'s
-  categories. The rule holds the list to the literals both ways.
+- **A timeout is a category, never a literal** (CONTRIBUTING §5d rule
+  35), held by construction: every timed wait a test has -- the standard
+  library's, through `atomos_testkit::waited`, and the kits' own -- takes
+  one of `atomos_testkit::timeout::Timeout`'s categories, never a
+  `Duration`, and clippy refuses the others by their rows of the owner
+  table. A literal is so never a test's timeout, and one that is a test's
+  subject -- a value handed to the code, a time computed with, a lower
+  bound -- stands where it is, listed nowhere.
 - **A tool never changes what it judges.** Every run of Cargo in a stage
   is locked -- `cargo metadata --locked`, `cargo deny --frozen` -- so that
   a lock that no longer fits its manifests is a finding, not rewritten
