@@ -71,6 +71,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     // systemd's own Varlink client, which calls a service on its socket as
     // any other client does (`power:answers`).
     ("varlinkctl", "systemd"),
+    // A pool's layout, asked of OpenZFS's vdev properties. No package of
+    // Debian's: every image with a pool carries the OpenZFS the `zfs`
+    // module builds (decision 0054).
+    ("zpool", "openzfs"),
 ];
 
 #[test]

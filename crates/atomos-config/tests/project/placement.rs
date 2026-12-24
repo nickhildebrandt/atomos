@@ -200,19 +200,18 @@ impl Placing {
 
 /// The facts the model reads, each by a file that has it and a pool.
 const POOLED: &str = "networks:\n  - network: lan\nsleep: never\npools:\n  - name: tank\n    \
-                      disks: 1\n    mirrored: false\n";
+                      disks: 1\n";
 const ROUTER: &str = "networks:\n  - network: wan\n  - network: lan\n    role: provider\npools:\n  \
-                      - name: tank\n    disks: 1\n    mirrored: false\n";
+                      - name: tank\n    disks: 1\n";
 const DESK: &str = "networks:\n  - network: lan\nsleep: never\ndesktop:\n  users: [ada]\npools:\n  \
-                    - name: tank\n    disks: 1\n    mirrored: false\n";
+                    - name: tank\n    disks: 1\n";
 const SLEEPS: &str = "networks:\n  - network: lan\nsleep: allowed\npools:\n  - name: tank\n    \
-                      disks: 1\n    mirrored: false\n";
+                      disks: 1\n";
 const VIRTUAL: &str = "target: vm\nnetworks:\n  - network: lan\nsleep: never\npools:\n  - name: \
-                       tank\n    disks: 1\n    mirrored: false\n    capacity: 8GiB\n";
+                       tank\n    disks: 1\n    capacity: 8GiB\n";
 const MIRRORED: &str = "networks:\n  - network: lan\nsleep: never\npools:\n  - name: tank\n    \
                         disks: 2\n";
-const UNWRITTEN: &str = "networks:\n  - network: lan\npools:\n  - name: tank\n    disks: 1\n    \
-                         mirrored: false\n";
+const UNWRITTEN: &str = "networks:\n  - network: lan\npools:\n  - name: tank\n    disks: 1\n";
 const POOLLESS: &str = "networks:\n  - network: lan\nsleep: never\n";
 
 /// Verifies: REQ-PLANE-28. Technique: decision-table. Oracle: specification.

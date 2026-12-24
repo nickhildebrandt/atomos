@@ -5,7 +5,7 @@
 //! is there, empty and the right size, and what `zpool create` is to be
 //! given -- or why it is not to be created.
 //!
-//! `atomos-pools <pool> <disks> <mirrored|single> <internal|external>` is
+//! `atomos-pools <pool> <disks> <survives> <internal|external>` is
 //! what the pool's
 //! creating unit runs before it creates anything: it reads the disks it is
 //! shown and decides, and creates nothing itself. A partition is a member of
@@ -38,7 +38,7 @@
 //!   name and last had by this machine's host ID -- created here, the GUID
 //!   not kept before the start ended -- whose GUID is kept now;
 //! - `create <vdevs>`: every member is there and empty, and the pool is
-//!   created on them, laid out as [`layout`] lays it out.
+//!   created on them, laid out as [`laid_out`] lays it out.
 //!
 //! Anything else is said at the journal's error level and fails the unit:
 //! a member missing once [`PATIENCE`] has passed -- a pool is never created
@@ -49,7 +49,7 @@
 //! the GUID on.
 //!
 //! Once the pool is created, its unit gives the GUID `zpool` drew for it,
-//! `atomos-pools <pool> <disks> <mirrored|single> <internal|external>
+//! `atomos-pools <pool> <disks> <survives> <internal|external>
 //! <guid>`, which is kept before the pool is imported; and its import asks
 //! `atomos-pools <pool> <internal|external>` for the GUID kept and the
 //! members' devices, which it imports by and from, and by and from nothing
@@ -107,6 +107,7 @@ use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_hardware::redundancy::{self, Layout};
 use atomos_journal::message::pools::{
     POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER, POOL_NOT_ANSWERED,
 };
@@ -140,10 +141,10 @@ pub const LONGEST_POOL: usize = 32;
 /// least, `SPA_MINDEVSIZE`.
 pub const SMALLEST: u64 = 64 << 20;
 
-/// How far apart the members of a mirror may be in size, in bytes:
-/// `zpool create` refuses a mirror of disks further apart than that without
-/// `-f` (`ZPOOL_FUZZ`).
-pub const MIRRORED_APART: u64 = 16 << 20;
+/// How far apart the members of a mirror or a RAIDZ may be in size, in
+/// bytes: `zpool create` refuses such a device of disks further apart than
+/// that without `-f` (`ZPOOL_FUZZ`).
+pub const MEMBERS_APART: u64 = 16 << 20;
 
 /// How often the members are looked for while they are waited for.
 pub const AGAIN: Duration = Duration::from_secs(1);
@@ -169,17 +170,18 @@ pub fn member_of(name: &str) -> Option<(&str, u32)> {
         .then_some((pool, number))
 }
 
-/// The pool asked about: its name, how many disks it is to have, whether
-/// it is mirrored, and whether its members may be on disks anybody can take
-/// out -- as its creating unit gives them.
+/// The pool asked about: its name, how many disks it is to have, how many
+/// of them it survives, and whether its members may be on disks anybody can
+/// take out -- as its creating unit gives them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pool {
     /// Its name.
     pub name: String,
     /// How many members it has.
     pub disks: u32,
-    /// Whether every block is kept twice.
-    pub mirrored: bool,
+    /// How many of its disks it may lose and keep its data: the layout of
+    /// its members ([`Layout`]).
+    pub survives: u8,
     /// Whether its members may be on disks anybody can take out: the
     /// configuration's `external`, which the image carries signed (Q-370),
     /// and never the list on the ESP, which nothing signs.
@@ -200,8 +202,9 @@ fn carried(word: &str) -> Option<bool> {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "asked {0:?}; the ARC's most is written by `arc`, and the pool is asked about as `<name> \
-     <disks> <mirrored|single> <internal|external>`, that and the GUID it was created with, or \
-     `<name> <internal|external>`, the name at most 32 characters and between 1 and 64 disks"
+     <disks> <survives> <internal|external>`, that and the GUID it was created with, or \
+     `<name> <internal|external>`, the name at most 32 characters, between 1 and 64 disks and \
+     surviving from none to one less than its disks, three at most"
 )]
 pub struct Unasked(pub Vec<String>);
 
@@ -258,23 +261,23 @@ impl Pool {
     /// [`Unasked`] for arguments that ask about no pool.
     pub fn of(arguments: &[String]) -> Result<Self, Unasked> {
         let unasked = || Unasked(arguments.to_vec());
-        let [name, disks, kind, on] = arguments else {
+        let [name, disks, survives, on] = arguments else {
             return Err(unasked());
         };
         let external = carried(on).ok_or_else(unasked)?;
         let disks: u32 = disks.parse().map_err(|_| unasked())?;
-        let mirrored = match kind.as_str() {
-            "mirrored" => true,
-            "single" => false,
-            _ => return Err(unasked()),
-        };
-        if !named(name) || !(1..=64).contains(&disks) {
+        let survives: u8 = survives
+            .parse()
+            .ok()
+            .filter(|number: &u8| number.to_string() == *survives)
+            .ok_or_else(unasked)?;
+        if !named(name) || !(1..=64).contains(&disks) || survives > redundancy::most(disks) {
             return Err(unasked());
         }
         Ok(Self {
             name: name.clone(),
             disks,
-            mirrored,
+            survives,
             external,
         })
     }
@@ -469,40 +472,32 @@ pub fn verdict(pool: &Pool, hostid: u32, seen: &[Seen]) -> Verdict {
     let (least, most) = members.iter().fold((u64::MAX, 0), |(least, most), one| {
         (least.min(one.bytes), most.max(one.bytes))
     });
-    if pool.mirrored && most - least > MIRRORED_APART {
+    let layout = Layout::of(pool.disks, pool.survives);
+    if layout.survives() > 0 && most - least > MEMBERS_APART {
         return Verdict::Refused(format!(
-            "the members of the mirrored pool {name} are {least} to {most} bytes, and a mirror's \
-             disks are {MIRRORED_APART} bytes apart at most"
+            "the members of the pool {name}, {}, are {least} to {most} bytes, and the disks of \
+             a mirror or a RAIDZ are {MEMBERS_APART} bytes apart at most",
+            layout.said()
         ));
     }
     let devices: Vec<String> = members
         .iter()
         .map(|one| format!("/dev/{}", one.device))
         .collect();
-    Verdict::Create(layout(&devices, pool.mirrored))
+    Verdict::Create(laid_out(&devices, layout))
 }
 
-/// How the members `devices`, in their order, are laid out: mirrored, in
-/// mirrors of two -- an odd one out the pool's spare, which takes the place
-/// of a disk that fails -- so that every block is on two disks and every
-/// mirror is as wide as the next, which `zpool create` holds a pool to
-/// without `-f`; or not, each disk on its own.
+/// The members `devices`, in their order, as `zpool create` takes them
+/// for `layout`: each its own for a stripe, else after the word of their one
+/// top-level device -- `mirror`, or `raidz1` to `raidz3` -- so that the pool
+/// survives what it is asked to, every member in it and none left over.
 #[must_use]
-pub fn layout(devices: &[String], mirrored: bool) -> Vec<String> {
-    if !mirrored || devices.len() < 2 {
-        return devices.to_vec();
-    }
-    let mut out = Vec::new();
-    let (pairs, spare) = devices.as_chunks::<2>();
-    for pair in pairs {
-        out.push("mirror".to_owned());
-        out.extend(pair.iter().cloned());
-    }
-    if !spare.is_empty() {
-        out.push("spare".to_owned());
-        out.extend(spare.iter().cloned());
-    }
-    out
+pub fn laid_out(devices: &[String], layout: Layout) -> Vec<String> {
+    layout
+        .word()
+        .into_iter()
+        .chain(devices.iter().cloned())
+        .collect()
 }
 
 /// Where the machine shows its disks -- the kernel's block devices, and the

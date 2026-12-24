@@ -272,8 +272,8 @@ pub(crate) fn pooled_serving(fixture: &str) -> String {
 
 /// The flipped machine's pool, the pooled machine's: one disk, the
 /// installer's, holding the slots and the pool.
-const KEEPING_POOL: &str = "pools:\n  - name: data\n    capacity: 2GiB\n    disks: 1\n    \
-                            mirrored: false\nfile_cache: 50%\n";
+const KEEPING_POOL: &str =
+    "pools:\n  - name: data\n    capacity: 2GiB\n    disks: 1\nfile_cache: 50%\n";
 
 /// `project` with its plane on `machine`: a project whose machine offers a
 /// service of its own is managed, and its one atomos Management Plane runs
@@ -338,8 +338,8 @@ pub(crate) fn flipped_kept(fixture: &str) -> String {
 pub(crate) fn kept_encrypted(fixture: &str) -> String {
     edited(
         fixture,
-        "    mirrored: false\n",
-        "    mirrored: false\n    encrypted: true\n",
+        "    disks: 1\n",
+        "    disks: 1\n    encrypted: true\n",
     )
 }
 

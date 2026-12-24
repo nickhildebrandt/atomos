@@ -39,7 +39,7 @@ machines:
 fn member(address: &str) -> String {
     format!(
         "target: vm\nnetworks:\n  - network: lab\n    address: {address}\n\
-         pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
+         pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
          encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
          pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the disk on redundant storage\n"
     )

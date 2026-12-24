@@ -1,0 +1,17 @@
+# Five disks written to survive one, for room: a weakening of the table's
+# two, held until acknowledged -- RAIDZ1 of five.
+pools:
+  - name: data
+    disks: 5
+    survives: 1
+    datasets:
+      - name: db
+        path: /srv/db
+acknowledge:
+  - warning: pool-redundancy-lowered
+    subject: data
+    digest: bc6247089ae05f2c5cef0236e06b02db5e0e77de6b84db8f7fdfcf03ebf838f5
+    because: a fourth disk's room for the database; the site's hub keeps its backup
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the site's hub pulls the database's dumps every night

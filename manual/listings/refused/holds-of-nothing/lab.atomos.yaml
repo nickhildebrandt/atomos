@@ -18,6 +18,5 @@ file_cache: 50%
 pools:
   - name: tank
     disks: 1
-    mirrored: false
     capacity: 32GiB
     holds: []
