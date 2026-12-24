@@ -135,6 +135,11 @@ pub enum Work {
     /// a time on a quiet machine reserved for it, by the driver's own
     /// program ([`crate::budgets`]).
     Budgets,
+    /// The candidate of Rust's next release installed in a toolchain home
+    /// of its own, held to the toolchain snapshot's record of it, and the
+    /// feature tier, or the one [`crate::candidate::TIER`] names, run under
+    /// it ([`crate::candidate`]).
+    Candidate,
 }
 
 impl Work {
@@ -318,6 +323,10 @@ impl Job {
                     self.id()
                 );
             }
+            Work::Candidate => "the candidate of Rust's next release installed in a toolchain \
+                                home of its own and held to its record, and the feature tier, \
+                                or the one ATOMOS_CANDIDATE_TIER names, run under it"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -471,6 +480,13 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         },
         Stage::Mutation => Need {
             build: Some("target/mutants-tmp"),
+            ..whole
+        },
+        // The feature tier whole, under another compiler, into a target
+        // directory of its own (crate::candidate): the machine's, as a
+        // whole run of the tier takes it.
+        Stage::Candidate => Need {
+            build: Some(crate::candidate::HOME),
             ..whole
         },
     }
@@ -704,6 +720,9 @@ fn jobs_of(
             Work::Budgets,
             need_of(stage, tier, machine),
         )],
+        // The driver's alone: the candidate installed and held to its
+        // record, and the tier run under it.
+        Stage::Candidate => vec![job("tree", Work::Candidate, need_of(stage, tier, machine))],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -870,11 +889,10 @@ impl Plan {
                     said,
                     "  {:wide$}  {}",
                     stage.word(),
-                    if tiers.is_empty() {
-                        "in no tier: the router's VM runs it, by its name".to_owned()
-                    } else {
-                        format!("run in: {}", tiers.join(", "))
-                    },
+                    stage.named_by().map_or_else(
+                        || format!("run in: {}", tiers.join(", ")),
+                        |named| format!("in no tier: {named}")
+                    ),
                 );
             }
         }
@@ -907,11 +925,9 @@ pub fn listed() -> String {
             said,
             "  {:<12} {}",
             stage.word(),
-            if tiers.is_empty() {
-                "none: the router's VM runs it, by its name".to_owned()
-            } else {
-                tiers.join(" ")
-            }
+            stage
+                .named_by()
+                .map_or_else(|| tiers.join(" "), |named| format!("none: {named}"))
         );
     }
     said
@@ -923,7 +939,7 @@ mod tests {
 
     use super::{
         Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, gibibytes, jobs_of, listed,
-        need_of, plan,
+        need_of, own, plan,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -966,7 +982,8 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 17);
+        assert_eq!(planned.left_out.len(), 18);
+        assert_eq!(planned.left_out.last(), Some(&Stage::Candidate));
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -1040,6 +1057,33 @@ mod tests {
         }
         let commit = plan(&Asked::default(), &large, Inputs::default());
         assert!(commit.left_out.contains(&Stage::Replay));
+        // The candidate's one job, named alone: the driver's own, in a
+        // target directory of its own, and a program of its own.
+        let candidate = plan(
+            &Asked {
+                stages: vec![Stage::Candidate],
+                ..Asked::default()
+            },
+            &large,
+            Inputs::default(),
+        );
+        let [tree] = candidate.jobs.as_slice() else {
+            panic!("{:?}", candidate.jobs);
+        };
+        assert_eq!(
+            (tree.id(), &tree.work),
+            ("candidate/tree".to_owned(), &Work::Candidate)
+        );
+        assert_eq!(
+            tree.does(),
+            "the candidate of Rust's next release installed in a toolchain home of its own and \
+             held to its record, and the feature tier, or the one ATOMOS_CANDIDATE_TIER names, run \
+             under it, the driver's own program: cargo xtask job candidate/tree"
+        );
+        // Run as a job of its own by the driver's own program.
+        assert!(tree.work.is_own());
+        assert_eq!(own("candidate/tree", &[]), Some(Work::Candidate));
+        assert_eq!(tree.need.build, Some(crate::candidate::HOME));
     }
 
     #[test]

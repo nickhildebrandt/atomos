@@ -59,6 +59,18 @@ pub const INPUTS: &[Input] = &[
                  they take as affected (default: where the branch parted from develop)",
     },
     Input {
+        name: "ATOMOS_CANDIDATE_TIER",
+        reason: "a candidate of Rust's next release held to more than the feature tier",
+        effect: "the tier the candidate stage runs under the candidate: feature or release \
+                 (default: feature)",
+    },
+    Input {
+        name: "ATOMOS_CI_BUILD_BASE",
+        reason: "a run under the candidate of Rust's next release, which the candidate stage \
+                 starts in a home of its own",
+        effect: "where coverage's and the replay's own builds go in place of the checkout's root",
+    },
+    Input {
         name: "ATOMOS_DISTRO_IMAGES",
         reason: "a machine whose /var/tmp has no room for the distributions' images",
         effect: "where the release tier's installations on other distributions keep their \
