@@ -107,7 +107,8 @@ The porting record lists them, F-1 to F-10.
      `atomos_shell_v1`'s server side in `atomos-wayland` and its client
      side in `atomos-shell` and the protocol's tests from the one XML file,
      at compile time, as `wayland-protocols` is generated; nothing of it is
-     linked. This is not the design: the owner decided on 2026-12-21 that
+     linked. This is not the design: the owner decided on 2026-12-21
+     (D-20261221-0749) that
      protocol code is never generated at build time, but once, by atomos's
      own generator, and checked in (roadmap M22.74, block waylandgen). Until
      that block lands, these invocations are the debt it removes, and

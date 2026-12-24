@@ -1779,7 +1779,7 @@ own test.
   Preferences: how a view draws what it shows -- a graph's scale, its
   curves, a chart stacked -- is the view's, in its view options. The
   dialog is `Program::preferences`, shown by `app.preferences` (`Ctrl+,`).
-- **R23.11 Help** (the owner, 2026-12-20). There is no Help app. The one
+- **R23.11 Help** (the owner, 2026-12-20; F1 to the program in a terminal, 2026-12-22, D-20261222-0425). There is no Help app. The one
   atomos manual is the only documentation, and each app has its page,
   `manual/src/desktop/<app>.md`, named by `Program::manual`. F1 and the
   menu's Help open that page of the manual installed on the machine (a

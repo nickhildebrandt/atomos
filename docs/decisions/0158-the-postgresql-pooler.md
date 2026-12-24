@@ -15,7 +15,7 @@ transaction at a time, their state carried, the catalogue judged -- and the
 commit-timestamp fence's decision (`atomos-pooler`), held to PostgreSQL 17
 itself and fuzzed. Not built: the program that runs the engine, its sockets
 and its identity, the switchover and the failover, which are roadmap
-M5.136 to M5.149 · **Amends:** roadmap M5.29 (its `pg_xact_status`
+M5.136 to M5.149; in the owner's register D-20261220-2244 (the owner, 2026-12-20 22:44) · **Amends:** roadmap M5.29 (its `pg_xact_status`
 resolution is unsafe as written and is not built), M5.86, M5.90 and
 M16.9; M5.102 was amended to the same end by Q-606 · **Paragraphs:** §5, §7
 

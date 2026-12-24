@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-22 · **Status:** amended; accepted (the owner, by voice,
 2026-12-22: "login 1" and "login 4", the project-wide password policy, and
-console and graphical login equally strict; block passwordpolicy);
+console and graphical login equally strict; block passwordpolicy; in the owner's
+register D-20261222-0359, 2026-12-22 03:59);
 **amended 2026-12-23** (block tonightrecords): the way in when the daemon
 is down and two administrator keys on record, the owner's evening item 9.1
 (2026-12-22 ~20:47), and a second key of the same person counting (his

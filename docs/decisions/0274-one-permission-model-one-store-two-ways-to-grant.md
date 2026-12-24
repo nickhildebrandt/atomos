@@ -5,7 +5,7 @@
 ~12:45, secrets as one of the resources; amended by the owner, voice
 2026-12-22 ~22:29 and ~22:31: on a machine with persons the person at it
 alone allows, and no project sets or presupposes a person's privacy;
-roadmap M22.173 to M22.175) ·
+roadmap M22.173 to M22.175); in the owner's register D-20261222-0416 (the owner, 2026-12-22 04:16) ·
 **Paragraphs:** §3, §5, §12 · rulebook R18.6, R18.7, R21.2, R21.5, R22.14,
 R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0201](0201-the-location-service.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
