@@ -102,107 +102,101 @@ fn keys_that_are_not_keys_are_rejected() {
     }
 }
 
-#[test]
-fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
-    // The server accepts Ed25519 and RSA with SHA-2. A key the check passed
-    // and sshd then refused would be a login that fails on the machine, with
-    // nothing at build time saying why.
-    for refused in [
-        "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=",
-        "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
-    ] {
-        let invalid = expect_invalid(&format!(
-            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {refused:?}\n"
-        ));
-        assert!(
-            invalid
-                .problem
-                .contains("a key type sshd on this machine is told not to accept"),
-            "for {refused}: {}",
-            invalid.problem
-        );
-        assert!(
-            invalid.remedy.contains("ssh-keygen -t ed25519"),
-            "{}",
-            invalid.remedy
-        );
-    }
-}
-
-/// An RSA key of 2048 bits and one of 3072, as `ssh-keygen` made them.
-const RSA_2048: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDbSoGj0TYRfRlZ128MBppPBHFMKdrPC2wuPeUmDAMn1xFmGb1bwD0ZCjDIrkyZh5YnkBSiCXnfrYILyi1pkwNz1nZk04zAV+pNlaYw58/Yn8zs+M+UT2XW8rv7+0M0gVz2n26h0Ipw7qkNfb+FXePESUc6+WssQLBx2vEVu+ImVpSUFTv8QreG/8g3y0AdR5TnvYCAMn+60UPrvEIpfZ/CQxzZj9G9WxXWdVGrq3xDTikUTXlcU6fVEbVFBZj0ZkMr9NPZKYPttRZzDojrTKTkTcvWihpdfNhrnIMTVliqk1pUsY6OcBVEFluAwYM8uG262krtYrFmRO1dII16sotd short@example";
-
+/// An RSA key of 3072 bits, as `ssh-keygen -t rsa -b 3072` made it: as long
+/// as the BSI asks of RSA, and refused all the same.
 const RSA_3072: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDFHunt468J1JRLcWk/Ue1ZBhMNkOUCyPwYNaWTrAhIKDAtAyXMPLajrdRWiPoFMqNKyo9LIwufCEQU8DKdpButRZCqtrityj9/amW7rzzqfUHN/xl1z05WnVYkWZDZtPiQaHU9swhw76gDhjKuRnbsSpjcm0daOqsSKPcw852gALzDGeCgY2qhuuRO9J6CrwWg69r/hxWgWUwpRjBdrKvxlJTsIYUw3Chkzi9tSi6HxEyUm4r77q4NHYbjt8D6i6QX2wm3RATOs6LQ1yE5iElSZ1GAqiCfb85hpYmZrxOJ0PkYG+Tdnmy3CfBPn6p9+vEThWDy0hnr6yezqmz4Uy3sKFmuUAOZfR4ACJi0pnfQCqoLOBgJ678OM1XPk51lXtQjo10kk6enpS8phhGhydUrZENse3Hd2f10jKjGLNHlPgGOzkE6fohjTQuo6fmA5OMWB32SQElGTe7roV2TcWUCJnJWolIT4wXj2h23iBG4Xv2P4tVLJIWVULW7Kuwgbd8= long@example";
 
+/// The machine's file granting `nick` the one key `key`, on its ninth
+/// line.
+fn the_machine_granting(key: &str) -> String {
+    format!(
+        "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    \
+         - user: nick\n      keys:\n        - {key:?}\n"
+    )
+}
+
+/// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
+///
+/// Over the key types OpenSSH writes in a .pub file: each type sshd on the
+/// machine is told to refuse is a partition of its own, refused at its line
+/// (the file's ninth) with its own reason -- RSA's naming the owner's
+/// decision of 2026-12-24 -- and with the two ways that do sign in and the
+/// commands that make them. A key the check passed and sshd then refused
+/// would be a login that fails on the machine, with nothing at build time
+/// saying why.
 #[test]
-fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_length() {
-    // sshd on the machine refuses it (`RequiredRSASize 3072`): refused here
-    // first, with its length and what to make instead.
-    let granted = |key: &str| {
-        format!(
-            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
-        )
-    };
-    let invalid = expect_invalid(&granted(RSA_2048));
-    assert_eq!(invalid.field, "ssh.users.keys");
-    assert!(
-        invalid.problem.contains("an RSA key of 2048 bits"),
-        "{}",
-        invalid.problem
-    );
-    assert!(
-        invalid.remedy.contains("ssh-keygen -t rsa -b 4096"),
-        "{}",
-        invalid.remedy
-    );
-    // Bodies that are not an RSA key, under RSA's name: an Ed25519 key's,
-    // which is base64 of another type; one that is not whole base64; one
-    // with more padding than base64 has.
-    for body in [
-        "AAAAC3NzaC1lZDI1NTE5AAAAIOwGdMk1zxzW4kpdvTSxQkrHpz5bb4iRl8gz8ZNkoub1",
-        "AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse",
-        "AAAAAAAAAAAA====",
+fn every_key_type_but_ed25519_s_two_is_refused_at_its_line_with_why_and_what_signs_in() {
+    for (key, why) in [
+        (
+            RSA_3072,
+            "an RSA key, which atomos does not take for signing in",
+        ),
+        (
+            "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=",
+            "an ECDSA key on P-256",
+        ),
+        (
+            "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQ=",
+            "an ECDSA key on P-384",
+        ),
+        (
+            "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjE=",
+            "an ECDSA key on P-521",
+        ),
+        (
+            "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
+            "a security key's ECDSA key on P-256",
+        ),
+        ("ssh-dss AAAAB3NzaC1kc3MAAACBAP", "a DSA key"),
     ] {
-        let invalid = expect_invalid(&granted(&format!("ssh-rsa {body}")));
+        let invalid = expect_invalid(&the_machine_granting(key));
+        assert_eq!(
+            (invalid.field.as_str(), invalid.location.line),
+            ("ssh.users.keys", 9),
+            "for {key}"
+        );
         assert!(
-            invalid.problem.contains("not an RSA public key"),
-            "{body}: {}",
+            invalid.problem.starts_with(why),
+            "for {key}: {}",
             invalid.problem
         );
-    }
-}
-
-#[test]
-fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
-    // Granted, as a key on an account has to be: the ssh block names it --
-    // and one of 4096, whose body ends in two characters of padding.
-    for key in [RSA_3072, RSA_4096] {
-        let source = format!(
-            "users:\n  - name: nick\n    service: false\nnetworks:\n  - network: lan\n\
-             ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
+        assert_eq!(
+            invalid.remedy,
+            "sign in with an Ed25519 key, made with `ssh-keygen -t ed25519`, or with a FIDO2 \
+             security key's Ed25519 key (`sk-ssh-ed25519`), made with `ssh-keygen -t \
+             ed25519-sk`, and give its .pub line here",
+            "for {key}"
         );
-        if let Err(error) = on(LAN, &source) {
-            panic!("{key} was refused: {}", atomos_error::said(&error));
-        }
+        assert_eq!(
+            invalid.expected,
+            "one of ssh-ed25519, sk-ssh-ed25519@openssh.com, then a base64 body"
+        );
     }
+    let rsa = expect_invalid(&the_machine_granting(RSA_3072));
+    assert!(
+        rsa.problem.ends_with(
+            "whoever has an RSA key makes a new one (the owner's decision of 2026-12-24, \
+             D-20261224-0120-6)"
+        ),
+        "{}",
+        rsa.problem
+    );
 }
 
-/// RSA keys of 3070 bits, whose modulus has no zero byte in front of it as a
-/// key of a multiple of eight has, and of 4096, as `ssh-keygen` made them.
-const RSA_3070: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgDYrm9kLBFglvhFYLda7iISOmagbWfBL9VYS5320uzhuUP9nWPYqAG8ZCqlF+vsTe3A7IeHjTYU8MB1a7iG2Vd0+9GMecYiJGVT6ZpD3UqBBsJ0qcN7Y4Fo+0u+A9PeergT17QUhsKZzmHhft2yax08Hg8yCHwSGOyKJxK9sASI8K5ZZ4GNliCA+fnwkGi2vPkqOgbIyfqvxOnWlZZEsZJ+ZHo2VEYOcBLy+VmzMp1FUP6qiBGJc0g7+2ntVZJK5wyBh8km9SJycUn36dd76UBbJ4KPOxW4kpucDpOacaOugvxEG1iSNvPSux2Yhp/HCMyVnqHPhG9BFtth/ohKJd/Qj09FJk6L6i+hb8p90yGAsucNAnEBTtIiso5oXFwMQaE8r3wCvPRlmgT+2FCloh3Gjsz5W63PPiRuLQvfhveEefID/w1AfFzLS9pV8CUw7bpP0srQkD+2EZPmLfa9x7hndGbgnP+Anr1ySYnuCKwuXjaULigroRlQe+hPxrWg+yw== odd@example";
-
-const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW/dSnLBFS2JZVBY6GBKz8Nt/Q6cv9zxGqju0yN9iMasjkAjHbLk9oEWML+HbxoWrqni6UDyrK7XiEmSmvaZOuNGwAeCuRspeuxFZ+plCLyxY2WI3vH7A68DluHvX5IWejv1EeKLPnVsPUY+1CuO8gKL4I/B1fmtSoyh9FrXc5tlcuhTlstxl3G5i5mKo+Lc+gwHV95rheCDStmHtUoMnyy3M51uByVeE79aizsLfwCyLYIKro194cwLtunrfMVxwM1m0OSRVWXTsfj42ZFbCbwaxt4p2flfIBe+++48AUG5JveM1YmRVzhSyFGDHBIe0hRbyPS8HcwUacJ+EwOE2Kd0z05LR0MNLX95husvagc4txYdfG2XAQ81zlvyws6w77sSs8PlsKIG6IgfcAFeUp4h7YS2h8g2KPzQTBwUZ7r8JAPm5e/zf9XifZ9Y7seP6tml6F064VxppIqHaOKSWu5qc37lMpRt5xjL24FEXnxQuJcvDCoHw6/7aufIcpr8S1a7CkRlm8/EkokLegfSoOKfsuw9nksgWpQ6l+EHw7YgLX4VbLfqNu8kmxahVWJ0kc9OFgtzrc35bnRC7Fr/hFlunCce7uqI9dwn7qPAMvlN24+z2Vqt7VyH1ilUOUAuIb+M5dA5XzsHvnOWIA9t5N02kPuw== four@example";
-
+/// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
+///
+/// The accepted partition beside the refused ones above: the same grant,
+/// an Ed25519 key as a .pub file holds it.
 #[test]
-fn an_rsa_key_s_length_is_counted_to_the_bit() {
-    let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {RSA_3070:?}\n"
-    ));
-    assert!(
-        invalid.problem.contains("an RSA key of 3070 bits"),
-        "{}",
-        invalid.problem
+fn an_ed25519_key_signs_in() {
+    let source = format!(
+        "users:\n  - name: nick\n    service: false\nnetworks:\n  - network: lan\n\
+         ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - \
+         {EXAMPLE_KEY:?}\n"
     );
+    if let Err(error) = on(LAN, &source) {
+        panic!("{}", atomos_error::said(&error));
+    }
 }
 
 #[test]

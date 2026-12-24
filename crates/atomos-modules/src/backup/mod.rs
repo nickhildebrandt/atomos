@@ -140,6 +140,13 @@ fn pulled_at(days: u64) -> String {
     }
 }
 
+/// What the machine `config` describes is to the backup where this module
+/// serves it -- and installs OpenSSH's server for its endpoint: a machine
+/// with a vault, which gives its units their keys.
+pub(crate) fn served(config: &Config) -> Option<&atomos_config::schema::backup::Backup> {
+    config.backup.as_ref().filter(|_| config.vault.is_some())
+}
+
 /// The module.
 #[derive(Debug)]
 pub struct Backup;
@@ -154,7 +161,7 @@ impl Module for Backup {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let Some(backup) = config.backup.as_ref().filter(|_| config.vault.is_some()) else {
+        let Some(backup) = served(config) else {
             return Ok(Vec::new());
         };
         let mut step = apt::installing(
