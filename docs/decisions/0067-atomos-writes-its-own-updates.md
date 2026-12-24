@@ -104,6 +104,12 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 > the real init: it still starts the machine again a minute after a failed
 > start on trial, and tells the kernel to start it again after a panic.
 
+> **Amended 2026-12-23** ([decision 0327](0327-who-acts-on-the-service-manager.md)):
+> the rule below for the updater's `/run` -- "an empty `/run` of its own
+> rather than a list of sockets taken away" -- is every case of root's that
+> may open a local socket, written by the unit module whatever its caller
+> says.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

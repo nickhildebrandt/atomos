@@ -174,8 +174,8 @@ fn receiver() -> Service {
     service.after = vec![KEYRING_UNIT.to_owned()];
     service.credentials = vec![(RECEIVER_KEY.to_owned(), GIVE.to_owned())];
     service.own_run = Some(vec![Shown {
-        path: SOCKETS.to_owned(),
         needed: true,
+        ..Shown::read(SOCKETS)
     }]);
     service.limits.time = Some(A_PUSH.to_owned());
     service.limits.memory = Some(RECEIVER_MEMORY.to_owned());
@@ -249,10 +249,7 @@ fn slot_writer(slot: &'static str) -> Service {
             atomos_brake::clock::DIRECTORY,
         ]
         .into_iter()
-        .map(|path| Shown {
-            path: path.to_owned(),
-            needed: false,
-        })
+        .map(Shown::read)
         .collect(),
     );
     service.writable = vec!["/efi".to_owned()];
@@ -359,10 +356,7 @@ fn reporter() -> Service {
         answers: Answers::OverTheConnection,
     });
     service.after = vec![FLOOR.to_owned()];
-    service.own_run = Some(vec![Shown {
-        path: atomos_image::floor::DIRECTORY.to_owned(),
-        needed: false,
-    }]);
+    service.own_run = Some(vec![Shown::read(atomos_image::floor::DIRECTORY)]);
     service.limits.time = Some("1min".to_owned());
     service
 }

@@ -66,14 +66,6 @@ use atomos_keyring::{
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
-/// Where the answer to a question for the passphrase comes to: the keyring's
-/// runtime directory, which only root may enter -- and its sockets.
-const PRIVATE: &str = "/run/atomos-keyring";
-
-/// Where the early unit answers a question for the passphrase: its runtime
-/// directory, which only root may enter.
-const EARLY_PRIVATE: &str = "/run/atomos-early";
-
 /// What a person is asked, for the vault and for the early key alike: the
 /// one passphrase that opens both.
 const ASKED: &str = "atomos: the passphrase of this machine's vault";
@@ -253,7 +245,7 @@ fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize
             early: Path::new(early::SOCKET),
             tpm: Tpm::running(),
         },
-        || asked(Path::new(ask::QUESTIONS), Path::new(PRIVATE)),
+        || asked(Path::new(ask::QUESTIONS)),
         &status,
     )?;
     let entries = Vault::names(&written).map_or_default(|names| names.len());
@@ -356,9 +348,10 @@ fn from_the_tpm(
 }
 
 /// Asks the password agents watching `questions` for the passphrase, its
-/// answer coming to a socket in `private`: none where asking was given up.
-fn asked(questions: &Path, private: &Path) -> Result<Option<SecretBox<str>>, std::io::Error> {
-    Ok(match ask::ask(questions, private, ASKED)? {
+/// answer coming to a socket beside the question: none where asking was
+/// given up.
+fn asked(questions: &Path) -> Result<Option<SecretBox<str>>, std::io::Error> {
+    Ok(match ask::ask(questions, ASKED)? {
         ask::Answer::Given(passphrase) => Some(passphrase),
         ask::Answer::Withdrawn => None,
     })
@@ -453,7 +446,7 @@ fn early_unlocked(
     (socket, until): (&Path, std::time::Instant),
 ) -> ExitCode {
     let given = early_giving((way, sealed, carried), (credentials, opened), || {
-        asked(Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE))
+        asked(Path::new(ask::QUESTIONS))
     })
     .and_then(|giving| early_given(giving, socket, systemd, until));
     match given {
@@ -1131,12 +1124,10 @@ mod tests {
     #[test]
     fn the_password_agents_answer_or_withdraw_the_question_asked() {
         let at = directory();
-        let (questions, private) = (at.path().join("questions"), at.path().join("private"));
-        for made in [&questions, &private] {
-            std::fs::create_dir(made).expect("made");
-        }
+        let questions = at.path().join("questions");
+        std::fs::create_dir(&questions).expect("made");
         let playing = crate::ask::tests::agent(questions.clone(), vec![b"+right\0".to_vec()]);
-        let answer = asked(&questions, &private).expect("asked");
+        let answer = asked(&questions).expect("asked");
         assert_eq!(
             answer.as_ref().map(SecretString::expose_secret),
             Some("right")
@@ -1147,7 +1138,7 @@ mod tests {
             "{question}"
         );
         let playing = crate::ask::tests::agent(questions.clone(), vec![b"-".to_vec()]);
-        assert!(asked(&questions, &private).expect("asked").is_none());
+        assert!(asked(&questions).expect("asked").is_none());
         playing.join().expect("the agent");
     }
 
