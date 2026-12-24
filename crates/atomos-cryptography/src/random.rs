@@ -175,6 +175,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_draw_up_to_a_bound_keeps_to_it_and_every_unit_draw_below_one(
             seed in proptest::num::u64::ANY,

@@ -153,7 +153,7 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
     let (mut machine, port, root) = started_at_its_clock(&at, &own, FIRST, &set_aside);
     let fired = as_root(port, &root, &fired());
     eprintln!("the first start, once the scrub fired:\n{fired}");
-    let first = Reading::of(&fired);
+    let first = TimerState::of(&fired);
     assert!(
         first.last / 1_000_000 >= APRIL && first.fired() == 1 && first.made_up() == 0,
         "the scrub did not fire once at its moment, and only then, on the first start:\n{fired}"
@@ -165,7 +165,7 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
     let (mut machine, port, root) = restarted(&at, &own, SECOND, &set_aside, MADE_UP);
     let said = as_root(port, &root, &readings());
     eprintln!("the second start, after two moments missed:\n{said}");
-    let second = Reading::of(&said);
+    let second = TimerState::of(&said);
     assert!(
         second.made_up() == 1 && second.fired() == 1,
         "the run missed while the machine was off was not made up once, as the timer \
@@ -200,7 +200,7 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
     let (mut machine, port, root) = restarted(&at, &own, THIRD, &set_aside, TIMERS_STARTED);
     let said = as_root(port, &root, &readings());
     eprintln!("the third start, nothing missed:\n{said}");
-    let third = Reading::of(&said);
+    let third = TimerState::of(&said);
     assert_eq!(
         third.last, second.last,
         "the last trigger was not kept across the start:\n{said}"
@@ -389,7 +389,7 @@ fn fired() -> String {
 
 /// The values a [`readings`] script printed.
 #[derive(Debug)]
-struct Reading {
+struct TimerState {
     /// The timer's last trigger, in microseconds since 1970; 0 for none.
     last: u64,
     /// The timer's next moment, in microseconds since 1970.
@@ -413,7 +413,7 @@ struct Reading {
     started: u64,
 }
 
-impl Reading {
+impl TimerState {
     /// The values `said` holds, each by its name at the start of its line.
     fn of(said: &str) -> Self {
         let value = |name: &str| {

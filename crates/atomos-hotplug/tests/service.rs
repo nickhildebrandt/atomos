@@ -842,6 +842,7 @@ fn step() -> impl proptest::strategy::Strategy<Value = Step> {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-11, REQ-PERIPHERAL-18. Technique: property, state-transition. Oracle: specification.
     /// Locks, unlocks, restarts, plugs, unplugs and plugs again, in any
     /// order: after the rounds each announcement brings, every device works

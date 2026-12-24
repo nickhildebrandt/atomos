@@ -28,7 +28,7 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_signer::admission::{ADMISSIONS, Admissions};
@@ -37,7 +37,7 @@ use crate::account::{self, Account};
 use crate::systemd::{self, Kind, Listening, Network, Pids, Restart, Service, TpmRole, User};
 
 /// The name the build log uses.
-pub const ID: &str = "signer";
+pub const ID: ModuleId = ModuleId::new("signer");
 
 /// Debian's packages of the libraries the program is linked against, beside
 /// the C library: the TPM Software Stack -- ESAPI, its response codes and
@@ -127,7 +127,7 @@ pub fn install(image: &mut Rootfs, step: &Step, admissions: &Admissions) -> Resu
         .write(ADMISSIONS, admissions.written().as_bytes(), 0o644)
         .map_err(|error| Error::tree(ID, "the signer's admissions", error))?;
     account::install(image, &Account::service(atomos_signer::USER))?;
-    systemd::install(image, &service())?;
+    systemd::install(image, ID, &service())?;
     systemd::hold_the_pcr_barrier(image, step)
 }
 
@@ -138,7 +138,7 @@ pub fn install(image: &mut Rootfs, step: &Step, admissions: &Admissions) -> Resu
 pub struct SignerModule;
 
 impl Module for SignerModule {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -173,7 +173,7 @@ mod tests {
     /// The step a module installs the signer by: its libraries installed.
     fn step() -> Step {
         crate::apt::installing(
-            Step::new("test", "Install the signer", crate::limits::INSTALLS),
+            Step::new(super::ID, "Install the signer", crate::limits::INSTALLS),
             LINKS.iter().copied(),
         )
     }
@@ -205,7 +205,7 @@ mod tests {
         use atomos_modulekit::build::Build;
         use atomos_modulekit::module::Module as _;
 
-        assert_eq!(SignerModule.id(), "signer");
+        assert_eq!(SignerModule.id().word(), "signer");
         let mut image = Rootfs::new();
         let refused = SignerModule
             .run(
@@ -337,7 +337,7 @@ mod tests {
         let mut image = Rootfs::new();
         let refused = install(
             &mut image,
-            &Step::new("test", "Install nothing", crate::limits::INSTALLS),
+            &Step::new(super::ID, "Install nothing", crate::limits::INSTALLS),
             &admitted(),
         )
         .expect_err("refused");

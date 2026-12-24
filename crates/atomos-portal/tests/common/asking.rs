@@ -16,6 +16,7 @@ use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::call::{self, PATH};
 use atomos_portal::caller;
 use atomos_portal::handle::{self, Ended, Objects};
@@ -51,7 +52,13 @@ pub(crate) fn asking(bus: &Bus, telling: Telling) -> JoinHandle<()> {
     let mut connection = bus.connect();
     handle::follow(&mut connection, PATIENCE).expect("departures followed");
     assert_eq!(
-        connection.request_name(NAME, 4, PATIENCE).expect("asked"),
+        connection
+            .request_name(
+                const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
+                4,
+                PATIENCE,
+            )
+            .expect("asked"),
         1,
         "the portal holds its name"
     );

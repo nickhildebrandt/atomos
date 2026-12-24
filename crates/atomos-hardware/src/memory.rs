@@ -113,6 +113,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// The share of any memory is never more than the memory, and is
         /// the share of it, rounded down: within a hundredth of a byte
         /// times the share of being exact.

@@ -90,6 +90,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: an integer is written in its one shortest form,
         /// whatever leading zeros it is handed with. Technique: property
         /// over its bytes and a run of zeros before them. Oracle: the

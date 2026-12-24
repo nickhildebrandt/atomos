@@ -727,7 +727,11 @@ fn fresh_from_the_cache(work: &Path) {
     assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
     assert!(built.report.reused.is_empty(), "{:?}", built.report);
     assert!(
-        built.manifest.steps.iter().all(|step| !step.from_cache),
+        built
+            .manifest
+            .steps
+            .iter()
+            .all(|step| !step.outcome.from_the_cache()),
         "{:?}",
         built.manifest.steps
     );
