@@ -47,6 +47,7 @@ mod attributes;
 mod binaries;
 mod catalogue;
 mod change;
+pub mod character_database;
 pub mod commits;
 pub mod cryptography;
 mod data_places;
@@ -506,6 +507,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     lock::RULE,
     markers::RULE,
+    character_database::RULE,
     records::RULE,
     places::RULE,
     accuracy::RULE,
@@ -795,6 +797,7 @@ mod tests {
         "C-WAITS-1",
         "R22.61",
         "C-COMMIT-1",
+        "C-UNICODE-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",
         "C-ACCURACY-1",
