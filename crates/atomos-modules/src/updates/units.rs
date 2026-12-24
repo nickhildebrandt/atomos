@@ -1849,13 +1849,7 @@ mod tests {
                 "{kept}: {units:?}"
             );
         }
-        for absent in [
-            "push",
-            "report",
-            "receive",
-            BRAKE_CLOCK,
-            "sockets.target",
-        ] {
+        for absent in ["push", "report", "receive", BRAKE_CLOCK, "sockets.target"] {
             assert!(
                 !units.iter().any(|path| path.contains(absent)),
                 "{absent}: {units:?}"
