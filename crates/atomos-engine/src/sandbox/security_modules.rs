@@ -41,7 +41,7 @@ pub(super) fn refusers(
         Some(profile) if profile.contains(':') => {}
         Some("unconfined" | "unprivileged_userns") | None if restricting => said.push_str(
             "; AppArmor may restrict them here (Ubuntu): the profile atomos ships allows it one \
-             (docs/cli.md, \"Ubuntu\")",
+             (the atomos Manual, \"Requirements\", \"Ubuntu's restriction of user namespaces\")",
         ),
         Some("unconfined" | "unprivileged_userns") | None => {}
         Some(profile) => {
@@ -84,7 +84,8 @@ pub(super) fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) 
          is one. The supported way is the AppArmor profile atomos ships, which allows it the \
          user namespace for its sandbox alone: install it as /etc/apparmor.d/atomos, with atomos \
          at {INSTALLED}, where root alone writes it, and load it with `apparmor_parser -r \
-         /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
+         /etc/apparmor.d/atomos` as root (the atomos Manual, \"Requirements\", \"Ubuntu's \
+         restriction of user namespaces\")"
     ))
 }
 
@@ -115,7 +116,8 @@ pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Er
             "atomos runs under its AppArmor profile, and the programs it runs could not be put \
              under {SANDBOXED}: {why}. The profile installed is older than this atomos: install \
              packaging/apparmor/atomos again as /etc/apparmor.d/atomos and load it with \
-             `apparmor_parser -r /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
+             `apparmor_parser -r /etc/apparmor.d/atomos` as root (the atomos Manual, \
+             \"Requirements\", \"Ubuntu's restriction of user namespaces\")"
         ),
     };
     match profile {
@@ -149,7 +151,8 @@ pub(super) fn only_the_inside(current: &Path, inside: bool) -> Result<(), Error>
             "atomos runs under the AppArmor profile {SANDBOX}, which is its sandbox's alone: \
              under it, atomos starts nothing but the inside of a sandbox, as a build starts it, \
              since what else it ran there would hold the user namespace the profile lends the \
-             sandbox (docs/cli.md, \"Ubuntu\")"
+             sandbox (the atomos Manual, \"Requirements\", \"Ubuntu's restriction of user \
+             namespaces\")"
         ),
     })
 }

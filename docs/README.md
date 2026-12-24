@@ -19,8 +19,7 @@ product (CONTRIBUTING.md §8).
 | Section | What lives there |
 | --- | --- |
 | [requirements.md](requirements.md) | What a machine needs to run atomos: the one machine type -- an x86-64 PC with UEFI, Secure Boot under the project's keys, TPM 2.0 and every boot disk at least 20 GB. |
-| [cli.md](cli.md) | The command line: every verb, what it prints, and what it does when it fails. |
-| [cli/](cli/standard.md) | [The command-line standard](cli/standard.md) (Q-422, Q-501): every rule the `atomos` command line follows -- its grammar, verbs, arguments, common flags, output, exit codes, confirmation, help -- each with its identifier and its check; and [its whole surface](cli/surface.txt), written from the grammar. |
+| [cli/](cli/standard.md) | [The command-line standard](cli/standard.md) (Q-422, Q-501): every rule the `atomos` command line follows -- its grammar, verbs, arguments, common flags, output, exit codes, confirmation, help -- each with its identifier and its check; and [its whole surface](cli/surface.txt), written from the grammar. What each command does is its help, from which its manual page and [the manual's command reference](../manual/src/reference/commands.md) are made. |
 | [releases.md](releases.md) | What a release of atomos holds, the hybrid release key and its fingerprints, how to check a release before using it, and what is checked before one is published. |
 | [building.md](building.md) | Building atomos from source on Debian 13: the toolchain `rust-toolchain.toml` pins, the host's setup, the programs, the checks, and the Debian package made and checked as a release's is. |
 | [downloads.md](downloads.md) | Everything atomos fetches over the network: what, from where, how it is checked and where it is kept. |

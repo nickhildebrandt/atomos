@@ -22,7 +22,8 @@
 //! person bring: the release's programs, the profiles, `uidmap` as Ubuntu
 //! publishes it (pinned too), the manual's first machine, and the person's
 //! own code. The administrator installs atomos where root alone writes and
-//! loads the profiles, as docs/cli.md says; a person, an account as
+//! loads the profiles, as the atomos Manual says (Requirements, "Ubuntu's
+//! restriction of user namespaces"); a person, an account as
 //! `useradd` makes one, then:
 //!
 //! - makes the manual's first project (`get-started/first-image`) with
@@ -169,7 +170,7 @@ const PAYLOAD: &str = "/run/payload";
 const HOME: &str = "/srv/space/person";
 
 /// Where the administrator installs atomos and the programs beside it: the
-/// first place docs/cli.md names.
+/// first place the manual's Requirements name.
 const INSTALLED: &str = "/usr/local/bin";
 
 /// The passphrase the person types for the key `atomos init` makes them.

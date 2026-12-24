@@ -98,8 +98,14 @@ administrators alone read. It loses the journal at every boot.
 Every command says of each machine that keeps its journal on a pool that
 the journal is not tamper-evident: the warning `unbuilt-journal-sealing`.
 It is shown and never acknowledged, since there is nothing to choose.
-`atomos journal verify` says the same of the machine it is given and exits
-with 3: no verdict either way.
+Where the machine ships its journal, the warning names the copy the
+project's receiver holds.
+
+`atomos journal verify` reads the machine it is given, as `atomos build`
+reads it, and says the same warning of it. Of a machine that keeps its
+journal in memory, it says that the journal lasts one boot and is not
+sealed, so nothing about it can be verified. It exits with 3 either way: no
+verdict.
 
 What protects the evidence meanwhile is a copy the machine cannot reach.
 A machine that ships its journal sends it to the project's receiver over
