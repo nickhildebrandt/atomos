@@ -25,12 +25,22 @@ pub(crate) fn sigset(numbers: impl Iterator<Item = i32>) -> Result<libc::sigset_
     Ok(set)
 }
 
-/// `pthread_sigmask(3)`, the mask before not asked for. It returns its
-/// error number rather than setting `errno`.
-pub(crate) fn pthread_sigmask(how: i32, set: &libc::sigset_t) -> Result<(), Errno> {
-    // SAFETY: SC-4 -- the borrowed set the call reads; the old mask's
-    // pointer is null, which the call takes as "not asked for".
-    returned(unsafe { libc::pthread_sigmask(how, set, std::ptr::null_mut()) })
+/// `pthread_sigmask(3)`: the mask it was before. It returns its error
+/// number rather than setting `errno`.
+pub(crate) fn pthread_sigmask(how: i32, set: &libc::sigset_t) -> Result<libc::sigset_t, Errno> {
+    let mut before: libc::sigset_t = zeroed();
+    // SAFETY: SC-4 -- the borrowed set the call reads, and the set it writes
+    // the mask before into, owned here.
+    returned(unsafe { libc::pthread_sigmask(how, set, &raw mut before) })?;
+    Ok(before)
+}
+
+/// Whether the signal `number` is in `set`, by `sigismember(3)`: the C
+/// library's own layout, which is not the caller's to read.
+pub(crate) fn is_member(set: &libc::sigset_t, number: i32) -> Result<bool, Errno> {
+    // SAFETY: SC-4 -- the borrowed set the call reads; a number it does not
+    // know it refuses with EINVAL.
+    Ok(checked(unsafe { libc::sigismember(set, number) })? == 1)
 }
 
 /// `signalfd(2)` of a new descriptor (`-1`).
@@ -70,8 +80,10 @@ mod tests {
         // Signal nought is no signal.
         assert_eq!(super::sigset([0].into_iter()).err(), Some(Errno::INVAL));
         let set = super::sigset(std::iter::empty()).expect("an empty set");
+        assert_eq!(super::is_member(&set, 0), Err(Errno::INVAL));
+        assert_eq!(super::is_member(&set, 1), Ok(false));
         // A way of masking the call does not know, which `signal` never
         // hands it, answered by its return value.
-        assert_eq!(super::pthread_sigmask(-1, &set), Err(Errno::INVAL));
+        assert_eq!(super::pthread_sigmask(-1, &set).err(), Some(Errno::INVAL));
     }
 }
