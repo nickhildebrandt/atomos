@@ -1969,6 +1969,22 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// A message of udev's about the card could not be read.
+    COMPOSITOR_UEVENT_UNREAD = Message {
+        id: 0xae76_7655_3151_4eeb_89c3_a3ac_7ec8_9eb6,
+        name: "compositor-uevent-unread",
+        subject: "A message of udev's about the card could not be read",
+        explanation: "A message root's udev sent about the graphics card does \
+                      not read as the compositor reads udev's messages, for \
+                      the reason the entry says: udev's form departs from the \
+                      one the reader takes. The card's monitors are read again \
+                      all the same, so nothing a hot plug changed is missed; \
+                      each kind of refusal is said once.",
+        remedy: "Report it as a fault of atomos, with the entry: a release of \
+                 udev's changed its messages' form.",
+        finding: None,
+    };
 }
 
 /// The field of [`COMPOSITOR_DRAWS_ON_THE_GPU`] and
