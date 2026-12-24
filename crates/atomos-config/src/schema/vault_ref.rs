@@ -53,6 +53,17 @@ impl VaultRef {
     pub fn entry(&self) -> &str {
         &self.entry
     }
+
+    /// A reference not read yet, at no line: what a field its file's other
+    /// fields settle holds until they do (`dyndns`'s secret).
+    pub(crate) fn unread() -> Spanned<Self> {
+        Spanned::new(
+            Self {
+                written: String::new(),
+            },
+            atomos_text_location::Location::UNKNOWN,
+        )
+    }
 }
 
 /// Why a text is not a vault reference: said without the text, which may be

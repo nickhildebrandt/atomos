@@ -75,6 +75,7 @@ use atomos_keyring::device_vault::{self, Kept, MARKS, Place};
 use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
+use atomos_keyring::serving::Serving;
 use atomos_keyring::state::{self, Cause, Gate, Held};
 use atomos_keyring::{
     PROCESSES, VAULT, early, give, issue, keep, networkmanager, say, sealed, watch,
@@ -108,8 +109,8 @@ enum Failure {
     )]
     Way(String),
     /// The image carries no vault, or one that cannot be read.
-    #[error("the vault at {VAULT} cannot be read")]
-    Unreadable(#[source] std::io::Error),
+    #[error("the vault at {} cannot be read", .0.display())]
+    Unreadable(PathBuf, #[source] std::io::Error),
     /// The hypervisor's credential gave no passphrase.
     #[error(transparent)]
     Credential(#[from] hypervisor::Missing),
@@ -134,20 +135,24 @@ enum Failure {
     #[error("the watch over the certificates the keyring issues has no timer")]
     Watch(#[source] std::io::Error),
     /// The table of NetworkManager's secrets cannot be read.
-    #[error("the table at {TABLE} cannot be read")]
-    Table(#[source] std::io::Error),
+    #[error("the table at {} cannot be read", .0.display())]
+    Table(PathBuf, #[source] std::io::Error),
     /// Nor read as one.
     #[error(transparent)]
     Malformed(#[from] secrets::Malformed),
     /// It names an entry the vault does not hold, which the build checked.
-    #[error("the table at {TABLE} names {0}, which the vault does not hold")]
-    NotHeld(String),
+    #[error(
+        "the table at {table} names {entry}, which the vault does not hold",
+        table = .0.display(),
+        entry = .1
+    )]
+    NotHeld(PathBuf, String),
     /// The device vault did not open, or could not be made.
     #[error(transparent)]
     DeviceVault(#[from] device_vault::Failure),
-    /// A table of credentials cannot be read.
-    #[error("the tables at {TABLES} cannot be read")]
-    Tables(#[source] std::io::Error),
+    /// A table of credentials, or their directory, cannot be read.
+    #[error("the tables at {} cannot be read", .0.display())]
+    Tables(PathBuf, #[source] std::io::Error),
     /// Nor read as one.
     #[error("a table at {TABLES}")]
     Credentials(#[from] credentials::Malformed),
@@ -199,17 +204,18 @@ impl Failure {
             Self::Vault(Passphrase) | Self::Early(early::Unopened::Vault(Passphrase)) => {
                 Cause::PassphraseRefused
             }
-            Self::Unreadable(_)
+            Self::Unreadable(..)
             | Self::Credential(hypervisor::Missing::Unreadable(_))
             | Self::Vault(_)
             | Self::Early(early::Unopened::Vault(_)) => Cause::Unreadable(atomos_error::said(self)),
             Self::Way(_)
             | Self::Configuration(_)
-            | Self::Table(_)
+            | Self::Watch(_)
+            | Self::Table(..)
             | Self::Malformed(_)
-            | Self::NotHeld(_)
+            | Self::NotHeld(..)
             | Self::DeviceVault(_)
-            | Self::Tables(_)
+            | Self::Tables(..)
             | Self::Credentials(_)
             | Self::Socket(..)
             | Self::Mark(..)
@@ -267,15 +273,31 @@ fn main() -> ExitCode {
         )
         .and_then(|opening| match opening {
             Opening::Opened(vault, entries) => {
-                answer(vault, entries, periods, kept_in.as_deref(), &mut systemd)
-                    .and_then(|(vault, status)| hold(&Secrets::Open(vault), &status, &mut systemd))
+                // Where it stops, its sockets stop first, as it is let go.
+                answer(vault, entries, periods, kept_in.as_deref(), &mut systemd).and_then(
+                    |answering| {
+                        hold(
+                            &Secrets::Open(Arc::clone(&answering.vault)),
+                            &answering.open,
+                            Path::new(TABLE),
+                            &mut systemd,
+                        )
+                    },
+                )
             }
             Opening::Degraded(cause) => degraded(
                 &cause,
                 (Path::new(keep::SOCKET), Path::new(state::MEASURED)),
                 &mut systemd,
             )
-            .and_then(|status| hold(&Secrets::Shut(cause), &status, &mut systemd)),
+            .and_then(|status| {
+                hold(
+                    &Secrets::Shut(cause),
+                    &status,
+                    Path::new(TABLE),
+                    &mut systemd,
+                )
+            }),
         })
     });
     let Err(failure) = held;
@@ -402,7 +424,7 @@ fn open(
     let systemd = std::cell::RefCell::new(systemd);
     let status = |status: &str| systemd.borrow_mut().tell(&format!("STATUS={status}"));
     let opened = std::fs::read_to_string(vault)
-        .map_err(Failure::Unreadable)
+        .map_err(|error| Failure::Unreadable(vault.to_owned(), error))
         .and_then(|written| {
             let vault = opened_by(way, &written, ways, || asked(questions), &status)?;
             Ok((
@@ -679,7 +701,10 @@ fn early_giving(
     (credentials, tpm): (Option<&Path>, FromTheTpm<'_>),
     next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
 ) -> Result<early::Giving, Failure> {
-    let written = || std::fs::read_to_string(carried).map_err(Failure::Unreadable);
+    let written = || {
+        std::fs::read_to_string(carried)
+            .map_err(|error| Failure::Unreadable(carried.to_owned(), error))
+    };
     let vault = match way {
         // Opened by the TPM here, by this unit itself, as the keyring opens
         // it.
@@ -723,9 +748,23 @@ fn early_given(
     early::serve(&listener, giving, until).map_err(Failure::Giving)
 }
 
+/// The keyring answering for its vault: its sockets that give and keep,
+/// each stopped, and waited for, when this is let go.
+struct Answering {
+    /// The vault it answers for.
+    vault: Arc<Vault>,
+    /// What the keyring's status says.
+    open: String,
+    /// The socket that gives.
+    _giving: Serving,
+    /// The socket that keeps.
+    _keeping: Serving,
+}
+
 /// Opens the device vault in `kept_in` -- or in memory, where
 /// there is none -- and makes the sockets that give and keep its entries,
-/// then says it is ready: the vault, and what the keyring's status says now.
+/// then says it is ready: what answers, the vault and what the keyring's
+/// status says now among it.
 /// What it issues lasts, and is watched, as `periods` say.
 fn answer(
     vault: Vault,
@@ -733,7 +772,7 @@ fn answer(
     periods: Periods,
     kept_in: Option<&Path>,
     systemd: &mut dyn Supervisor,
-) -> Result<(Arc<Vault>, String), Failure> {
+) -> Result<Answering, Failure> {
     let place = place(kept_in, on_a_pool);
     let (mut kept, opened) = Kept::open(
         place,
@@ -792,10 +831,18 @@ fn answer(
         kept,
         processes: PathBuf::from(PROCESSES),
     };
-    std::thread::spawn(move || give::serve(&giving, &giver));
-    std::thread::spawn(move || keep::serve(&keeping, &keeper));
-    systemd.tell(&format!("READY=1\nSTATUS={open}"));
-    Ok((vault, open))
+    let answering = Answering {
+        vault,
+        _giving: Serving::on(giving, move |listener, stop| {
+            give::serve(listener, &giver, stop);
+        }),
+        _keeping: Serving::on(keeping, move |listener, stop| {
+            keep::serve(listener, &keeper, stop);
+        }),
+        open,
+    };
+    systemd.tell(&format!("READY=1\nSTATUS={}", answering.open));
+    Ok(answering)
 }
 
 /// Where the device vault is kept: in `kept_in`, where that is on a pool
@@ -828,17 +875,19 @@ fn on_a_pool(directory: &Path) -> bool {
 /// the order of its name; none where there are none.
 fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
     let mut table = credentials::Table::default();
+    let unread = |error| Failure::Tables(directory.to_owned(), error);
     let mut files: Vec<PathBuf> = match std::fs::read_dir(directory) {
         Ok(files) => files
             .map(|file| file.map(|file| file.path()))
             .collect::<Result<_, _>>()
-            .map_err(Failure::Tables)?,
+            .map_err(unread)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(Failure::Tables(error)),
+        Err(error) => return Err(unread(error)),
     };
     files.sort();
     for file in files {
-        let text = std::fs::read_to_string(&file).map_err(Failure::Tables)?;
+        let text =
+            std::fs::read_to_string(&file).map_err(|error| Failure::Tables(file.clone(), error))?;
         table.read(&file.display().to_string(), &text)?;
     }
     Ok(table)
@@ -846,28 +895,21 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
 
 /// Holds the secrets -- the open vault, or the cause it did not open --
 /// until systemd stops the keyring, answering NetworkManager for the
-/// secrets the table beside its profiles names for as long as the system
-/// bus is there -- or, where there is no table, nobody. An agent that ended
+/// secrets the table at `table` beside its profiles names for as long as
+/// the system bus is there -- or, where there is no table, nobody. An agent that ended
 /// is warned of once, with what answers NetworkManager again: the machine
 /// started anew, whose keyring opens the vault as at every boot. What gives
 /// and keeps answers on.
 fn hold(
     secrets: &Secrets,
     open: &str,
+    table: &Path,
     systemd: &mut dyn Supervisor,
 ) -> Result<Infallible, Failure> {
-    let table = match std::fs::read_to_string(TABLE) {
-        Ok(text) => secrets::read(&text)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
-        Err(error) => return Err(Failure::Table(error)),
+    let table = match secrets {
+        Secrets::Open(vault) => secrets_held(table, vault)?,
+        Secrets::Shut(_) => secrets_table(table)?,
     };
-    if let Secrets::Open(vault) = secrets
-        && let Some(missing) = table
-            .values()
-            .find(|secret| vault.get(&secret.entry).is_err())
-    {
-        return Err(Failure::NotHeld(missing.entry.clone()));
-    }
     if !table.is_empty() {
         networkmanager::agent(
             None,
@@ -881,6 +923,29 @@ fn hold(
     loop {
         std::thread::park();
     }
+}
+
+/// The table of NetworkManager's secrets at `path`: an empty one where
+/// there is no table.
+fn secrets_table(path: &Path) -> Result<secrets::Table, Failure> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(secrets::read(&text)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(secrets::Table::new()),
+        Err(error) => Err(Failure::Table(path.to_owned(), error)),
+    }
+}
+
+/// The table of NetworkManager's secrets at `path`, every entry it names one
+/// `vault` holds: an empty one where there is no table.
+fn secrets_held(path: &Path, vault: &Vault) -> Result<secrets::Table, Failure> {
+    let table = secrets_table(path)?;
+    if let Some(missing) = table
+        .values()
+        .find(|secret| vault.get(&secret.entry).is_err())
+    {
+        return Err(Failure::NotHeld(path.to_owned(), missing.entry.clone()));
+    }
+    Ok(table)
 }
 
 #[cfg(test)]
@@ -902,7 +967,7 @@ mod tests {
     use super::{
         ASKED, Configuration, Failure, Opening, Periods, Systemd, Ways, asked, by_passphrase,
         by_the_handed, configured, degraded, early_at_boot, early_given, early_giving,
-        early_unlocked, hand_over, open, opened, opened_by, outcome, place, tables,
+        early_unlocked, hand_over, on_a_pool, open, opened, opened_by, outcome, place, tables,
     };
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
@@ -932,6 +997,7 @@ mod tests {
         (file, public)
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: partition. Oracle: specification.
     #[test]
     fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
         let at = directory();
@@ -943,22 +1009,20 @@ mod tests {
         assert!(!file.exists() && !public.exists());
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
-        use std::os::unix::fs::PermissionsExt as _;
         let at = directory();
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "kept\n");
         let made_in = at.path().join("made");
         std::fs::create_dir(&made_in).expect("its directory");
         let (file, public) = made(&made_in);
-        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&made_in, 0o500).expect("read-only");
         assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(file.exists() && public.exists(), "nothing was taken away");
-        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
+        atomos_testkit::mode::set(&made_in, 0o700).expect("its own again, to be removed");
     }
 
     #[test]
@@ -986,6 +1050,7 @@ mod tests {
         assert!(file.exists());
     }
 
+    /// Verifies: REQ-VAULT-58. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_device_vault_is_kept_on_its_pool_and_in_memory_without_one() {
         let at = Path::new("/var/lib/atomos-keyring/vault");
@@ -997,6 +1062,8 @@ mod tests {
         assert_eq!(place(Some(at), |_| false), Place::Memory);
     }
 
+    /// Verifies: REQ-VAULT-67, REQ-VAULT-74. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_credential_tables_are_read_in_the_order_of_their_names_and_none_is_no_table() {
         let at = directory();
@@ -1014,7 +1081,27 @@ mod tests {
         assert!(matches!(tables(at.path()), Err(Failure::Credentials(_))));
         std::fs::create_dir(at.path().join("40-directory")).expect("made");
         std::fs::remove_file(at.path().join("30-broken")).expect("removed");
-        assert!(matches!(tables(at.path()), Err(Failure::Tables(_))));
+        let directory_in = at.path().join("40-directory");
+        assert!(matches!(
+            tables(at.path()),
+            Err(Failure::Tables(unread, _)) if unread == directory_in
+        ));
+        // Where the tables' place is no directory, but a table: refused,
+        // naming it.
+        let file = at.path().join("20-wifi");
+        assert!(matches!(
+            tables(&file),
+            Err(Failure::Tables(unread, _)) if unread == file
+        ));
+    }
+
+    #[test]
+    fn a_directory_is_on_a_pool_only_where_it_is_a_zfs_dataset() {
+        // Decision 0054, partition by the file system statfs(2) says: the
+        // kernel's processes are on procfs, never ZFS; a directory that is
+        // not there is on nothing.
+        assert!(!on_a_pool(Path::new("/proc")));
+        assert!(!on_a_pool(&directory().path().join("absent")));
     }
 
     #[test]
@@ -1263,6 +1350,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-81. Technique: partition. Oracle: specification.
     #[test]
     fn the_vault_opens_by_the_one_way_its_unit_names() {
         let at = directory();
@@ -1513,7 +1601,7 @@ mod tests {
                 (None, &none),
                 answers(&["right"])
             ),
-            Err(Failure::Unreadable(_))
+            Err(Failure::Unreadable(..))
         ));
     }
 
@@ -1538,6 +1626,8 @@ mod tests {
         playing.join().expect("the agent");
     }
 
+    /// Verifies: REQ-VAULT-109, REQ-VAULT-104. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
         let at = directory();
@@ -1645,7 +1735,8 @@ mod tests {
         let until = std::time::Instant::now() + Timeout::Answer.duration();
         // Asked once the unit says it is ready, as systemd waits for it: its
         // socket's file is there from bind(2), and a connection before
-        // listen(2) is refused (the flakes3 block, 2026-12-21).
+        // listen(2) is refused (measurement 0170,
+        // docs/measurements/0170-the-third-flake-round.md).
         let notify = at.path().join("notify");
         let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
         let served = {
@@ -1843,13 +1934,17 @@ mod tests {
                 Failure::Early(early::Unopened::Vault(Passphrase)),
                 Some(Cause::PassphraseRefused),
             ),
-            (Failure::Unreadable(io()), unread()),
+            (Failure::Unreadable(PathBuf::from("/vault"), io()), unread()),
             (Failure::Vault(damaged()), unread()),
             (Failure::Early(early::Unopened::Vault(damaged())), unread()),
             (Failure::Way("pin".to_owned()), None),
-            (Failure::Table(io()), None),
-            (Failure::NotHeld("isp".to_owned()), None),
-            (Failure::Tables(io()), None),
+            (Failure::Watch(io()), None),
+            (Failure::Table(PathBuf::from("/table"), io()), None),
+            (
+                Failure::NotHeld(PathBuf::from("/table"), "isp".to_owned()),
+                None,
+            ),
+            (Failure::Tables(PathBuf::from("/tables"), io()), None),
             (Failure::Socket(PathBuf::from("/run/give"), io()), None),
             (Failure::Mark(PathBuf::from("/run/measured"), io()), None),
             (Failure::Giving(io()), None),
