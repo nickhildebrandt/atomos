@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	b625ff57441c6bea
+inputs	7f33605c004c29e5
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -140,6 +140,8 @@ workspace	atomos-removal 0.1.0	-
 workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
 workspace	atomos-revision 0.1.0	-
+workspace	atomos-s3 0.1.0	-
+workspace	atomos-s3-generator 0.1.0	-
 workspace	atomos-scan 0.1.0	-
 workspace	atomos-scand 0.1.0	-
 workspace	atomos-scanner-interface 0.1.0	-
@@ -585,6 +587,8 @@ workspace-tests	atomos-removal 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
 workspace-tests	atomos-revision 0.1.0	-
+workspace-tests	atomos-s3 0.1.0	-
+workspace-tests	atomos-s3-generator 0.1.0	-
 workspace-tests	atomos-scan 0.1.0	-
 workspace-tests	atomos-scand 0.1.0	-
 workspace-tests	atomos-scanner-interface 0.1.0	-
@@ -1104,6 +1108,7 @@ atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
+atomos-manual-build	atomos-s3-generator 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-

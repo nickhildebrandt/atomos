@@ -82,7 +82,7 @@ prove itself.
 | Signed releases: a Debian package for Debian 13, with its bill of materials and provenance | In progress <!-- roadmap: M2.4 M2.9 --> |
 | The atomos Manual | In progress <!-- roadmap: M14.4 M14.12 --> |
 | Management Plane: builds, signs and rolls out a project's versions | Planned <!-- roadmap: M9.2 M9.4 --> |
-| Cluster services: k3s, PostgreSQL through CloudNativePG, atomos's own S3 | Planned <!-- roadmap: M5.1 M5.9 M23.1 --> |
+| Cluster services: k3s, PostgreSQL through CloudNativePG, atomos's own S3 | In progress <!-- roadmap: M5.1 M5.9 M23.1 --> |
 | Virtual machines on KubeVirt | Planned <!-- roadmap: M11.1 M11.2 --> |
 | Identity management: atomos Identity, written new from the standards | Planned <!-- roadmap: M6.5 M6.6 --> |
 | Certificate authority and device identity | Planned <!-- roadmap: M18.2 M18.7 --> |

@@ -1448,6 +1448,7 @@ dependencies = [
  "atomos-output",
  "atomos-png",
  "atomos-removal",
+ "atomos-s3-generator",
  "atomos-testkit",
  "atomos-wayland-scanner",
  "atomos-yaml",
@@ -2082,6 +2083,39 @@ name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-s3"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-secret",
+ "atomos-xml",
+ "hex",
+ "http",
+ "jiff",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-s3-generator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-yaml",
+ "hex",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
+ "serde",
+ "serde_json",
+ "syn 3.0.10",
+ "tempfile",
  "thiserror",
 ]
 

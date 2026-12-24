@@ -98,8 +98,8 @@ enum Task {
         #[arg(long)]
         check: bool,
         /// The generators to run, by their names: `requirements`,
-        /// `vocabulary`, `wayland`, `every-construct`. Every one where none
-        /// is named.
+        /// `vocabulary`, `wayland`, `every-construct`, `s3`. Every one where
+        /// none is named.
         names: Vec<String>,
         /// A generator `cargo xtask generate` runs itself, whose rows of
         /// the registry are its own: named by the driver as it hands over.

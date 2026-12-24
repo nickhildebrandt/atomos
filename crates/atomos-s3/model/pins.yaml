@@ -1,0 +1,101 @@
+# The files atomos-s3's operation code is generated from, each pinned by
+# its SHA-256 and the address it was taken from, and the operations atomos
+# serves, each with why (own-s3-gateway Part I section 2): what
+# atomos-s3-generator's pins module describes. Written by hand; read by
+# `cargo xtask generate s3` and by the test that holds the code to it.
+# Every operation of the model that is not served is refused by its name,
+# and every member `refused` names wherever a served operation is given it.
+model:
+  file: s3.json
+  url: https://github.com/awslabs/aws-sdk-rust/raw/db89911ca6d038dd370d843a515a813c1aa47e9d/aws-models/s3.json
+  sha256: 85e30a81b268de1b569bc1611a77fac7422198402f616149164a900285eb44e7
+codes:
+  - file: s3_error_codes.json
+    url: https://github.com/s3s-project/s3s/raw/81dccd0cef5784cb437f72ebc7ac5e773434571b/data/s3_error_codes.json
+    sha256: 802f3792c7d5b8ec7a9063e471bea56e7ff7048c89a7d457ae2018fc16cd4b17
+  - file: s3_extra_error_codes.json
+    url: https://github.com/s3s-project/s3s/raw/81dccd0cef5784cb437f72ebc7ac5e773434571b/data/s3_extra_error_codes.json
+    sha256: 217cbe266652a0d2d256695ed7172db320327a5f428438ee37a8ccf9245df384
+served:
+  - operation: ListBuckets
+    class: probed
+  - operation: CreateBucket
+    class: needed
+  - operation: DeleteBucket
+    class: recommended
+  - operation: HeadBucket
+    class: needed
+  - operation: GetBucketLocation
+    class: needed
+  - operation: GetBucketVersioning
+    class: probed
+  - operation: GetBucketAcl
+    class: probed
+  - operation: PutBucketAcl
+    class: recommended
+  - operation: ListObjects
+    class: needed
+  - operation: ListObjectsV2
+    class: needed
+  - operation: GetObject
+    class: needed
+  - operation: HeadObject
+    class: needed
+  - operation: GetObjectAttributes
+    class: recommended
+  - operation: PutObject
+    class: needed
+  - operation: CopyObject
+    class: needed
+  - operation: DeleteObject
+    class: needed
+  - operation: DeleteObjects
+    class: needed
+  - operation: GetObjectAcl
+    class: recommended
+  - operation: PutObjectAcl
+    class: needed
+  - operation: GetObjectTagging
+    class: recommended
+  - operation: PutObjectTagging
+    class: recommended
+  - operation: DeleteObjectTagging
+    class: recommended
+  - operation: CreateMultipartUpload
+    class: needed
+  - operation: UploadPart
+    class: needed
+  - operation: UploadPartCopy
+    class: needed
+  - operation: CompleteMultipartUpload
+    class: needed
+  - operation: AbortMultipartUpload
+    class: needed
+  - operation: ListParts
+    class: needed
+  - operation: ListMultipartUploads
+    class: needed
+refused:
+  - members: [VersionId]
+    why: versions of an object, which atomos does not keep (S3 Q10)
+  - members: [MFA]
+    why: MFA delete, a part of versioning, which atomos does not keep (S3 Q10)
+  - members: [ObjectLockMode, ObjectLockRetainUntilDate, ObjectLockLegalHoldStatus, ObjectLockEnabledForBucket, BypassGovernanceRetention]
+    why: Object Lock, which atomos does not offer (S3 Q10, roadmap M23.5)
+  - members: [GrantFullControl, GrantRead, GrantReadACP, GrantWrite, GrantWriteACP]
+    why: grants, of which atomos keeps none but the canned ACLs (roadmap M23.5)
+  - members: [SSEKMSKeyId, SSEKMSEncryptionContext, BucketKeyEnabled]
+    why: SSE-KMS, which atomos does not offer (roadmap M23.5)
+  - members: [SSECustomerAlgorithm, SSECustomerKey, SSECustomerKeyMD5, CopySourceSSECustomerAlgorithm, CopySourceSSECustomerKey, CopySourceSSECustomerKeyMD5]
+    why: SSE-C, which atomos does not implement and so refuses (own-s3-gateway Part I section 2)
+  - members: [WebsiteRedirectLocation]
+    why: website hosting, which atomos never serves (own-s3-gateway Part I section 2)
+  - members: [WriteOffsetBytes, IfMatchInitiatedTime, IfMatchLastModifiedTime, IfMatchSize]
+    why: appends and conditions of directory buckets, which atomos does not have
+# AWS's table ends the text of MissingAuthenticationToken in U+00C2, the
+# first byte of a no-break space in UTF-8 read as Latin-1, which AWS's
+# page of error codes does not have; the documentation is ASCII.
+amended:
+  - code: MissingAuthenticationToken
+    description: The request was not signed.
+    why: the table ends the text in U+00C2, the first byte of a no-break space read as Latin-1

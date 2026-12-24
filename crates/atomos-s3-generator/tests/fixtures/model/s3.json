@@ -1,0 +1,105 @@
+{
+    "smithy": "2.0",
+    "shapes": {
+        "com.amazonaws.s3#AmazonS3": {
+            "type": "service",
+            "version": "2006-03-01",
+            "operations": [
+                {"target": "com.amazonaws.s3#CopyObject"},
+                {"target": "com.amazonaws.s3#GetObject"},
+                {"target": "com.amazonaws.s3#ListBuckets"},
+                {"target": "com.amazonaws.s3#ListDirectoryBuckets"},
+                {"target": "com.amazonaws.s3#PutBucketPolicy"},
+                {"target": "com.amazonaws.s3#PutObject"},
+                {"target": "com.amazonaws.s3#SelectObjectContent"},
+                {"target": "com.amazonaws.s3#WriteGetObjectResponse"}
+            ]
+        },
+        "com.amazonaws.s3#CopyObject": {
+            "type": "operation",
+            "input": {"target": "com.amazonaws.s3#CopyObjectRequest"},
+            "traits": {"smithy.api#http": {"method": "PUT", "uri": "/{Bucket}/{Key+}?x-id=CopyObject", "code": 200}}
+        },
+        "com.amazonaws.s3#CopyObjectRequest": {
+            "type": "structure",
+            "members": {
+                "Bucket": {"target": "smithy.api#String", "traits": {"smithy.api#httpLabel": {}, "smithy.api#required": {}}},
+                "CopySource": {"target": "smithy.api#String", "traits": {"smithy.api#httpHeader": "x-amz-copy-source", "smithy.api#required": {}}},
+                "Key": {"target": "smithy.api#String", "traits": {"smithy.api#httpLabel": {}, "smithy.api#required": {}}}
+            }
+        },
+        "com.amazonaws.s3#GetObject": {
+            "type": "operation",
+            "input": {"target": "com.amazonaws.s3#GetObjectRequest"},
+            "output": {"target": "com.amazonaws.s3#GetObjectOutput"},
+            "traits": {"smithy.api#http": {"method": "GET", "uri": "/{Bucket}/{Key+}?x-id=GetObject", "code": 200}}
+        },
+        "com.amazonaws.s3#GetObjectRequest": {
+            "type": "structure",
+            "members": {
+                "Bucket": {"target": "smithy.api#String", "traits": {"smithy.api#httpLabel": {}, "smithy.api#required": {}}},
+                "Key": {"target": "smithy.api#String", "traits": {"smithy.api#httpLabel": {}, "smithy.api#required": {}}},
+                "PartNumber": {"target": "smithy.api#Integer", "traits": {"smithy.api#httpQuery": "partNumber"}}
+            }
+        },
+        "com.amazonaws.s3#GetObjectOutput": {
+            "type": "structure",
+            "members": {
+                "StorageClass": {"target": "com.amazonaws.s3#StorageClass", "traits": {"smithy.api#httpHeader": "x-amz-storage-class"}}
+            }
+        },
+        "com.amazonaws.s3#ListBuckets": {
+            "type": "operation",
+            "traits": {"smithy.api#http": {"method": "GET", "uri": "/?x-id=ListBuckets", "code": 200}}
+        },
+        "com.amazonaws.s3#ListDirectoryBuckets": {
+            "type": "operation",
+            "traits": {"smithy.api#http": {"method": "GET", "uri": "/?x-id=ListDirectoryBuckets", "code": 200}}
+        },
+        "com.amazonaws.s3#PutBucketPolicy": {
+            "type": "operation",
+            "traits": {"smithy.api#http": {"method": "PUT", "uri": "/{Bucket}?policy", "code": 200}}
+        },
+        "com.amazonaws.s3#PutObject": {
+            "type": "operation",
+            "input": {"target": "com.amazonaws.s3#PutObjectRequest"},
+            "traits": {"smithy.api#http": {"method": "PUT", "uri": "/{Bucket}/{Key+}?x-id=PutObject", "code": 200}}
+        },
+        "com.amazonaws.s3#PutObjectRequest": {
+            "type": "structure",
+            "members": {
+                "Bucket": {"target": "smithy.api#String", "traits": {"smithy.api#httpLabel": {}, "smithy.api#required": {}}},
+                "Key": {"target": "smithy.api#String", "traits": {"smithy.api#httpLabel": {}, "smithy.api#required": {}}},
+                "ServerSideEncryption": {"target": "com.amazonaws.s3#ServerSideEncryption", "traits": {"smithy.api#httpHeader": "x-amz-server-side-encryption"}}
+            }
+        },
+        "com.amazonaws.s3#SelectObjectContent": {
+            "type": "operation",
+            "traits": {"smithy.api#http": {"method": "POST", "uri": "/{Bucket}/{Key+}?select&select-type=2", "code": 200}}
+        },
+        "com.amazonaws.s3#WriteGetObjectResponse": {
+            "type": "operation",
+            "traits": {"smithy.api#http": {"method": "POST", "uri": "/WriteGetObjectResponse", "code": 200}}
+        },
+        "com.amazonaws.s3#ServerSideEncryption": {
+            "type": "enum",
+            "members": {
+                "AES256": {"target": "smithy.api#Unit", "traits": {"smithy.api#enumValue": "AES256"}},
+                "aws_kms": {"target": "smithy.api#Unit", "traits": {"smithy.api#enumValue": "aws:kms"}}
+            }
+        },
+        "com.amazonaws.s3#StorageClass": {
+            "type": "enum",
+            "members": {
+                "STANDARD": {"target": "smithy.api#Unit", "traits": {"smithy.api#enumValue": "STANDARD"}},
+                "GLACIER_IR": {"target": "smithy.api#Unit", "traits": {"smithy.api#enumValue": "GLACIER_IR"}}
+            }
+        },
+        "com.amazonaws.s3#Unreached": {
+            "type": "enum",
+            "members": {
+                "A": {"target": "smithy.api#Unit"}
+            }
+        }
+    }
+}

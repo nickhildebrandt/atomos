@@ -85,6 +85,9 @@ pub enum Purpose {
     BackupEncryption,
     /// DNSSEC zone signing.
     DnssecSigning,
+    /// The checksums a protocol fixes over the bytes it carries, compared
+    /// with the peer's: S3's.
+    ProtocolChecksum,
 }
 
 /// Where the code stands against a row.
@@ -153,6 +156,9 @@ pub enum Profile {
     TlsServer(&'static TlsServerProfile),
     /// [`crate::chap`]'s: MD5, as CHAP fixes it, for its response alone.
     Chap,
+    /// [`crate::digest::Checksum`]'s: the digests a protocol fixes over the
+    /// bytes it carries, compared with the peer's.
+    Checksum,
 }
 
 /// CHAP's row's algorithm (A-7): what [`Profile::Chap`] says.
@@ -162,6 +168,12 @@ const CHAP_PRIMARY: &str = "CHAP with MD5, for its response alone";
 const CHAP_PARAMETERS: &str = "MD5 over the identifier, the secret and the challenge, as \
      RFC 1994 fixes it, from OpenSSL; PAP only where the configuration acknowledges it; \
      MS-CHAP and EAP refused";
+
+/// The protocol checksums' row's parameters: what [`Profile::Checksum`]
+/// says.
+const CHECKSUM_PARAMETERS: &str = "over the bytes a protocol carries, compared with the \
+     checksum its peer sent: S3's ETag and Content-MD5, its x-amz-checksum headers; never a \
+     signature's digest, and nothing trusted by it";
 
 impl Profile {
     /// The algorithm, as a row says it.
@@ -183,6 +195,13 @@ impl Profile {
                 format!("TLS 1.3 alone, the groups {}", server.groups)
             }
             Self::Chap => CHAP_PRIMARY.to_owned(),
+            Self::Checksum => {
+                let words: Vec<&str> = crate::digest::Checksum::ALL
+                    .into_iter()
+                    .map(crate::digest::Checksum::word)
+                    .collect();
+                format!("{}, as the protocol names each", words.join(", "))
+            }
         }
     }
 
@@ -217,6 +236,7 @@ impl Profile {
                 server.tls13_suites
             )),
             Self::Chap => Some(CHAP_PARAMETERS.to_owned()),
+            Self::Checksum => Some(CHECKSUM_PARAMETERS.to_owned()),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -541,7 +561,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -573,6 +593,7 @@ impl Purpose {
         Self::PcrPolicyKey,
         Self::BackupEncryption,
         Self::DnssecSigning,
+        Self::ProtocolChecksum,
     ];
 
     /// Its row.
@@ -584,7 +605,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 31] = [
+const PURPOSES: [Row; 32] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -925,6 +946,14 @@ const PURPOSES: [Row; 31] = [
         exception: Some(Exception::Ex5),
         status: Status::Unbuilt,
     },
+    Row {
+        purpose: Purpose::ProtocolChecksum,
+        primary: "MD5, SHA-1, SHA-256, SHA-512, as the protocol names each",
+        parameters: CHECKSUM_PARAMETERS,
+        sources: &["RFC 1321", "RFC 1864", "FIPS 180-4", "S3 API Reference"],
+        exception: Some(Exception::Ex5),
+        status: Status::Held(Profile::Checksum),
+    },
 ];
 
 /// The standing exceptions (section 3.8), in [`Exception::ALL`]'s order.
@@ -973,7 +1002,7 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
                 DNSSEC, Debian's OpenPGP, OCI digests, WebPKI chains of external servers, a \
                 backup target's SSH host key, the Secret Service API's transfer of a secret \
                 (dh-ietf1024-sha256-aes128-cbc-pkcs7: DH in RFC 2409's 1024-bit group, \
-                HKDF-SHA-256, AES-128-CBC)",
+                HKDF-SHA-256, AES-128-CBC), S3's checksums (MD5 and SHA-1 among them)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",

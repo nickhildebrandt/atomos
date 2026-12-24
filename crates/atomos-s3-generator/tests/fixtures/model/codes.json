@@ -1,0 +1,8 @@
+{
+    "S3": [
+        {"code": "AccessDenied", "description": "Access Denied", "http_status_code": 403},
+        {"code": "MissingAuthenticationToken", "description": "The request was not signed.\u00c2", "http_status_code": 403},
+        {"code": "NoSuchKey", "description": "The specified key does not\u00a0exist.", "http_status_code": 404},
+        {"code": "NotImplemented", "description": "A header you provided implies functionality that is not implemented.", "http_status_code": 501}
+    ]
+}

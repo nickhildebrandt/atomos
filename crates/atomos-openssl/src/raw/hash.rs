@@ -5,7 +5,8 @@
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
 //! Message digests of OpenSSL's digest interface (`EVP_MD`): the algorithm
-//! as a value, and the digest of bytes in one call.
+//! as a value, the digest of bytes in one call, and a digest fed piece by
+//! piece ([`Hasher`]) for bytes that are never in memory at once.
 //!
 //! ```
 //! use atomos_openssl::hash::{MessageDigest, hash};
@@ -21,9 +22,9 @@ use std::ffi::{c_int, c_uint};
 use std::ops::Deref;
 use std::{fmt, ptr};
 
-use crate::cvt;
 use crate::error::ErrorStack;
 use crate::raw::sys as ffi;
+use crate::{cvt, cvt_p};
 
 /// The most bytes a digest of OpenSSL's has (`EVP_MAX_MD_SIZE`).
 const MAXIMUM: usize = ffi::EVP_MAX_MD_SIZE as usize;
@@ -201,11 +202,87 @@ pub fn hash(algorithm: MessageDigest, data: &[u8]) -> Result<DigestBytes, ErrorS
     })
 }
 
+/// A digest fed piece by piece (`EVP_MD_CTX`): the bytes of a stream as
+/// they come, which no call of [`hash`] could hold at once.
+pub struct Hasher {
+    /// The digest context, owned: made by [`Hasher::new`], freed on drop.
+    context: *mut ffi::EVP_MD_CTX,
+}
+
+// SAFETY: OS-9: OpenSSL's digest contexts may be used from any thread, and
+// this one is changed through `&mut self` or by value alone.
+unsafe impl Send for Hasher {}
+
+impl Drop for Hasher {
+    fn drop(&mut self) {
+        // SAFETY: OS-5: the hasher owns the context and frees it once, here.
+        unsafe { ffi::EVP_MD_CTX_free(self.context) };
+    }
+}
+
+impl fmt::Debug for Hasher {
+    /// The type's name alone: its state is no value to anyone reading.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Hasher").finish_non_exhaustive()
+    }
+}
+
+impl Hasher {
+    /// A digest of nothing yet under `algorithm` (`EVP_MD_CTX_new`,
+    /// `EVP_DigestInit_ex`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error stack where it makes no context, or will not
+    /// compute the algorithm -- MD5 under a configuration that forbids it.
+    pub fn new(algorithm: MessageDigest) -> Result<Hasher, ErrorStack> {
+        ffi::init();
+        // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
+        // null, and `new` hands its one reference to the hasher at once,
+        // which frees it on every way out (OS-5).
+        let context = cvt_p(unsafe { ffi::EVP_MD_CTX_new() })?;
+        let hasher = Hasher { context };
+        // SAFETY: OS-3: the context is live, made above; the algorithm is a
+        // static object; a null engine asks for the default.
+        cvt(unsafe {
+            ffi::EVP_DigestInit_ex(hasher.context, algorithm.as_ptr(), ptr::null_mut())
+        })?;
+        Ok(hasher)
+    }
+
+    /// `data` fed in, after what was before (`EVP_DigestUpdate`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error stack where it refuses the bytes.
+    pub fn update(&mut self, data: &[u8]) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the context is live and reached through `&mut`.
+        // OS-6: OpenSSL reads `data.len()` bytes, the slice's own length.
+        cvt(unsafe { ffi::EVP_DigestUpdate(self.context, data.as_ptr().cast(), data.len()) })?;
+        Ok(())
+    }
+
+    /// The digest of everything fed in (`EVP_DigestFinal_ex`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error stack where it cannot finish the digest.
+    pub fn finish(self) -> Result<DigestBytes, ErrorStack> {
+        DigestBytes::written(|buffer, length| {
+            // SAFETY: OS-3: the context is live, owned by `self`. OS-6:
+            // OpenSSL writes the digest into the room `written` hands over,
+            // `EVP_MAX_MD_SIZE` bytes, the most any digest has, saying how
+            // many in `length`.
+            cvt(unsafe { ffi::EVP_DigestFinal_ex(self.context, buffer, length) })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::c_uint;
 
-    use super::{DigestBytes, MAXIMUM, MessageDigest, hash};
+    use super::{DigestBytes, Hasher, MAXIMUM, MessageDigest, hash};
     use crate::error::ErrorStack;
 
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
@@ -318,5 +395,51 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
+    }
+
+    #[test]
+    fn a_digest_fed_piece_by_piece_is_the_digest_of_the_bytes_at_once() {
+        // Technique: known answer, then metamorphic; oracle: the NSRL
+        // vector "42F497E0" fed in two pieces, as rust-openssl's own
+        // example feeds it, and for every algorithm the one-call digest of
+        // the same bytes, however they are cut.
+        let mut hasher = Hasher::new(MessageDigest::md5()).expect("a hasher");
+        hasher.update(&[0x42, 0xF4]).expect("fed");
+        hasher.update(&[0x97, 0xE0]).expect("fed");
+        assert_eq!(
+            hex::encode(&*hasher.finish().expect("a digest")),
+            "7c430f178aefdf1487fee7144e9641e2"
+        );
+        let bytes: Vec<u8> = (0..=255).cycle().take(1000).collect();
+        for algorithm in [
+            MessageDigest::md5(),
+            MessageDigest::sha1(),
+            MessageDigest::sha256(),
+            MessageDigest::sha512(),
+        ] {
+            for size in [1, 7, 64, 999, 1000] {
+                let mut hasher = Hasher::new(algorithm).expect("a hasher");
+                for piece in bytes.chunks(size) {
+                    hasher.update(piece).expect("fed");
+                }
+                let fed = hasher.finish().expect("a digest");
+                let at_once = hash(algorithm, &bytes).expect("a digest");
+                assert_eq!(&*fed, &*at_once, "{algorithm:?} in pieces of {size}");
+            }
+            let nothing = Hasher::new(algorithm).expect("a hasher").finish();
+            assert_eq!(
+                &*nothing.expect("a digest"),
+                &*hash(algorithm, b"").expect("a digest"),
+                "{algorithm:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hasher_left_unfinished_is_freed_and_says_nothing_of_its_state() {
+        let mut hasher = Hasher::new(MessageDigest::sha256()).expect("a hasher");
+        hasher.update(b"never finished").expect("fed");
+        assert_eq!(format!("{hasher:?}"), "Hasher { .. }");
+        drop(hasher);
     }
 }

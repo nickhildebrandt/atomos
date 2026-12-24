@@ -10,8 +10,12 @@
 //! crate, the upstream crate, the version it was taken from and the version
 //! its code follows now, with that `.crate` file's SHA-256;
 //! `ci/adopted/<upstream>.sha256` holds the SHA-256 of every upstream file
-//! the crate follows, at that version; the crate's `ATTRIBUTION.md` names the
-//! same files. The stage asks three questions, each answered a line `FAIL` or
+//! the crate follows, at that version -- a file of the `.crate` by its path
+//! in it, `src/...rs`, or one of the repository beside the crate by its
+//! path from the crate's own directory, `../` first (s3s's generator,
+//! `../../codegen/src/...rs`, decision 0348), which the watch reads at the
+//! commit the release was packaged from; the crate's `ATTRIBUTION.md` names
+//! the same files. The stage asks three questions, each answered a line `FAIL` or
 //! `NOTE`, a tab, what was found:
 //!
 //! - `cargo xtask adopted check <root>`: the record is whole and agrees with
@@ -392,13 +396,17 @@ pub fn version(text: &str) -> Option<(u64, u64, u64)> {
     }
 }
 
-/// The upstream files an `ATTRIBUTION.md`, `text`, names: each `src/...rs`
-/// in backticks.
+/// The upstream files an `ATTRIBUTION.md`, `text`, names: each upstream
+/// file in backticks, `src/...rs` or `../.../src/...rs`.
 #[must_use]
 pub fn attributed(text: &str) -> BTreeSet<String> {
     let mut named = BTreeSet::new();
     let mut rest = text;
-    while let Some(start) = rest.find("`src/") {
+    while let Some(start) = ["`src/", "`../"]
+        .iter()
+        .filter_map(|opening| rest.find(opening))
+        .min()
+    {
         let after = &rest[start + 1..];
         let end = after
             .bytes()
@@ -929,12 +937,35 @@ fn path_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'/' | b'.' | b'-')
 }
 
-/// Whether `text` is an upstream source file as a record names one,
-/// `src/...rs`.
+/// Whether `text` is an upstream source file as a record names one: one of
+/// the `.crate`, `src/...rs`, or one of the repository beside the crate,
+/// `../` once or more, then a directory's path and its `src/...rs`, no
+/// segment of it empty, `.` or `..`.
 fn is_upstream_file(text: &str) -> bool {
-    text.strip_prefix("src/")
-        .and_then(|rest| rest.strip_suffix(".rs"))
-        .is_some_and(|middle| !middle.is_empty())
+    let mut rest = text;
+    let mut beside = false;
+    while let Some(after) = rest.strip_prefix("../") {
+        rest = after;
+        beside = true;
+    }
+    let source = if beside {
+        rest.split_once("/src/").and_then(|(directory, source)| {
+            directory
+                .split('/')
+                .all(|segment| !matches!(segment, "" | "." | ".."))
+                .then_some(source)
+        })
+    } else {
+        rest.strip_prefix("src/")
+    };
+    source
+        .and_then(|source| source.strip_suffix(".rs"))
+        .is_some_and(|middle| {
+            !middle.is_empty()
+                && middle
+                    .split('/')
+                    .all(|segment| !matches!(segment, "" | "." | ".."))
+        })
         && text.bytes().all(path_byte)
 }
 
@@ -1070,6 +1101,50 @@ mod tests {
                     note("crates/atomos-a: 1 file(s) of upstream 1.0.0 kept, taken from 1.0.0"),
                     note("crates/atomos-a: 1 file(s) of other 2.1.0 kept, taken from 2.0.0"),
                 ]
+            );
+        }
+
+        /// A file of the repository beside the crate is kept and attributed
+        /// as one of the `.crate` is (decision 0348: s3s's generator,
+        /// watched through s3s's row): named, the record is whole; not
+        /// named, a failure that names it.
+        #[test]
+        fn a_file_of_the_repository_beside_the_crate_is_attributed_or_named_missing() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            whole(root);
+            written(
+                root,
+                &[(
+                    "ci/adopted/upstream.sha256",
+                    &format!(
+                        "{}  ../../codegen/src/ops.rs\n{}  src/a.rs\n",
+                        digest('2'),
+                        digest('1')
+                    ),
+                )],
+            );
+            assert_eq!(
+                check(root).expect("read"),
+                [
+                    note("crates/atomos-a: 2 file(s) of upstream 1.0.0 kept, taken from 1.0.0"),
+                    fail(
+                        "upstream's ../../codegen/src/ops.rs is kept and crates/atomos-a/ATTRIBUTION.md does not name it"
+                    ),
+                ]
+            );
+            written(
+                root,
+                &[(
+                    "crates/atomos-a/ATTRIBUTION.md",
+                    "From upstream 1.0.0: `src/a.rs`, and of its repository `../../codegen/src/ops.rs`.\n",
+                )],
+            );
+            assert_eq!(
+                check(root).expect("read"),
+                [note(
+                    "crates/atomos-a: 2 file(s) of upstream 1.0.0 kept, taken from 1.0.0"
+                )]
             );
         }
 
@@ -1276,6 +1351,28 @@ mod tests {
                 "two names back to back are each in backticks"
             );
             assert!(attributed("no backticks: src/a.rs").is_empty());
+        }
+
+        /// Partition of a file of the repository beside the crate (s3s's
+        /// generator, decision 0348): `../` once or more, a directory, its
+        /// `src/...rs` -- named; no directory, an empty, `.` or `..`
+        /// segment, no `src/`, no `.rs`, an empty name -- not.
+        #[test]
+        fn an_attribution_names_a_file_of_the_repository_beside_the_crate() {
+            let named = attributed(
+                "`../../codegen/src/v1/ops.rs`, `../tool/src/a.rs` and `src/b.rs`; not \
+                 `../src/a.rs`, `../..//src/a.rs`, `../../a/./src/b.rs`, `../../a/../src/b.rs`, \
+                 `../../codegen/v1/ops.rs`, `../../codegen/src/ops.txt`, `../../codegen/src/.rs`, \
+                 `../../codegen/src//a.rs`, `../../codegen/src/../a.rs`",
+            );
+            assert_eq!(
+                named.into_iter().collect::<Vec<_>>(),
+                [
+                    "../../codegen/src/v1/ops.rs",
+                    "../tool/src/a.rs",
+                    "src/b.rs"
+                ]
+            );
         }
     }
 

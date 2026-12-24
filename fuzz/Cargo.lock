@@ -684,6 +684,7 @@ dependencies = [
  "atomos-reflect",
  "atomos-replication",
  "atomos-revision",
+ "atomos-s3",
  "atomos-scan",
  "atomos-scand",
  "atomos-scanner-interface",
@@ -716,6 +717,8 @@ dependencies = [
  "atomos-xml",
  "atomos-yaml",
  "flate2",
+ "hex",
+ "http",
  "jiff",
  "serde",
  "serde_json",
@@ -1345,6 +1348,19 @@ dependencies = [
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-s3"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "atomos-xml",
+ "hex",
+ "http",
+ "jiff",
  "thiserror",
 ]
 

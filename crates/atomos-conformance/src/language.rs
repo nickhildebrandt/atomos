@@ -43,13 +43,17 @@ const ALLOWED: [&str; 2] = [
 /// `po/<language>.po` or a test's catalogue fixture -- since atomos Desktop
 /// ships every language (docs/desktop/rules.md section 9, decision 0105);
 /// the authors of what a desktop crate ports, by their names as they spell
-/// them (§11, decision 0103); and the Wayland protocols' XML, byte for byte
-/// as upstream releases it and pinned so (roadmap M22.74).
-const PATTERNS: [&str; 4] = [
+/// them (§11, decision 0103); the Wayland protocols' XML, byte for byte
+/// as upstream releases it and pinned so (roadmap M22.74); and AWS's
+/// Smithy model of S3 and its error codes, byte for byte as AWS publishes
+/// them and pinned so (decision 0348), whose documentation quotes names in
+/// the letters they are spelled with.
+const PATTERNS: [&str; 5] = [
     "crates/atomos-*/po/*.po",
     "crates/atomos-*/tests/fixtures/translation/*.po",
     "crates/atomos-*/ATTRIBUTION.md",
     "crates/atomos-wayland-protocols/protocols/*.xml",
+    "crates/atomos-s3/model/*.json",
 ];
 
 /// A letter beyond ASCII but those that are symbols, not words: the

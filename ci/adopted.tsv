@@ -8,9 +8,11 @@
 # the newest release whose changes to the kept files have been read and,
 # where they mattered, taken over -- a tab, the SHA-256 of that version's
 # .crate file as crates.io serves it. ci/adopted/<upstream>.sha256 is the
-# SHA-256 of each upstream file the code follows, at the version followed;
-# the crate's ATTRIBUTION.md names the same files, each with the atomos file
-# that follows it.
+# SHA-256 of each upstream file the code follows, at the version followed --
+# a file of the .crate by its path in it, one of the repository beside the
+# crate by its path from the crate's directory, ../ first, read at the
+# commit the release was packaged from; the crate's ATTRIBUTION.md names the
+# same files, each with the atomos file that follows it.
 # Data: each row records a crate of others' code adopted as atomos's own and
 # the upstream version it follows -- facts ci/adopted.py verifies, not a
 # breach.
@@ -25,3 +27,6 @@ crates/atomos-qr	rqrr	0.11.0	0.11.0	8d084c50c5cfa397a081850da329566c8667b0b6c4e8
 crates/atomos-openssl	openssl	0.10.83	0.10.83	5afbb421262f92493420c49d81f59a59357241666f42859ed77403785685df51	OpenSSL's binding, the one implementation of atomos's cryptography, adopted as atomos's own (Q-204, decisions 0040 and 0261)
 crates/atomos-openssl	foreign-types	0.3.2	0.5.0	d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965	the binding's ownership of OpenSSL's objects, adopted with it (decision 0261)
 crates/atomos-openssl	foreign-types-shared	0.1.1	0.3.1	aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b	the types the binding's ownership shares, adopted with it (decision 0261)
+crates/atomos-s3	s3s	0.17.0	0.17.0	030a43692a1fd97bbd2c594eeaad8f5c1e452a9d29ad6a3eebce1650937c4a77	the S3 protocol as atomos serves it: SigV4 verified, aws-chunked bodies decoded, headers, addresses and XML bodies read, no input or output (decision 0348, M23.1); main 81dccd0's fixes read and taken in as atomos's own; and s3s's unpublished generator, codegen/ of its repository, which atomos-s3-generator follows, watched through this row
+crates/atomos-s3	s3s-sigv4	0.17.0	0.17.0	330996b9a24804b3df4ad37e62e7817968857d99cf6029c21512b6b64b97f645	SigV4's parsers, canonical request and signing key, under the S3 protocol's verification (decision 0348, M23.1)
+crates/atomos-s3	s3s-rfc2047	0.17.0	0.17.0	918b207c39474baef4774355100e712dfea46020e3289ddd5b4bc6e21927b826	RFC 2047's encoded words in S3's user metadata (decision 0348, M23.1)

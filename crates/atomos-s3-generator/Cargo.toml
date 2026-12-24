@@ -1,0 +1,39 @@
+[package]
+name = "atomos-s3-generator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time"
+
+[dependencies]
+# The model held to its pin, by SHA-256 (decision 0074's digest).
+atomos-cryptography = { workspace = true }
+# The pins, YAML as every file of the project is (decision 0070), read by
+# the project's reader (decision 0126).
+atomos-yaml = { workspace = true }
+hex = { workspace = true }
+# The generated code as Rust: written as tokens, and formatted by the
+# library rustfmt's output is held to, so that no program is run (§3).
+prettyplease = { workspace = true }
+proc-macro2 = { workspace = true }
+quote = { workspace = true }
+# The Smithy model, JSON as AWS publishes it, read into the shapes the
+# generator walks.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+# The generated tokens read as a file, for prettyplease.
+syn = { features = ["full", "parsing"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said with every cause under it, as every test says one.
+atomos-error = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
