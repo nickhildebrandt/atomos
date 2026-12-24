@@ -152,13 +152,20 @@ impl Desktop {
         self.focus_keyboard();
     }
 
-    /// The session locks: every grab ends -- a popup's, the pointer's
-    /// implicit one, a move, a resize and a snap -- the last press grants
-    /// nothing any more, the switcher's popup and the overview go, and
-    /// only the lock screen shows and takes input from the next frame on.
+    /// The session locks: both selections are unset first, while the
+    /// client that has the keyboard still has it, so that it is told there
+    /// is none before any step moves the focus -- leaving the overview
+    /// does, and so does dismissing the popups (decision 0303, item 1);
+    /// then every grab ends -- a popup's, the pointer's implicit one, a
+    /// move, a resize, a snap and a drag, its target told it left and its
+    /// source that it was cancelled -- the last press grants nothing any
+    /// more, the switcher's popup and the overview go, and only the lock
+    /// screen shows and takes input from the next frame on. While locked
+    /// no selection is set and no drag granted (`transfer`).
     fn engage(&mut self) {
         // Recorded first: a crash from here on comes back locked.
         self.lock.record.record(true);
+        self.seat.unset_selections();
         self.show_overview(false);
         self.lock.engaged = true;
         self.lock.renewal = true;
