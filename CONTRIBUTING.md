@@ -555,6 +555,34 @@ or a second caller of the service, is a change to this paragraph and to the
 check that holds it. Starting a unit the image installed is the manager's
 ordinary work, and no clause of this section's.
 
+**The development environments' command starts the person's own
+programs** (the owner, 2026-12-23 06:52, D-20261223-0652-6; [decision
+0298](docs/decisions/0298-development-environments.md); roadmap M3.201,
+M3.202; [§15.19](#15-exceptions)). An environment is a Debian userland
+the person develops and runs foreign programs in, and what runs there is
+the person's own choice: nothing of the machine's is hoped for, which is
+what the ban is about. The clause is as narrow as the calls. One file of
+`atomos-environment` executes, after joining the environment's
+namespaces, the person's own command -- the argument list the person
+gave, or Debian's `/bin/bash` as a login shell where they gave none --
+resolved along the environment's `PATH` inside the tree by the command
+itself and executed by its absolute path through `atomos-syscall`'s exec,
+the environment's one list of variables written whole, directly or inside
+the nested user namespace that maps the person's own id alone
+(`--unprivileged`); before that, the same file asks the system manager to
+place the process in the environment's unit with `AttachProcessesToUnit`,
+never `StartTransientUnit`. The command forks for that and starts nothing
+else. The environment's init forks the environment's first process and
+executes nothing. The environments' privileged service executes nothing,
+and asks the system manager, from one file of its own and with
+`StartTransientUnit`, for one unit form only,
+`atomos-environment-<uid>-<name>.service`, whose one command is the init.
+A second file, a second caller or a second unit form is a change to this
+paragraph and to the check that holds it. §15.16, which the grant names
+too, is not used: an environment's programs reach the compositor through
+the session's ordinary Wayland socket, as every other client of the
+person's does (decision 0298, section 12).
+
 Two things are unaffected. This governs our own code, not the software in the
 image: Unbound, Kea, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
@@ -593,7 +621,13 @@ the bus -- in a string, a byte or C string, a word or a macro's tokens --
 are exactly the client's `src/manager.rs`. And C-PROCESS-2 (§3 starters): no starter's
 system-call number handed to `syscall` -- `SYS_execve`, `__NR_execve` and their kin, or
 x86-64's number written out; and no starter of the C library's declared
-again in an `extern` block, by its name or its `link_name`. A test starts a program only through the test kit (§7).
+again in an `extern` block, by its name or its `link_name`. The
+development environments' two files join these grants in the blocks
+that write them, never before, each with its breakers: the command's
+file of `atomos-environment` a row of `ci/owners.tsv` for the exec it
+lifts (M3.202), the privileged service's file the `§3 starters` rule's
+one file beside `shell.rs` (M3.201). A test starts a program only
+through the test kit (§7).
 The `unsafe` stage verifies that
 `#![forbid(unsafe_code)]` is present in every crate root except the six
 exceptions' seven crates; that each of them carries `#![deny(unsafe_code)]`;
@@ -4593,6 +4627,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
+| A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
 
 ## §6 Error handling
 
@@ -10010,9 +10045,9 @@ There are exactly **thirteen** granted exceptions, and all thirteen are named
 here — under the numbers they were granted with, so that what cites one by
 its number still finds it; the second, the eighth, the tenth and the
 fourteenth places are withdrawn ones. The fourth was withdrawn and is
-granted again, the eleventh is granted and not built yet, the twelfth is
-built and leaves with atomos Setup (M8.24), and the fifth narrowed to dpkg
-when apt left:
+granted again, the eleventh and the nineteenth are granted and not
+built yet, the twelfth is built and leaves with atomos Setup (M8.24),
+and the fifth narrowed to dpkg when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
    `atomos-textdomain`, `atomos-multiprecision`, `atomos-giac` and
@@ -10387,6 +10422,22 @@ when apt left:
     04:30 on 2026-12-21: k3s as the container-host exception, run as it is
     properly meant to run -- professional operation first, hardening only
     where it does not get in the way.
+19. **The development environments' command may start the person's own
+    programs** (the owner, 2026-12-23 06:52, D-20261223-0652-6; [decision
+    0298](docs/decisions/0298-development-environments.md); the clause of
+    §3, "The development environments' command starts the person's own
+    programs") -- only one file of `atomos-environment`, which executes the
+    person's command inside the environment it joined, by
+    `atomos-syscall`'s exec, and has the system manager place it in the
+    environment's unit; and one file of the environments' privileged
+    service, which asks the system manager for the environment's one unit
+    form, whose one command is the environment's init. Why: an environment
+    exists to run what the person installs there, and no confinement of
+    atomos's can start it -- §3's helper clause refuses `setns` and
+    `mount`, and a confined start would confine the person's development
+    itself. Granted 2026-12-23 and not built yet (M3.201, M3.202); the
+    half of the grant that names §15.16 is not used (decision 0298,
+    section 12).
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
@@ -10397,7 +10448,8 @@ grants it. Until then, the rule applies.
 **Enforcement:** the `unsafe` stage and the owner table, `ci/owners.tsv`
 (§7a rule 17), whose grants the `lint` stage holds, carry exactly these
 entries and no others -- the sixteenth's is one file,
-`atomos-compositor/src/shell/greeter.rs` -- and more that are test
+`atomos-compositor/src/shell/greeter.rs`, and the nineteenth's two
+files come with the blocks that write them -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
