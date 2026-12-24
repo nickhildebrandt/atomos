@@ -698,9 +698,14 @@ makes, and `--unbroken` beside `--leave-out breaking` is refused.
 With the environment variable `ATOMOS_TEST_CONSOLES` set to a directory,
 `atomos test` keeps its machines' consoles there: every serial log of a
 run -- the machine under test's, the prober's, a neighbour's under
-`beside/` -- is copied into `<directory>/<run>` at its path in the run,
-whether the run passed or failed, before a passed run's directory is taken
-away. It is how a caller keeps what the machines said where the run keeps
+`beside/` -- and beside each its journal as the machine wrote it,
+`<machine>.journal.export`, is copied into `<directory>/<run>` at its path
+in the run, whether the run passed or failed, before a passed run's
+directory is taken away. Every machine `atomos test` starts is given a port
+its journal leaves it by, which QEMU writes into that file from the
+machine's first entry to its last, every start of it that reached its file
+systems one after the other; a run that failed keeps the file in its
+directory with its consoles, for a second look. It is how a caller keeps what the machines said where the run keeps
 nothing: a test harness names a directory of its own, and its record of
 the test takes the consoles from there. Without the variable nothing is
 copied; an empty value names no directory, and a console that cannot be

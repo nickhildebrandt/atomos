@@ -978,7 +978,64 @@ fn every_service_the_test_lays_runs_in_the_test_s_own_slice() {
     placed.sort();
     assert_eq!(
         placed,
-        ["atomos-test-radios.service", "atomos-testd.service"]
+        [
+            "atomos-test-journal.service",
+            "atomos-test-radios.service",
+            "atomos-testd.service"
+        ]
+    );
+}
+
+#[test]
+fn a_test_machine_hands_its_journal_to_its_harness_on_the_port_it_is_given() {
+    // Technique: the layer read as the machine reads it -- the rule udev
+    // applies to the port's device, and the unit it starts. Oracle:
+    // docs/boot/testd.md, "Its journal, as it is written": started by the
+    // port's appearance alone, journald's every entry of the boot from its
+    // first, in the export format, written onto the port.
+    let laid = aired_layer(&AIRED);
+    let file = |path: &str| {
+        let name = format!("{}{path}", deliver::TEST_LAYER);
+        entries_of(&laid)
+            .into_iter()
+            .find(|(laid, _)| *laid == name)
+            .map_or_else(
+                || panic!("{name} is laid"),
+                |(_, content)| String::from_utf8(content).expect("text"),
+            )
+    };
+    let rule = file("/etc/udev/rules.d/90-atomos-test-journal.rules");
+    assert!(
+        rule.lines().any(|line| line
+            == "SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"de.ts13.atomos.journal\", \
+                TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"atomos-test-journal.service\""),
+        "{rule}"
+    );
+    assert_eq!(
+        deliver::JOURNAL_DEVICE,
+        "/dev/virtio-ports/de.ts13.atomos.journal"
+    );
+    let unit = file("/etc/systemd/system/atomos-test-journal.service");
+    for line in [
+        "DefaultDependencies=no",
+        "BindsTo=dev-virtio\\x2dports-de.ts13.atomos.journal.device",
+        "After=dev-virtio\\x2dports-de.ts13.atomos.journal.device systemd-journald.service \
+         systemd-tmpfiles-setup.service systemd-journal-flush.service",
+        "Before=atomos-testd.service",
+        "DynamicUser=yes",
+        "PrivateTmp=disconnected",
+        "SupplementaryGroups=systemd-journal",
+        "StandardOutput=file:/dev/virtio-ports/de.ts13.atomos.journal",
+        "ExecStart=/usr/bin/journalctl --boot --follow --no-tail --output=export",
+    ] {
+        assert!(unit.lines().any(|said| said == line), "{line}:\n{unit}");
+    }
+    // Nothing wants it but the rule: no machine without the port starts it.
+    assert!(
+        entries_of(&laid)
+            .iter()
+            .all(|(name, _)| !name.contains(".wants/atomos-test-journal")),
+        "only the port's device wants it"
     );
 }
 

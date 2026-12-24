@@ -417,8 +417,9 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
 pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 
 /// The machines' consoles of the run in `run` -- every `*.serial.log` in
-/// it, its neighbours' in `beside/` with them -- copied into `<into>/<run>`
-/// at their paths in the run, where the caller named a directory `into`;
+/// it, its neighbours' in `beside/` with them, and beside each its journal
+/// as it was written, `*.journal.export` -- copied into `<into>/<run>` at
+/// their paths in the run, where the caller named a directory `into`;
 /// passed or failed, before a pass takes the run away. A link is not
 /// followed, and a directory that cannot be read is passed over.
 ///
@@ -458,7 +459,9 @@ fn consoles_copied(from: &Path, to: &Path) -> Result<(), Error> {
         if kind.is_some_and(|kind| kind.is_dir()) {
             consoles_copied(&path, &to.join(&name))?;
         } else if kind.is_some_and(|kind| kind.is_file())
-            && name.as_encoded_bytes().ends_with(b".serial.log")
+            && [b".serial.log".as_slice(), b".journal.export"]
+                .iter()
+                .any(|kept| name.as_encoded_bytes().ends_with(kept))
         {
             let copy = to.join(&name);
             std::fs::create_dir_all(to)
@@ -766,6 +769,9 @@ mod tests {
         let run = directory.path().join("cache/test/a1b2");
         std::fs::create_dir_all(run.join("beside")).expect("made");
         std::fs::write(run.join("gw01.serial.log"), b"TESTD a\n\xff").expect("written");
+        // Its journal as written, an entry with a binary field.
+        let journal = b"MESSAGE=up\nNOTE\n\x02\0\0\0\0\0\0\0a\n\n\n";
+        std::fs::write(run.join("gw01.journal.export"), journal).expect("written");
         std::fs::write(run.join("beside/prober.serial.log"), "prober\n").expect("written");
         std::fs::write(run.join("gw01.efi"), "an image").expect("written");
         std::os::unix::fs::symlink(run.join("gw01.serial.log"), run.join("link.serial.log"))
@@ -788,7 +794,11 @@ mod tests {
             .map(|entry| entry.expect("an entry").file_name())
             .collect();
         names.sort();
-        assert_eq!(names, ["beside", "gw01.serial.log"]);
+        assert_eq!(
+            std::fs::read(kept.join("gw01.journal.export")).expect("copied"),
+            journal
+        );
+        assert_eq!(names, ["beside", "gw01.journal.export", "gw01.serial.log"]);
         consoles_kept(&directory.path().join("gone"), Some(&into)).expect("no run, no console");
         assert!(!into.join("gone").exists());
         let blocked = directory.path().join("blocked");
