@@ -45,6 +45,7 @@ fn a_duration_not_yet_known_bounds_no_seek_forward() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_seek_lands_inside_the_recording(
         position in any::<u64>(),

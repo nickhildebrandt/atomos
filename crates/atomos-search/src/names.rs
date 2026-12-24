@@ -1348,6 +1348,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_index_holds_what_a_model_of_paths_holds(changes in changes()) {
             let mut names = Names::new();

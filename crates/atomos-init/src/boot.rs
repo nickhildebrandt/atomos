@@ -317,8 +317,8 @@ pub fn text(bytes: &[u8]) -> String {
 /// with `atomos.rescue` in it would have been a request for the rescue shell,
 /// and `atomos.upper_size="4G"` not a size.
 fn parameters(cmdline: &str) -> impl Iterator<Item = Parameter<'_>> {
-    // What the kernel's `isspace` is, which is one more than Rust's: the
-    // vertical tab.
+    // What the kernel's `isspace` is among ASCII's characters, which is
+    // one more than Rust's `is_ascii_whitespace`: the vertical tab.
     let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r');
     let mut rest = cmdline;
     std::iter::from_fn(move || {
@@ -539,6 +539,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_command_line_is_read_without_a_panic(cmdline in "\\PC*") {
             // Whatever the bootloader was given: quotes left open, an `=`
@@ -552,7 +553,9 @@ mod tests {
         #[test]
         fn plain_words_are_the_parameters_they_look_like(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
-            gaps in proptest::collection::vec("[ \t]{1,3}", 8),
+            // Every character of the kernel's `isspace`, the vertical tab
+            // that Rust's white space lacks among them.
+            gaps in proptest::collection::vec("[ \t\n\x0B\x0C\r]{1,3}", 8),
         ) {
             // Without a quote anywhere, the kernel's way is splitting at
             // whitespace and then at the first `=`.
@@ -587,6 +590,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn an_image_s_line_holds_against_itself_and_the_rescue_shell_anywhere(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
@@ -839,6 +843,20 @@ mod tests {
         assert!(own("\"atomos.rescue\"").unwrap().rescue);
     }
 
+    /// The cases the property `plain_words_are_the_parameters_they_look_like`
+    /// draws since its gaps are every character of the kernel's `isspace`
+    /// among ASCII's, pinned: each parts two parameters alone. Technique:
+    /// equivalence partition (each blank its own class). Oracle:
+    /// specification -- the kernel's `next_arg` splits at `isspace`.
+    #[test]
+    fn every_blank_of_the_kernel_s_isspace_parts_two_parameters() {
+        for gap in [" ", "\t", "\n", "\x0b", "\x0c", "\r"] {
+            let cmdline = format!("ro{gap}root=x");
+            let read: Vec<(&str, Option<&str>)> = super::parameters(&cmdline).collect();
+            assert_eq!(read, [("ro", None), ("root", Some("x"))], "{gap:?}");
+        }
+    }
+
     #[test]
     fn a_word_inside_another_parameters_quotes_is_not_a_parameter() {
         // One parameter, whose value happens to mention ours: split at every
@@ -847,8 +865,8 @@ mod tests {
         assert!(!super::asks_for_rescue(cmdline));
         assert!(!own(cmdline).unwrap().rescue);
         assert!(super::asks_for_rescue("note=\"a b\"\tatomos.rescue"));
-        // And one the kernel splits at a vertical tab, which Rust's own idea
-        // of whitespace does not include.
+        // And one the kernel splits at a vertical tab, which Rust's ASCII
+        // white space does not include.
         assert!(super::asks_for_rescue("ro\x0batomos.rescue"));
     }
 

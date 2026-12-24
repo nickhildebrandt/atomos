@@ -202,6 +202,7 @@ fn source() -> impl Strategy<Value = Source> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_order_supplies_are_listed_in_changes_nothing(
         (sources, shuffled) in proptest::collection::vec(source(), 0..6)

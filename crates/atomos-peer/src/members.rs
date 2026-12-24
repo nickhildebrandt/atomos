@@ -86,6 +86,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_list_the_kernel_writes_reads_back_whole(pids in prop::collection::vec(1_u32.., 0..64)) {
             let text = pids.iter().map(u32::to_string).collect::<Vec<_>>().join("\n");

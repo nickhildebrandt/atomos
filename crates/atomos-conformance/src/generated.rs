@@ -607,6 +607,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// The mark is found in the first five lines and nowhere after
         /// them (boundary: the fifth line and the sixth).
         #[test]

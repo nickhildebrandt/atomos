@@ -389,6 +389,7 @@ fn archive_of(entries: &[Put], before: &[u8]) -> Vec<u8> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_the_writer_writes_reads_back_as_it_was_written(
         entries in prop::collection::vec(put_entry(), 0..8),

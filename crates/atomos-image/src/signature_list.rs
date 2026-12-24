@@ -261,6 +261,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn lists_written_are_read_back_as_they_were(
             lists in proptest::collection::vec(

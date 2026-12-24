@@ -118,6 +118,7 @@ fn the_list_puts_the_current_location_first_where_it_is_on() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_setting_keeps_known_places_once_within_the_limit(
         picks in proptest::collection::vec(0..5000_usize, 0..150),

@@ -569,6 +569,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_capability_is_asked_once_and_the_device_made_last(
             keys in proptest::collection::btree_set(0_u16..0x2ff, 0..8),

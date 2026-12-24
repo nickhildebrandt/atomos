@@ -154,6 +154,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_record_written_reads_back_the_same(
             records in proptest::collection::vec(

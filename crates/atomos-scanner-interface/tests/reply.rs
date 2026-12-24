@@ -626,6 +626,7 @@ fn request() -> impl Strategy<Value = Request> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn no_reply_however_made_is_read_with_a_panic(
         parameters in prop::collection::btree_map(field(), any_json(), 0..6),

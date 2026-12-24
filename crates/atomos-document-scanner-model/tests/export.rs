@@ -617,6 +617,7 @@ fn a_page_whose_pixels_cannot_be_decoded_is_not_saved() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn each_page_s_file_has_a_name_of_its_own_in_the_same_folder_and_format(
         count in 1..2000_usize,

@@ -76,6 +76,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// What is written is read back as it was written.
         #[test]
         fn a_session_packet_written_is_read_back(

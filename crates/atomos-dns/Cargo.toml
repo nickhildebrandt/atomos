@@ -14,6 +14,8 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # Whether the run compares with its golden files or blesses them: the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Messages and names written and read back, and any bytes read without a
 # panic (§7).

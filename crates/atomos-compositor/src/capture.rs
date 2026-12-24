@@ -394,6 +394,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_flash_only_ever_fades(start in -1_000_000_i64..1_000_000, a in 0_i64..600_000, b in 0_i64..600_000) {
             let flash = started(rect(0, 0, 1, 1), start);

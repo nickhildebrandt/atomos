@@ -88,6 +88,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_cgroup_bytes_are_named_without_a_fault(bytes in vec(any::<u8>(), 0..256)) {
             let named = name(&bytes);

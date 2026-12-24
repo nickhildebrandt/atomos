@@ -79,6 +79,7 @@ fn alternative() -> impl Strategy<Value = Alternative> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// A paragraph written field by field reads as one paragraph of the
     /// fields written, in order, each first line and continuation line as
     /// it was handed to the writer.

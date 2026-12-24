@@ -282,6 +282,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_prefix_reads_back_as_it_was_written(
             address in any::<IpAddr>(),

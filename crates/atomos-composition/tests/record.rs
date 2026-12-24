@@ -345,6 +345,7 @@ fn built(given: &[Given]) -> Composition {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_composition_has_one_record_whatever_order_it_came_in_and_reads_back_as_itself(
         (given, shuffled) in compositions()

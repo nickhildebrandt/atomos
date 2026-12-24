@@ -138,6 +138,7 @@ fn a_first_sample_and_a_reused_id_have_nothing_before() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_share_is_within_the_whole_machine(
         used in 0_u64..10_000,

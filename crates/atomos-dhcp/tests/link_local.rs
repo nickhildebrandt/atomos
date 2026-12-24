@@ -214,6 +214,7 @@ fn a_claimed_address_is_defended_once_and_lost_at_a_second_conflict_within_ten_s
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_link_local_candidate_lies_in_the_range(card in proptest::array::uniform6(proptest::num::u8::ANY)) {
         let mut link_local = LinkLocal::new(HardwareAddress(card));

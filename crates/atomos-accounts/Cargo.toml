@@ -12,6 +12,9 @@ description = "The one reader of the account databases' lines: an entry of passw
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Entries written from any fields and read back, and any line of another
 # number of fields refused (§7).
 proptest = { workspace = true }

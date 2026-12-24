@@ -535,6 +535,7 @@ mod tests {
     ];
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property, oracle the rule itself: any list of distinct derives,
         /// mended, is one the rule passes, in the one order the rule
         /// states, and mending it again moves nothing.

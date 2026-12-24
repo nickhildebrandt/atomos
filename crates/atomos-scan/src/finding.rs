@@ -1292,6 +1292,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn urgent_is_monotone_in_the_cvss_score(
             lower in 0u8..=100,

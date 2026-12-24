@@ -15,6 +15,9 @@ atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Any text read without a panic, and a record read back as itself (§7); the
 # afl target is fuzz/targets/read_time_status.rs.
 proptest = { workspace = true }

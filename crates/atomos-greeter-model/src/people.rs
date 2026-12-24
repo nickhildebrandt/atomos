@@ -158,6 +158,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Metamorphic: the order does not depend on the order the daemon
         /// listed the people in.
         #[test]

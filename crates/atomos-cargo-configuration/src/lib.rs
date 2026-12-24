@@ -931,6 +931,7 @@ mod tests {
     const SECTIONS: [[usize; 2]; 3] = [[0, 1], [2, 3], [4, 5]];
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-DEP-2. Technique: property, over configurations
         /// drawn line by line from [`LINES`]. Oracle: specification -- a
         /// text is read only where every line of it is the repository's

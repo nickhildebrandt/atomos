@@ -733,6 +733,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_claim_read_from_any_words_is_one_of_them(
             line in proptest::collection::vec(a_word(), 0..6)

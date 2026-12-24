@@ -365,6 +365,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_position_lies_in_its_cell_whose_centre_has_two_decimals_at_most(
             latitude in floats::within(-90.0_f64..=90.0),

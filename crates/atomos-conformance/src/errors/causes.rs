@@ -555,6 +555,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: metamorphic (a file that is no
         /// Rust added). Oracle: invariant -- a file the rule does not read
         /// changes no finding, and any text read never panics the rule.

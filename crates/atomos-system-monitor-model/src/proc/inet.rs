@@ -201,6 +201,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn an_address_written_is_read_back(
             v4 in any::<[u8; 4]>(),

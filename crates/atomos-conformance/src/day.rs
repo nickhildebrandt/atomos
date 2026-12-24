@@ -151,6 +151,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (round trip): every day of the form's years is written
         /// and read back as itself, and consecutive days are one apart.
         /// Verifies: C-LISTS-1

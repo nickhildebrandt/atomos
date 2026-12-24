@@ -71,6 +71,7 @@ fn run(steps: &[(u64, u8)]) -> (Stopwatch, u64) {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_fastest_and_the_slowest_are_the_least_and_the_most_and_the_earliest_of_equals(
         laps in proptest::collection::vec(0_u64..6, 0..12),

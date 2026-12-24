@@ -313,6 +313,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_is_read_to_its_end(text in any::<String>()) {
             // Technique: property-based; oracle: totality -- the lexer

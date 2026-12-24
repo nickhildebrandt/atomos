@@ -1271,14 +1271,51 @@ proptest! {
         prop_assert!(editor.equation().chars().count() <= BOUND);
         editor.paste(&text);
         prop_assert!(editor.equation().chars().count() <= BOUND);
+/// The cases the first and last properties below draw since their classes
+/// reach beyond ASCII, pinned: a Greek alpha, an Arabic three, a no-break
+/// and a thin space, a vertical tab and a next line, typed, undo to the
+/// empty display with the cursor in the text throughout, and put into the
+/// view leave every position in it. Technique: equivalence partition (one
+/// case of each class). Oracle: the properties' own.
+#[test]
+fn letters_and_spaces_beyond_ascii_undo_to_nothing_and_stay_in_the_text() {
+    for text in ["\u{3b1}\u{663}", "1\u{a0}2\u{2009}3", "4\u{b}5\u{85}6"] {
+        let mut editor = grouping_editor();
+        for character in text.chars() {
+            editor.insert(&character.to_string());
+            assert!(
+                editor.cursor() <= editor.display().chars().count(),
+                "{text:?}"
+            );
+        }
+        let mut steps = 0;
+        while editor.has_undo() && steps <= text.chars().count() * 2 + 2 {
+            editor.undo();
+            steps += 1;
+        }
+        assert_eq!(editor.display(), "", "{text:?}");
+    }
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(1_234_567));
+    editor.replace_text(2..4, "\u{3b1}\u{a0}\u{85}\u{663}");
+    let count = editor.display().chars().count();
+    assert!(editor.cursor() <= count);
+    if let Some(span) = editor.answer_span() {
+        assert!(span.start < span.end && span.end <= count);
     }
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever is typed, undoing every step returns to the empty display,
     /// and the cursor never leaves the text.
+    // Letters and spaces beyond ASCII's too -- a Greek alpha, an Arabic
+    // three, a no-break and a thin space, and the two the editor's spaces
+    // leave out, the vertical tab and the next line.
     #[test]
-    fn every_typed_text_undoes_to_nothing(text in "[0-9+.,\u{d7}><() a-c\u{b2}\u{2212}]{0,24}") {
+    fn every_typed_text_undoes_to_nothing(
+        text in "[0-9+.,\u{d7}><() a-c\u{b2}\u{2212}\u{3b1}\u{663}\u{a0}\u{2009}\u{b}\u{85}]{0,24}",
+    ) {
         let mut editor = grouping_editor();
         for character in text.chars() {
             editor.insert(&character.to_string());
@@ -1307,7 +1344,8 @@ proptest! {
     fn view_edits_keep_every_position_in_the_text(
         start in 0usize..8,
         length in 0usize..8,
-        text in "[0-9a-z+ ]{0,6}",
+        // As above, beyond ASCII too.
+        text in "[0-9a-z+ \u{3b1}\u{663}\u{a0}\u{85}]{0,6}",
     ) {
         let mut editor = blank_editor();
         editor.set_number(&whole_number(1_234_567));

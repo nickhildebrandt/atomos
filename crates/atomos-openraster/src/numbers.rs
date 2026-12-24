@@ -95,6 +95,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_finite_value_written_reads_back_as_itself(value in any::<f64>().prop_filter("finite", |value| value.is_finite())) {
             prop_assert_eq!(decimal(&written(value)).map(f64::to_bits), Some(value.to_bits()));

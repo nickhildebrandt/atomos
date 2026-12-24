@@ -92,6 +92,7 @@ fn table_of(origin: Origin, grants: Vec<(Key, Answer)>) -> Table {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_table_written_reads_back_as_itself(
         grants in proptest::collection::vec((any_key(), any_answer()), 0..24),

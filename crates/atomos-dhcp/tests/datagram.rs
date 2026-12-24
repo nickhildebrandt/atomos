@@ -256,6 +256,7 @@ fn the_fuzzer_s_seeds_are_datagrams_a_server_and_a_client_send() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_udp_datagram_written_reads_back_as_itself(
         source in any::<(u32, u16)>(),

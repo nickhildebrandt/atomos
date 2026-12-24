@@ -425,6 +425,7 @@ mod tests {
     use super::weighted;
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// The aggregate lies between the least and the greatest fraction,
         /// whatever the sizes, the unknown among them.
         #[test]

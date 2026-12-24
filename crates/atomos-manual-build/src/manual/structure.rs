@@ -711,6 +711,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_page_is_read_without_a_panic(page in any::<String>()) {
             let _ = cited("x.md", &page);

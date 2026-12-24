@@ -717,6 +717,7 @@ fn a_coherent_table() -> impl Strategy<Value = Table> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn generated_reflector_tables_read_back_as_written(table in a_coherent_table()) {
         // Technique: property (generated coherent tables). Oracle: the

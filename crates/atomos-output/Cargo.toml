@@ -37,6 +37,9 @@ tracing = { workspace = true }
 tracing-subscriber = { features = ["registry", "std"], workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Every word of a wrapped line comes back whole, whatever the width.
 proptest = { workspace = true }
 # A timeline's file, in a directory removed when the test ends (§5d rule

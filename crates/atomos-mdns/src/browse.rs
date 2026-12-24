@@ -1847,6 +1847,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_is_found_and_asked_does_not_depend_on_the_order_messages_came_in(
             (messages, shuffled) in any_messages()

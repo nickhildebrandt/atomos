@@ -277,6 +277,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_request_is_judged_without_a_panic(
             cookie in "\\PC{0,40}",

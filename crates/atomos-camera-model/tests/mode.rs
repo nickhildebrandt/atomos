@@ -420,6 +420,7 @@ fn any_offer() -> impl Strategy<Value = Offer> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_choice_is_the_same_in_every_order_of_the_offers(
         (offers, shuffled) in prop::collection::vec(any_offer(), 0..8)

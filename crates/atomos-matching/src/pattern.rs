@@ -215,6 +215,24 @@ mod tests {
         );
     }
 
+    /// The cases the first property below draws since its classes are
+    /// Unicode's, pinned: the typed text's terms lie apart at an
+    /// ideographic space as at a space, and a text's words at a no-break
+    /// space; the contained match is a fuzzy one too, scoring no higher.
+    /// Technique: equivalence partition (ASCII's white space and Unicode's).
+    /// Oracle: specification -- a pattern is its words; a contained match
+    /// is a fuzzy one.
+    #[test]
+    fn terms_lie_apart_at_unicode_s_white_space_as_at_a_space() {
+        let pattern = Pattern::new("doc\u{3000}rep").expect("terms");
+        assert_eq!(pattern.terms().collect::<Vec<_>>(), ["doc", "rep"]);
+        let candidate = Candidate::new("Documents\u{a0}Report");
+        let contained = pattern.contained(&candidate).expect("a match");
+        assert_eq!(contained.ranges(), [0..3, 11..14]);
+        let fuzzy = pattern.fuzzy(&candidate).expect("a match");
+        assert!(fuzzy.score() >= contained.score());
+    }
+
     #[test]
     fn every_term_must_match_and_the_scores_add_up() {
         let pattern = Pattern::new("doc rep").expect("terms");
@@ -309,10 +327,12 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_contained_match_is_a_fuzzy_one_and_scores_no_higher(
-            typed in "[a-c ]{1,6}",
-            text in "[a-cA-C _]{0,12}",
+            // Terms apart at Unicode's white space as at a space.
+            typed in "[a-c \u{3000}]{1,6}",
+            text in "[a-cA-C _\u{a0}\u{3000}]{0,12}",
         ) {
             let Some(pattern) = Pattern::new(&typed) else { return Ok(()) };
             let candidate = Candidate::new(&text);

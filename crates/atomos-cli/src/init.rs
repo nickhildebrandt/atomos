@@ -875,6 +875,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_a_directory_holds_already_is_named_the_same_in_every_order_listed(
             (names, listed) in proptest::collection::btree_set(

@@ -226,6 +226,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (round trip): every mutant's name reads as that
         /// mutant again.
         #[test]

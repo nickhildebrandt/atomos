@@ -387,6 +387,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_end_in_a_release_or_its_error(bytes in any::<Vec<u8>>()) {
             let _ = read(&mut Cursor::new(bytes), "Debian:13", &wanted(&["openssh"]), received());

@@ -266,6 +266,7 @@ fn a_reset_lets_go_of_what_was_received_and_resets_the_interface() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     // Requirement: all of what is sent goes, however little the device
     // takes at once. Technique: property; oracle: the bytes the pipe saw.
     #[test]

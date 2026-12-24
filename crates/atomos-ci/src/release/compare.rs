@@ -294,6 +294,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn two_lists_agree_exactly_where_they_are_the_same_bytes(
             first in lists(),

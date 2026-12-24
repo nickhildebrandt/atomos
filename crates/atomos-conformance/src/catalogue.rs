@@ -1319,6 +1319,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Requirement (decision 0200): a rule answers any tree with
         // findings, never a panic. Technique: property-based testing over
         // arbitrary text in the four files. Oracle: every finding is in

@@ -25,6 +25,8 @@ atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
 # A float drawn from a range the one way, an integer scaled onto it
 # (§5d rule 34).
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 hex = { workspace = true }
 proptest = { workspace = true }

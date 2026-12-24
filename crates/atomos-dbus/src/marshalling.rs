@@ -1170,6 +1170,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_value_reads_back_as_written_in_both_orders(
             values in proptest::collection::vec(any_value(), 0..4)

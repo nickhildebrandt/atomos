@@ -516,6 +516,7 @@ fn a_wake_left_from_before_a_restart_does_nothing() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_probe_ends_within_its_bounds_whatever_is_drawn(
         drawn in proptest::collection::vec(proptest::num::u8::ANY, 12..=12),

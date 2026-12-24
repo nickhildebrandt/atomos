@@ -138,6 +138,25 @@ mod tests {
         );
     }
 
+    /// The cases the property below draws since its class is Unicode's,
+    /// pinned: a full name of Unicode's white space alone names the user by
+    /// the account, and one with it around by the name without it.
+    /// Technique: equivalence partition (ASCII's white space and Unicode's).
+    /// Oracle: specification -- the name is the full name trimmed, or the
+    /// account where nothing is left of it.
+    #[test]
+    fn a_full_name_of_unicode_s_white_space_alone_names_the_user_by_the_account() {
+        let passwd = "ida:x:1000:1000:\u{3000}\u{a0}:/home/ida:/bin/bash\n\
+                      jo:x:1001:1001:\u{a0}Jo M\u{fc}ller\u{3000},,,:/home/jo:/bin/bash\n";
+        assert_eq!(
+            identities(passwd, &[1000, 1001]),
+            [
+                identity(1000, "ida", "ida"),
+                identity(1001, "jo", "Jo M\u{fc}ller"),
+            ]
+        );
+    }
+
     #[test]
     fn a_user_no_line_names_is_left_out() {
         assert_eq!(identities(PASSWD, &[1002, 1003, 1004, 1005, 4242]), []);
@@ -188,9 +207,12 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_file_names_only_users_it_was_asked_for(
-            passwd in "[a-z0-9:,+\\-\n ]{0,200}",
+            // Unicode's white space beside ASCII's, which a full name's
+            // trimming takes off alike.
+            passwd in "[a-z0-9:,+\\-\n \u{a0}\u{3000}]{0,200}",
             uids in proptest::collection::vec(0_u32..5, 0..6),
         ) {
             let named = identities(&passwd, &uids);

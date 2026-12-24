@@ -298,6 +298,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_index_finds_exactly_whom_every_rule_held_to_the_message_finds(
             steps in proptest::collection::vec(

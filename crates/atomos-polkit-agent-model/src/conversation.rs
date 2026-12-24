@@ -477,6 +477,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_dialog_ends_at_most_once_and_is_silent_after(
             events in proptest::collection::vec(event(), 0..40),

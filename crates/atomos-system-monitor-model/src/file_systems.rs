@@ -235,6 +235,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_rows_are_the_same_whatever_the_table_s_order(
             mounts in subsequence(

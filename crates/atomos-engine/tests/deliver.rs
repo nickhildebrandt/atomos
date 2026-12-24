@@ -1499,7 +1499,7 @@ proptest::proptest! {
     // Fewer than the tier's count: each case builds a test image whole and
     // reads both archives back, and the sets of files it draws differ in
     // count, depth and mode within the first few dozen.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
+    #![proptest_config(atomos_testkit::properties::with_cases(32))]
 
     /// Roadmap M3.151, decision 0277 §4 and Q-146: the files an operator's
     /// tests place are in the test's layer, each below the daemon's own

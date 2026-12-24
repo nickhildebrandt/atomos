@@ -19,8 +19,8 @@
 //!   or higher;
 //! - in a crate that has critical code -- a critical row, or a row naming a
 //!   critical requirement in force -- every file and directory directly
-//!   under `src/` has a row of its own, so that no module of such a crate is
-//!   levelled by default;
+//!   under `src/` but a test's kept cases has a row of its own, so that no
+//!   module of such a crate is levelled by default;
 //! - every row names the records its level rests on, each held by the
 //!   repository, and why.
 
@@ -52,6 +52,11 @@ fn crates(tree: &Tree) -> BTreeMap<String, BTreeSet<String>> {
         if rest == "Cargo.toml" {
             crates.entry(root.to_owned()).or_default();
         } else if let Some(below) = rest.strip_prefix("src/") {
+            // A test's kept cases beside its module are the test's, no
+            // module (§5d rule 51).
+            if below.ends_with(&format!(".{}", crate::properties::EXTENSION)) {
+                continue;
+            }
             let child = match below.find('/') {
                 Some(end) => format!("{root}src/{}", &below[..=end]),
                 None => format!("{root}src/{below}"),
@@ -267,6 +272,7 @@ macro_rules! case {
                 ("crates/atomos-vault/Cargo.toml", ""),
                 ("crates/atomos-vault/src/lib.rs", ""),
                 ("crates/atomos-vault/src/seal.rs", ""),
+                ("crates/atomos-vault/src/seal.proptest-regressions", "cc 0\n"),
                 ("crates/atomos-vault/src/wire/mod.rs", ""),
                 ("crates/atomos-vault/tests/sealed.rs", ""),
                 ("crates/atomos-tui/Cargo.toml", ""),

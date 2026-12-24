@@ -557,6 +557,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_panel_s_own_name_always_finds_it(index in 0..ALL.len()) {
             let panel = ALL[index];

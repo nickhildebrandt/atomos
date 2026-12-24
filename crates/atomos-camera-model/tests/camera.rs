@@ -303,6 +303,7 @@ fn any_camera() -> impl Strategy<Value = Camera> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_list_is_the_same_in_every_order_the_cameras_arrive_in(
         (cameras, shuffled) in prop::collection::vec(any_camera(), 0..8)

@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by"
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Any time, in or out of the way, a number or none: each curve gives a
 # share from 0 to 1 that only rises with it (§7).
 proptest = { workspace = true }

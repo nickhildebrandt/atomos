@@ -534,6 +534,7 @@ mod tests {
     };
 
     proptest! {
+        #![proptest_config(crate::properties::configuration())]
         #[test]
         fn numbering_keeps_equal_values_equal_and_different_values_apart(
             values in proptest::collection::vec(0_u8..6, 1..40),

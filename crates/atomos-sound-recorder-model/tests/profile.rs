@@ -143,6 +143,7 @@ fn the_channels_follow_the_microphone_s_count() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_recording_keeps_one_or_two_channels(count in proptest::option::of(proptest::prelude::any::<u32>())) {
         let kept = Channels::of_device(count).count();

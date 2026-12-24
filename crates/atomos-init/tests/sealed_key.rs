@@ -538,6 +538,7 @@ fn a_staged_passphrase_not_said_staged_is_not_handed_on_either() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever the ESP holds, the check ends in an answer, never a panic --
     /// which in PID 1 is a machine that stops before it can say why -- and
     /// accepts only what begins as the sealing atomos writes does.

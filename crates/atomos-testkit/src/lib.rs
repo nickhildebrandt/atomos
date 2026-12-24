@@ -73,6 +73,8 @@
 //! wait looked at again as each is told: [`changed`].
 //! And a QEMU test's [`evidence`]: its phases' times and its machines'
 //! consoles, kept whether it passed or failed.
+//! And the configuration every property test runs by, its failing cases
+//! kept beside the test that finds them again: [`properties`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -108,6 +110,7 @@ pub mod peers;
 mod polled;
 pub mod prefaced;
 pub mod processes;
+pub mod properties;
 pub mod published;
 pub mod qemu;
 pub mod received;

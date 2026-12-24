@@ -599,6 +599,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_is_sealed_opens_to_itself_and_nothing_changed_by_a_bit_opens(
             nonce in proptest::collection::vec(any::<u8>(), 1..32),

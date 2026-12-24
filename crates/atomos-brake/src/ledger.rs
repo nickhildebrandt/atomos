@@ -1336,6 +1336,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_read_as_a_ledger_or_are_refused(bytes: Vec<u8>) {
             // §7: a reader panics on nothing.

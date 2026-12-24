@@ -2067,6 +2067,7 @@ fn accounts_of(config: &atomos_config::schema::Config) -> [String; 3] {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever rights the administrators the project admits hold, on
     /// whichever of its machines or sites, and wherever the machine is:
     /// `sshd` lets in exactly the accounts `ssh.users` names, in its order,

@@ -19,6 +19,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The reader held to any bytes, and descriptors written read back as
 # themselves (§7: every parser boundary); the afl target is
 # fuzz/targets/read_usb_descriptors.rs.

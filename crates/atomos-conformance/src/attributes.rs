@@ -792,6 +792,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-32. Technique: property. Oracle: invariant.
         /// A suppression of any lint is found without a reason and passed
         /// with one, whatever its lints and its reason's text.

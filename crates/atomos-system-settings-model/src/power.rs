@@ -587,6 +587,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn no_input_panics(input in proptest::collection::vec(any::<u8>(), 0..256)) {
             let _ = read(&input).map(|state| view(&state));

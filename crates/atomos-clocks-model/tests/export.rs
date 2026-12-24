@@ -71,6 +71,7 @@ fn cut(span: Duration) -> u128 {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_file_is_rfc_4180_with_a_record_a_lap(
         durations in proptest::collection::vec(0_u64..10_000_000_000_000, 0..30),

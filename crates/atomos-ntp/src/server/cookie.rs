@@ -553,6 +553,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_open_to_nothing_but_a_session_of_the_server_s(
             bytes in proptest::collection::vec(any::<u8>(), 0..200),

@@ -659,6 +659,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_control_messages_are_read_without_a_panic_and_a_moment_after_them_is_found(
             noise in proptest::collection::vec(any::<u8>(), 0..96),

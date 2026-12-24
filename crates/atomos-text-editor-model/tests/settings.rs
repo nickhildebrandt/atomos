@@ -400,6 +400,7 @@ fn source_list(sources: &Sources) -> [Source; SETTINGS] {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Every setting is the first answer of the layers asked, in
     /// upstream's order, and the preferences' where none answers.
     #[test]

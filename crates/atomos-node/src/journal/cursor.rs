@@ -312,6 +312,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_cursor_written_reads_back_as_itself(
             shipped in proptest::collection::btree_map(any::<[u8; 16]>(), any::<u64>(), 0..32),

@@ -227,6 +227,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// The buffer the commands are written into is never grown: JSON's
         /// own writing of any commands -- words of any character, control
         /// characters escaped as six bytes among them -- is never longer

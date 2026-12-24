@@ -344,6 +344,7 @@ mod tests {
     // Technique: partition of endpoints by their direction bit; oracle:
     // USB 2.0 section 9.6.6, bit 7 of bEndpointAddress is the direction.
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_transfer_s_direction_is_the_call_s_whatever_the_endpoint_says(endpoint in any::<u8>()) {
             prop_assert_eq!(inward(endpoint), u32::from(endpoint) | 0x80);

@@ -171,6 +171,7 @@ fn a_name_longer_than_dns_allows_is_refused_at_the_label_that_made_it_so() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_bytes_are_search_domains_or_refused_and_never_loop(
         bytes in proptest::collection::vec(any::<u8>(), 0..300),

@@ -101,6 +101,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_wait_is_within_its_bounds_and_never_more_than_five_in_a_minute(
             gaps in proptest::collection::vec(0_i64..30_000_000, 1..40),

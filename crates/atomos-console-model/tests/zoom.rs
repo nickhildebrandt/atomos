@@ -46,6 +46,7 @@ fn a_setting_is_read_into_the_nearest_tenth() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// A scale read from any number is within the bounds and is read back
     /// from its own factor.
     #[test]

@@ -1137,6 +1137,7 @@ fn a_copy_with_no_free_name_stops_and_removes_its_hidden_copy() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_copy_of_any_small_tree_is_identical_and_changes_nothing_else(
         tree in small_tree(true),

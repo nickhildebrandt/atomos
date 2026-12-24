@@ -147,6 +147,7 @@ fn the_polar_night_still_has_its_twilight() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn at_a_computed_rise_or_set_the_sun_is_on_the_horizon(
         latitude in floats::within(-65.0_f64..65.0),

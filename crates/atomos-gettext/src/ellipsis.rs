@@ -276,6 +276,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn dropping_the_ellipsis_twice_drops_nothing_more(text in "(.|…|⋯|\\.|．| |\\(_.\\)){0,24}") {
             let once = without_ellipsis(&text);

@@ -64,7 +64,8 @@ mod tests {
         let file = format!(
             "{HEADER}0000000000000000: 00000002 00000000 00010000 0001 01 23456 /run/user/1000/bus\n\
 0000000000000000: 00000003 00000000 00000000 0001 03 7\n\
-0000000000000000: 00000002 00000000 00010000 0001 01 8 @/tmp/.X11-unix/X0\n"
+0000000000000000: 00000002 00000000 00010000 0001 01 8 @/tmp/.X11-unix/X0\n\
+0000000000000000: 00000002 00000000 00010000 0001 01 9 /run/a\u{a0}\n"
         );
         assert_eq!(
             read(file.as_bytes()).expect("a file"),
@@ -80,6 +81,13 @@ mod tests {
                 Local {
                     inode: 8,
                     path: Some("@/tmp/.X11-unix/X0".to_owned()),
+                },
+                // A path's last character beyond ASCII is its own, white
+                // space to Unicode or not: the reader takes off ASCII's
+                // white space alone.
+                Local {
+                    inode: 9,
+                    path: Some("/run/a\u{a0}".to_owned()),
                 },
             ]
         );
@@ -106,12 +114,18 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn a_path_written_is_read_back(inode in any::<u64>(), path in "/[a-z0-9 ./]{0,30}") {
+        fn a_path_written_is_read_back(
+            inode in any::<u64>(),
+            // Unicode's white space and a letter beyond ASCII beside the
+            // kernel's blanks: the reader takes off ASCII's alone.
+            path in "/[a-z0-9 ./\t\u{a0}\u{3000}\u{e9}]{0,30}",
+        ) {
             let file = format!("{HEADER}0: 2 0 10000 1 1 {inode} {path}\n");
             let read = read(file.as_bytes()).expect("a file");
             prop_assert_eq!(read[0].inode, inode);
-            prop_assert_eq!(read[0].path.as_deref(), Some(path.trim_end()));
+            prop_assert_eq!(read[0].path.as_deref(), Some(path.trim_ascii_end()));
         }
 
         #[test]

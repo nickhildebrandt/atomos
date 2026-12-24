@@ -456,6 +456,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_point_is_in_an_overlap_exactly_when_it_is_in_both(
                 a in rectangle(),

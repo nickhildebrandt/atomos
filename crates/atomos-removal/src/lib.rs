@@ -369,6 +369,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_listing_is_sorted_out_the_same_in_every_order(
             (names, listed) in proptest::collection::btree_set("[a-z0-9]{1,6}(\\.gone)?", 0..12)

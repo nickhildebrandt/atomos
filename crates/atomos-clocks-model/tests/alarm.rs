@@ -156,6 +156,7 @@ fn moment(zone_index: usize, second: i64) -> ZonedDateTime {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_next_ring_is_after_now_on_one_of_its_days(
         zone_index in 0..ZONES.len(),

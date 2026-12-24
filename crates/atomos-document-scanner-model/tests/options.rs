@@ -281,6 +281,7 @@ fn a_paper_smaller_than_the_whole_is_asked_as_its_region_at_the_top_left() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_nearest_resolution_is_offered_and_none_offered_is_nearer_or_as_near_and_finer(
         offered in prop::collection::vec(1..=9600_u32, 0..8),

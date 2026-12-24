@@ -1614,6 +1614,7 @@ fn a_readable_ssdp_message() -> impl Strategy<Value = Vec<u8>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn ssdp_reading_refuses_or_rereads_its_own_header(input in vec(any::<u8>(), 0..600)) {
         // Technique: property (any bytes). Oracle: §5d rule 17 -- a reader

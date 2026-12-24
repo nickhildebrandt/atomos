@@ -27,7 +27,7 @@ use atomos_network_manager::wifi::station::{
     Command, JOIN_TIMEOUT, LONGEST_SCAN_INTERVAL, LOSS_GRACE, MOST_BSSS, Network, Profile,
     READDRESS_GRACE, RETRY, Report, SCAN_INTERVAL, Station,
 };
-use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
+use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 use proptest::strategy::Strategy;
 
 const IFACE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0";
@@ -1525,7 +1525,7 @@ fn twin(n: u8) -> Event {
 proptest! {
     // Each case is a sequence of up to eighty happenings; two hundred
     // cases reach every pair of states with every reason many times over.
-    #![proptest_config(ProptestConfig::with_cases(200))]
+    #![proptest_config(atomos_testkit::properties::with_cases(200))]
 
     #[test]
     fn whatever_wpa_supplicant_and_the_air_say_a_passphrase_is_never_given_away(
@@ -1788,7 +1788,7 @@ impl Card {
 proptest! {
     // Each case is up to sixty acts; three hundred cases reach every
     // phase with every act many times over.
-    #![proptest_config(ProptestConfig::with_cases(300))]
+    #![proptest_config(atomos_testkit::properties::with_cases(300))]
 
     #[test]
     fn whatever_is_joined_left_or_scanned_a_scan_is_never_from_the_card_s_address_or_a_network_s(

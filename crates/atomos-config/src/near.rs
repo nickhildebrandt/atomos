@@ -144,6 +144,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_distance_is_the_textbooks_wherever_it_is_near(
             wanted in "[abc]{0,7}",

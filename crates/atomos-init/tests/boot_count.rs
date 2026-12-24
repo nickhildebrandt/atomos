@@ -106,6 +106,7 @@ fn reached() -> impl Strategy<Value = Count> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_name_s_count_is_read_as_systemd_boot_reads_it(name in names()) {
         let named = read(&name).expect("a name that ends in .efi");

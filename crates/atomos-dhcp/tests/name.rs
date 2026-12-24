@@ -91,6 +91,7 @@ fn a_label_is_one_to_63_letters_digits_and_hyphens() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_text_is_a_domain_name_or_refused(text in "\\PC{0,80}") {
         if let Ok(name) = text.parse::<DomainName>() {

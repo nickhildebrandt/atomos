@@ -21,6 +21,7 @@ fn every_item_is_quoted_an_address_too() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// What is quoted holds no single quote outside a quoted run, so that
     /// a shell reads it as one word: between the outer quotes, every quote
     /// is the four characters that end, escape and begin again.

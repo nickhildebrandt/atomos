@@ -27,7 +27,7 @@ use atomos_ci::release::sums::{Digest, Entry};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
-use proptest::prelude::{ProptestConfig, Strategy, prop, prop_assert, prop_assert_eq};
+use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
 use proptest::proptest;
 
 const PACKAGE: &str = "atomos_0.1.0~nightly.20261222-1_amd64.deb";
@@ -913,7 +913,7 @@ fn lists() -> impl Strategy<Value = Vec<Entry>> {
 proptest! {
     // Each case makes two signatures with openssl, an ML-DSA-87 one
     // among them: sixteen cases keep the property within seconds.
-    #![proptest_config(ProptestConfig::with_cases(16))]
+    #![proptest_config(atomos_testkit::properties::with_cases(16))]
 
     #[test]
     fn what_the_signer_signs_is_exactly_the_list_both_builders_wrote(

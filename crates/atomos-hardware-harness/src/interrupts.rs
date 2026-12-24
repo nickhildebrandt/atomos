@@ -147,6 +147,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn counts_written_as_the_kernel_writes_them_read_back(
             rows in proptest::collection::vec(proptest::collection::vec(0_u32..1_000_000, 3), 1..8)

@@ -1148,6 +1148,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_scores_or_is_refused_and_a_score_is_one_of_cvss(text in ".{0,200}") {
             if let Ok(scored) = scored(&text) {

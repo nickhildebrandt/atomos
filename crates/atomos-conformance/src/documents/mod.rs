@@ -456,6 +456,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_page_or_source_is_read_without_a_panic(
             text in ".{0,400}",

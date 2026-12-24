@@ -132,6 +132,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// What is written is read back, whatever padding follows it.
         #[test]
         fn a_header_written_is_read_back(

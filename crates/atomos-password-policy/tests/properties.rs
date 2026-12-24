@@ -13,7 +13,38 @@ use atomos_password_policy::policy::{FLOOR, HIGHEST_MINIMUM, LONGEST, Policy, Re
 use atomos_password_policy::throttle::{self, Run};
 use proptest::prelude::*;
 
+/// The cases the second property below draws since its suffix's class
+/// reaches beyond ASCII, pinned: beside an account's name, a feminine
+/// ordinal folds to a letter of it and a superscript two and an
+/// ideographic space to no letter, so the password is made of the name
+/// alone; a Roman numeral twelve folds to letters of its own, and the
+/// password is taken. Technique: equivalence partition (what folds to a
+/// letter and what does not). Oracle: specification -- a password whose
+/// letters, in the one folding, are a word of the context and nothing
+/// else is refused.
+#[test]
+fn what_folds_to_a_letter_counts_as_one_and_what_does_not_is_left_out() {
+    let bytes = blocklist::build(["correct horse battery staple"]);
+    let list = Blocklist::read(&bytes).expect("a list");
+    let policy = Policy::default();
+    let context = Context::of(&["ada"]);
+    assert_eq!(
+        policy
+            .judge("ada\u{aa}daADA\u{b2}\u{3000}2026!!", &context, &list)
+            .err(),
+        Some(Refusal::Context {
+            word: "ada".to_owned()
+        })
+    );
+    assert!(
+        policy
+            .judge("adaADA\u{216b}\u{b2}\u{3000}2026!!", &context, &list)
+            .is_ok()
+    );
+}
+
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_normal_form_is_its_own_normal_form(password in any::<String>()) {
         let once = normalised(&password);
@@ -25,7 +56,10 @@ proptest! {
     fn a_password_taken_keeps_every_rule(
         typed in any::<String>(),
         shape in 0_u8..5,
-        suffix in "[0-9!?. ]{0,8}",
+        // What is no letter beside ASCII's, and what folds to a letter: a
+        // feminine ordinal, a superscript two, a Roman numeral twelve and
+        // an ideographic space.
+        suffix in "[0-9!?. \u{aa}\u{b2}\u{216b}\u{3000}]{0,8}",
         minimum in FLOOR..=HIGHEST_MINIMUM,
         account in "[a-z]{3,8}",
     ) {

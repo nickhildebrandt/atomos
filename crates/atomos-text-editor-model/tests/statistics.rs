@@ -174,6 +174,7 @@ fn a_counter_starts_empty() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_text_counted_in_parts_counts_as_whole(text in "\\PC{0,60}|[a \\r\\n\u{3072}\u{30AB}1.]{0,60}", cuts in proptest::collection::vec(0usize..64, 0..6)) {
         let mut counter = Counter::new();

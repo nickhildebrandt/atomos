@@ -1231,6 +1231,7 @@ mod tests {
     ];
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Differential against the stage's own expressions over files of
         // the lines where both read alike: the same uses, and the same
         // uses found without a SAFETY comment.
