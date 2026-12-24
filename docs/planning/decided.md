@@ -91,6 +91,18 @@ services and their entries with the socket (point 4), with its first customer,
 **Left:** the installer's seal and opening by it (point 1, with the
 installer).
 
+**Changed 2026-12-23** (D-20261223-0242, [decision
+0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as
+amended): point 1 and point 2's `tpm` half are built otherwise. atomos Setup
+seals the vault's passphrase once, at installation, in its final form, on
+every ESP of the boot set -- a sealed data object of the TPM's made through
+atomos's own TPM code (`atomos_tpm::vault::seal`), not a `systemd-creds`
+credential -- and nothing on the machine seals it again or copies it at the
+first start; an update's image opens it under its own signed policy. The
+keyring opens it itself, its unit and the early unit each, before
+`sysinit.target`; no `LoadCredentialEncrypted=` hands it a key. Left: Setup's
+own sealing (M8.24, M8.30), for which `atomos test` stands in.
+
 All four points as recommended. In what order they can be built:
 [the vault at boot](the-vault-at-boot.md).
 

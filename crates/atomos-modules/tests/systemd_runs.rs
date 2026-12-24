@@ -581,16 +581,18 @@ fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_calle
 }
 
 /// Requirement: decision 0327 -- of systemd's directory a caller shows the
-/// password agents' alone, and nothing of the bus's or the users': the
-/// notify socket and the bus are the unit module's to show, by kind and
-/// case, and the manager's own sockets, and each user manager's, nobody's.
-/// Technique: equivalence partitioning --
-/// the directories themselves, a socket in each, a name that only begins
-/// like one, and the one path a caller may show. Oracle: the decision's
-/// table, and systemd 257's sockets under /run/systemd.
+/// password agents' and, to read, the image's signed PCR policy (decision
+/// 0258 as amended 2026-12-23) alone, and nothing of the bus's or the
+/// users': the notify socket and the bus are the unit module's to show, by
+/// kind and case, and the manager's own sockets, and each user manager's,
+/// nobody's. Technique: equivalence partitioning -- the directories
+/// themselves, a socket in each, a name that only begins like one, the
+/// paths a caller may show, and the policy's files shown to write.
+/// Oracle: the decision's table, and systemd 257's sockets under
+/// /run/systemd.
 #[test]
-fn of_systemd_s_directory_and_the_bus_s_a_caller_shows_the_password_agents_alone() {
-    for path in [
+fn a_caller_shows_of_systemd_s_directory_the_password_agents_and_the_pcr_policy_alone() {
+    for shown in [
         "/run/systemd",
         "/run/systemd/private",
         "/run/systemd/io.systemd.ManagedOOM",
@@ -601,9 +603,17 @@ fn of_systemd_s_directory_and_the_bus_s_a_caller_shows_the_password_agents_alone
         "/run/dbus/system_bus_socket",
         "/run/user",
         "/run/user/0/systemd/private",
-    ] {
+    ]
+    .into_iter()
+    .map(Shown::read)
+    .chain(
+        atomos_program_manifest::PCR_POLICY
+            .into_iter()
+            .map(Shown::written),
+    ) {
+        let path = shown.path.clone();
         let said = refused(&Service::declared(ProgramManifest {
-            own_run: Some(vec![Shown::read(path)]),
+            own_run: Some(vec![shown]),
             ..plain()
         }));
         assert!(
@@ -615,6 +625,8 @@ fn of_systemd_s_directory_and_the_bus_s_a_caller_shows_the_password_agents_alone
     }
     for path in [
         atomos_program_manifest::PASSWORD_QUESTIONS,
+        atomos_program_manifest::PCR_POLICY[0],
+        atomos_program_manifest::PCR_POLICY[1],
         "/run/systemdx",
         "/run/dbusy/socket",
         "/run/users",

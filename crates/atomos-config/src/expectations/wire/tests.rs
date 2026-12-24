@@ -885,8 +885,8 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
     );
     let nothing = alone("").expect("parses");
     assert_eq!(super::world(&nothing), "");
-    // A person at its console, or the TPM, whose staged seal the test
-    // stands in for atomos Setup with (decision 0258).
+    // A person at its console, or the TPM, whose seal the test stands in
+    // for atomos Setup with (decision 0258).
     assert!(super::world(&vaulted("vm", "passphrase")).ends_with("\nvault\tpassphrase\n"));
     assert!(super::world(&vaulted("installation", "tpm")).ends_with("\nvault\ttpm\n"));
 

@@ -127,8 +127,8 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
             )),
-            // The TPM's too: its staged seal is handed by the test, which
-            // stands in for atomos Setup (decision 0258).
+            // The TPM's too: the passphrase it seals is handed by the test,
+            // which stands in for atomos Setup (decision 0258).
             (Kind::Vault, [way]) if matches!(way.as_str(), "hypervisor" | "passphrase" | "tpm") => {
             }
             // Not the prober's to stand for, each by its kind alone -- how many
@@ -1083,8 +1083,8 @@ mod tests {
             super::world("vault\tpin").is_err(),
             "a PIN is nothing a test hands"
         );
-        // The TPM's staged seal is, the test standing in for atomos Setup
-        // (decision 0258).
+        // The passphrase the TPM's seal holds is, the test standing in for
+        // atomos Setup (decision 0258).
         assert!(super::world("vault\ttpm").is_ok());
     }
 

@@ -23,8 +23,10 @@ harness = false
 name = "full"
 
 [dependencies]
-# The cost an early key is sealed at (decision 0001), the policy's.
-atomos-cryptography = { workspace = true }
+# The cost an early key is sealed at (decision 0001), the policy's; and
+# the TPM the keyring opens the vault's seal through itself (decision 0258
+# as amended 2026-12-23), the one binding (decision 0074).
+atomos-cryptography = { features = ["tpm"], workspace = true }
 # NetworkManager asks for a profile's secret over D-Bus (decision 0032), and
 # systemd is asked over the system bus: atomos's own client, synchronous, on
 # the keyring's own thread (decision 0150, amending decision 0041).
@@ -55,6 +57,9 @@ atomos-syscall-process = { workspace = true }
 # systemd asked to restart a unit given a new intermediate, through the one
 # client of its manager.
 atomos-systemd-client = { workspace = true }
+# The vault's seal on the ESP, held to the moment of this start and opened
+# in it (decision 0258 as amended 2026-12-23).
+atomos-tpm = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

@@ -179,7 +179,7 @@ fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock
 /// stand-in for atomos Setup, its TPM opening its vault (decision 0258):
 /// the passphrase of the machine's own vault its build made, kept in a file
 /// of the test's own -- its path alone on QEMU's command line.
-pub(crate) fn flagship_staged(at: &Path) -> atomos_qemu::machine::Credential {
+pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
     atomos_qemu::machine::Credential::kept(
         &at.join("setup.credential"),
         atomos_test_image::fitting::SETUP_CREDENTIAL,
@@ -189,15 +189,15 @@ pub(crate) fn flagship_staged(at: &Path) -> atomos_qemu::machine::Credential {
 }
 
 /// What a machine said from its start after the test's stand-in for atomos
-/// Setup staged its vault's seal and started it again: the start that is
-/// held to its claims.
-pub(crate) fn after_staging(said: &str) -> &str {
+/// Setup sealed its vault once and started it again: the start that is held
+/// to its claims.
+pub(crate) fn after_sealing(said: &str) -> &str {
     assert!(
-        said.contains(atomos_test_image::fitting::SETUP_STAGED),
-        "the stand-in for atomos Setup staged nothing:\n{}",
+        said.contains(atomos_test_image::fitting::SETUP_SEALED),
+        "the stand-in for atomos Setup sealed nothing:\n{}",
         super::booted::tail(said)
     );
-    super::slots::after_the_last(said, atomos_test_image::fitting::SETUP_STAGED)
+    super::slots::after_the_last(said, atomos_test_image::fitting::SETUP_SEALED)
 }
 
 /// That the checkout's flagship example holds nothing a build writes beside
@@ -469,14 +469,17 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     if !test {
         return bytes;
     }
+    // Where its TPM opens its vault, the test stands in for atomos Setup, as
+    // `atomos test` does, with the program a release lays beside atomos
+    // (decision 0258 as amended 2026-12-23).
+    let setup = atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(&source))
+        .then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
     let fitted = signed_as_built(
         at,
         &atomos_test_image::tested(
             &bytes,
             &atomos_test_image::fitting::TestFitting {
-                // Where its TPM opens its vault, the test stands in for atomos
-                // Setup, as `atomos test` does (decision 0258).
-                setup: atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(&source)),
+                setup: setup.as_deref(),
                 ..atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 )

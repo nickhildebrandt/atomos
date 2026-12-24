@@ -223,10 +223,6 @@ pub const SHORT_PERIODS: &str = match Fitting::ShortPeriods.parameter() {
 /// Shown for debugging without what it lays: the vault's copy and the
 /// operator's files are secrets wherever they are printed.
 #[derive(Clone)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each switch is a fitting of its own, asked for or not independently of the others"
-)]
 pub struct TestFitting<'a> {
     /// The assertion daemon's program ([`Fitting::Daemon`]).
     pub daemon: &'a [u8],
@@ -243,14 +239,15 @@ pub struct TestFitting<'a> {
     /// The WLANs the image joins, whose access points the test stands for
     /// ([`Fitting::Radios`]).
     pub aired: &'a [Aired<'a>],
-    /// Whether the test stands in for atomos Setup
-    /// ([`Fitting::SetupStandIn`]): at the machine's first start, the
-    /// passphrase of the test's copy of the vault, handed as the credential
-    /// [`SETUP_CREDENTIAL`], sealed to the TPM as Setup stages it -- the
-    /// image's signed policy for PCR 11 and PCR 7 by its value -- on the
-    /// ESP, and the machine started again, so that `atomos-init` reads it
-    /// there and hands it on as it hands on what Setup staged.
-    pub setup: bool,
+    /// The stand-in for atomos Setup ([`Fitting::SetupStandIn`]),
+    /// `atomos-test-setup`'s program, for an image whose TPM opens its vault
+    /// (decision 0258 as amended 2026-12-23): at the machine's first start,
+    /// the passphrase of the test's copy of the vault, handed as the
+    /// credential [`SETUP_CREDENTIAL`], sealed once by the TPM under the
+    /// moment of the next start, on the ESP, and the machine started again,
+    /// so that the keyring opens it there at every start as it opens what
+    /// Setup seals.
+    pub setup: Option<&'a [u8]>,
     /// Whether the machine is one an administrator pushes versions to
     /// ([`Fitting::UpdatesSaid`]).
     pub updates_said: bool,
@@ -271,7 +268,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("short_periods", &self.short_periods)
             .field("vault", &self.vault.map(|_| "the test's copy"))
             .field("aired", &self.aired)
-            .field("setup", &self.setup)
+            .field("setup", &self.setup.is_some())
             .field("updates_said", &self.updates_said)
             .field(
                 "laid",
@@ -293,7 +290,7 @@ impl<'a> TestFitting<'a> {
             short_periods: false,
             vault: None,
             aired: &[],
-            setup: false,
+            setup: None,
             updates_said: false,
             laid: &[],
         }
@@ -502,8 +499,11 @@ pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>)
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
 /// the machine starts again: the line after which a test lets a reboot it
 /// asks for end it again.
-pub const SETUP_STAGED: &str = "atomos-test: the vault is staged for its first start, as atomos \
-                                Setup stages it, and the machine starts again";
+pub const SETUP_SEALED: &str = atomos_test_world::SETUP_SEALED;
+
+/// Where the stand-in for atomos Setup's program goes, beside the test's
+/// daemon.
+pub const SETUP_PROGRAM: &str = "/usr/lib/atomos/atomos-test-setup";
 
 #[cfg(test)]
 mod tests {

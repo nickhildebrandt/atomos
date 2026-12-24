@@ -347,8 +347,8 @@ manager find them: the signature that opens what is sealed to the key, and
 the key a secret is sealed to. Both at the system's start; the key alone
 at atomos Setup's -- told by the kernel's line, which ends in Setup's
 parameter, never by which files are there -- whose profile of the UKI is
-handed the base's `.pcrpkey` and not the system's own `.pcrsig`: the key a
-credential staged in Setup is sealed to, said at the info level
+handed the base's `.pcrpkey` and not the system's own `.pcrsig`: the key
+Setup seals the vault to for the system's next start, said at the info level
 ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md));
 neither where the image carries none, said at the notice level (a test's
 carries a policy of the run's own, decision 0065). The key without its
@@ -593,6 +593,16 @@ one (`crates/atomos-init/tests/sealed_key.rs`), by the fuzz target
 `check_sealed_key`, and on a booted machine that has a credential sealed
 with systemd's null key, and one sealed with a host secret, planted on its
 ESP (`crates/atomos-cli/tests/qemu/sealed.rs`).
+
+The vault's seal on the ESP, `EFI/atomos/vault/vault.tpm`, is not read here.
+It is a sealed data object of the TPM's, not a credential of `systemd-creds`'s,
+and the keyring opens it itself, in its own units
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended 2026-12-23): PID 1 reads, checks, copies and writes nothing of the
+vault's, and `atomos_init::sealed_key` holds the SSH host key's credential
+alone. (Until 2026-12-23 the init held the vault's staged credential to its
+headers, handed a copy on under `/run/atomos-init/` and put the full form on
+the boot set's other ESPs.)
 
 ## The two parameters
 

@@ -16,9 +16,16 @@ domain = "machine"
 # one (decision 0074); a key's public half and its signature in DER, and
 # the digests a policy is made of.
 atomos-cryptography = { features = ["tpm"], workspace = true }
+# What the file system said where a seal could not be read or written.
+atomos-error = { workspace = true }
 # The PCRs the moment binds, by value and by the signed policy: the one
 # definition, PID 1's check of a sealed secret's headers (decision 0065).
 atomos-init = { workspace = true }
+# The vault's secret as the TPM opens it, in the one box every secret is
+# held in (decision 0156).
+atomos-secret = { workspace = true }
+# The seal written on the ESP by the one replacement (§5d rule 52).
+atomos-syscall-process = { workspace = true }
 # A digest and a key's fingerprint as `.pcrsig` writes them (decision 0053).
 hex = { workspace = true }
 # `.pcrsig`, systemd-measure's JSON (decision 0007).

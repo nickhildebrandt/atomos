@@ -1425,16 +1425,18 @@ pub fn a_program(text: &str) -> Result<ProgramAt, String> {
 }
 
 /// [`a_program`], for a command that builds what ships and lays no test's
-/// daemon over it: every program a release puts beside this program but
-/// `atomos-testd`.
+/// layer over it: every program a release puts beside this program but the
+/// test layer's -- `atomos-testd` and `atomos-test-setup`.
 ///
 /// # Errors
 ///
-/// As [`a_program`]'s, and for `atomos-testd`.
+/// As [`a_program`]'s, and for the test layer's programs.
 pub fn a_shipped_program(text: &str) -> Result<ProgramAt, String> {
     let shipped: Vec<_> = atomos_programs::beside()
         .into_iter()
-        .filter(|program| *program != &atomos_programs::TESTD)
+        .filter(|program| {
+            ![&atomos_programs::TESTD, &atomos_programs::TEST_SETUP].contains(program)
+        })
         .collect();
     program_of(text, &shipped)
 }

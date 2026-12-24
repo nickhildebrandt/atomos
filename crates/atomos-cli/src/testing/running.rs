@@ -5,7 +5,7 @@
 //! break, and the breaking run after it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::traffic;
@@ -60,6 +60,38 @@ fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Er
     Ok(())
 }
 
+/// The stand-in for atomos Setup, where the machine's TPM -- its vault's
+/// way is `way` -- or a neighbour's opens the vault: the program that seals
+/// it at the first start, found as every program of atomos's is (decision
+/// 0258 as amended 2026-12-23). None where no TPM opens one.
+fn stand_in(
+    asked: &Asked<'_>,
+    way: Option<atomos_config::schema::vault::Unlock>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let neighbours = asked.neighbours.iter();
+    sealing(
+        asked.setup,
+        way,
+        neighbours.map(|neighbour| neighbour.carried.vault),
+    )
+}
+
+/// The stand-in -- where `named` says, or beside this program -- where a
+/// test stands in for atomos Setup for a machine it boots
+/// ([`atomos_test_image::fitting::stands_in_for_setup`]): the one under test,
+/// whose vault's way is `way`, or a neighbour, whose are `neighbours`. None
+/// where it stands in for none, nothing read.
+fn sealing(
+    named: Option<&PathBuf>,
+    way: Option<atomos_config::schema::vault::Unlock>,
+    mut neighbours: impl Iterator<Item = Option<atomos_config::schema::vault::Unlock>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    use atomos_test_image::fitting::stands_in_for_setup;
+    (stands_in_for_setup(way) || neighbours.any(stands_in_for_setup))
+        .then(|| crate::program::shipped_program(named, atomos_programs::TEST_SETUP.name))
+        .transpose()
+}
+
 /// Test the image at `path`, called `display`, with what it `carried`: booted
 /// beside the prober in `run`, every claim asked and summed up, a failure
 /// where one did not hold, and the breaking run after it where it breaks --
@@ -103,6 +135,7 @@ fn asked_and_recorded(
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = copied(asked, carried, &display)?;
+    let setup = stand_in(asked, shadow.as_ref().map(|shadow| shadow.way))?;
     let prober = (!carried.wires.is_empty())
         .then(|| prober(&root, asked, &testd, output))
         .transpose()?;
@@ -114,31 +147,27 @@ fn asked_and_recorded(
     // The files its tests place, read from the project before anything
     // boots, and said (roadmap M3.151).
     let laid = super::fixtures::noted(&carried.world, asked.sources, (&display, output))?;
-    let boot = Boot {
-        path,
-        display: &display,
-        carried,
+    let made = Made {
         root: &root,
         testd: super::fixtures::Daemon::of(&testd, &laid),
-        shadow: shadow.as_ref(),
+        vault: (shadow.as_ref(), setup.as_deref()),
         prober: prober.as_ref(),
-        keys: Beside {
-            authority: authority.as_deref(),
-            devices: devices.as_deref(),
-            logins: logins.as_deref(),
-            stood: Some(&stood),
-            left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
-            unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids.as_str()),
-            ..Beside::default()
-        },
-        unbroken: &unbroken,
+        keys: (
+            authority.as_deref(),
+            devices.as_deref(),
+            logins.as_deref(),
+            &stood,
+        ),
         enrolled: &enrolled,
-        memory: asked.memory,
-        capture,
-        neighbours: asked.neighbours,
-        found: asked.found,
-        recorder,
     };
+    let left_and_unbroken = ((left_ids.as_str(), unbroken_ids.as_str()), &unbroken);
+    let boot = boot(
+        (path, &display, carried),
+        (asked, recorder),
+        &made,
+        left_and_unbroken,
+        capture,
+    );
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
     let (image_said, prober_said, disturbed) =
@@ -188,6 +217,70 @@ fn asked_and_recorded(
         broke(output, &boot, run, &prober_said)?;
     }
     Ok(())
+}
+
+/// What a boot of the image is made from before it starts, beside what was
+/// asked.
+struct Made<'a> {
+    /// The cache's root.
+    root: &'a Path,
+    /// The daemon laid over it, and the files its tests place.
+    testd: super::fixtures::Daemon<'a>,
+    /// The copy of its vault it opens, and the stand-in for atomos Setup
+    /// that seals a vault a TPM opens.
+    vault: (Option<&'a super::Shadow>, Option<&'a [u8]>),
+    /// The prober.
+    prober: Option<&'a super::building::Prober>,
+    /// What the prober is handed from the keys directory: the instance's
+    /// root, the devices, the logins, and what of the world it stands for.
+    keys: (
+        Option<&'a str>,
+        Option<&'a str>,
+        Option<&'a str>,
+        &'a super::handing::Stood,
+    ),
+    /// The firmware that trusts its db key, and the run's own key.
+    enrolled: &'a enrolling::Enrolled,
+}
+
+/// The boot of the image at `path`, called `display`, with what it
+/// `carried`: what was `made` for it handed on as made -- its vault's copy
+/// and Setup's stand-in among them -- and the claims left out and left
+/// unbroken handed to both machines only where there are any.
+fn boot<'a>(
+    (path, display, carried): (&'a Path, &'a str, &'a Carried),
+    (asked, recorder): (&Asked<'a>, &'a Recorder<'a>),
+    made: &Made<'a>,
+    ((left_ids, unbroken_ids), unbroken): ((&'a str, &'a str), &'a BTreeMap<String, String>),
+    capture: bool,
+) -> Boot<'a> {
+    let (authority, devices, logins, stood) = made.keys;
+    Boot {
+        path,
+        display,
+        carried,
+        root: made.root,
+        testd: made.testd,
+        shadow: made.vault.0,
+        setup: made.vault.1,
+        prober: made.prober,
+        keys: Beside {
+            authority,
+            devices,
+            logins,
+            stood: Some(stood),
+            left_out: (!left_ids.is_empty()).then_some(left_ids),
+            unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids),
+            ..Beside::default()
+        },
+        unbroken,
+        enrolled: made.enrolled,
+        memory: asked.memory,
+        capture,
+        neighbours: asked.neighbours,
+        found: asked.found,
+        recorder,
+    }
 }
 
 /// The claim the run answers itself, of what crossed the wires (round 14's
@@ -394,9 +487,11 @@ fn came_back(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::path::PathBuf;
 
     use atomos_config::coverage::record::Connection;
     use atomos_config::schema::firewall::Port;
+    use atomos_config::schema::vault::Unlock;
     use atomos_output::Output;
 
     use super::super::connections::Windows;
@@ -464,6 +559,152 @@ mod tests {
             "the prober's claims about itself did not all hold, so what it answered may be wrong \
              too: what it said is in /run/gw/prober.serial.log"
         );
+    }
+
+    /// Verifies: REQ-TPM-19. Technique: partition. Oracle: specification.
+    /// The stand-in for atomos Setup is read where it is named only where a
+    /// TPM opens a vault the test boots -- the machine's own or a
+    /// neighbour's -- and is said missing, by its place, where it is not
+    /// there.
+    #[test]
+    fn the_stand_in_is_read_only_where_a_tpm_opens_a_vault_the_test_boots() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-test-stand-in-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let named = at.path().join(atomos_programs::TEST_SETUP.name);
+        let elsewhere = PathBuf::from("/nonexistent/atomos-test-setup");
+        // No TPM opens a vault: nothing read, not even where nothing is.
+        let asking = crate::vault::Asking::new(true);
+        let asked = super::super::Asked {
+            setup: Some(&elsewhere),
+            ..asked_plainly(&asking)
+        };
+        for way in [None, Some(Unlock::Passphrase), Some(Unlock::Hypervisor)] {
+            assert!(
+                super::stand_in(&asked, way)
+                    .expect("nothing asked")
+                    .is_none()
+            );
+        }
+        // The machine's own vault the TPM opens: the program where it is
+        // named, held to be one the machine runs -- this test's own.
+        let program = std::fs::read(std::env::current_exe().expect("this test")).expect("read");
+        std::fs::write(&named, &program).expect("written");
+        let asked = super::super::Asked {
+            setup: Some(&named),
+            ..asked_plainly(&asking)
+        };
+        assert_eq!(
+            super::stand_in(&asked, Some(Unlock::Tpm)).expect("where it is named"),
+            Some(program)
+        );
+        // A neighbour's the TPM opens, and none where it is named: said.
+        std::fs::remove_file(&named).expect("removed");
+        let missing = super::sealing(Some(&named), None, [None, Some(Unlock::Tpm)].into_iter())
+            .expect_err("missing");
+        let said = atomos_error::said(missing.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "cannot read {} at {}",
+                atomos_programs::TEST_SETUP.name,
+                named.display()
+            )),
+            "{said}"
+        );
+        assert!(
+            super::sealing(
+                Some(&named),
+                None,
+                [None, Some(Unlock::Passphrase)].into_iter()
+            )
+            .expect("nothing asked")
+            .is_none()
+        );
+    }
+
+    /// Verifies: REQ-TPM-19. Technique: partition -- with the vault's copy
+    /// and Setup's stand-in and without, with claims left out and unbroken
+    /// and without. Oracle: specification. A boot hands on what was made for
+    /// it as made, and the claims' ids only where there are any.
+    #[test]
+    fn a_boot_hands_on_the_vault_s_copy_and_setup_s_stand_in_as_made() {
+        use atomos_secret::SecretBox;
+        let directory = super::super::tests::a_project_s_directory(&[]);
+        let at = directory.path();
+        let path = at.join("image.efi");
+        let carried = wired("", "", Vec::new());
+        let asking = crate::vault::Asking::new(true);
+        let asked = asked_plainly(&asking);
+        let enrolled =
+            crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
+        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), "");
+        let stood = super::super::handing::Stood {
+            provided: None,
+            fed: None,
+        };
+        let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
+        let vault =
+            atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
+                .expect("a vault");
+        let shadow = super::super::Shadow {
+            written: String::new(),
+            passphrase,
+            way: Unlock::Tpm,
+            vault,
+        };
+        let unbroken = BTreeMap::new();
+        let made = |vault| super::Made {
+            root: at,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            vault,
+            prober: None,
+            keys: (Some("authority"), None, None, &stood),
+            enrolled: &enrolled,
+        };
+        let setup: &[u8] = b"\x7fELF setup";
+        let sealed = super::boot(
+            (&path, "files.efi", &carried),
+            (&asked, &recorder),
+            &made((Some(&shadow), Some(setup))),
+            (("wire:a\n", "wire:b\n"), &unbroken),
+            true,
+        );
+        assert!(
+            sealed
+                .shadow
+                .is_some_and(|handed| std::ptr::eq(handed, &raw const shadow))
+        );
+        assert_eq!(sealed.setup, Some(setup));
+        assert_eq!(sealed.keys.authority, Some("authority"));
+        assert!(sealed.keys.stood.is_some());
+        assert_eq!(
+            (sealed.keys.left_out, sealed.keys.unbroken),
+            (Some("wire:a\n"), Some("wire:b\n"))
+        );
+        assert!(sealed.capture);
+        let plain = super::boot(
+            (&path, "files.efi", &carried),
+            (&asked, &recorder),
+            &made((None, None)),
+            (("", ""), &unbroken),
+            false,
+        );
+        assert!(plain.shadow.is_none() && plain.setup.is_none());
+        assert_eq!((plain.keys.left_out, plain.keys.unbroken), (None, None));
+        assert_eq!(plain.display, "files.efi");
+    }
+
+    /// Nothing left out and nothing left unbroken where the test is asked
+    /// plainly: no claim, and no line handed to either machine.
+    #[test]
+    fn a_test_asked_plainly_leaves_out_nothing_and_breaks_every_claim() {
+        let asking = crate::vault::Asking::new(true);
+        let carried = wired("", "base:hostname\tgw\n", Vec::new());
+        let ((left, left_ids), (unbroken, unbroken_ids)) =
+            super::chosen(&asked_plainly(&asking), &carried, "gw.efi").expect("chosen");
+        assert!(left.is_empty() && unbroken.is_empty());
+        assert_eq!((left_ids.as_str(), unbroken_ids.as_str()), ("", ""));
     }
 
     #[test]

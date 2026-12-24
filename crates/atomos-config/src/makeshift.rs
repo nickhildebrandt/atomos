@@ -602,14 +602,11 @@ const SSH_HOST_KEY: Record = Record {
 /// The record of [`Makeshift::Vault`].
 const VAULT: Record = Record {
     places: &[
-        "etc/systemd/system/atomos-vault-seal.service",
-        "etc/systemd/system/atomos-vault-open.service",
-        "etc/systemd/system/atomos-vault-mark.service",
         "etc/systemd/system/atomos-early-unlock.service",
         "etc/systemd/system/atomos-early-key.service",
     ],
     kinds: &[Kind::Interpreted],
-    what: "the vault's seal, mark and early key, in shells",
+    what: "the vault's early key, in shells",
     until: "2027-01-15",
     carriers: &["M8.30", "M8.20", "M8.39", "M18.4"],
 };

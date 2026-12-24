@@ -18,6 +18,7 @@
 pub mod key;
 pub mod parent;
 pub mod policy;
+pub mod vault;
 
 /// Why a TPM object of atomos's could not be made, read or used.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -54,6 +55,24 @@ pub enum Error {
     /// A key kept outside the TPM is no key atomos makes.
     #[error("the key is not the journal's anchor key: {0}")]
     NotTheKey(String),
+    /// An object kept outside the TPM is not the vault's seal as atomos
+    /// seals it: another kind, other attributes, or another policy than the
+    /// moment's.
+    #[error("the object is not the vault's seal: {0}")]
+    NotTheSeal(String),
+    /// The policy worked out without a TPM is not the one the TPM works out
+    /// for the same steps: nothing is sealed to a policy that might never
+    /// open.
+    #[error(
+        "the policy worked out here, {computed}, is not the TPM's own for the same steps, \
+         {tpm}: nothing is sealed to it"
+    )]
+    Disagrees {
+        /// The digest worked out without a TPM, hexadecimal.
+        computed: String,
+        /// The TPM's, hexadecimal.
+        tpm: String,
+    },
     /// Bytes given as a key kept outside the TPM are none.
     #[error("the bytes are no kept key: {0}")]
     Unread(&'static str),

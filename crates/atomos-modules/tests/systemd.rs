@@ -1287,7 +1287,7 @@ fn systemd_reads_every_field_the_way_it_was_written() {
 /// disks and the right to administer alone, and the ESP's directory to
 /// write.
 fn root_shapes() -> Vec<Service> {
-    [Root::Storage, Root::HostKey, Root::VaultPassphrase]
+    [Root::Storage, Root::HostKey]
         .into_iter()
         .enumerate()
         .map(|(n, case)| Service {

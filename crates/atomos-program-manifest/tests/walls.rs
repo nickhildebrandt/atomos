@@ -482,7 +482,6 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::JournalRetention,
         Root::HostKey,
         Root::Update,
-        Root::VaultPassphrase,
         Root::Consoles,
     ] {
         let program = ProgramManifest {
@@ -504,7 +503,6 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::EarlyKey,
         Root::PasswordAgent,
         Root::Update,
-        Root::VaultPassphrase,
         Root::Consoles,
     ] {
         assert!(case.because().contains("root"), "{case:?} says why");

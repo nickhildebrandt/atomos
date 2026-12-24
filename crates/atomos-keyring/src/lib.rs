@@ -7,8 +7,8 @@
 //! which; the internal CA's intermediate it issues, and the watch over when it
 //! and its root end (Q-201); before any of it, the early key that opens
 //! the datasets the vault itself needs first (Q-399); and the vault's
-//! passphrase as the TPM keeps it, opened before the keyring starts and left
-//! to be sealed again (decision 0258).
+//! passphrase as the TPM keeps it, opened by the keyring itself from its
+//! seal on the ESP (decision 0258 as amended 2026-12-23).
 //!
 //! A library beside the program so that a test can put the keyring on a bus of
 //! its own, with a NetworkManager of its own, and ask it: the program's paths
@@ -29,14 +29,19 @@ pub const VAULT: &str = "/usr/lib/atomos/vault";
 pub const PROCESSES: &str = "/proc";
 
 /// The shared objects the program is linked against, beside the loader:
-/// Debian's, by the names decision 0039 gives them. The program's own test
-/// holds it to them, and the keyring module's oracle asks Debian which
-/// package carries each.
-pub const LINKED: [&str; 4] = [
+/// Debian's, by the names decision 0039 gives them -- the C library,
+/// OpenSSL, and the TPM Software Stack it opens the vault's seal through
+/// (decision 0074 as amended 2026-12-23). The program's own test holds it
+/// to them, and the keyring module's oracle asks Debian which package
+/// carries each.
+pub const LINKED: [&str; 7] = [
     "libc.so.6",
     "libcrypto.so.3",
     "libgcc_s.so.1",
     "libssl.so.3",
+    "libtss2-esys.so.0",
+    "libtss2-mu.so.0",
+    "libtss2-tctildr.so.0",
 ];
 
 pub mod credentials;

@@ -4,9 +4,9 @@
 //! 0067), and as `atomos install --beside` writes another system's: a FAT32
 //! volume -- its boot sector, its tables, its directories and their long
 //! names -- the sets of names a cut power left on one chain, what of each
-//! is forgotten, and the full seal spread onto it as onto another ESP of the
-//! boot set (decision 0258) (§7: every parser boundary). The input is the front of
-//! a small volume, the rest of it noughts; what is written lies over it.
+//! is forgotten, and the host key's seal PID 1 reads from it (§7: every
+//! parser boundary). The input is the front of a small volume, the rest of
+//! it noughts; what is written lies over it.
 //! Whatever a disk holds, each reading and each repair ends in an answer or
 //! an error -- never a panic, which in PID 1 is a machine that stops before
 //! it can say why, nor a read without bound.
@@ -31,9 +31,6 @@ const VOLUME: u64 = 1 << 20;
 
 /// The most read of a file: the volume's size, as [`VOLUME`].
 const MOST: u32 = 1 << 20;
-
-/// The machine ID the seeds' `EFI/atomos/machine.id` holds.
-const ID: &str = "0123456789abcdef0123456789abcdef";
 
 /// The input at the volume's front, noughts past it, and what is written
 /// laid over both, in the order it was.
@@ -124,11 +121,10 @@ fn repaired(data: &[u8]) {
         "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
         "EFI/Linux/20261213T1200Z.new",
         esp::ID_FILE,
-        sealed_key::VAULT.sealed,
+        sealed_key::HOST_KEY.sealed,
     ] {
         let _ = (volume.file(path, esp::ID_LONGEST), volume.file(path, MOST));
     }
-    let _ = sealed_key::spread(&mut volume, &sealed_key::VAULT, (ID, b"a full seal"));
     let Ok(sharing) = volume.sharing(esp::BOOT_IMAGES) else {
         return;
     };

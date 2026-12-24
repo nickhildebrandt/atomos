@@ -1883,6 +1883,7 @@ at the rates that measurement assumes.
 | crates/atomos-test-image/src/fitting.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-2; REQ-TESTIMAGE-3 | every way a test image differs from the one that ships, declared once; a difference no fitting names makes what is tested other than what ships |
 | crates/atomos-test-image/src/layer.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-4; REQ-TESTIMAGE-6 | the test's layer over the root, its secrets root's alone; a file laid wrong trusts the world in a shipped image or prints a secret |
 | crates/atomos-test-image/src/lib.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-1 | the test image laid out on the image that ships; a section changed makes what is tested other than what ships |
+| crates/atomos-test-setup/ | minor | [0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md), amended 2026-12-23 | the test's stand-in for atomos Setup, which seals what opens the vault in a test machine's first start; no image carries it, and a fault fails a test, not a machine |
 | crates/atomos-terminal-text/ | major | REQ-OUT-1; REQ-OUT-2; REQ-OUT-3 | shows another's text on a terminal escaped, and measures its columns |
 | crates/atomos-terminal-text/src/columns/ | major | REQ-OUT-3 | the columns of a character by the one width table; an error misaligns what is drawn, visibly |
 | crates/atomos-terminal-text/src/foreign.rs | critical | REQ-OUT-1; REQ-OUT-2 | the one classification and escape of another's text; a character let through raw drives the terminal: moves the cursor, rewrites the screen, sets the title |
@@ -2056,6 +2057,7 @@ at the rates that measurement assumes.
 | crates/atomos-tpm/src/policy.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; REQ-TPM-2; REQ-TPM-3 | the moment's policy and the image's signature of PCR 11; a fault binds the key to another moment |
 | crates/atomos-trial-generator/ | major | [0067](../decisions/0067-atomos-writes-its-own-updates.md); M4.145 | the drop-ins that hold a version on trial to its fallback; a fault leaves a failing version where it stands |
 | crates/atomos-trial-generator/src/main.rs | critical | [0067](../decisions/0067-atomos-writes-its-own-updates.md); M4.145 | the generator's one file: the trial read by PID 1's reader and the drop-ins laid over the units that stop the machine |
+| crates/atomos-tpm/src/vault.rs | critical | [0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md), amended 2026-12-23; REQ-TPM-17; REQ-TPM-18 | the vault's seal, made under the moment of the next start and opened in the moment alone; a fault opens the vault on a machine whose state changed |
 | crates/atomos-tui/ | major | CONTRIBUTING §6b | everything a tool asks a person |
 | crates/atomos-tui/src/lib.rs | critical | CONTRIBUTING §6b | reads a passphrase with the echo off into a wiped buffer and asks before a disk is overwritten, so an error leaks the passphrase or overwrites a disk unasked |
 | crates/atomos-unbound-control/ | major | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); REQ-UNBOUND-2; REQ-UNBOUND-3 | atomos's own client of Unbound's remote control |

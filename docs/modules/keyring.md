@@ -8,8 +8,13 @@ running machine that holds its vault open
 the image: **the libraries it is linked against**, as Debian's packages
 ([decision 0039](../decisions/0039-linked-against-debian.md)): OpenSSL,
 `libssl3t64`, which the vault derives, opens and seals with
-([decision 0040](../decisions/0040-openssl-everywhere.md)); the C library is
-every image's. NetworkManager is answered through atomos's own D-Bus
+([decision 0040](../decisions/0040-openssl-everywhere.md)); and the TPM
+Software Stack -- ESAPI, its marshalling, the response codes, the loader of
+TCTIs and the device's TCTI (`systemd::TPM_STACK`, `libtss2-tctildr0t64`) --
+which it opens the vault's seal through where the TPM opens the vault
+([decision 0074](../decisions/0074-the-cryptography-crate.md) as amended
+2026-12-23). The program is one build for every way a vault opens, so these
+are installed for every way. The C library is every image's. NetworkManager is answered through atomos's own D-Bus
 client, which links nothing
 ([decision 0150](../decisions/0150-atomos-dbus.md), amending
 [decision 0041](../decisions/0041-libdbus.md)).
@@ -35,17 +40,28 @@ rather than counting on a package somebody else asked for to bring it along,
 which is what nothing in the shadow rules out (CONTRIBUTING §6a).
 
 **The units that run it are this module's** (Q-115, Q-399), for a vault that
-opens at boot -- by a passphrase or the hypervisor; a TPM opens what the
-installer seals, and nothing of it is built yet. Each is written through the
+opens at boot -- by the TPM, a passphrase or the hypervisor. Each is written through the
 [unit module](systemd-unit.md), under the baseline every unit of atomos's
 carries, as one of its closed cases of root ([§12b](../../CONTRIBUTING.md)),
 and the engine holds no unit text of them:
 
 | Unit | What it is |
 | --- | --- |
-| `atomos-keyring.service` | `atomos-keyring <way>` -- and the runtime vault's mount point where the machine keeps one. Root's (`Root::Vault`): the vault's keys are root's, and NetworkManager, which asks it for two of them, is root (Q-120). `Type=notify`, never restarted, its reason on the console where it fails; it halts nothing -- what needs a secret does not start and the rest of the machine runs on, and where an administrator signs the machine's versions a version on trial falls back (`OnFailure=atomos-update-fallback.service`; [decision 0152](../decisions/0152-layer-isolation.md) §7, amending 0031). In the trust layer, `base-trust.slice`. No capability, local sockets alone (`AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any`), `@privileged` and `@resources` refused beside the baseline's call set, `PrivateDevices=yes`, its runtime directory its own (`RuntimeDirectoryMode=0700`), nothing of its memory swapped or dumped (`MemorySwapMax=0`, `MemoryZSwapMax=0`, `LimitCORE=0`). It reads which unit asks it from `/proc/<pid>`, so it runs among the machine's processes and says so (`X-AtomosMachinePIDs=`), and keeps running. Of `/run` one of its own ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)): its runtime directory, the notify socket, the bus's directory -- it restarts a unit whose credential it renewed and answers NetworkManager there, said as `X-AtomosManagerByBus=` -- the password agents' directory to write where a person types the passphrase -- the question and the socket it is answered on, root's alone, beside it -- and the early key's runtime directory, where what the person typed for the early key is given; where the TPM opens the vault what it opened, to write, and `atomos-init`'s word on the seal; never the manager's private socket. A user namespace of its own (`PrivateUsers=yes`). Where it asks a person at the console, before `getty-pre.target` and `systemd-ask-password-wall.service`, wanting the first; before nothing where the hypervisor or the TPM hands the passphrase over -- nothing the network is up by waits for it (decision 0152 §7); after `dbus.service`, so that it stops before the system bus, its secret agent never outliving it; wanted by `multi-user.target`; where the machine keeps a runtime vault, after its mount and wanting it -- never requiring it -- and `-/var/lib/atomos-keyring/vault` writable |
+| `atomos-keyring.service` | `atomos-keyring <way>` -- and the runtime vault's mount point where the machine keeps one. Root's (`Root::Vault`): the vault's keys are root's, and NetworkManager, which asks it for two of them, is root (Q-120). `Type=notify`, never restarted, its reason on the console where it fails; it halts nothing -- what needs a secret does not start and the rest of the machine runs on, and where an administrator signs the machine's versions a version on trial falls back (`OnFailure=atomos-update-fallback.service`; [decision 0152](../decisions/0152-layer-isolation.md) §7, amending 0031). In the trust layer, `base-trust.slice`. No capability, local sockets alone (`AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any`), `@privileged` and `@resources` refused beside the baseline's call set, `PrivateDevices=yes` where it is granted no device (the TPM's way grants it the TPM), its runtime directory its own (`RuntimeDirectoryMode=0700`), nothing of its memory swapped or dumped (`MemorySwapMax=0`, `MemoryZSwapMax=0`, `LimitCORE=0`). It reads which unit asks it from `/proc/<pid>`, so it runs among the machine's processes and says so (`X-AtomosMachinePIDs=`), and keeps running. Of `/run` one of its own ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)): its runtime directory, the notify socket, the bus's directory -- it restarts a unit whose credential it renewed and answers NetworkManager there, said as `X-AtomosManagerByBus=` -- the password agents' directory to write where a person types the passphrase -- the question and the socket it is answered on, root's alone, beside it -- and the early key's runtime directory, where what the person typed for the early key is given; where the TPM opens the vault the image's signed PCR policy, to read; never the manager's private socket. A user namespace of its own (`PrivateUsers=yes`). Where it asks a person at the console, before `getty-pre.target` and `systemd-ask-password-wall.service`, wanting the first; before nothing where the hypervisor hands the passphrase over -- nothing the network is up by waits for it (decision 0152 §7); where the TPM opens the vault, before `sysinit.target` and after every unit of systemd's that measures into a PCR before then, without default dependencies, with the TPM in its role (`DeviceAllow=/dev/tpmrm0 rw`, `SupplementaryGroups=tss`) and a minute to start ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); otherwise after `dbus.service`, so that it stops before the system bus, its secret agent never outliving it; wanted by `multi-user.target`; where the machine keeps a runtime vault, after its mount and wanting it -- never requiring it -- and `-/var/lib/atomos-keyring/vault` writable |
 | `atomos-early-unlock.service` | Where the first pool is encrypted (Q-399): `atomos-keyring early <way>`, confined as the keyring is (`Root::EarlyKey`), before the local filesystems (`DefaultDependencies=no`), requiring and after the pool's import, before `atomos-early-key.service`; first `zfs get` reads the early key the pool keeps sealed into its runtime directory, through `/dev/zfs`, its one device. Of `/run` one of its own, as the keyring's, without the bus; in the machine's user namespace, which alone ZFS shows a pool's datasets, said in its unit |
 | `atomos-ask-password-serial.service` | Where a person types the passphrase: systemd's `systemd-tty-ask-password-agent --watch --console=/dev/ttyS0`, wanted by the keyring, where `/dev/ttyS0` is there and the kernel's console is not it (`ConditionKernelCommandLine=!console=ttyS0`). Root's (`Root::PasswordAgent`), the serial line its one device, local sockets alone, among the machine's processes as it asks whether the process behind a question is still there. Of `/run` one of its own: the password agents' directory alone, read-only -- the questions, and the sockets they name beside them; a user namespace of its own |
+
+Where the TPM opens the vault
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended 2026-12-23), the keyring's unit and the early unit each open the
+passphrase themselves from the seal atomos Setup put on the ESP at
+installation, and hand it to no other unit; no unit of this module seals. For
+that way both run in decision 0065's moment: without default dependencies,
+after `tpm2.target` and systemd's early TPM and PCR units
+(`systemd-tpm2-setup-early`, `systemd-tpm2-setup`, `systemd-pcrmachine`,
+`systemd-pcrfs-root`), before `sysinit.target`, given `/dev/tpmrm0` and the
+group `tss` through the TPM role `VaultOpener` (`DeviceAllow=/dev/tpmrm0 rw`,
+`SupplementaryGroups=tss`). The passphrase is never asked for (Q-484).
 
 A passphrase the hypervisor hands over is imported by systemd from its
 SMBIOS credentials and handed to the keyring alone (`ImportCredential=atomos.vault`),
@@ -62,7 +78,12 @@ None of its own. It acts on the `vault` block: with one, the libraries'
 step runs, and where the vault opens at boot, the step "Write the units that
 run atomos-keyring", carrying the inputs `unlock` (the way), `runtime vault`
 (`kept` or `none`) and, where the first pool is encrypted, `early key of`
-(that pool); without one there is no keyring, and nothing of it.
+(that pool); without one there is no keyring, and nothing of it. Every way
+plans these two steps and no other. Where the TPM opens the vault, the
+libraries' step also lays decision 0065's barrier on
+`systemd-pcrphase-sysinit.service` (input `barrier`) -- unless the SSH
+module lays it, as it does where the host key is sealed to the TPM too: one
+file, one writer.
 
 ## Prerequisites
 
@@ -78,8 +99,8 @@ network (its unit: [`atomos-keyring`](../boot/atomos-keyring.md#its-unit)).
 
 ## Hardening
 
-Nothing here runs at build: a package is installed and three units are
-written. The program's confinement is its unit's, written by this module
+Nothing here runs at build: packages are installed, decision 0065's barrier
+laid where the TPM opens the vault, and up to three units written. The program's confinement is its unit's, written by this module
 through the unit module ([above](#summary)) and described on
 [its page](../boot/atomos-keyring.md#its-unit); `systemd-analyze security`
 scores the keyring's and the early unit's under
@@ -92,11 +113,14 @@ scores the keyring's and the early unit's under
 | Every package `keyring::LINKS` names is asked of apt with a vault | The library the program is linked against is in the image because this module asked for it |
 | A machine without a vault has no step of this module | Nothing without the block |
 | The build refuses an image without a library the keyring's binary needs (`deliver::loadable`) | What the module asks for is checked against what the program asks for, at every build |
-| `the_keyring_opens_the_vault_the_one_way_its_unit_names` | The keyring's unit for each way: `Slice=base-trust.slice`, no `FailureAction=` and no `OnFailure=` where nobody signs its versions, `Before=getty-pre.target systemd-ask-password-wall.service` and `Wants=getty-pre.target` where it asks a person and neither otherwise, nothing swapped or dumped, `@privileged` and `@resources` refused, its runtime directory 0700, after `dbus.service` (and the TPM's opening unit for the TPM), private devices, one `X-AtomosMachinePIDs=` line and no `PrivatePIDs=`; the hypervisor's credential imported, or the question's directory writable and no time limit for a person |
+| `the_keyring_opens_the_vault_the_one_way_its_unit_names` | The keyring's unit for each way: `Slice=base-trust.slice`, no `FailureAction=` and no `OnFailure=` where nobody signs its versions, `Before=getty-pre.target systemd-ask-password-wall.service` and `Wants=getty-pre.target` where it asks a person and neither otherwise, nothing swapped or dumped, `@privileged` and `@resources` refused, its runtime directory 0700, after `dbus.service` (the TPM's, which opens the vault before `sysinit.target`, after nothing of the bus's, without default dependencies and with the TPM in its role), private devices where it is granted no device, one `X-AtomosMachinePIDs=` line and no `PrivatePIDs=`; the hypervisor's credential imported, or the question's directory writable and no time limit for a person |
 | `a_vault_that_does_not_open_falls_back_where_versions_are_signed_and_the_early_key_halts` | Where an administrator signs the machine's versions the keyring's unit says `OnFailure=atomos-update-fallback.service` and no `FailureAction=`; the early key keeps `FailureAction=halt` (decision 0152 §7) |
 | `where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it` | The runtime vault's mount wanted and waited for, never required; one `ReadWritePaths=` line |
 | `the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems` | The early unit's `zfs get` before its start, `/dev/zfs` its one device, a minute for the hypervisor and none for a person, no `[Install]` |
 | `a_passphrase_is_asked_on_the_serial_line_where_the_console_is_not_it` | The serial agent's two conditions, `/dev/ttyS0` its device, wanted by the keyring; none where the hypervisor hands the passphrase over |
+| `the_tpm_s_way_is_as_many_steps_as_every_other_with_the_barrier_laid` | The TPM's way plans the two steps every way plans, the TPM's stack among the libraries, and no step that seals; the barrier laid where the TPM opens the vault and not where a person types |
+| `the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone` | The keyring's unit for the TPM's way: no default dependencies, before `sysinit.target`, after systemd's early TPM units, `/dev/tpmrm0` its one device and `tss` its group |
+| `the_barrier_is_one_file_of_one_writer_where_the_host_key_is_sealed_too` | Where SSH seals its host key to the TPM as well, the barrier is written once |
 | `the_early_unit_is_written_where_the_first_pool_is_encrypted_alone` | The step's inputs for every way against no pool, a plain one and an encrypted one; the early unit written in the last case alone |
 | `the_units_step_writes_exactly_the_places_it_declares` | What the step declares it writes is what it writes, both ways round |
 | `systemd_analyze_scores_the_keyring_under_its_ceiling` (oracle) | The keyring's and the early unit's exposure under `KEYRING_EXPOSURE`, for both ways, with and without the runtime vault |
@@ -120,6 +144,10 @@ one is in `keyring::LINKS` or the C library's own, which every image has. The
 - **A library added to the keyring is a package added here.** The build stops
   with the library's name when the image lacks it; the package that holds it
   goes into `LINKS`.
+- **The TPM's way opens before `sysinit.target`, or never.** The image's
+  signed PCR 11 holds only until `sysinit` is measured; a dependency that
+  orders the keyring after `sysinit.target` -- a default dependency, a unit
+  it waits for that starts later -- leaves the seal shut at every start.
 
 ## Example
 

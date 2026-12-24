@@ -1,0 +1,39 @@
+[package]
+name = "atomos-test-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "`atomos test`'s stand-in for atomos Setup on a machine whose TPM opens its vault (decision 0258 as amended 2026-12-23): at a test machine's first start, the secret the test hands it sealed once through `atomos-tpm`'s one seal function, under the moment of the next start, on the ESP; laid in the test's layer alone, never in an image that ships"
+
+[package.metadata.atomos]
+domain = "test"
+role = "service"
+
+[dependencies]
+# The TPM, through the one binding (decision 0074); its device.
+atomos-cryptography = { features = ["tpm"], workspace = true }
+atomos-error = { workspace = true }
+# A line's priority, as the journal reads it.
+atomos-journal = { workspace = true }
+# The secret it is handed, wiped once sealed.
+atomos-secret = { workspace = true }
+# What it says once the seal is written, which the test waits for.
+atomos-test-world = { workspace = true }
+# The storage parent, the moment, and the one seal function.
+atomos-tpm = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Every wait of a test bounded by its category, and a software TPM of the
+# test's own (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

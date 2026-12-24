@@ -134,6 +134,7 @@ members = [
     "crates/atomos-tpm",
     "crates/atomos-signer",
     "crates/atomos-device-signer",
+    "crates/atomos-test-setup",
     "crates/atomos-permissions",
     "crates/atomos-polkit-agent-model",
     "crates/atomos-polkit-agent",
@@ -446,7 +447,8 @@ zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"]
 zune-jpeg = "0.5.17"
 
 # The workspace's own crates that another depends on, by path. The programs
-# no crate links (atomos-testd, -xtask, -manual-build) are not here: Cargo
+# no crate links (atomos-testd, -test-setup, -xtask, -manual-build) are not
+# here: Cargo
 # warns of a workspace dependency nobody uses. atomos-cli is, for the grammar
 # of its command line, which atomos-manual-build renders the manual's
 # reference from.

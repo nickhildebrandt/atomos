@@ -418,35 +418,64 @@ fn build_and_test(
         Wanted::ATest(testd) => testing::after_a_build(
             &made.uki,
             (place.file(), place.home()),
-            &testing::Asked {
-                memory: None,
-                testd,
-                recording,
-                declared: testing::Declared::at(place),
-                vault: Some(carried),
-                opened,
-                root: Some(&root),
-                asking,
-                breaking: !left_out.contains(&crate::command_line::arguments::LeftOut::Breaking),
-                left_out,
-                unbroken: &[],
-                // `build --test` borrows no device: its devices are the
-                // build's own and the test's.
-                borrowed: &[],
-                building: Where {
-                    keys: Some(&keys),
-                    ..*asked
-                },
-                neighbours: &[],
-                found: testing::Found::default(),
-                sources: Some(&made.sources),
-            },
+            &asked_after_a_build(
+                (testing::Declared::at(place), asked, &keys),
+                (testd, recording, left_out),
+                (carried, opened, &root),
+                (asking, &made.sources),
+            ),
             output,
         ),
         Wanted::WhatShips => Ok(()),
     };
     reading::warned(output, &made.warnings);
     tested
+}
+
+/// What `build --test` asks of the test of the image it built, `declared`
+/// where it was read from: the programs the command line said where each
+/// is -- the test layer's stand-in for atomos Setup among them -- the
+/// build's keys directory (`keys`) and everything else as `asked`, the vault
+/// it carried (`vault`, `opened`) and the instance's `root`; its devices
+/// the build's own and the test's, none borrowed, and no machine beside it.
+fn asked_after_a_build<'a>(
+    (declared, asked, keys): (testing::Declared<'a>, &Where<'a>, &'a PathBuf),
+    (testd, recording, left_out): (
+        Option<&'a PathBuf>,
+        Option<&'a testing::record::Recording>,
+        &'a [crate::command_line::arguments::LeftOut],
+    ),
+    (vault, opened, root): (
+        &'a Path,
+        Option<&'a atomos_secret::SecretBox<str>>,
+        &'a Path,
+    ),
+    (asking, sources): (&'a vault::Asking, &'a [atomos_config::inputs::TestSource]),
+) -> testing::Asked<'a> {
+    testing::Asked {
+        memory: None,
+        testd,
+        setup: asked.program(atomos_programs::TEST_SETUP.name),
+        recording,
+        declared,
+        vault: Some(vault),
+        opened,
+        root: Some(root),
+        asking,
+        breaking: !left_out.contains(&crate::command_line::arguments::LeftOut::Breaking),
+        left_out,
+        unbroken: &[],
+        // `build --test` borrows no device: its devices are the build's own
+        // and the test's.
+        borrowed: &[],
+        building: Where {
+            keys: Some(keys),
+            ..*asked
+        },
+        neighbours: &[],
+        found: testing::Found::default(),
+        sources: Some(sources),
+    }
 }
 
 /// `atomos test <file>`: an image, or a configuration whose image is built
@@ -506,6 +535,7 @@ fn tested(
     let asked = testing::Asked {
         memory: *memory,
         testd: programs.program(atomos_programs::TESTD.name),
+        setup: programs.program(atomos_programs::TEST_SETUP.name),
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
         vault: vault.as_deref(),
@@ -1147,8 +1177,56 @@ mod tests {
     //! What this program reads and refuses itself: the init it puts inside
     //! an image, and the commands and caches it is handed.
 
-    use super::{built, cache_root, cache_under, said_refused, shipped_program};
-    use crate::command_line::arguments::a_cache_size;
+    use std::path::{Path, PathBuf};
+
+    use super::{
+        Given, Where, asked_after_a_build, built, cache_root, cache_under, said_refused,
+        shipped_program,
+    };
+    use crate::command_line::arguments::{LeftOut, ProgramAt, a_cache_size};
+    use crate::testing::Declared;
+
+    /// Verifies: REQ-TPM-19. Technique: partition -- the stand-in for atomos
+    /// Setup said where it is and not, the breaking run left out and not.
+    /// Oracle: specification -- `build --test` asks its test with the
+    /// programs the command line said, the build's keys directory, the vault
+    /// it carried, and no device borrowed nor machine beside it.
+    #[test]
+    fn build_test_asks_its_test_with_the_programs_said_and_the_build_s_own_keys() {
+        let setup = PathBuf::from("/opt/atomos/atomos-test-setup");
+        let said = [ProgramAt {
+            program: &atomos_programs::TEST_SETUP,
+            path: setup.clone(),
+        }];
+        let asked = Where {
+            programs: Given(&said),
+            ..Where::default()
+        };
+        let keys = PathBuf::from("/srv/project/keys");
+        let asking = crate::vault::Asking::new(true);
+        let vault = Path::new("/srv/project/vault");
+        let root = Path::new("/srv/project/keys/root.crt");
+        let made = asked_after_a_build(
+            (Declared::default(), &asked, &keys),
+            (None, None, &[]),
+            (vault, None, root),
+            (&asking, &[]),
+        );
+        assert_eq!(made.setup, Some(&setup));
+        assert_eq!(made.building.keys, Some(&keys));
+        assert_eq!((made.vault, made.root), (Some(vault), Some(root)));
+        assert!(made.breaking && made.borrowed.is_empty() && made.neighbours.is_empty());
+        assert_eq!(made.sources.map(<[_]>::len), Some(0));
+        let left_out = [LeftOut::Breaking];
+        let unbroken = asked_after_a_build(
+            (Declared::default(), &Where::default(), &keys),
+            (None, None, &left_out),
+            (vault, None, root),
+            (&asking, &[]),
+        );
+        assert!(!unbroken.breaking, "the breaking run left out");
+        assert_eq!(unbroken.setup, None, "no stand-in said where it is");
+    }
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
     /// ends the program before its words are read, and anything else lets
@@ -1230,8 +1308,9 @@ mod tests {
         // Requirement: `--program` takes the programs of the one table
         // atomos puts beside itself, by name, and refuses any other naming
         // it. Technique: equivalence classes -- a name of no program, a
-        // program of the desktop (no program beside atomos), the test's
-        // daemon for a command that builds what ships, no `=`, no path.
+        // program of the desktop (no program beside atomos), the test
+        // layer's programs for a command that builds what ships, no `=`, no
+        // path.
         // Oracle: each refusal's words.
         use crate::command_line::arguments::{a_program, a_shipped_program};
 
@@ -1247,10 +1326,17 @@ mod tests {
         }
         let why = a_program("atomos-files=/x").expect_err("a desktop program");
         assert!(why.starts_with("atomos-files is no program"), "{why}");
-        assert!(a_program("atomos-testd=/x").is_ok());
-        let why = a_shipped_program("atomos-testd=/x").expect_err("a test's daemon");
-        assert!(why.starts_with("atomos-testd is no program"), "{why}");
-        assert!(!why.contains("atomos-testd,"), "{why}");
+        // The test layer's two programs: taken where a test is, never where
+        // what ships is built.
+        for layer in [
+            atomos_programs::TESTD.name,
+            atomos_programs::TEST_SETUP.name,
+        ] {
+            assert!(a_program(&format!("{layer}=/x")).is_ok(), "{layer}");
+            let why = a_shipped_program(&format!("{layer}=/x")).expect_err("the test layer's");
+            assert!(why.starts_with(&format!("{layer} is no program")), "{why}");
+            assert!(!why.contains(&format!("{layer},")), "{why}");
+        }
         assert!(a_shipped_program("atomos-keyring=/x").is_ok());
         let why = a_program("atomos-keyring").expect_err("no path");
         assert!(

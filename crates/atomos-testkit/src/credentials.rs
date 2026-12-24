@@ -15,10 +15,6 @@ pub const POLICY_KEY: &[u8] = include_bytes!("../data/credentials/policy-key.pem
 /// for PCR 11, and to PCR 7 and PCR 12 by their values.
 pub const SEALED: &[u8] = include_bytes!("../data/credentials/sealed.cred");
 
-/// Sealed as atomos Setup stages the vault's passphrase (decision 0258): to
-/// the TPM by [`POLICY_KEY`] for PCR 11, and to PCR 7 alone by its value.
-pub const STAGED: &[u8] = include_bytes!("../data/credentials/staged.cred");
-
 /// Sealed with systemd's null key, which anyone may seal with.
 pub const NULL: &[u8] = include_bytes!("../data/credentials/null.cred");
 

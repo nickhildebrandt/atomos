@@ -1123,8 +1123,8 @@ fn a_key_set_aside_is_the_first_one_replaced_and_never_written_over() {
     assert_eq!(ran(None, None), (None, None));
 }
 
-/// What systemd opens to reach a TPM, which a machine that seals its host
-/// key to one is given.
+/// What systemd and the keyring open to reach a TPM: given to a machine
+/// that seals its host key to one, and with the keyring to every vault.
 const TPM_LIBRARIES: [&str; 4] = [
     "libtss2-esys-3.0.2-0t64",
     "libtss2-rc0t64",
@@ -1153,13 +1153,14 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     // makes none.
     let sandbox = OpensshPackaging::default();
     let image = common::build_on(PROJECT, &keeping(), &sandbox);
+    // The TPM's libraries are there for the keyring, which links them in
+    // every image whatever opens its vault (decision 0074 as amended
+    // 2026-12-23); nothing seals the key with them (below), and no barrier
+    // is laid, since no secret is opened before it.
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    assert!(
-        TPM_LIBRARIES
-            .iter()
-            .all(|library| !asked.contains(&(*library).to_owned())),
-        "nothing seals the key to a TPM: {asked:?}"
-    );
+    for library in TPM_LIBRARIES {
+        assert!(asked.contains(&library.to_owned()), "{library}: {asked:?}");
+    }
     assert!(!image.exists(BARRIER), "nothing opens a sealed secret");
 
     let asked = text(

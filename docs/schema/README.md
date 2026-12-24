@@ -1887,7 +1887,7 @@ vault:
 | `unlock` | Who opens it | Where |
 | --- | --- | --- |
 | `passphrase` | Somebody typing it at the console, at every boot | Any target |
-| `tpm` | The TPM — atomos Setup seals the passphrase to it at installation, and the machine seals it again at its first start, bound to the boot's measurements, so a changed boot does not open it ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine | Any target, a virtual machine's through its virtual TPM (Q-405) |
+| `tpm` | The TPM — atomos Setup seals the passphrase to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine | Any target, a virtual machine's through its virtual TPM (Q-405) |
 | `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings | `target: vm` alone, and never a fallback after another way failed (Q-120) |
 
 The credential holds the **passphrase**, never the master key: a second secret
@@ -1909,13 +1909,16 @@ configuration as it is — every entry sealed, only the names in the clear — a
 the build refuses to go on without one. At boot, before NetworkManager, the
 keyring `atomos-keyring` opens it the one way the configuration says and holds it
 open: with `passphrase` it asks through systemd's password agents, on the
-console and on the serial line; with `hypervisor` it reads the credential. A
-wrong passphrase is asked again; a credential that does not open the vault, or
-a vault that is not one, **halts the machine** with the reason on its console —
-there is no other way to fall back to ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)).
-`tpm` waits for the installer, which seals the key: until then the vault is not
-opened at boot, and the summary says so — of the secrets, and of a host key that
-would be kept.
+console and on the serial line; with `hypervisor` it reads the credential;
+with `tpm` it opens the passphrase from the seal atomos Setup put on the ESP,
+through the TPM, before `sysinit.target`, and never asks for it (Q-484). A
+wrong passphrase is asked again; a credential that does not open the vault, a
+seal the TPM does not open, or a vault that is not one, **halts the machine**
+with the reason on its console — there is no other way to fall back to
+([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)). Until atomos
+Setup is built (M8.24), nothing but `atomos test`'s stand-in seals the vault to
+the TPM, and [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) says
+so.
 
 ### Joining a wireless network
 

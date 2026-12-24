@@ -63,14 +63,19 @@ the image cannot know:
 - **Storage**: which disks make up which pool, by serial number, and which pool
   is the one being adopted rather than created.
 - **The vault's sealing**, where the image says it opens by the TPM: the
-  installer seals the key to the image's signed PCR policy -- the public key
-  the UKI carries, for PCR 11 -- and to this machine's PCR 7 and PCR 12, by
-  their values, PCR 12 read as noughts first and the sealing refused where it
-  is not ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)), so
-  that every update's image opens it and another db, or a command line from
-  outside the image, does not. It opens before `sysinit.target`, in the
-  early unit, and nowhere later. Which way the vault opens is the image's,
-  in its `vault.unlock` (Q-123), and not recorded here.
+  installer seals the vault's passphrase once, in its final form, on every
+  ESP of the boot set, to the image's signed PCR policy -- the public key
+  the UKI carries, for PCR 11 -- and to PCR 7 and PCR 12 by the values the
+  machine's next start will hold, PCR 12 at noughts, worked out rather than
+  read, as the installer's own start does not hold them
+  ([decision 0065](../decisions/0065-the-signed-pcr-policy.md),
+  [decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+  as amended 2026-12-23), so that every update's image opens it and another
+  db, or a command line from outside the image, does not. Nothing on the
+  machine seals it again. The keyring opens it before `sysinit.target`, in
+  its unit and in the early unit, and nowhere later. Which way the vault
+  opens is the image's, in its `vault.unlock` (Q-123), and not recorded
+  here.
 
 NetworkManager's keyfiles then hang off the **logical** name — and how much of
 each keyfile the image can hold is [the network phase](the-network-phase.md).

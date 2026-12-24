@@ -29,7 +29,7 @@ use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
 use atomos_image::initramfs::Content;
 use atomos_test_world::TEST_SLICE;
 
-use crate::fitting::{Aired, Fitting, TestFitting};
+use crate::fitting::{Aired, Fitting, SETUP_PROGRAM, TestFitting};
 
 /// Where the assertion daemon goes in a test image: where a claim's script
 /// runs it.
@@ -243,8 +243,8 @@ pub fn entries(
     for (path, mode, content) in radios(fitting.aired) {
         lay(Fitting::Radios, &path, mode, content);
     }
-    if fitting.setup {
-        for (path, mode, content) in setup_parts() {
+    if let Some(program) = fitting.setup {
+        for (path, mode, content) in setup_parts(program) {
             lay(Fitting::SetupStandIn, &path, mode, content);
         }
     }
@@ -630,10 +630,16 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     out
 }
 
-/// The stand-in for atomos Setup ([`setup_stand_in`]) and the link that
-/// starts it with `sysinit.target`: what a test's layer adds for it.
-fn setup_parts() -> Vec<(String, u32, Content)> {
+/// The stand-in for atomos Setup -- `program`, its unit
+/// ([`setup_stand_in`]) and the link that starts it with `sysinit.target`:
+/// what a test's layer adds for it.
+fn setup_parts(program: &[u8]) -> Vec<(String, u32, Content)> {
     vec![
+        (
+            SETUP_PROGRAM.to_owned(),
+            0o755,
+            Content::File(program.to_vec()),
+        ),
         (
             SETUP_UNIT.to_owned(),
             0o644,
@@ -647,27 +653,28 @@ fn setup_parts() -> Vec<(String, u32, Content)> {
     ]
 }
 
-/// The stand-in for atomos Setup ([`TestFitting::setup`]): where the ESP
-/// keeps no sealed passphrase -- the first start -- it seals the passphrase
-/// it is handed exactly as Setup stages it, puts it where Setup puts it,
-/// and starts the machine again, as Setup's installation ends: everything
-/// after it is the machine's own, as it is after Setup -- `atomos-init`
-/// reading the staged seal off the ESP, holding it to its headers and
-/// handing it on.
+/// The stand-in for atomos Setup's unit ([`TestFitting::setup`]): where the
+/// ESP keeps no seal -- the first start -- its program seals the passphrase
+/// it is handed once, as Setup seals it, through `atomos-tpm`'s one seal
+/// function under the moment of the next start, puts it where Setup puts
+/// it, and the machine starts again, as Setup's installation ends:
+/// everything after it is the machine's own -- the keyring opening the seal
+/// in the moment at every start, the first one writing nothing. Before the
+/// keyring's units, after every unit of systemd's that measures into a PCR
+/// or makes the storage key before `sysinit.target`.
 fn setup_stand_in() -> String {
-    use atomos_config::schema::vault::{CREDENTIAL, OPEN_UNIT, SEALED, SEALED_DIRECTORY, SEALING};
+    use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, SEALED};
 
-    use crate::fitting::{SETUP_CREDENTIAL, SETUP_STAGED};
+    use crate::fitting::SETUP_CREDENTIAL;
     format!(
         "[Unit]\n\
-         Description=Stand in for atomos Setup: stage the vault's passphrase sealed to the TPM\n\
+         Description=Stand in for atomos Setup: seal the vault's passphrase to the TPM once\n\
          DefaultDependencies=no\n\
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n\
-         Before={OPEN_UNIT} sysinit.target\n\
+         Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target\n\
          ConditionPathExists=!{SEALED}\n\
-         # Started again as Setup's installation ends: atomos-init hands the\n\
-         # staged seal on at the start after.\n\
+         # Started again as Setup's installation ends.\n\
          SuccessAction=reboot\n\
          \n\
          [Service]\n\
@@ -682,15 +689,8 @@ fn setup_stand_in() -> String {
          PrivatePIDs=yes\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
-         ExecStart=/usr/bin/mkdir -p {SEALED_DIRECTORY}\n\
-         ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
-         --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
-         --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
-         {SEALING}\n\
-         ExecStart=/usr/bin/sync -f {SEALING}\n\
-         ExecStart=/usr/bin/mv -T {SEALING} {SEALED}\n\
-         ExecStart=/usr/bin/sync -f {SEALED}\n\
-         ExecStart=/bin/echo '{SETUP_STAGED}'\n\
+         ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
+         /run/systemd/tpm2-pcr-public-key.pem {SEALED}\n\
          \n\
          [Install]\n\
          WantedBy=sysinit.target\n"
@@ -742,7 +742,7 @@ mod tests {
             short_periods: false,
             vault: None,
             aired: &[],
-            setup: false,
+            setup: None,
             updates_said: false,
             laid: &[],
         };

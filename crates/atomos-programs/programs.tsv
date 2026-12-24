@@ -50,6 +50,7 @@ atomos-shell	atomos-shell	usr/lib/atomos	release	desktop
 atomos-sound-recorder	atomos-sound-recorder	usr/bin	release	desktop
 atomos-system-monitor	atomos-system-monitor	usr/bin	release	desktop
 atomos-system-settings	atomos-system-settings	usr/bin	release	desktop
+atomos-test-setup	atomos-test-setup	usr/lib/atomos	release	beside
 atomos-testd	atomos-testd	usr/lib/atomos	release	beside
 atomos-text-editor	atomos-text-editor	usr/bin	release	desktop
 atomos-time	atomos-time	usr/lib/atomos	release	beside

@@ -2,10 +2,12 @@
 
 The one process on a running machine that holds its vault open (Q-115), in the
 image wherever the vault opens at boot. It starts before anything that needs a
-secret, opens the vault the image carries the way the configuration says — a
-passphrase asked through systemd's password agents, or the credential a
-virtual machine's hypervisor passes (Q-123) — and tells systemd it is ready
-only then. Nothing below it waits for it: it stands in the base's trust layer,
+secret, opens the vault the image carries the way the configuration says — the
+passphrase its TPM keeps, which it opens itself from the seal on the ESP
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended 2026-12-23), a passphrase asked through systemd's password agents,
+or the credential a virtual machine's hypervisor passes (Q-123) — and tells
+systemd it is ready only then. Nothing below it waits for it: it stands in the base's trust layer,
 above the network, and NetworkManager asks it as its secret agent, so a
 connection that needs a secret comes up once the agent is there and the
 network itself never waits for a person at the console
@@ -226,8 +228,9 @@ Each is given once; it ends when both are, or after five minutes, saying what
 was not taken. A key that does not open halts the machine with the reason on
 its console, as a vault that does not open does. Its unit is the keyring's,
 confined the same way, with `/dev/zfs` to read the property through, held
-under the same ceiling. Where the TPM opens the vault, the installer writes
-what opens the early key (M8.4).
+under the same ceiling. Where the TPM opens the vault, the early unit opens
+the passphrase from the seal itself, as the keyring's unit does, and gives the
+keyring nothing: each opens it in its own process (below).
 
 At the machine's first start the pool is new and keeps no early key: `zfs
 get` says `-` (Q-370). The early unit then makes one -- 32 random bytes --
@@ -237,6 +240,34 @@ tried once), seals it with that passphrase, and gives it and the key sealed
 as it gives a key it opened. `atomos-early-key.service` keeps the sealed key
 in the pool's property before it makes a dataset with the key, so that a
 start cut short in between opens the same key at the next.
+
+## Where the TPM opens the vault
+
+atomos Setup seals the vault's passphrase once, at installation, on every ESP
+of the boot set, as `EFI/atomos/vault/vault.tpm`
+([what atomos keeps in the TPM](tpm.md#the-vaults-seal)); nothing on the
+machine seals it again. The keyring's unit, and the early unit where the first
+pool is encrypted, each open it themselves: the seal read from the ESP
+(`/efi/EFI/atomos/vault/vault.tpm`), loaded under the TPM's storage key, held
+to the vault's seal -- its kind, its attributes, its policy for this start --
+and unsealed in a policy session with the image's signature of PCR 11
+(`/run/systemd/tpm2-pcr-signature.json`) and its public key
+(`/run/systemd/tpm2-pcr-public-key.pem`). A seal that is not the vault's, or
+that the TPM does not open, is refused with its reason, and a place of the
+boot set that keeps no seal which reads is said as a warning. The passphrase
+stays in the memory of the process that opened it: no file under `/run`
+carries it, and no unit hands it to another.
+
+The signed value of PCR 11 holds only until `systemd-pcrphase-sysinit`
+measures `sysinit`, so for the TPM's way both units run without default
+dependencies, after `tpm2.target` and systemd's early TPM and PCR units
+(`systemd-tpm2-setup-early`, `systemd-tpm2-setup`, `systemd-pcrmachine`,
+`systemd-pcrfs-root`), before `sysinit.target`, given `/dev/tpmrm0` and the
+group `tss` through the TPM role `VaultOpener`, with decision 0065's barrier.
+The program links the TPM Software Stack on every image (decision 0074 as
+amended 2026-12-23). The passphrase is never asked for on such a machine
+(Q-484): where nothing opens, the keyring stops the machine and says that the
+vault is recovered through atomos Setup.
 
 ## Its unit
 
@@ -250,7 +281,7 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | `CapabilityBoundingSet=`, `NoNewPrivileges=yes` | Root without capabilities: it reads and writes files root owns, and nothing else root could |
 | `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any` | The system bus and its own sockets are all it talks over: NetworkManager, and systemd where the watch restarts a unit |
 | `ProtectSystem=strict`, `ReadWritePaths=` the runtime vault alone | It writes where its way of keeping needs, and nowhere else |
-| `TemporaryFileSystem=/run`, `BindReadOnlyPaths=` the notify socket and `-/run/dbus` -- and for a passphrase `-/run/atomos-early`, for the TPM `-/run/atomos-init/vault-staged` -- `BindPaths=` the password agents' directory or what the TPM opened, `X-AtomosManagerByBus=` | Of `/run`, what it needs alone: systemd's private socket and its Varlink services, which take root for an administrator, are not there ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)); the bus is, said why |
+| `TemporaryFileSystem=/run`, `BindReadOnlyPaths=` the notify socket and `-/run/dbus` -- and for a passphrase `-/run/atomos-early`, for the TPM the image's signed PCR policy, `-/run/systemd/tpm2-pcr-public-key.pem` and `-/run/systemd/tpm2-pcr-signature.json` -- `BindPaths=` the password agents' directory, `X-AtomosManagerByBus=` | Of `/run`, what it needs alone: systemd's private socket and its Varlink services, which take root for an administrator, are not there ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)); the bus is, said why |
 | `PrivateUsers=yes` | Root to all it reaches, but no other process's root, working directory or descriptors open to it through `/proc/<pid>` |
 | `ProcSubset=pid` | Of `/proc`, the processes alone: it reads a caller's cgroup there to know which unit asks |
 | `SystemCallFilter=@system-service`, without `@privileged` and `@resources` | |
@@ -258,7 +289,7 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | `UMask=0077`, `LimitCORE=0`, its runtime directory at 0700 | Nothing it writes, and no core of it, is anybody else's to read |
 | `OnFailure=atomos-update-fallback.service` where an administrator signs the machine's versions, `TimeoutStartSec=infinity`, no `Before=` but, where it asks at the console, `Before=getty-pre.target systemd-ask-password-wall.service` | A vault that does not open stops what needs a secret and nothing else, and, where an administrator signs its versions, a version on trial whose vault does not open starts the version before; a person at the console may be a while, and only what needs a secret waits -- and the console's login prompts, and the agent that would stop the console's agent once logins are allowed ([decision 0152](../decisions/0152-layer-isolation.md)) |
 | `Slice=base-trust.slice` | The base's trust layer, under the base's floor of memory |
-| `After=dbus.service` | After the system bus, so that at shutdown it stops before the bus does (systemd.unit(5): stopping is ordered in reverse) and a machine that stops never ends its NetworkManager agent. The agent asks the bus once; where the connection to the bus ends or fails -- its daemon died, a message could not be read, an answer not sent -- the agent has ended: a fault, as Debian's `dbus.service` names no `Restart=` and a daemon its socket starts again holds none of the names the machine's services held. It is warned of once at error level with what answers NetworkManager again -- the machine started anew -- and shown as the unit's status (`NetworkManager is no longer answered: ...`), never mended by the keyring itself, the vault held for its other callers all the same ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md), amended 2026-12-23) |
+| `After=dbus.service` | After the system bus -- but where the TPM opens the vault, before `sysinit.target`, which the bus comes after: there both orders would be a cycle -- so that at shutdown it stops before the bus does (systemd.unit(5): stopping is ordered in reverse) and a machine that stops never ends its NetworkManager agent. The agent asks the bus once; where the connection to the bus ends or fails -- its daemon died, a message could not be read, an answer not sent -- the agent has ended: a fault, as Debian's `dbus.service` names no `Restart=` and a daemon its socket starts again holds none of the names the machine's services held. It is warned of once at error level with what answers NetworkManager again -- the machine started anew -- and shown as the unit's status (`NetworkManager is no longer answered: ...`), never mended by the keyring itself, the vault held for its other callers all the same ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md), amended 2026-12-23) |
 
 ## Cut to atomos
 
@@ -293,7 +324,9 @@ the unit as each way of opening writes it, offline, in the mechanism stage.
 | `vault:not_opened_stops_itself/<way>` | L2 | A vault that does not open stops what needs a secret and nothing else: the unit has no `FailureAction=` ([decision 0152](../decisions/0152-layer-isolation.md), which replaced the halt of decision 0031). Broken by `FailureAction=halt` |
 | `vault:not_opened_falls_back/<way>` | L2 | Where the version is on trial, a vault that does not open starts the version before: `OnFailure=` names `atomos-update-fallback.service` (decision 0067). Broken by the unit's `OnFailure=` line taken out of it (a drop-in cannot take a dependency away), and the unit put back |
 | `vault:network_never_waits/<way>` | L2 | The network never waits for a person at the console: the unit is ordered before none of the units the network is up by (decision 0152). Broken by `Before=NetworkManager.service` |
-| `vault:ordered_after_the_bus` | L2 | `systemctl show --property=After atomos-keyring.service` holds `dbus.service`: the order in force as the machine's systemd loaded the unit, so that the keyring stops before the bus. Not broken: a drop-in adds to `After=` and takes nothing from it |
+| `vault:ordered_after_the_bus` | L2 | Where the vault is not the TPM's: `systemctl show --property=After atomos-keyring.service` holds `dbus.service`: the order in force as the machine's systemd loaded the unit, so that the keyring stops before the bus. Not broken: a drop-in adds to `After=` and takes nothing from it |
+| `vault:sealed/tpm` | L3 | Where the TPM opens the vault: the ESP the machine started from keeps the vault's seal, not empty (`test -s /efi/EFI/atomos/vault/vault.tpm`), which the keyring opened the vault from ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23). Broken by setting the seal aside |
+| `vault:sealed_moment_closed` | L3 | Where the TPM opens the vault and no sealed SSH host key claims it already: decision 0065's barrier taken by systemd's manager as written |
 | `vault:holds/<entry>` | L1 | The vault the image carries, `/usr/lib/atomos/vault`, holds each entry the configuration refers to: `grep -qP '^<entry>\t'`, the names being in the clear. From the field that refers to it. Broken by taking the entry's line out of the file for a moment |
 | `vault:holds_only` | L1 | For a machine of a project, whose vault is its own: the entries it holds are those it refers to and no other -- no other machine's secret is in it. Broken by adding one |
 | `hardening:confined/atomos-keyring.service` | L3 | `systemd-analyze security --threshold=12 atomos-keyring.service` passes on the running machine |

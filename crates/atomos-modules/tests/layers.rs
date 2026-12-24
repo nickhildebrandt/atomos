@@ -105,9 +105,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-time.service", true, Layer::Network),
     ("atomos-time-wait.service", true, Layer::Network),
     ("atomos-time-serve.service", true, Layer::Network),
-    // Trust: the vault, the keyring, the serial line's password agent and
-    // the machine's SSH host key.
-    ("atomos-vault-", false, Layer::Trust),
+    // Trust: the keyring, which opens the vault (the TPM's way in its own
+    // unit since decision 0258 as amended 2026-12-23), the serial line's
+    // password agent and the machine's SSH host key.
     ("atomos-keyring.service", true, Layer::Trust),
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),

@@ -542,7 +542,8 @@ atomos-realtime = { path = "../crates/atomos-realtime" }
 # (`read_signer_request`, roadmap M4.69).
 atomos-signer = { path = "../crates/atomos-signer" }
 # A kept TPM key and systemd-measure's signed policies (`read_tpm_key`,
-# decision 0065 as amended 2026-12-23).
+# decision 0065 as amended 2026-12-23), and the vault's seal on the ESP
+# (`read_vault_seal`, decision 0258 as amended 2026-12-23).
 atomos-tpm = { path = "../crates/atomos-tpm" }
 # A scanner's documents as the scan service reads them -- its capabilities,
 # its status and a job's place -- (`read_escl_capabilities`,
@@ -1153,6 +1154,10 @@ path = "targets/read_signer_request.rs"
 [[bin]]
 name = "read_tpm_key"
 path = "targets/read_tpm_key.rs"
+
+[[bin]]
+name = "read_vault_seal"
+path = "targets/read_vault_seal.rs"
 
 [[bin]]
 name = "read_protection"

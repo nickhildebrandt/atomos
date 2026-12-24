@@ -4610,7 +4610,7 @@ COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 # lines are held to those oracles' assertions as every other line is to its
 # tests' -- never listed as gaps. A crate's general group alone, as the
 # mechanism stage runs it (oracle_group_resolved).
-COVERAGE_ORACLES=(atomos-tpm atomos-device-signer)
+COVERAGE_ORACLES=(atomos-tpm atomos-device-signer atomos-keyring atomos-test-setup)
 
 # The runs coverage_oracles resolved for the measurement, each a crate and
 # the arguments its test programs are handed, the words separated by the

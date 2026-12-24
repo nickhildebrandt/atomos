@@ -46,6 +46,7 @@ pub(crate) mod reproducible;
 pub(crate) mod rights;
 pub(crate) mod router;
 pub(crate) mod scanners;
+pub(crate) mod sealed;
 pub(crate) mod search;
 pub(crate) mod secrets;
 pub(crate) mod session_scope;

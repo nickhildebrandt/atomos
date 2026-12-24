@@ -422,7 +422,7 @@ pub(super) fn vault_handed<'a>(
     passphrase: &'a SecretBox<str>,
     credential: &'a Path,
 ) -> Result<qemu::Opened<'a>, Error> {
-    let (name, staged) = match way {
+    let (name, stood_in) = match way {
         Unlock::Hypervisor => ("atomos.vault", false),
         Unlock::Tpm => (atomos_test_image::fitting::SETUP_CREDENTIAL, true),
         Unlock::Passphrase => return Ok(qemu::Opened::Typed(passphrase)),
@@ -431,8 +431,8 @@ pub(super) fn vault_handed<'a>(
         .with_context(|| format!("keeping the passphrase in {}", credential.display()))?;
     // The test's stand-in for atomos Setup seals it at the first start, and
     // starts the machine again (decision 0258).
-    Ok(if staged {
-        qemu::Opened::Staged(credential)
+    Ok(if stood_in {
+        qemu::Opened::Sealed(credential)
     } else {
         qemu::Opened::Credential(credential)
     })
@@ -917,7 +917,7 @@ mod tests {
             // starts the machine again.
             assert!(
                 match (way, handed) {
-                    (Unlock::Tpm, Opened::Staged(path))
+                    (Unlock::Tpm, Opened::Sealed(path))
                     | (Unlock::Hypervisor, Opened::Credential(path)) => path == credential,
                     _ => false,
                 },

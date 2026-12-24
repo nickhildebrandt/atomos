@@ -9,15 +9,14 @@
 //! Its keyring is ordered after the system bus, which its NetworkManager
 //! agent talks over: what the machine's systemd loaded, read back from it.
 //!
-//! A vault the TPM opens claims too that the ESP keeps its passphrase sealed
-//! in full -- opened by that seal at this boot, or sealed so at this boot --
-//! and that the moment its seal opens in is over (decisions 0065, 0258).
+//! A vault the TPM opens claims too that the ESP the machine started from
+//! keeps its seal, and that the moment its seal opens in is over (decisions
+//! 0065, 0258 as amended 2026-12-23).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{
-    CARRIED, KEYRING_UNIT, OPEN_UNIT, PROGRAM, REFUSED, RUNTIME_DATASET, RUNTIME_MOUNT, SEAL_UNIT,
-    SEALED, STAGED, Unlock,
+    CARRIED, KEYRING_UNIT, PROGRAM, RUNTIME_DATASET, RUNTIME_MOUNT, SEALED, Unlock,
 };
 
 /// The keyring's unit, as the build writes it.
@@ -192,8 +191,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 ),
             ),
         },
-        ordered_after_the_bus(origin()),
     ];
+    // The TPM's way opens the vault before `sysinit.target`, before the bus
+    // can start: ordered after nothing of the bus's.
+    if way != Unlock::Tpm {
+        claims.push(ordered_after_the_bus(origin()));
+    }
     // The fallback where the version that runs may be on trial: a machine an
     // administrator signs versions for, as the keyring's unit says it
     // (decision 0078).
@@ -249,7 +252,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
     if way == Unlock::Tpm {
-        claims.push(sealed_in_full(origin()));
+        claims.push(sealed(origin()));
         // The moment its seal opens in, claimed once a machine: the SSH host
         // key's claims ask it where the host key is sealed too.
         if !config.seals_its_host_key() {
@@ -262,47 +265,23 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     [claims, held(config, origin())].concat()
 }
 
-/// `vault:sealed_in_full/tpm` (decision 0258): the ESP keeps the vault's
-/// passphrase sealed to the image's signed PCR policy and to PCR 7 and
-/// PCR 12 -- opened by that seal at this boot, or, where the vault opened
-/// from the seal atomos Setup staged, sealed so at this boot. Broken by the seal set aside.
-fn sealed_in_full(origin: Origin) -> Expectation {
+/// `vault:sealed/tpm` (decision 0258 as amended 2026-12-23): the ESP the
+/// machine started from keeps the vault's seal, a file that is not empty;
+/// that the keyring opened the vault from it is `vault:opened_by/tpm`'s.
+/// Broken by the seal set aside.
+fn sealed(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mv {SEALED} {SEALED}.aside"),
             mends: format!("mv {SEALED}.aside {SEALED}"),
         },
-        id: "vault:sealed_in_full/tpm".to_owned(),
+        id: "vault:sealed/tpm".to_owned(),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), sealed_in_full_said()],
+            argv: vec!["test".to_owned(), "-s".to_owned(), SEALED.to_owned()],
         },
     }
-}
-
-/// Whether the vault's passphrase is sealed in full on the ESP, each reason
-/// said where it is not: no ESP, nothing sealed, a seal `atomos-init`
-/// refused, one that did not open, a staged one or a passphrase typed and
-/// not sealed again.
-fn sealed_in_full_said() -> String {
-    format!(
-        "said=; mountpoint -q /efi || said=\" no ESP is mounted at /efi;\"; \
-         test -s {SEALED} || said=\"$said nothing is sealed at {SEALED};\"; \
-         if systemctl is-active -q {SEAL_UNIT}; then :; \
-         elif test -e {REFUSED}; then \
-         said=\"$said the seal was refused before it was opened, as $(cat {REFUSED}), and \
-         not sealed again ($(systemctl show -P Result {SEAL_UNIT}));\"; \
-         elif test -e {STAGED}; then \
-         said=\"$said the vault opened by the credential Setup staged and was not sealed in \
-         full ($(systemctl show -P Result {SEAL_UNIT}));\"; \
-         elif ! systemctl is-active -q {OPEN_UNIT}; then \
-         said=\"$said the vault did not open by its seal ($(systemctl show -P Result \
-         {OPEN_UNIT})) and was not sealed again ($(systemctl show -P Result {SEAL_UNIT}));\"; \
-         fi; \
-         test -z \"$said\" || {{ echo \"the vault is not sealed in full to the TPM:$said\"; \
-         exit 1; }}"
-    )
 }
 
 /// Where the carried vault keeps an entry aside while a claim about it is

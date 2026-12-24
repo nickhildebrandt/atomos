@@ -63,9 +63,10 @@ pub enum TpmRole {
     /// The device signer, `atomos-device-signer` (roadmap M4.69): the one
     /// program that uses keys kept in the TPM.
     Signer,
-    /// The unit that opens the vault's passphrase in the moment, before
-    /// `sysinit.target` (decision 0258).
-    EarlyVaultOpener,
+    /// The keyring's unit and the early unit, each of which opens the
+    /// vault's seal itself in the moment, before `sysinit.target` (decision
+    /// 0258 as amended 2026-12-23).
+    VaultOpener,
     /// atomos Setup's writer of the TPM's NV indices at installation
     /// (decision 0260).
     SetupNvWriter,

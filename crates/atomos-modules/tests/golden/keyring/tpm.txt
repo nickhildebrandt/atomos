@@ -3,7 +3,10 @@
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
-After=atomos-vault-open.service dbus.service
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=sysinit.target shutdown.target
 
 [Service]
 Type=notify
@@ -11,20 +14,21 @@ Slice=base-trust.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring tpm
 Restart=no
-TimeoutStartSec=infinity
+TimeoutStartSec=1min
 # As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
 User=root
 Group=root
 X-AtomosManagerByBus=it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
 PrivateUsers=yes
 X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+SupplementaryGroups=tss
 RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=-/run/dbus
-BindPaths=-/run/atomos-vault
-BindReadOnlyPaths=-/run/atomos-init/vault-staged
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -34,7 +38,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
-PrivateDevices=yes
+DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -64,245 +68,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
-== /etc/systemd/system/atomos-vault-directory.service  file, 0644, 0:0
-# Written by atomos: the atomos-vault-directory service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Make the directory of the ESP this machine's vault is kept sealed in
-ConditionPathIsDirectory=!/efi/EFI/atomos/vault
-
-[Service]
-Type=oneshot
-Slice=base-trust.slice
-StandardError=journal+console
-RemainAfterExit=yes
-ExecStart=/usr/bin/mkdir /efi/EFI/atomos/vault
-Restart=no
-# As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
-User=root
-Group=root
-PrivatePIDs=yes
-ReadWritePaths=/efi/EFI/atomos
-TimeoutStartSec=1min
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-== /etc/systemd/system/atomos-vault-mark.service  file, 0644, 0:0
-# Written by atomos: the atomos-vault-mark service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Mark in the TPM that this machine's vault is sealed in full
-Requires=atomos-vault-open.service
-After=atomos-vault-open.service atomos-vault-seal.service tpm2.target
-ConditionPathExists=/run/atomos-init/vault.tpm
-ConditionPathExists=|!/run/atomos-init/vault-staged
-ConditionPathExists=|/run/atomos-keyring/seal/sealed-in-full
-
-[Service]
-Type=oneshot
-Slice=base-trust.slice
-StandardError=journal+console
-RemainAfterExit=yes
-ExecStart=/bin/sh -c "i=0x1a70005; listed=$$(/usr/bin/tpm2_nvreadpublic) || exit 1; case \"$$listed\" in *\"$$i:\"*) exit 0;; esac; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null && /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" && echo \'the TPM keeps the mark that the vault is sealed in full: a seal atomos Setup staged is never opened again (decision 0258)\'"
-Restart=no
-# As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
-User=root
-Group=root
-PrivatePIDs=yes
-SupplementaryGroups=tss
-Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
-TimeoutStartSec=1min
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=
-DeviceAllow=/dev/tpmrm0 rw
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-
-[Install]
-WantedBy=multi-user.target
-== /etc/systemd/system/atomos-vault-open.service  file, 0644, 0:0
-# Written by atomos: the atomos-vault-open service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Open the passphrase of this machine's vault, which its TPM keeps
-DefaultDependencies=no
-Conflicts=shutdown.target
-After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
-Before=sysinit.target atomos-early-unlock.service atomos-keyring.service shutdown.target
-ConditionPathExists=/run/atomos-init/vault.tpm
-
-[Service]
-Type=oneshot
-Slice=base-trust.slice
-StandardError=journal+console
-RemainAfterExit=yes
-ExecStartPre=/bin/sh -c "test -e /run/atomos-init/vault-staged || exit 0; pcr=/sys/class/tpm/tpm0/pcr-sha256/12; test -r \"$$pcr\" || { echo \'PCR 12 cannot be read, and a seal atomos Setup staged opens only at a boot nothing configured from outside its image (decision 0258): the vault stays shut\' >&2; exit 1; }; value=$$(cat \"$$pcr\") || exit 1; case $$value in \'\'|*[!0]*) echo \"PCR 12 holds $$value, not noughts: this boot configured the kernel from outside its image, and a seal atomos Setup staged opens only at a boot nothing configured from outside its image (decision 0258): the vault stays shut\" >&2; exit 1 ;; esac; listed=$$(/usr/bin/tpm2_nvreadpublic) || { echo \'the TPM could not be asked for its NV indices, and a seal atomos Setup staged is opened only where it says it keeps no mark (decision 0258): the vault stays shut\' >&2; exit 1; }; case \"$$listed\" in *0x1a70005:*) echo \'the TPM keeps the mark that this machine sealed its vault in full, and a seal atomos Setup staged is never opened after that (decision 0258): the vault stays shut\' >&2; exit 1;; esac"
-ExecStart=/usr/bin/systemd-creds decrypt --name=atomos-vault --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /run/atomos-init/vault.tpm /run/atomos-vault/opened
-Restart=no
-# As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
-User=root
-Group=root
-PrivatePIDs=yes
-SupplementaryGroups=tss
-Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
-RuntimeDirectory=atomos-vault
-RuntimeDirectoryPreserve=yes
-TimeoutStartSec=1min
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=
-DeviceAllow=/dev/tpmrm0 rw
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-
-[Install]
-WantedBy=sysinit.target
-== /etc/systemd/system/atomos-vault-seal.service  file, 0644, 0:0
-# Written by atomos: the atomos-vault-seal service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Seal the passphrase of this machine's vault to its TPM
-Wants=atomos-vault-directory.service
-After=atomos-keyring.service tpm2.target atomos-vault-directory.service
-ConditionPathExists=/run/atomos-keyring/seal/passphrase
-
-[Service]
-Type=oneshot
-Slice=base-trust.slice
-StandardError=journal+console
-RemainAfterExit=yes
-ExecStartPre=/bin/sh -c "pcr=/sys/class/tpm/tpm0/pcr-sha256/12; test -r \"$$pcr\" || { echo \'this machine has no TPM to seal its vault to: the seal staged for it stays, and its next start seals again\' >&2; exit 1; }; value=$$(cat \"$$pcr\") || exit 1; case $$value in \'\'|*[!0]*) echo \"PCR 12 holds $$value, not noughts: this boot configured the kernel from outside its image, and the vault is not sealed to it (decision 0065): the seal staged for it stays, and its next start seals again\" >&2; exit 1 ;; esac"
-ExecStartPre=/usr/bin/rm -f /efi/EFI/atomos/vault/vault.new
-ExecStart=/usr/bin/systemd-creds encrypt --name=atomos-vault --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 --tpm2-pcrs=7+12 /run/atomos-keyring/seal/passphrase /efi/EFI/atomos/vault/vault.new
-ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/vault/vault.new
-ExecStartPost=/usr/bin/mv -T /efi/EFI/atomos/vault/vault.new /efi/EFI/atomos/vault/vault.tpm
-ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/vault/vault.tpm
-ExecStartPost=/usr/bin/touch /run/atomos-keyring/seal/sealed-in-full
-ExecStopPost=/usr/bin/rm -f /run/atomos-keyring/seal/passphrase
-Restart=no
-# As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
-User=root
-Group=root
-PrivatePIDs=yes
-SupplementaryGroups=tss
-ReadWritePaths=-/efi/EFI/atomos/vault -/run/atomos-keyring/seal
-TimeoutStartSec=1min
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=
-DeviceAllow=/dev/tpmrm0 rw
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-
-[Install]
-WantedBy=multi-user.target
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/atomos-vault-mark.service  link to ../atomos-vault-mark.service, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/atomos-vault-seal.service  link to ../atomos-vault-seal.service, 0777, 0:0
-== /etc/systemd/system/sysinit.target.wants/atomos-vault-open.service  link to ../atomos-vault-open.service, 0777, 0:0
 == /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: decision 0065's barrier, before any network.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -341,9 +107,6 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
-enable atomos-vault-mark.service
-enable atomos-vault-open.service
-enable atomos-vault-seal.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

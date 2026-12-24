@@ -193,7 +193,9 @@ Every build signs what its own image will measure:
 - **Handed to systemd**: the stub lays both into the initramfs under
   `/.extra/`, and [`atomos-init`](../boot/atomos-init.md) copies them to the
   new root's `/run/systemd/`, where `systemd-creds` and the service manager
-  look for them once the system runs. Started as atomos Setup, the stub
+  look for them once the system runs, and where the keyring reads them to
+  open the vault's seal ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+  as amended 2026-12-23). Started as atomos Setup, the stub
   lays the key alone, and `atomos-init` hands the key alone
   ([below](#two-profiles-the-system-and-atomos-setup)).
 

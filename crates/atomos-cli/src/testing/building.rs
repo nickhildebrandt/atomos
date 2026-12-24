@@ -100,7 +100,7 @@ pub(super) fn prober(
     shared_with(root, &made.record, &made.cached)?;
     let (shipped, system) = crate::slot::read(&made.uki)?;
     // The prober's own tests place no file.
-    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]), false)?;
+    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]), None)?;
     under_its_own(system, &fitted, &keys)
 }
 
@@ -644,16 +644,18 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 /// places may be a project's secret, and the cache is no place of the
 /// project's.
 ///
-/// With `setup`, standing in for atomos Setup at the first start, as a
-/// machine whose TPM opens its vault needs ([`TestFitting::setup`]):
-/// another test image, kept under another name.
+/// With `setup`, the program standing in for atomos Setup at the first
+/// start, as a machine whose TPM opens its vault needs
+/// ([`TestFitting::setup`]): another test image, kept under a name its
+/// program's digest is part of -- a newer stand-in is another image, as a
+/// newer daemon is.
 ///
 /// [`TestFitting::setup`]: atomos_test_image::fitting::TestFitting::setup
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
     testd: Daemon<'_>,
-    setup: bool,
+    setup: Option<&[u8]>,
 ) -> Result<Vec<u8>, Error> {
     let made = || {
         atomos_test_image::tested(
@@ -1994,7 +1996,7 @@ mod tests {
         std::fs::write(&image, b"an image").expect("an image");
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
         // Named as the engine names a test image, sealed as it seals one.
-        let name = atomos_test_image::kept_as(shipped, testd, false);
+        let name = atomos_test_image::kept_as(shipped, testd, None);
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(
             root.join("tests").join(&name),
@@ -2002,27 +2004,33 @@ mod tests {
         )
         .expect("kept");
         assert_eq!(
-            super::fitted_for_a_test(
-                root,
-                (&image, shipped),
-                super::Daemon::of(testd, &[]),
-                false
-            )
-            .expect("kept"),
+            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]), None)
+                .expect("kept"),
             b"made before"
         );
         // One that stands in for atomos Setup is another image, kept under
-        // a name of its own (decision 0258).
-        let stood_in = atomos_test_image::kept_as(shipped, testd, true);
+        // a name of its own, and a newer stand-in under another again
+        // (decision 0258 as amended 2026-12-23).
+        let setup = &b"the stand-in"[..];
+        let stood_in = atomos_test_image::kept_as(shipped, testd, Some(setup));
         assert_ne!(stood_in, name);
+        assert_ne!(
+            atomos_test_image::kept_as(shipped, testd, Some(b"a newer stand-in")),
+            stood_in
+        );
         std::fs::write(
             root.join("tests").join(&stood_in),
             atomos_engine::store::sealed_test_image(&stood_in, b"made with Setup's stand-in"),
         )
         .expect("kept");
         assert_eq!(
-            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]), true)
-                .expect("kept"),
+            super::fitted_for_a_test(
+                root,
+                (&image, shipped),
+                super::Daemon::of(testd, &[]),
+                Some(setup)
+            )
+            .expect("kept"),
             b"made with Setup's stand-in"
         );
         // One made anew from what is no image that ships: refused, and
@@ -2031,7 +2039,7 @@ mod tests {
             root,
             (&image, b"#!/bin/sh"),
             super::Daemon::of(testd, &[]),
-            true,
+            Some(setup),
         )
         .expect_err("no UKI");
         assert!(
@@ -2046,11 +2054,11 @@ mod tests {
         assert_eq!(kept.len(), 2, "{kept:?}");
         // Another daemon, or the image of another UKI, is another name.
         assert_ne!(
-            atomos_test_image::kept_as(shipped, b"a newer daemon", false),
+            atomos_test_image::kept_as(shipped, b"a newer daemon", None),
             name
         );
         assert_ne!(
-            atomos_test_image::kept_as(b"another UKI", testd, false),
+            atomos_test_image::kept_as(b"another UKI", testd, None),
             name
         );
     }
@@ -2090,12 +2098,12 @@ mod tests {
         std::fs::write(&image, b"an image").expect("an image");
         let shipped = a_uki_to_fit();
         let testd = super::Daemon::of(b"the daemon", &[]);
-        let made = super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("made");
+        let made = super::fitted_for_a_test(root, (&image, &shipped), testd, None).expect("made");
         assert_eq!(
             made,
             atomos_test_image::tested(&shipped, &testd.fitting()).expect("fitted")
         );
-        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, false);
+        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, None);
         let kept = std::fs::read(root.join("tests").join(&name)).expect("kept in the cache");
         assert_eq!(kept, atomos_engine::store::sealed_test_image(&name, &made));
         let left: Vec<_> = std::fs::read_dir(root.join("tests"))
@@ -2108,11 +2116,11 @@ mod tests {
             "no partial file left"
         );
         assert_eq!(
-            super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("served"),
+            super::fitted_for_a_test(root, (&image, &shipped), testd, None).expect("served"),
             made
         );
         // An image that is no UKI is refused, and nothing is kept for it.
-        let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, false)
+        let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, None)
             .expect_err("no UKI");
         assert!(
             atomos_error::said(refused.as_ref())
@@ -2126,7 +2134,7 @@ mod tests {
                 .join(atomos_test_image::kept_as(
                     b"#!/bin/sh",
                     testd.fitting().daemon,
-                    false
+                    None
                 ))
                 .exists()
         );
@@ -2158,7 +2166,7 @@ mod tests {
         let making = "making the image a test boots from the one that ships";
         // With the stand-in for atomos Setup or without (decision 0258): a
         // test image of files a test places is the run's own either way.
-        for setup in [false, true] {
+        for setup in [None, Some(&b"the stand-in"[..])] {
             let placing = super::fitted_for_a_test(
                 root,
                 (&image, shipped),
@@ -2168,21 +2176,17 @@ mod tests {
             .expect_err("no UKI to make it of");
             assert!(
                 atomos_error::said(placing.as_ref()).starts_with(making),
-                "{setup}: {placing:?}"
+                "{setup:?}: {placing:?}"
             );
             assert!(
                 !root.join("tests").exists(),
-                "{setup}: nothing of it in the cache"
+                "{setup:?}: nothing of it in the cache"
             );
         }
         // Without files to place, the cache is where it is looked for.
-        let plain = super::fitted_for_a_test(
-            root,
-            (&image, shipped),
-            super::Daemon::of(testd, &[]),
-            false,
-        )
-        .expect_err("no UKI to make it of");
+        let plain =
+            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]), None)
+                .expect_err("no UKI to make it of");
         assert!(
             atomos_error::said(plain.as_ref()).starts_with(making),
             "{plain:?}"

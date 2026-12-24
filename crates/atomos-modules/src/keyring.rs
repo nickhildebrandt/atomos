@@ -29,38 +29,29 @@
 //! - **systemd's password agent on the serial line**, beside the console's,
 //!   where the vault opens with a passphrase ([`Root::PasswordAgent`]).
 //!
-//! Where the TPM opens the vault (decision 0258), the keyring and the early
-//! key read the passphrase the unit that opens it left, and never ask for it
-//! (Q-484); and a second step installs the TPM Software Stack
-//! `systemd-creds` reaches the TPM through, with four units of atomos's own,
-//! each root's ([`Root::VaultPassphrase`]) with the TPM alone of the devices
-//! where it reaches it, no socket and no capability -- one that opens the
-//! passphrase `atomos-init` handed on, before `sysinit.target`, the one
-//! moment the image's signed PCR policy opens it (decision 0065); one that
-//! seals it again in full where it was opened from the seal atomos Setup
-//! staged; one that marks in the TPM that it is sealed in full; and one that
-//! makes the directory of the ESP it is kept in -- with decision 0065's
-//! barrier.
+//! Where the TPM opens the vault (decision 0258 as amended 2026-12-23), the
+//! keyring and the early key each open the passphrase from its seal on the
+//! ESP themselves, through the TPM, and never ask for it (Q-484): each in
+//! its own unit, given the TPM in its role ([`TpmRole::VaultOpener`]),
+//! before `sysinit.target` -- the one moment the image's signed PCR policy
+//! opens it (decision 0065) -- with decision 0065's barrier. No unit seals:
+//! the seal is atomos Setup's, made once at installation, and no secret is
+//! handed from one unit to another.
 //!
 //! Each written through the unit module, under the baseline every unit of
 //! atomos's carries (§12).
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
-use atomos_config::schema::vault::{
-    CREDENTIAL, DIRECTORY_UNIT, EARLY_SEALED, EARLY_UNIT, HANDED, KEYRING_UNIT, MARK_ATTRIBUTES,
-    MARK_INDEX, MARK_UNIT, OPEN_UNIT, OPENED, OPENED_DIRECTORY, RUNTIME_MOUNT, SEAL_UNIT, SEALED,
-    SEALED_DIRECTORY, SEALED_IN_FULL, SEALING, STAGED, TO_SEAL, TO_SEAL_DIRECTORY, Unlock,
-};
+use atomos_config::schema::vault::{EARLY_SEALED, EARLY_UNIT, KEYRING_UNIT, RUNTIME_MOUNT, Unlock};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
-use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Device, Failing, Kind, Network, Output, PASSWORD_QUESTIONS, Patience, ProgramManifest, Restart,
-    Root, Shown, SystemCalls, User,
+    Device, Failing, Kind, Network, Output, PASSWORD_QUESTIONS, PCR_POLICY, Patience,
+    ProgramManifest, Restart, Root, Shown, SystemCalls, User,
 };
 
 use crate::apt::{self, Request};
@@ -71,9 +62,20 @@ pub const ID: ModuleId = ModuleId::new("keyring");
 
 /// Debian's packages of the libraries the program is linked against, beside
 /// the C library every image has: OpenSSL, which the vault derives, opens and
-/// seals with (decision 0040). NetworkManager is answered through atomos's
-/// own D-Bus client, which links nothing (decision 0150).
-pub const LINKS: &[&str] = &["libssl3t64"];
+/// seals with (decision 0040); and the TPM Software Stack -- ESAPI, its
+/// marshalling, the response codes, its loader of TCTIs and the device's
+/// TCTI it loads ([`systemd::TPM_STACK`]) -- which it opens the vault's seal
+/// through (decision 0074 as amended 2026-12-23): one program, built once,
+/// for every way a vault opens. NetworkManager is answered through
+/// atomos's own D-Bus client, which links nothing (decision 0150).
+pub const LINKS: [&str; 6] = [
+    "libssl3t64",
+    systemd::TPM_STACK[0],
+    systemd::TPM_STACK[1],
+    systemd::TPM_STACK[2],
+    systemd::TPM_STACK[3],
+    "libtss2-tctildr0t64",
+];
 
 /// The module.
 #[derive(Debug)]
@@ -107,19 +109,23 @@ impl Module for Keyring {
         let Some(vault) = &config.vault else {
             return Ok(Vec::new());
         };
-        let mut steps = vec![
-            apt::installing(
-                Step::new(
-                    ID,
-                    "Install the libraries atomos-keyring links",
-                    crate::limits::INSTALLS,
-                ),
-                LINKS.iter().copied(),
-            )
-            .declared("vault", at(vault)),
-        ];
-        // Its units, for the way the vault opens at boot.
         let way = vault.value.unlock.value;
+        let mut libraries = apt::installing(
+            Step::new(
+                ID,
+                "Install the libraries atomos-keyring links",
+                crate::limits::INSTALLS,
+            ),
+            LINKS.iter().copied(),
+        )
+        .declared("vault", at(vault));
+        // Where the TPM opens it, decision 0065's barrier, one file of one
+        // writer: laid by the SSH step where the host key is sealed too.
+        if way == Unlock::Tpm && !config.seals_its_host_key() {
+            libraries = libraries.with(BARRIER_INPUT, "laid here");
+        }
+        let mut steps = vec![libraries];
+        // Its units, for the way the vault opens at boot.
         let runtime = config.runtime_vault_pool().is_some();
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
@@ -142,32 +148,6 @@ impl Module for Keyring {
                 units = units.writes(place);
             }
         }
-        // Where the TPM opens it, what seals it to the TPM (decision 0258):
-        // a step that runs a program, before the one that only writes files.
-        if way == Unlock::Tpm {
-            steps.push(
-                apt::installing(
-                    Step::new(
-                        ID,
-                        "Keep the vault's passphrase sealed to the TPM",
-                        crate::limits::INSTALLS,
-                    ),
-                    systemd::TPM_STACK.iter().copied().chain([TPM_TOOLS]),
-                )
-                .with(SEALED_INPUT, "tpm")
-                // Decision 0065's barrier, one file of one writer: laid by
-                // the SSH step where the host key is sealed too.
-                .with(
-                    BARRIER_INPUT,
-                    if config.seals_its_host_key() {
-                        "laid by ssh"
-                    } else {
-                        "laid here"
-                    },
-                )
-                .declared("vault.unlock", at(&vault.value.unlock)),
-            );
-        }
         steps.push(units);
         Ok(steps)
     }
@@ -175,8 +155,8 @@ impl Module for Keyring {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let Some(way) = step.inputs.get(UNLOCK) else {
             apt::install(build, &Request::declared(step)?)?;
-            if step.inputs.contains_key(SEALED_INPUT) {
-                sealed_to_the_tpm(build.image, step)?;
+            if step.inputs.contains_key(BARRIER_INPUT) {
+                systemd::hold_the_pcr_barrier(build.image, step)?;
             }
             return Ok(());
         };
@@ -265,9 +245,9 @@ fn services(
 /// own, and nothing of its memory swapped or dumped. Of `/run` one of its
 /// own, as every case of root's that may open a local socket sees
 /// ([`Root::local_sockets`]): the password agents' directory shown to
-/// write where a person is asked, and what the TPM opened where the TPM
-/// opens the vault -- to write for the keyring, which takes it away once it
-/// read it, to read for the early key.
+/// write where a person is asked, and the image's signed PCR policy to
+/// read where the TPM opens the vault, which each opens the vault's seal
+/// by itself (decision 0258 as amended 2026-12-23).
 fn holding_a_key(
     mut program: ProgramManifest,
     case: Root,
@@ -293,13 +273,16 @@ fn holding_a_key(
             program.start_patience = Some(Patience::ItsReadiness);
         }
         Unlock::Tpm => {
-            program.start_patience = Some(Patience::ItsReadiness);
-            let opened = if case == Root::Vault {
-                Shown::written(OPENED_DIRECTORY)
-            } else {
-                Shown::read(OPENED_DIRECTORY)
-            };
-            program.own_run = Some(vec![opened]);
+            // Opened from its seal by this program itself, in the moment
+            // before `sysinit.target` ([`holding`]), and never a question
+            // (Q-484, decision 0258 as amended 2026-12-23): the TPM in its
+            // role, and the image's signed PCR policy shown to read of its
+            // `/run`. A TPM that does not answer holds `sysinit.target` up a
+            // minute at most, then the unit fails, said, as `failing` says:
+            // the derivation has a minute, as the early key's has.
+            program = TpmRole::VaultOpener.granted(program);
+            program.start_patience = Some(Patience::Span("1min"));
+            program.own_run = Some(PCR_POLICY.into_iter().map(Shown::read).collect());
         }
         Unlock::Passphrase => {
             // A person at the console may be a while.
@@ -313,13 +296,21 @@ fn holding_a_key(
     program
 }
 
-/// The unit of `program`, a program [`holding_a_key`] opened `way`: after
-/// the unit that opens it, where the TPM does -- what that unit left, read
-/// once it ended, never a question (Q-484, decision 0258).
+/// The unit of `program`, a program [`holding_a_key`] opened `way`: where
+/// the TPM opens it, in the moment before `sysinit.target`, after every
+/// unit of systemd's that measures into a PCR before then (decision 0258 as
+/// amended 2026-12-23) -- without default dependencies, the unit module
+/// saying what they would of a shutdown, as of every early unit.
 fn holding(program: ProgramManifest, way: Unlock) -> Service {
     let mut service = Service::declared(program);
     if way == Unlock::Tpm {
-        service.after.push(OPEN_UNIT.to_owned());
+        service.early = true;
+        service.after.extend(
+            std::iter::once("tpm2.target")
+                .chain(systemd::EARLY_TPM_UNITS)
+                .map(str::to_owned),
+        );
+        service.before.push("sysinit.target".to_owned());
     }
     service
 }
@@ -342,12 +333,19 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// trial falls back (decisions 0067, 0078). After the system bus,
 /// NetworkManager's way to ask, so that it stops before the bus does
 /// (systemd.unit(5): stopping is ordered in reverse) and its secret agent
-/// never outlives the bus.
+/// never outlives the bus -- but for the TPM's way, which opens the vault
+/// before `sysinit.target`, before the bus can start.
 fn keyring(way: Unlock, runtime: bool, failed: systemd::Failed) -> Service {
     let mut service = holding(manifest(way, runtime, failed), way)
         .in_layer(Layer::Trust)
         .wanted_by("multi-user.target");
-    service.after.push(crate::bus::UNIT.to_owned());
+    // After the system bus but where the TPM opens the vault: that is
+    // before `sysinit.target`, which the bus comes after, and an order after
+    // the bus as well would be a cycle, which systemd breaks by dropping a
+    // job.
+    if way != Unlock::Tpm {
+        service.after.push(crate::bus::UNIT.to_owned());
+    }
     if way == Unlock::Passphrase {
         service.wants = vec![CONSOLE_LOGINS.to_owned()];
         service.before = vec![CONSOLE_LOGINS.to_owned(), WALL_AGENT.to_owned()];
@@ -379,17 +377,9 @@ fn manifest(way: Unlock, runtime: bool, failed: systemd::Failed) -> ProgramManif
         Failing::from(failed),
     );
     program.directories.runtime = vec![name.to_owned()];
-    program.private_devices = true;
-    if way == Unlock::Tpm {
-        // Beside what the TPM opened: whether the seal it was opened from is
-        // the one atomos Setup staged, which `atomos-init` says; the
-        // passphrase left to be sealed again in full is in its own runtime
-        // directory (decision 0258).
-        program
-            .own_run
-            .get_or_insert_with(Vec::new)
-            .push(Shown::read(STAGED));
-    }
+    // A `/dev` of its own where it is granted no device: the TPM's way
+    // grants it the TPM.
+    program.private_devices = program.devices.is_empty();
     if way == Unlock::Passphrase {
         // What the person typed for the early key, where there is one, given
         // on the early unit's socket in its runtime directory (Q-399): a
@@ -439,7 +429,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
             .trim_start_matches("/run/")
             .to_owned(),
     ];
-    program.devices = vec![Device::Zfs];
+    program.devices.push(Device::Zfs);
     // The early key as the pool keeps it, sealed: never the key itself.
     program.start_before = vec![vec![
         "/bin/sh".to_owned(),
@@ -451,7 +441,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
     let imported = import_unit(pool);
     let mut service = holding(program, way).in_layer(Layer::Storage);
     service.after.push(imported.clone());
-    service.before = vec![EARLY_KEY_UNIT.to_owned()];
+    service.before.push(EARLY_KEY_UNIT.to_owned());
     service.early = true;
     service.requires = vec![imported];
     service
@@ -496,345 +486,10 @@ fn serial_agent() -> Service {
     service
 }
 
-/// The input that names the step that keeps the vault's passphrase sealed
-/// to the TPM.
-const SEALED_INPUT: &str = "sealed";
-
-/// The input that says whether that step lays decision 0065's barrier, or
-/// the SSH step that seals the host key does.
+/// The input that says the libraries' step lays decision 0065's barrier:
+/// where the TPM opens the vault and the SSH step, which seals the host key
+/// too, does not lay it.
 const BARRIER_INPUT: &str = "barrier";
-
-/// The image's PCR public key, as `atomos-init` hands it to systemd: what
-/// the passphrase is sealed to for PCR 11 (decision 0065).
-const POLICY_KEY: &str = "/run/systemd/tpm2-pcr-public-key.pem";
-
-/// The signature of PCR 11 as the image leaves it, which opens what is
-/// sealed to [`POLICY_KEY`].
-const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
-
-/// The tools the units ask the TPM for its NV indices with, and define the
-/// vault's mark with ([`MARK_INDEX`]), as the updater's units keep the
-/// minimum version.
-const TPM_TOOLS: &str = "tpm2-tools";
-
-/// What `tpm2-tools` reaches the TPM through: its resource manager.
-const TCTI: (&str, &str) = ("TPM2TOOLS_TCTI", "device:/dev/tpmrm0");
-
-/// How long opening or sealing may take: one TPM operation each.
-const SEALING_LIMIT: &str = "1min";
-
-/// The ESP's directory of atomos's, where `atomos-init` keeps the machine
-/// ID and [`SEALED_DIRECTORY`] is made.
-const ESP_DIRECTORY: &str = "/efi/EFI/atomos";
-
-/// What the unit that seals runs first: PCR 12 read as noughts, or nothing
-/// sealed -- a seal bound to what configured this boot from outside the
-/// image would open at such a boot alone (decision 0065).
-fn sealed_unconfigured() -> String {
-    systemd::unconfigured(
-        "this machine has no TPM to seal its vault to: the seal staged for it stays, and its next \
-         start seals again",
-        "and the vault is not sealed to it (decision 0065): the seal staged for it stays, and its \
-         next start seals again",
-    )
-}
-
-/// What the unit that opens runs first where the seal is the one atomos
-/// Setup staged ([`STAGED`]), which PCR 12 does not bind: PCR 12 read as
-/// noughts, or nothing opened -- so that a staged seal opens at a boot
-/// nothing configured from outside the image alone, as one sealed in full
-/// does -- and the TPM asked for its NV indices, nothing opened where it
-/// keeps the mark of a seal made in full ([`MARK_INDEX`]) or cannot say:
-/// a staged seal opens at the first start alone, never one put back after
-/// (decision 0258).
-fn opened_unconfigured() -> String {
-    format!(
-        "test -e {STAGED} || exit 0; {}; {}",
-        systemd::unconfigured(
-            "PCR 12 cannot be read, and a seal atomos Setup staged opens only at a boot nothing \
-             configured from outside its image (decision 0258): the vault stays shut",
-            "and a seal atomos Setup staged opens only at a boot nothing configured from outside \
-             its image (decision 0258): the vault stays shut",
-        ),
-        unmarked(
-            "the TPM keeps the mark that this machine sealed its vault in full, and a seal atomos \
-             Setup staged is never opened after that (decision 0258): the vault stays shut",
-        )
-    )
-}
-
-/// A shell line that ends well where the TPM lists its NV indices without
-/// [`MARK_INDEX`], and otherwise fails: saying `marked` where it is there,
-/// and what the TPM said where it could not be asked.
-fn unmarked(marked: &str) -> String {
-    format!(
-        "listed=$(/usr/bin/tpm2_nvreadpublic) || {{ echo 'the TPM could not be asked for its NV \
-         indices, and a seal atomos Setup staged is opened only where it says it keeps no mark \
-         (decision 0258): the vault stays shut' >&2; exit 1; }}; \
-         case \"$listed\" in *{MARK_INDEX:#x}:*) echo '{marked}' >&2; exit 1;; esac"
-    )
-}
-
-/// What the unit that marks runs: the TPM asked for its NV indices, and
-/// [`MARK_INDEX`] defined with [`MARK_ATTRIBUTES`] and counted once where it
-/// is not there -- nothing where it is.
-fn marked() -> String {
-    format!(
-        "i={MARK_INDEX:#x}; listed=$(/usr/bin/tpm2_nvreadpublic) || exit 1; \
-         case \"$listed\" in *\"$i:\"*) exit 0;; esac; \
-         /usr/bin/tpm2_nvdefine \"$i\" -C o -s 8 -a {MARK_ATTRIBUTES:#x} >/dev/null && \
-         /usr/bin/tpm2_nvincrement -C \"$i\" \"$i\" && \
-         echo 'the TPM keeps the mark that the vault is sealed in full: a seal atomos Setup \
-         staged is never opened again (decision 0258)'"
-    )
-}
-
-/// The three units that keep the vault's passphrase sealed to the TPM
-/// (decision 0258), as root ([`Root::VaultPassphrase`]) with the TPM alone of the
-/// devices, no socket and no capability, and decision 0065's barrier where
-/// the SSH step does not lay it.
-fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
-    let open = opening();
-    let seal = sealing();
-    let directory = directory_of_the_seal();
-    let mark = marking();
-    systemd::install(image, ID, &directory)?;
-    systemd::install(image, ID, &open)?;
-    systemd::install(image, ID, &seal)?;
-    systemd::install(image, ID, &mark)?;
-    if step.inputs.get(BARRIER_INPUT).map(String::as_str) == Some("laid here") {
-        systemd::hold_the_pcr_barrier(image, step)?;
-    }
-    Ok(())
-}
-
-/// How the TPM is reached by the units of [`sealed_to_the_tpm`]'s, `reach`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TpmReach {
-    /// Not at all: the one that makes the directory.
-    None,
-    /// Through `systemd-creds`, which finds it itself.
-    Creds,
-    /// Through the TPM2 tools as well, told the device by [`TCTI`].
-    Tools,
-    /// As [`TpmReach::Tools`], in the moment, through its role
-    /// ([`TpmRole::EarlyVaultOpener`]): the opener's.
-    Opener,
-}
-
-/// `program` as each unit of [`sealed_to_the_tpm`]'s runs: once, standing,
-/// as root for the vault's passphrase, its reason for a vault that did not
-/// open leaving the machine as it is said, within [`SEALING_LIMIT`] -- and
-/// with the TPM where it reaches it (`reach`).
-fn of_the_seal(mut program: ProgramManifest, reach: TpmReach) -> ProgramManifest {
-    program.kind = Kind::Standing;
-    program.restart = Restart::Never;
-    program.user = User::Root(Root::VaultPassphrase);
-    // Why the vault did not open leaves the machine as it is said.
-    program.standard_error = Output::JournalAndConsole;
-    program.limits.time = Some(SEALING_LIMIT.to_owned());
-    // The seal and the mark reach the TPM after the moment, role-less
-    // (decision 0065 as amended); the opener holds it in its role.
-    match reach {
-        TpmReach::None => {}
-        TpmReach::Creds | TpmReach::Tools => {
-            program.devices = vec![Device::Tpm];
-            program.groups = vec![systemd::TPM_GROUP.to_owned()];
-        }
-        TpmReach::Opener => program = TpmRole::EarlyVaultOpener.granted(program),
-    }
-    if matches!(reach, TpmReach::Tools | TpmReach::Opener) {
-        program
-            .environment
-            .insert(TCTI.0.to_owned(), TCTI.1.to_owned());
-    }
-    program
-}
-
-/// The unit that opens the passphrase `atomos-init` handed on into
-/// [`OPENED`], in a runtime directory of its own that outlasts it, before
-/// `sysinit.target` and the keyring. Nothing for it to open where none was
-/// handed on: a machine nothing staged a seal for, or a seal refused. A
-/// staged one at a boot configured from outside the image -- PCR 12 not
-/// noughts -- is not opened, as PCR 12 binds a full one. One
-/// that does not open -- another TPM, another Secure Boot state -- fails,
-/// said on the console. Either way the keyring opens nothing and says the
-/// vault is recovered through atomos Setup: the vault's passphrase is never
-/// asked for on the machine (Q-484).
-fn opening() -> Service {
-    let mut program = ProgramManifest::new(
-        OPEN_UNIT.trim_end_matches(".service"),
-        "Open the passphrase of this machine's vault, which its TPM keeps",
-    )
-    .running(&[
-        "/usr/bin/systemd-creds",
-        "decrypt",
-        &format!("--name={CREDENTIAL}"),
-        &format!("--tpm2-signature={POLICY_SIGNATURE}"),
-        HANDED,
-        OPENED,
-    ]);
-    program.directories.runtime = vec![OPENED_DIRECTORY.trim_start_matches("/run/").to_owned()];
-    // The keyring reads it after this unit ended.
-    program.directories.runtime_preserved = true;
-    program.start_before = vec![vec![
-        "/bin/sh".to_owned(),
-        "-c".to_owned(),
-        opened_unconfigured(),
-    ]];
-    let mut open = Service::declared(of_the_seal(program, TpmReach::Opener))
-        .in_layer(Layer::Trust)
-        .wanted_by("sysinit.target");
-    open.early = true;
-    open.after = std::iter::once("tpm2.target")
-        .chain(systemd::EARLY_TPM_UNITS.iter().copied())
-        .map(str::to_owned)
-        .collect();
-    open.before = vec![
-        "sysinit.target".to_owned(),
-        EARLY_UNIT.to_owned(),
-        KEYRING_UNIT.to_owned(),
-    ];
-    open.conditions = vec![("ConditionPathExists".to_owned(), HANDED.to_owned())];
-    open
-}
-
-/// The unit that seals the passphrase the keyring left in [`TO_SEAL`] to the
-/// image's policy key for PCR 11 and to PCR 7 and PCR 12 by their values --
-/// PCR 12 read as noughts first -- under a name of its own on the ESP,
-/// synced before it takes [`SEALED`]'s name, the ESP synced again. What the
-/// keyring left is taken away however it ended.
-fn sealing() -> Service {
-    let mut program = ProgramManifest::new(
-        SEAL_UNIT.trim_end_matches(".service"),
-        "Seal the passphrase of this machine's vault to its TPM",
-    )
-    .running(&[
-        "/usr/bin/systemd-creds",
-        "encrypt",
-        &format!("--name={CREDENTIAL}"),
-        "--with-key=tpm2-with-public-key",
-        &format!("--tpm2-public-key={POLICY_KEY}"),
-        "--tpm2-public-key-pcrs=11",
-        "--tpm2-pcrs=7+12",
-        TO_SEAL,
-        SEALING,
-    ]);
-    program.start_before = vec![
-        vec!["/bin/sh".to_owned(), "-c".to_owned(), sealed_unconfigured()],
-        // What a sealing cut short left, which `systemd-creds` would not
-        // write over.
-        vec![
-            "/usr/bin/rm".to_owned(),
-            "-f".to_owned(),
-            SEALING.to_owned(),
-        ],
-    ];
-    program.start_after = vec![
-        // On the disk before it takes the seal's name: FAT renames nothing
-        // atomically, and a rename cut short must find the new seal written.
-        vec![
-            "/usr/bin/sync".to_owned(),
-            "-f".to_owned(),
-            SEALING.to_owned(),
-        ],
-        vec![
-            "/usr/bin/mv".to_owned(),
-            "-T".to_owned(),
-            SEALING.to_owned(),
-            SEALED.to_owned(),
-        ],
-        vec![
-            "/usr/bin/sync".to_owned(),
-            "-f".to_owned(),
-            SEALED.to_owned(),
-        ],
-        // Said for the unit that marks it: sealed in full, at this start.
-        vec!["/usr/bin/touch".to_owned(), SEALED_IN_FULL.to_owned()],
-    ];
-    // The passphrase taken away whether the sealing held or not: it was left
-    // for this unit alone.
-    program.stop_after = vec![vec![
-        "/usr/bin/rm".to_owned(),
-        "-f".to_owned(),
-        TO_SEAL.to_owned(),
-    ]];
-    // Each optional, and the directory wanted rather than required: a
-    // sandbox that cannot be set up, or a dependency that failed, would skip
-    // `ExecStopPost=`, and leave the passphrase in `/run` until the machine
-    // stops.
-    program.writable = vec![
-        format!("-{SEALED_DIRECTORY}"),
-        format!("-{TO_SEAL_DIRECTORY}"),
-    ];
-    let mut seal = Service::declared(of_the_seal(program, TpmReach::Creds))
-        .in_layer(Layer::Trust)
-        .wanted_by("multi-user.target");
-    seal.after = vec![
-        KEYRING_UNIT.to_owned(),
-        "tpm2.target".to_owned(),
-        DIRECTORY_UNIT.to_owned(),
-    ];
-    // Its directory there before its sandbox is: `ReadWritePaths=` names it.
-    seal.wants = vec![DIRECTORY_UNIT.to_owned()];
-    seal.conditions = vec![("ConditionPathExists".to_owned(), TO_SEAL.to_owned())];
-    seal
-}
-
-/// The unit that defines the TPM's mark that the vault's passphrase is
-/// sealed in full ([`MARK_INDEX`], decision 0258): once the passphrase
-/// opened from the full seal, or [`SEAL_UNIT`] sealed it in full at this
-/// start -- never while the seal on the ESP is the staged one alone, which
-/// the mark would then keep shut for good. Retried at every start until it
-/// holds.
-fn marking() -> Service {
-    let mut mark = Service::declared(of_the_seal(
-        ProgramManifest::new(
-            MARK_UNIT.trim_end_matches(".service"),
-            "Mark in the TPM that this machine's vault is sealed in full",
-        )
-        .running(&["/bin/sh", "-c", &marked()]),
-        TpmReach::Tools,
-    ))
-    .in_layer(Layer::Trust)
-    .wanted_by("multi-user.target");
-    // Only after the opening held: a seal that did not open proves nothing.
-    mark.requires = vec![OPEN_UNIT.to_owned()];
-    mark.after = vec![
-        OPEN_UNIT.to_owned(),
-        SEAL_UNIT.to_owned(),
-        "tpm2.target".to_owned(),
-    ];
-    mark.conditions = vec![
-        ("ConditionPathExists".to_owned(), HANDED.to_owned()),
-        ("ConditionPathExists".to_owned(), format!("|!{STAGED}")),
-        (
-            "ConditionPathExists".to_owned(),
-            format!("|{SEALED_IN_FULL}"),
-        ),
-    ];
-    mark
-}
-
-/// The unit that makes [`SEALED_DIRECTORY`] on an ESP that has none: the one
-/// program that may write the ESP's atomos directory, and it runs `mkdir`
-/// alone -- so that the unit that seals writes that directory and nothing
-/// beside it, the machine ID least of all.
-fn directory_of_the_seal() -> Service {
-    let mut program = ProgramManifest::new(
-        DIRECTORY_UNIT.trim_end_matches(".service"),
-        "Make the directory of the ESP this machine's vault is kept sealed in",
-    )
-    .running(&["/usr/bin/mkdir", SEALED_DIRECTORY]);
-    program.writable = vec![ESP_DIRECTORY.to_owned()];
-    let mut directory =
-        Service::declared(of_the_seal(program, TpmReach::None)).in_layer(Layer::Trust);
-    directory.conditions = vec![(
-        "ConditionPathIsDirectory".to_owned(),
-        format!("!{SEALED_DIRECTORY}"),
-    )];
-    directory
-}
 
 #[cfg(test)]
 mod tests {
@@ -912,16 +567,12 @@ mod tests {
                 );
             }
         }
-        // What the TPM opened: the keyring takes it away once it read it,
-        // the early key reads it.
-        assert_eq!(
-            held(Root::Vault, Unlock::Tpm),
-            [Shown::written("/run/atomos-vault")]
-        );
-        assert_eq!(
-            held(Root::EarlyKey, Unlock::Tpm),
-            [Shown::read("/run/atomos-vault")]
-        );
+        // Where the TPM opens the vault, each opens the seal itself by the
+        // image's signed PCR policy, which both read and neither writes
+        // (decision 0258 as amended 2026-12-23).
+        let policy = atomos_program_manifest::PCR_POLICY.map(Shown::read);
+        assert_eq!(held(Root::Vault, Unlock::Tpm), policy);
+        assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
     }
 
     /// The units `services(way, runtime, early, failed)` names, installed
@@ -1013,6 +664,67 @@ mod tests {
         Encrypted,
     }
 
+    /// That the keyring's `unit` for `way` is ordered and granted as
+    /// decision 0152 §7 and decision 0258 as amended 2026-12-23 say.
+    fn ordered_and_granted(unit: &str, way: Unlock) {
+        // Nothing the network is up by waits for it (decision 0152 §7):
+        // ordered before the console's logins and the agent that would
+        // stop the console's, where it asks a person there, and before
+        // nothing at all where the hypervisor hands the passphrase over.
+        // A vault that does not open stops nothing else.
+        assert!(set(unit, "FailureAction").is_empty(), "{unit}");
+        assert!(set(unit, "OnFailure").is_empty(), "{unit}");
+        // The TPM's opens the seal itself in the one moment the image's
+        // signed policy opens it, before sysinit.target, after every unit
+        // of systemd's that measures into a PCR before then, without
+        // systemd's default dependencies, which would order it after
+        // (decision 0258 as amended 2026-12-23).
+        let (before, after) = match way {
+            Unlock::Tpm => (
+                vec!["Before=sysinit.target shutdown.target"],
+                vec![
+                    "After=tpm2.target systemd-tpm2-setup-early.service \
+                     systemd-tpm2-setup.service systemd-pcrmachine.service \
+                     systemd-pcrfs-root.service",
+                ],
+            ),
+            Unlock::Passphrase => (
+                vec!["Before=getty-pre.target systemd-ask-password-wall.service"],
+                vec!["After=dbus.service"],
+            ),
+            Unlock::Hypervisor => (Vec::new(), vec!["After=dbus.service"]),
+        };
+        assert_eq!(set(unit, "Before"), before, "{unit}");
+        assert_eq!(set(unit, "After"), after, "{unit}");
+        let wants: Vec<&str> = match way {
+            Unlock::Passphrase => vec!["Wants=getty-pre.target"],
+            Unlock::Hypervisor | Unlock::Tpm => Vec::new(),
+        };
+        assert_eq!(set(unit, "Wants"), wants, "{unit}");
+        assert_eq!(
+            holds(unit, "DefaultDependencies=no"),
+            way == Unlock::Tpm,
+            "{unit}"
+        );
+        // The TPM, in its role, for the one way; a `/dev` of its own,
+        // with no device, for the others.
+        let devices: Vec<&str> = match way {
+            Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw"],
+            Unlock::Hypervisor | Unlock::Passphrase => Vec::new(),
+        };
+        assert_eq!(set(unit, "DeviceAllow"), devices, "{unit}");
+        assert_eq!(
+            holds(unit, "PrivateDevices=yes"),
+            way != Unlock::Tpm,
+            "{unit}"
+        );
+        assert_eq!(
+            holds(unit, "SupplementaryGroups=tss"),
+            way == Unlock::Tpm,
+            "{unit}"
+        );
+    }
+
     /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
     /// the one way the configuration names, ready once it is open, and a
     /// vault that does not open is never retried; decision 0152 §7 -- it
@@ -1050,7 +762,6 @@ mod tests {
                 "NoNewPrivileges=yes".to_owned(),
                 "ProtectSystem=strict".to_owned(),
                 "ProcSubset=pid".to_owned(),
-                "PrivateDevices=yes".to_owned(),
                 "DevicePolicy=closed".to_owned(),
                 // Local sockets alone.
                 "PrivateNetwork=yes".to_owned(),
@@ -1076,28 +787,9 @@ mod tests {
             assert!(set(&unit, "ProtectProc").is_empty(), "{unit}");
             assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
             assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
-            // Nothing the network is up by waits for it (decision 0152 §7):
-            // ordered before the console's logins and the agent that would
-            // stop the console's, where it asks a person there, and before
-            // nothing at all where the hypervisor hands the passphrase over.
-            // A vault that does not open stops nothing else.
-            assert!(set(&unit, "FailureAction").is_empty(), "{unit}");
-            assert!(set(&unit, "OnFailure").is_empty(), "{unit}");
-            if way == Unlock::Passphrase {
-                assert_eq!(
-                    set(&unit, "Before"),
-                    ["Before=getty-pre.target systemd-ask-password-wall.service"],
-                    "{unit}"
-                );
-                assert_eq!(set(&unit, "Wants"), ["Wants=getty-pre.target"], "{unit}");
-            } else {
-                assert!(set(&unit, "Before").is_empty(), "{unit}");
-                assert!(set(&unit, "Wants").is_empty(), "{unit}");
-            }
+            ordered_and_granted(&unit, way);
             // The hypervisor's credential for the one way, the password
-            // agents' directory for the other, and neither for both; no
-            // limit on the start either way -- a person's, or the wait for
-            // readiness, as the unit had it before (decision 0031).
+            // agents' directory for the other, and neither for the rest.
             assert_eq!(
                 holds(&unit, "ImportCredential=atomos.vault"),
                 way == Unlock::Hypervisor,
@@ -1108,23 +800,32 @@ mod tests {
                 way == Unlock::Passphrase,
                 "{unit}"
             );
-            assert!(holds(&unit, "TimeoutStartSec=infinity"), "{unit}");
-            assert!(set(&unit, "ImportCredential").len() <= 1, "{unit}");
-            // After the system bus, so that it stops before the bus does
-            // (systemd.unit(5): stopping is ordered in reverse) -- and, for
-            // the TPM, after what the unit that opens it left, once that
-            // unit ended, read and taken away -- never a question (decision
-            // 0258, Q-484): one directive, both units.
-            let after = match way {
-                Unlock::Tpm => "After=atomos-vault-open.service dbus.service",
-                Unlock::Hypervisor | Unlock::Passphrase => "After=dbus.service",
+            // A person's, or the wait for readiness, as the unit had it
+            // before (decision 0031); the TPM's a minute, a TPM that does not
+            // answer holding `sysinit.target` up no longer.
+            let patience = match way {
+                Unlock::Tpm => "TimeoutStartSec=1min",
+                Unlock::Hypervisor | Unlock::Passphrase => "TimeoutStartSec=infinity",
             };
-            assert_eq!(set(&unit, "After"), [after], "{unit}");
+            assert_eq!(set(&unit, "TimeoutStartSec"), [patience], "{unit}");
+            // Without default dependencies, what they would say of shutdown.
             assert_eq!(
-                holds(&unit, "BindPaths=-/run/atomos-vault"),
+                holds(&unit, "Conflicts=shutdown.target"),
                 way == Unlock::Tpm,
                 "{unit}"
             );
+            assert!(set(&unit, "ImportCredential").len() <= 1, "{unit}");
+            // The TPM's: nothing handed to it by another unit, nothing of
+            // `/run` it writes, the image's signed PCR policy shown to read,
+            // which it opens the seal by itself -- never a question (decision
+            // 0258 as amended 2026-12-23, Q-484).
+            assert!(!holds(&unit, "BindPaths=-/run/atomos-vault"), "{unit}");
+            for policy in [
+                "BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem",
+                "BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json",
+            ] {
+                assert_eq!(holds(&unit, policy), way == Unlock::Tpm, "{unit}");
+            }
             // No runtime vault, no mount named.
             assert!(!unit.contains("atomos\\x2dkeyring"), "{unit}");
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
@@ -1192,12 +893,15 @@ mod tests {
             };
             assert_eq!(set(&unit, "Wants"), [wants], "{unit}");
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
-            // After the bus and the mount -- and, for the TPM, after the unit
-            // that opens the passphrase: one directive, every unit.
+            // After the bus and the mount -- and, for the TPM, after every
+            // unit of systemd's that measures into a PCR before
+            // sysinit.target and after nothing of the bus's, which comes
+            // after sysinit.target: one directive, every unit.
             let after = match way {
                 Unlock::Tpm => {
-                    "After=atomos-vault-open.service dbus.service \
-                     var-lib-atomos\\x2dkeyring-vault.mount"
+                    "After=tpm2.target systemd-tpm2-setup-early.service \
+                     systemd-tpm2-setup.service systemd-pcrmachine.service \
+                     systemd-pcrfs-root.service var-lib-atomos\\x2dkeyring-vault.mount"
                 }
                 Unlock::Hypervisor | Unlock::Passphrase => {
                     "After=dbus.service var-lib-atomos\\x2dkeyring-vault.mount"
@@ -1206,8 +910,8 @@ mod tests {
             assert_eq!(set(&unit, "After"), [after], "{unit}");
             // The one place it writes beside its own directory, whichever
             // way; what it writes of `/run` -- for a passphrase the
-            // question's, for the TPM what it opened -- is in its own `/run`,
-            // shown to write (decision 0327).
+            // question's -- is in its own `/run`, shown to write (decision
+            // 0327).
             assert_eq!(
                 set(&unit, "ReadWritePaths"),
                 ["ReadWritePaths=-/var/lib/atomos-keyring/vault"],
@@ -1215,8 +919,7 @@ mod tests {
             );
             let shown = match way {
                 Unlock::Passphrase => vec!["BindPaths=/run/systemd/ask-password"],
-                Unlock::Tpm => vec!["BindPaths=-/run/atomos-vault"],
-                Unlock::Hypervisor => vec![],
+                Unlock::Hypervisor | Unlock::Tpm => vec![],
             };
             assert_eq!(set(&unit, "BindPaths"), shown, "{unit}");
             // What the person typed for the early key, given where there is
@@ -1248,8 +951,6 @@ mod tests {
                 // shutdown, as every early unit is.
                 "DefaultDependencies=no".to_owned(),
                 "Requires=atomos-pool-import-data.service".to_owned(),
-                "Conflicts=shutdown.target".to_owned(),
-                "Before=atomos-early-key.service shutdown.target".to_owned(),
                 // Ready once the key is open, and a key that does not open
                 // stops the machine, the reason on its console: storage's own
                 // failure (decision 0152), in the storage layer's slice.
@@ -1288,11 +989,15 @@ mod tests {
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            assert_eq!(
-                set(&unit, "DeviceAllow"),
-                ["DeviceAllow=/dev/zfs rw"],
-                "{unit}"
-            );
+            // The one device the sealed key is read through -- and, for the
+            // TPM, the TPM, in its role, which opens the seal itself.
+            let devices: Vec<&str> = match way {
+                Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw", "DeviceAllow=/dev/zfs rw"],
+                Unlock::Hypervisor | Unlock::Passphrase => vec!["DeviceAllow=/dev/zfs rw"],
+            };
+            let mut allowed = set(&unit, "DeviceAllow");
+            allowed.sort();
+            assert_eq!(allowed, devices, "{unit}");
             assert!(!holds(&unit, "PrivateDevices=yes"), "{unit}");
             assert_eq!(set(&unit, MACHINE_PIDS).len(), 1, "{unit}");
             // The machine's processes seen by number: hidepid= would hide them.
@@ -1318,13 +1023,27 @@ mod tests {
                 Unlock::Passphrase => "TimeoutStartSec=infinity",
             };
             assert_eq!(set(&unit, "TimeoutStartSec"), [patience], "{unit}");
-            // Once the pool is imported -- and, for the TPM, once the unit
-            // that opens the passphrase ended (decision 0258).
-            let after = match way {
-                Unlock::Tpm => "After=atomos-vault-open.service atomos-pool-import-data.service",
-                Unlock::Hypervisor | Unlock::Passphrase => "After=atomos-pool-import-data.service",
+            // Once the pool is imported, before the unit that loads the key
+            // -- and, for the TPM, after every unit of systemd's that
+            // measures into a PCR before sysinit.target, and before it: the
+            // moment it opens the seal itself in (decision 0258 as amended
+            // 2026-12-23).
+            let (after, before) = match way {
+                Unlock::Tpm => (
+                    "After=tpm2.target systemd-tpm2-setup-early.service \
+                     systemd-tpm2-setup.service systemd-pcrmachine.service \
+                     systemd-pcrfs-root.service atomos-pool-import-data.service",
+                    "Before=sysinit.target atomos-early-key.service shutdown.target",
+                ),
+                Unlock::Hypervisor | Unlock::Passphrase => (
+                    "After=atomos-pool-import-data.service",
+                    "Before=atomos-early-key.service shutdown.target",
+                ),
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
+            assert_eq!(set(&unit, "Before"), [before], "{unit}");
+            // Ended by a shutdown, as every early unit is.
+            assert!(holds(&unit, "Conflicts=shutdown.target"), "{unit}");
             // Pulled in by what needs it, never started for nothing.
             assert!(!unit.contains("[Install]"), "{unit}");
         }

@@ -94,6 +94,9 @@ pub(crate) struct Asked<'a> {
     pub(crate) memory: Option<NonZeroU64>,
     /// The daemon laid over the image and over the prober.
     pub(crate) testd: Option<&'a PathBuf>,
+    /// The stand-in for atomos Setup, `atomos-test-setup`, laid where a
+    /// machine's TPM opens its vault (decision 0258 as amended 2026-12-23).
+    pub(crate) setup: Option<&'a PathBuf>,
     /// The record of the run every report is written from, where a report
     /// is asked for: one for every machine the command tests.
     pub(crate) recording: Option<&'a record::Recording>,
@@ -956,6 +959,10 @@ struct Boot<'a> {
     /// M3.151).
     testd: fixtures::Daemon<'a>,
     shadow: Option<&'a Shadow>,
+    /// The stand-in for atomos Setup's program, where its TPM opens its
+    /// vault (decision 0258 as amended 2026-12-23): `atomos-test-setup`,
+    /// beside the daemon.
+    setup: Option<&'a [u8]>,
     /// The prober: its disk, the UKI it is started from and its firmware.
     prober: Option<&'a building::Prober>,
     /// What the prober is handed from the keys directory.
@@ -1443,7 +1450,7 @@ mod tests {
 
     /// A directory of the test's own, with a db key in its `keys` and a
     /// directory for each of the project's machines `names`.
-    fn a_project_s_directory(names: &[&str]) -> tempfile::TempDir {
+    pub(super) fn a_project_s_directory(names: &[&str]) -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         for name in names.iter().chain(&["keys"]) {
             std::fs::create_dir(directory.path().join(name)).expect("made");
@@ -1543,6 +1550,7 @@ mod tests {
             root: at,
             testd: super::fixtures::Daemon::of(&[], &[]),
             shadow: None,
+            setup: None,
             prober: None,
             keys: super::Beside::default(),
             enrolled: &own,
@@ -2048,6 +2056,7 @@ mod tests {
         super::Asked {
             memory: None,
             testd: None,
+            setup: None,
             recording: None,
             vault: None,
             opened: None,

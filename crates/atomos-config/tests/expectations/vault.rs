@@ -140,10 +140,11 @@ fn a_vault_on_a_machine_whose_versions_are_signed_is_claimed_to_fall_back() {
 }
 
 #[test]
-fn a_vault_the_tpm_opens_claims_its_seal_kept_in_full_and_its_moment_over() {
+fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
     // The TPM's way claims what the other ways do, and besides that the ESP
-    // keeps the passphrase sealed in full and that the moment its seal opens
-    // in is over (decisions 0065, 0258) -- on every target (Q-405).
+    // keeps the vault's seal and that the moment its seal opens in is over
+    // (decisions 0065, 0258 as amended 2026-12-23) -- on every target
+    // (Q-405).
     for target in ["installation", "vm"] {
         let derived = derive(&vaulted(target, "tpm"));
         let ids: Vec<&str> = derived
@@ -156,11 +157,10 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_in_full_and_its_moment_over() {
             [
                 "vault:held_open/tpm",
                 "vault:opened_by/tpm",
-                "vault:ordered_after_the_bus",
                 "vault:not_opened_stops_itself/tpm",
                 "vault:network_never_waits/tpm",
                 "vault:known_to_networkmanager",
-                "vault:sealed_in_full/tpm",
+                "vault:sealed/tpm",
                 "vault:sealed_moment_closed",
                 "vault:holds/isp",
                 "vault:holds_only",
@@ -169,23 +169,14 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_in_full_and_its_moment_over() {
         );
         let sealed = derived
             .iter()
-            .find(|expectation| expectation.id == "vault:sealed_in_full/tpm")
+            .find(|expectation| expectation.id == "vault:sealed/tpm")
             .expect("claimed");
         assert_eq!(sealed.origin.field, "vault.unlock");
-        assert_eq!(sealed.level, Level::Three, "what the running machine did");
+        assert_eq!(sealed.level, Level::Three, "what the running machine keeps");
         let Check::CommandSucceeds { argv } = &sealed.check else {
             panic!("{:?}", sealed.check);
         };
-        let script = argv.last().expect("a script");
-        for said in [
-            atomos_config::schema::vault::SEALED,
-            atomos_config::schema::vault::SEAL_UNIT,
-            atomos_config::schema::vault::REFUSED,
-            atomos_config::schema::vault::STAGED,
-            atomos_config::schema::vault::OPEN_UNIT,
-        ] {
-            assert!(script.contains(said), "{said}: {script}");
-        }
+        assert_eq!(argv, &["test", "-s", atomos_config::schema::vault::SEALED]);
     }
     // A machine without a vault claims none.
     let derived = claims("");

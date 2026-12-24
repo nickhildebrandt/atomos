@@ -7,7 +7,7 @@
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
     Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart, Root,
-    SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
+    SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
 };
 
 use super::{Service, families, literal, unloadable};
@@ -276,19 +276,23 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         .map(|then| format!("{then:?} is not a service's name"))
 }
 
-/// Whether a caller may show `path` (under `/run`, already held to that) to
-/// a service with a `/run` of its own: anything but systemd's directory, the
-/// bus's and the users' ([`USERS`]) -- each component's own, never a prefix
-/// of a name -- of which the password agents' directory alone
-/// ([`atomos_program_manifest::PASSWORD_QUESTIONS`]). The manager's sockets, and each user
-/// manager's, are never a caller's to show, and the notify socket and the
-/// bus are the unit module's (`run_shown`).
-fn shown_by_its_caller(path: &str) -> bool {
+/// Whether a caller may show `shown` (under `/run`, already held to that)
+/// to a service with a `/run` of its own: anything but systemd's directory,
+/// the bus's and the users' ([`USERS`]) -- each component's own, never a
+/// prefix of a name -- of which the password agents' directory
+/// ([`atomos_program_manifest::PASSWORD_QUESTIONS`]) and, read-only, the
+/// image's signed PCR policy ([`atomos_program_manifest::PCR_POLICY`])
+/// alone. The manager's sockets, and each user manager's, are never a
+/// caller's to show, and the notify socket and the bus are the unit
+/// module's (`run_shown`).
+fn shown_by_its_caller(shown: &Shown) -> bool {
+    let path = shown.path.as_str();
     let within = |directory: &str| {
         path.strip_prefix(directory)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     };
     path == atomos_program_manifest::PASSWORD_QUESTIONS
+        || (!shown.writable && atomos_program_manifest::PCR_POLICY.contains(&path))
         || !(within("/run/systemd")
             || within(atomos_program_manifest::BUS_DIRECTORY)
             || within(USERS))
@@ -323,14 +327,16 @@ fn unsayable_run(service: &Service) -> Option<String> {
         .own_run
         .iter()
         .flatten()
-        .find(|shown| !shown_by_its_caller(&shown.path))
+        .find(|shown| !shown_by_its_caller(shown))
     {
         return Some(format!(
             "{:?} is the manager's, a user manager's or the bus's: of /run/systemd a caller \
-             shows the password agents' directory ({}) alone, and the unit module shows the \
-             notify socket and the bus by the service's kind and case",
+             shows the password agents' directory ({}) and, to read, the image's signed PCR \
+             policy ({}) alone, and the unit module shows the notify socket and the bus by the \
+             service's kind and case",
             path.path,
-            atomos_program_manifest::PASSWORD_QUESTIONS
+            atomos_program_manifest::PASSWORD_QUESTIONS,
+            atomos_program_manifest::PCR_POLICY.join(" ")
         ));
     }
     if super::run_shown(service).is_some()

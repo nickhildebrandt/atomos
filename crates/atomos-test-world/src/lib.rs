@@ -421,6 +421,13 @@ pub const WORLD: &str = "/usr/lib/atomos/world";
 /// placed with. Laid in the test's layer alone, never in what ships.
 pub const FIXTURES: &str = "/usr/lib/atomos/fixtures";
 
+/// What `atomos test`'s stand-in for atomos Setup says on the console once
+/// the vault's seal is on the ESP, as the machine starts again: the line
+/// after which a test lets the reboot it asked for end the boot (decision
+/// 0258 as amended 2026-12-23).
+pub const SETUP_SEALED: &str = "atomos-test: the vault is sealed for its next start, as atomos \
+                                Setup seals it, and the machine starts again";
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;

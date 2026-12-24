@@ -1340,6 +1340,7 @@ can test.
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-session-manager` | The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib |
 | `atomos-testd` | Assertion daemon running inside the guest |
+| `atomos-test-setup` | `atomos test`'s stand-in for atomos Setup on a machine whose TPM opens its vault (decision 0258 as amended 2026-12-23): at a test machine's first start, the secret the test hands it sealed once through `atomos-tpm`'s one seal function, under the moment of the next start, on the ESP; laid in the test's layer alone, never in an image that ships |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-login` | The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password for every way in -- the greeter, a lock screen, and root's programs through pam_exec -- each account's wait after failures, and the person's session started |
@@ -1531,8 +1532,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
-  `atomos-tpm`, `atomos-signer` and `atomos-device-signer`
-  depend on nothing from the build side.
+  `atomos-tpm`, `atomos-signer`, `atomos-device-signer` and
+  `atomos-test-setup` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -1808,8 +1809,19 @@ inherited from the workspace, each by the crate it is:
 - `atomos-tpm` depends on `atomos-cryptography`, whose module `tpm` --
   behind the feature of that name -- is the one binding of the TPM
   Software Stack (decision 0074 as amended 2026-12-23), and on
-  `atomos-init`, whose `sealed_key` names the PCRs the moment binds. It
-  does no cryptography itself and hands no type of the binding's on.
+  `atomos-init`, whose `sealed_key` names the PCRs the moment binds; and,
+  for the vault's seal (decision 0258 as amended 2026-12-23), on
+  `atomos-error` for a refusal said with its causes and `atomos-secret`
+  for the secret it opens, wiped. It does no cryptography itself and hands
+  no type of the binding's on. `atomos-keyring` depends on it, to open the
+  vault's seal itself.
+- `atomos-test-setup` depends on `atomos-tpm`, whose one seal function
+  it runs, on `atomos-cryptography` for the TPM's device, on
+  `atomos-test-world` for the line the test waits for, on `atomos-secret`
+  for the secret it is handed, and on `atomos-journal`, `atomos-error` and
+  `atomos-version`. It runs on a test
+  machine alone, laid by `atomos test` in the test's layer where the TPM
+  opens the vault; no crate depends on it.
 - `atomos-signer` depends on `atomos-cryptography` and `atomos-syscall`
   alone: the device signer's protocol, its admissions and a caller's
   client, linking no TPM, so that `atomos-modules` writes the admissions

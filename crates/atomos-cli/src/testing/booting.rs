@@ -369,8 +369,9 @@ impl Boot<'_> {
                 short_periods: qemu::Clock::under_test() == qemu::Clock::Virtual,
                 aired: &aired,
                 // Where the TPM opens the vault, the test stands in for atomos
-                // Setup, which stages it sealed (decision 0258).
-                setup: stands_in_for_setup(shadow.map(|shadow| shadow.way)),
+                // Setup, which seals it once (decision 0258 as amended
+                // 2026-12-23).
+                setup: laid_for(self.setup, shadow.map(|shadow| shadow.way)),
                 ..self.testd.fitting()
             },
         )
@@ -404,7 +405,7 @@ impl Boot<'_> {
                 self.root,
                 (self.path, &carried.image.uki),
                 self.testd,
-                false,
+                None,
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
         }
@@ -562,7 +563,7 @@ impl Boot<'_> {
                     self.root,
                     (&neighbour.path, &carried.image.uki),
                     self.testd.with(&neighbour.fixtures),
-                    stands_in_for_setup(carried.vault),
+                    laid_for(self.setup, carried.vault),
                 )?)?
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
@@ -598,9 +599,9 @@ impl Boot<'_> {
             );
         }
         // One the test stands in for atomos Setup for starts again once its
-        // seal is staged (decision 0258): each waited for past that start,
+        // vault is sealed (decision 0258): each waited for past that start,
         // after which a reboot it asks for ends it, as the image's does.
-        super::qemu::past_their_staged_starts(running)
+        super::qemu::past_their_sealing_starts(running)
     }
 }
 
@@ -1040,6 +1041,17 @@ pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<Strin
     Ok(line + "\n")
 }
 
+/// The stand-in for atomos Setup a machine is given, of `setup`: where its
+/// vault's way, `way`, is one the test stands in for Setup for -- the
+/// TPM's alone ([`stands_in_for_setup`], decision
+/// 0258 as amended 2026-12-23).
+fn laid_for(
+    setup: Option<&[u8]>,
+    way: Option<atomos_config::schema::vault::Unlock>,
+) -> Option<&[u8]> {
+    setup.filter(|_| stands_in_for_setup(way))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -1049,6 +1061,20 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::super::tests::{wire, wired};
+
+    /// Verifies: REQ-TPM-19. Technique: partition. Oracle: specification.
+    /// The stand-in for atomos Setup is laid only into a machine whose
+    /// vault the TPM opens; none is laid where there is none to lay.
+    #[test]
+    fn the_stand_in_is_laid_only_where_the_tpm_opens_the_vault() {
+        use atomos_config::schema::vault::Unlock;
+        let setup = Some(&b"the stand-in"[..]);
+        assert_eq!(super::laid_for(setup, Some(Unlock::Tpm)), setup);
+        for way in [None, Some(Unlock::Passphrase), Some(Unlock::Hypervisor)] {
+            assert_eq!(super::laid_for(setup, way), None);
+        }
+        assert_eq!(super::laid_for(None, Some(Unlock::Tpm)), None);
+    }
 
     #[test]
     fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_nothing_handed() {
@@ -1783,6 +1809,7 @@ mod tests {
             root: run,
             testd: super::super::fixtures::Daemon::of(&[], &[]),
             shadow: None,
+            setup: None,
             prober: None,
             keys: super::Beside::default(),
             enrolled: &own,
