@@ -289,9 +289,9 @@ pub(crate) fn primary_source_events(
 
 /// The accesses copy and paste and drag and drop are partitioned by, each
 /// with whether its client takes part: the lock screen's role, which never
-/// does (decision 0231) -- the control -- a sandboxed app's, and a public
-/// client's, which take part alike, nothing depending on what program a
-/// client is (SE-16, SE-17).
+/// does (decision 0303, item 4) -- the control -- a sandboxed app's, and a
+/// public client's, which take part alike, nothing depending on what
+/// program a client is (SE-16, SE-17).
 pub(crate) fn partitions() -> [(Access, bool); 3] {
     [
         (Access::Shell(ShellRole::Lock), false),
