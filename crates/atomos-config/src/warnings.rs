@@ -928,7 +928,7 @@ fn said_where(
         })
         .map(not_raised)
         .collect();
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let today = atomos_vault::administrator::Day::today();
     raised
         .into_iter()
         .chain(unanswered)
@@ -981,7 +981,7 @@ pub fn said_of_the_project(
     acknowledge: &[crate::schema::acknowledge::Acknowledgement],
     raised: Vec<Warning>,
 ) -> (Vec<Said>, std::collections::BTreeSet<Answered>) {
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let today = atomos_vault::administrator::Day::today();
     let mut answered = std::collections::BTreeSet::new();
     let said = raised
         .into_iter()
