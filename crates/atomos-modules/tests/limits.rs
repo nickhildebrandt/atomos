@@ -252,7 +252,7 @@ fn single_quoted(word: &str) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
 fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
     // Verifies: STD-SEC-53
     // Class: P.
@@ -281,8 +281,11 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a file of the test's own");
         std::fs::write(file.path(), &written).expect("a writable temporary directory");
-        let mut script = String::from(
-            "PATH=/usr/sbin:/usr/bin:/sbin:/bin\nmount -t tmpfs tmpfs /run\nnft -f \"$1\"\n",
+        // nftables is the image's, Debian's pinned, laid over the
+        // machine's (decision 0077).
+        let mut script = format!(
+            "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\nmount -t tmpfs tmpfs /run\nnft -f \"$1\"\n",
+            atomos_testkit::oracle::laid_over()
         );
         let asked = |id: &str, step: &str, command: &str| {
             format!(
@@ -379,7 +382,17 @@ fn asked_of_the_oracle(ruleset: &str, network: &str, floods: &str) -> String {
         "/tests/fixtures/limits/flood.sh"
     );
     let asked = atomos_testkit::run::command("timeout")
-        .args(["170", "unshare", "--map-root-user", "--net", "sh", script])
+        .args([
+            "170",
+            "unshare",
+            "--map-root-user",
+            "--net",
+            "--mount",
+            "sh",
+            "-c",
+        ])
+        .arg(common::oracle::laid_over_then_script())
+        .arg(script)
         .arg(file.path())
         .env("FLOODS", floods)
         .env("NETWORK", network)
@@ -457,7 +470,7 @@ fn the_tunnel_said(said: &str, opening: &str) -> (bool, u32, f64, u32) {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, wg, nsenter, unshare, ping and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip, wg, ping and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answered_in_full() {
     // Verifies: STD-SEC-53
     // Class: P.

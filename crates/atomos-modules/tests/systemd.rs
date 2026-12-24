@@ -1049,10 +1049,11 @@ fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
     assert!(unit_of(&service).contains("\nLimitNOFILE=1025\n"));
 }
 
-/// Ask the build machine's systemd what it makes of units, without starting
+/// Ask the image's systemd what it makes of units, without starting
 /// anything: `systemd --test` loads them, as any user, and prints every unit
-/// as it understood it. The same systemd as the one in the image, which is
-/// Debian stable's (§12c).
+/// as it understood it. Debian stable's (§12c), pinned and laid over the
+/// machine's (decision 0077): the systemd the image runs, never the build
+/// machine's.
 ///
 /// Answers what it printed, and its complaints about the units' own files.
 /// `test` names the directory, since the tests of one process run side by side.
@@ -1081,7 +1082,7 @@ fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
     )
     .expect("the target is written");
 
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -1090,7 +1091,7 @@ fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let printed = String::from_utf8_lossy(&out.stdout).into_owned();
     let complaints = String::from_utf8_lossy(&out.stderr)
         .lines()
@@ -1149,7 +1150,7 @@ fn printed_words(line: &str) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_every_word_the_way_it_was_written() {
     let services: Vec<Service> = AWKWARD
         .iter()
@@ -1188,7 +1189,7 @@ fn systemd_reads_every_word_the_way_it_was_written() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_every_field_the_way_it_was_written() {
     let services = awkward_fields();
     let (printed, complaints) = systemd_reads("fields", &services);
@@ -1423,7 +1424,7 @@ fn conditioned_shapes() -> Vec<Service> {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd and systemd-analyze, and the mechanism stage runs it"]
 fn systemd_reads_every_unit_shape_without_a_complaint() {
     // §7's oracle for a unit: a directive systemd does not know, or a value it
     // cannot parse, is a line it ignores with a warning -- and an ignored
@@ -1462,7 +1463,7 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
-        .expect("systemd-analyze runs");
+        .expect("unshare runs");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -2014,7 +2015,7 @@ fn a_directory_in_memory_that_cannot_be_said_is_refused() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-in-memory-")
@@ -2031,7 +2032,7 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
         "[Unit]\nWants=var-lib-atomos\\x2dkiosk.mount\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2040,7 +2041,7 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
         .lines()
         .filter(|line| line.contains("atomos"))
@@ -2064,7 +2065,7 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
     // The device's wait is ordered after udev's coldplug, so that its ten
     // seconds count from there rather than from the boot's transaction --
@@ -2108,7 +2109,7 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
         "[Unit]\nWants=srv.mount systemd-udev-trigger.service\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2117,7 +2118,7 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let complaints = String::from_utf8_lossy(&out.stderr);
     assert!(
         !complaints.contains("cycle") && !complaints.contains("atomos"),
@@ -2156,7 +2157,7 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
     // Decision 0094: a place kept on the pool is a dataset mounted where its
     // service knows it, and systemd gives every unit that names it in
@@ -2200,7 +2201,7 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
         "[Unit]\nWants=kea-dhcp4-server.service\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2209,7 +2210,7 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let printed = String::from_utf8_lossy(&out.stdout);
     let unit = printed
         .split("→ Unit ")
@@ -2225,7 +2226,7 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_change_as_it_was_written() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-changed-")
@@ -2246,7 +2247,7 @@ fn systemd_reads_a_change_as_it_was_written() {
     )
     .expect("the target");
 
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2255,7 +2256,7 @@ fn systemd_reads_a_change_as_it_was_written() {
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let printed = String::from_utf8_lossy(&out.stdout);
     // A line it could not read -- the credential's among them, which it does
     // not print -- is a complaint naming the drop-in.
@@ -2454,7 +2455,7 @@ fn a_mount_that_cannot_be_written_says_which() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd's tools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-escape and systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-mounts-")
@@ -2462,10 +2463,10 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
         .expect("a directory of the test's own");
     let at = temporary.path();
     for path in AWKWARD_PATHS {
-        let escaped = atomos_testkit::run::command("systemd-escape")
+        let escaped = atomos_testkit::run::pinned("systemd-escape")
             .args(["--path", "--suffix=mount", "--", path])
             .output()
-            .expect("systemd-escape runs");
+            .expect("unshare runs");
         let name = String::from_utf8(escaped.stdout)
             .expect("text")
             .trim()
@@ -2493,7 +2494,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
         let verified = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         assert!(
             verified.status.success(),
             "{path}: {}",
@@ -2520,7 +2521,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
     let verified = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
-        .expect("systemd-analyze runs");
+        .expect("unshare runs");
     assert!(
         verified.status.success(),
         "by UUID: {}",
@@ -2731,7 +2732,7 @@ fn a_path_unit_that_cannot_be_written_says_which_one() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     // The timer, and the service it names beside it: `systemd-analyze
     // verify` reads the calendar and the time span, and asks that the unit
@@ -2760,7 +2761,7 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
-        .expect("systemd-analyze runs");
+        .expect("unshare runs");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

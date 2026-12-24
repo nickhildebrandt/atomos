@@ -8,8 +8,10 @@
 //! as a transcript under `tests/golden/transcripts/`, which
 //! `tests/transcripts.rs` replays without the programs.
 //!
-//! Oracles (§5d rule 33): they need the programs, and the mechanism stage
-//! runs them (their oracle group, in `ci/oracles.tsv`).
+//! Oracles (§5d rule 33): each asks Debian's program, as an image installs
+//! it, pinned and laid over the machine's own in a namespace of its own
+//! (decision 0077), and the mechanism stage lays them out and runs them
+//! (their oracle group, in `ci/oracles.tsv`).
 
 mod common;
 
@@ -40,9 +42,10 @@ fn said(run: Run, program: &str, arguments: &[&str]) -> String {
     said
 }
 
-/// `program` run by `run` with `arguments` against a fresh bus through a
-/// relay, its conversation replayed and, blessed, kept as `name`: what it
-/// said.
+/// `program`, Debian's pinned ([`atomos_testkit::oracle::words`]), run
+/// with `arguments` against a fresh bus through a relay -- as its session's
+/// bus where `session` says so -- its conversation replayed and, blessed,
+/// kept as `name`: what it said.
 fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session: bool) -> String {
     let mut bus = started();
     let relay = Relay::start(bus.path().to_owned());
@@ -51,7 +54,8 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
         .map(|argument| argument.replace("ADDRESS", &relay.address))
         .collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let mut run = Run::new(program);
+    let words = atomos_testkit::oracle::words(program);
+    let mut run = Run::new(&words[0]).args(&words[1..]);
     if session {
         run = run.env("DBUS_SESSION_BUS_ADDRESS", &relay.address);
     }
@@ -77,7 +81,7 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
 }
 
 #[test]
-#[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned busctl, and unshare, and the mechanism stage runs it"]
 fn sd_bus_lists_the_names_and_owns_one() {
     let said = conversed(
         "busctl-list-names",
@@ -115,7 +119,7 @@ fn sd_bus_lists_the_names_and_owns_one() {
 }
 
 #[test]
-#[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned gdbus, and unshare, and the mechanism stage runs it"]
 fn gdbus_asks_the_bus_its_id() {
     let said = conversed(
         "gdbus-get-id",
@@ -137,7 +141,7 @@ fn gdbus_asks_the_bus_its_id() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned dbus-send, and unshare, and the mechanism stage runs it"]
 fn libdbus_asks_who_owns_the_bus_and_introspects_it() {
     let said = conversed(
         "dbus-send-get-name-owner",

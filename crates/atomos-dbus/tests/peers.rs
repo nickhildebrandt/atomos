@@ -9,8 +9,10 @@
 //! authenticates against this crate's server side directly, with no
 //! broker between, and calls it.
 //!
-//! Oracles (§5d rule 33): they need the programs, and the mechanism stage
-//! runs them (their oracle group, in `ci/oracles.tsv`).
+//! Oracles (§5d rule 33): each asks Debian's program, as an image installs
+//! it, pinned and laid over the machine's own in a namespace of its own
+//! (decision 0077), and the mechanism stage lays them out and runs them
+//! (their oracle group, in `ci/oracles.tsv`).
 
 mod common;
 
@@ -194,9 +196,16 @@ const DBUS_SEND_SAID: &str = "   byte 7
    ]
 ";
 
+/// `program`, Debian's pinned ([`atomos_testkit::oracle::words`]), to be
+/// given its arguments and run.
+fn pinned(program: &str) -> Run {
+    let words = atomos_testkit::oracle::words(program);
+    Run::new(&words[0]).args(&words[1..])
+}
+
 /// What `program` said with `arguments`, having ended well.
 fn said(program: &str, arguments: &[&str]) -> String {
-    said_on(Run::new(program), program, arguments)
+    said_on(pinned(program), program, arguments)
 }
 
 /// What `run` of `program` said with `arguments`, having ended well.
@@ -374,7 +383,7 @@ fn echo_once(peer: &mut Peer, expected: &[Value]) {
 }
 
 #[test]
-#[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned busctl, and unshare, and the mechanism stage runs it"]
 fn sd_bus_calls_an_object_this_crate_serves() {
     let bus = Bus::start("dbus");
     let serving = serve(&bus);
@@ -383,7 +392,7 @@ fn sd_bus_calls_an_object_this_crate_serves() {
 }
 
 #[test]
-#[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned gdbus, and unshare, and the mechanism stage runs it"]
 fn gdbus_calls_an_object_this_crate_serves() {
     let bus = Bus::start("dbus");
     let serving = serve(&bus);
@@ -392,7 +401,7 @@ fn gdbus_calls_an_object_this_crate_serves() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned dbus-send, and unshare, and the mechanism stage runs it"]
 fn libdbus_calls_an_object_this_crate_serves() {
     let bus = Bus::start("dbus");
     let serving = serve(&bus);
@@ -401,7 +410,7 @@ fn libdbus_calls_an_object_this_crate_serves() {
 }
 
 #[test]
-#[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned busctl, and unshare, and the mechanism stage runs it"]
 fn sd_bus_signals_this_crate_receives() {
     let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
@@ -413,7 +422,7 @@ fn sd_bus_signals_this_crate_receives() {
 }
 
 #[test]
-#[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned gdbus, and unshare, and the mechanism stage runs it"]
 fn gdbus_signals_this_crate_receives() {
     let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
@@ -431,7 +440,7 @@ fn gdbus_signals_this_crate_receives() {
     ];
     arguments.extend(GDBUS);
     said_on(
-        Run::new("gdbus").env("DBUS_SESSION_BUS_ADDRESS", bus.address()),
+        pinned("gdbus").env("DBUS_SESSION_BUS_ADDRESS", bus.address()),
         "gdbus",
         &arguments,
     );
@@ -439,7 +448,7 @@ fn gdbus_signals_this_crate_receives() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned dbus-send, and unshare, and the mechanism stage runs it"]
 fn libdbus_signals_this_crate_receives() {
     let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
@@ -456,7 +465,7 @@ fn libdbus_signals_this_crate_receives() {
 }
 
 #[test]
-#[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned busctl, and unshare, and the mechanism stage runs it"]
 fn sd_bus_authenticates_against_this_crate_s_server() {
     let fake = Fake::serve(|peer| echo_once(peer, &what_sd_bus_and_gdbus_send()));
     assert_eq!(busctl_call(&fake.address), BUSCTL_SAID);
@@ -464,7 +473,7 @@ fn sd_bus_authenticates_against_this_crate_s_server() {
 }
 
 #[test]
-#[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned gdbus, and unshare, and the mechanism stage runs it"]
 fn gdbus_authenticates_against_this_crate_s_server() {
     let fake = Fake::serve(|peer| echo_once(peer, &what_sd_bus_and_gdbus_send()));
     assert_eq!(gdbus_call(&fake.address), GDBUS_SAID);
@@ -472,7 +481,7 @@ fn gdbus_authenticates_against_this_crate_s_server() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned dbus-send, and unshare, and the mechanism stage runs it"]
 fn libdbus_authenticates_against_this_crate_s_server() {
     let fake = Fake::serve(|peer| echo_once(peer, &what_dbus_send_sends()));
     assert_eq!(dbus_send_call(&fake.address), DBUS_SEND_SAID);

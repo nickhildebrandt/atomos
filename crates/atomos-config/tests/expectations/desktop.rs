@@ -91,7 +91,7 @@ fn a_desktop_machine_claims_no_console_on_its_screen_by_the_kernel_s_own_word() 
 }
 
 #[test]
-#[ignore = "an oracle: needs sh, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sh, and the mechanism stage runs it"]
 fn the_console_claim_fails_only_where_the_framebuffer_console_draws_a_console() {
     // Asked of a tree of the test's own, laid out as the kernel's
     // `/sys/class/vtconsole`: held with the dummy console alone, as
@@ -111,7 +111,7 @@ fn the_console_claim_fails_only_where_the_framebuffer_console_draws_a_console() 
         .expect("a directory of the test's own");
     let root = directory.path();
     let asked = || {
-        let out = atomos_testkit::run::command(&argv[0])
+        let out = atomos_testkit::run::pinned(&argv[0])
             .args(&argv[1..4])
             .arg(root)
             .output()
