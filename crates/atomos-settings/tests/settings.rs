@@ -116,7 +116,7 @@ fn a_character_yaml_holds_only_escaped_comes_back_as_written() {
     settings.pools[0].disks = vec!["S3Z8\u{feff}".to_owned(), "S\u{fffe}9".to_owned()];
     settings.layout = Some("0e5c\u{ffff}".to_owned());
     let written = settings.written();
-    assert!(written.contains("\"S3Z8\\ufeff\""), "{written}");
+    assert!(written.contains("\"S3Z8\\uFEFF\""), "{written}");
     assert_eq!(
         Settings::read(&written).expect("it reads what it wrote"),
         settings,
@@ -756,10 +756,11 @@ fn a_mode_nobody_knows_is_refused_where_it_was_written() {
         "{}",
         atomos_error::said(&error)
     );
-    assert!(
-        error.to_string().contains("lacp, active-backup"),
-        "{}",
-        atomos_error::said(&error)
+    assert_eq!(
+        error.error,
+        Error::UnknownMode {
+            value: "802.3ad".to_owned()
+        }
     );
     assert_eq!(
         error.position,
@@ -891,4 +892,131 @@ fn the_socket_rule_holds_for_a_bond_as_for_a_hardware_address() {
         neither.contains("or the name of a bond under `bonds`"),
         "{neither}"
     );
+}
+
+#[test]
+fn a_refused_mode_names_every_mode_the_file_takes_in_order() {
+    // Requirement: the refusal offers every mode there is, a mode added to
+    // `Mode::ALL` included, never a list written beside it (R19-12).
+    // Technique: exhaustive over `Mode::ALL`. Oracle: the sentence as the
+    // settings' documentation lists the six modes, and every word of
+    // `Mode::ALL` in it, in its order.
+    let said = Error::UnknownMode {
+        value: "x".to_owned(),
+    }
+    .to_string();
+    assert_eq!(
+        said,
+        "bonds.mode is \"x\", and has to be lacp, active-backup, balance-rr, balance-xor, \
+         balance-tlb or balance-alb; without one, lacp"
+    );
+    let mut from = 0;
+    for mode in Mode::ALL {
+        let at = said[from..]
+            .find(mode.word())
+            .unwrap_or_else(|| panic!("{} named after the one before: {said}", mode.word()));
+        from += at + mode.word().len();
+    }
+}
+
+// --- the round trip, over generated settings -----------------------------
+
+/// A character a free-text field may hold: any but a control, the ones
+/// YAML, the settings' own syntax and a person's eye stumble over weighted
+/// in.
+fn character() -> impl proptest::strategy::Strategy<Value = char> {
+    use proptest::prelude::*;
+    prop_oneof![
+        3 => any::<char>().prop_filter("printable", |character| !character.is_control()),
+        1 => proptest::sample::select(vec![
+            ',', '#', ' ', ']', '[', '{', '}', ':', '"', '\\', '\'', '-', '|', '>', '&', '*', '!',
+            '\u{feff}', '\u{fffe}', '\u{ffff}', '\u{202e}', '\u{2066}', '\u{200b}',
+            '\u{2028}', '\u{2029}', '\u{ad}', '\u{e0001}', '\u{1f600}',
+        ]),
+    ]
+}
+
+/// Free text of one to twelve such characters: a serial or a layout.
+fn free_text() -> impl proptest::strategy::Strategy<Value = String> {
+    use proptest::prelude::*;
+    proptest::collection::vec(character(), 1..12).prop_map(String::from_iter)
+}
+
+/// Settings of every shape the file has: with or without a name, bonds in
+/// every mode with a network each, networks on a socket of their own --
+/// the first untagged -- pools of disks by any serial, and any layout.
+fn generated() -> impl proptest::strategy::Strategy<Value = Settings> {
+    use proptest::prelude::*;
+    (
+        proptest::option::of("[a-z][a-z0-9-]{0,10}[a-z0-9]"),
+        proptest::collection::vec(proptest::sample::select(Mode::ALL.to_vec()), 0..3),
+        0..4_usize,
+        proptest::collection::vec(proptest::collection::vec(free_text(), 1..4), 0..3),
+        proptest::option::of(free_text()),
+    )
+        .prop_map(|(hostname, modes, wired, pools, layout)| {
+            let bonds: Vec<Bond> = modes
+                .iter()
+                .enumerate()
+                .map(|(number, mode)| Bond {
+                    name: format!("bond{number}"),
+                    mode: *mode,
+                    sockets: (0..2)
+                        .map(|socket| format!("02:00:00:00:{number:02x}:{socket:02x}"))
+                        .collect(),
+                })
+                .collect();
+            let mut networks: Vec<Wiring> = bonds
+                .iter()
+                .enumerate()
+                .map(|(number, bond)| Wiring {
+                    network: format!("over{number}"),
+                    socket: bond.name.clone(),
+                    tagged: false,
+                })
+                .collect();
+            networks.extend((0..wired).map(|number| Wiring {
+                network: format!("lan{number}"),
+                socket: "pci-0000:03:00.0".to_owned(),
+                tagged: number > 0,
+            }));
+            Settings {
+                hostname,
+                bonds,
+                networks,
+                pools: pools
+                    .into_iter()
+                    .enumerate()
+                    .map(|(number, disks)| Pool {
+                        pool: format!("pool{number}"),
+                        disks,
+                        adopt: number % 2 == 1,
+                    })
+                    .collect(),
+                layout,
+            }
+        })
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: what the installer writes is read back as the settings
+    /// it was given, whatever their text holds -- a comma, ` #`, `]`, a
+    /// quote, a backslash, a byte order mark, a bidirectional override
+    /// (R19-12, §13). Technique: property over generated settings that pass
+    /// `check`. Oracle: the round trip `read(written(s)) == s`, and the
+    /// written file a fixed point of reading and writing again.
+    #[test]
+    fn any_settings_that_pass_their_check_are_read_back_as_written(settings in generated()) {
+        proptest::prop_assume!(settings.check().is_ok());
+        let written = settings.written();
+        let read = Settings::read(&written)
+            .map_err(|error| proptest::test_runner::TestCaseError::fail(format!(
+                "{}\n{written}",
+                atomos_error::said(&error)
+            )))?;
+        proptest::prop_assert_eq!(&read, &settings, "{}", written);
+        proptest::prop_assert_eq!(read.written(), written);
+    }
 }
