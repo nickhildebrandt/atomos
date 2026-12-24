@@ -322,6 +322,9 @@ pub struct Service {
     /// Whose PID namespace a service account's processes run in
     /// ([`Pids`]). Root's is its case's (`Root::shares_processes`).
     pub pids: Pids,
+    /// The slice its control group is in ([`Slice`]): the services', or the
+    /// slice of the account it runs as.
+    pub slice: Slice,
     /// The exit status a run ends with that refused what it was handed and
     /// said so, or whose wait ran out on what is the world's doing and not
     /// the machine's -- `atomos-time wait`'s 3, a clock no server set within
@@ -401,6 +404,30 @@ pub enum Pids {
     /// handles `SIGTERM`, which no other signal than `SIGKILL` reaches it as
     /// the first of one.
     Own,
+}
+
+/// The slice a service's control group is in ([`Service::slice`]): what the
+/// kernel counts its memory with, and what bounds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slice {
+    /// `system.slice`, systemd's own for a service: among the machine's
+    /// services, which are its work where it has no seat session.
+    Services,
+    /// The slice of the account of this id that it runs as,
+    /// `user-<uid>.slice` under `user.slice` (`systemd.special(7)`): a
+    /// program a seat session runs as its account -- a kiosk's -- which is
+    /// that account's work, counted and bounded with everything else of it,
+    /// as a person's programs live in the person's user slice
+    /// (D-20261223-0720-3). Where that bound kills a process of it, the
+    /// kernel kills every other process of it in the same act
+    /// (`OOMPolicy=kill`, the unit's `memory.oom.group`): a program of many
+    /// processes -- a browser's -- otherwise allocates on with its remains
+    /// while the killed one's memory is still being given back, and the
+    /// bound, which every login shares, kills again among the others' -- a
+    /// service manager first, by its `OOMScoreAdjust=100`. Only for a
+    /// service of a fixed account, and never beside a session, whose leader
+    /// logind moves into a scope of its own.
+    Account(u32),
 }
 
 /// How often a service may be started ([`Service::starts`]).
@@ -1349,6 +1376,7 @@ impl Service {
             own_run: None,
             dev: DevSeen::AsItsDevicesAllow,
             pids: Pids::Machine,
+            slice: Slice::Services,
             refused_status: None,
             start_patience: None,
             starts: Starts::Limited,
@@ -1752,6 +1780,10 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     who(out, service);
+    if let Slice::Account(uid) = service.slice {
+        let _ = writeln!(out, "Slice=user-{uid}.slice");
+        let _ = writeln!(out, "OOMPolicy=kill");
+    }
     if !service.groups.is_empty() {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
     }
