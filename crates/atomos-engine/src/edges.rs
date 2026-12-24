@@ -32,7 +32,7 @@ use atomos_composition::{Builder, Derivation, Feature, File, Interface, Node, Re
 use atomos_composition::{NormalPath, Priority as NotePriority, TreePath};
 use atomos_graph::{Relation, Strength};
 use atomos_image::elf::{self, dlopen::Dlopen, dlopen::Priority};
-use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use crate::makeshift::{Unit, a_unit, unit_starts};
 use crate::units::SEARCHED;
@@ -248,11 +248,7 @@ pub(crate) struct Started {
 /// decides -- a variable, a specifier the tree does not determine, an
 /// escape systemd does not decode -- in `undecided`, and a command a shell
 /// runs (`|`) as none, the shell's line being the shell's.
-pub(crate) fn started(
-    entries: &BTreeMap<String, Entry>,
-    path: &str,
-    text: &str,
-) -> (Vec<Started>, Vec<String>) {
+pub(crate) fn started(rootfs: &Rootfs, path: &str, text: &str) -> (Vec<Started>, Vec<String>) {
     let unit = Unit::of(path, path);
     let mut out = Vec::new();
     let mut undecided = Vec::new();
@@ -266,7 +262,7 @@ pub(crate) fn started(
             .filter(|command| !command.prefixes.contains('|'))
             .filter_map(|command| command.words.into_iter().next());
         for program in programs {
-            let found = searched(entries, &program, SEARCHED);
+            let found = searched(rootfs, &program, SEARCHED);
             out.push(Started {
                 line: line.clone(),
                 program,
@@ -277,38 +273,45 @@ pub(crate) fn started(
     (out, undecided)
 }
 
+/// The key of the file `path` names in the tree, every link on the way
+/// followed by the one walk ([`crate::deliver::file`]); `None` where it
+/// names no file -- or goes round the tree's links, which the audit refuses
+/// with the links where a unit starts it (`crate::audit`).
+fn held(rootfs: &Rootfs, path: &str) -> Option<String> {
+    crate::deliver::file(rootfs, path)
+        .ok()
+        .flatten()
+        .map(|(resolved, _)| resolved.key)
+}
+
 /// Where `program` is in the tree: by its path where it is one, else in the
 /// first of `directories` that holds a file of its name anyone may run --
 /// followed through every link, as the kernel finds it. None for a
 /// relative path, which no search resolves.
-pub(crate) fn searched(
-    entries: &BTreeMap<String, Entry>,
-    program: &str,
-    directories: &[&str],
-) -> Option<String> {
+pub(crate) fn searched(rootfs: &Rootfs, program: &str, directories: &[&str]) -> Option<String> {
     if program.starts_with('/') {
-        return crate::deliver::followed(entries, program).map(|_| program.to_owned());
+        return held(rootfs, program).map(|_| program.to_owned());
     }
     if program.contains('/') {
         return None;
     }
-    copies(entries, program, directories).into_iter().next()
+    copies(rootfs, program, directories).into_iter().next()
 }
 
 /// Every file of the name `program` in `directories` anyone may run, in
 /// their order: the first is the one `execvp` and systemd run, and the
 /// next the one they run once it is gone. A file no one may run is passed
 /// by, as they pass it by.
-pub(crate) fn copies(
-    entries: &BTreeMap<String, Entry>,
-    program: &str,
-    directories: &[&str],
-) -> Vec<String> {
+pub(crate) fn copies(rootfs: &Rootfs, program: &str, directories: &[&str]) -> Vec<String> {
     let runnable = |candidate: &String| {
-        crate::deliver::followed(entries, candidate)
-            .is_some_and(|(at, ..)| entries.get(&at).is_some_and(|it| it.mode & 0o111 != 0))
+        held(rootfs, candidate).is_some_and(|at| {
+            rootfs
+                .entries()
+                .get(&at)
+                .is_some_and(|it| it.mode & 0o111 != 0)
+        })
     };
-    files(entries, program, directories)
+    files(rootfs, program, directories)
         .into_iter()
         .filter(runnable)
         .collect()
@@ -317,15 +320,11 @@ pub(crate) fn copies(
 /// Every file of the name `program` in `directories`, followed through
 /// every link, whoever may run it, in their order: where none of them may
 /// be run, systemd says so (`EACCES`) rather than that there is none.
-pub(crate) fn files(
-    entries: &BTreeMap<String, Entry>,
-    program: &str,
-    directories: &[&str],
-) -> Vec<String> {
+pub(crate) fn files(rootfs: &Rootfs, program: &str, directories: &[&str]) -> Vec<String> {
     directories
         .iter()
         .map(|directory| format!("/{directory}/{program}"))
-        .filter(|candidate| crate::deliver::followed(entries, candidate).is_some())
+        .filter(|candidate| held(rootfs, candidate).is_some())
         .collect()
 }
 
@@ -459,10 +458,10 @@ pub fn draw(
             .then(|| Shebang::of(contents))
             .flatten()
         {
-            drawing.script(entries, &shebang);
+            drawing.script(rootfs, &shebang);
         }
         if a_unit(key) {
-            drawing.unit(entries, &String::from_utf8_lossy(contents));
+            drawing.unit(rootfs, &String::from_utf8_lossy(contents));
         }
     }
     undrawn
@@ -649,11 +648,11 @@ impl Drawing<'_> {
     }
 
     /// A script's edges: its interpreter, and what `env` runs for it.
-    fn script(&mut self, entries: &BTreeMap<String, Entry>, shebang: &Shebang) {
+    fn script(&mut self, rootfs: &Rootfs, shebang: &Shebang) {
         let line = shebang.line();
         self.edge_to_path(&shebang.interpreter, Derivation::Shebang, line.clone());
         if let Some(program) = shebang.through_env() {
-            match searched(entries, program, SEARCHED) {
+            match searched(rootfs, program, SEARCHED) {
                 Some(found) => self.edge_to_path(&found, Derivation::Shebang, line),
                 None => self.undrawn.push(Undrawn::Unfound {
                     path: self.path.to_owned(),
@@ -664,8 +663,8 @@ impl Drawing<'_> {
     }
 
     /// A unit's edges: every program its `Exec*` lines start.
-    fn unit(&mut self, entries: &BTreeMap<String, Entry>, text: &str) {
-        let (started, undecided) = started(entries, self.path.trim_start_matches('/'), text);
+    fn unit(&mut self, rootfs: &Rootfs, text: &str) {
+        let (started, undecided) = started(rootfs, self.path.trim_start_matches('/'), text);
         for line in undecided {
             self.undrawn.push(Undrawn::Undecided {
                 path: self.path.to_owned(),

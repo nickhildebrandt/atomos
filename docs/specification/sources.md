@@ -331,7 +331,7 @@ entered by the block that adds it.
 | Q-098 | amended 2026-12-20 | in force | none: carried by 0020 |
 | Q-101 | - | in force | none: carried by 0021 |
 | Q-102 | - | in force | REQ-BOOT-149, REQ-CI-428; owed: TEST |
-| Q-106 | - | in force | none: carried by 0022 |
+| Q-106 | - | in force | REQ-ENGINE-6 |
 | Q-083 | - | in force | REQ-SIGN-8, REQ-SIGN-10, REQ-SIGN-11, REQ-SIGN-12 |
 | Q-084 | - | in force | REQ-SIGN-27, REQ-SIGN-28 |
 | Q-085 | amended 2026-12-20 | in force in part; superseded in part by [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md), Q-324, Q-427 | REQ-PERM-63; owed: IMAGE, INSTALL, VM |
@@ -1217,6 +1217,7 @@ entered by the block that adds it.
 | M3.133 | - | in force | REQ-CI-485, REQ-CI-572 |
 | M3.134 | - | in force | owed: MODULE |
 | M3.151 | - | in force | REQ-TESTIMAGE-6; owed: TEST, CONFIG |
+| M3.253 | - | in force | REQ-ENGINE-5, REQ-ENGINE-7 |
 | M4.1 | - | in force | REQ-SIGN-1, REQ-SIGN-40; owed: DEP |
 | M4.2 | - | in force | owed: DEP |
 | M4.3 | 2026-12-22 | in force | owed: SCAN |

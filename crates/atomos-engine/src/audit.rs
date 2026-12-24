@@ -331,6 +331,32 @@ pub enum Carries {
         why: &'static str,
     },
 
+    /// A service whose program's path goes round the image's symbolic
+    /// links: a fault of whatever laid them, said rather than answered for
+    /// another file.
+    #[error("{unit:?} in the finished image starts {program}")]
+    Unresolvable {
+        /// The unit, or the drop-in, as the image keys it.
+        unit: String,
+        /// The program, as the unit names it.
+        program: String,
+        /// Why, naming the path and the links: boxed, as the rarest of
+        /// what an audit answers is no reason to make every answer larger.
+        #[source]
+        why: Box<atomos_modulekit::rootfs::Unresolvable>,
+    },
+
+    /// A path the makeshifts' readers follow that goes round the image's
+    /// symbolic links: a fault of whatever laid them, said rather than read
+    /// as no file.
+    #[error("reading the finished image for makeshifts")]
+    MakeshiftUnresolvable {
+        /// Why, naming the path and the links: boxed, as
+        /// [`Self::Unresolvable`]'s.
+        #[source]
+        why: Box<atomos_modulekit::rootfs::Unresolvable>,
+    },
+
     /// A file that belongs to an id the image gives nobody.
     #[error(
         "{path:?} in the finished image belongs to {what} {id}, which the image's /etc/{table} \
@@ -702,12 +728,15 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
 ///
 /// # Errors
 ///
-/// [`Carries::Makeshift`], naming every one no member covers.
+/// [`Carries::Makeshift`], naming every one no member covers;
+/// [`Carries::MakeshiftUnresolvable`] where a path its readers follow goes
+/// round the image's links.
 pub fn every_makeshift_is_listed(
     image: &Rootfs,
     declared: &std::collections::BTreeSet<String>,
 ) -> Result<Audited, Carries> {
-    let audited = crate::makeshift::audited(image, declared);
+    let audited = crate::makeshift::audited(image, declared)
+        .map_err(|why| Carries::MakeshiftUnresolvable { why: Box::new(why) })?;
     if audited.unlisted.is_empty() {
         return Ok(audited);
     }
@@ -824,9 +853,10 @@ fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
         }
         let contents = match &entry.content {
             Content::File(contents) => Some(contents.as_slice()),
-            Content::HardLink(_) | Content::Symlink(_) => {
-                crate::deliver::followed(image.entries(), path).map(|(_, contents, _)| contents)
-            }
+            Content::HardLink(_) | Content::Symlink(_) => crate::deliver::file(image, path)
+                .ok()
+                .flatten()
+                .map(|(_, contents)| contents),
             Content::Directory => None,
         };
         let Some(contents) = contents else {
@@ -1121,7 +1151,7 @@ fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries
         };
         match &entry.content {
             Content::File(contents) if a_service => {
-                starts_what_the_image_has(entries, path, contents)?;
+                starts_what_the_image_has(image, path, contents)?;
             }
             Content::Symlink(target) => enabled.extend(started_by_link(entries, target)),
             _ => {}
@@ -1129,7 +1159,7 @@ fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries
     }
     for path in &enabled {
         if let Some(Content::File(contents)) = entries.get(path).map(|entry| &entry.content) {
-            starts_what_the_image_has(entries, path, contents)?;
+            starts_what_the_image_has(image, path, contents)?;
         }
     }
     Ok(())
@@ -1191,24 +1221,40 @@ fn started_by_link(
 
 /// That each program the unit or drop-in at `path`, of `contents`, starts is
 /// in the image, and may be run.
-fn starts_what_the_image_has(
-    entries: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    path: &str,
-    contents: &[u8],
-) -> Result<(), Carries> {
+fn starts_what_the_image_has(image: &Rootfs, path: &str, contents: &[u8]) -> Result<(), Carries> {
+    let entries = image.entries();
     let text = String::from_utf8_lossy(contents);
     // A line only the machine decides is not this rule's to judge.
-    let (started, _) = crate::edges::started(entries, path, &text);
+    let (started, _) = crate::edges::started(image, path, &text);
     for crate::edges::Started { program, found, .. } in started {
-        let why = match found.and_then(|at| crate::deliver::followed(entries, &at)) {
+        // Walked by the one walk: a path that goes round the image's links
+        // is refused with the links, never read as no file.
+        let walked = match &found {
+            Some(at) => crate::deliver::file(image, &format!("/{}", at.trim_start_matches('/'))),
+            None if program.starts_with('/') => crate::deliver::file(image, &program),
+            // By its name: none found, or one of the directories searched
+            // goes round the image's links.
+            None if !program.contains('/') => crate::units::SEARCHED
+                .iter()
+                .map(|directory| crate::deliver::file(image, &format!("/{directory}/{program}")))
+                .find(Result::is_err)
+                .unwrap_or(Ok(None)),
+            None => Ok(None),
+        };
+        let found = walked.map_err(|why| Carries::Unresolvable {
+            unit: format!("/{path}"),
+            program: program.clone(),
+            why: Box::new(why),
+        })?;
+        let why = match found {
             // By its name, where every file of it is one no one may run.
             None if !program.contains('/')
-                && !crate::edges::files(entries, &program, crate::units::SEARCHED).is_empty() =>
+                && !crate::edges::files(image, &program, crate::units::SEARCHED).is_empty() =>
             {
                 "which is not executable"
             }
             None => "which the image does not have",
-            Some((at, ..)) if entries.get(&at).is_some_and(|it| it.mode & 0o111 == 0) => {
+            Some((at, _)) if entries.get(&at.key).is_some_and(|it| it.mode & 0o111 == 0) => {
                 "which is not executable"
             }
             Some(_) => continue,

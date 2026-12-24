@@ -69,6 +69,87 @@ impl Module for Sentinel {
     }
 }
 
+/// A module that notes a directory made below a link that names nothing,
+/// as laying the root's packages notes one.
+#[derive(Debug)]
+struct Laying;
+
+impl Module for Laying {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("laying")
+    }
+
+    fn steps(&self, _config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
+        Ok(vec![
+            Step::new(
+                self.id(),
+                "lay a member below a link",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::effects::Place::path("/usr/bin")),
+        ])
+    }
+
+    fn run(&self, _step: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
+        build
+            .image
+            .put(
+                "/usr/bin",
+                atomos_modulekit::rootfs::Entry::directory(0o755),
+            )
+            .map_err(|source| ModuleError::tree(self.id(), "making the directory", source))?;
+        build
+            .image
+            .note_implied(atomos_modulekit::packages::Implied {
+                package: "dash".to_owned(),
+                member: "bin/sh".to_owned(),
+                link: "bin".to_owned(),
+                target: "usr/bin".to_owned(),
+                directory: "usr/bin".to_owned(),
+            });
+        Ok(())
+    }
+}
+
+/// Verifies: REQ-ENGINE-7. Technique: end-to-end through the build's
+/// findings. Oracle: specification.
+#[test]
+fn a_directory_made_for_a_link_that_names_nothing_is_said_by_the_build() {
+    // The repair is not kept in silence (M3.253): what a step noted beside
+    // the tree is said with the build's findings, naming the package, its
+    // member, the link and the directory -- as an operational finding, which
+    // nothing acknowledges.
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let registry = Registry::new(vec![Box::new(Laying)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("one module");
+    let built = build::assemble(
+        (&config, &registry, &Sources::new(".")),
+        (
+            &Refusing,
+            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
+        ),
+        &Cache::none(),
+        &material::Given::new(),
+        &atomos_engine::progress::Silent,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+
+    let said: Vec<&str> = built
+        .warnings
+        .iter()
+        .filter(|warning| warning.id() == "directory-made-for-a-link")
+        .map(|warning| warning.text.as_str())
+        .collect();
+    assert_eq!(
+        said,
+        ["/usr/bin made for dash's /bin/sh: the link /bin names usr/bin, which was not there"]
+    );
+    assert_eq!(built.report.implied.len(), 1, "kept with the report");
+}
+
 #[test]
 fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");

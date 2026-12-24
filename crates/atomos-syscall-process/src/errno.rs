@@ -47,8 +47,9 @@ impl Errno {
     pub const INVAL: Self = Self(libc::EINVAL);
     /// `EIO`: the device failed.
     pub const IO: Self = Self(libc::EIO);
-    /// `EISDIR`: a directory where a file was to be, or a flag an old
-    /// kernel does not know.
+    /// `EISDIR`: a directory where a file was to be opened for writing or
+    /// made -- a name that ends in a slash, given to `O_CREAT` -- or a flag
+    /// an old kernel does not know.
     pub const ISDIR: Self = Self(libc::EISDIR);
     /// `ELOOP`: a symbolic link where none was to be followed, or too many.
     pub const LOOP: Self = Self(libc::ELOOP);
@@ -196,6 +197,7 @@ mod tests {
             (Errno::EXIST, kernel::EEXIST),
             (Errno::INTR, kernel::EINTR),
             (Errno::INVAL, kernel::EINVAL),
+            (Errno::ISDIR, kernel::EISDIR),
             (Errno::LOOP, kernel::ELOOP),
             (Errno::MFILE, kernel::EMFILE),
             (Errno::NAMETOOLONG, kernel::ENAMETOOLONG),

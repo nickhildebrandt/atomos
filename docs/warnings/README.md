@@ -390,6 +390,7 @@ rather than left to answer nothing:
 | [`not-pruned`](not-pruned.md) | the run | A version the publication store no longer keeps could not be taken away | information | -- |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the run | The record was built by an atomos whose tree was not its commit | operational | -- |
 | [`package-unit-disabled`](package-unit-disabled.md) | the run | A package's unit is left disabled: a service runs only through a module | information | -- |
+| [`directory-made-for-a-link`](directory-made-for-a-link.md) | the run | A directory was made where a package's link names nothing | operational | -- |
 | [`write-finished`](write-finished.md) | the run | A write of several files that a crash cut short was finished | information | -- |
 | [`below-image-minimum`](below-image-minimum.md) | the hardware | The machine falls short of its image's minimum | refused | -- |
 | [`secure-boot-not-enforced`](secure-boot-not-enforced.md) | the hardware | Secure Boot does not hold the machine to signed images | refused | -- |

@@ -31,13 +31,20 @@ atomos-config = { features = ["recommended"], workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The kernel's own walk of a path, openat2(2) with RESOLVE_IN_ROOT: the
+# reference a tree's resolution of a path through its links is held to
+# (REQ-ENGINE-4).
+atomos-syscall = { workspace = true }
+# The error numbers that walk answers with.
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The migrations' rules over generated declarations (CONTRIBUTING §7);
 # a module's name, and the closure of a machine's modules, held to their
 # grammar and to a plain fixed point over any registry (§7, §5d rule 41);
-# the presets' property tests (§5d).
+# the presets' property tests (§5d); and the resolution of a path, over
+# trees of every shape a generator makes (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
