@@ -149,13 +149,6 @@ nameserver 127.0.0.1
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/NetworkManager.service.d/20-atomos-keyring.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -336,13 +329,6 @@ WantedBy=unbound.service
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/unbound.service.d/20-atomos-tls.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of unbound.service.
 # Changes here are replaced on the next build; change the configuration instead.

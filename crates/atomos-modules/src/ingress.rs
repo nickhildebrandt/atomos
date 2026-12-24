@@ -105,6 +105,27 @@ use crate::apt::{self, Request};
 use crate::systemd::{self, Capability, Exception, Kind, Network, Restart, Service, User};
 use crate::systemfile::{self, SystemFile};
 
+/// The program loaded, as a check of the boot's assessment (Q-383): its
+/// loader runs in a network namespace of its own and reaches no interface
+/// ([`loader`]), so it needs nothing before it.
+const LOAD_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: UNIT,
+    prerequisites: &[],
+};
+
+/// Every network protected, as a check of the boot's assessment (Q-383):
+/// its own unit orders it after each network's unit and its Kea, which wait
+/// for their interface's device ([`assessing`]) -- a device, never a link
+/// up. Kea started is not Kea serving, and so the check waits today inside
+/// itself: once a second, for up to a minute
+/// ([`atomos_ingress::assessment::PATIENCE`]), for each protected network's
+/// Kea to hold its socket. atomos's own DHCP server in place of Kea ends
+/// that wait (roadmap M21.41). Beyond it, the check needs nothing more.
+const ASSESSMENT_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: ASSESSMENT,
+    prerequisites: &[],
+};
+
 /// The drop-ins that leave a VLAN tag in the frame: one beside each link
 /// file Debian's udev ships that matches a card -- a USB card, then any --
 /// since udev applies the first link file that matches and no other. The
@@ -319,8 +340,8 @@ impl Ingress {
         // The program loaded, and the boot's assessment passed: what a
         // version on trial falls back without.
         let failed = systemd::Failed::declared(step)?;
-        for check in [UNIT, ASSESSMENT] {
-            systemd::boot_critical(build.image, check, failed)?;
+        for check in [LOAD_CHECKED, ASSESSMENT_CHECKED] {
+            systemd::boot_check(build.image, &check, failed)?;
         }
         systemfile::install(
             build.image,
@@ -473,8 +494,9 @@ fn attaching(attachment: &Attachment) -> Service {
 /// with the `bpf` call that opens a pinned table and reads it
 /// ([`Exception::PacketFilterTable`]). A oneshot that stays active: its
 /// failure is the boot's. Run at every boot, so that a missing card is said
-/// at every boot; ordered before `boot-complete.target`, which a version on
-/// trial waits for.
+/// at every boot; a check of `boot-complete.target`, which a version on
+/// trial waits for ([`ASSESSMENT_CHECKED`]), ordered before it by the
+/// check's drop-in.
 fn assessing(attachments: &[Attachment]) -> Service {
     let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
     let mut argv = vec![PROGRAM, "assess"];
@@ -500,7 +522,6 @@ fn assessing(attachments: &[Attachment]) -> Service {
         user: User::Fixed(ACCOUNT.to_owned()),
         wants,
         after,
-        before: vec!["boot-complete.target".to_owned()],
         readable: vec![PINS.to_owned()],
         mounts: vec![PINS.to_owned()],
         limits: systemd::Limits {
@@ -1088,7 +1109,6 @@ mod tests {
             "\nAfter=atomos-ingress.service atomos-ingress@lan.service atomos-kea@lan.service \
              atomos-ingress@voice.service\n",
             "\nWants=atomos-ingress@lan.service atomos-ingress@voice.service\n",
-            "\nBefore=boot-complete.target\n",
             "\nUser=atomos-ingress\n",
             "\nCapabilityBoundingSet=\n",
             "\nRestrictAddressFamilies=none\n",
@@ -1107,9 +1127,17 @@ mod tests {
                 )),
                 "{check} a check of the boot"
             );
-            assert!(image.exists(&format!(
-                "/etc/systemd/system/{check}.d/10-atomos-boot-check.conf"
-            )));
+            // Ordered before the target, and on nothing its units do not
+            // order it after; said where it fails (a machine nobody signs
+            // versions for).
+            assert_eq!(
+                text(&format!(
+                    "/etc/systemd/system/{check}.d/10-atomos-boot-check.conf"
+                ))
+                .split_once("[Unit]\n")
+                .map(|(_, body)| body.to_owned()),
+                Some("Before=boot-complete.target\n".to_owned()),
+            );
         }
     }
 

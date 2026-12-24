@@ -1046,6 +1046,13 @@ pub struct TestParts<'a> {
     /// the ESP, and the machine started again, so that `atomos-init` reads
     /// it there and hands it on as it hands on what Setup staged.
     pub setup: bool,
+    /// Files the test's layer lays over the image, each an absolute path
+    /// and its text, `0644` -- what a scenario stands in for that no configuration
+    /// says: a device that comes late, a file broken in the version on
+    /// trial (decision 0078's checks, each judged on its first start).
+    /// Laid as [`Laid`] files are, after the test's own parts and each
+    /// once; none where a test asks for none.
+    pub laid_over: &'a [(&'a str, &'a str)],
 }
 
 /// A file a test lays over the root at boot ([`tested_laying`]): its
@@ -1928,10 +1935,14 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 /// the time service, beside every authority the machine trusts (Q-150); and
 /// the test's own devices, which the daemon keeps in the machine's tunnels
 /// (Q-251).
+/// And what the test lays over the image besides ([`TestParts::laid_over`]
+/// and [`tested_laying`]'s files, as [`Laid`]).
 ///
 /// # Errors
 ///
-/// [`Error::Initramfs`], which the fixed paths here never meet, and
+/// [`Error::Initramfs`], which the fixed paths here never meet -- nor a
+/// path the test lays over, unless it is laid twice or is one of the
+/// layer's own -- and
 /// [`Error::World`] where OpenSSL could not make the world's authority.
 fn test_layer(
     testd: &[u8],
@@ -2162,6 +2173,14 @@ fn fitted(
         if parts.short { SHORT_PERIODS } else { "" }
     );
     let breakers = text(Section::Breakers)?;
+    // What the test's parts lay over the image, then what its caller lays:
+    // one list, each file once.
+    let mut laying = parts
+        .laid_over
+        .iter()
+        .map(|(path, text)| Laid::file(path, 0o644, text.as_bytes().to_vec()))
+        .collect::<Result<Vec<Laid>, Error>>()?;
+    laying.extend_from_slice(laid);
     let mut layer = test_layer(
         testd.program,
         Testable {
@@ -2171,7 +2190,7 @@ fn fitted(
             breakers,
         },
         (parts.shadow, &testd.fixtures, parts.setup),
-        (parts.aired, update, laid),
+        (parts.aired, update, &laying),
     )?;
     // The test's line over the image's own, where `atomos-init` reads it:
     // the test image's kernel is given the test's line, and held to it.
