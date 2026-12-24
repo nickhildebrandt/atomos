@@ -251,19 +251,15 @@ pub(crate) fn broken_again(
         &breaking,
         &signed_as_built(
             at,
-            &atomos_engine::deliver::tested(
+            &atomos_test_image::tested(
                 &atomos_image::read::image(file)
                     .unwrap_or_else(|why| panic!("the disk: {why}"))
                     .uki,
-                &atomos_engine::deliver::Daemon::alone(
-                    &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-                ),
-                atomos_engine::deliver::TestParts {
-                    shadow: None,
+                &atomos_test_image::fitting::TestFitting {
                     breaking: true,
-                    short: false,
-                    aired: &[],
-                    setup: false,
+                    ..atomos_test_image::fitting::TestFitting::alone(
+                        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+                    )
                 },
             )
             .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
@@ -408,12 +404,11 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
     built(at, &configuration.display().to_string(), false, None);
     let fitted = signed_as_built(
         at,
-        &atomos_engine::deliver::tested(
+        &atomos_test_image::tested(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
-            &atomos_engine::deliver::Daemon::alone(
+            &atomos_test_image::fitting::TestFitting::alone(
                 &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
             ),
-            atomos_engine::deliver::TestParts::default(),
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );

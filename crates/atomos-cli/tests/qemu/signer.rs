@@ -13,7 +13,7 @@
 //! it runs `atomos_modules::signer::install` itself, with its callers'
 //! admissions, on the image's own account files as the build wrote them,
 //! and lays every file that writes over the root at boot
-//! ([`atomos_engine::deliver::Laid`]) -- the signer's account among the
+//! ([`atomos_test_image::fitting::Laid`]) -- the signer's account among the
 //! image's, its admissions, its socket and unit, decision 0065's barrier.
 //! What the test lays of its own: the signer's program, built in the release
 //! profile; its three callers' units, each `atomos-testd ask-signer`; and a
@@ -32,11 +32,11 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use atomos_config::accounts::MACHINE_PIDS;
-use atomos_engine::deliver::{Laid, TestParts};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_signer::admission::{Admission, Admissions};
 use atomos_signer::protocol::Operation;
+use atomos_test_image::fitting::{Laid, TestFitting};
 use atomos_testkit::qemu::workspace;
 
 use crate::{
@@ -216,13 +216,12 @@ fn booted_with_the_signer() -> String {
     let disk = acceptance::building::its_raw_disk(&at);
     let fitted = signed_as_built(
         &at,
-        &atomos_engine::deliver::tested_laying(
+        &atomos_test_image::tested(
             &std::fs::read(output(&at, "efi")).expect("the UKI"),
-            &atomos_engine::deliver::Daemon::alone(
-                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            ),
-            TestParts::default(),
-            &laid_with_the_signer(&at),
+            &TestFitting {
+                laid: &laid_with_the_signer(&at),
+                ..TestFitting::alone(&std::fs::read(shipped("atomos-testd")).expect("the daemon"))
+            },
         )
         .unwrap_or_else(|why| panic!("the image made for the test: {why}")),
     );
