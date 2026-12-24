@@ -613,6 +613,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-console-host",
  "atomos-console-model",
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-dbus",

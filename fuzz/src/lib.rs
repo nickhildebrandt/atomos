@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The one entry point of every fuzz target (CONTRIBUTING.md §7, C-FUZZ-1):
+//! each input runs on a stack of [`STACK_BYTES`], the one fixed small stack
+//! of the fuzz workspace, whoever runs the target -- AFL in its loop, the
+//! `replay` stage, AFL's minimisation, or a person reproducing a crash from
+//! standard input. The harness lowers the process's `RLIMIT_STACK` to it
+//! before anything else, and the input runs on the main thread, whose
+//! stack the kernel grows no further than the limit: a recursion past it
+//! ends the target with `SIGSEGV`, in the children AFL's fork server makes
+//! as in a run by hand, since the limit is the process's own.
+//!
+//! A reader of untrusted input counts its recursion against a bound of its
+//! own (C-DEPTH-1). A recursion outside the bound is found only where the
+//! stack is smaller than what the input can drive the recursion to: on a
+//! main thread of 8 MiB, a template of 10,000 chained `elif` passed AFL,
+//! whose input stops at 1 MB, while it ended a program's worker thread of
+//! 2 MiB with a stack overflow (archreview-r30, r39). On this stack some
+//! 4,000 links end it, a crash AFL saves, while every reader at its bound
+//! passes (measurement 0249).
+//!
+//! The main thread, not a thread of the harness's: a second thread
+//! allocates from an arena of the C library's own, which grows and shrinks
+//! its heap around executions, and cost a reader that allocates much up to
+//! half of AFL's executions (measurement 0249, section 4).
+
+use std::panic::{AssertUnwindSafe, RefUnwindSafe};
+
+use atomos_syscall::process::{Resource, Rlimit, setrlimit};
+
+/// The stack each input runs on, in bytes, the program's arguments and
+/// environment at its top among them: the smallest of the usual sizes on
+/// which every committed input of every target, and each reader's input at
+/// its depth bound, passes in both builds the targets run in -- the
+/// instrumented one AFL runs, and the one the `replay` stage runs, built at
+/// the optimisation level 1 (`fuzz/Cargo.toml`) so that its frames are
+/// near the instrumented build's (measurement 0249: at the bounds 292 KiB
+/// instrumented and 336 KiB replayed at most, the template engine's chain
+/// of a thousand operators; unoptimised, 1,156 KiB). AFL's build needs from
+/// a third less to a quarter more than the replay's, reader by reader, so a
+/// crash AFL saves at the margin is reproduced with AFL's own build.
+pub const STACK_BYTES: usize = 512 << 10;
+
+/// Runs `exercise` over each input, on the fixed stack.
+pub fn run(exercise: fn(&[u8])) {
+    bound(STACK_BYTES);
+    entry(exercise);
+}
+
+/// Runs `exercise` over each input on a stack of `bytes`: the calculator's
+/// alone, until roadmap M0.291's item ends it -- its evaluation's bounds
+/// need about 1 MiB, more than [`STACK_BYTES`], and its program evaluates
+/// on a thread of `atomos_calculator_model::budget::STACK_BYTES`, so its
+/// two targets run on that and no more. The owner table grants it to those
+/// two files, and refuses a third caller (C-FUZZ-1); any other reader whose
+/// recursion needs more inside its bound lowers the bound.
+pub fn run_on(bytes: usize, exercise: fn(&[u8])) {
+    bound(bytes);
+    entry(exercise);
+}
+
+/// Runs `exercise` over each input with what `prepare` made once, on the
+/// fixed stack: a key, a context or a schema made before AFL's fork server
+/// starts, so that no execution pays for it.
+pub fn run_with<S: 'static>(prepare: fn() -> S, exercise: fn(&S, &[u8])) {
+    bound(STACK_BYTES);
+    // A panic aborts under AFL (its hook) and ends the program otherwise;
+    // no state is seen after one.
+    let state = AssertUnwindSafe(prepare());
+    entry(move |data: &[u8]| exercise(&state, data));
+}
+
+/// The process's stack limited to `bytes`, soft and hard, so that nothing
+/// the target runs raises it again; a limit the process may not set ends
+/// it, rather than run an input on another stack.
+fn bound(bytes: usize) {
+    let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
+    let limit = Rlimit {
+        current: Some(bytes),
+        maximum: Some(bytes),
+    };
+    if let Err(error) = setrlimit(Resource::Stack, limit) {
+        eprintln!(
+            "the stack could not be limited to {bytes} bytes: {}",
+            atomos_error::said(&error)
+        );
+        std::process::exit(3);
+    }
+}
+
+/// Under AFL -- `cargo afl build` sets the configuration -- the loop is
+/// AFL's, with its hook that aborts on a panic.
+#[cfg(fuzzing)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the harness is the one caller of AFL's loop, so that every input runs on the fixed stack (C-FUZZ-1, ci/owners.tsv)"
+)]
+fn entry(exercise: impl FnMut(&[u8]) + RefUnwindSafe) {
+    afl::fuzz(true, exercise);
+}
+
+/// Without it, one input from standard input. That is not a fallback: it
+/// is how the `replay` stage runs every committed input and how a crash AFL
+/// found is reproduced, under a debugger and without the fuzzer, on the
+/// same stack:
+///
+/// ```sh
+/// cargo run --manifest-path fuzz/Cargo.toml --bin check_machine < crash
+/// ```
+///
+/// It also means every target is compiled by an ordinary build, so that
+/// none rots into something that no longer builds while no fuzzer runs.
+#[cfg(not(fuzzing))]
+fn entry(mut exercise: impl FnMut(&[u8]) + RefUnwindSafe) {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    if let Err(error) = std::io::stdin().read_to_end(&mut data) {
+        eprintln!(
+            "the input could not be read from standard input: {}",
+            atomos_error::said(&error)
+        );
+        std::process::exit(3);
+    }
+    exercise(&data);
+}

@@ -764,7 +764,13 @@ impl Found {
                     kind: Guid(kind),
                     guid: Guid(guid),
                     first: field(32),
-                    sectors: (field(40) + 1).saturating_sub(field(32)),
+                    // The last sector is the entry's, any 64-bit value: a
+                    // partition through the last one a disk can number
+                    // holds one more than their difference, and one that
+                    // ends before it starts holds none.
+                    sectors: field(40)
+                        .checked_sub(field(32))
+                        .map_or(0, |span| span.saturating_add(1)),
                     name: String::from_utf16_lossy(&units),
                 }
             })
