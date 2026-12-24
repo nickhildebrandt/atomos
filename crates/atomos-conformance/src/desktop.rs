@@ -20,10 +20,10 @@
 
 use crate::{Case, Class, Finding, Rule, Set, Tree, workspace};
 
-/// The rulebook's §23.
-const CONFORMANCE: &str = "R23";
+/// The id of [`CONFORMANCE_RULE`] (decision 0279).
+const CONFORMANCE: &str = "R15.3";
 
-/// The rulebook's R9.5.
+/// The id of [`SHIPPED_RULE`] (decision 0279).
 const SHIPPED: &str = "R9.5";
 
 /// The kit, whose apps the rule finds by their dependency on it.
@@ -287,7 +287,8 @@ const ON_THE_KIT: [(&str, &str); 6] = [
 
 /// The rulebook's §23.
 pub(crate) const CONFORMANCE_RULE: Rule = Rule {
-    paragraph: CONFORMANCE,
+    id: CONFORMANCE,
+    paragraph: "R15.3",
     holds: "every app on the desktop's kit is held to the rulebook by the test kit's \
             conformance call, and Help opens the manual where a desktop session lays it",
     // Positive (decision 0279): every app of the workspace matched to a
@@ -351,6 +352,7 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
 
 /// The rulebook's R9.5.
 pub(crate) const SHIPPED_RULE: Rule = Rule {
+    id: SHIPPED,
     paragraph: SHIPPED,
     holds: "an app that ships no language of its catalogues says why in its port document, \
             and only while it is so",
@@ -478,7 +480,7 @@ mod tests {
                 "crates/atomos-alpha/Cargo.toml:0:0: crates/atomos-alpha is an app on the \
               desktop's kit, and its tests make no atomos_desktop_testkit::conformance::violations \
               call: call it on the app's main window in its window tests, and assert the list \
-              empty -- or the exact departures a later step removes, said beside it (R23)"
+              empty -- or the exact departures a later step removes, said beside it (R15.3)"
             ]
         );
         assert_eq!(
@@ -487,7 +489,7 @@ mod tests {
                 "crates/atomos-desktop-kit/src/help.rs:0:0: the desktop's Help opens the manual at \
               '/usr/share/doc/atomos/html' (atomos-desktop-kit's help::DIRECTORY), and a desktop \
               session lays it at '/usr/share/doc/atomos' (atomos-config's \
-              schema::desktop::MANUAL): name one directory in both (R23)"
+              schema::desktop::MANUAL): name one directory in both (R15.3)"
             ]
         );
     }

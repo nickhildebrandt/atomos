@@ -20,8 +20,8 @@
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The roadmap's row that decided it.
-const PARAGRAPH: &str = "M22.74";
+/// The rule's id (decision 0279).
+const ID: &str = "C-GENERATED-2";
 
 /// The one directory of generated code.
 const HELD: &str = "crates/atomos-wayland-protocols/src/generated/";
@@ -34,7 +34,8 @@ const PLACES: &[&str] = &[CRATES];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "M22.74",
     holds: "generated code is in crates/atomos-wayland-protocols/src/generated/ alone, and is \
             there",
     // Positive (decision 0279): the directories named for generated code
@@ -135,7 +136,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let mut findings = Vec::new();

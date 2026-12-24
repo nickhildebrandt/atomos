@@ -87,11 +87,11 @@ use crate::syntax::{is_rust, lexed};
 use crate::test_code::CRATES;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph of the reports and the texts.
-const PARAGRAPH: &str = "\u{a7}5d rule 39";
+/// The rule's id (decision 0279).
+const ID: &str = "C-ERROR-7";
 
-/// The paragraph of the causes under an error a secret passes through.
-const SECRET_PARAGRAPH: &str = "\u{a7}6 secret causes";
+/// The id of [`SECRET_CAUSES`] (decision 0279).
+const SECRET_ID: &str = "C-ERROR-8";
 
 /// What [`RULE`] reads.
 const PLACES: &[&str] = &[CRATES];
@@ -197,7 +197,8 @@ const LONGEST_PATH: usize = 16;
 
 /// The rule of reports and texts.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 39",
     holds: "every error reported or made text is said whole, by atomos_error::said",
     // Positive (decision 0279): every place an error stops being one is
     // held to the one form, `said`'s, read against the oracle of what a
@@ -306,7 +307,8 @@ const SECRET_CRATE: (&str, &str) = (
 
 /// The rule of the causes under an error a secret passes through.
 pub(crate) const SECRET_CAUSES: Rule = Rule {
-    paragraph: SECRET_PARAGRAPH,
+    id: SECRET_ID,
+    paragraph: "\u{a7}6 secret causes",
     holds: "no error a secret passes through holds a cause of another crate's that could say its input",
     // A security invariant (decision 0279; measurement 0182 counts this
     // part of the check one): no secret reaches the journal through a
@@ -981,7 +983,7 @@ impl Said {
             path: path.to_owned(),
             line: self.line,
             column: self.column,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         }
     }
@@ -1374,7 +1376,7 @@ fn names_at(bounds: &[Bound], offset: usize) -> BTreeSet<&str> {
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
     for (path, bytes) in tree.under(PLACES).filter(|(path, _)| is_rust(path)) {
-        match lexed(path, bytes, PARAGRAPH) {
+        match lexed(path, bytes, ID) {
             Ok((text, tokens)) => findings.extend(
                 Source::of(text, tokens)
                     .said()
@@ -1708,7 +1710,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
     let workspace = match tree
         .file(WORKSPACE)
-        .map(|_| toml_of(tree, WORKSPACE, SECRET_PARAGRAPH))
+        .map(|_| toml_of(tree, WORKSPACE, SECRET_ID))
     {
         Some(Ok(table)) => Some(table),
         Some(Err(finding)) => {
@@ -1726,7 +1728,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
         else {
             continue;
         };
-        let manifest = match toml_of(tree, path, SECRET_PARAGRAPH) {
+        let manifest = match toml_of(tree, path, SECRET_ID) {
             Ok(table) => table,
             Err(finding) => {
                 findings.push(finding);
@@ -1750,7 +1752,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
                     bytes
                         .windows(CREDENTIALS.len())
                         .any(|window| window == CREDENTIALS.as_bytes())
-                        && lexed(file, bytes, SECRET_PARAGRAPH).is_ok_and(|(text, tokens)| {
+                        && lexed(file, bytes, SECRET_ID).is_ok_and(|(text, tokens)| {
                             Source::of(text, tokens).reads_credentials()
                         })
                 })
@@ -1760,7 +1762,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
         };
         let mut read = Vec::new();
         for (file, bytes) in files {
-            match lexed(file, bytes, SECRET_PARAGRAPH) {
+            match lexed(file, bytes, SECRET_ID) {
                 Ok((text, tokens)) => read.push((file, Source::of(text, tokens))),
                 Err(finding) => findings.push(finding),
             }
@@ -1772,7 +1774,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
                 path: (*file).to_owned(),
                 line: cause.line,
                 column: cause.column,
-                rule: SECRET_PARAGRAPH,
+                rule: SECRET_ID,
                 message: format!(
                     "an error of a crate a secret passes through (it {why}) holds a cause of type {}, \
                      whose message may say the input it was handed: say the cause in the error's own \
@@ -1788,7 +1790,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
             path: CRATES.to_owned(),
             line: 0,
             column: 0,
-            rule: SECRET_PARAGRAPH,
+            rule: SECRET_ID,
             message: "holds no crate a secret passes through: the derivation from the manifests \
                       found none, where atomos-secret is one at least -- it read nothing"
                 .to_owned(),
@@ -1805,15 +1807,15 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Form, PARAGRAPH, SECRET_CRATE, SECRET_PARAGRAPH, Shape, Source, check, check_causes,
-        holds_secrets, inherited,
+        Form, ID, SECRET_CRATE, SECRET_ID, Shape, Source, check, check_causes, holds_secrets,
+        inherited,
     };
     use crate::Tree;
     use crate::syntax::lexed;
 
     /// The file `text`, read as the rules read one.
     fn source(text: &str) -> Source {
-        let (text, tokens) = lexed("a.rs", text.as_bytes(), PARAGRAPH).expect("the case lexes");
+        let (text, tokens) = lexed("a.rs", text.as_bytes(), ID).expect("the case lexes");
         Source::of(text, tokens)
     }
 
@@ -2370,7 +2372,7 @@ mod tests {
             .collect();
         assert_eq!(
             all.iter().map(|finding| finding.rule).collect::<Vec<_>>(),
-            [PARAGRAPH, PARAGRAPH, PARAGRAPH, SECRET_PARAGRAPH]
+            [ID, ID, ID, SECRET_ID]
         );
     }
 

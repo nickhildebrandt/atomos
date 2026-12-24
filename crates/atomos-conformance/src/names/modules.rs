@@ -33,8 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{Exceptions, Row};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 19";
+/// The rule's id (decision 0279).
+const ID: &str = "C-NAMES-4";
 
 /// The modules beside the blocks, each with what it holds.
 const LIST: Exceptions = Exceptions {
@@ -75,7 +75,8 @@ const BASE: (&str, &str) = ("crates/atomos-config/src/expectations/base.rs", "")
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 19",
     holds: "a module of one configuration block is named for the block's key, one of no block \
             is on ci/cross-block-modules.tsv, and no two sibling modules differ only by \
             inflection",
@@ -258,7 +259,7 @@ fn unnamed(tree: &Tree, rows: &[Row]) -> Vec<Finding> {
                 path: path.to_owned(),
                 line: 0,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: "is named for no module of schema/: name it for the block's key, as \
                           schema/ does; a module of no one block goes on \
                           ci/cross-block-modules.tsv with what it holds"
@@ -271,7 +272,7 @@ fn unnamed(tree: &Tree, rows: &[Row]) -> Vec<Finding> {
             path: CONFIGURATION.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: "holds no module of coherence/ or expectations/ to read: nothing to read is \
                       no pass"
                 .to_owned(),
@@ -280,7 +281,7 @@ fn unnamed(tree: &Tree, rows: &[Row]) -> Vec<Finding> {
     findings.extend(
         rows.iter()
             .filter(|row| !excepted.contains(row.entry.as_str()))
-            .map(|row| LIST.unused(row, PARAGRAPH)),
+            .map(|row| LIST.unused(row, ID)),
     );
     findings
 }
@@ -340,7 +341,7 @@ fn inflected(tree: &Tree) -> Vec<Finding> {
                     path: directory.clone(),
                     line: 0,
                     column: 0,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "has the modules {other} and {name}, which differ only by inflection: \
                          name each for what it holds, so that the two read as two things"
@@ -354,7 +355,7 @@ fn inflected(tree: &Tree) -> Vec<Finding> {
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (rows, mut findings) = match LIST.rows(tree, PARAGRAPH) {
+    let (rows, mut findings) = match LIST.rows(tree, ID) {
         Ok(listed) => listed,
         Err(absent) => return vec![absent],
     };

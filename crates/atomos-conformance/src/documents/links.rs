@@ -30,12 +30,13 @@ use super::{anchor, missing, read};
 use crate::syntax;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}8";
+/// The rule's id (decision 0279).
+const ID: &str = "C-DOCS-6";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}8",
     holds: "every internal link, anchor, reference and reference definition of every page resolves",
     // The links matched to the tree they name.
     class: Class::Positive,
@@ -225,7 +226,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: path.to_owned(),
             line,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         };
         let Ok(text) = std::str::from_utf8(bytes) else {
@@ -266,7 +267,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     }
     // A tree without a page holds no link the rule could read (D8).
     if pages == 0 {
-        findings.push(missing("*.md", "the links check", PARAGRAPH));
+        findings.push(missing("*.md", "the links check", ID));
     }
     findings
 }

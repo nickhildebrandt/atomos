@@ -39,8 +39,8 @@ use crate::syntax::{self, is_punct, is_rust, lexed, place};
 use crate::unsafety::{streams, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 18";
+/// The rule's id (decision 0279).
+const ID: &str = "C-NAMES-3";
 
 /// Where the Rust files are.
 const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
@@ -54,7 +54,8 @@ const SAID: [&str; 3] = ["shown", "described", "describe"];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 18",
     holds: "a variant's word is fn word(self) -> &'static str and a value's text its Display or \
             said(), under no other name",
     // A rule (measurement 0182): no other name for the word or the text.
@@ -295,12 +296,12 @@ fn misnamed_in(signatures: Vec<((usize, usize), TokenStream)>) -> Vec<((usize, u
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let mut findings: Vec<Finding> = unread(tree, PARAGRAPH).into_iter().collect();
+    let mut findings: Vec<Finding> = unread(tree, ID).into_iter().collect();
     for (path, bytes) in tree.under(PLACES) {
         if !is_rust(path) {
             continue;
         }
-        let tokens = match lexed(path, bytes, PARAGRAPH) {
+        let tokens = match lexed(path, bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(unread) => {
                 findings.push(unread);
@@ -314,7 +315,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         // syn's parser, which reads each signature, recurses on every
         // group and prefix: the file is held to the bounds a rule reads
         // within first, and is a finding past them, before it is given one.
-        if let Err(unread) = syntax::read(path, bytes, PARAGRAPH) {
+        if let Err(unread) = syntax::read(path, bytes, ID) {
             findings.push(unread);
             continue;
         }
@@ -325,7 +326,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line,
                     column,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message,
                 }),
         );
