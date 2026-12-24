@@ -31,6 +31,7 @@ use super::{
 };
 use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
+use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 use crate::schema::networks::Role;
 
 /// Settings that hold on every image, whatever it is for.
@@ -401,6 +402,19 @@ pub const ZED_EXPOSURE: u32 = 25;
 /// 2026-12-23). 1.4 leaves the room a systemd update moving a weight needs,
 /// as the other ceilings do.
 pub const SIZING_EXPOSURE: u32 = 14;
+
+/// The ceiling for the scan service, `atomos-scand` (decision 0224), in
+/// tenths: a unit of atomos's own, written through the unit module and so
+/// under its baseline, scoring 1.4 -- its own account, no capability and no
+/// device, the local networks alone over IP and netlink, in the machine's
+/// network namespace (systemd 257, `systemd-analyze security --offline`,
+/// 2026-12-23). 1.7 leaves the room a systemd update moving a weight needs,
+/// as the other ceilings do, within SC-18's 2.0.
+pub const SCAN_EXPOSURE: u32 = 17;
+
+// SC-18 holds the scan service at 2.0 at most: a ceiling above it would let
+// a unit through that the requirement refuses.
+const _: () = assert!(SCAN_EXPOSURE <= 20);
 
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
@@ -1134,6 +1148,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time-wait.service"),
     unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
+    unprofiled(SCAND_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
@@ -1369,10 +1384,17 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
 /// atomos's own in its place: systemd's own
 /// measure of what each unit may do, held under its ceiling on the running
 /// machine -- and running, which a measure of a unit nothing started would not
-/// say (Q-091).
+/// say (Q-091); or, for one its socket starts, its socket listening, which
+/// starts it at the first connection.
 fn confinement(config: &Config) -> Vec<Expectation> {
+    confinement_of(confined(config))
+}
+
+/// What is claimed of each of `units`, a unit and its ceiling, as
+/// [`confinement`] has it.
+fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
     let mut out = Vec::new();
-    for (unit, ceiling) in confined(config) {
+    for (unit, ceiling) in units {
         let unit = unit.as_str();
         out.push(Expectation {
             breaker: dropped_in(unit, Section::Service, UNCONFINED),
@@ -1397,6 +1419,10 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
         {
+            continue;
+        }
+        if let Some(starting) = started_by(unit) {
+            out.extend(listening(&starting));
             continue;
         }
         out.push(Expectation {
@@ -1525,6 +1551,95 @@ fn once(unit: &str) -> bool {
         || unit.starts_with("atomos-ingress@")
 }
 
+/// A socket that starts a unit held under a ceiling, at its first
+/// connection: the unit runs only while it is asked, and ends once nobody
+/// asked for a while. Its own unit has the unit's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Starting {
+    /// The unit it starts, a service.
+    unit: &'static str,
+    /// Where it listens.
+    path: &'static str,
+    /// Its type, as `systemctl show` names it: `Stream`.
+    kind: &'static str,
+}
+
+impl Starting {
+    /// Its own unit: the service's name, a socket.
+    fn socket(&self) -> String {
+        format!("{}.socket", self.unit.trim_end_matches(".service"))
+    }
+}
+
+/// Every unit held under a ceiling that its socket starts: the scan
+/// service, whose socket is a stream (decision 0224).
+const STARTED_BY_A_SOCKET: [Starting; 1] = [Starting {
+    unit: SCAND_UNIT,
+    path: SCAND_SOCKET,
+    kind: "Stream",
+}];
+
+/// The socket that starts `unit`, where a socket does.
+fn started_by(unit: &str) -> Option<Starting> {
+    STARTED_BY_A_SOCKET
+        .into_iter()
+        .find(|starting| starting.unit == unit)
+}
+
+/// That `starting`'s socket is active, and listens where it is to, as its
+/// type: what is claimed of a unit its socket starts on a running machine,
+/// where the unit itself runs only while it is asked -- two claims, each
+/// naming the one property it holds, and neither a shell.
+fn listening(starting: &Starting) -> [Expectation; 2] {
+    let socket = starting.socket();
+    let named = quoted(&socket);
+    let shown = |property: &str| {
+        vec![
+            "systemctl".to_owned(),
+            "show".to_owned(),
+            format!("--property={property}"),
+            socket.clone(),
+        ]
+    };
+    [
+        Expectation {
+            // The socket stopped, which nothing then starts the unit by.
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {named}"),
+                mends: format!("systemctl start {named}"),
+            },
+            id: format!("hardening:listening/{socket}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            // Active: listening while nothing asks, running while the unit
+            // it started serves. `ActiveState=active` rather than
+            // `is-active`: the word is inside "inactive".
+            check: Check::CommandOutputContains {
+                argv: shown("ActiveState"),
+                needle: "ActiveState=active".to_owned(),
+            },
+        },
+        Expectation {
+            // Its listening said elsewhere: what systemd shows of the
+            // socket after a reload is the unit as it now reads.
+            breaker: dropped_in(
+                &socket,
+                Section::Socket,
+                &format!("ListenStream=\nListenStream={}.elsewhere\n", starting.path),
+            ),
+            id: format!("hardening:listening_at/{socket}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            // Where, as systemd shows a socket's `Listen=`: the path, and
+            // its type in parentheses (systemd 257).
+            check: Check::CommandOutputContains {
+                argv: shown("Listen"),
+                needle: format!("Listen={} ({})", starting.path, starting.kind),
+            },
+        },
+    ]
+}
+
 /// The time service's units on a machine of `config` and their ceilings
 /// (decision 0207): its steerer and synchronising process, and the journal's
 /// retention by the clock it set (decision 0295), everywhere; its wait where
@@ -1623,23 +1738,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));
     }
-    // And the radio's supplicant, which a radio brings and Debian starts on
-    // every boot, a WLAN to join or not.
-    if config
-        .hardware
-        .iter()
-        .any(|driver| driver.value == crate::schema::hardware::Hardware::Wifi)
-    {
-        daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
-    }
-    // And Bluetooth's daemon, which starts when a controller appears.
-    if config
-        .hardware
-        .iter()
-        .any(|driver| driver.value == crate::schema::hardware::Hardware::Bluetooth)
-    {
-        daemons.push((BLUETOOTH.to_owned(), BLUETOOTH_EXPOSURE));
-    }
+    daemons.extend(radios(config));
     // The resolver, wherever the machine runs one: for the networks it
     // serves, or to ask what its `dns` block names (Q-053).
     if matches!(
@@ -1669,6 +1768,32 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
     }
     daemons.extend(sizing(config));
+    // And the scan service, where the machine runs it (decision 0224).
+    daemons.extend(scan_service(crate::schema::desktop::scans(config)));
+    daemons
+}
+
+/// The scan service's unit and its ceiling, where the machine `runs` it
+/// ([`crate::schema::desktop::scans`]).
+fn scan_service(runs: bool) -> Option<(String, u32)> {
+    runs.then(|| (SCAND_UNIT.to_owned(), SCAN_EXPOSURE))
+}
+
+/// The daemons of the radios `config` declares, each with its ceiling: the
+/// supplicant, which a Wi-Fi radio brings and Debian starts on every boot, a
+/// WLAN to join or not, and Bluetooth's daemon, which starts when a
+/// controller appears.
+fn radios(config: &Config) -> Vec<(String, u32)> {
+    use crate::schema::hardware::Hardware;
+
+    let declared = |radio: Hardware| config.hardware.iter().any(|driver| driver.value == radio);
+    let mut daemons = Vec::new();
+    if declared(Hardware::Wifi) {
+        daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
+    }
+    if declared(Hardware::Bluetooth) {
+        daemons.push((BLUETOOTH.to_owned(), BLUETOOTH_EXPOSURE));
+    }
     daemons
 }
 
@@ -2546,7 +2671,10 @@ pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
 mod tests {
     use proptest::prelude::*;
 
-    use super::{A_32_BIT_PROGRAM, UNHELD, pattern_matches};
+    use super::{
+        A_32_BIT_PROGRAM, Breaker, Check, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
+        scan_service,
+    };
 
     /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
     /// Gregorian calendar, as `date` counts it); none for what is no date.
@@ -2786,5 +2914,102 @@ mod tests {
         assert_eq!((bytes[4], bytes[5], bytes[16], bytes[18]), (1, 1, 2, 3));
         // mov eax, 1; xor ebx, ebx; int 0x80: exit(0).
         assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
+    }
+
+    /// Requirement: where the machine runs it, the scan service is measured
+    /// under its ceiling, within SC-18's 2.0, and -- started by its socket,
+    /// never at boot -- claimed by its socket listening at its path as a
+    /// stream, never by running; where it does not, nothing of it is
+    /// claimed (decision 0224, roadmap M22.96). Technique: equivalence
+    /// partitioning, a machine that runs it and one that does not; the two
+    /// properties of its socket, each its own claim. Oracle:
+    /// systemd-analyze(1)'s `security --threshold=` in tenths, and the
+    /// `Listen=` and `ActiveState=` systemd shows of a socket unit (systemd
+    /// 257: `<path> (Stream)`, and `active` while it listens or the unit it
+    /// started runs).
+    #[test]
+    fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
+        assert_eq!(scan_service(false), None);
+        let claims = confinement_of(scan_service(true).into_iter().collect());
+        let claim = |id: &str| {
+            claims
+                .iter()
+                .find(|claim| claim.id == id)
+                .unwrap_or_else(|| panic!("{id} claimed"))
+        };
+        assert_eq!(
+            claim("hardening:confined/atomos-scand.service").check,
+            Check::CommandSucceeds {
+                argv: [
+                    "systemd-analyze",
+                    "security",
+                    &format!("--threshold={SCAN_EXPOSURE}"),
+                    "atomos-scand.service",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            }
+        );
+        assert!(
+            !claims
+                .iter()
+                .any(|claim| claim.id == "hardening:running/atomos-scand.service"),
+            "started by its socket, and not at boot"
+        );
+        let listening = claim("hardening:listening/atomos-scand.socket");
+        assert_eq!(
+            listening.check,
+            Check::CommandOutputContains {
+                argv: [
+                    "systemctl",
+                    "show",
+                    "--property=ActiveState",
+                    "atomos-scand.socket"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: "ActiveState=active".to_owned(),
+            }
+        );
+        assert_eq!(
+            listening.breaker,
+            Breaker::Commands {
+                breaks: "systemctl stop 'atomos-scand.socket'".to_owned(),
+                mends: "systemctl start 'atomos-scand.socket'".to_owned(),
+            }
+        );
+        let at = claim("hardening:listening_at/atomos-scand.socket");
+        assert_eq!(
+            at.check,
+            Check::CommandOutputContains {
+                argv: [
+                    "systemctl",
+                    "show",
+                    "--property=Listen",
+                    "atomos-scand.socket"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
+            }
+        );
+        let Breaker::Commands { breaks, mends } = &at.breaker else {
+            panic!("{:?}", at.breaker);
+        };
+        assert!(
+            breaks.contains(
+                "[Socket]\nListenStream=\nListenStream=/run/atomos-scand/de.ts13.atomos.Scanner.elsewhere\n"
+            ) && breaks.ends_with("systemctl daemon-reload"),
+            "{breaks}"
+        );
+        assert!(mends.ends_with("systemctl daemon-reload"), "{mends}");
+        // Neither claim of the socket is a shell's.
+        for claim in [listening, at] {
+            assert!(
+                matches!(&claim.check, Check::CommandOutputContains { argv, .. } if argv[0] == "systemctl"),
+                "{}",
+                claim.id
+            );
+        }
     }
 }

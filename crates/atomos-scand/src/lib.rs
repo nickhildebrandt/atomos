@@ -3,7 +3,16 @@
 //! The atomos scan service (decision 0224): the one owner of every scanner
 //! the machine reaches, serving the desktop's apps over Varlink as
 //! `de.ts13.atomos.Scanner`. The program is `src/main.rs`; this library holds
-//! what its tests and the fuzz target `read_scanner_call` must link.
+//! what its tests and the fuzz target `read_scanner_call` must link, and
+//! what atomos-modules reads to write the service's unit and the
+//! firewall's opening for its browse: the local networks and multicast DNS
+//! groups it reaches ([`found::LOCAL_NETWORKS`], [`found::MDNS_GROUPS`],
+//! of [`found::Prefix`] and [`found::Group`]) and the most threads it runs
+//! ([`serving::MOST_THREADS`]) -- one source for each, so that the unit
+//! holds the program to what the program does -- and, in its tests, where
+//! the program and its socket are ([`serving::PROGRAM`],
+//! [`serving::SOCKET`]), which the configuration's own names are held
+//! equal to.
 //!
 //! - [`interface`]: the interface's description, and a call read into the
 //!   request it is, every parameter held to its type and bound.

@@ -17,8 +17,10 @@
 //! (M12.1), and its time from the kernel's start to the compositor serving
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
-//! session bus reads (decision 0242); and the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289).
+//! session bus reads (decision 0242); the pointer on a virtio GPU's
+//! cursor plane, moved without a frame (decision 0289); and the scan
+//! service finding ten scanners behind the machine, scanning, cancelling
+//! and outliving a lost network (decision 0224, roadmap M22.96).
 
 use std::path::Path;
 use std::time::Duration;
@@ -202,6 +204,69 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+}
+
+#[test]
+fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost_network() {
+    // Roadmap M22.96, decision 0224; desktop-quality SC-2, SC-7, SC-8,
+    // SC-17. Technique: scenario with fault injection, on a network of the
+    // test's own behind the machine -- ten eSCL scanners over TLS answering
+    // multicast DNS, stood up by atomos-testd in a namespace at the far end
+    // of a virtual wire -- and `ada` asking the scan service as an app does.
+    // Oracles: the scanners' own word, each moment the guest's monotonic
+    // clock as the program that saw it says it -- the ten listed in every
+    // one of twenty listings, each scanner answering each legacy unicast
+    // query from its own address; the key the service names the one the
+    // scanner shows; a page read whole, byte for byte the scanner's; the
+    // app's going followed first by the job's DELETE, the delay measured,
+    // and the scanner of one job at a time taking the next; the wire cut
+    // mid-page ending the scan as Unreachable after the loss and within
+    // the 10 s its connection keeps, and the ten listed again once it is
+    // back; a scanner moved to another address, key and UUID kept, scanned
+    // from with no listing between, the service saying where it found it;
+    // no UDP socket of the service's own process nor one listening on TCP
+    // right after a listing, its Varlink socket found so (the control); and
+    // the service gone a minute after its last connection, not before; and
+    // the build's record of the image, its programs exactly those its roots
+    // reach, the scan service among them once the Desktop root takes it --
+    // the test daemon and the scanners it serves the test image's alone.
+    // Until it does (roadmap M22.130: not carried until block 02-scanaddress
+    // holds its reach to the scanners a browse found), the record without
+    // it and the desktop with no unit, socket or account of it, and the
+    // scenario not run: it is the test 02-scanaddress turns the service on
+    // with.
+    use acceptance::alarms::a_desktop_to_log_in_to;
+    use acceptance::scanners::{
+        a_key_is_confirmed_as_the_scanner_shows_it, a_network_lost_mid_page_ends_the_scan,
+        a_page_is_scanned_whole, a_scan_ended_by_its_app_cancels_its_job,
+        a_scanner_that_moved_is_found_again, no_listener_of_the_service_is_left,
+        no_scan_service_is_there, scans, ten_scanners_are_listed, ten_scanners_behind,
+        the_image_lays_what_its_roots_reach, the_service_ends_when_idle, the_service_s_journal,
+    };
+
+    let at = workspace();
+    let desktop = a_desktop_to_log_in_to(&at);
+    the_image_lays_what_its_roots_reach(&at);
+    // Until block 02-scanaddress holds its reach to the scanners found and
+    // carries it (roadmap M22.130), the desktop has nothing of the scan
+    // service, and the scanners are not stood up.
+    if !scans() {
+        no_scan_service_is_there(&desktop);
+        return;
+    }
+    let mut network = ten_scanners_behind(&desktop);
+    ten_scanners_are_listed(&desktop, &network);
+    for index in 1..=3 {
+        a_key_is_confirmed_as_the_scanner_shows_it(&desktop, &network, index);
+    }
+    a_page_is_scanned_whole(&desktop, &network);
+    a_scan_ended_by_its_app_cancels_its_job(&desktop, &network);
+    a_network_lost_mid_page_ends_the_scan(&desktop, &mut network);
+    a_scanner_that_moved_is_found_again(&desktop, &mut network);
+    let last = no_listener_of_the_service_is_left(&desktop);
+    the_service_ends_when_idle(&desktop, last);
+    the_service_s_journal(&desktop);
+    network.ended();
 }
 
 #[test]

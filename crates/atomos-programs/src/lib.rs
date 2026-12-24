@@ -168,9 +168,10 @@ pub struct Program {
     /// The kinds of data it carries beside its binary, in [`Datum::ALL`]'s
     /// order.
     pub data: &'static [Datum],
-    /// Whether it is a service of the atomos Desktop's session, which the
-    /// Desktop root takes whatever app is chosen.
-    pub session: bool,
+    /// Whether the atomos Desktop root takes it whatever app is chosen: a
+    /// service of the person's session (the compositor), or one of the
+    /// machine's that the session's apps ask (the scan service).
+    pub desktop: bool,
     /// The programs it needs where it is carried: the helpers it starts and
     /// the services it asks -- its need edges.
     pub needs: &'static [&'static Program],
@@ -266,8 +267,8 @@ pub fn closure<'a>(roots: impl IntoIterator<Item = &'a Program>) -> Vec<&'static
         .collect()
 }
 
-/// What the atomos Desktop root takes: its session's services and every
-/// app an image carries, with everything each needs. Every app is chosen
+/// What the atomos Desktop root takes: the services it takes whatever app
+/// is chosen ([`Program::desktop`]) and every app an image carries, with everything each needs. Every app is chosen
 /// until the desktop's choice exists (roadmap row of 03-desktopblocks); the
 /// choice narrows the apps, never the services.
 #[must_use]
@@ -275,7 +276,7 @@ pub fn desktop() -> Vec<&'static Program> {
     closure(
         PROGRAMS
             .iter()
-            .filter(|program| program.carried && (program.session || program.role == Role::App)),
+            .filter(|program| program.carried && (program.desktop || program.role == Role::App)),
     )
 }
 
@@ -305,7 +306,7 @@ mod tests {
         path: "/usr/lib/atomos/atomos-example",
         identifier: Some("de.ts13.atomos.Example"),
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
-        session: true,
+        desktop: true,
         needs: &[],
         carried: true,
         profile: "release",

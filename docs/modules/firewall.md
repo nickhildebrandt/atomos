@@ -372,6 +372,7 @@ The baseline, and why each line is in it:
 | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 | `ip saddr { 127.0.0.0/8, 224.0.0.0/3 } drop`, in `early`, after its own `iif lo accept` | The loopback's addresses come from the loopback and from nowhere else — CIS's anti-spoofing rule — and multicast, the reserved block and the limited broadcast are never a source. Linux drops such a packet by itself only while nothing has set `route_localnet`, as kube-proxy once did (CVE-2020-8558), and only after the connection tracker looked it up. Before the tracker, it holds for what crosses the machine as for what reaches it |
 | No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule. One exception, on an end of a project's link between sites (Q-274): the other end's echo through the link, from its address there to this end's, which is how either asks whether the link carries |
+| The scan service's browse, where the machine runs the service (a desktop, once the Desktop root takes it, roadmap M22.130) | Its answers let in, and nothing else of multicast DNS ([decision 0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)). The service asks the groups `224.0.0.251` and `ff02::fb` from a port of its own, and each responder answers by unicast from its own address to that port (RFC 6762 section 6.7) -- an answer the connection tracker ties to no question, since the question went to a group, and which the input chain's policy would drop. So the output chain keeps the address and port a question of the service's account went out from -- `meta skuid "atomos-scand" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }`, the account by its name, which nftables reads as a uid from the image's account database as the ruleset loads -- for the browse's window, 1.5 s, and the input chain lets in what comes to them from port 5353 of the local networks alone: `udp sport 5353 ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 } ip daddr . udp dport @scans.asked accept`, and the same over IPv6 from `fc00::/7` and `fe80::/10`. The networks and the groups are the service's own lists, the port and the window multicast DNS's crate's. Not by the socket's control group (`socket cgroupv2`): nftables resolves the group's path to its number as the ruleset loads, when the service its socket starts has no group yet -- `cgroupv2 path fails`, and the whole ruleset with it (nftables 1.1.3, 2026-12-23) -- and a group made again at the next start is another number. Each set holds 240 elements, twice the addresses and ports a process's browses can ask from before the kernel collects what expired, every ten seconds -- one at most for each datagram of queries, of which they send ten a second at most |
 | A link between sites | Its port on the exposed network, as an access's; between each network the end provides and the link, what is addressed to the other site's networks out, and what comes from them in -- nothing is translated on the way, so each site sees the other's addresses; the link's tunnel asked together with the network whose address it has, as a tunnel beside a wire is |
 
 And what the rest of the ruleset holds to:
@@ -602,7 +603,11 @@ the input hook, a set looked up
 on an arriving packet's way that a rule writes (the ways out's learnt
 addresses are looked up on the output hook, which no arriving packet
 meets). The module writes none of these; a template change that
-did would stop the build until the proof models it.
+did would stop the build until the proof models it. The scan service's browse is
+one: its sets hold an address and a port (`type ipv4_addr . inet_service`),
+and the output hook writes what the input hook looks up. It is written
+only where the machine runs the service, which none does before roadmap
+M22.130 teaches the proof both (decision 0224).
 
 A refusal names the property, what breaks it, one packet that does, the
 rule that decided its fate -- its line in `/etc/nftables.conf`, its text
@@ -691,20 +696,26 @@ one, and organised by what can go wrong quietly:
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; a route names its two networks' interfaces and nothing inside them |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and by the IPv6 address -- from the internet by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; a route's rate is one named limit each way, which every rule of its entry shares; a network's rate is one named limit each way over every route from it, its tunnel's peers in it too, beside the route's own; a route with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have the same ceilings, in one table, but a network's that says its own, counted in its own sets by the interfaces it arrives on and left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
-| Refusals | A step missing one of its sixteen template slots is refused by name, and so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the ruleset goes is refused naming the file |
+| Browse | Where the machine runs the scan service, its browse asked by its account in the output chain and its answers let in from port 5353 of the local networks in the input chain, after the tracker's own; nothing of port 5353 on a machine without a desktop; each set holding twice every address and port a process's browses can ask from until it is collected; and, through the desktop machine's ruleset between two network namespaces (`tests/fixtures/firewall/browse.sh`), over IPv4 from a private address and over IPv6 from a link-local one, a responder's unicast answer reaching the port the account asked from and a datagram from port 5353 to a port nothing asked from dropped -- and the answer dropped too where another account asked |
+| Refusals | A step missing any one of its template slots is refused by name, and so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: thirteen rulesets — a machine that serves nothing, one that serves a
+oracle: fourteen rulesets — a machine that serves nothing, one that serves a
 network, one reached over SSH from the network it serves, a gateway with a
 WireGuard network of its own, a router whose private network WireGuard peers
 join, a router with ports, a limit and translation, the same with its way out
 a PPPoE session, with byte rates held each way apart, with a rate held one way
 and the other left out, with a route that names no port, with a network's
 rate and ceilings of its own, the same beside a wire WireGuard peers join,
-and an end of a link between sites — each put through `nft --check` in a user and network namespace
-of its own. The `mechanism` stage runs it, together
-with the claims oracle below.
+an end of a link between sites, and a desktop machine — each put
+through `nft --check` in a user and network namespace of its own. The
+`mechanism` stage runs it, together with the claims oracle below, and
+the module's own `the_scan_service_s_browse_is_answered_through_the_ruleset`,
+which loads a desktop's ruleset with the scan service's browse in it --
+as the plan writes it where the machine runs the service -- and its
+account read from a database bound over the host's `/etc/passwd` in a
+mount namespace of its own.
 
 `crates/atomos-modules/tests/filtering.rs` holds what is decided before
 the connection tracker: the proxied ports with their segment sizes, their

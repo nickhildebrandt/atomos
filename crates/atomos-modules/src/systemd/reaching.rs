@@ -3,6 +3,10 @@
 //! What a unit reaches of the network (§12b): the network a service is
 //! given, and the address families it may open a socket in.
 
+use std::fmt::Write as _;
+
+use atomos_scand::found::{Group, Prefix};
+
 use super::Service;
 
 /// What a service may reach.
@@ -35,12 +39,30 @@ pub enum Network {
     /// reaches, which are IPv4 alone (Q-570), and what a resolver is, which
     /// asks and answers over IPv4. No IPv6, and no packet socket.
     Ipv4,
+    /// The local networks alone, over IPv4 and IPv6: the machine's network
+    /// namespace, local sockets and IP's, every address held by the kernel
+    /// to `networks` and `groups` (`IPAddressDeny=any`, `IPAddressAllow=`
+    /// both, systemd.resource-control(5)) -- what a client of the devices
+    /// on the machine's own networks is, which a browse by multicast finds:
+    /// the scan service (decision 0224). Never the internet, and never
+    /// this machine's own loopback.
+    Local {
+        /// The local networks it may reach, each a prefix, which the type
+        /// holds to one systemd reads as it is written: `192.168.0.0/16`.
+        networks: &'static [Prefix],
+        /// The multicast groups it sends to: those a browse asks at,
+        /// `224.0.0.251`.
+        groups: &'static [Group],
+    },
 }
 
 impl Network {
     /// Whether it reaches anything over IP.
     pub(super) fn reaches_ip(self) -> bool {
-        matches!(self, Self::Internet | Self::Link | Self::Ipv4)
+        matches!(
+            self,
+            Self::Internet | Self::Link | Self::Ipv4 | Self::Local { .. }
+        )
     }
 
     /// The address families a service may open a socket in.
@@ -50,7 +72,7 @@ impl Network {
             // directive allows every family, and so would an empty one.
             Self::None | Self::Interfaces => "none",
             Self::Unix => "AF_UNIX",
-            Self::Internet => "AF_UNIX AF_INET AF_INET6",
+            Self::Internet | Self::Local { .. } => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
             Self::Ipv4 => "AF_UNIX AF_INET",
@@ -82,4 +104,36 @@ pub(super) fn families(service: &Service) -> String {
         }
     }
     families.join(" ")
+}
+
+/// What `service` may reach, as its unit says it: its network namespace,
+/// the addresses it may reach over IP, and the families it may open a
+/// socket in.
+pub(super) fn reach(out: &mut String, service: &Service) {
+    // A network namespace of its own for one that reaches no network, and
+    // for one that reaches local sockets alone: a socket bound to a path is
+    // reached across it, as a database's is.
+    if matches!(service.network, Network::None | Network::Unix) {
+        let _ = writeln!(out, "PrivateNetwork=yes");
+    }
+    // And no address at all, for one that opens no socket of IP's: said
+    // where systemd scores it, and held by the kernel for every socket the
+    // service opens itself. Not for one socket activation hands it, which
+    // the socket unit's own list governs (systemd.resource-control(5)).
+    // For one held to the local networks, every address but theirs and its
+    // groups': the kernel compares a packet it sends with its destination,
+    // one it is sent with its source, so an answer to a browse by multicast
+    // comes back from a device's own address on those networks.
+    if let Network::Local { networks, groups } = service.network {
+        let _ = writeln!(out, "IPAddressDeny=any");
+        let allowed: Vec<String> = networks
+            .iter()
+            .map(ToString::to_string)
+            .chain(groups.iter().map(ToString::to_string))
+            .collect();
+        let _ = writeln!(out, "IPAddressAllow={}", allowed.join(" "));
+    } else if !service.network.reaches_ip() {
+        let _ = writeln!(out, "IPAddressDeny=any");
+    }
+    let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));
 }

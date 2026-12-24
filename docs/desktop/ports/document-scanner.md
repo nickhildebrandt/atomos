@@ -323,7 +323,7 @@ Upstream has no tests. The port's:
   request held to the service's own reader of a call (`reply.rs`); every
   error of the client said as what to do (`advice.rs`). `service.rs` runs
   **the real scan service** -- `atomos_scand` answering on a socket of the test's, scanning
-  from the eSCL scanners of `atomos_testkit::escl` -- through the listing, a
+  from the eSCL scanners of `atomos_escl_simulator` -- through the listing, a
   key refused until it is confirmed, a page from the platen, every page of a
   duplex feeder, a scan stopped from another thread, and a scanner's state
   said as advice; and a service of the test's own that answers as no

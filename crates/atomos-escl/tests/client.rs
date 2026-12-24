@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The client against the eSCL simulator (`atomos_testkit::escl`), over
+//! The client against the eSCL simulator (`atomos_escl_simulator`), over
 //! HTTP and over TLS: documents read, jobs started, pages streamed and
 //! cancelled -- and each fault real devices show met as SC-22 says, each
 //! quirk's scenario failing without it and passing with it (SC-23).
@@ -19,7 +19,7 @@ use atomos_escl::condition::Condition;
 use atomos_escl::quirks::{self, Quirks};
 use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
-use atomos_testkit::escl::{self as simulator, Device, Faults};
+use atomos_escl_simulator::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::NextTimeout;
@@ -177,7 +177,7 @@ fn said<T>(result: Result<T, Error>) -> T {
 /// `simulated` with `faults`, a job started on it, and the client that
 /// started it.
 fn started(device: Device, faults: Faults, quirks: Quirks) -> (simulator::Scanner, Scanner, Job) {
-    let simulated = simulator::Scanner::start(device, faults);
+    let simulated = simulator::Scanner::start(device, faults).expect("a scanner");
     let scanner = client(&simulated, quirks);
     let job = said(scanner.start(&settings(Input::Platen), &endless()));
     (simulated, scanner, job)
@@ -193,7 +193,8 @@ fn the_client_is_shared_between_threads() {
 
 #[test]
 fn a_scanners_documents_are_read_over_http() {
-    let simulated = simulator::Scanner::start(Device::lide_400(), Faults::default());
+    let simulated =
+        simulator::Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
     let scanner = client(&simulated, Quirks::default());
     let capabilities = said(scanner.capabilities(&endless()));
     assert_eq!(capabilities.make_and_model, "Canon LiDE 400");
@@ -212,7 +213,8 @@ fn a_scanners_documents_are_read_over_http() {
 #[test]
 fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
     let mut simulated =
-        simulator::Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+        simulator::Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
+            .expect("a scanner");
     let pinned = simulated.certificate().to_owned();
     let trusting = || {
         atomos_https::agent_trusting_only(ureq::Agent::config_builder(), &pinned)
@@ -221,7 +223,7 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
     let scanner = Scanner::new(trusting(), &simulated.base());
     assert!(simulated.base().starts_with("https://localhost:"));
     assert_eq!(said(scanner.capabilities(&endless())).version, "2.63");
-    simulated.presenting_another();
+    simulated.presenting_another().expect("another certificate");
     let fooled = Scanner::new(trusting(), &simulated.base());
     let error = fooled.capabilities(&endless()).expect_err("an impostor");
     assert!(
@@ -237,7 +239,8 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
     let simulated = simulator::Scanner::start(
         Device::lide_400().with_capabilities(&vec![b' '; 1024 * 1024 + 1]),
         Faults::default(),
-    );
+    )
+    .expect("a scanner");
     let scanner = client(&simulated, Quirks::default());
     assert!(matches!(
         scanner.capabilities(&endless()),
@@ -251,7 +254,8 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
     let other = simulator::Scanner::start(
         Device::lide_400().with_capabilities(b"<other/>"),
         Faults::default(),
-    );
+    )
+    .expect("a scanner");
     let error = client(&other, Quirks::default())
         .capabilities(&endless())
         .expect_err("no capabilities");
@@ -290,7 +294,8 @@ fn a_document_not_ready_is_asked_for_again_ten_times() {
                 unavailable_before_document: unavailable,
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         let patience = endless();
         let result = client(&simulated, Quirks::default()).capabilities(&patience);
         if read {
@@ -307,7 +312,8 @@ fn a_document_not_ready_is_asked_for_again_ten_times() {
             unavailable_before_document: 1,
             ..Faults::default()
         },
-    );
+    )
+    .expect("a scanner");
     assert!(matches!(
         client(&simulated, Quirks::default()).status(&Counted::until(0)),
         Err(Error::Cancelled)
@@ -326,8 +332,9 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
         };
         let simulated = if tls {
             simulator::Scanner::start_tls(Device::lide_400(), silent, "localhost")
+                .expect("a scanner")
         } else {
-            simulator::Scanner::start(Device::lide_400(), silent)
+            simulator::Scanner::start(Device::lide_400(), silent).expect("a scanner")
         };
         let agent = if tls {
             atomos_https::agent_trusting_only(
@@ -356,7 +363,8 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
 
 #[test]
 fn a_job_is_started_with_its_settings_and_found_at_its_location() {
-    let simulated = simulator::Scanner::start(Device::lide_400(), Faults::default());
+    let simulated =
+        simulator::Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
     let scanner = client(&simulated, Quirks::default());
     let job = said(scanner.start(&settings(Input::Platen), &endless()));
     assert_eq!(job.location(), format!("{}/ScanJobs/1", simulated.base()));
@@ -369,7 +377,8 @@ fn a_job_is_started_with_its_settings_and_found_at_its_location() {
             location: Some("http://192.0.2.1:9/eSCL/ScanJobs/1/".to_owned()),
             ..Faults::default()
         },
-    );
+    )
+    .expect("a scanner");
     let scanner = client(&elsewhere, Quirks::default());
     let job = said(scanner.start(&settings(Input::Platen), &endless()));
     assert_eq!(job.location(), format!("{}/ScanJobs/1", elsewhere.base()));
@@ -381,7 +390,8 @@ fn a_job_is_started_with_its_settings_and_found_at_its_location() {
             location: Some(String::new()),
             ..Faults::default()
         },
-    );
+    )
+    .expect("a scanner");
     assert!(matches!(
         client(&nowhere, Quirks::default()).start(&settings(Input::Platen), &endless()),
         Err(Error::Malformed(Malformed::Location))
@@ -402,7 +412,8 @@ fn a_job_refused_as_unavailable_is_asked_again_ten_times() {
                 unavailable_before_job: unavailable,
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         let patience = endless();
         let result =
             client(&simulated, Quirks::default()).start(&settings(Input::Platen), &patience);
@@ -421,7 +432,7 @@ fn a_busy_scanner_is_said_as_the_condition_its_status_shows() {
         busy: true,
         ..Faults::default()
     };
-    let simulated = simulator::Scanner::start(Device::lide_400(), busy.clone());
+    let simulated = simulator::Scanner::start(Device::lide_400(), busy.clone()).expect("a scanner");
     let error = client(&simulated, Quirks::default())
         .start(&settings(Input::Platen), &endless())
         .expect_err("busy");
@@ -435,7 +446,8 @@ fn a_busy_scanner_is_said_as_the_condition_its_status_shows() {
         Some("GET /eSCL/ScannerStatus"),
         "the status read after the last refusal"
     );
-    let empty = simulator::Scanner::start(Device::lide_400().with_feeder("ScannerAdfEmpty"), busy);
+    let empty = simulator::Scanner::start(Device::lide_400().with_feeder("ScannerAdfEmpty"), busy)
+        .expect("a scanner");
     assert!(matches!(
         client(&empty, Quirks::default()).start(&settings(Input::Feeder), &endless()),
         Err(Error::Condition(Condition::FeederEmpty))
@@ -451,7 +463,8 @@ fn a_cancel_while_a_request_waits_to_be_made_again_ends_it() {
             unavailable_before_page: 1,
             ..Faults::default()
         },
-    );
+    )
+    .expect("a scanner");
     let scanner = client(&simulated, Quirks::default());
     let cancelling = Counted::until(0);
     assert!(matches!(
@@ -612,6 +625,7 @@ fn every_request_after_the_capabilities_names_localhost_where_the_quirk_says_so(
                 ..Faults::default()
             },
         )
+        .expect("a scanner")
     };
     // Without the quirk the job names the scanner's address, and is refused
     // every time: the scenario fails.
@@ -667,6 +681,7 @@ fn every_request_after_the_capabilities_names_the_port_where_the_quirk_says_so()
                 ..Faults::default()
             },
         )
+        .expect("a scanner")
     };
     let reached = |simulated: &simulator::Scanner, quirks: Quirks| {
         let base = simulated.base();
@@ -733,6 +748,7 @@ fn pages_from_a_feeder_are_asked_for_a_second_after_the_last_arrived_where_the_q
                 ..Faults::default()
             },
         )
+        .expect("a scanner")
     };
     // Without the quirk the second page is asked for at once, and the
     // feeder is said empty: the job ends a page short, the scenario fails.
@@ -816,7 +832,8 @@ fn a_page_cut_off_is_said_truncated() {
             ..Faults::default()
         };
         let (_simulated, scanner, job) = if tls {
-            let simulated = simulator::Scanner::start_tls(device, faults, "localhost");
+            let simulated =
+                simulator::Scanner::start_tls(device, faults, "localhost").expect("a scanner");
             let agent = atomos_https::agent_trusting_only(
                 ureq::Agent::config_builder(),
                 simulated.certificate(),
@@ -906,7 +923,7 @@ fn a_job_is_cancelled_once_and_gone_after() {
         scanner.cancel(&job),
         Err(Error::Answered { status: 500 })
     ));
-    assert!(simulated.wait_deleted(1, Timeout::Answer));
+    assert!(simulated.wait_deleted(1, Timeout::Answer.duration()));
 }
 
 #[test]

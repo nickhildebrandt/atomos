@@ -36,6 +36,9 @@ atomos-cryptography = { workspace = true }
 # The bus's GUID, as its broker is handed one, and a connection to it,
 # greeted, by atomos's own client.
 atomos-dbus = { workspace = true }
+# The one server of a simulated device of the local network, which the IPP
+# printer a test stands up answers through, as the eSCL scanner does (ipp).
+atomos-device-simulator = { workspace = true }
 # DNS's wire format (decision 0271): the queries the stand-in resolvers of
 # a network of a test's own read, and their answers (network_namespace).
 atomos-dns = { workspace = true }
@@ -66,9 +69,6 @@ atomos-secret = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# A USB interface's pipe, which the IPP-over-USB simulator's interfaces
-# are (ippusb.rs).
-atomos-usb = { workspace = true }
 # A screen's reference picture, kept as a gzip-compressed binary PPM:
 # QEMU's own format, a twentieth of its size; and the feeds a scan's tests
 # fetch, published as their publishers publish them: FIRST's scores

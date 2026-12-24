@@ -813,6 +813,7 @@ const SYSTEM_PATHS: &[&str] = &[
     "/var/lib/atomos-feeds",
     "/var/lib/atomos-node",
     "/var/lib/bluetooth",
+    "/var/lib/atomos-scand",
     "/var/lib/dpkg",
     "/var/lib/kea",
     "/var/lib/systemd/timesync",
