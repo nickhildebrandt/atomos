@@ -106,7 +106,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// datasets keep on the state pool (Q-287, decision 0094), the rule stated whole: each a `reservation` of at
 /// least what it is sized to -- where the machine sizes the journal's from
 /// the pool, a tenth of what `zpool get size` says, at most
-/// [`JOURNAL_RESERVATION_MOST`] -- so that the rest of the pool filled
+/// [`JOURNAL_RESERVATION_MOST`] and at least the least room a place keeps
+/// ([`crate::state::LEAST_ROOM`]) -- so that the rest of the pool filled
 /// leaves them theirs. Broken by taking the reservations away; mended by
 /// the unit that sets them, run again.
 fn reserved(config: &Config, first: &Pool) -> Expectation {
@@ -117,8 +118,10 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
     let mut check = format!(
         "size=$(zpool get -Hp -o value size {}) && tenth=$((size / 10)) && \
          {{ [ \"$tenth\" -le {JOURNAL_RESERVATION_MOST} ] || \
-         tenth={JOURNAL_RESERVATION_MOST}; }} && ",
-        quoted(name)
+         tenth={JOURNAL_RESERVATION_MOST}; }} && {{ [ \"$tenth\" -ge {least} ] || \
+         tenth={least}; }} && ",
+        quoted(name),
+        least = crate::state::LEAST_ROOM
     );
     for (one, size) in &reserved {
         let _ = write!(

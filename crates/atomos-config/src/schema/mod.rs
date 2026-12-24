@@ -668,9 +668,15 @@ impl Config {
     /// pool of addresses, which Kea serves.
     #[must_use]
     pub fn hands_out_addresses(&self) -> bool {
+        self.handing_out().next().is_some()
+    }
+
+    /// The networks this machine hands addresses out on: each it serves
+    /// with a pool of addresses, each by a Kea of its own.
+    pub fn handing_out(&self) -> impl Iterator<Item = &Network> {
         self.networks
             .iter()
-            .any(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+            .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
     }
 
     /// The pool this machine keeps its journal on (Q-136): the one that
