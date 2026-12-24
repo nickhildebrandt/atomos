@@ -64,7 +64,28 @@ fn a_search_finds_a_name_that_holds_its_words_case_and_accents_aside() {
     assert!(found("Lecture", "\u{301}"), "a mark alone is no word");
 }
 
+/// The cases the last property below draws since its class reaches beyond
+/// ASCII, pinned: the parts of names whose letters' cases are not one to
+/// one, and of names apart at Unicode's white space, find them in either
+/// case. Technique: equivalence partition (one case of each class).
+/// Oracle: specification -- every part of a name finds it, case aside.
+#[test]
+fn a_part_with_letters_whose_cases_are_not_one_to_one_finds_its_name() {
+    for (name, part) in [
+        ("Stra\u{df}e", "\u{df}e"),
+        ("\u{130}stanbul", "\u{130}st"),
+        ("\u{3a3}\u{3c3}\u{3c2}", "\u{3c3}\u{3c2}"),
+        ("Anna\u{a0}B\u{f6}hm", "a\u{a0}b"),
+        ("Anna\u{3000}B\u{f6}hm", "b\u{f6}hm anna"),
+    ] {
+        assert!(found(name, part), "{name:?} {part:?}");
+        assert!(found(name, &part.to_uppercase()), "{name:?} {part:?}");
+        assert!(found(name, &part.to_lowercase()), "{name:?} {part:?}");
+    }
+}
+
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn inserting_keeps_the_list_newest_first(times in proptest::collection::vec(any::<i64>(), 0..50)) {
         let mut list: Vec<i64> = Vec::new();
@@ -75,9 +96,12 @@ proptest! {
         }
     }
 
+    // Letters whose cases are not one to one -- the sharp s, the dotted
+    // capital I, the two small sigmas -- and Unicode's white space, which
+    // parts a search's terms as a space does.
     #[test]
     fn every_part_of_a_name_finds_it_in_either_case(
-        name in "[a-zA-Z0-9 \u{e4}\u{f6}\u{fc}\u{c4}\u{d6}\u{dc}]{0,30}",
+        name in "[a-zA-Z0-9 \u{e4}\u{f6}\u{fc}\u{c4}\u{d6}\u{dc}\u{df}\u{130}\u{3a3}\u{3c3}\u{3c2}\u{a0}\u{3000}]{0,30}",
         start in 0_usize..30,
         length in 0_usize..30,
     ) {

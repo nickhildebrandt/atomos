@@ -467,6 +467,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_message_reads_or_is_refused_and_every_text_is_printable(
             id in any::<u16>(),

@@ -16,6 +16,8 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The model check's tick clock, its schedules of faults and their seeds,
 # explored on every core (the simulation module, roadmap M0.139).
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Its decisions held to their laws over any input (§7); the afl target is
 # fuzz/targets/read_replication_generation.rs.

@@ -1234,6 +1234,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Requirement: 0144 point 4's floor and its bound of the never
         // measured. Technique: property. Oracle: never below the floor;
         // exactly the unmeasured bound where no run counts.

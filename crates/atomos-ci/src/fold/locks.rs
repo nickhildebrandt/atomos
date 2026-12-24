@@ -876,6 +876,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_lock_side_left_as_the_base_takes_the_other_lock_whole(
             base in proptest::collection::btree_set((0_u8..3, 0_u8..2), 0..6),

@@ -228,29 +228,29 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
     );
 }
 
-/// Requirement: M24.56, one source of the version. Technique: property
-/// over versions of os-release(5)'s `VERSION_ID` form and names of the
-/// schema's. Oracle: the file read by a shell gives back the version and
-/// the name, and the pretty name the two together.
-#[test]
-fn the_statement_says_any_version_and_name_it_is_given() {
-    use proptest::prelude::*;
-    proptest!(
-        // Each case starts a shell to read the file back, so it runs fewer
-        // than a tier's count: 64 still reach both forms' lengths.
-        ProptestConfig::with_cases(64), |(
+proptest::proptest! {
+    // Each case starts a shell to read the file back, so it runs fewer
+    // than a tier's count: 64 still reach both forms' lengths.
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+
+    /// Requirement: M24.56, one source of the version. Technique: property
+    /// over versions of os-release(5)'s `VERSION_ID` form and names of the
+    /// schema's. Oracle: the file read by a shell gives back the version and
+    /// the name, and the pretty name the two together.
+    #[test]
+    fn the_statement_says_any_version_and_name_it_is_given(
         version in "[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}(-[a-z0-9.]{1,12})?",
         name in "[a-z][a-z0-9-]{0,20}",
-    )| {
+    ) {
         let mut image = Rootfs::new();
         image
             .write(OS_RELEASE, atomos_modules::identity::statement(&version, &name).as_bytes(), 0o644)
             .expect("written");
-        prop_assert_eq!(
+        proptest::prop_assert_eq!(
             sourced(&image, OS_RELEASE, &["ID", "VERSION_ID", "PRETTY_NAME", "IMAGE_ID"]),
             format!("atomos\n{version}\natomos {version}\n{name}\n")
         );
-    });
+    }
 }
 
 #[test]

@@ -439,6 +439,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-31. Technique: property. Oracle: invariant.
         #[test]
         fn any_list_beside_a_yaml_file_is_read_without_a_panic(

@@ -110,6 +110,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_order_is_the_names_whatever_the_file_s(
             names in subsequence(vec!["sda", "sdb", "nvme0n1", "dm-0", "zram0"], 0..=5).prop_shuffle(),

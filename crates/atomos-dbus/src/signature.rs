@@ -824,6 +824,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_signature_read_is_written_back_as_its_text(text in "[ybnqiuxtdsoghva(){}]{0,40}") {
             if let Ok(read) = Signature::read(&text) {

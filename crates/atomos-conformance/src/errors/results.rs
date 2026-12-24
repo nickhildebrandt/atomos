@@ -690,6 +690,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_result_in_a_signature_is_found_exactly_where_it_names_no_error(
             module in prop::sample::select(vec!["", "io::", "std::io::", "fmt::", "crate::error::"]),

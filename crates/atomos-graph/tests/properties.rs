@@ -269,6 +269,7 @@ fn made((nodes, groups, edges): &Given) -> String {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_graph_and_its_refusal_are_the_same_in_whatever_order_the_lists_were_given(
         (given, other) in given_twice()

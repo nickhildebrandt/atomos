@@ -349,6 +349,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn rows_written_as_the_writer_writes_them_read_back(
             inputs in prop::num::u64::ANY,

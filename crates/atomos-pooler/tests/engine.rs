@@ -2076,6 +2076,7 @@ fn transcript(said: &[common::Said]) -> Vec<common::Said> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_session_is_told_what_a_connection_of_its_own_would_tell_it(
         program in proptest::collection::vec((0_u64..3, requests()), 1..40),

@@ -27,6 +27,7 @@ use common::projects::{alone, machine, on};
 // --- modes -------------------------------------------------------------
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Every set of bits a file can carry survives being written octally.
     #[test]
     fn octal_notation_round_trips(bits in 0u32..=0o7777) {
@@ -258,7 +259,7 @@ fn plausible_sources() -> impl Strategy<Value = Sources> {
 proptest! {
     // More than the tier's count: the files are the one surface that takes
     // input from outside the project, and a case is read in memory.
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(512))]
 
     /// The files are the only surface that takes input from outside the
     /// project, and a panic there is a stack trace where an error message
@@ -386,6 +387,7 @@ fn router_testing(network: &str, test: &str) -> Result<Config, Error> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Decision 0076: a name the router reaches is refused exactly where it
     /// is the network's own subdomain -- one below it is a client's lease --
     /// and a name it serves below it is refused unless it is its own there.

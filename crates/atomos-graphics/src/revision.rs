@@ -171,6 +171,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_regions_since_any_kept_revision_are_exactly_those_recorded(
             rows in proptest::collection::vec(0_u32..1000, 0..64),

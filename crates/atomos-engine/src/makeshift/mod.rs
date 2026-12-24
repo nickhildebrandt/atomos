@@ -2351,6 +2351,7 @@ mod tests {
     ];
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property: whatever prefixes a unit's command carries and
         /// however its line is continued, a shell it starts is found, and
         /// `+` or `!` is found as such.

@@ -2731,6 +2731,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: property. Oracle: invariant --
         /// a rule finds or passes, and never panics. Any text as a Rust
         /// file and as a manifest is read by both rules without a panic,

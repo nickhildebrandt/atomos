@@ -559,6 +559,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn whether_a_frame_is_an_offer_is_answered_for_any_bytes(
             frame in proptest::collection::vec(any::<u8>(), 0..400),

@@ -459,7 +459,7 @@ fn side() -> impl Strategy<Value = i32> {
 proptest! {
     // Fewer than the tier's count: each case writes a file of up to
     // three windows and 420 tabs on disk and reads it back.
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
     #[test]
     fn what_the_writer_takes_the_reader_reads_back(
@@ -804,6 +804,7 @@ fn the_text_of_a_worksheet_is_one_entry_a_line() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn random_names_and_fractions_survive_the_format(
         name in "[\\PC&&\\S]{1,12}",

@@ -368,6 +368,7 @@ fn a_network_s_reverse_zones_are_at_the_octet_boundary_at_or_below_its_prefix() 
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_address_of_a_network_is_named_in_exactly_one_of_its_reverse_zones(
         octets in proptest::array::uniform4(proptest::num::u8::ANY),

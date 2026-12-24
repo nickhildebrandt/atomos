@@ -210,6 +210,7 @@ fn any_way() -> impl Strategy<Value = Path> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// The processor works on the way exactly where it decodes, converts,
     /// holds the frames in system memory, is handed them by GTK's upload,
     /// or draws the window; the line names what was sent, every step taken,

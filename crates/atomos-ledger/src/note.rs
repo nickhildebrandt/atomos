@@ -290,6 +290,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_note_written_reads_back_as_itself(
             text in "([a-z0-9 ./]{1,20}\n){1,4}",

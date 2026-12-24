@@ -167,6 +167,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_derived_interval_always_meets_its_recovery_point(
             point in 0u64..100_000,

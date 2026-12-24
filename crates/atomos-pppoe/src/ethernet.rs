@@ -115,6 +115,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// What is written is read back as it was written, and whatever
         /// arrives -- anybody on the segment can send it -- is read or
         /// refused, never a panic.

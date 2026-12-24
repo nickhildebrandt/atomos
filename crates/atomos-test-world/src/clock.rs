@@ -256,6 +256,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_line_reads_back_as_written(number: u64, time: u128, why in ".*") {
             prop_assert_eq!(asked(&question(number)), Some(number));

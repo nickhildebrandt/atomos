@@ -27,7 +27,7 @@ use atomos_network_manager::transaction::{
     Advanced, BARRIER, ELEMENTS, HOLD_DOWN, LAST_BARRIER, Layers, Refusal, SERVED, Transactions,
 };
 use atomos_network_plan::Prefix;
-use proptest::prelude::{ProptestConfig, prop_assert, prop_oneof, proptest};
+use proptest::prelude::{prop_assert, prop_oneof, proptest};
 use proptest::strategy::{Just, Strategy};
 
 use common::{CARDS, Fake, WALL, gateway, lineage, name, prefix};
@@ -1411,7 +1411,7 @@ fn run(steps: &[Step]) -> Vec<String> {
 
 proptest! {
     // A run is a few dozen passes over the tests' own kernel.
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(512))]
 
     #[test]
     fn no_flow_both_states_forbid_is_ever_permitted(

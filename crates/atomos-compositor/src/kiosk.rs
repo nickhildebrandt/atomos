@@ -368,6 +368,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_chord_is_pressed_by_its_own_key_and_modifiers_and_no_other_key(
             held in prop::array::uniform4(any::<bool>()),

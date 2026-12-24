@@ -679,6 +679,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn of_a_set_on_one_chain_one_name_is_kept_or_none_is_forgotten(
             names in proptest::collection::btree_set(a_name(), 2..5),

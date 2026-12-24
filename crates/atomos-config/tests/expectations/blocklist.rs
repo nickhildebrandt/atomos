@@ -82,6 +82,7 @@ fn a_module_s_name() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_kernel_refuses_a_module_exactly_when_the_list_names_it(name in a_module_s_name()) {
         // Whatever the spelling a file or a person uses, the kernel compares

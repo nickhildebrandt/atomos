@@ -648,6 +648,8 @@ fn every_kind_of_data_a_program_declares_is_in_its_crate() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     /// Requirement: an image's program set is the closure of its roots
     /// along the need edges (decision 0264 point 2). Technique: property
     /// test over any subset of the table as roots. Oracle: the definition

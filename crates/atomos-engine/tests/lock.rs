@@ -1401,6 +1401,7 @@ fn any_lock() -> impl Strategy<Value = Lock> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_lock_list_reads_back_as_the_one_written(lock in any_lock()) {
         prop_assert_eq!(lock::read(&lock.text()), Ok(lock.clone()));

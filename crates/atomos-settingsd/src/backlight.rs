@@ -596,6 +596,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_step_up_never_darkens_a_step_down_never_brightens_and_both_stay_in_range(
             panel in any_backlight(),

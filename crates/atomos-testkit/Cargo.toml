@@ -105,11 +105,12 @@ netlink-packet-route = { workspace = true }
 # netlink layer (decision 0312).
 netlink-packet-sock-diag = { workspace = true }
 # The strategy a property test draws a float in a range by, an integer
-# scaled onto it (the floats module, §5d rule 34); the draws of a
-# simulation's seed (the simulation module): proptest's generator, the
-# stream it promises the same on every system for a seed -- and the
-# testkit's own machines of every kind of device described, each taken by
-# QEMU.
+# scaled onto it (the floats module, §5d rule 34); the configuration every
+# property test runs by, its failing cases kept beside the test (the
+# properties module, §5d rule 51); the draws of a simulation's seed (the
+# simulation module): proptest's generator, the stream it promises the same
+# on every system for a seed -- and the testkit's own machines of every
+# kind of device described, each taken by QEMU.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their

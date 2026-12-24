@@ -368,6 +368,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_name_a_reader_says_is_an_entry_s_by_the_specification_or_refused(
             names in proptest::collection::vec((name(), 0..5_u8, name()), 1..12),

@@ -153,6 +153,7 @@ fn the_logarithm_and_the_exponential_meet_on_the_branch_cut() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
 
     /// Verifies: REQ-NUM-1. Technique: property, metamorphic. Oracle: relation.
     #[test]

@@ -406,6 +406,7 @@ fn a_day_of_23_and_one_of_25_hours_hold_their_hours() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn six_hourly_steps_make_every_day_in_every_zone(
         zone in 0..ZONES.len(),
@@ -440,6 +441,7 @@ fn no_steps_make_no_days() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn days_partition_the_steps_from_today(
         gaps in proptest::collection::vec(prop_oneof![Just(1_i64), Just(6)], 1..120),

@@ -601,6 +601,7 @@ fn model() -> impl Strategy<Value = Model> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     // Requirement: SC-6, the reader is total -- any bytes are read or
     // refused, never a panic. Technique: property over arbitrary input,
     // and over the LiDE 400's bytes with one byte changed.

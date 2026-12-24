@@ -57,6 +57,7 @@ fn event() -> impl Strategy<Value = Event> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_events_keep_the_desktop_in_bounds(
         groups in proptest::collection::vec(proptest::collection::vec(event(), 0..12), 0..12)

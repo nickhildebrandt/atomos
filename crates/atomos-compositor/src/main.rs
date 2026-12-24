@@ -1362,6 +1362,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Every chord a kiosk's configuration accepts -- and writes, as its
         // module hands it on -- is the chord the compositor takes: one
         // grammar for both (atomos_kiosk_options).

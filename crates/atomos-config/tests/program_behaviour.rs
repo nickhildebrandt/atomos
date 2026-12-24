@@ -1414,6 +1414,7 @@ fn table_field() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     // Requirement (roadmap M3.165: "the table's format by a property test
     // (write, read, equal)"). Technique: property-based testing over every
     // string in every field -- tabs, newlines, backslashes, a leading `#`,

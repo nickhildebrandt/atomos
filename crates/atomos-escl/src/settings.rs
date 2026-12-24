@@ -272,6 +272,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_settings_read_back_give_their_fields(settings in any_settings()) {
             prop_assert_eq!(read_back(&settings.xml()), expected(&settings));

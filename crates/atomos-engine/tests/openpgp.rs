@@ -951,7 +951,7 @@ proptest::proptest! {
     // More than the tier's count: most edits land in text the signature
     // covers, where every verifier refuses alike; the few that reach the
     // armour or the signature are what tells the three apart.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(400))]
+    #![proptest_config(atomos_testkit::properties::with_cases(400))]
 
     #[test]
     #[ignore = "an oracle: needs sqv and gpgv, and the mechanism stage runs it"]
@@ -998,7 +998,7 @@ proptest::proptest! {
 proptest::proptest! {
     // More than the tier's count, for the same reason; fewer than above, as
     // half the cases edit the signature itself, where an edit always counts.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(300))]
+    #![proptest_config(atomos_testkit::properties::with_cases(300))]
 
     #[test]
     #[ignore = "an oracle: needs sqv and gpgv, and the mechanism stage runs it"]

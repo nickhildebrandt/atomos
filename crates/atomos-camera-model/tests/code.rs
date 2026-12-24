@@ -70,6 +70,7 @@ fn what_is_shown_hides_no_control_and_reorders_nothing_and_what_is_copied_is_the
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_link_offered_is_printable_ascii_with_a_web_scheme(text in ".{0,80}") {
         if let Some(Content::Link(link)) = content(text.as_bytes()) {

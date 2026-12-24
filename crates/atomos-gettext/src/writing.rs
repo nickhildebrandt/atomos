@@ -271,6 +271,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_is_escaped_so_that_it_reads_back(text in "\\PC{0,40}|[\\x00-\\x7f]{0,40}") {
             let catalogue = Catalogue {

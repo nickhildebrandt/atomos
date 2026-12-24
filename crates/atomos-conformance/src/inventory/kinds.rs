@@ -887,6 +887,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: metamorphic. Oracle: invariant
         /// -- a file added under a crate's `benches/` that holds every kind
         /// of test changes nothing the rule finds, being none of the four

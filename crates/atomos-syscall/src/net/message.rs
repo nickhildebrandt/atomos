@@ -597,6 +597,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_numbers_written_are_read_back_whole(
             numbers in proptest::collection::vec(any::<i32>(), 0..=MAX_DESCRIPTORS)

@@ -500,6 +500,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_state_written_reads_back_as_itself(
             backoff in proptest::option::of((prop_oneof![Just(403_u16), Just(429_u16)], 0_i64..4_000_000_000)),

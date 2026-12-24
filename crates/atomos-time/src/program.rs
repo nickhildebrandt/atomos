@@ -1258,6 +1258,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (the security review of 2026-12-23): the wall clock
         /// stepped either way by more than a slew moves it -- a millisecond
         /// and a thousandth of the time between the readings -- is always

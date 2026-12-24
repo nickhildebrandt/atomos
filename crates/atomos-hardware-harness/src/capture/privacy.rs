@@ -946,6 +946,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Wherever a pattern of an identifier is put into other bytes, the
         /// check finds an identifier at or before that place.
         #[test]

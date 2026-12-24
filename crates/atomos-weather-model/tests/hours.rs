@@ -98,6 +98,7 @@ fn a_forecast_run_out_has_no_points_and_no_scale() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn points_are_in_order_within_the_window(count in 0..80_i64, delay in -5..90_i64, temperature in floats::within(-40.0..40.0_f64)) {
         let start = utc("2026-12-21T00:00:00Z");

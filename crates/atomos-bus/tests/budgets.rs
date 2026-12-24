@@ -727,6 +727,7 @@ fn a_connection_that_authenticates_without_reading_is_ended() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// No run of requests, rules, calls, replies and floods, read or left
     /// unread, grows what any connection holds past its budget, and no
     /// sender ends a connection: only the bus's own messages left unread

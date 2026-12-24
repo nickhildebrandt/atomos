@@ -416,6 +416,7 @@ fn policy(number: u32) -> Policy {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_order_a_directory_lists_in_changes_no_machine(
         numbers in proptest::collection::btree_set(0_u32..64, 0..12)

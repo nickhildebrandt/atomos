@@ -344,6 +344,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_fence_never_answers_wrongly_within_its_assumptions(failover in failovers()) {
             // The log's order: by the moment each record was inserted.

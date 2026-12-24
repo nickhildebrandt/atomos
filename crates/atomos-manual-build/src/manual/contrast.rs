@@ -956,6 +956,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_ratio_is_symmetric_and_between_one_and_twenty_one(
             one in any::<[u8; 3]>(),

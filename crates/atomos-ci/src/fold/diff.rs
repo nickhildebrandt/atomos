@@ -245,6 +245,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_pair_matches_in_order_and_none_is_missing(
             a in proptest::collection::vec(0_u32..4, 0..40),

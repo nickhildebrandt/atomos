@@ -349,6 +349,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever the width, every word comes back whole and in its place:
         /// the lines, joined by the spaces the breaks took, are the text; and
         /// a line wider than the width is one word that is.

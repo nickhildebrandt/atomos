@@ -1007,6 +1007,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever is signed verifies, and a message with any one byte
         /// changed does not.
         #[test]

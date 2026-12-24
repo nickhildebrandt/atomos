@@ -589,6 +589,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Technique: property-based, over any text. Oracle: `serde_json`,
         /// which wrote the timeline's strings before: the same bytes.
         #[test]

@@ -183,6 +183,7 @@ fn permutation(before: &[u32], after: &[u32]) -> bool {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_reordering_is_a_permutation_of_the_pages(
         count in 0..24_u32,

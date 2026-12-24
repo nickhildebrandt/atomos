@@ -670,6 +670,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Redundancy is required exactly where others depend on the
         /// machine or it holds its site's backups, and a backup exactly
         /// where it keeps data no hub pulls and holds no backups itself --
@@ -761,6 +762,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (Q-617, the brief's metamorphic relation): a finding's
         /// severity never falls as its impact or its scale rises.
         #[test]

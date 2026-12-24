@@ -143,6 +143,7 @@ fn a_name_another_file_shows_is_taken() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_free_name_is_no_file_s_shown_name(
         taken in proptest::collection::vec(1_u32..20, 0..10),

@@ -266,6 +266,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_lower_charge_never_warns_less(high in 0_u8..=100, drop in 0_u8..=100) {
             let low = high.saturating_sub(drop);

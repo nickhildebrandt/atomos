@@ -604,6 +604,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_package_reached_is_one_a_root_depends_on_and_the_first_root_s(
             depends in prop::collection::vec(prop::collection::vec(0..8_usize, 0..3), 8),

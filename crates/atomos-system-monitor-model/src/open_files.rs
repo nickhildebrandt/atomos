@@ -272,6 +272,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_links_are_described_in_the_order_of_their_descriptors(
             links in vec((any::<u32>(), vec(any::<u8>(), 0..24)), 0..12),

@@ -796,6 +796,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn version_sorting_is_a_total_order(
             one in "[a-c_0-9A]{0,6}",

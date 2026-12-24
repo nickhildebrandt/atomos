@@ -151,6 +151,7 @@ fn what_is_no_status_is_refused_and_named() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn reading_any_bytes_ends_in_a_status_or_a_refusal(bytes in proptest::collection::vec(any::<u8>(), 0..2048)) {
         let _ = read(&bytes);

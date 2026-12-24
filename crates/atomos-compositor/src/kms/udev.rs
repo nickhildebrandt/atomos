@@ -575,6 +575,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_datagram_is_a_udev_message_or_refused_and_its_properties_strings_of_it(
             properties in prop::collection::vec(any::<u8>(), 0..256),

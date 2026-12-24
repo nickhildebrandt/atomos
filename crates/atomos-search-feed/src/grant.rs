@@ -373,6 +373,7 @@ mod tests {
     use crate::INTERFACE;
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_reply_is_read_as_a_refusal_that_is_written_as_it(
             name in "[A-Za-z]{0,12}",

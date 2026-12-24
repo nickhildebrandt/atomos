@@ -540,6 +540,7 @@ mod tests {
     const READ_LINES: usize = 7;
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-DEP-10. Technique: property, over files drawn
         /// line by line from [`LINES`]. Oracle: specification -- a file is
         /// read only where every line of it is one the reader knows, and

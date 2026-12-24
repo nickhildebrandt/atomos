@@ -215,6 +215,7 @@ fn file_named_by(path: &str) -> String {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn collapsing_twice_changes_nothing_more(path in a_path(), home in a_home()) {
         let once = collapse(&path, &home);

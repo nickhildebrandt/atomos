@@ -302,6 +302,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn two_lists_of_fields_that_differ_never_feed_the_same_bytes(
             one in prop::collection::vec(prop::collection::vec(any::<u8>(), 0..6), 0..5),

@@ -168,6 +168,7 @@ fn a_rename_selects_a_files_stem_and_a_folders_whole_name() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn judging_any_text_keeps_the_verdict_coherent(typed in any::<String>(), folder in any::<bool>()) {
         let subject = if folder { Subject::Folder } else { Subject::File };

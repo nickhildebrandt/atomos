@@ -207,6 +207,7 @@ mod tests {
     const CHILD: &str = "ATOMOS_RECORD_STREAM_CHILD";
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_record_streamed_is_a_complete_stream_of_each_test_once(record in records()) {
             let directory = tempfile::Builder::new()

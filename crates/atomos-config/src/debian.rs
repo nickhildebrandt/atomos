@@ -133,6 +133,7 @@ mod tests {
     use super::{ENDS, HANDED_OVER, NUMBER, RELEASE, WARNED_DAYS, is_this_release, support_said};
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: decision 0044, one Debian, its point releases none
         /// other. Technique: property over every point release and every
         /// other number. Oracle: Debian's `debian_version` form, `13.<n>`.

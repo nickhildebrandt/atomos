@@ -356,6 +356,7 @@ fn left_page() -> impl Strategy<Value = Page> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn an_index_written_reads_back_as_the_entries_it_was_written_of(
         entries in prop::collection::vec(valid_entry(), 0..16),

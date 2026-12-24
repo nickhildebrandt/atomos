@@ -356,6 +356,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn an_address_written_reads_back_as_itself(path in proptest::collection::vec(1_u8..=255, 1..40)) {
             let mut written = String::from("unix:path=");

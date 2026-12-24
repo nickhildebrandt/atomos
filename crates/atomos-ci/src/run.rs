@@ -32,12 +32,15 @@
 //!
 //! What each job does, when it starts and ends, what it holds and how it
 //! comes out is written as it happens to the run's directory,
-//! `target/ci/<run>/`: `events.jsonl`, a line of JSON each, the plan as
-//! `--plan` says it, and each job's log, whole -- and the QEMU tests'
-//! records, which the test harness writes there; the last [`KEPT_RUNS`]
-//! runs' directories are kept, the older removed as a run starts, and the
-//! records of a week ago with them ([`pruned`]). A job that failed is
-//! started again alone by `cargo xtask ci <stage>`.
+//! `target/ci/<run>/`: `events.jsonl`, a line of JSON each -- each job's
+//! start and end, each failing case a property test kept during the run
+//! ([`kept_cases`]), and each place under the crates that could not be read
+//! for them, which fails the run but takes no job's outcome with it --, the
+//! plan as `--plan` says it, and each job's log, whole -- and the QEMU
+//! tests' records, which the test harness writes there; the last
+//! [`KEPT_RUNS`] runs' directories are kept, the older removed as a run
+//! starts, and the records of a week ago with them ([`pruned`]). A job that
+//! failed is started again alone by `cargo xtask ci <stage>`.
 
 use std::fs::File;
 use std::io::Write as _;
@@ -50,6 +53,7 @@ use atomos_output::{Ended, Output};
 
 use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
+use crate::kept_cases;
 use crate::model::Stage;
 use crate::plan::{Job, Plan, Work};
 use crate::process::{Exit, Program, Started};
@@ -191,6 +195,18 @@ pub struct Done {
     pub processor: Option<Duration>,
 }
 
+/// What a run did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ran {
+    /// What each job did, in the order of the plan.
+    pub done: Vec<Done>,
+    /// Each place under the crates that could not be read, as the run
+    /// started or as it ended, for the cases its property tests kept, with
+    /// why (§5d rule 51): a case found there may be named nowhere, and the
+    /// run fails (fail closed).
+    pub unread: Vec<String>,
+}
+
 /// Where a run is, and what its jobs are given.
 pub struct Setting<'a> {
     /// The repository's root.
@@ -272,16 +288,19 @@ struct Slot {
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
-/// of the plan.
+/// of the plan, and what the run could not read of the cases its property
+/// tests kept.
 ///
 /// # Errors
 ///
 /// What the file system or the kernel answered where the run could not
 /// write its directory, start a job or wait for one.
-pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io::Error> {
+pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error> {
     std::fs::create_dir_all(setting.directory)?;
     std::fs::write(setting.directory.join("plan.txt"), plan.said())?;
     let mut events = File::create(setting.directory.join("events.jsonl"))?;
+    // The cases kept as the run starts, against which it names its own.
+    let kept_before = kept_cases::found(setting.root);
     let route = setting.output.route(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -368,16 +387,66 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
         std::thread::sleep(LOOK);
     }
     relay(&mut slots, head, setting.output, true)?;
-    Ok(slots
-        .into_iter()
-        .map(|slot| {
-            slot.done.unwrap_or(Done {
-                outcome: Outcome::NotRun,
-                ran: None,
-                processor: None,
+    let unread = kept_named(&mut events, setting, &kept_before)?;
+    Ok(Ran {
+        done: slots
+            .into_iter()
+            .map(|slot| {
+                slot.done.unwrap_or(Done {
+                    outcome: Outcome::NotRun,
+                    ran: None,
+                    processor: None,
+                })
             })
-        })
-        .collect())
+            .collect(),
+        unread,
+    })
+}
+
+/// Each failing case the property tests kept during the run, against the
+/// cases kept `before` it (§5d rule 51), named in the run's `events` and
+/// said: the record carries it home from wherever the run ran. And each
+/// place under the crates that could not be read for them, as the run
+/// started or now, named and said as well: what is returned.
+fn kept_named(
+    events: &mut File,
+    setting: &Setting<'_>,
+    before: &kept_cases::Found,
+) -> Result<Vec<String>, std::io::Error> {
+    let after = kept_cases::found(setting.root);
+    let mut unread = before.unread.clone();
+    unread.extend(after.unread.iter().cloned());
+    unread.sort();
+    unread.dedup();
+    for place in &unread {
+        written_line(
+            events,
+            &UnreadEvent {
+                what: "unread",
+                place,
+                at: now(),
+            },
+        )?;
+        setting.output.error(&format!(
+            "the cases property tests kept could not all be read ({place}); a case found \
+             there may be named nowhere (\u{a7}5d rule 51)"
+        ));
+    }
+    for kept in kept_cases::added(before, &after) {
+        written_line(
+            events,
+            &KeptEvent {
+                what: "kept",
+                file: &kept.file,
+                cases: &kept.cases,
+                at: now(),
+            },
+        )?;
+        for said in kept.said() {
+            setting.output.note(&said);
+        }
+    }
+    Ok(unread)
 }
 
 /// The slots of `plan`'s jobs, each with its log, its skips and, for a
@@ -810,29 +879,62 @@ fn event(
     done: Option<&Done>,
     deadline: Option<&Deadline>,
 ) -> Result<(), std::io::Error> {
-    let at = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0.0, |since| since.as_secs_f64());
     let why = done.and_then(|done| done.outcome.failure());
-    let line = serde_json::to_string(&Event {
-        what,
-        job: job.id(),
-        at,
-        cores: job.need.cores,
-        memory: job.need.memory,
-        tests: job.need.tests,
-        outcome: done.map(|done| done.outcome.word()),
-        seconds: done
-            .and_then(|done| done.ran)
-            .map(|(_, took)| took.as_secs_f64()),
-        processor: done
-            .and_then(|done| done.processor)
-            .map(|spent| spent.as_secs_f64()),
-        deadline: deadline.map(|deadline| deadline.within.as_secs_f64()),
-        why,
-    })
-    .map_err(std::io::Error::other)?;
+    written_line(
+        events,
+        &Event {
+            what,
+            job: job.id(),
+            at: now(),
+            cores: job.need.cores,
+            memory: job.need.memory,
+            tests: job.need.tests,
+            outcome: done.map(|done| done.outcome.word()),
+            seconds: done
+                .and_then(|done| done.ran)
+                .map(|(_, took)| took.as_secs_f64()),
+            processor: done
+                .and_then(|done| done.processor)
+                .map(|spent| spent.as_secs_f64()),
+            deadline: deadline.map(|deadline| deadline.within.as_secs_f64()),
+            why,
+        },
+    )
+}
+
+/// When an event happens: seconds since the epoch, nought on a clock set
+/// before it.
+fn now() -> f64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64())
+}
+
+/// `event` written to the run's `events`, a line of JSON.
+fn written_line(events: &mut File, event: &impl serde::Serialize) -> Result<(), std::io::Error> {
+    let line = serde_json::to_string(event).map_err(std::io::Error::other)?;
     writeln!(events, "{line}")
+}
+
+/// One line of the run's events: a place under the crates that could not be
+/// read for the cases property tests kept, with why (§5d rule 51).
+#[derive(serde::Serialize)]
+struct UnreadEvent<'a> {
+    #[serde(rename = "event")]
+    what: &'static str,
+    place: &'a str,
+    at: f64,
+}
+
+/// One line of the run's events: the cases a property test kept in a file
+/// during the run (§5d rule 51), which the record carries home.
+#[derive(serde::Serialize)]
+struct KeptEvent<'a> {
+    #[serde(rename = "event")]
+    what: &'static str,
+    file: &'a str,
+    cases: &'a [String],
+    at: f64,
 }
 
 #[cfg(test)]

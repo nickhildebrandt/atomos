@@ -280,6 +280,7 @@ fn a_folder_path() -> impl Strategy<Value = PathBuf> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_folders_uri_reads_back_as_the_folder(path in a_folder_path()) {
         let location = Location::Folder(path);

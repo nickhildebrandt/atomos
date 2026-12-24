@@ -134,6 +134,7 @@ mod tests {
         use crate::serial::Serial;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_later_serial_is_newer_wherever_the_counter_stands(
                 first in any::<u32>(),

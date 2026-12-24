@@ -218,6 +218,7 @@ fn the_start_call_asks_for_the_unit_as_its_properties_say() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Every name the service makes is a shell unit's, and no other name
     /// of that form is.
     #[test]

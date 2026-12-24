@@ -409,6 +409,7 @@ fn symbol_of(index: u8) -> &'static str {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_step_that_changes_nothing_changes_no_trend(
         temperatures in proptest::collection::vec(floats::within(-5.0..10.0_f64), 192),

@@ -751,6 +751,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_client_read_from_any_text_names_its_driver(text in "(drm-[a-z-]{1,16}:\t[ -~]{0,12}\n){0,8}") {
             if let Ok(client) = read(&text) {

@@ -20,7 +20,7 @@ use atomos_ledger::key::{Composite, Refused, Signer, Verifier};
 use atomos_ledger::log::{Error, Log, MOST, Reader, Verified};
 use atomos_ledger::proof::{verify_consistency, verify_inclusion};
 use atomos_ledger::store::{Created, Directory, Store, Swapped};
-use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
+use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 use common::ORIGIN;
 
@@ -161,8 +161,8 @@ proptest! {
     // Each case signs a checkpoint per append with ML-DSA-87 and P-384 and
     // writes its tiles synced: a tenth of the tier's cases covers the
     // shapes of a few hundred leaves.
-    #![proptest_config(ProptestConfig::with_cases(
-        (ProptestConfig::default().cases / 10).max(8)
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        (atomos_testkit::properties::configuration().cases / 10).max(8)
     ))]
     #[test]
     fn appending_never_changes_an_earlier_leaf_and_every_two_heads_are_consistent(

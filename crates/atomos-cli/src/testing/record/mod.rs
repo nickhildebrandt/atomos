@@ -2690,6 +2690,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn every_format_says_the_same_ids_outcomes_and_places(record in records()) {
                 agreed(&record)?;

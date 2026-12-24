@@ -130,6 +130,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Every machine ID gives one host ID, never nought, the same each
         /// time -- and the file says it back.
         #[test]

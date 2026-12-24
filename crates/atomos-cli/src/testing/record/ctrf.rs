@@ -189,6 +189,7 @@ mod tests {
     use crate::testing::record::tests::records;
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_record_is_a_ctrf_document_whose_summary_counts_its_tests(record in records()) {
             let text = document(&record);

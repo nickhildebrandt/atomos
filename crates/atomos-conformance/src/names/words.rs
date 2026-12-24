@@ -693,6 +693,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-47. Technique: property. Oracle: invariant.
         /// The words of any identifier are pieces of it, in order, apart,
         /// each of letters and digits alone.

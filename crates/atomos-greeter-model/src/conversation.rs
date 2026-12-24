@@ -1516,6 +1516,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// State transition, over random runs of the person's acts and the
         /// daemon's replies. Oracles: the row's "the password field cleared
         /// on every state change" -- every change of the phase gives a

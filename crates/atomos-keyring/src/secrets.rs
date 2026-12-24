@@ -225,6 +225,34 @@ mod tests {
         );
     }
 
+    /// The cases the properties below draw since their classes are
+    /// Unicode's, pinned: a network's name beyond ASCII is read, and one
+    /// that holds Unicode's white space -- a no-break space, an ideographic
+    /// space, a next line -- is refused at its line. Technique: equivalence
+    /// partition (white space and other text, ASCII's and beyond). Oracle:
+    /// specification -- the reader refuses a name with white space.
+    #[test]
+    fn a_network_s_name_is_any_text_without_unicode_s_white_space() {
+        let table = read(&format!("{UUID}\tB\u{fc}ro\tpppoe\tpassword\tisp\n"))
+            .unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(
+            table
+                .get(&(UUID.to_owned(), "pppoe".to_owned()))
+                .map(|secret| secret.network.as_str()),
+            Some("B\u{fc}ro")
+        );
+        for space in ['\u{a0}', '\u{3000}', '\u{85}'] {
+            let text = format!("# a remark\n{UUID}\tB\u{fc}ro{space}x\tpppoe\tpassword\tisp\n");
+            let error = read(&text).expect_err(&text);
+            assert_eq!(error.line(), 2, "{text:?}");
+            assert!(
+                error.to_string().contains("a network's name"),
+                "{text:?}: {}",
+                atomos_error::said(&error)
+            );
+        }
+    }
+
     /// A line as the profiles' maker writes it (`atomos-settings`'
     /// `profiles::secrets`, decision 0032): the uuid, the network, the
     /// setting, its key and the entry, apart by tabs.
@@ -238,13 +266,16 @@ mod tests {
     fn a_secret() -> impl proptest::strategy::Strategy<Value = (String, String, usize, String)> {
         (
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-            "[!-~]{1,15}",
+            // A network's name is any text without white space, Unicode's
+            // as the reader refuses it: "B\u{fc}ro" as much as "office".
+            "[\\PC&&\\S]{1,15}",
             0..super::LEFT_TO_AN_AGENT.len(),
             "[a-z0-9_-]{1,24}",
         )
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Totality (§7: a parser answers or refuses): whatever the table
         /// holds, it is read -- never more secrets than it has lines -- or
         /// refused at one of its lines.
@@ -293,6 +324,8 @@ mod tests {
         fn a_table_is_refused_at_its_first_line_out_of_form(
             secrets in proptest::collection::vec(a_secret(), 0..5),
             broken in (a_secret(), 0usize..6),
+            // Any of Unicode's white space but the table's own separators.
+            space in "[\\p{White_Space}&&[^\t\n]]",
             rest in "[ -~\t\n]{0,40}",
         ) {
             let mut text = String::new();
@@ -310,7 +343,7 @@ mod tests {
                     let upper = uuid.to_uppercase().replace(|c: char| c.is_ascii_digit(), "G");
                     line_of(&upper, &network, pair, &entry)
                 }
-                1 => line_of(&uuid, &format!("{network} x"), pair, &entry),
+                1 => line_of(&uuid, &format!("{network}{space}x"), pair, &entry),
                 2 => line_of(&uuid, &network, ("802-1x", "password"), &entry),
                 3 => line_of(&uuid, &network, pair, &format!("{entry}!")),
                 4 => format!("{uuid}\t{network}\t{}\t{}\n", pair.0, pair.1),

@@ -585,6 +585,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_reads_as_a_reading_or_is_refused(text: String) {
             // §7: a reader panics on nothing.

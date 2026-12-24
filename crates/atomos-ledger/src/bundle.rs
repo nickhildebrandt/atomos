@@ -136,6 +136,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_bundle_written_reads_back_as_its_entries(
             entries in proptest::collection::vec(proptest::collection::vec(any::<u8>(), 0..600), 1..40),

@@ -1227,6 +1227,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_plan_is_a_pure_function_of_what_it_is_handed(
             stages in any_stages(),

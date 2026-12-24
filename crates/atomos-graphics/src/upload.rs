@@ -192,6 +192,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn exactly_the_geometry_that_fits_is_accepted(
             width in 0_u32..5000,

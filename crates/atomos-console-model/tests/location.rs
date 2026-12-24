@@ -127,6 +127,7 @@ fn the_subtitle_shows_the_home_directory_as_a_tilde() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever a program writes, reading it either refuses it or gives an
     /// absolute path with no `.` or `..` segment and no empty one.
     #[test]

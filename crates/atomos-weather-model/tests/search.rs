@@ -316,6 +316,7 @@ fn a_place_s_name_is_looked_up_in_libgweather_s_places() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_query_is_answered_within_bounds(query in proptest::collection::vec(".{0,40}", 0..40)) {
         let keywords = keywords();

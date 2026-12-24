@@ -44,6 +44,7 @@ fn a_countdown_shows_each_whole_second_still_to_go() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_is_shown_never_rises_and_ends_at_zero(
         countdown in prop::sample::select(Countdown::ALL.to_vec()),
