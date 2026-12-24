@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	c680059953e80de4
+inputs	74482de61bbd3633
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -105,6 +105,7 @@ workspace	atomos-login-client 0.1.0	-
 workspace	atomos-manual-build 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
+workspace	atomos-metrics 0.1.0	-
 workspace	atomos-microphones 0.1.0	-
 workspace	atomos-modulekit 0.1.0	-
 workspace	atomos-modules 0.1.0	-
@@ -576,6 +577,7 @@ workspace-tests	atomos-login-client 0.1.0	-
 workspace-tests	atomos-manual-build 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
+workspace-tests	atomos-metrics 0.1.0	-
 workspace-tests	atomos-microphones 0.1.0	-
 workspace-tests	atomos-modulekit 0.1.0	-
 workspace-tests	atomos-modules 0.1.0	-
@@ -985,6 +987,7 @@ atomos-cli	atomos-kiosk-options 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
+atomos-cli	atomos-metrics 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
 atomos-cli	atomos-modules 0.1.0	-
 atomos-cli	atomos-mounts 0.1.0	-
@@ -999,6 +1002,7 @@ atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
+atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
@@ -1023,6 +1027,7 @@ atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
+atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake 0.1.0	-
@@ -1076,7 +1081,7 @@ atomos-cli	scopeguard 1.2.0	-
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	result,std
 atomos-cli	serde_derive 1.0.228	default
-atomos-cli	serde_json 1.0.157	default,std
+atomos-cli	serde_json 1.0.157	default,float_roundtrip,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	strsim 0.11.1	-
@@ -1144,6 +1149,7 @@ atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
 atomos-manual-build	atomos-mdns 0.1.0	-
+atomos-manual-build	atomos-metrics 0.1.0	-
 atomos-manual-build	atomos-modulekit 0.1.0	-
 atomos-manual-build	atomos-modules 0.1.0	-
 atomos-manual-build	atomos-mounts 0.1.0	-
@@ -1159,6 +1165,7 @@ atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
+atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
@@ -1183,6 +1190,7 @@ atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
+atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
 atomos-manual-build	atomos-wake 0.1.0	-
@@ -1300,7 +1308,7 @@ atomos-manual-build	scopeguard 1.2.0	-
 atomos-manual-build	serde 1.0.228	default,derive,serde_derive,std
 atomos-manual-build	serde_core 1.0.228	alloc,result,std
 atomos-manual-build	serde_derive 1.0.228	default
-atomos-manual-build	serde_json 1.0.157	default,std
+atomos-manual-build	serde_json 1.0.157	default,float_roundtrip,std
 atomos-manual-build	serde_spanned 1.1.3	alloc,serde,std
 atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	sharded-slab 0.1.7	-

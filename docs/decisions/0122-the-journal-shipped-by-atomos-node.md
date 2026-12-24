@@ -9,9 +9,11 @@ builder's, within them · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)'
 did · **Paragraphs:** §3, §5, §7, §12f · [the module](../modules/telemetry.md),
 roadmap M7.5 · **Amended by:** the owner's voice of 2026-12-22: journald seals nothing, and the
 verifier this record names is gone; the shipper is the format's one reader
-(see the amendment at the end) · **Amended 2026-12-23**: journald removes
-nothing by age; `atomos-time retain-journal` does ([decision
-0295](0295-the-journal-kept-by-the-clock-as-set.md))
+(see the amendment at the end);
+[0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md), 2026-12-23
+(the metrics over the same client, certificate and receiver) · **Amended
+2026-12-23**: journald removes nothing by age; `atomos-time retain-journal`
+does ([decision 0295](0295-the-journal-kept-by-the-clock-as-set.md))
 
 > **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
 > the newest systemd's own sealing seals the journal well enough is tested
@@ -221,6 +223,15 @@ the journal is the buffer.**
   journal module.
 - Pod logs and metrics, the rest of Q-366's telemetry, are later parts of
   `atomos-node` over the same client, certificate and receiver.
+
+  > **Amended 2026-12-23** ([decision 0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md),
+  > roadmap M7.2): the metrics are built -- `atomos-node ship-metrics`,
+  > a unit of its own as the journal shipper's account, reads every
+  > provider of `io.systemd.Metrics` the configuration installs and sends
+  > `ExportMetricsServiceRequest`s to the receiver's `/v1/metrics` over the
+  > same client and certificate, the readings the receiver has not taken
+  > kept on disk (`/var/lib/atomos-node-metrics`, 64 MiB at the most, the
+  > oldest dropped and said). Pod logs remain a later part.
 - A crash between a batch taken and its cursor written sends that batch
   twice; `log.record.uid` lets the receiver tell.
 - Tested: the reader against journald's fixtures and journalctl (an
