@@ -24,7 +24,9 @@ until the first update writes them
 [decision 0067](../decisions/0067-atomos-writes-its-own-updates.md),
 `atomos_image::disk::SLOT_NAMES`)
 -- and a partition for each pool's member, empty and marked by its GUID,
-which the machine creates the pool on at its first start (Q-370). The
+which atomos Setup creates the pool on when it installs the machine
+(Q-370 as amended, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
+as amended). The
 version is the moment of the build's locked inputs, UTC to the minute, in
 its record (Q-325); it is in the UKI's name on the ESP, and inside the
 image: `IMAGE_VERSION` in the system's `/usr/lib/os-release` and the UKI's

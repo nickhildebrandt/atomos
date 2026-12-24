@@ -171,7 +171,7 @@ power-loss protection, or it loses exactly what it promised to keep.
   upstream OpenZFS in the build sandbox for exactly the kernel the image
   carries, and signed with the project's own Secure Boot keys. It is the
   one kernel module atomos takes from outside Debian's archive.
-- A machine creates its pools at its first start, with `ashift=12`, LZ4
+- atomos Setup creates a machine's pools when it installs the machine, with `ashift=12`, LZ4
   compression, no access times, the features of OpenZFS 2.4 alone
   (`compatibility=openzfs-2.4`, so that an image of the series before can
   still import them) and datasets mounted by atomos's own units;
