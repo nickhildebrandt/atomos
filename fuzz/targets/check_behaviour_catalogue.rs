@@ -10,7 +10,7 @@
 //! the four are not -- a Rust file, a docs page -- which they say absent
 //! (D8), and `check_conformance` asks them.
 
-use atomos_conformance::{RULES, Rule, Tree, check};
+use atomos_conformance::{RULES, Rule, Scope, Tree, check};
 
 /// The files the input is, in its order.
 const PATHS: [&str; 4] = [
@@ -36,7 +36,7 @@ fn exercise(data: &[u8]) {
         .copied()
         .collect();
     assert!(!reading.is_empty(), "no rule reads the catalogue");
-    for finding in check(&reading, &tree) {
+    for finding in check(&reading, &tree, Scope::Whole) {
         assert!(PATHS.contains(&finding.path.as_str()), "{finding}");
     }
 }

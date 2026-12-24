@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use crate::manifests::ROOT;
-use crate::{Case, Class, Finding, Rule, Set, Tree, workspace};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, workspace};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§5 direction";
@@ -195,6 +195,7 @@ pub(crate) const RULE: Rule = Rule {
     // ways.
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

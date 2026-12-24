@@ -46,7 +46,7 @@ use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph of [`SUPPRESSIONS`].
 const SUPPRESSIONS_PARAGRAPH: &str = "\u{a7}5d rule 23";
@@ -94,6 +94,10 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
     // every suppression of a lint states its reason.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check: suppressions,
     breakers: &[
@@ -241,6 +245,10 @@ pub(crate) const EXPLICIT: Rule = Rule {
     // (macro_use_imports); writing one is no lane's yet.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check: explicit,
     breakers: &[

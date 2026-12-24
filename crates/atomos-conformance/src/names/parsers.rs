@@ -52,7 +52,7 @@ use syn::visit::{self, Visit};
 use super::Exceptions;
 use crate::syntax::{self, is_punct, is_rust, is_test};
 use crate::unsafety::{streams, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rule 17";
@@ -101,6 +101,10 @@ pub(crate) const RULE: Rule = Rule {
     // public read fed by a target. Ported as it is.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[LIST.path],
+    },
     places: PLACES,
     check,
     breakers: &[
@@ -554,7 +558,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     }
     findings.extend(
         rows.iter()
-            .filter(|row| !excepted.contains(row.entry.as_str()))
+            .filter(|row| tree.judges(&row.entry) && !excepted.contains(row.entry.as_str()))
             .map(|row| LIST.unused(row, PARAGRAPH)),
     );
     findings

@@ -85,7 +85,7 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree, token_stream};
 use crate::manifests::{BUILT_WITH, package_name, packages, toml_of};
 use crate::syntax::{is_rust, lexed};
 use crate::test_code::CRATES;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph of the reports and the texts.
 const PARAGRAPH: &str = "\u{a7}5d rule 39";
@@ -204,6 +204,10 @@ pub(crate) const RULE: Rule = Rule {
     // report and a text are; measurement 0182 counts it a project rule.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[
@@ -313,6 +317,7 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
     // foreign cause's message.
     class: Class::Security,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: SECRET_PLACES,
     check: check_causes,
     breakers: &[
