@@ -18,7 +18,6 @@
 //! - [`critical`]: the empty battery's power-off -- held a moment, then
 //!   done -- decided, nothing done;
 //! - [`poweroff`]: the machine powered off, by systemd's manager;
-//! - [`seat`]: who may change it;
 //! - [`interface`]: the calls of `de.ts13.atomos.Power`, read, and the state
 //!   it carries;
 //! - [`server`]: the socket and its connections;
@@ -39,6 +38,5 @@ pub mod poweroff;
 pub mod profile;
 pub mod program;
 pub mod row;
-pub mod seat;
 pub mod server;
 pub mod supply;
