@@ -45,6 +45,10 @@ mod storage;
 // its own.
 #[path = "validate/told.rs"]
 mod told;
+// One machine's answer to a finding of its place, which every machine of
+// the place raises alike, a seam of its own.
+#[path = "validate/answers.rs"]
+mod answers;
 // A home's project with and without a reason for its plane, held to their
 // golden copies.
 #[path = "validate/plane.rs"]
@@ -2406,92 +2410,6 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
     }
 }
 
-fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it() {
-    // Requirement: one finding per root cause (Q-617), said once per run
-    // (the review's finding 1): a large project of one owner -- 300 people
-    // -- raises its one owner on every machine, at the project's line, with
-    // one digest; `atomos validate` of the whole project says it once.
-    // Technique: state of two machines, both held by it, the second by it
-    // alone. Oracle: the count of its stop in what the command said, and
-    // the second machine's own held finding said where it is not answered.
-    let temporary = projects::office_project("said-once");
-    let at = temporary.path();
-    let administrator = an_administrator(at);
-    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
-    // Its site's people, as the recommended choices wrote them, become 300.
-    let grown: String = project
-        .lines()
-        .map(|line| match line.split_once("people: ") {
-            Some((indent, _)) => format!("{indent}people: 300\n"),
-            None => format!("{line}\n"),
-        })
-        .collect();
-    assert!(grown.contains("people: 300\n"), "{project}");
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        format!("{grown}{administrator}"),
-    )
-    .expect("written");
-    atomos_config::recommended::write(at).expect("its choices written");
-    let whole = || {
-        let out = atomos()
-            .args(["validate"])
-            .current_dir(at)
-            .output()
-            .expect("run");
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        assert!(!out.status.success(), "{said}");
-        assert_eq!(
-            said.matches(
-                "warning[sole-owner-at-organisation-scale] holds the build until it is \
-                 acknowledged"
-            )
-            .count(),
-            1,
-            "{said}"
-        );
-        said
-    };
-    // The file server is held by its own receiver too, said beside it.
-    let said = whole();
-    assert!(
-        said.contains("./files.atomos.yaml: warning[unbuilt-receiver] holds the build"),
-        "{said}"
-    );
-    // Its receiver acknowledged (the digest of its facts, its one
-    // `administrators: pushed versions`), the project's finding is all
-    // that holds it, and said once still.
-    let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
-    std::fs::write(
-        at.join("files.atomos.yaml"),
-        format!(
-            "{files}acknowledge:\n  - warning: unbuilt-receiver\n    digest: \
-             0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179\n    because: the \
-             file server takes its versions by stick\n"
-        ),
-    )
-    .expect("written");
-    let said = whole();
-    assert!(!said.contains("warning[unbuilt-receiver]"), "{said}");
-    // Each machine raises it alike: either alone says it.
-    for machine in ["gw", "files"] {
-        let out = atomos()
-            .args(["validate", machine])
-            .current_dir(at)
-            .output()
-            .expect("run");
-        assert!(
-            String::from_utf8_lossy(&out.stderr)
-                .contains("warning[sole-owner-at-organisation-scale] holds the build"),
-            "{machine}"
-        );
-    }
-}
-
 fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     // The router, read first, is held by its state in memory; the file
     // server after it is refused for a source it does not have. Both are
@@ -2946,6 +2864,10 @@ const TESTS: &[Test] = &[
         body: every_machine_of_a_project_held_by_its_findings_is_said_in_one_run,
     },
     Test {
+        name: "one_machine_s_answer_to_a_place_s_finding_is_no_other_s",
+        body: answers::one_machine_s_answer_to_a_place_s_finding_is_no_other_s,
+    },
+    Test {
         name: "a_machine_held_is_said_although_a_later_one_is_refused_otherwise",
         body: a_machine_held_is_said_although_a_later_one_is_refused_otherwise,
     },
@@ -2963,7 +2885,7 @@ const TESTS: &[Test] = &[
     },
     Test {
         name: "a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it",
-        body: a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it,
+        body: answers::a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it,
     },
     Test {
         name: "the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it",
