@@ -7,7 +7,8 @@
 //! Linux system reads and which a boot menu shows. So the build's `name` and
 //! `description` go there, and the two derived claims about them
 //! (`identity:image_id`, `identity:pretty_name`) become true rather than
-//! aspirational.
+//! aspirational; and `/etc/os-release` is made the link to it, whatever
+//! the root held there, which a third, `identity:os_release`, holds.
 //!
 //! ## The one file this project writes on top of a package's
 //!
@@ -76,10 +77,19 @@ use crate::systemfile::{self, SystemFile, SystemLink};
 pub const ID: &str = "identity";
 
 /// The file every tool on the system reads. In the image `/etc/os-release` is
-/// a symbolic link to it, so writing this writes both; on the running machine
-/// `atomos-init` puts a file of its own there, this one with the version
-/// it started (decision 0061).
+/// a symbolic link to it, so writing this writes both -- on the running
+/// machine too: the build stamps the version into it after every module, and
+/// into the signed UKI's `.osrel` with it, and nothing writes it at start
+/// (decision 0078).
 const OS_RELEASE: &str = "/usr/lib/os-release";
+
+/// Where every tool looks for the file first, `os-release(5)`'s: the link
+/// to [`OS_RELEASE`], relative so that it holds in any root the image is
+/// mounted under.
+const ETC_OS_RELEASE: &str = "/etc/os-release";
+
+/// What [`ETC_OS_RELEASE`] points at.
+const TO_OS_RELEASE: &str = "../usr/lib/os-release";
 
 /// Who systemd thinks this machine is. Empty here, on purpose.
 pub(crate) const MACHINE_ID: &str = "/etc/machine-id";
@@ -183,8 +193,10 @@ impl Module for Identity {
             crate::limits::WRITES,
         )
         .reads(Place::path(OS_RELEASE))
+        .reads(Place::path(ETC_OS_RELEASE))
         .reads(Place::path(DBUS_MACHINE_ID))
         .writes(Place::path(OS_RELEASE))
+        .writes(Place::path(ETC_OS_RELEASE))
         .writes(Place::path(TARGET))
         .writes(Place::path(MACHINE_ID))
         .writes(Place::path(DBUS_MACHINE_ID))
@@ -248,6 +260,22 @@ impl Module for Identity {
                 contents,
                 because: "name and description, which is how an image nobody has the \
                           configuration for still says what it is"
+                    .to_owned(),
+            },
+        )?;
+
+        // The link, in place of the distribution's: what every tool reads is
+        // the image's own statement, the version the build stamps into it
+        // among it, which nothing writes at start (decision 0078, amended
+        // 2026-12-23). A root that holds a file there instead is refused by
+        // its name, as the tree refuses a link over a file.
+        systemfile::link(
+            build.image,
+            &SystemLink {
+                path: ETC_OS_RELEASE.to_owned(),
+                target: TO_OS_RELEASE.to_owned(),
+                because: "what every tool reads is the image's own os-release, its version \
+                          among it"
                     .to_owned(),
             },
         )?;

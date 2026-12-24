@@ -41,7 +41,7 @@ fn the_keyring_reads_what_the_build_writes_where_it_writes_it() {
 fn nv_table() -> [(u32, &'static str); 5] {
     [
         (floor::INDEX, "the minimum version"),
-        (floor::proven::INDEX, "the last version proven"),
+        (floor::proven::INDEX, "the last version marked good"),
         (floor::LEDGER_ANCHOR.index, "the brake ledger's anchor"),
         (
             floor::first::INDEX,

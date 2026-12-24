@@ -264,7 +264,7 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
     let unkept = decided(WITH_A_POOL);
     let none: [&Decision; 0] = [];
     assert_eq!(all_about(&unkept, "state"), none);
-    // A machine that takes updates keeps the last version proven in its
+    // A machine that takes updates keeps the last version marked good in its
     // TPM, with a pool or without.
     let mut updated = on(leased, router).expect("the fixture assembles");
     updated.published = Some(atomos_config::schema::update::Published {
@@ -279,7 +279,7 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
     assert_eq!(said.len(), 2, "{said:?}");
     assert_eq!(
         said[1].decided,
-        "the last version proven and marked good kept in the TPM"
+        "the last version marked good kept in the TPM"
     );
     assert!(
         said[1].because.contains("with a pool or without"),

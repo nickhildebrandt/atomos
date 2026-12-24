@@ -110,21 +110,39 @@ fn every_claim_about_identity_is_a_line_something_writes() {
     // module writes it.
     let source = "description: The \"one\" in the cupboard\n";
     let config = common::alone(source);
-    let written = text(&build_on_debian(source), OS_RELEASE);
+    let image = build_on_debian(source);
+    let written = text(&image, OS_RELEASE);
 
     let mut seen = 0;
     for claim in expectations::derive(&config) {
         if !claim.id.starts_with("identity:") {
             continue;
         }
-        let Check::FileContains { path, needle } = &claim.check else {
-            panic!("{} is not a file claim any more", claim.id);
-        };
-        assert_eq!(path, OS_RELEASE, "{}", claim.id);
-        assert!(written.contains(needle), "{} claims {needle:?}", claim.id);
+        match &claim.check {
+            Check::FileContains { path, needle } => {
+                assert_eq!(path, OS_RELEASE, "{}", claim.id);
+                assert!(written.contains(needle), "{} claims {needle:?}", claim.id);
+            }
+            // The link the root carries, which the module writes through.
+            Check::SymlinkTargetEndsWith { path, suffix } => {
+                let entry = image.entry(path).expect("the link is there");
+                let atomos_modulekit::rootfs::Content::Symlink(target) = &entry.content else {
+                    panic!("{path} is not a link: {:?}", entry.content);
+                };
+                assert!(
+                    target.ends_with(suffix.as_str()),
+                    "{} claims {suffix:?}",
+                    claim.id
+                );
+            }
+            other => panic!("{} is neither a file nor a link claim: {other:?}", claim.id),
+        }
         seen += 1;
     }
-    assert_eq!(seen, 2, "both halves were checked");
+    assert_eq!(
+        seen, 3,
+        "the name, the description and the link were checked"
+    );
 }
 
 #[test]

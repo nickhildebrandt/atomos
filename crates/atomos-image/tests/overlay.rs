@@ -79,7 +79,6 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
             held: held.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
-            proof: None,
         }),
         data: vec![Data {
             name: "data".to_owned(),

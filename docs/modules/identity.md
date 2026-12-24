@@ -85,6 +85,7 @@ and a system file is `0644` with no argument to say otherwise.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build — `os-release` is read as written by every tool that asks. Level one, because it is the module's own file read back: the tool that would report it otherwise, `hostnamectl`, asks over a bus the image does not have |
+| `identity:os_release` | L1 | `/etc/os-release` is a symbolic link whose target ends in `usr/lib/os-release` | What every tool reads is the signed image's own statement, the version among it -- which the build stamps there and into the UKI's `.osrel`, and nothing writes at start ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). Broken by the link pointed elsewhere |
 | `identity:pretty_name` | L1 | `/usr/lib/os-release` contains `PRETTY_NAME="<description>"`, escaped the way the module writes it | The name a person sees in a boot menu is this one. Derived only with a `description` |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
 | `target:root/verified` | L2 | A live device-mapper device `root`, whose squashfs, mounted a second time read-only, holds the `os-release` `/` shows | The root is read through dm-verity from the system's slot ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). Unbreakable: the device the root stands on, made before it was entered |

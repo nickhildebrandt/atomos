@@ -1,4 +1,4 @@
-atomos-proof 1
+atomos-update
 project office
 machine gw
 version 20261213T1200Z

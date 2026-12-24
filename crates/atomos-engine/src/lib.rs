@@ -43,7 +43,6 @@ pub mod plan;
 pub mod pool;
 pub mod programs;
 pub mod progress;
-pub mod proof;
 pub mod recorded;
 mod reflect;
 pub mod rescue;

@@ -85,6 +85,60 @@ const MODULES: &str = "usr/lib/modules/";
 /// What the image says it is, which the boot menu reads out of the UKI.
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
+/// The field of `os-release` the version is in: what systemd-boot ranks an
+/// entry by and names it with, and what the running system and the updater
+/// read the version from (decision 0078, amended 2026-12-23).
+pub const IMAGE_VERSION: &str = "IMAGE_VERSION";
+
+/// The field of `os-release` the digest of the image's declaration is in:
+/// `atomos_brake::declaration::FIELD`, which the writer holds an update's
+/// declaration to -- taken away from every image that states none, so that
+/// no image carries a digest of another build's.
+pub const DECLARATION: &str = "ATOMOS_DECLARATION_SHA256";
+
+/// The image's `os-release` as the `identity` module wrote it, with its
+/// `version` stated as `IMAGE_VERSION=` and, for a machine that takes
+/// updates, its `declaration` line -- the digest of what it declares of
+/// whom its machine trusts and how it brakes, written by
+/// `atomos_brake::declaration::Declaration::release_line` -- after every
+/// other line, each replacing every line of its key -- a declaration
+/// inherited taken away where none is stated. The build states them
+/// once its inputs' moment is known, before anything reads the file: the
+/// UKI's `.osrel` is made from it ([`ingredients`]), so the version and the
+/// declaration are in the bytes Secure Boot's signature covers, and in the
+/// root dm-verity verifies.
+///
+/// # Errors
+///
+/// What the root refused.
+pub fn stated(
+    rootfs: &mut Rootfs,
+    version: &str,
+    declaration: Option<&str>,
+) -> Result<(), atomos_modulekit::rootfs::Error> {
+    let stating: Vec<String> = std::iter::once(format!("{IMAGE_VERSION}={version}"))
+        .chain(declaration.map(str::to_owned))
+        .collect();
+    let keys = [IMAGE_VERSION, DECLARATION];
+    let inherited = rootfs.read(OS_RELEASE).map_or_else(String::new, |bytes| {
+        String::from_utf8_lossy(bytes).into_owned()
+    });
+    let mut text = String::with_capacity(inherited.len() + 128);
+    for line in inherited.lines() {
+        let key = line.split_once('=').map(|(key, _)| key.trim());
+        if key.is_some_and(|key| keys.contains(&key)) {
+            continue;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    for line in &stating {
+        text.push_str(line);
+        text.push('\n');
+    }
+    rootfs.write(OS_RELEASE, text.as_bytes(), 0o644)
+}
+
 /// Where a test's parts are, in the archive written after the image's own:
 /// the paths below it are the root's, and `atomos-init` lays them over the
 /// root before it enters it -- its `boot::TEST_LAYER` (Q-184).
@@ -2403,6 +2457,39 @@ mod tests {
             .filter(|said| !SCREEN_COMMAND_LINE.contains(&said.as_str()))
             .collect();
         assert_eq!(rest, unseen);
+    }
+
+    #[test]
+    fn the_version_and_the_declaration_are_stated_after_what_identity_wrote() {
+        // Decision 0078, amended 2026-12-23: one line of each, after every
+        // line the identity module wrote, replacing one of its key; and no
+        // declaration where the machine takes no updates.
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        rootfs
+            .write(
+                super::OS_RELEASE,
+                b"NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261101T0000Z\n",
+                0o644,
+            )
+            .expect("written");
+        let declaration = format!("ATOMOS_DECLARATION_SHA256={}", "ab".repeat(32));
+        super::stated(&mut rootfs, "20261223T0640Z", Some(&declaration)).expect("stated");
+        let said = |rootfs: &atomos_modulekit::rootfs::Rootfs| {
+            String::from_utf8_lossy(rootfs.read(super::OS_RELEASE).expect("there")).into_owned()
+        };
+        assert_eq!(
+            said(&rootfs),
+            format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261223T0640Z\n{declaration}\n")
+        );
+        // Stated again, as a build from a later state does: the version its
+        // own, and no declaration of another build's where it states none.
+        super::stated(&mut rootfs, "20261224T0000Z", None).expect("stated");
+        assert_eq!(
+            said(&rootfs),
+            "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261224T0000Z\n"
+        );
+        // The field the writer reads the digest from, one name.
+        assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);
     }
 
     #[test]

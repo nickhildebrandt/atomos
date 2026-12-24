@@ -31,7 +31,8 @@ use super::{
 /// The probe a Setup test's system starts as its init, once the shipped
 /// init has held the kernel's line and handed over: the kernel's line,
 /// PCR 11 and PCR 12 as the kernel reads them out of the TPM, the version
-/// `atomos-init` took from the entry systemd-boot says it started, what of
+/// the image says in `/etc/os-release` -- its link to its own
+/// `/usr/lib/os-release`, which `atomos-init` leaves as it is -- what of
 /// the PCR policy `atomos-init` handed to systemd (each file's SHA-256, or
 /// `none`), and -- efivarfs mounted again, its module the one `atomos-init`
 /// loaded -- the entry, every entry systemd-boot listed and the profile the
@@ -64,7 +65,8 @@ $B poweroff -f
 "#;
 
 /// A root filesystem whose init is [`TPM_PROBE`], with a shell to run it
-/// and the `os-release` `atomos-init` writes the version into.
+/// and its `os-release`, which states its version as a build stamps it, and
+/// `/etc/os-release` the link to it, as an image has it.
 fn root_probing_the_tpm(shell: &[u8]) -> Vec<u8> {
     fn node(mode: u16, data: &[u8]) -> Node<'_> {
         Node {
@@ -77,8 +79,17 @@ fn root_probing_the_tpm(shell: &[u8]) -> Vec<u8> {
         }
     }
     let mut tree = Tree::new();
-    tree.add("usr/lib/os-release", node(0o644, b"ID=atomos\n"))
+    let release = format!("ID=atomos\nIMAGE_VERSION={VERSION}\n");
+    tree.add("usr/lib/os-release", node(0o644, release.as_bytes()))
         .unwrap();
+    tree.add(
+        "etc/os-release",
+        Node {
+            content: Content::Symlink(b"../usr/lib/os-release".to_vec()),
+            ..Node::directory(0o777)
+        },
+    )
+    .unwrap();
     tree.add("sbin/init", node(0o755, TPM_PROBE.as_bytes()))
         .unwrap();
     tree.add("bin/busybox", node(0o755, shell)).unwrap();
@@ -299,6 +310,6 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     assert_eq!(probe["tpm2-pcr-signature.json"], "none", "{said}");
     assert_eq!(probe["tpm2-pcr-public-key.pem"], key, "{said}");
     assert_eq!(probe["StubProfile"].trim(), "1", "{said}");
-    // The version, of the entry `<file>@setup` systemd-boot says it started.
+    // The version, as the image says it, Setup started from it too.
     assert_eq!(probe["version"], VERSION, "{said}");
 }

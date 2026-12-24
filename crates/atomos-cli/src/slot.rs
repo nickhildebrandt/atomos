@@ -32,31 +32,26 @@ fn uki_of(path: &Path) -> Result<(Vec<u8>, String), Error> {
 
 /// A system image and its verity partition, as a build wrote them beside its
 /// UKI, what the UKI's command line holds the one to with the other, the
-/// version its record names, the boot loader it wrote beside them, and the
-/// manifest that proves the version, where it wrote one.
+/// version its record names and the boot loader it wrote beside them.
 pub(crate) struct Slot {
     image: Vec<u8>,
     verity: Vec<u8>,
     held: atomos_image::verity::Verity,
     version: String,
     loader: Vec<u8>,
-    proof: Option<Vec<u8>>,
 }
 
 impl Slot {
     /// The system beside the UKI at `path` its command line `cmdline` names,
     /// as `atomos build` writes it: `<name>.root.raw`,
-    /// `<name>.root-verity.raw`, `<name>.loader.efi`, its version in
-    /// `<name>.manifest.json`, and -- for a machine that takes updates --
-    /// the manifest that proves the version, `<name>.update-manifest`
-    /// (decision 0078).
+    /// `<name>.root-verity.raw`, `<name>.loader.efi` and its version in
+    /// `<name>.manifest.json`.
     ///
     /// # Errors
     ///
     /// A line that names no slot -- every machine reads its system from one
-    /// (decision 0063) -- or names it otherwise than a build writes it, a
-    /// file beside it that is not there or says no version, and a manifest
-    /// that is there and does not read.
+    /// (decision 0063) -- or names it otherwise than a build writes it, or a
+    /// file beside it that is not there or says no version.
     pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Self, Error> {
         if !names_a_slot(cmdline) {
             return Err(no_slot(path));
@@ -65,11 +60,7 @@ impl Slot {
             read_beside(path, &path.with_extension("root.raw"))?,
             read_beside(path, &path.with_extension("root-verity.raw"))?,
         );
-        let Beside {
-            loader,
-            version,
-            proof,
-        } = beside_the_system(path)?;
+        let (loader, version) = beside_the_system(path)?;
         let held = atomos_image::verity::named(cmdline, &verity).ok_or_else(|| {
             anyhow!(
                 "{}: its command line does not say how its system is held, as a build of atomos \
@@ -83,7 +74,6 @@ impl Slot {
             held,
             version,
             loader,
-            proof,
         })
     }
 
@@ -92,15 +82,7 @@ impl Slot {
         &self.loader
     }
 
-    /// As a disk's slot A carries it, with the manifest that proves its
-    /// version beside the UKI where its build wrote one (decision 0078). A
-    /// machine holds that manifest to the root hash the command line of the
-    /// UKI it started names, never to the UKI's bytes
-    /// ([`atomos_update::proof::proven`]): it proves the version under a
-    /// test's UKI, the daemon fitted into it, as under the one that ships,
-    /// and a test's disk is anchored as an installed one is. An installation
-    /// holds it to the UKI's bytes as well before it lays it
-    /// ([`crate::install::proof_beside`]).
+    /// As a disk's slot A carries it.
     pub(crate) fn in_its_slot(&self) -> atomos_image::disk::System<'_> {
         atomos_image::disk::System {
             image: &self.image,
@@ -108,7 +90,6 @@ impl Slot {
             held: self.held,
             version: &self.version,
             loader: &self.loader,
-            proof: self.proof.as_deref(),
         }
     }
 }
@@ -140,18 +121,9 @@ fn no_slot(path: &Path) -> anyhow::Error {
     )
 }
 
-/// What a build wrote beside a UKI but the system.
-struct Beside {
-    /// The boot loader.
-    loader: Vec<u8>,
-    /// The version the build's record names.
-    version: String,
-    /// The manifest that proves the version, where the build wrote one.
-    proof: Option<Vec<u8>>,
-}
-
-/// What a build wrote beside the UKI at `path` but the system.
-fn beside_the_system(path: &Path) -> Result<Beside, Error> {
+/// What a build wrote beside the UKI at `path` but the system: the boot
+/// loader and the version its record names.
+fn beside_the_system(path: &Path) -> Result<(Vec<u8>, String), Error> {
     let (loader, record) = (
         read_beside(path, &path.with_extension("loader.efi"))?,
         read_beside(path, &path.with_extension("manifest.json"))?,
@@ -164,29 +136,11 @@ fn beside_the_system(path: &Path) -> Result<Beside, Error> {
                 path.with_extension("manifest.json").display()
             )
         })?;
-    let proven = path.with_extension(crate::placing::PROOF);
-    let proof = match std::fs::read(&proven) {
-        Ok(bytes) => Some(bytes),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(error).with_context(|| {
-                format!(
-                    "reading {}, the manifest that proves the version of {}",
-                    proven.display(),
-                    path.display()
-                )
-            });
-        }
-    };
-    Ok(Beside {
-        loader,
-        version,
-        proof,
-    })
+    Ok((loader, version))
 }
 
 /// A finished build's machine as an installer medium carries it: its UKI,
-/// version, boot loader and proof as they were verified, its system and
+/// version and boot loader as they were verified, its system and
 /// verity partition held open ([`Held`]) -- written later through what was
 /// opened, one machine at a time, so that a medium of many machines is
 /// never in memory whole.
@@ -198,8 +152,6 @@ pub(crate) struct Described {
     pub(crate) version: String,
     /// The boot loader its build wrote beside it.
     pub(crate) loader: Vec<u8>,
-    /// The manifest that proves the version, where its build wrote one.
-    pub(crate) proof: Option<Vec<u8>>,
     /// The system image, opened.
     pub(crate) image: Held,
     /// Its verity partition, opened.
@@ -236,21 +188,18 @@ impl Described {
             held,
             version: self.version.clone(),
             loader: self.loader.clone(),
-            proof: self.proof.clone(),
         })
     }
 }
 
 /// The finished build at `path`, `built` -- held to its record and the db
 /// certificate ([`Build`]) -- described ([`Described`]) from what was
-/// verified alone: nothing of it read by its name again. The manifest that
-/// proves its version, which nothing verified before, is opened once, as a
-/// file of the build is ([`Held`]).
+/// verified alone: nothing of it read by its name again.
 ///
 /// # Errors
 ///
-/// A UKI whose command line names no slot; a record that names no version;
-/// a manifest that is there and does not read.
+/// A UKI whose command line names no slot, or a record that names no
+/// version.
 pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
     let cmdline = atomos_image::uki::carried(&built.uki, atomos_image::uki::Section::Cmdline)
         .with_context(|| format!("reading the command line of {}", path.display()))?;
@@ -263,29 +212,10 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
             path.with_extension("manifest.json").display()
         )
     })?;
-    let proven = path.with_extension(crate::placing::PROOF);
-    let proof = match Held::opened(&proven) {
-        Ok(held) => Some(held.read()?),
-        Err(error)
-            if error
-                .root_cause()
-                .downcast_ref::<std::io::Error>()
-                .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
-        {
-            None
-        }
-        Err(error) => {
-            return Err(error.context(format!(
-                "the manifest that proves the version of {}",
-                path.display()
-            )));
-        }
-    };
     Ok(Described {
         uki: built.uki,
         version,
         loader: built.loader,
-        proof,
         image: built.image,
         verity: built.verity,
         certificate: built.certificate,
@@ -419,31 +349,7 @@ pub(crate) mod tests {
         assert_eq!(slot.in_its_slot().held, written.verity);
         assert_eq!(slot.in_its_slot().image, image.as_slice());
         assert_eq!(slot.in_its_slot().verity, written.partition.as_slice());
-        // A machine that takes no updates has no manifest beside it.
-        assert_eq!(slot.in_its_slot().proof, None);
         assert!(Slot::beside(&path, "roothash=00 systemd.verity_root_options=").is_err());
-        // One that takes them carries the one its build wrote into its
-        // slot, a test's disk as much as an installed one.
-        let proof = directory.path().join("gw.update-manifest");
-        std::fs::write(&proof, b"atomos update manifest").expect("written");
-        let slot = Slot::beside(&path, &line).expect("read");
-        assert_eq!(
-            slot.in_its_slot().proof,
-            Some(&b"atomos update manifest"[..])
-        );
-        // One that is there and does not read is said, not passed over.
-        std::fs::remove_file(&proof).expect("removed");
-        std::fs::create_dir(&proof).expect("a directory in its place");
-        let unread = Slot::beside(&path, &line).err().expect("unread");
-        assert!(
-            atomos_error::said(unread.as_ref()).starts_with(&format!(
-                "reading {}, the manifest that proves the version of {}",
-                proof.display(),
-                path.display()
-            )),
-            "{}",
-            atomos_error::said(unread.as_ref())
-        );
     }
 
     /// The version a test's finished build is of, and the Debian release
@@ -559,7 +465,6 @@ pub(crate) mod tests {
         assert_eq!(described_.uki, uki);
         assert_eq!(described_.version, "20261209T0130Z");
         assert_eq!(described_.loader, b"MZ, systemd-boot");
-        assert_eq!(described_.proof, None);
         assert_eq!(
             (described_.image.path, described_.image.bytes),
             (root.clone(), image.len() as u64)
@@ -567,19 +472,6 @@ pub(crate) mod tests {
         assert_eq!(
             (described_.verity.path, described_.verity.bytes),
             (verity.clone(), written.partition.len() as u64)
-        );
-        // The manifest that proves its version, opened once; and one that
-        // is no file, refused.
-        let proven = path.with_extension(crate::placing::PROOF);
-        std::fs::write(&proven, b"a proof").expect("written");
-        let with_proof = described(&path, built(uki.clone(), &record)).expect("described");
-        assert_eq!(with_proof.proof.as_deref(), Some(&b"a proof"[..]));
-        std::fs::remove_file(&proven).expect("removed");
-        std::fs::create_dir(&proven).expect("no file");
-        let said = refused(built(uki, &record));
-        assert!(
-            said.contains("the manifest that proves the version of"),
-            "{said}"
         );
     }
 

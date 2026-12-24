@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The last version proven and marked good, as the TPM keeps it beside the
+//! The last version marked good, as the TPM keeps it beside the
 //! minimum version (decision 0078, [decision 0094]): what a version is held
 //! to at every start, and in the minimum's place while the minimum is ahead
 //! of the clock and so not enforced.
@@ -119,7 +119,7 @@ pub enum Error {
     #[error(
         "the NV index {INDEX:#010x} is named {found}, and the record atomos defines {expected}: \
          another program defined it, of other attributes or another size, and it is neither \
-         read as the last version proven nor written"
+         read as the last version marked good nor written"
     )]
     Foreign {
         /// The Name the TPM gives it, as hexadecimal.
@@ -129,7 +129,7 @@ pub enum Error {
     },
     /// The value is not eight bytes.
     #[error(
-        "tpm2_nvread handed {bytes} bytes for the record of the last version proven, which is {SIZE}"
+        "tpm2_nvread handed {bytes} bytes for the record of the last version marked good, which is {SIZE}"
     )]
     Size {
         /// How many it handed.
@@ -138,7 +138,7 @@ pub enum Error {
     /// The policy worked out is not a SHA-256 digest.
     #[error(
         "tpm2_createpolicy handed {bytes} bytes for the policy the record of the last version \
-         proven is written under, which is a SHA-256 digest of 32"
+         marked good is written under, which is a SHA-256 digest of 32"
     )]
     Policy {
         /// How many it handed.
@@ -150,7 +150,7 @@ pub enum Error {
     /// The unit left nothing of the record: neither its public area, nor
     /// the mark that the TPM holds none, nor a refusal.
     #[error(
-        "the unit that reads the minimum left nothing of the record of the last version proven \
+        "the unit that reads the minimum left nothing of the record of the last version marked good \
          under {}: neither what the TPM holds at {INDEX:#010x}, nor that it holds nothing there, \
          nor what it refused",
         super::DIRECTORY
@@ -161,14 +161,14 @@ pub enum Error {
 /// The record, as `tpm2-tools` read it: [`read`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Record {
-    /// The count of the day of the last version proven and marked good, as
+    /// The count of the day of the last version marked good, as
     /// the counter counts one; nought for none, which no version is of.
     pub count: u64,
 }
 
 impl Record {
     /// The day number -- days since 1970-01-01 -- of the last version
-    /// proven and marked good; none for a record of nought, which is no
+    /// marked good; none for a record of nought, which is no
     /// record (decision 0094).
     #[must_use]
     pub fn day(self) -> Option<i64> {
@@ -305,7 +305,7 @@ pub fn record_commands(directory: &str, patience: u32) -> String {
          fi; \
          rest && continue; \
          echo \"<4>atomos-update: the TPM refused to $step the record of the last version \
-         proven for {patience} seconds of tries, and a version is held to the record before \
+         marked good for {patience} seconds of tries, and a version is held to the record before \
          it: $(cat \"$d/said\")\" >&2; \
          break; \
          done; \
@@ -467,7 +467,7 @@ mod tests {
         assert!(
             refused
                 .to_string()
-                .contains("the record of the last version proven"),
+                .contains("the record of the last version marked good"),
             "{refused}"
         );
     }

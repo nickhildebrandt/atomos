@@ -43,7 +43,7 @@ somebody if it is lost:
   every domain a feed lists, and forwards for every address a list names,
   until it fetches the feeds again -- and for as long as the feed's
   publisher cannot be reached.
-- **The last version proven and marked good.** A machine holds a version
+- **The last version marked good.** A machine holds a version
   started by hand from the boot menu to it when its minimum version cannot
   be enforced. Forgotten, nothing holds a rollback.
 
@@ -120,7 +120,7 @@ all hold fixed addresses.
 
 ### Anchored in the TPM
 
-The last version proven and marked good has to survive on every machine
+The last version marked good has to survive on every machine
 that takes updates, including one without a pool. The TPM keeps it, beside
 the counter that holds the machine's minimum version, and only a start of
 atomos writes it: its write is bound to the Secure Boot state the firmware
@@ -134,10 +134,12 @@ version before at once. A version started by hand from the boot menu is
 said, at the highest priority, and raises nothing; the person at the boot
 menu chose it. The record is made before the counter is first counted, so a
 counter that was counted with no record beside it means the record was
-taken away. Then the machine takes no version that a build's own proof
-vouches for -- a rollback is refused -- but takes the next update an
-administrator signed for it, which writes the record again: nobody can stop
-a machine's updates by taking its record away.
+taken away. Then the machine still refuses a version below its minimum;
+where the minimum is ahead of the clock as well, it refuses a version whose
+inputs are more than 30 days old and takes one of the last 30 days, said as
+a warning. The next update an administrator signs for it from current inputs
+writes the record again: nobody can stop a machine's updates by taking its
+record away.
 
 ## What this does not protect against
 

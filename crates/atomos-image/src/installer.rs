@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An installer medium: one for the project, carrying every machine it
-//! installs (Q-324, [decision 0133]) -- each machine's system, its UKI and
-//! the manifest that proves its version, and systemd-boot's menu to choose
-//! among them.
+//! installs (Q-324, [decision 0133]) -- each machine's system and its UKI,
+//! and systemd-boot's menu to choose among them.
 //!
 //! | Partition | Type | Size |
 //! | --- | --- | --- |
@@ -31,7 +30,7 @@
 //!
 //! [decision 0133]: ../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
 
-use crate::disk::{self, ALIGNMENT, BOOT_FILE, Error, MANIFEST, aligned, derived};
+use crate::disk::{self, ALIGNMENT, BOOT_FILE, Error, aligned, derived};
 use crate::fat;
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::sector;
@@ -48,13 +47,12 @@ pub const LOADER_CONF: &str = "loader/loader.conf";
 /// Where the menu's entries are, one file a machine.
 pub const ENTRIES: &str = "loader/entries";
 
-/// Where the machines' UKIs and manifests are, a directory a machine.
+/// Where the machines' UKIs are, a directory a machine.
 pub const MACHINES: &str = "EFI/atomos";
 
 /// One machine on the medium: its name, its UKI, its version, its boot
-/// loader -- the first machine's is the medium's -- the manifest that proves
-/// its version where it takes updates, and how large its system and its
-/// verity partition are. The system's bytes are no part of it: they go
+/// loader -- the first machine's is the medium's -- and how large its system
+/// and its verity partition are. The system's bytes are no part of it: they go
 /// where [`Laid::placed`] places them, from the files its build wrote, so
 /// that a medium of many machines is never held in memory whole.
 #[derive(Debug, Clone, Copy)]
@@ -63,13 +61,11 @@ pub struct Carried<'a> {
     pub machine: &'a str,
     /// Its UKI, signed.
     pub uki: &'a [u8],
-    /// Its version, its build's moment.
+    /// Its version, the moment of its build's inputs, as its UKI's
+    /// `.osrel` says it.
     pub version: &'a str,
     /// systemd-boot, signed as the UKI is.
     pub loader: &'a [u8],
-    /// The manifest an administrator signed for the version, where the
-    /// machine takes updates.
-    pub proof: Option<&'a [u8]>,
     /// How large its system image is, in bytes.
     pub image: u64,
     /// How large its verity partition is, in bytes.
@@ -157,15 +153,6 @@ pub fn boot_image(machine: &str, version: &str) -> String {
     format!("{MACHINES}/{machine}/{}.efi", disk::version_name(version))
 }
 
-/// Where the manifest proving `machine`'s `version` lies, beside its UKI.
-#[must_use]
-pub fn boot_manifest(machine: &str, version: &str) -> String {
-    format!(
-        "{MACHINES}/{machine}/{}.{MANIFEST}",
-        disk::version_name(version)
-    )
-}
-
 /// systemd-boot's settings for a medium whose first machine is `first`:
 /// the menu shown for [`TIMEOUT`] seconds, then the first machine's entry.
 #[must_use]
@@ -207,13 +194,7 @@ pub fn place(carried: &[Carried<'_>], menu: &Menu, sector: sector::Size) -> Plac
     // machines.
     let files = carried
         .iter()
-        .flat_map(|carried| {
-            [
-                carried.uki.len(),
-                carried.loader.len(),
-                carried.proof.map_or(0, <[u8]>::len),
-            ]
-        })
+        .flat_map(|carried| [carried.uki.len(), carried.loader.len()])
         .chain(menu.entries.iter().map(String::len))
         .chain([menu.conf.len()])
         .map(|bytes| (bytes as u64).next_multiple_of(4096))
@@ -283,9 +264,6 @@ pub fn lay_out<'a>(medium: &Medium<'a>) -> Result<Laid<'a>, Error> {
         let (machine, version) = (carried.machine, carried.version);
         files.push((entry(machine), text.as_bytes()));
         files.push((boot_image(machine, version), carried.uki));
-        if let Some(proof) = carried.proof {
-            files.push((boot_manifest(machine, version), proof));
-        }
     }
     let esp = fat::written(
         files
