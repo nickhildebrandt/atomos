@@ -149,9 +149,8 @@ use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
-    self, Accepting, Address, Amount, Answers, Bounded, Capability, Device, Exception, Kind,
-    Listening, Network, Output, PersonBus, Protection, Restart, Root, Screen, Service, Session,
-    User,
+    self, Accepting, Address, Answers, Capability, Device, Exception, Kind, Listening, Network,
+    Output, PersonBus, Restart, Root, Screen, Service, Session, User,
 };
 use crate::systemfile::{self, SystemFile};
 
