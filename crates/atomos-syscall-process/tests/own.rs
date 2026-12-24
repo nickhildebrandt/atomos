@@ -80,10 +80,7 @@ fn namespaced() {
     let unreached = socket
         .send_to(b"atomos", "127.0.0.1:9")
         .expect_err("no route while it is down");
-    assert_eq!(
-        Errno::from_io_error(&unreached),
-        Some(Errno::from_raw_os_error(libc::ENETUNREACH))
-    );
+    assert_eq!(Errno::from_io_error(&unreached), Some(Errno::NETUNREACH));
     assert_eq!(
         netdevice::set_interface_flags(&socket, "atomos-none", down | InterfaceFlags::UP),
         Err(Errno::NODEV)
