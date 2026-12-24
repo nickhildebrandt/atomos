@@ -566,6 +566,11 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         ),
         "{writer_clock}"
     );
+    // Its journal handed out as it was written, which a failed run keeps:
+    // the second start's. The first, the stand-in's, starts again before
+    // its file systems are mounted, before the journal is readable by its
+    // group, and is on its console alone.
+    its_journal_came_out_of_every_start(at, 1);
 }
 
 /// What the minimum's raise says after its pass skipped for the clock,
@@ -617,6 +622,45 @@ fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
         ),
         "{line}"
     );
+}
+
+/// The journal the machine of the workspace `at` wrote on its port
+/// (docs/boot/testd.md, "Its journal, as it is written"): in journald's
+/// export format, the entries of `starts` boots each its own -- those that
+/// reached their file systems --, every one with the fields the console's
+/// forwarded lines leave out, and the unit that writes it started by the
+/// port's appearance. Oracle: the export
+/// format's text fields, `NAME=value` a line, and the entry systemd writes
+/// as it starts a unit, `UNIT=` its name.
+fn its_journal_came_out_of_every_start(at: &Path, starts: usize) {
+    let path = at.join(atomos_testkit::qemu::JOURNAL);
+    let written = std::fs::read(&path)
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+    let written = String::from_utf8_lossy(&written);
+    let mut boots: Vec<&str> = written
+        .lines()
+        .filter_map(|line| line.strip_prefix("_BOOT_ID="))
+        .collect();
+    boots.sort_unstable();
+    boots.dedup();
+    assert_eq!(
+        boots.len(),
+        starts,
+        "the journal holds the entries of {} start(s): {boots:?}",
+        boots.len()
+    );
+    for field in [
+        "__CURSOR=",
+        "_PID=",
+        "_SYSTEMD_UNIT=atomos-testd.service",
+        "UNIT=atomos-test-journal.service",
+    ] {
+        assert!(
+            written.lines().any(|line| line.starts_with(field)),
+            "no entry with {field} in {}",
+            path.display()
+        );
+    }
 }
 
 /// What the gateway built without its settings claims untrue: no network
