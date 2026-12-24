@@ -8,9 +8,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
-
-use atomos_syscall_process::Errno;
+use std::time::Duration;
 
 use crate::source::{Dispatch, Inserted};
 use crate::token::{RegistrationToken, Token, TokenFactory};
@@ -112,11 +110,8 @@ impl<Data> EventLoop<Data> {
     /// for `None` -- and hands each source's events to its callback with
     /// `data`, in the order they came: the descriptors' first, then the
     /// timers due. A source's [`PostAction`] is carried out as its events
-    /// are processed. A signal that interrupts the wait does not end it
-    /// early: it waits on for what is left of `timeout`. Where nothing is
-    /// left of it -- the process was stopped past it, say -- the dispatch
-    /// ends at once, with nothing dispatched: what came due meanwhile is
-    /// told at the next dispatch.
+    /// are processed. A signal does not end the wait early
+    /// (`atomos_syscall::event`'s words).
     ///
     /// # Errors
     ///
@@ -127,25 +122,12 @@ impl<Data> EventLoop<Data> {
     /// timer that was due never fires again unless it is registered anew --
     /// an error is meant to end the loop.
     pub fn dispatch(&mut self, timeout: Option<Duration>, data: &mut Data) -> Result<(), Error> {
-        let started = Instant::now();
-        let mut left = timeout;
         let mut ready = std::mem::take(&mut self.ready);
-        let waited = loop {
-            match self.handle.inner.poll.borrow_mut().wait(left, &mut ready) {
-                Err(Error::Kernel {
-                    errno: Errno::INTR, ..
-                }) => {
-                    if let Some(timeout) = timeout {
-                        let Some(rest) = timeout.checked_sub(started.elapsed()) else {
-                            break Ok(());
-                        };
-                        left = Some(rest);
-                    }
-                }
-                waited => break waited,
-            }
-        };
-        waited?;
+        self.handle
+            .inner
+            .poll
+            .borrow_mut()
+            .wait(timeout, &mut ready)?;
         let dispatched = ready
             .iter()
             .try_for_each(|&token| self.handle.process(token, data));
