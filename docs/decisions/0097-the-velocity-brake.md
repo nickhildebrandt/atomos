@@ -78,6 +78,38 @@ ledger onto the one log engine, its anchor's protocol
 > data or exposure never raises it: it is the project's, raised at its
 > `administrators` line and acknowledged once in the project's file. Who
 > is counted is unchanged: the owners, who hold `full`.
+>
+> **Amended 2026-12-23** (the coordinator's first and fourth rulings on
+> the owner's decision D-20261223-0641-3; [decision
+> 0078](0078-the-tpm-anchored-minimum-version.md) as amended that day,
+> roadmap M9.76):
+> - **The ledger's cause `lost` is dropped**: the epoch begun where the
+>   ledger did not hold the publish of the version that runs
+>   (`Cause::Lost`, with `braked::Ran` and `Ledger::holds`), and that
+>   publish carried forward when the ledger is compacted. It asked whether
+>   the version that runs was one an update wrote, which the manifest
+>   beside its UKI proved; that manifest is removed, and the version the
+>   signed image says is what runs, not how it came there. An epoch is
+>   begun where the ledger does not read, is behind its anchor in the TPM,
+>   or is under a TPM clock gone back: a ledger taken away, emptied or put
+>   back is caught by the anchor, and every supported machine has a TPM
+>   (Q-343).
+> - **The declaration cannot understate, now before the version starts.**
+>   Check 6 of decision 0078 is removed with the proof. The build writes
+>   the SHA-256 of the project's declaration lines -- the administrators,
+>   the recovery key and the limits
+>   (`atomos_brake::declaration::Declaration`) -- into the image's
+>   `os-release` as `ATOMOS_DECLARATION_SHA256`, so into the UKI's signed
+>   `.osrel`; the writer, with the UKI staged and before it is put in
+>   place, holds what the update's manifest declares to it and refuses
+>   where they differ, or where the UKI carries none
+>   (`atomos_update::written::Error::Understated`), the slot cleared. Such a version never
+>   starts, where before it ran once, on trial, until its proof failed.
+>   `atomos publish` holds each version it keeps the same way before it
+>   signs, to the declaration that version's build recorded -- each its
+>   own, so that a key renewed since never strands a machine behind a
+>   barrier (decision 0078, amended 2026-12-24). Where the text below says
+>   "check 6 of decision 0078", the writer's comparison is meant.
 
 ## Context
 
@@ -182,13 +214,15 @@ ledger and asks the same function.
   nought or a name that is none is refused before it is kept, never written
   as a line the next pass cannot read (finding 4). **The ledger is
   never taken for one with nothing in it**: one that does not read, one
-  that lost the publish of the version that runs, one behind its anchor in
+  that lost the publish of the version that runs (dropped 2026-12-23,
+  above), one behind its anchor in
   the TPM, and one under a TPM clock that went back each begin an epoch —
   an entry naming why — and for a day every act but a response is blocked,
   every entry before it counting as made then. It keeps 1024 entries,
   letting go only those a day old, and carries forward the last decision
   of a statement still blocked, the publish of the version that runs and
-  the last anchor.
+  the last anchor (since 2026-12-23 the blocked statement and the anchor
+  alone).
 - **Elapsed time is the least of three clocks.** The wall clock, the boot's
   monotonic clock (`CLOCK_BOOTTIME`, where both readings are of one boot)
   and the TPM's clock. A clock set forward ends no window early; a restart
@@ -254,13 +288,15 @@ place); the limits are `/etc/atomos/brake`, the recovery key
 `/etc/atomos/recovery`, written by the build. The declaration cannot
 understate: a version whose image carries other administrators, another
 recovery key or other limits than its manifest declared proves nothing once
-it runs (check 6 of decision 0078), and the machine falls back.
+it runs (check 6 of decision 0078), and the machine falls back. *Amended
+2026-12-23* (above): the writer refuses it before its UKI is put in
+place, by the digest in the UKI's signed `.osrel`.
 
 `atomos-update-brake-clock.service`, before each writer's pass, reads the
 boot's identifier and the TPM's clock into `/run/atomos-brake/sensed`, as
 the writer reaches no TPM, and keeps the ledger's **anchor in the TPM**: the
 NV counter `0x01A70003`, beside the minimum's `0x01A70001` and `0x01A70002`
-reserved for the state model's record of the last version proven, defined
+reserved for the state model's record of the last version marked good, defined
 and counted by `tpm2-tools` as the minimum's is (decision 0078) — a counter
 defined again starts above every count the TPM ever had. It is read where
 it exists, never defined by a read; begun — defined and counted once —
@@ -294,10 +330,13 @@ its record -- a copy made before the begin, put back (finding 3) -- one
 anchored over a counter that is gone or begun anew, and one whose last
 anchor is neither the count nor the one above it begin an epoch; a restart
 anywhere begins none. Without a TPM, a ledger that lacks the publish of
-the version that runs — which an update wrote — begins one.
+the version that runs — which an update wrote — begins one. (*Dropped
+2026-12-23*, above: no machine without a TPM is supported, and the anchor
+is the one check of a ledger put back.)
 
 `atomos publish` (decision 0098) declares what the build's own signed
-manifest declares, counts each hop as the machine will against the version
+manifest declares (since 2026-12-23: what the project declares, which each
+kept version's `.osrel` digest is held to), counts each hop as the machine will against the version
 published before, says each act and its counts, and records it in the
 project's record (`atomos.project.brake/<machine>.ledger`); `--planned`
 holds the hop's manifest back in the versions kept of the machine, nothing
@@ -388,7 +427,7 @@ limit until released by people.
   writer: the brake counts administrators' signatures, not root's acts on
   the machine it runs on. A ledger deleted, emptied or put back is caught —
   an epoch, a day of every act held — where the anchor or the history
-  shows it.
+  shows it (since 2026-12-23 the anchor alone).
 - **Whoever writes the TPM's indices** -- the counter and the record each
   by its own empty authorization value, defined and taken away under the
   owner's, also empty -- can take the counter away, and so hide a copy of
@@ -423,3 +462,5 @@ limit until released by people.
   first; a push to every administrator waits for the Management Server.
 - What the trial boot of a version that understated what it declares
   grants, it grants until the proof fails and the machine falls back.
+  *Closed 2026-12-23* (above): such a version is refused before its UKI
+  is put in place, and has no trial boot.

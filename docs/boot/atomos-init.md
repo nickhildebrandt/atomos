@@ -40,7 +40,7 @@ finds this, and runs it. What it does is short and in one order:
    `MemTotal`, laid over `base.slice` and `workload.slice` under
    `/run/systemd/system` for this boot ([layers](../modules/layers.md)); and
    its ESP mounted at
-   `/efi`, and the version and the slot it booted from told the
+   `/efi`, and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's
    signed PCR policy handed to systemd ([below](#the-signed-pcr-policy)).
 7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
@@ -275,42 +275,39 @@ refused before it is read.
 
 ## The slot it booted from
 
-A machine started from a slot is told three things of it before systemd starts
-(`atomos_init::slot`), as [updates](../modules/updates.md) need them:
+A machine started from a slot knows its version from its own image, and is
+told two things of the slot before systemd starts (`atomos_init::slot`), as
+[updates](../modules/updates.md) need them.
 
-- **Its version**: the UKI systemd-boot started is named
-  `atomos_<version>.efi` (Q-325), with the boots it counts where it is on
-  trial -- `+<left>` or `+<left>-<done>`, decimal -- and, where
-  systemd-boot started a profile of the UKI other than the first, the
-  profile's `ID=` after an `@`, or its number where it has none: atomos
-  Setup's `atomos_<version>.efi@setup`.
-  systemd-boot says which it started in its EFI variable
-  `LoaderEntrySelected`. Only a name
-  exactly so is a version's: one that begins as one and is not --
-  `atomos_<version>+x.efi`, whose suffix systemd-boot does not strip, or a
-  `.conf` entry, which starts whatever file it names -- names none, said
-  as a warning. The image's own `os-release`,
-  with `IMAGE_VERSION=<version>` in place of any it said, is written to
-  `/etc/os-release` in the writable layer: atomos, the release of it and the
-  image's name as the [identity](../modules/identity.md) module wrote them,
-  and what an update protects (`%A`). A name,
-  which nothing signs, and no byte of the UKI says the version it is: where
-  the machine takes updates, `atomos-update` believes it only where the
-  manifest an administrator signed for that version lies beside the UKI on
-  the ESP, `EFI/Linux/atomos_<version>.manifest` -- laid there by the
-  build, an installation and the writer alike -- and names the root hash
-  the system was verified against ([decision
-  0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
-  `atomos-init` carries no signature's code, and the root's administrators
-  are what such a manifest is held to, so the proof is the updater's, at
-  the check of the boot's assessment.
+**Its version is the image's own**, and `atomos-init` tells nothing of it:
+the build writes the moment of its locked inputs into the image's
+`/usr/lib/os-release` as `IMAGE_VERSION=` (Q-325), so that the UKI's
+`.osrel`, which Secure Boot's signature covers, says it too, and dm-verity
+verifies it with every other block of the root. `/etc/os-release` is the
+image's link to it, and nothing writes a file of its own there: what
+`hostnamectl` shows, what an update protects (`%A`) and what `atomos-update`
+reads as the version that runs are the signed image's words ([decision
+0078](../decisions/0078-the-tpm-anchored-minimum-version.md), as amended
+2026-12-23). The UKI systemd-boot started is named `atomos_<version>.efi`
+with the same moment, with the boots it counts where it is on trial --
+`+<left>` or `+<left>-<done>`, decimal -- and, where systemd-boot started a
+profile of the UKI other than the first, the profile's `ID=` after an `@`,
+or its number where it has none: atomos Setup's `atomos_<version>.efi@setup`.
+systemd-boot says which it started in its EFI variable
+`LoaderEntrySelected`. Only a name exactly so is a version's: one that
+begins as one and is not -- `atomos_<version>+x.efi`, whose suffix
+systemd-boot does not strip, or a `.conf` entry, which starts whatever file
+it names -- names none. `atomos-init` reads that name only to tell which UKI
+on the ESP it started where it [repairs the ESP](#the-esp-repaired-before-it-is-mounted),
+never as the version the machine runs.
+
 - **The root hash it was verified against**: the verified root's device
   is made with an identifier (the device-mapper's `uuid`) of
   `ATOMOS-VERITY-` and the root hash its table is loaded with, both from
   one reading of the image's own command line. The kernel keeps it for the
   device's life and shows it at `/sys/block/<device>/dm/uuid` to every
-  process that sees `/sys`: what booted, which the manifest of the version
-  that runs is held to -- never a UKI file on the ESP, which a name points
+  process that sees `/sys`: what booted, by which the updater tells a
+  version of the running system from another -- never a UKI file on the ESP, which a name points
   at and the firmware need not have started, and never a file `atomos-init`
   writes for another program (measurement
   [0227](../measurements/0227-where-the-running-root-hash-is-read.md)).
@@ -324,15 +321,14 @@ A machine started from a slot is told three things of it before systemd starts
   neither this nor the signed PCR policy is written beneath it, where
   systemd's own would hide it.
 
-None stops the boot: a machine that cannot say its version, what it was
-verified against, or where its root came from, runs, cannot be updated and
-fails its check of the minimum, and says so as a warning. The
+None stops the boot: a machine that cannot say what it was verified
+against, or where its root came from, runs, cannot be updated, and says so
+as a warning. The
 command line of a system in a slot carries `systemd.gpt_auto=0`: systemd
 mounts nothing of the root's disk by its partitions' types, where another
 system may keep its swap and its home -- the ESP is mounted here.
 
 ```
-atomos-init: the version is 20261209T0130Z, the name of its slot
 atomos-init: the root was laid over /dev/block/253:2, as systemd is told
 ```
 

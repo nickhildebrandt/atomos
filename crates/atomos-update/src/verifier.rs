@@ -21,9 +21,9 @@ use crate::manifest::NAMESPACE;
 pub trait Verifier {
     /// The administrator whose key made `signatures` over `statement`,
     /// whatever day: every signature the scheme requires and no other, each
-    /// over `statement`, by one administrator's key. What proves the
-    /// version a UKI on the ESP is, long after the writer took it
-    /// ([`crate::proof`]): a signature that held does not stop holding.
+    /// over `statement`, by one administrator's key. What `atomos approve`
+    /// holds a publication kept in the project to, after its days: a
+    /// signature that held does not stop holding.
     ///
     /// # Errors
     ///
@@ -129,7 +129,6 @@ mod tests {
                 created: "2026-12-01".parse().expect("a day"),
                 expires: "2027-12-01".parse().expect("a day"),
             }]),
-            purpose: crate::manifest::Purpose::Update,
         }
     }
 

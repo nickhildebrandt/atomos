@@ -17,12 +17,12 @@
 # columns:	path	of	why
 crates/atomos-attestation/src/event_log/prediction.rs	standard	the TCG PC Client Platform Firmware Profile's measurement of a UEFI variable (section 3.3.4.8): the SHA-256 of its UEFI_VARIABLE_DATA, as the firmware extends it into PCR 7
 crates/atomos-attestation/src/event_log/replay.rs	standard	the TCG PC Client Platform Firmware Profile's event digests (table 27): the SHA-256 of an event's data, or of a db entry, held to the digest the firmware recorded
+crates/atomos-brake/src/declaration.rs	content	the declaration's own lines, one text in its one way of being written, as the build stamps their digest into the signed .osrel and the writer and atomos publish hold a manifest's declaration to it
 crates/atomos-brake/src/ledger.rs	content	a ledger line's own bytes, and a broken ledger's whole text, as the brake signs and compares them
 crates/atomos-cache/src/roots.rs	content	a root file's bytes, read whole or through a buffer, to know it unchanged
 crates/atomos-cli/src/approve.rs	content	a planned record's or a manifest's file, compared with the digest an approval names
 crates/atomos-cli/src/brake.rs	content	the statement an administrator signs, its own bytes
 crates/atomos-cli/src/lock.rs	content	a project's path, whose digest names its directory of images in the cache
-crates/atomos-cli/src/proof.rs	content	a UKI's bytes, as its proof names them
 crates/atomos-composition/src/declaration.rs	content	a declaration's and a catalogue's canonical text, each one value, its own bytes: equal texts, equal digests
 crates/atomos-composition/src/record.rs	content	a composition's canonical text, its own bytes, which names it in the build's record
 crates/atomos-config/src/accounts.rs	content	an account's name, whose digest is its number in the range (renumbering no account when another is added)
@@ -78,7 +78,6 @@ crates/atomos-testkit/src/executable.rs	content	a test program's bytes, whose di
 crates/atomos-testkit/src/tpm.rs	standard	a measurement extended into a software TPM's PCR as the TPM extends one (TPM 2.0 Part 1): the SHA-256 of the event, handed to tpm2_pcrextend
 crates/atomos-tpm/src/policy.rs	standard	TPM 2.0's policy digests of PolicyPCR and PolicyAuthorize (Part 3, §23.7 and §23.16) and the PCRs' composite digest, worked out in software as the TPM computes them, held equal to systemd-creds's
 crates/atomos-update/src/esp.rs	content	a file on the ESP read back in pieces, and a written UKI, held to the manifest's digest
-crates/atomos-update/src/proof.rs	content	a UKI's bytes, as its proof names them
 crates/atomos-update/src/written.rs	content	a fetched manifest's bytes, the statement its publisher signs, and a file read as it is written
 crates/atomos-vault/src/administrator/key.rs	standard	OpenSSH's key fingerprint: the SHA-256 of the key's blob
 crates/atomos-vault/src/administrator/recovery.rs	content	the uses a recovery key's replacement covers, written out one after the other (decision 0060): one text, whose records each end in a line feed and whose signatures are armoured, so that no boundary moves; the reference project's rotation is signed over it, so another form is a new signature by its administrators
