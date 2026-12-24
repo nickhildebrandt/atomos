@@ -60,7 +60,8 @@ pub struct Rank {
 
 impl Pattern {
     /// The pattern of what was typed; none where it holds no term -- it is
-    /// empty, white space, or marks alone.
+    /// empty, white space, or marks and default-ignorable code points
+    /// alone.
     #[must_use]
     pub fn new(typed: &str) -> Option<Self> {
         let terms: Vec<Vec<char>> = typed
@@ -194,6 +195,7 @@ mod tests {
         assert_eq!(Pattern::new(""), None);
         assert_eq!(Pattern::new(" \t\u{A0}"), None);
         assert_eq!(Pattern::new("\u{301}"), None);
+        assert_eq!(Pattern::new("\u{AD} \u{200B}\u{FE0F}"), None);
         let many = (0..20)
             .map(|word| format!("w{word}"))
             .collect::<Vec<_>>()
@@ -252,6 +254,16 @@ mod tests {
             .contained(&Candidate::new("Gro\u{DF}e Stra\u{DF}e"))
             .expect("a match");
         assert_eq!(found.ranges(), std::slice::from_ref(&(7..14)));
+        // A word typed across a soft hyphen, or with one: the written
+        // word whole but its soft hyphen, which no term matched.
+        let hyphenated = Candidate::new("Bild\u{AD}schirm");
+        for typed in ["bildschirm", "Bild\u{AD}schirm"] {
+            let found = Pattern::new(typed)
+                .expect("a term")
+                .contained(&hyphenated)
+                .expect("a match");
+            assert_eq!(found.ranges(), [0..4, 6..12]);
+        }
         // Terms that overlap highlight once.
         let overlapping = Pattern::new("ab bc")
             .expect("terms")

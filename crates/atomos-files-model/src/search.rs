@@ -14,12 +14,14 @@
 //! space alone -- each folded by the
 //! desktop's one folding ([`atomos_matching::folded`], decision 0205:
 //! Unicode's compatibility caseless match of Unicode 18.0.0, its stacking
-//! marks removed); a name matches where, folded alike, it holds every
+//! marks and default-ignorable code points removed); a name matches
+//! where, folded alike, it holds every
 //! word. Case and accents both fold away, either way round: the query
 //! "e" finds a name's "\u{e9}" and the query "\u{e9}" finds "e", as the
 //! desktop's own lists find them -- where upstream folds case alone and
 //! leaves the accent typed to be found (#2264, the port record's D6).
-//! A word of marks alone, which folds to nothing, is no word.
+//! A word that folds to nothing -- marks or default-ignorable code points
+//! alone -- is no word.
 //!
 //! The folding is of each character on its own, so the folding of a name
 //! is the foldings of its parts one after another: a name that holds a
@@ -78,15 +80,16 @@ pub struct Query {
     /// The words, folded, in the order typed; a run of white space leaves
     /// an empty word, which every name holds, as upstream's split leaves
     /// it.
-    /// A word of marks alone is left out.
+    /// A word that folds to nothing is left out.
     words: Vec<String>,
 }
 
 impl Query {
     /// The query `text` makes, or none for a text that is empty or white
     /// space alone, as upstream has no query then, for one whose every
-    /// word folds to nothing -- marks alone, which would find every
-    /// name -- or for one longer than [`LONGEST_QUERY`].
+    /// word folds to nothing -- marks or default-ignorable code points
+    /// alone, which would find every name -- or for one longer than
+    /// [`LONGEST_QUERY`].
     ///
     /// The text is split at white space before it is folded, so that a
     /// space the folding makes -- the spacing diaeresis' compatibility

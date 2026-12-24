@@ -21,9 +21,11 @@
 //! | a character that is no part of a word | [`NON_WORD`] |
 //!
 //! The classes are taken from the text before it is folded, where case
-//! still tells a word's start; a mark is passed over, as the folding
-//! removes it. A character that folds to several -- `\u{DF}` to `ss` --
-//! gives its bonus to the first of them.
+//! still tells a word's start; a mark, and a default-ignorable code point
+//! the folding drops, is passed over, as the folding removes it: the soft
+//! hyphen in `"Bild\u{AD}schirm"` starts no word. A character that folds
+//! to several -- `\u{DF}` to `ss` -- gives its bonus to the first of
+//! them.
 
 use crate::folding::folded_character;
 
@@ -178,7 +180,8 @@ impl Candidate {
         self.folded.len()
     }
 
-    /// Whether nothing of the text is matched: it is empty, or all marks.
+    /// Whether nothing of the text is matched: it is empty, or all marks
+    /// and default-ignorable code points.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.folded.is_empty()
@@ -249,6 +252,30 @@ mod tests {
         assert_eq!(candidate.len(), 6);
         assert!(!candidate.is_empty());
         assert!(Candidate::new("\u{301}").is_empty());
+    }
+
+    #[test]
+    fn a_dropped_default_ignorable_code_point_is_passed_over_and_a_joiner_parts_words() {
+        let hyphenated = Candidate::new("Bild\u{AD}schirm");
+        assert_eq!(hyphenated.folded(), Candidate::new("bildschirm").folded());
+        // The s after the soft hyphen is inside the word, made by the
+        // character at its bytes.
+        assert_eq!(hyphenated.bonuses()[4], 0);
+        assert_eq!(hyphenated.origin(4), (6, 7));
+        assert!(Candidate::new("\u{200B}\u{FE0F}").is_empty());
+        // The zero-width space, Khmer's word separator, is dropped as every
+        // other is: the word after it earns no word start's bonus.
+        let khmer = Candidate::new("\u{1780}\u{200B}\u{1781}");
+        assert_eq!(khmer.folded(), ['\u{1780}', '\u{1781}']);
+        assert_eq!(khmer.bonuses(), [BOUNDARY_WHITE, 0]);
+        // The non-joiner is kept, no part of a word: the Persian stem
+        // after it earns a word's start.
+        let persian = Candidate::new("\u{645}\u{6CC}\u{200C}\u{62E}");
+        assert_eq!(
+            persian.folded(),
+            ['\u{645}', '\u{6CC}', '\u{200C}', '\u{62E}']
+        );
+        assert_eq!(persian.bonuses(), [BOUNDARY_WHITE, 0, NON_WORD, BOUNDARY]);
     }
 
     #[test]
