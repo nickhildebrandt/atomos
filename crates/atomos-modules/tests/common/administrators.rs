@@ -52,7 +52,7 @@ fn entry(
     rights: &str,
     by: &PrivateKey,
 ) -> String {
-    let created = Day::of(std::time::SystemTime::now());
+    let created = Day::today();
     let record = Administrator {
         name: name.to_owned(),
         key: key.public().expect("its public half"),
