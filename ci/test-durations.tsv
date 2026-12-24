@@ -774,3 +774,14 @@ crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer
 crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
 crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)	the time a recording is given and ends at with nothing to read, the test's subject
 crates/atomos-engine/src/watchdog.rs	Duration::from_mins(1)	an allowance handed to the code under test, which the stage keeps well within
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_secs(4)	a stamp: when a unit run once became inactive, which its time is read from
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_micros(5)	a stamp: the microseconds systemd said, read back as a duration
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_nanos(4_509_582_889)	a span: the nanoseconds of KVM's clock the kernel said, read back as a duration
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(6550)	a stamp: the session's start, which a boot's phases are split at
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(1700)	a phase: the firmware's, from the loader's stamps
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(400)	a phase: the loader's, from the loader's stamps
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(1150)	a phase: the kernel's and atomos-init's, to systemd's start
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(5400)	a phase: systemd's start to the session's
+crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_secs(1)	a stamp: a session's start before systemd's, which splits into no phases
+crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(271_500)	a time read: the seconds a TPM's log says swtpm_setup took
+crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(9_000)	a time read: the seconds a TPM's log says a later run of swtpm_setup took

@@ -450,7 +450,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     attacked
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    let (mut machine, port) = a_desktop_started(&at, &at);
+    let (mut machine, port) = a_desktop_started(&at, &at, acceptance::desktop::PROCESSORS);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     for claim in [
@@ -724,66 +724,63 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
 /// a build VM other lanes came to: every boot below it served within 6.97
 /// to 9.15 s, those above it within 7.98 to 17.62 s, the time rising with
 /// the pressure (Spearman's rho 0.86 over its 70 boots).
-const QUIET_PRESSURE: f64 = 5.0;
+pub(crate) const QUIET_PRESSURE: f64 = 5.0;
 
+/// Technique: scenario. Oracle: observation.
 #[test]
-#[ignore = "a measurement: run it with --ignored when the desktop's time to serve is in question, on a build VM reserved for it, never the release lane's (measurement 0208)"]
+#[ignore = "a measurement: run it with --ignored when the desktop's time to serve is in question, on a build VM reserved for it, never the release lane's (measurements 0208, 0349)"]
 fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
-    // Measurement 0208 (CONTRIBUTING.md §5d rule 45): what a person waits
-    // from the kernel's start to the desktop -- the compositor serving on
-    // the screen, by the kernel's stamp of its line -- on the desktop test's
-    // image and hardware, started as it starts them. Each of SERVED_MACHINES
-    // machines starts from a copy of the built disk, the first time, as the
-    // desktop test starts it, and again, as its person starts it every day:
-    // the disk and the TPM as the first start left them, the firmware's
-    // variables made anew, as at every start of a test's machine.
-    // Each boot is said with its slowest stretch and the load it met, and
-    // the run ends with each kind's spread, of every boot and of those on a
-    // quiet host (QUIET_PRESSURE): a machine's own time told from the
-    // host's, also where a build VM reserved for it was shared after all. A
-    // compositor that never
-    // serves fails it, at the liveness bound the desktop test waits by.
-    use atomos_testkit::contention::Contention;
+    time_to_serve(acceptance::desktop::PROCESSORS);
+}
+
+/// Technique: scenario. Oracle: observation.
+#[test]
+#[ignore = "a measurement: run it with --ignored when what one processor costs a boot is in question, beside its twin on two processors, on a build VM reserved for it, never the release lane's (measurement 0349)"]
+fn the_desktop_s_time_to_serve_on_one_processor() {
+    // The fewest processors an image allows (decision 0099), the count
+    // `atomos test` and the testkit start their machines on: what one
+    // processor costs a boot, against the desktop test's two.
+    time_to_serve(std::num::NonZeroU32::MIN);
+}
+
+/// Measurements 0208 and 0349 (CONTRIBUTING.md §5d rule 45): what a person
+/// waits from the kernel's start to the desktop -- the compositor serving
+/// on the screen, by the kernel's stamp of its line -- on the desktop
+/// test's image and hardware, on `processors`, and where those seconds go.
+/// Each of `SERVED_MACHINES` machines starts from a copy of the built disk,
+/// the first time, as the desktop test starts it, and again, as its person
+/// starts it every day: the disk and the TPM as the first start left them,
+/// the firmware's variables made anew, as at every start of a test's
+/// machine. Each boot is said as [`one_boot`] says it; the run ends with
+/// each kind's spread, of every boot and of those on a quiet host
+/// (`QUIET_PRESSURE`): a machine's own time told from the host's, also where
+/// a build VM reserved for it was shared after all. A compositor that never
+/// serves fails it, at the liveness bound the desktop test waits by.
+fn time_to_serve(processors: std::num::NonZeroU32) {
     let at = workspace();
     a_desktop_built(&at);
-    let (mut first, mut again) = (Vec::new(), Vec::new());
+    let mut boots: Vec<(&str, Boot)> = Vec::new();
     for number in 1..=SERVED_MACHINES {
         let one = at.join(format!("machine-{number}"));
         std::fs::create_dir(&one).expect("a directory of the machine's own");
         std::fs::copy(started_from(&at), started_from(&one))
             .expect("a copy of the disk not yet started from");
-        for (boot, boots) in [("the first time", &mut first), ("again", &mut again)] {
-            let (mut machine, _) = a_desktop_started(&at, &one);
-            let took = served(&machine);
-            let met = Contention::now();
-            let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), took)
-                .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());
-            println!(
-                "machine {number}, started {boot}: the compositor served {took:?} after the \
-                 kernel started\n  its slowest stretch: {stretch}\n  the load it met: {met}"
-            );
-            boots.push((took, met));
-            machine
-                .power_off(Timeout::Boot.duration())
-                .unwrap_or_else(|why| panic!("{why}"));
+        for kind in ["the first time", "again"] {
+            let first = number == 1 && kind == "the first time";
+            let named = format!("machine {number}, started {kind}");
+            boots.push((kind, one_boot((&at, &one), processors, &named, first)));
         }
         std::fs::remove_dir_all(&one).expect("the machine's directory, removed");
     }
-    for (kind, boots) in [("the first time", &first), ("again", &again)] {
-        let times: Vec<Duration> = boots.iter().map(|(took, _)| *took).collect();
-        let quiet: Vec<Duration> = boots
+    for kind in ["the first time", "again"] {
+        let all: Vec<&Boot> = boots
             .iter()
-            .filter(|(_, met)| {
-                met.processors
-                    .is_some_and(|processors| processors.ten < QUIET_PRESSURE)
-            })
-            .map(|(took, _)| *took)
+            .filter(|(boot, _)| *boot == kind)
+            .map(|(_, boot)| boot)
             .collect();
-        println!(
-            "started {kind}: {}\n  of them on a quiet host, its processors wanted less than \
-             {QUIET_PRESSURE} % of the last 10 s: {}",
-            spread(&times),
-            spread(&quiet)
+        said_across(
+            &format!("started {kind} on {processors} processor(s)"),
+            &all,
         );
     }
 }
@@ -886,4 +883,176 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// One boot of the machine built in `at`, from its disk and TPM in `one`,
+/// on `processors`, said as `named`: when the compositor served, its slowest stretch, the
+/// load it met, the time its TPM's manufacture took before it
+/// (`swtpm_setup`, which makes nothing where a TPM is kept), the span
+/// before the kernel's clock, and its phases and units as systemd stamped
+/// them ([`acceptance::boot_phases`]), read once its daemon said its claims,
+/// each said as it is read; where the firmware's and the loader's times
+/// come from said too on the `first` boot of a run. Powered off after.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn one_boot(
+    (at, one): (&Path, &Path),
+    processors: std::num::NonZeroU32,
+    named: &str,
+    first: bool,
+) -> Boot {
+    use acceptance::boot_phases::{before_the_kernel, split_of};
+    use atomos_testkit::contention::Contention;
+    let root = at.join("keys/ssh-root");
+    let (mut machine, port) = a_desktop_started(at, one, processors);
+    let took = served(&machine);
+    // The one run of `swtpm_setup` its start made, as the testkit timed it
+    // in the TPM's log: the last there.
+    let tpm = atomos_qemu::tpm::Tpm::named(one, "tpm").expect("the machine's TPM");
+    let manufactured = *atomos_testkit::qemu::manufacturing_took(
+        &std::fs::read_to_string(tpm.log()).expect("its TPM's log"),
+    )
+    .last()
+    .expect("its start's run of swtpm_setup, timed in its TPM's log");
+    let met = Contention::now();
+    let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), took)
+        .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());
+    println!(
+        "{named} on {processors} processor(s): the compositor served {took:?} after the \
+         kernel started\n  its slowest stretch: {stretch}\n  the load it met: {met}\n  its \
+         TPM's manufacture at its start: {manufactured:?}"
+    );
+    // Read once the boot is done -- its daemon's claims said -- so that the
+    // reading slows nothing it reads.
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    assert!(
+        said.contains("TESTD summary"),
+        "its daemon said no summary:\n{}",
+        tail(&said)
+    );
+    if first {
+        the_firmware_s_records(port, &root);
+    }
+    let before = before_the_kernel(&said);
+    let split = split_of(port, &root);
+    let phases = &split.phases;
+    // The session's unit started again after it served would put its start
+    // after the time it served.
+    let compositor = took.checked_sub(phases.session_started).unwrap_or_else(|| {
+        panic!(
+            "the session's unit started at {:?}, after the compositor served at {took:?}: \
+             started again",
+            phases.session_started
+        )
+    });
+    println!(
+        "  before the kernel's clock, from KVM's making of the machine: {before:?}\n  its \
+         phases: the firmware {:?}, the loader {:?}, the kernel and atomos-init {:?}, systemd \
+         to the session's start {:?}, the compositor's start to its serving {compositor:?}",
+        phases.firmware, phases.loader, phases.kernel, phases.units
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    Boot {
+        took,
+        met,
+        manufactured,
+        before,
+        compositor,
+        split,
+    }
+}
+
+/// Where the split's times come from, said once, of the machine reached
+/// through `port` as root by `root`'s key: the firmware's own table of its
+/// times, where it has one (ACPI's FPDT, which systemd prefers); the
+/// variables the loader and the stub left; and why systemd's own split is
+/// not asked for -- the jobs that keep it from finishing the boot.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_firmware_s_records(port: u16, root: &Path) {
+    let listed = |command: &str, kept: fn(&str) -> bool| {
+        acceptance::pooled::as_root(port, root, command)
+            .split_whitespace()
+            .filter(|name| kept(name))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    println!(
+        "  the firmware's ACPI tables, where a firmware performance table would be: {}\n  the \
+         loader's and the stub's variables: {}\n  the jobs systemd has left, which keep it from \
+         finishing the boot:\n{}",
+        listed("ls /sys/firmware/acpi/tables", |_| true),
+        listed("ls /sys/firmware/efi/efivars", |name| {
+            name.starts_with("Loader") || name.starts_with("Stub")
+        }),
+        acceptance::pooled::as_root(port, root, "systemctl list-jobs --no-pager")
+    );
+}
+
+/// The spreads of `boots`, all `said` alike, each phase's: of every boot,
+/// and of those on a quiet host (`QUIET_PRESSURE`); and their units across
+/// them ([`acceptance::boot_phases::units_across`]).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn said_across(said: &str, all: &[&Boot]) {
+    let quiet: Vec<&Boot> = all
+        .iter()
+        .copied()
+        .filter(|boot| {
+            boot.met
+                .processors
+                .is_some_and(|processors| processors.ten < QUIET_PRESSURE)
+        })
+        .collect();
+    let quietly = format!(
+        "on a quiet host, its processors wanted less than {QUIET_PRESSURE} % of the last 10 s"
+    );
+    for (host, boots) in [("on any host", all), (quietly.as_str(), quiet.as_slice())] {
+        let of = |phase: fn(&Boot) -> Option<Duration>| -> String {
+            spread(
+                &boots
+                    .iter()
+                    .filter_map(|boot| phase(boot))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        println!(
+            "{said}, {host}:\n  served: {}\n  before the kernel's clock: {}\n  the firmware: \
+             {}\n  the loader: {}\n  the kernel and atomos-init: {}\n  systemd to the \
+             session's start: {}\n  the compositor's start to its serving: {}\n  the TPM's \
+             manufacture before it: {}\n{}",
+            of(|boot| Some(boot.took)),
+            of(|boot| boot.before),
+            of(|boot| boot.split.phases.firmware),
+            of(|boot| boot.split.phases.loader),
+            of(|boot| Some(boot.split.phases.kernel)),
+            of(|boot| Some(boot.split.phases.units)),
+            of(|boot| Some(boot.compositor)),
+            of(|boot| Some(boot.manufactured)),
+            acceptance::boot_phases::units_across(
+                &boots.iter().map(|boot| &boot.split).collect::<Vec<_>>()
+            )
+        );
+    }
+}
+
+/// One boot of [`time_to_serve`]: when the compositor served, by the
+/// kernel's clock, the load it met then, how long its TPM's manufacture
+/// took before it, the span before the kernel's clock, from the
+/// compositor's start to its serving, and its phases and units.
+struct Boot {
+    took: Duration,
+    met: atomos_testkit::contention::Contention,
+    manufactured: Duration,
+    before: Option<Duration>,
+    compositor: Duration,
+    split: acceptance::boot_phases::Split,
 }
