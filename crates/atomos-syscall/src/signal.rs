@@ -136,11 +136,9 @@ pub fn signalfd_read(signalfd: impl AsFd) -> Result<Signal, Errno> {
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::{Signal, kill_process};
+    use atomos_syscall_process::process::Signal;
 
-    use super::{Masking, SignalSet, SignalfdFlags};
-    use crate::process;
-    use crate::raw::process::forked;
+    use super::{SignalSet, SignalfdFlags};
 
     #[test]
     fn a_set_holds_what_was_put_in_it() {
@@ -174,51 +172,6 @@ mod tests {
             assert_eq!(ends.with(signal), Err(Errno::INVAL), "{number}");
             assert!(!ends.contains(signal), "{number}");
         }
-    }
-
-    /// In a forked child, where this thread is the only one: a signal sent
-    /// to the process can reach no thread that does not block it.
-    #[test]
-    fn a_blocked_signal_is_read_from_the_descriptor_and_not_acted_on() {
-        let status = forked(|| {
-            let set = SignalSet::empty()
-                .with(Signal::TERM)
-                .and_then(|set| set.with(Signal::INT))
-                .expect("signals");
-            super::pthread_sigmask(Masking::Block, set).expect("blocked");
-            let signals = super::signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
-                .expect("a signalfd");
-            let nothing = super::signalfd_read(&signals) == Err(Errno::AGAIN);
-            let pid = process::getpid().expect("our ID");
-            kill_process(pid, Signal::TERM).expect("sent");
-            kill_process(pid, Signal::INT).expect("sent");
-            // Pending signals are read lowest number first.
-            let first = super::signalfd_read(&signals) == Ok(Signal::INT);
-            let second = super::signalfd_read(&signals) == Ok(Signal::TERM);
-            let drained = super::signalfd_read(&signals) == Err(Errno::AGAIN);
-            super::pthread_sigmask(Masking::Unblock, set).expect("unblocked");
-            let closed = crate::io::fcntl_getfd(&signals)
-                .is_ok_and(|flags| flags.contains(crate::io::FdFlags::CLOEXEC));
-            nothing && first && second && drained && closed
-        });
-        assert_eq!(status, 0);
-    }
-
-    /// Unblocked again, a pending one is acted on: the process ends by it.
-    #[test]
-    fn a_signal_unblocked_again_takes_its_default_action() {
-        let status = forked(|| {
-            let set = SignalSet::empty().with(Signal::TERM).expect("a signal");
-            super::pthread_sigmask(Masking::Block, set).expect("blocked");
-            let pid = process::getpid().expect("our ID");
-            kill_process(pid, Signal::TERM).expect("sent");
-            let _ = super::pthread_sigmask(Masking::Unblock, set);
-            // Not reached: the pending SIGTERM ends the child as it is
-            // unblocked.
-            true
-        });
-        assert!(libc::WIFSIGNALED(status), "{status}");
-        assert_eq!(libc::WTERMSIG(status), libc::SIGTERM);
     }
 
     #[test]

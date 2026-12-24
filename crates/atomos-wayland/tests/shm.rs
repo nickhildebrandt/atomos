@@ -271,11 +271,8 @@ fn a_memfd_of_huge_pages_is_taken_as_a_pool() {
     // One huge page; none need be reserved, as a hole reads as noughts.
     let size = 2 << 20;
     let file = File::from(
-        atomos_syscall::fs::memfd_create(
-            "atomos-wayland-test",
-            MemfdFlags::CLOEXEC | MemfdFlags::HUGETLB,
-        )
-        .expect("a memfd of huge pages"),
+        atomos_syscall::fs::memfd_create("atomos-wayland-test", MemfdFlags::HUGETLB)
+            .expect("a memfd of huge pages"),
     );
     file.set_len(size).expect("the memfd sized");
     assert_eq!(

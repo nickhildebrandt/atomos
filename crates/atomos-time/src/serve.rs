@@ -153,7 +153,7 @@ pub enum Error {
     Unhanded,
     /// The sockets systemd handed could not be taken.
     #[error("the sockets systemd handed could not be taken")]
-    Untaken(#[source] Errno),
+    Untaken(#[source] atomos_syscall::io::Inheritance),
     /// A socket that is neither a datagram nor a stream socket of IP.
     #[error("a socket systemd handed is no datagram or stream socket of IPv4 or IPv6")]
     Kind,
@@ -354,22 +354,25 @@ impl Journal {
     }
 }
 
-/// The descriptors systemd handed the process, where `pid` (`LISTEN_PID`)
-/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names some --
-/// taken before the process opens any of its own.
+/// The descriptors systemd handed the process (`sd_listen_fds(3)`), taken
+/// by `atomos_syscall::io::take_inherited` on the process's one thread,
+/// before it opens any of its own.
 ///
 /// # Errors
 ///
 /// [`Error::Unhanded`] where nothing was handed to this process, and
 /// [`Error::Untaken`] where what was could not be taken.
-pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Result<Vec<OwnedFd>, Error> {
-    let count: usize = pid
-        .filter(|pid| *pid == ours.to_string())
-        .and(count)
-        .and_then(|count| count.parse().ok())
-        .filter(|count| *count > 0)
-        .ok_or(Error::Unhanded)?;
-    atomos_syscall::io::take_inherited(count).map_err(Error::Untaken)
+pub fn handed() -> Result<Vec<OwnedFd>, Error> {
+    let mut taken = atomos_syscall::io::take_inherited(&[]).map_err(Error::Untaken)?;
+    let sockets: Vec<OwnedFd> = taken
+        .listening()
+        .into_iter()
+        .map(|(_, socket)| socket)
+        .collect();
+    if sockets.is_empty() {
+        return Err(Error::Unhanded);
+    }
+    Ok(sockets)
 }
 
 /// The sockets `handed` holds, each told by its own type and family --
@@ -1325,16 +1328,15 @@ mod tests {
     }
 
     #[test]
-    fn only_what_systemd_handed_this_process_is_taken() {
-        for (pid, count) in [
-            (None, Some("1")),
-            (Some("8"), Some("1")),
-            (Some("7"), None),
-            (Some("7"), Some("one")),
-            (Some("7"), Some("0")),
-        ] {
-            assert!(matches!(handed(pid, count, 7), Err(Error::Unhanded)));
-        }
+    fn nothing_is_taken_beside_a_second_thread() {
+        // The test harness runs this test on a thread of its own: the
+        // taking refuses to run beside another, and takes nothing.
+        assert!(matches!(
+            handed(),
+            Err(Error::Untaken(
+                atomos_syscall::io::Inheritance::Threads { .. }
+            ))
+        ));
     }
 
     #[test]
@@ -1653,7 +1655,7 @@ mod tests {
                 "no keys",
             ),
             (
-                Error::Untaken(Errno::BUSY).to_string(),
+                Error::Untaken(atomos_syscall::io::Inheritance::Taken).to_string(),
                 "could not be taken",
             ),
         ] {

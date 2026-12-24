@@ -35,8 +35,7 @@ const PINGED: u64 = 2;
 ///
 /// [`Error::Kernel`] where the eventfd cannot be made.
 pub fn make_ping() -> Result<(Ping, PingSource), Error> {
-    let counter = eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)
-        .map_err(Error::kernel("eventfd"))?;
+    let counter = eventfd(0, EventfdFlags::NONBLOCK).map_err(Error::kernel("eventfd"))?;
     let counter = Arc::new(File::from(counter));
     Ok((
         Ping {
