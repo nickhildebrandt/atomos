@@ -118,6 +118,7 @@ pub mod kept_cases;
 pub mod listing;
 pub mod machine;
 pub mod model;
+pub mod partition;
 pub mod password_lists;
 pub mod plan;
 pub mod process;

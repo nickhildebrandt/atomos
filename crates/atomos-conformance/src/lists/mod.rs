@@ -112,9 +112,11 @@ const OPEN: &[&str] = &[
 /// row needs no reason, the program is its reason, and admits no breach of
 /// its own; its figures only fall per crate all the same (the coordinator,
 /// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
-/// runs writes these three.
+/// runs writes three, `cargo xtask parts times` the effect
+/// stage's times (roadmap M0.306).
 const WRITTEN: &[(&str, &str)] = &[
     ("ci/continuous-jobs.tsv", "cargo xtask continuous import"),
+    ("ci/effect-times.tsv", "cargo xtask parts times"),
     ("ci/fuzz-crashes.tsv", "cargo xtask continuous import"),
     ("ci/mutants-survived.tsv", "cargo xtask continuous import"),
 ];

@@ -489,6 +489,50 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_in_no_tier(
     }
 }
 
+// Requirement: M0.306, a part is one part of the effect stage, named
+// alone. Technique: partition over where `--part` stands and what it
+// names, its boundaries. Oracle: the brief's grammar, `ci --part i/n
+// effect`.
+#[test]
+fn a_part_is_asked_of_the_effect_stage_alone() {
+    let part = |index, count| crate::partition::Part::new(index, count).expect("a part");
+    assert_eq!(
+        read(&["--part", "2/2", "effect"]),
+        Ok(Command::Run(Asked {
+            stages: vec![Stage::Effect],
+            part: Some(part(2, 2)),
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["--plan", "--part", "1/16", "effect"]),
+        Ok(Command::Plan(Asked {
+            stages: vec![Stage::Effect],
+            part: Some(part(1, 16)),
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(read(&["--part"]), Err(Misused::NoPart));
+    assert_eq!(
+        read(&["--part", "3/2", "effect"]),
+        Err(Misused::Part(crate::partition::Unparted("3/2".to_owned())))
+    );
+    // The whole tier, another stage, the effect stage beside another,
+    // and the commit stage with its arguments are no part.
+    for words in [
+        &["--part", "1/2"][..],
+        &["--part", "1/2", "coverage"],
+        &["--part", "1/2", "effect", "package"],
+        &["--part", "1/2", "commit", "HEAD~1..HEAD"],
+    ] {
+        assert_eq!(read(words), Err(Misused::Parted), "{words:?}");
+    }
+    assert_eq!(
+        atomos_error::said(&Misused::Parted),
+        "--part runs a part of the effect stage, named alone: ci --part 1/2 effect"
+    );
+}
+
 #[test]
 fn setup_s_command_line_names_what_to_set_up_for() {
     let words =

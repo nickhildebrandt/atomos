@@ -7,7 +7,11 @@
 //!   [--list] [stage ...]` -- the pipeline, as `ci/run-all.sh` always took
 //!   it, with the same stages, tiers and exit codes: 0 everything ran and
 //!   passed, 2 every job passed but something was skipped, 1 a job failed,
-//!   3 a usage error;
+//!   3 a usage error; `ci --part <index>/<count> effect`, one part of the
+//!   effect stage ([`crate::partition`]);
+//! - `cargo xtask parts select|verdict|times ...` -- a part's tests of a
+//!   target, the one verdict over the parts' runs, and the tests' times
+//!   written from a machine's history ([`crate::partition`]);
 //! - `cargo xtask judge <history> <tier> [<records> <phases>]` and `judge
 //!   --replay <history> <tier>` -- the judge of times ([`crate::judge`]),
 //!   on the clock, with a run's records of its QEMU tests the phase that
@@ -184,6 +188,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "bench" => crate::bench::main(rest),
         "generate" => crate::generate::task(rest),
         "restructure" => crate::restructure::main(rest),
+        "parts" => crate::partition::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -196,105 +201,113 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
     }
 }
 
+/// The tasks `cargo xtask help` names, each with what it does.
+const TASKS: &str = "usage: cargo xtask <task>\n\n\
+    tasks:\n\
+    \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
+    \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
+    \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
+    \x20 parts select <index>/<count> <crate>/<target> <times>, parts verdict <run>...,\n\
+    \x20 parts times <history> <tier> <crate>/<target>...\n\
+    \x20                    a part's tests of a target, read from standard input; the one\n\
+    \x20                    verdict over the parts' runs (0, 2 with skips, 1); the times'\n\
+    \x20                    file written from a machine's history of the effect stage\n\
+    \x20 ci --fix [lint]    the lint stage's derive order and import groups mended, and the\n\
+    \x20                    width table generated from the Unicode Character Database, in\n\
+    \x20                    the working tree, then cargo fmt\n\
+    \x20 ci coverage --write-gaps\n\
+    \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
+    \x20                    measured, then holding the coverage to it: a person's command\n\
+    \x20 judge <history> <tier> [<records> <phases>], judge --replay <history> <tier>\n\
+    \x20                    a run's times judged against a machine's history, and with\n\
+    \x20                    its QEMU tests' records the phase that grew named\n\
+    \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
+    \x20                    the acceptance tests' recipes built before them, and held after\n\
+    \x20 job <stage>/<name> [<argument>...]\n\
+    \x20                    a job of the driver's own work, as a run starts it: the rules,\n\
+    \x20                    the commit messages, the secrets, the style, the replay, deps,\n\
+    \x20                    the binding\n\
+    \x20 verdict <job> <root> <run> <share>\n\
+    \x20                    a test job's tests judged as a run starts it when the job's\n\
+    \x20                    program ended: failed tests run again, the verdict written\n\
+    \x20 rerun <run> <test> [--program <name>] [--times <n>]\n\
+    \x20                    a test of a run's record run again as its stage ran it\n\
+    \x20 gating [--ignored [--module <module>]] <ignored>\n\
+    \x20                    the tests a stage runs of a test program: its listing, read\n\
+    \x20                    from standard input, less the --ignored listing in <ignored>;\n\
+    \x20                    with --ignored, those of the --ignored listing alone, and\n\
+    \x20                    with --module, those of the module <module> alone, none refused\n\
+    \x20 suites list, suites network|effect|measurements [<crate>...]\n\
+    \x20                    every test in its suite and the stages that run it; the targets\n\
+    \x20                    of a suite, of the crates named or of all, a crate or a target a line\n\
+    \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
+    \x20                    the deadline of each name on standard input, by its runs\n\
+    \x20 deadlines --replay <history>...\n\
+    \x20                    stage histories replayed against the deadlines of the jobs\n\
+    \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
+    \x20                    the control groups of a run of acceptance tests: its guests\n\
+    \x20                    weighed above its builds, each test's killed when it ends\n\
+    \x20 adopted check|lock <root>, adopted unjudged <root> [<index>],\n\
+    \x20 adopted advisories <root> <report.json>\n\
+    \x20                    adopted code's record, what the advisory snapshot cannot judge,\n\
+    \x20                    and the advisories against it (the deps stage)\n\
+    \x20 conservation <run> <lcov> <tools>\n\
+    \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
+    \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
+    \x20 shares <shares> <run>\n\
+    \x20                    the measured machines' records read off their shares into a coverage\n\
+    \x20                    run, each whole, an empty one too, and each share removed\n\
+    \x20 setup [--check] [--for <stage>[,...]]\n\
+    \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
+    \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+    \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
+    \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
+    \x20                    three ways, and the stack checked after a block's commit is picked\n\
+    \x20 restructure plan|apply|compare|paths|carry ...\n\
+    \x20                    the repository's move into its domain folders, checked against its\n\
+    \x20                    inverse, and a branch begun before it carried over it (until 2027-01-16)\n\
+    \x20 bless [--ignored] <package> <test> [<filter>...], bless --verify <list>\n\
+    \x20                    golden files written by a test's own run, each listed with its\n\
+    \x20                    object; and a list's files checked against it where they arrived\n\
+    \x20 release build|compare|request|sign ...\n\
+    \x20                    a release built once and signed as that build, and two builds\n\
+    \x20                    compared byte for byte (decision 0115)\n\
+    \x20 unicode <directory>\n\
+    \x20                    the Unicode Character Database's files, fetched by hand into\n\
+    \x20                    <directory>, checked against their published SHA-256 and taken\n\
+    \x20                    in as the tree holds them; the width table written again\n\
+    \x20 schedule [list | run <job> | check <job> | install]\n\
+    \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
+    \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
+    \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
+    \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
+    \x20 continuous watch <repository> <revision>\n\
+    \x20                    each of the router's jobs' last good run from the table at the\n\
+    \x20                    commit, one older than a day warned of (0 none warned of, 4 one or more)\n\
+    \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
+    \x20                    builds and tests measured, the version before and the candidate\n\
+    \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\
+    \x20 frametrace <command> ...\n\
+    \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
+    \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
+    \x20 hardware <command> ...\n\
+    \x20                    the hardware test harness: a claim asked of a machine under test\n\
+    \x20                    over SSH (cargo xtask hardware help; its exit codes are its own)\n\
+    \x20 features regenerate|check [--workspace <directory>]\n\
+    \x20                    what cargo resolves, the features each build root turns on,\n\
+    \x20                    written down for the cache epochs, or held to the file\n\
+    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
+    \x20                    the manual, the desktop's tree, the website, the oracles'\n\
+    \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\
+    \x20 generate [--check] [<name>...]\n\
+    \x20                    every file ci/generated.tsv names written again by its command,\n\
+    \x20                    or the generators named alone; --check writes nothing and fails\n\
+    \x20                    where a file differs\n\n";
+
 /// What `cargo xtask help` says.
 fn usage() -> String {
     format!(
-        "usage: cargo xtask <task>\n\n\
-         tasks:\n\
-         \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
-         \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
-         \x20 ci --fix [lint]    the lint stage's derive order and import groups mended, and the\n\
-         \x20                    width table generated from the Unicode Character Database, in\n\
-         \x20                    the working tree, then cargo fmt\n\
-         \x20 ci coverage --write-gaps\n\
-         \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
-         \x20                    measured, then holding the coverage to it: a person's command\n\
-         \x20 judge <history> <tier> [<records> <phases>], judge --replay <history> <tier>\n\
-         \x20                    a run's times judged against a machine's history, and with\n\
-         \x20                    its QEMU tests' records the phase that grew named\n\
-         \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
-         \x20                    the acceptance tests' recipes built before them, and held after\n\
-         \x20 job <stage>/<name> [<argument>...]\n\
-         \x20                    a job of the driver's own work, as a run starts it: the rules,\n\
-         \x20                    the commit messages, the secrets, the style, the replay, deps,\n\
-         \x20                    the binding\n\
-         \x20 verdict <job> <root> <run> <share>\n\
-         \x20                    a test job's tests judged as a run starts it when the job's\n\
-         \x20                    program ended: failed tests run again, the verdict written\n\
-         \x20 rerun <run> <test> [--program <name>] [--times <n>]\n\
-         \x20                    a test of a run's record run again as its stage ran it\n\
-         \x20 gating [--ignored [--module <module>]] <ignored>\n\
-         \x20                    the tests a stage runs of a test program: its listing, read\n\
-         \x20                    from standard input, less the --ignored listing in <ignored>;\n\
-         \x20                    with --ignored, those of the --ignored listing alone, and\n\
-         \x20                    with --module, those of the module <module> alone, none refused\n\
-         \x20 suites list, suites network|effect|measurements [<crate>...]\n\
-         \x20                    every test in its suite and the stages that run it; the targets\n\
-         \x20                    of a suite, of the crates named or of all, a crate or a target a line\n\
-         \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
-         \x20                    the deadline of each name on standard input, by its runs\n\
-         \x20 deadlines --replay <history>...\n\
-         \x20                    stage histories replayed against the deadlines of the jobs\n\
-         \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
-         \x20                    the control groups of a run of acceptance tests: its guests\n\
-         \x20                    weighed above its builds, each test's killed when it ends\n\
-         \x20 adopted check|lock <root>, adopted unjudged <root> [<index>],\n\
-         \x20 adopted advisories <root> <report.json>\n\
-         \x20                    adopted code's record, what the advisory snapshot cannot judge,\n\
-         \x20                    and the advisories against it (the deps stage)\n\
-         \x20 conservation <run> <lcov> <tools>\n\
-         \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
-         \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
-         \x20 shares <shares> <run>\n\
-         \x20                    the measured machines' records read off their shares into a coverage\n\
-         \x20                    run, each whole, an empty one too, and each share removed\n\
-         \x20 setup [--check] [--for <stage>[,...]]\n\
-         \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
-         \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
-         \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
-         \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
-         \x20                    three ways, and the stack checked after a block's commit is picked\n\
-         \x20 restructure plan|apply|compare|paths|carry ...\n\
-         \x20                    the repository's move into its domain folders, checked against its\n\
-         \x20                    inverse, and a branch begun before it carried over it (until 2027-01-16)\n\
-         \x20 bless [--ignored] <package> <test> [<filter>...], bless --verify <list>\n\
-         \x20                    golden files written by a test's own run, each listed with its\n\
-         \x20                    object; and a list's files checked against it where they arrived\n\
-         \x20 release build|compare|request|sign ...\n\
-         \x20                    a release built once and signed as that build, and two builds\n\
-         \x20                    compared byte for byte (decision 0115)\n\
-         \x20 unicode <directory>\n\
-         \x20                    the Unicode Character Database's files, fetched by hand into\n\
-         \x20                    <directory>, checked against their published SHA-256 and taken\n\
-         \x20                    in as the tree holds them; the width table written again\n\
-         \x20 schedule [list | run <job> | check <job> | install]\n\
-         \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
-         \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
-         \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
-         \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
-         \x20 continuous watch <repository> <revision>\n\
-         \x20                    each of the router's jobs' last good run from the table at the\n\
-         \x20                    commit, one older than a day warned of (0 none warned of, 4 one or more)\n\
-         \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
-         \x20                    builds and tests measured, the version before and the candidate\n\
-         \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\
-         \x20 frametrace <command> ...\n\
-         \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
-         \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
-         \x20 hardware <command> ...\n\
-         \x20                    the hardware test harness: a claim asked of a machine under test\n\
-         \x20                    over SSH (cargo xtask hardware help; its exit codes are its own)\n\
-         \x20 features regenerate|check [--workspace <directory>]\n\
-         \x20                    what cargo resolves, the features each build root turns on,\n\
-         \x20                    written down for the cache epochs, or held to the file\n\
-         \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
-         \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-         \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\
-         \x20 generate [--check] [<name>...]\n\
-         \x20                    every file ci/generated.tsv names written again by its command,\n\
-         \x20                    or the generators named alone; --check writes nothing and fails\n\
-         \x20                    where a file differs\n\n\
-         {}\n\
+        "{TASKS}{}\n\
          the variables of the caller's a run takes, a job handed no other ATOMOS_*:\n\
          {}\n\
          exit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n",
@@ -457,6 +470,15 @@ pub enum Misused {
     /// `--tier` with nothing after it.
     #[error("--tier names no tier (expected commit, feature or release)")]
     NoTier,
+    /// `--part` with nothing after it.
+    #[error("--part names no part (expected <index>/<count>, as 1/2)")]
+    NoPart,
+    /// A part that is none.
+    #[error(transparent)]
+    Part(#[from] crate::partition::Unparted),
+    /// `--part` beside another stage than the effect stage, or none.
+    #[error("--part runs a part of the effect stage, named alone: ci --part 1/2 effect")]
+    Parted,
     /// An option that is none.
     #[error("unknown option: {0}")]
     Option(String),
@@ -537,6 +559,10 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
                 words.next();
                 asked.tier = Some(words.peek().ok_or(Misused::NoTier)?.parse::<Tier>()?);
             }
+            "--part" => {
+                words.next();
+                asked.part = Some(words.peek().ok_or(Misused::NoPart)?.parse()?);
+            }
             "--list" | "-l" | "--help" | "-h" => return Ok(Command::List),
             option if option.starts_with("--") => return Err(Misused::Option(option.to_owned())),
             _ => break,
@@ -552,6 +578,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         // range: a typo in a second stage's name is a usage error, never an
         // argument that runs a shorter pipeline.
         if first.as_str() == Stage::Commit.word() && second.parse::<Stage>().is_err() {
+            if asked.part.is_some() {
+                return Err(Misused::Parted);
+            }
             asked.stages = vec![Stage::Commit];
             asked.arguments = rest[1..].iter().map(|word| (*word).clone()).collect();
             return Ok(if planned {
@@ -563,6 +592,10 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     }
     for word in rest {
         asked.stages.push(word.parse::<Stage>()?);
+    }
+    // A part is the effect stage's alone: its tests are what is divided.
+    if asked.part.is_some() && asked.stages != [Stage::Effect] {
+        return Err(Misused::Parted);
     }
     Ok(if planned {
         Command::Plan(asked)
@@ -1068,6 +1101,7 @@ fn pipeline(
     if !hook {
         environment.extend(revision(root)?);
     }
+    let opening = opened(root, plan, &mut environment)?;
     environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
@@ -1083,6 +1117,7 @@ fn pipeline(
             interrupted,
             keep_going: plan.keep_going,
             deadline: &deadline_of,
+            opening: opening.as_ref(),
         },
     )
     .map_err(Error::Run)?;
@@ -1163,6 +1198,43 @@ fn held(root: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
         crate::sweep::Unheld::Interrupted(signal) => Error::Interrupted(signal),
         other => Error::Unheld(other),
     })
+}
+
+/// What the run of `plan` at `root` opens its events with where it runs a
+/// part, which the verdict over the parts reads: the part, the revision
+/// `environment` states, the index Git names and whether the working tree
+/// is it, the tier and the jobs; the part told the jobs in `environment`.
+/// None where it runs no part.
+fn opened(
+    root: &Path,
+    plan: &Plan,
+    environment: &mut Vec<(String, String)>,
+) -> Result<Option<crate::partition::Opening>, Error> {
+    // Set in every run, empty where it runs no part, so that a variable
+    // left in the caller's environment never runs a whole stage as a part.
+    let Some(part) = plan.part else {
+        environment.push(("ATOMOS_CI_PART".to_owned(), String::new()));
+        return Ok(None);
+    };
+    environment.push(("ATOMOS_CI_PART".to_owned(), part.to_string()));
+    let (index, staged) = crate::partition::index_of(root)?;
+    Ok(Some(crate::partition::Opening {
+        part: part.index(),
+        of: part.count(),
+        revision: environment
+            .iter()
+            .find(|(name, _)| name == "ATOMOS_COMMIT")
+            .map(|(_, value)| value.clone())
+            .ok_or_else(|| Error::Unstated {
+                why: "ci/revision.py stated no ATOMOS_COMMIT, which a part's evidence names"
+                    .to_owned(),
+            })?,
+        index,
+        staged,
+        tier: plan.tier.word().to_owned(),
+        strict: plan.strict,
+        jobs: plan.jobs.iter().map(plan::Job::id).collect(),
+    }))
 }
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes

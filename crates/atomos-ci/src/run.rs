@@ -231,6 +231,9 @@ pub struct Setting<'a> {
     /// The deadline of a job, drawn as it starts: by the CI's one rule
     /// over its stage's runs ([`crate::deadline::of_job`]).
     pub deadline: &'a dyn Fn(&Job) -> Deadline,
+    /// What a run of a part of the effect stage is, which its events open
+    /// with ([`crate::partition`]): none for any other run.
+    pub opening: Option<&'a crate::partition::Opening>,
 }
 
 impl std::fmt::Debug for Setting<'_> {
@@ -245,6 +248,7 @@ impl std::fmt::Debug for Setting<'_> {
             .field("output", &self.output)
             .field("interrupted", &self.interrupted)
             .field("keep_going", &self.keep_going)
+            .field("opening", &self.opening)
             .finish_non_exhaustive()
     }
 }
@@ -277,6 +281,9 @@ struct Unjudged {
 struct Slot {
     log: PathBuf,
     skips: PathBuf,
+    /// Where a stage of the shell script writes the divisions of its part
+    /// ([`crate::partition::DIVISION`]).
+    division: PathBuf,
     running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
@@ -301,6 +308,9 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
     let mut events = File::create(setting.directory.join("events.jsonl"))?;
     // The cases kept as the run starts, against which it names its own.
     let kept_before = kept_cases::found(setting.root);
+    if let Some(opening) = setting.opening {
+        opened(&mut events, opening)?;
+    }
     let route = setting.output.route(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -330,6 +340,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
             };
             allotment.give(&job.need);
             let failed = done.outcome.failure().is_some();
+            divided(&mut events, job, &slot.division)?;
             event(&mut events, job, "ended", Some(&done), None)?;
             if done.outcome.succeeded() {
                 route.end(steps[index], Ended::Done);
@@ -386,9 +397,18 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         )]
         std::thread::sleep(LOOK);
     }
+    if setting.opening.is_some() {
+        closed(&mut events, setting.root)?;
+    }
     relay(&mut slots, head, setting.output, true)?;
     let unread = kept_named(&mut events, setting, &kept_before)?;
-    Ok(Ran {
+    Ok(ran(slots, unread))
+}
+
+/// What the run whose jobs' `slots` are did, a job it did not start not
+/// run, and the places `unread` for the cases its property tests kept.
+fn ran(slots: Vec<Slot>, unread: Vec<String>) -> Ran {
+    Ran {
         done: slots
             .into_iter()
             .map(|slot| {
@@ -400,7 +420,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
             })
             .collect(),
         unread,
-    })
+    }
 }
 
 /// Each failing case the property tests kept during the run, against the
@@ -459,6 +479,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
             Slot {
                 log: named(setting.directory, &id, "log"),
                 skips: named(setting.directory, &id, "skips"),
+                division: named(setting.directory, &id, "division"),
                 running: None,
                 done: None,
                 relayed: 0,
@@ -537,6 +558,7 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
             .arg(job.stage.word())
             .args(arguments)
             .env(crate::inputs::SKIPS, &slot.skips)
+            .env(crate::partition::DIVISION, &slot.division)
             // The cores the allotment granted it, which a stage whose
             // checks run side by side runs them on (decision 0144).
             .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
@@ -872,6 +894,9 @@ struct Event<'a> {
     deadline: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<String>,
+    /// What a job that ended with its skips skipped, each said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skips: Option<&'a [String]>,
 }
 
 /// A line of the run's events written: a job started, with its deadline,
@@ -902,6 +927,10 @@ fn event(
                 .map(|spent| spent.as_secs_f64()),
             deadline: deadline.map(|deadline| deadline.within.as_secs_f64()),
             why,
+            skips: match done.map(|done| &done.outcome) {
+                Some(Outcome::Skipped(skips)) => Some(skips.as_slice()),
+                _ => None,
+            },
         },
     )
 }
@@ -941,6 +970,91 @@ struct KeptEvent<'a> {
     at: f64,
 }
 
+/// The line a run of a part opens its events with:
+/// `{"event":"part", ...}` and what the run is.
+fn opened(events: &mut File, opening: &crate::partition::Opening) -> Result<(), std::io::Error> {
+    /// The opening as a line of the events.
+    #[derive(serde::Serialize)]
+    struct Opened<'a> {
+        event: &'static str,
+        #[serde(flatten)]
+        opening: &'a crate::partition::Opening,
+    }
+    let line = serde_json::to_string(&Opened {
+        event: "part",
+        opening,
+    })
+    .map_err(std::io::Error::other)?;
+    writeln!(events, "{line}")
+}
+
+/// The line a run of a part closes its events with, once every job ended:
+/// `{"event":"closed", "index":..., "staged":...}`, the index of the tree at
+/// `root` read again and whether the working tree is still that index --
+/// or why it could not be read. The verdict holds it to the opening's: a
+/// tree staged anew while the part ran is no tree the part built whole.
+fn closed(events: &mut File, root: &Path) -> Result<(), std::io::Error> {
+    /// The closing line.
+    #[derive(serde::Serialize)]
+    struct Closed {
+        event: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        index: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        staged: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
+    }
+    let read = crate::partition::index_of(root);
+    let line = serde_json::to_string(&Closed {
+        event: "closed",
+        index: read.as_ref().ok().map(|(index, _)| index.clone()),
+        staged: read.as_ref().ok().map(|(_, staged)| *staged),
+        why: read.as_ref().err().map(|error| atomos_error::said(error)),
+    })
+    .map_err(std::io::Error::other)?;
+    writeln!(events, "{line}")
+}
+
+/// What a stage of the shell script wrote of its part into `division` --
+/// each target's division and the tests it ran of it, as `cargo xtask
+/// parts select` and `parts ran` write them -- each a line of the events
+/// with its job: `{"event":"divided","job":...}` or `{"event":"ran",...}`
+/// as it was written. A line that is neither, or a file that cannot be
+/// read, is a `divided` line of its text or why, which the verdict over the
+/// parts finds no target in. None where the stage divided nothing.
+fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io::Error> {
+    let written = match std::fs::read_to_string(division) {
+        Ok(written) => written,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => format!(
+            "{} could not be read: {}",
+            division.display(),
+            atomos_error::said(&error)
+        ),
+    };
+    for text in written.lines().filter(|text| !text.is_empty()) {
+        let mut line = match serde_json::from_str(text) {
+            Ok(serde_json::Value::Object(fields))
+                if fields
+                    .get("event")
+                    .is_some_and(|event| event == "divided" || event == "ran") =>
+            {
+                fields
+            }
+            _ => {
+                let mut fields = serde_json::Map::new();
+                fields.insert("event".to_owned(), "divided".into());
+                fields.insert("text".to_owned(), text.into());
+                fields
+            }
+        };
+        line.insert("job".to_owned(), job.id().into());
+        writeln!(events, "{}", serde_json::Value::Object(line))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -953,11 +1067,13 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Done, Outcome, Overrun, Setting, Slot, Supervised, ended, outcome_of, pruned, relay,
+        Done, Outcome, Overrun, Setting, Slot, Supervised, closed, divided, ended, event,
+        outcome_of, pruned, relay,
     };
     use crate::allotment::Tokens;
     use crate::deadline::{Basis, Deadline};
-    use crate::plan::Work;
+    use crate::model::Stage;
+    use crate::plan::{Job, Need, Work};
     use crate::process::{Exit, Program};
 
     #[test]
@@ -1117,6 +1233,7 @@ mod tests {
             .expect("started");
         let mut slot = Slot {
             skips: log.with_extension("skips"),
+            division: log.with_extension("division"),
             log,
             running: Some(Supervised {
                 started,
@@ -1219,13 +1336,158 @@ mod tests {
                     within: Duration::ZERO,
                     basis: Basis::Floor,
                 },
+                opening: None,
             }
         );
         assert!(
             said.starts_with("Setting { root: \"/repository\""),
             "{said}"
         );
-        assert!(said.ends_with("keep_going: true, .. }"), "{said}");
+        assert!(
+            said.ends_with("keep_going: true, opening: None, .. }"),
+            "{said}"
+        );
+    }
+
+    /// The effect stage's job, as the plan names it.
+    fn effect_job() -> Job {
+        Job {
+            stage: Stage::Effect,
+            name: "legacy",
+            work: Work::Legacy {
+                arguments: vec!["effect".to_owned()],
+            },
+            need: Need {
+                cores: 1,
+                memory: 1,
+                tests: true,
+                build: None,
+            },
+            why: String::new(),
+            handed: &[],
+        }
+    }
+
+    #[test]
+    fn a_skipped_job_s_end_says_each_of_its_skips() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("events.jsonl");
+        let mut events = std::fs::File::create(&path).expect("created");
+        let job = effect_job();
+        let skipped = Done {
+            outcome: Outcome::Skipped(vec!["no vale".to_owned(), "no dot".to_owned()]),
+            ran: None,
+            processor: None,
+        };
+        let passed = Done {
+            outcome: Outcome::Passed,
+            ran: None,
+            processor: None,
+        };
+        event(&mut events, &job, "ended", Some(&skipped), None).expect("written");
+        event(&mut events, &job, "ended", Some(&passed), None).expect("written");
+        let written = std::fs::read_to_string(&path).expect("read");
+        let lines: Vec<serde_json::Value> = written
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+            .collect();
+        assert_eq!(lines[0]["outcome"], "skipped");
+        assert_eq!(lines[0]["skips"], serde_json::json!(["no vale", "no dot"]));
+        assert_eq!(lines[1]["outcome"], "passed");
+        assert!(lines[1].get("skips").is_none(), "{written}");
+    }
+
+    #[test]
+    fn a_division_that_cannot_be_read_is_said_in_the_events() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("events.jsonl");
+        let mut events = std::fs::File::create(&path).expect("created");
+        let job = effect_job();
+        // None written: nothing said.
+        divided(&mut events, &job, &directory.path().join("none")).expect("read");
+        // A directory where the division is: said, not a failure of the run.
+        let division = directory.path().join("effect-legacy.division");
+        std::fs::create_dir(&division).expect("made");
+        divided(&mut events, &job, &division).expect("said");
+        let written = std::fs::read_to_string(&path).expect("read");
+        let lines: Vec<serde_json::Value> = written
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{written}");
+        assert_eq!(lines[0]["event"], "divided");
+        assert_eq!(lines[0]["job"], "effect/legacy");
+        let text = lines[0]["text"].as_str().expect("its text");
+        assert!(
+            text.starts_with(&format!("{} could not be read: ", division.display())),
+            "{text}"
+        );
+        assert!(lines[0].get("target").is_none());
+    }
+
+    // Requirement: M0.306, a part's division and the tests it ran reach the
+    // events as written, each with its job; any other line is kept as text
+    // the verdict finds no target in. Technique: partition over the lines a
+    // stage may write. Oracle: the events' kinds and fields.
+    #[test]
+    fn a_part_s_division_and_what_it_ran_are_events_and_anything_else_is_text() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("events.jsonl");
+        let mut events = std::fs::File::create(&path).expect("created");
+        let division = directory.path().join("effect-legacy.division");
+        std::fs::write(
+            &division,
+            "{\"event\":\"divided\",\"target\":\"t/q\",\"parts\":[[\"a\"]]}\n\
+             {\"event\":\"ran\",\"target\":\"t/q\",\"ran\":[\"a\"]}\n\
+             {\"target\":\"t/q\"}\n\
+             garbled\n",
+        )
+        .expect("written");
+        divided(&mut events, &effect_job(), &division).expect("said");
+        let written = std::fs::read_to_string(&path).expect("read");
+        let lines: Vec<serde_json::Value> = written
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+            .collect();
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| (line["event"].as_str(), line["job"].as_str()))
+                .collect::<Vec<_>>(),
+            [
+                Some("divided"),
+                Some("ran"),
+                Some("divided"),
+                Some("divided")
+            ]
+            .map(|event| (event, Some("effect/legacy")))
+        );
+        assert_eq!(lines[0]["parts"], serde_json::json!([["a"]]));
+        assert_eq!(lines[1]["ran"], serde_json::json!(["a"]));
+        assert_eq!(lines[2]["text"], "{\"target\":\"t/q\"}");
+        assert_eq!(lines[3]["text"], "garbled");
+    }
+
+    // Requirement: M0.306, a part's run closes its events with its tree read
+    // again, or why it could not be. Technique: error guessing, a tree that
+    // is gone. Oracle: the closing line's fields.
+    #[test]
+    fn a_part_s_close_says_why_its_tree_could_not_be_read_again() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("events.jsonl");
+        let mut events = std::fs::File::create(&path).expect("created");
+        // A tree that is not there: no repository, wherever the test's
+        // directory lies.
+        closed(&mut events, &directory.path().join("gone")).expect("said");
+        let written = std::fs::read_to_string(&path).expect("read");
+        let line: serde_json::Value = serde_json::from_str(written.trim()).expect("JSON");
+        assert_eq!(line["event"], "closed");
+        assert!(line.get("index").is_none(), "{written}");
+        assert!(line.get("staged").is_none(), "{written}");
+        assert!(
+            line["why"].as_str().is_some_and(|why| !why.is_empty()),
+            "{written}"
+        );
     }
 
     /// The slot of a job that ended, its log `log`.
@@ -1233,6 +1495,7 @@ mod tests {
         Slot {
             log: log.to_owned(),
             skips: log.with_extension("skips"),
+            division: log.with_extension("division"),
             running: None,
             done: Some(Done {
                 outcome: Outcome::Failed("it ended with status 1".to_owned()),

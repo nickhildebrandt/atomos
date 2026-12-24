@@ -7507,6 +7507,25 @@ longest silence of its console, with the lines around it, and the load it
 met: the host's pressure stall information for processors, disks and
 memory, the test's own group's, and how many other tests and builds of its
 run ran beside it.
+The stage runs whole on one machine, or as `n` parts on `n` machines at
+once (`cargo xtask ci --part <index>/<count> effect`, roadmap M0.306): each
+target's tests divided by the longest-processing-time rule over the tree's
+measured times, `ci/effect-times.tsv` -- which `cargo xtask parts times`
+writes from a machine's history, never read from the machine a part runs
+on -- so that two machines reach the same division without asking each
+other, each test in exactly one part, checked before a part runs any. A
+part's run opens its events with its part, its revision, the index Git
+names and whether its working tree is that index, its tier, its strictness
+and its jobs, writes the whole division and the tests it ran into them, and
+closes them with its tree read again; the stage is passed
+only by the one verdict over every part's events (`cargo xtask parts
+verdict <run>...`, asked in the checkout that lands), which ends as one run
+of the whole stage would -- 0, 2 with its skips said, 1 -- and fails a part
+missing or twice, runs of two trees, tiers or divisions, a tree other than
+the checkout's or staged anew beneath a run, a part that ran other tests
+than its share, a run cut short and any job not passed. A landing
+lands on that one exit code, never on a part's
+([docs/ci.md](docs/ci.md#the-effect-stage-in-parts)).
 Every stage says what it took, and a whole run too — a merge that took longer
 than the hour the suite is given fails; each run's times are kept outside
 the build directory, which a sweep or `cargo clean` empties, under

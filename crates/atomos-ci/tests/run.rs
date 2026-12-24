@@ -171,6 +171,7 @@ fn held(
             interrupted,
             keep_going,
             deadline,
+            opening: None,
         },
     )
 }

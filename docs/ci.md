@@ -21,6 +21,8 @@ cargo xtask ci --tier release    # stage 3, everything
 cargo xtask ci clippy docbuild   # those stages alone
 cargo xtask ci --plan --tier feature   # what a run would do, nothing started
 cargo xtask ci --list            # the stages and the tiers that run each
+cargo xtask ci --part 1/2 effect # part 1 of 2 of the effect stage, on one machine
+cargo xtask parts verdict <run> <run>  # the one exit code over every part's run
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
@@ -379,6 +381,74 @@ the finding says how many -- so that a loop every input drives it into costs
 the job one bound, not one an input. It is an ordinary regression test, never fuzzing: fuzzing is the
 router's, the `fuzz` stage, in no tier
 ([decision 0059](decisions/0059-the-test-strategy.md)).
+
+## The effect stage in parts
+
+The effect stage is the longest of a landing. It runs whole on one machine,
+or as `n` parts on `n` machines at once, each started as its own run:
+
+```sh
+cargo xtask ci --part 1/2 effect   # on one build VM
+cargo xtask ci --part 2/2 effect   # on another, at the same time
+cargo xtask parts verdict <run of part 1> <run of part 2>
+```
+
+**The division.** Each part builds what the whole stage builds -- the
+release programs, the manual, the desktop, the recipes -- and lists every
+acceptance test target's tests as the whole stage does. Then it asks the
+driver for its part of each target (`cargo xtask parts select`): the tests
+are divided by the longest-processing-time rule over their measured times,
+the longest first, each to the part that holds the least time so far, the
+lowest part on a tie, so that no part holds more than the mean of the parts
+and the longest test (Graham, 1969). The times are the tree's own,
+[`ci/effect-times.tsv`](../ci/effect-times.tsv): each test's median of its
+last five passed runs in the tier, the same statistic the stage orders its
+tests by, written by `cargo xtask parts times <history> <tier>
+<crate>/<target>...` from a machine's history -- that of the machine that
+ran the most of the tier's effect runs, its rows copied as written -- and
+never read from the machine a part runs on. So two machines given the same tree and the same count reach
+the same division without asking each other. A test the file does not hold
+weighs as the longest of its target, since it may be the slowest. Every test
+is in exactly one part by construction, and the driver checks that before a
+part runs any test; a stale time makes the parts unequal and never leaves a
+test out.
+
+**The evidence.** A part's run opens its `events.jsonl` with what it is --
+its part, the revision `ci/revision.py` states, the name Git gives the index
+it gates (its `ls-files --stage` entries, hashed and written nowhere),
+whether its working tree is that index, its tier, whether it is strict and
+its jobs -- and writes the whole division of each target into it before its
+job's end, with the tests the part ran of each to their end (`cargo xtask
+parts ran`), and each job's end with what it skipped. Once every job ended,
+it closes its events with its tree read again: the index Git names then and
+whether the working tree is still that index. A whole run is never a part: the driver empties `ATOMOS_CI_PART` for every run it starts without
+`--part`. `vm-gate.sh` brings `events.jsonl` home after every run, green or
+red.
+
+**The verdict.** `cargo xtask parts verdict <run>...`, asked in the checkout
+that would land, reads every part's events -- a run's directory, or the
+directory `vm-gate.sh` brings a gate's evidence home to, which holds one run
+-- and gives one exit code, as one run of the whole stage would: 0 when every
+part of one division of the checkout's tree ran and every job of each
+passed, 2 when each passed and something was skipped (each skip said), 1
+otherwise. A part missing, run twice or outside the count, runs of two
+revisions, indexes, tiers, counts or strictness, an index other than the
+checkout's, a working tree that was not its index, an index staged anew
+beneath a run (its close names another than its opening), divisions that
+differ or name another part than their run's, a part that ran other tests
+than its share or did not say which it ran, a run cut short or never
+closed, a job that failed or overran, and a skip in a strict run are each a
+red, named with its run. A
+landing lands on that exit code, never on a part's own.
+
+**What it gains.** A part's run takes at least its longest test: the
+division balances the tests' sum, never one test. The first measurement
+(effectparts, 2026-12-24, QA's effect run on line K, 2965 s) found the stage
+held by one test: atomos-cli's QEMU target took 2563 s, of which its longest
+test alone took 2562 s, beside a sum of 36,656 s, 1,745 s per machine where
+21 run at once. Two parts halve the sum, not that test. Until the longest
+tests are shortened or split (the block after classtestcost), landing
+lines run the stage whole; the parts are its groundwork.
 
 ## The host's tools, checked first
 

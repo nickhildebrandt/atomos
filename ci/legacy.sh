@@ -6411,6 +6411,27 @@ acceptance_tests() {
         note "$what: none of its tests is the $TIER tier's"
         return 0
     fi
+    # One part of the stage (`cargo xtask ci --part <index>/<count>
+    # effect`): the driver divides the target's tests by the tree's measured
+    # times, the same on every machine, checks that each is in one part,
+    # writes the whole division beside the job for the run's events, and
+    # answers this part's (docs/ci.md, "The effect stage in parts"). What
+    # the part ran is written beside it below, for the verdict to hold to
+    # the part's share.
+    if [ -n "${ATOMOS_CI_PART:-}" ]; then
+        if ! listing="$(printf '%s\n' "${tests[@]}" | "$ATOMOS_CI_DRIVER" parts select \
+            "$ATOMOS_CI_PART" "$crate/$name" "$REPO_ROOT/ci/effect-times.tsv")"; then
+            fail "$what: its tests could not be divided into parts; the driver said why above"
+            return 1
+        fi
+        tests=()
+        [ -n "$listing" ] && mapfile -t tests <<<"$listing"
+        if [ ${#tests[@]} -eq 0 ]; then
+            note "$what: none of its tests is part $ATOMOS_CI_PART's"
+            "$ATOMOS_CI_DRIVER" parts ran "$crate/$name" </dev/null || return 1
+            return 0
+        fi
+    fi
     # The slowest first, by the median of the last five times each passed in
     # this tier: started last, a test of five minutes ends five minutes after
     # everything else. Never by a run that failed -- a test that stopped in
@@ -6503,6 +6524,18 @@ acceptance_tests() {
             failed=$((failed + 1))
         fi
     done
+    # A part says which tests it ran to their end, for the verdict over the
+    # parts to hold to its share of the division.
+    if [ -n "${ATOMOS_CI_PART:-}" ]; then
+        local finished=()
+        for test in "${tests[@]}"; do
+            [ -f "$results/$test.done" ] && finished+=("$test")
+        done
+        if ! printf '%s\n' "${finished[@]}" | "$ATOMOS_CI_DRIVER" parts ran "$crate/$name"; then
+            fail "$what: the tests it ran could not be written for the verdict; the driver said why above"
+            failed=$((failed + 1))
+        fi
+    fi
     # Each time held to the test's own on this machine (Q-269, Q-286):
     # judged by the driver's judge (`cargo xtask judge`, decision 0200)
     # before the run is kept, which says how it is kept. A test far slower

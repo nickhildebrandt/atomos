@@ -48,6 +48,8 @@ if [ -f "$told" ]; then . "$told"; fi
 stage=$1; shift
 echo "== $stage$([ $# -gt 0 ] && printf ' %s' "$@") tier=$ATOMOS_CI_TIER kept=$ATOMOS_CI_KEPT strict=$ATOMOS_CI_STRICT revision=${ATOMOS_FIXTURE_REVISION:-none}"
 printf 'a line not ended yet'; sleep 0.1; echo ', and ended'
+[ -z "$ATOMOS_CI_PART" ] || echo "part=$ATOMOS_CI_PART division=$ATOMOS_CI_DIVISION"
+[ -z "$FIXTURE_RESTAGE" ] || { echo '// staged anew' > restaged.rs && git add restaged.rs; }
 case " $FIXTURE_SLEEP " in *" $stage "*)
     [ -n "$FIXTURE_DEAF" ] && trap '' TERM
     sleep 600 &
@@ -689,6 +691,120 @@ fn a_run_s_times_name_the_commit_it_ran_on() {
     );
 }
 
+// Requirement: M0.306, a run of a part opens its events with what it is
+// -- its part, the revision, the index Git names and whether the working
+// tree is it, the tier, its jobs -- and tells the stage its part; a tree
+// whose working files are not its index says so. Technique: state, a run
+// on a staged tree and one with an untracked file. Oracle: the brief's
+// evidence, and `git ls-files --stage -z | git hash-object --stdin` asked
+// of the fixture by the test itself.
+#[test]
+fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.write(
+        "ci/revision.py",
+        "print('ATOMOS_COMMIT=0123abc-dirty')\nprint('ATOMOS_COMMIT_DATE=2026-12-24')\n",
+    );
+    // The build directory ignored, as the repository's own: the run's lock
+    // is made there before the run reads its tree.
+    fixture.write(".gitignore", "/target/\n");
+    fixture.git(&["add", "."]);
+    let listed = Run::new("git")
+        .args(["ls-files", "--stage", "-z"])
+        .current_dir(fixture.root())
+        .output()
+        .expect("git ran");
+    let index = Run::new("git")
+        .args(["hash-object", "--stdin"])
+        .current_dir(fixture.root())
+        .stdin(listed.stdout)
+        .output()
+        .expect("git ran");
+    let index = String::from_utf8_lossy(&index.stdout).trim().to_owned();
+    // The newest run's events: runs are named `<seconds>-<process>`,
+    // ordered as numbers -- by their names' text, a run of process 100000
+    // sorts before one of 99999 of the same second.
+    let events = |said: &common::Said| -> Vec<serde_json::Value> {
+        assert_eq!(said.code, Some(0), "{said:?}");
+        let newest = std::fs::read_dir(fixture.directory.path().join("target/ci"))
+            .expect("the runs' directory")
+            .map(|entry| entry.expect("an entry").path())
+            .filter_map(|run| {
+                let name = run.file_name()?.to_str()?.to_owned();
+                let (seconds, process) = name.split_once('-')?;
+                Some((
+                    (seconds.parse::<u64>().ok()?, process.parse::<u64>().ok()?),
+                    run,
+                ))
+            })
+            .max()
+            .expect("a run")
+            .1;
+        std::fs::read_to_string(newest.join("events.jsonl"))
+            .expect("read")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON"))
+            .collect()
+    };
+    let opening = |said: &common::Said| events(said).swap_remove(0);
+    let closing = |said: &common::Said| events(said).pop().expect("a last line");
+    let said = fixture.xtask(&["ci", "--part", "2/3", "effect"], &[]);
+    assert!(said.all().contains("part=2/3 division="), "{said:?}");
+    assert_eq!(
+        opening(&said),
+        serde_json::json!({
+            "event": "part",
+            "part": 2,
+            "of": 3,
+            "revision": "0123abc-dirty",
+            "index": index,
+            "staged": true,
+            "tier": "commit",
+            "strict": false,
+            "jobs": ["effect/legacy"],
+        })
+    );
+    // Closed with its tree read again: the same index, still staged.
+    assert_eq!(
+        closing(&said),
+        serde_json::json!({"event": "closed", "index": index, "staged": true})
+    );
+    // A stage that stages anew beneath the part: the run's close names the
+    // new index, which the verdict holds to the opening's.
+    let said = fixture.xtask(
+        &["ci", "--part", "2/3", "effect"],
+        &[("FIXTURE_RESTAGE", "1")],
+    );
+    let (opened, closed) = (opening(&said), closing(&said));
+    assert_eq!(opened["index"], index.as_str());
+    assert_eq!(closed["event"], "closed");
+    assert_ne!(closed["index"], opened["index"], "{closed}");
+    fixture.git(&["rm", "--cached", "--quiet", "restaged.rs"]);
+    std::fs::remove_file(fixture.root().join("restaged.rs")).expect("removed");
+    // Strict, as asked; and a whole run never a part, whatever the caller's
+    // environment holds.
+    let said = fixture.xtask(&["ci", "--strict", "--part", "2/3", "effect"], &[]);
+    assert_eq!(opening(&said)["strict"], true);
+    let said = fixture.xtask(&["ci", "effect"], &[("ATOMOS_CI_PART", "1/2")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(!said.all().contains("part="), "{said:?}");
+    fixture.write("untracked.rs", "fn main() {}\n");
+    let said = fixture.xtask(&["ci", "--part", "1/3", "effect"], &[]);
+    assert_eq!(opening(&said)["staged"], false);
+    // A run whose revision is not stated has nothing to name its tree by.
+    fixture.write(
+        "ci/revision.py",
+        "print('ATOMOS_COMMIT_DATE=2026-12-24')\nprint('X=1')\n",
+    );
+    let said = fixture.xtask(&["ci", "--part", "1/3", "effect"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("stated no ATOMOS_COMMIT, which a part's evidence names"),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
     let fixture = Fixture::new(TOOLS);
@@ -1222,10 +1338,12 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
     assert_eq!(
         own,
         [
+            "ATOMOS_CI_DIVISION",
             "ATOMOS_CI_DRIVER",
             "ATOMOS_CI_HISTORY",
             "ATOMOS_CI_JOB_CORES",
             "ATOMOS_CI_KEPT",
+            "ATOMOS_CI_PART",
             "ATOMOS_CI_RECORDS",
             "ATOMOS_CI_RUN",
             "ATOMOS_CI_SKIPS",
