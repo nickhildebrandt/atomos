@@ -250,6 +250,69 @@ unconfined program makes. atomos ships the AppArmor profile that allows it the
 namespace and nothing else, and refuses to start a build without it, saying so
 ([the CLI's requirements](../cli.md)).
 
+## A recipe's sandbox: one id, a read-only root, one output
+
+The build facility builds a recipe -- a project's own build system over its
+official release, OpenZFS's module and the XDP program today -- in a
+sandbox of another shape (roadmap M24.6; decision 0055 as
+amended 2026-12-23). A recipe builds; it gives nothing away. What it runs
+is a grant like any other program the build sandbox runs: the facility's
+`build` door makes the build facility's grant of the recipe's commands and
+variables (CONTRIBUTING §15.11), and the recipe itself
+(`atomos_modulekit::facility::Recipe`) holds only what they run over -- its
+root, its sources, its declared owners and modes -- so the build's log names
+the holder of every command a recipe ran. So:
+
+```text
+  the build                            the recipe's sandbox
+  ---------                            --------------------
+  write the root (the toolchain),
+  its modes, the sources in build/,
+  out/ and tmp/ empty: all its own
+  start the sandbox  ───────────▶      unshare(user, mount, uts, pid, ipc, net)
+  wait                    ◀───────     "I am in a namespace of my own"
+  write its maps: setgroups deny,
+  "0 <own uid> 1", "0 <own gid> 1"
+  "go on" ───────────────────────▶     bind the root read-only, nosuid, nodev;
+                                       bind build/, out/, tmp/ writable into it;
+                                       its own /sys and /dev; the programs'
+                                       process, /proc, pivot_root, run them
+                                       read out/ back, every path root's
+  take in what came back  ◀───────     write it where the build reads it
+  hold it to the recipe's declared
+  owners and modes; take recipe/ away
+```
+
+- **One id.** The namespace maps the person building, as root, and no other
+  id; the build writes the map itself, which the kernel lets any process do
+  for a namespace it owns (`user_namespaces(7)`). No set-user-ID program is
+  asked, so a recipe builds where `no_new_privs` is set, on a machine
+  without `/etc/subuid` or `uidmap`, in a rootless container and in a unit
+  with `NoNewPrivileges=yes`. A program's `chown` to another id is refused
+  by the kernel with `EINVAL`: it cannot give anything away.
+- **Owners and modes as data.** What the programs make is root's. A path that
+  is to be otherwise -- another owner, a set-ID bit -- is declared by the
+  recipe (`atomos_modulekit::facility::Declared`), the way Buildroot's
+  `_PERMISSIONS` tables and Nix's normalised outputs say it; a set-ID bit
+  nobody declared, or a file capability, refuses the build, and so does a
+  declaration of a path the programs did not make.
+- **A read-only root and one output directory.** The root is a bind of the
+  tree the build wrote, read-only: nothing a program does changes it, so
+  there is no overlay to read back and no lower layer to fingerprint. What
+  comes back is `/out` alone -- `make install DESTDIR=/out` -- read by the
+  namespace's first process once every program has ended; `/build` and
+  `/tmp` are taken away with the rest.
+- **Taken away by the warden.** Every file the build laid out or the
+  programs made is the person building's on disk, and the sandbox's warden
+  takes it away after each build, and when the build is killed, as it takes
+  the package path's tree (below): from a namespace where the builder is
+  root, so a directory a program closed to its owner is no obstacle. Where
+  the subordinate ids cannot be mapped, that warden maps the builder's own
+  id alone.
+
+The range of ids below is the package path's alone, and leaves with dpkg at
+the exit's stage B5 (M24.29).
+
 ## What a program inside can reach
 
 The tree, and nothing of the build machine's beyond what is listed here — the
@@ -441,6 +504,16 @@ directory an earlier run left -- what a run killed together with its warden
 leaves, a gate stopped by `SIGKILL` to its whole group or a build machine taken
 away -- which the test harness asks `atomos` to take away
 (`atomos __sandbox <path> take-away`).
+
+Where the subordinate ids cannot be mapped -- under `no_new_privs`, where a
+recipe still builds (above) -- the warden is given the builder's own id
+alone, as a recipe's sandbox is, with no `newuidmap`. That takes a recipe's
+tree away, killed or not, since every file in it is the builder's. A tree of
+the package path's subordinate ids is beyond it: a killed package build's
+directory the next build finds there is left where it is, the build goes on,
+and says so as the warning
+[`sandbox-leftover`](../warnings/sandbox-leftover.md), with the directory and
+how to take it away (roadmap M24.6).
 
 ## One directory per build
 

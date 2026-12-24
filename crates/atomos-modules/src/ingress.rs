@@ -18,9 +18,11 @@
 //!   sources, which `atomos-ingress` carries, compiled by Debian's `clang-19`
 //!   in the build facility ([decision 0056]) -- an environment of its own
 //!   that never becomes the image, every package of it named by version and
-//!   checksum in the result's key. One command, no shell, no header of the
-//!   environment's (`-nostdinc`): the same sources and the same compiler
-//!   give the same bytes, kept under that key for the next build.
+//!   checksum in the result's key, read-only to the compiler in the recipe
+//!   sandbox of the builder's own id (roadmap M24.6). One command, no
+//!   shell, no header of the environment's (`-nostdinc`): the same sources
+//!   and the same compiler give the same bytes, kept under that key for the
+//!   next build.
 //! - **The account** `atomos-ingress`, which owns what is pinned, and **its
 //!   BPF file system** at `/run/atomos-ingress/bpf`, its own (`0750`), where
 //!   the program, its tables and its links outlive the runs that made them.
@@ -94,7 +96,9 @@ use atomos_ingress::xdp::layout::{
 use atomos_ingress::xdp::{Attachment, Protection};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::facility::{Facility, Made, Package};
+use atomos_modulekit::facility::{
+    BUILD_DIRECTORY, Facility, Made, OUTPUT_DIRECTORY, Package, Recipe, Source,
+};
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
@@ -154,10 +158,7 @@ pub const ENVIRONMENT: &[&str] = &["clang-19"];
 /// The compiler, by the name Debian installs it under.
 const COMPILER: &str = "clang-19";
 
-/// Where the sources are laid and compiled in the environment.
-const WORK: &str = "/usr/src/atomos-xdp";
-
-/// The object's name, in the environment and among the results.
+/// The object's name, in the output directory and among the results.
 const COMPILED: &str = "ingress.o";
 
 /// How long the step may take: installing the environment and one compile
@@ -643,14 +644,19 @@ fn compiled(
     facility
         .holds_only(&environment, packages)
         .map_err(|refusal| Error::sandboxed(ID, "holding the environment to its key", refusal))?;
-    for (name, bytes) in SOURCES {
-        let laid = environment.write(&format!("{WORK}/{name}"), bytes, 0o644);
-        laid.map_err(|error| Error::tree(ID, format!("laying {name} down"), error))?;
-    }
-    facility
-        .run(&mut environment, &commands(), &variables())
+    let sources: Vec<Source<'_>> = SOURCES
+        .iter()
+        .map(|(name, contents)| Source { name, contents })
+        .collect();
+    let recipe = Recipe {
+        root: &environment,
+        sources: &sources,
+        declared: &BTreeMap::new(),
+    };
+    let output = facility
+        .build(&recipe, &commands(), &variables())
         .map_err(|refusal| Error::sandboxed(ID, "compiling the XDP program", refusal))?;
-    let Some(object) = environment.read(&format!("{WORK}/{COMPILED}")) else {
+    let Some(object) = output.read(&format!("/{COMPILED}")) else {
         return Err(unsupported(format!(
             "the compiler made no {COMPILED}, and nothing else is loaded in its place"
         )));
@@ -662,16 +668,17 @@ fn compiled(
     Ok(results)
 }
 
-/// The recipe's commands: the one compile, in the sources' directory so
-/// that the object names its source by its name alone, whatever the
-/// directory is.
+/// The recipe's commands: the one compile, in the build directory so that
+/// the object names its source by its name alone, whatever the directory
+/// is, into the output directory.
 #[must_use]
 pub fn commands() -> Vec<Vec<String>> {
+    let object = format!("{OUTPUT_DIRECTORY}/{COMPILED}");
     vec![
-        ["env", "-C", WORK, COMPILER]
+        ["env", "-C", BUILD_DIRECTORY, COMPILER]
             .iter()
             .chain(COMPILER_ARGUMENTS)
-            .chain(&[SOURCE, "-o", COMPILED])
+            .chain(&[SOURCE, "-o", object.as_str()])
             .map(|word| (*word).to_owned())
             .collect(),
     ]
@@ -704,16 +711,16 @@ mod tests {
 
     use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+    use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::rootfs::Rootfs;
-    use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
+    use atomos_modulekit::sandbox::{Grant, Holder, Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
 
-    use super::{COMPILED, ID, Ingress, LIMIT, WORK, commands, key};
+    use super::{COMPILED, ID, Ingress, LIMIT, commands, key};
 
     /// What the stand-in compiler makes: no compile of the sources.
     const COMPILED_BYTES: &[u8] = b"\x7fELF compiled";
@@ -760,8 +767,8 @@ mod tests {
         }
     }
 
-    /// The environment's sandbox: apt's runs are nothing, and the compile
-    /// leaves an object -- or nothing, or a refusal.
+    /// The environment's sandbox, where apt's runs are nothing; and the
+    /// compile, which leaves an object -- or nothing, or a refusal.
     #[derive(Default)]
     struct Compiler {
         leaves_nothing: bool,
@@ -770,29 +777,41 @@ mod tests {
     }
 
     impl Sandbox for Compiler {
-        fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-            let commands = grant.commands();
-            let first = commands.first().and_then(|command| command.first());
-            if first.map(String::as_str) != Some("env") {
-                return Ok(());
-            }
-            self.asked
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend(commands.iter().cloned());
-            if self.refuses {
-                return Err(Refusal("ingress.c:1: error".to_owned()));
-            }
-            if !self.leaves_nothing {
-                image
-                    .write(&format!("{WORK}/{COMPILED}"), COMPILED_BYTES, 0o644)
-                    .expect("written");
-            }
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
         }
 
         fn packages(&self) -> Option<&dyn Packages> {
             Some(&Root)
+        }
+
+        /// The recipe built, standing in: the program's sources its own,
+        /// nothing declared, its commands -- the build facility's, under its
+        /// grant -- noted, and the object in the output directory -- or
+        /// nothing, or the compiler's refusal.
+        fn build(&self, recipe: &Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
+            assert_eq!(
+                grant.holder(),
+                Holder::BuildFacility,
+                "a recipe's commands are the build facility's"
+            );
+            let names: Vec<&str> = recipe.sources.iter().map(|source| source.name).collect();
+            assert_eq!(names, ["atomos.h", "ingress.c"]);
+            assert!(recipe.declared.is_empty(), "an object is no privilege");
+            self.asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(grant.commands().iter().cloned());
+            if self.refuses {
+                return Err(Refusal("ingress.c:1: error".to_owned()));
+            }
+            let mut output = Rootfs::new();
+            if !self.leaves_nothing {
+                output
+                    .write(&format!("/{COMPILED}"), COMPILED_BYTES, 0o644)
+                    .expect("written");
+            }
+            Ok(output)
         }
     }
 
@@ -1323,12 +1342,12 @@ mod tests {
     }
 
     #[test]
-    fn the_compile_is_one_command_in_the_sources_directory() {
+    fn the_compile_is_one_command_in_the_build_directory_into_the_output() {
         let words = commands().concat().join(" ");
         assert_eq!(
             words,
-            "env -C /usr/src/atomos-xdp clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall \
-             -Wextra -Werror -mllvm -no-stack-slot-sharing -c ingress.c -o ingress.o"
+            "env -C /build clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra -Werror \
+             -mllvm -no-stack-slot-sharing -c ingress.c -o /out/ingress.o"
         );
     }
 }

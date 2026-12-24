@@ -5,38 +5,115 @@
 //! machine reads in `/proc` -- and the pipe they come on held open by the
 //! part that wrote them for as long as the next one runs, so that a part
 //! whose parent was killed before it could be made to end with it finds
-//! out, and ends before it runs anything.
+//! out, and ends before it runs anything. With them goes which sandbox the
+//! run is ([`Shape`]), which every part reads from what it was handed and
+//! from nothing beside it.
 
 use std::io::Read as _;
+use std::path::{Path, PathBuf};
 
 use super::Error;
+
+/// Which sandbox a run is: what it maps, what it lays under the programs,
+/// and what comes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Shape {
+    /// The package path's (decision 0055): a range of subordinate ids, the
+    /// image kept on disk under an overlay, and what changed read back. It
+    /// is dpkg's, and leaves with it at the exit's stage B5 (roadmap M24.29).
+    Packages,
+    /// The package path's, its one program asked rather than run
+    /// ([`super::Sandbox::ask`]): what it writes on its standard output is
+    /// kept beside the tree as the answer, rather than logged. Said in what
+    /// the inside is handed, never by a file beside it, which a run at the
+    /// same time would read as its own.
+    Asked,
+    /// A recipe's (roadmap M24.6): the builder's own id alone, the
+    /// toolchain read-only, and one output directory read back.
+    Recipe,
+}
+
+impl Shape {
+    /// Where the programs' root is laid, in the sandbox's directory `work`.
+    pub(super) fn merged(self, work: &Path) -> PathBuf {
+        match self {
+            Self::Packages | Self::Asked => work.join(super::ROOT).join(super::MERGED),
+            Self::Recipe => work.join(super::recipe::PLACE).join(super::MERGED),
+        }
+    }
+
+    /// The ids its namespace is given.
+    pub(super) fn ids(self) -> Ids {
+        match self {
+            Self::Packages | Self::Asked => Ids::Subordinate,
+            Self::Recipe => Ids::Own,
+        }
+    }
+}
+
+/// The ids a namespace of the sandbox is given -- a run's, or its warden's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ids {
+    /// The builder as root and the range `/etc/subuid` and `/etc/subgid`
+    /// give it, through the two set-user-ID helpers (decision 0055).
+    Subordinate,
+    /// The builder as root and no other id, written by the build itself for
+    /// a namespace it owns: no helper (roadmap M24.6).
+    Own,
+}
+
+/// What a part of the inside is handed on its standard input: its shape,
+/// and the commands.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Handed<C> {
+    /// Which sandbox it is.
+    pub(super) shape: Shape,
+    /// The programs, each a list of its words.
+    pub(super) commands: C,
+}
+
+impl atomos_secret::Zeroize for Handed<Vec<Vec<String>>> {
+    /// The commands wiped, which may carry a secret; the shape carries none.
+    fn zeroize(&mut self) {
+        self.commands.zeroize();
+    }
+}
 
 /// The most bytes of commands a part of the inside reads from its standard
 /// input: far past any build's -- a step's commands are a few kilobytes --
 /// and made at once, never grown.
 const LONGEST_COMMANDS: usize = 16 << 20;
 
-/// The commands as they go to the inside on its standard input, and from
-/// each part of it to the next: JSON, a list of commands, each a list of
-/// its words. A secret, as it may carry one: written into a buffer made as
-/// long as JSON can make them -- each byte of a word escaped as at most six,
-/// with its quotes, commas and brackets -- which so never grows.
-pub(super) fn encoded(commands: &[Vec<String>]) -> atomos_secret::Bytes {
+/// The shape and the commands as they go to the inside on its standard
+/// input, and from each part of it to the next: JSON, the shape's name and
+/// a list of commands, each a list of its words. A secret, as it may carry
+/// one: written into a buffer made as long as JSON can make them -- each
+/// byte of a word escaped as at most six, with its quotes, commas and
+/// brackets -- which so never grows.
+pub(super) fn encoded(shape: Shape, commands: &[Vec<String>]) -> atomos_secret::Bytes {
     let mut written =
         atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(longest_encoding(commands))));
-    // A list of lists of strings: nothing in it can fail to serialise.
-    let _ = serde_json::to_writer(written.expose_secret_mut(), commands);
+    // A shape and a list of lists of strings: nothing in it can fail to
+    // serialise.
+    let _ = serde_json::to_writer(written.expose_secret_mut(), &Handed { shape, commands });
     atomos_secret::bytes(written.expose_secret())
 }
 
+/// What JSON writes around the commands at most: the longest shape's name,
+/// and the two keys.
+const ENVELOPE: &str = r#"{"shape":"packages","commands":}"#;
+
 /// The most bytes JSON writes `commands` as: each byte of a word escaped as
 /// at most six (`\u0001`), its two quotes and a comma; each command's
-/// brackets and comma; the list's brackets.
+/// brackets and comma; the list's brackets; the [`ENVELOPE`].
 fn longest_encoding(commands: &[Vec<String>]) -> usize {
-    2 + commands
-        .iter()
-        .map(|command| 3 + command.iter().map(|word| 6 * word.len() + 3).sum::<usize>())
-        .sum::<usize>()
+    ENVELOPE.len()
+        + 2
+        + commands
+            .iter()
+            .map(|command| 3 + command.iter().map(|word| 6 * word.len() + 3).sum::<usize>())
+            .sum::<usize>()
 }
 
 /// `commands` written to the next part of the inside, `to`, as [`handed`]
@@ -106,10 +183,12 @@ pub(super) fn handed(
     Ok(bytes)
 }
 
-/// The commands `bytes` hold, as [`encoded`] writes them.
-pub(super) fn decoded(bytes: &[u8]) -> Result<atomos_secret::SecretBox<Vec<Vec<String>>>, Error> {
+/// The shape and commands `bytes` hold, as [`encoded`] writes them.
+pub(super) fn decoded(
+    bytes: &[u8],
+) -> Result<atomos_secret::SecretBox<Handed<Vec<Vec<String>>>>, Error> {
     serde_json::from_slice(bytes)
-        .map(|commands| atomos_secret::SecretBox::new(Box::new(commands)))
+        .map(|handed| atomos_secret::SecretBox::new(Box::new(handed)))
         .map_err(|error| Error::Io {
             path: "the commands on standard input".to_owned(),
             source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
@@ -147,12 +226,16 @@ mod tests {
             Vec::new(),
             vec!["a b\nc".to_owned()],
         ];
-        assert_eq!(
-            *super::decoded(super::encoded(&commands).expose_secret())
-                .expect("read back")
-                .expose_secret(),
-            commands
-        );
+        for shape in [
+            super::Shape::Packages,
+            super::Shape::Asked,
+            super::Shape::Recipe,
+        ] {
+            let handed = super::decoded(super::encoded(shape, &commands).expose_secret())
+                .expect("read back");
+            assert_eq!(handed.expose_secret().shape, shape);
+            assert_eq!(handed.expose_secret().commands, commands);
+        }
         let refused = super::decoded(b"[[1]]").expect_err("no words");
         assert!(
             atomos_error::said(&refused).contains("the commands on standard input"),
@@ -229,20 +312,23 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// The buffer the commands are written into is never grown: JSON's
-        /// own writing of any commands -- words of any character, control
-        /// characters escaped as six bytes among them -- is never longer
-        /// than [`super::longest_encoding`] says (a property test; the
-        /// oracle is `serde_json`'s output).
+        /// own writing of any commands with either shape -- words of any
+        /// character, control characters escaped as six bytes among them --
+        /// is never longer than [`super::longest_encoding`] says (a property
+        /// test; the oracle is `serde_json`'s output).
         #[test]
         fn any_commands_fit_the_buffer_made_for_them(
             commands in proptest::collection::vec(
                 proptest::collection::vec("[\\PC\\x00-\\x1f\"\\\\]{0,12}", 0..4),
                 0..4,
             ),
+            recipe in proptest::bool::ANY,
         ) {
-            let written = serde_json::to_vec(&commands).expect("written");
+            let shape = if recipe { super::Shape::Recipe } else { super::Shape::Packages };
+            let written = serde_json::to_vec(&super::Handed { shape, commands: &commands })
+                .expect("written");
             proptest::prop_assert!(written.len() <= super::longest_encoding(&commands));
-            let encoded = super::encoded(&commands);
+            let encoded = super::encoded(shape, &commands);
             proptest::prop_assert_eq!(encoded.expose_secret(), written.as_slice());
         }
     }

@@ -67,13 +67,17 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    and held to the list its key was made from; the release fetched over HTTPS from GitHub once, held to its
    size, its SHA-256 and the signed list of checksums (OpenZFS's
    `zfs-<version>.sha256.asc`, verified against the release key by its
-   pin), and kept with the downloads; then one sandbox run of fixed
-   commands, no shell: unpack, `configure` (its run state in `zed`'s
-   runtime directory, below), `make`, `make install-strip`,
-   `strip --strip-debug` of the two modules taken from the build tree --
-   never through `modules_install`, whose signing with a key that is not
-   there fails and goes on -- and the tree removed, so only the results leave
-   the sandbox. The results are kept under the key.
+   pin), and kept with the downloads; then one recipe built in the
+   recipe's sandbox ([sandbox](../build/sandbox.md), roadmap M24.6),
+   through the build facility's door and under its grant: the environment
+   its read-only root, the tarball its one source in `/build`, fixed
+   commands and no shell -- unpack, `configure` (its run state in `zed`'s
+   runtime directory, below), `make`, `make install-strip DESTDIR=/out`,
+   `strip --strip-debug` of the two modules taken from the build tree into
+   `/out/modules` -- never through `modules_install`, whose signing with a
+   key that is not there fails and goes on. Only `/out` leaves the sandbox,
+   and the build directory goes with it. The results are kept under the
+   key.
 5. **Outside the sandbox**: each module signed with the db key, in the
    kernel's own format (PKCS #7, the module's SHA-256, RSA), the step's
    result kept under the certificate's digest -- then compressed
@@ -197,8 +201,9 @@ accepts a module signed by a certificate in db (its platform keyring), and
 atomos's command line has `module.sig_enforce=1` and lockdown, so a module
 that is not the build's does not load
 ([`hardening:modules/signed_only`](hardening.md)). The db key never enters
-the sandbox; the compile runs with no network and under subordinate ids
-([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md)).
+the sandbox; the compile runs with no network, in a namespace that maps the
+person building alone, its toolchain read-only
+([decision 0055's amendment of 2026-12-23](../decisions/0055-packages-extracted-and-installed-by-dpkg.md#amendment-2026-12-23-a-recipe-builds-under-one-id-m246)).
 Its units are OpenZFS's own, and none of them is enabled by it: what starts
 is the [`storage`](storage.md) module's (M19.4) -- its own import, key and
 mount units in place of OpenZFS's `zfs-import-*`, `zfs-mount`,
