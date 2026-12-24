@@ -206,7 +206,7 @@ use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
-    broken_and_mended, every_report, held_through_a_degraded_link, held_when_first_told,
+    broken_and_mended, columns, every_report, held_through_a_degraded_link, held_when_first_told,
     left_unbroken, not_asked, only_the_flagship_s_attacks_not_asked, release_tier, reported_alike,
     the_prober_held_its_own_claims,
 };
@@ -249,7 +249,8 @@ use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
 use acceptance::vm::{alone_in_a_project, changed_in_its_project, root_logs_in};
-use common::fixtures::edited;
+use common::administrator::acknowledging;
+use common::fixtures::{ON_A_POOL, edited, kept_on_a_pool};
 
 #[test]
 fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them_as_the_page_shows() {
@@ -1768,6 +1769,12 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
 
+/// The prober's card on a project's wire, as the test world's plan draws
+/// it -- the first hardware address of the prober's kind
+/// (`atomos-cli`'s `testing::plan`) -- which its DHCP client takes its
+/// lease with.
+const PROBER_ON_THE_WIRE: &str = "52:54:00:a1:00:00";
+
 #[test]
 fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // Each machine of the project built once, and each tested with the other
@@ -1811,6 +1818,30 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         "  - name: resolver-answers-soon\n    on: router\n    latency: tcp/53\n    within: \
          100ms\n    from: lan\n",
     );
+    // The router on a pool (decision 0094): its disturbing round resets and
+    // reboots it while the prober and the desk hold the leases they took of
+    // it, which a router in memory forgets and hands the next client that
+    // asks (archreview-r25 R25-2). Two tests of the project's own read
+    // Kea's file on the router in every round, and so after its reset and
+    // its reboot: each holder's card is still in it -- the prober's card on
+    // the wire, the first the plan draws ([`PROBER_ON_THE_WIRE`]), and the
+    // desk's, its socket's.
+    for (whose, card) in [
+        ("prober", PROBER_ON_THE_WIRE),
+        ("desk", "52:54:00:00:32:01"),
+    ] {
+        with_a_test_of_its_own(
+            &project,
+            &format!(
+                "  - name: the-router-keeps-the-{whose}-s-lease\n    on: router\n    file: \
+                 /var/lib/kea/kea-leases4-lan.csv\n    contains: \"{card}\"\n"
+            ),
+        );
+    }
+    let router = project.join("router.atomos.yaml");
+    let shipped = std::fs::read_to_string(&router).expect("the router's file");
+    std::fs::write(&router, kept_on_a_pool(&shipped)).expect("the router on a pool");
+    acknowledging(&project, "router.atomos.yaml", ON_A_POOL);
     let deep = at.join("a-cache-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
     assert!(deep.join("cache").as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
     // Every report of the run asked for (decision 0277 §6): one record of
@@ -1858,6 +1889,12 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         // it, and nothing of Debian's units, their helper or the System V
         // script on the machine built from Debian's archive (Q-091).
         ("hardening:own_unit/unbound.service", 1),
+        // The router's leases, each as its holder's, kept on its pool: a
+        // claim of the router alone, asked in every round of it; and the
+        // prober's and the desk's in Kea's file there.
+        ("state:outlived/var/lib/kea", 1),
+        ("tests:the-router-keeps-the-prober-s-lease", 1),
+        ("tests:the-router-keeps-the-desk-s-lease", 1),
     ] {
         assert_eq!(
             held_when_first_told(&said, claim),
@@ -1868,6 +1905,18 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // Each machine's segment delayed, then lossy, every claim held
     // meanwhile and again, the router's quick test said apart.
     held_through_a_degraded_link(&said, "a connection made within 100 ms");
+    // Each machine reset and rebooted, and every claim of it held again
+    // after each ("Disturbing passed" twice, above): of the router, the
+    // prober's and the desk's cards still in Kea's file, and
+    // `state:outlived/var/lib/kea` -- every lease it held before the reset
+    // and the reboot still the same card's after, its address held by no
+    // other. So Kea offered neither address to another client, and no
+    // client of the prober's was handed one to decline (archreview-r25
+    // R25-2).
+    let summed = columns(&said);
+    for done in ["its reset button pressed", "rebooted"] {
+        assert_eq!(summed.matches(done).count(), 2, "{done}:\n{said}");
+    }
     // And it held on the clear link, first and after.
     assert!(
         said.contains("\u{2713} tests:resolver-answers-soon ["),

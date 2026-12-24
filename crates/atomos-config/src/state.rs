@@ -176,10 +176,12 @@ pub struct Place {
     /// what its room is held to ([`room`]).
     pub writers: u64,
     /// What of the service's own it holds that a reboot must not lose, as
-    /// a command prints it -- a line each: what it is, and the moment, in
-    /// seconds since 1970, until which it has to be there -- which the
-    /// place's reboot claim holds to what it printed before the reboot;
-    /// none where the place's own outliving is what the claim asks.
+    /// a command prints it -- a line each: what it is, the moment, in
+    /// seconds since 1970, until which it has to be there, and, where it
+    /// occupies what only one may hold, what that is -- which the place's
+    /// reboot claim holds to what it printed before the reboot: each still
+    /// there, and nothing else in what it occupies; none where the place's
+    /// own outliving is what the claim asks.
     pub content: Option<&'static str>,
     /// What is kept there, in a few words.
     pub holds: &'static str,
@@ -280,8 +282,11 @@ const MICRO_ZAP: u64 = 128 << 10;
 /// the crate is built.
 pub const LEAST_ROOM: u64 = room(1);
 
-/// Kea's leases (decision 0047, Q-091): RFC 2131 4.2 asks a server to keep
-/// its leases in non-volatile storage.
+/// Kea's leases (decision 0047, Q-091): RFC 2131 has a server keep its
+/// leases in permanent storage -- "a database of allocated addresses and
+/// leases in local permanent storage" (section 4, its opening), the binding
+/// committed "to persistent storage" before the server acknowledges it
+/// (section 3.1, step 4).
 pub const LEASES: Place = Place {
     keeper: Keeper::Leases,
     path: "/var/lib/kea",
@@ -300,17 +305,33 @@ pub const LEASES: Place = Place {
     // renames -- at least one, the machine's count its room's
     // (`Config::writers`).
     writers: 1,
-    // Each lease handed out (state 0), its address and the moment it
-    // expires -- the columns of Kea 2.6's memfile, `address` and `expire` --
-    // of every network's file, each file's header passed over; none where
-    // no Kea has written one yet.
+    // Every lease Kea wrote, by its address and the card it was handed to,
+    // joined by a slash, with the moment it expires while it is held, and
+    // nought once it is not, and the address it occupies -- the columns of
+    // Kea 2.6's memfile `address`, `hwaddr`, `valid_lifetime`, `expire` and
+    // `state`. Each network's file is a log, read as Kea reads it back at
+    // its start (`Memfile_LeaseMgr::loadLeasesFromFiles`): the older lines
+    // its hourly cleanup holds -- its finished result, `.completed`, or
+    // else its last result, `.2`, and then the copy it is cleaning, `.1` --
+    // then the file itself, each header passed over, the last line of a
+    // lease being the lease. A renewal appends the lease anew; a release
+    // or a reclamation appends it with no lifetime left or in another state
+    // than handed out (0), so a lease given back counts as written, never
+    // as one still to be there. None where no Kea has written one yet.
     content: Some(
-        "cat /var/lib/kea/kea-leases4-*.csv 2>/dev/null | awk -F, '$1 != \"address\" && $10 == 0 \
-         { print $1, $5 }'",
+        "for leases in /var/lib/kea/kea-leases4-*.csv; do if [ -e \"$leases.completed\" ]; then \
+         cat \"$leases.completed\"; else cat \"$leases.2\" \"$leases.1\"; fi; cat \"$leases\"; \
+         done 2>/dev/null | awk -F, '$1 != \"address\" { lease = $1 \"/\" $2; \
+         held[lease] = $4 > 0 && $10 == 0 ? $5 : 0; at[lease] = $1 } \
+         END { for (lease in held) print lease, held[lease], at[lease] }'",
     ),
     holds: "Kea's leases",
     lost: "every lease Kea handed out, so that it may hand an address a client still holds to \
-           another (RFC 2131 4.2 asks a server to keep its leases in non-volatile storage)",
+           another: Kea, as atomos configures it, probes no address before it offers it, and the \
+           two may use one address until its holder next renews -- up to six hours after the \
+           reboot, half the lease of twelve hours, as read from the configuration rather than \
+           measured; RFC 2131 has a server keep its leases in permanent storage, section 4 and \
+           section 3.1, step 4",
     reach: Reach::Required,
     loss: Loss::Holding,
 };
@@ -858,8 +879,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS, PLACES,
-        REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
+        BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS,
+        PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -885,9 +906,9 @@ mod tests {
             );
         }
         assert!(
-            LEASES
-                .content
-                .is_some_and(|content| content.starts_with(&format!("cat {KEA_LEASES} ")))
+            LEASES.content.is_some_and(
+                |content| content.starts_with(&format!("for leases in {KEA_LEASES}; "))
+            )
         );
         // Kept by each network's Kea, and by nothing else.
         assert!(LEASES.kept_by("atomos-kea@lan.service"));
@@ -962,13 +983,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_timers_records_and_the_clock_cost_upkeep_and_every_machine_keeps_them() {
-        // A run missed, a clock started at its image's date: upkeep behind;
-        // every other place is what a pool is declared for (decision 0094).
+    fn only_timers_clock_and_metrics_buffer_cost_upkeep_and_every_machine_keeps_timers() {
+        // A run missed, a clock started at its image's date, metrics not
+        // yet shipped lost at a start (decision 0324): upkeep behind; every
+        // other place is what a pool is declared for (decision 0094).
         for place in PLACES {
             assert_eq!(
                 place.loss == Loss::Upkeep,
-                place == TIMERS || place == CLOCK,
+                place == TIMERS || place == CLOCK || place == BUFFER,
                 "{}",
                 place.path
             );

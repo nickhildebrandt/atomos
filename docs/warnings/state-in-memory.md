@@ -16,8 +16,23 @@ unprotected, and names each place the machine has, with what is lost:
 
 - **Kea's leases**, where the machine hands addresses out: after a reboot
   Kea knows no lease it handed out, and may hand an address a client still
-  holds to another. RFC 2131, section 4.2, asks a DHCP server to keep its
-  leases in non-volatile storage for exactly this reason.
+  holds to another. RFC 2131 has a DHCP server keep "a database of
+  allocated addresses and leases in local permanent storage" (section 4,
+  its opening) and commit each binding "to persistent storage" before it
+  acknowledges it (section 3.1, step 4) for exactly this reason. How long
+  the harm lasts follows from how atomos configures Kea, and is read from
+  that configuration, not measured: Kea probes no address before it offers
+  it (RFC 2131 has a server probe a reused address, section 2.2 and
+  section 3.1, step 2; Kea does so only through a hook atomos does not
+  load), so a client that asks may be handed a held address at once. Both
+  may then use it until its holder next renews, at half its lease: up to six
+  hours after the reboot, the lease being twelve hours. Renewing, the
+  holder is refused the address, now another's, and asks for a new one.
+  A client that probes an address before it uses it, as RFC 5227 has a
+  host do, finds the holder, declines the address and asks again some ten
+  seconds later; one that does not takes it, and the two clients'
+  connections break wherever the network's devices follow whichever of
+  them spoke last.
 - **The threat feeds' zones and lists**, where the machine runs threat
   protection ([decision 0089](../decisions/0089-dns-threat-feeds.md),
   [decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)):
@@ -92,7 +107,9 @@ dataset of its own -- `<pool>/atomos-kea` at `/var/lib/kea`,
 `<pool>/atomos-feeds` at `/var/lib/atomos-feeds`, `<pool>/atomos-scand` at
 `/var/lib/atomos-scand`, `<pool>/atomos-timers` at `/var/lib/systemd/timers`
 -- and outlives every reboot, which a claim of its own holds
-(`state:outlived<path>`). Where the machine is meant to begin every start
-afresh -- a test bench, a router whose clients hold static addresses, a
-desk whose person confirms a scanner again after a start -- acknowledge
-the warning with why.
+(`state:outlived<path>`): of Kea's, that every lease still to run before
+the reboot is there after it, the same address held by the same card,
+read from Kea's files as Kea reads them back. Where the machine is meant
+to begin every start afresh -- a test bench whose clients go with it, a
+router whose clients hold static addresses, a desk whose person confirms
+a scanner again after a start -- acknowledge the warning with why.
