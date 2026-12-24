@@ -32,7 +32,7 @@ const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Eur
 
 /// Today, as the administrators' days are counted.
 fn today() -> Day {
-    Day::of(std::time::SystemTime::now())
+    Day::today()
 }
 
 /// A directory of this test's own, with [`PROJECT`] in it -- and its
@@ -232,6 +232,33 @@ fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
             String::from_utf8_lossy(&out.stderr)
         ),
     )
+}
+
+/// Verifies: decision 0101. Technique: example. Oracle: specification.
+/// A project file the configuration editor does not edit -- a template's
+/// statement outside a value, which the reader renders and the editor
+/// leaves to a person (decision 0101) -- lists nobody: `atomos admin init`
+/// is refused at the listing, saying so, and the project's file and vault
+/// are as they were.
+#[test]
+fn a_project_file_the_editor_does_not_edit_lists_nobody() {
+    let at = project_with("templated", "");
+    let file = at.join("atomos.project.yaml");
+    let mut before = std::fs::read_to_string(&file).expect("the project");
+    before.push_str("{% if true %}\n# every machine\n{% endif %}\n");
+    std::fs::write(&file, &before).expect("templated");
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(
+        !ok && said.contains("reading the project's file to change it")
+            && said.contains("a template's syntax outside a value"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).expect("the project"), before);
+    assert!(!at.join("atomos.project.vault").exists());
 }
 
 #[test]

@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::schema::location::Lookup;
-use atomos_config::threats::{Allowed, of};
+use atomos_config::threats::{Allowed, Layer, Rule, of};
 use atomos_feeds::feed::Feed;
 
 use common::projects::{alone, machine, on};
@@ -330,6 +330,137 @@ fn an_allowance_is_read_with_its_reason_and_its_clients() {
     assert!(!allowed[0].everywhere());
     assert!(allowed[1].everywhere());
     assert_eq!(allowed[0].at.line, 12);
+}
+
+/// The protection of a club's router that takes every feed and lets
+/// through `files.example.net` for the clients on `lan` alone, and
+/// `vendor.example.net` for every client.
+fn protected_with_allowances() -> atomos_config::threats::Protection {
+    of(&taking_every_feed(
+        "  allowances:\n    - name: files.example.net\n      because: the firmware\n      \
+         networks: [lan]\n    - name: vendor.example.net\n      because: the vendor's \
+         updates\n",
+    ))
+    .expect("protected")
+}
+
+/// Verifies: decision 0089. Technique: example, a machine with each kind
+/// of rule. Oracle: specification -- the rules written out by hand, in the
+/// order decision 0089 gives: every name never refused, then every name let
+/// through, then every feed, each kind in the order the machine's file and
+/// its project's `threats` write it.
+#[test]
+fn the_rules_are_the_passes_then_the_allowances_then_the_feeds_each_in_its_order() {
+    let protection = protected_with_allowances();
+    assert_eq!(Layer::ORDER, [Layer::Passed, Layer::Allowed, Layer::Fed]);
+    let rules: Vec<Rule<'_>> = protection.rules().collect();
+    let never_refused = protection.passed.len();
+    assert!(never_refused > 0);
+    assert!(
+        rules[..never_refused]
+            .iter()
+            .all(|rule| matches!(rule, Rule::Passed(_))),
+        "{rules:?}"
+    );
+    let rest: Vec<String> = rules[never_refused..]
+        .iter()
+        .map(|rule| match rule {
+            Rule::Passed(passed) => format!("passed {}", passed.name),
+            Rule::Allowed(allowed) => format!("allowed {}", allowed.name),
+            Rule::Fed(feed) => format!("fed {}", feed.word()),
+        })
+        .collect();
+    assert_eq!(
+        rest,
+        [
+            "allowed files.example.net",
+            "allowed vendor.example.net",
+            "fed feodo",
+            "fed urlhaus",
+            "fed threatfox",
+        ]
+    );
+}
+
+/// Verifies: decision 0089. Technique: example. Oracle: specification.
+/// A protected machine's fetcher is told the names never refused that its
+/// resolver passes and `atomos dns why` reads: one list, the protection's,
+/// not a second derivation beside it.
+#[test]
+fn the_fetcher_and_the_resolver_hold_one_list_of_names_never_refused() {
+    let config = taking_every_feed(
+        "  allowances:\n    - name: vendor.example.net\n      because: the vendor's \
+         updates\n",
+    );
+    let protection = of(&config).expect("protected");
+    let fetched = atomos_config::threats::fetched(&config).expect("fetched");
+    assert_ne!(protection.passed.len(), 0, "the feeds' own names at least");
+    assert_eq!(fetched.passed, protection.passed);
+}
+
+/// Verifies: decision 0089. Technique: partition. Oracle: specification.
+/// A name is decided by the first rule that holds it for its client: a
+/// pass before an allowance and a feed that list it; an allowance for every
+/// client before a feed; an allowance for some networks for their clients
+/// alone, a feed that lists the name for every other; and nothing where no
+/// rule holds it. Technique: partition, by the rule that holds the name
+/// (pass, allowance for every client, allowance for one network, none) and
+/// the client (on the allowance's network, on another, on none), each feed
+/// listing it or none. Oracle: decision 0089's precedence, the names never
+/// refused first, then those let through, the feeds last.
+#[test]
+fn a_name_is_decided_by_the_first_rule_that_holds_it_for_its_client() {
+    let protection = protected_with_allowances();
+    let name = |text: &str| atomos_feeds::name::read(text).expect("a name");
+    let every = |_: Feed| true;
+    let none = |_: Feed| false;
+    let pass = protection
+        .passed
+        .iter()
+        .find(|passed| passed.name == "deb.debian.org")
+        .expect("Debian's archive, never refused");
+    for network in [None, Some("lan"), Some("wan")] {
+        assert_eq!(
+            protection.deciding(&name("security.deb.debian.org"), network, every),
+            Some(Rule::Passed(pass)),
+            "a pass holds the names below it, whatever a feed lists"
+        );
+        assert_eq!(
+            protection.deciding(&name("dl.vendor.example.net"), network, every),
+            Some(Rule::Allowed(&protection.allowed[1])),
+            "an allowance for every client before any feed"
+        );
+        assert_eq!(
+            protection.deciding(&name("c2.example.com"), network, none),
+            None,
+            "a name no rule holds is answered as upstream answers it"
+        );
+    }
+    let scoped = name("fw.files.example.net");
+    assert_eq!(
+        protection.deciding(&scoped, Some("lan"), every),
+        Some(Rule::Allowed(&protection.allowed[0]))
+    );
+    for network in [None, Some("wan")] {
+        assert_eq!(
+            protection.deciding(&scoped, network, every),
+            Some(Rule::Fed(Feed::Feodo)),
+            "the first feed refuses it for a client the allowance is not for"
+        );
+        assert_eq!(protection.deciding(&scoped, network, none), None);
+    }
+    assert_eq!(
+        protection.deciding(&name("c2.example.com"), None, |feed| feed
+            == Feed::Threatfox),
+        Some(Rule::Fed(Feed::Threatfox)),
+        "the feed that lists it refuses it"
+    );
+    // What each rule holds and whom it applies to, by itself.
+    assert!(Rule::Fed(Feed::Urlhaus).holds(&scoped, every));
+    assert!(!Rule::Fed(Feed::Urlhaus).holds(&scoped, none));
+    assert!(!Rule::Passed(pass).holds(&scoped, every));
+    assert!(Rule::Passed(pass).applies_to(None) && Rule::Fed(Feed::Feodo).applies_to(None));
+    assert!(!Rule::Allowed(&protection.allowed[0]).applies_to(None));
 }
 
 #[test]
