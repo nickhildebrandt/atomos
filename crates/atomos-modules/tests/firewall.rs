@@ -1739,17 +1739,21 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 /// Every other test here asserts that this module rendered the text it meant
 /// to render, which tests our intention against itself. This one asks
 /// nftables, which is the only party whose opinion decides whether the machine
-/// comes up with a firewall ([§7](../../../CONTRIBUTING.md)).
+/// comes up with a firewall ([§7](../../../CONTRIBUTING.md)) -- Debian's, as
+/// the image installs it, pinned and laid over the machine's own (decision
+/// 0077).
 ///
-/// `#[ignore]`d because it needs a tool installed: an oracle that failed where
-/// the tool is absent would make it a dependency of the suite, which is what §3
-/// moved it out of. The `mechanism` stage runs it and reports a named skip.
+/// `#[ignore]`d because it needs the pinned environment laid out: an oracle
+/// that failed where it is absent would make it a dependency of the suite,
+/// which is what §3 moved it out of. The `mechanism` stage lays it out and
+/// runs it.
 ///
 /// `nft --check` still talks to the kernel, so it wants `CAP_NET_ADMIN`;
-/// `unshare --map-root-user --net` gives it a network namespace of its own and
+/// `unshare --map-root-user --net --mount` gives it a network namespace of its
+/// own and the environment's `/usr` and `/etc` over the machine's, and
 /// nothing else, which is the unprivileged way to let it look.
 #[test]
-#[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
 fn nftables_accepts_every_ruleset_this_module_writes() {
     nftables_accepts(
         "a machine that serves nothing and opens nothing",
@@ -1876,7 +1880,8 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
     );
 }
 
-/// That nftables, asked to check `written`, takes it.
+/// That nftables, Debian's pinned (decision 0077), asked to check `written`,
+/// takes it.
 fn nftables_accepts(what: &str, written: &str) {
     // A file of its own, so that two runs at once do not check each
     // other's ruleset; gone again once it has been checked.
@@ -1889,18 +1894,17 @@ fn nftables_accepts(what: &str, written: &str) {
     std::fs::write(path, written).expect("a writable temporary directory");
 
     let asked = atomos_testkit::run::command("unshare")
+        .args(["--map-root-user", "--net", "--mount", "sh", "-c"])
         // By its full path: nft lives in /usr/sbin, which a user's PATH
-        // need not carry.
-        .args([
-            "--map-root-user",
-            "--net",
-            "/usr/sbin/nft",
-            "--check",
-            "--file",
-        ])
+        // need not carry -- the environment's, laid over the machine's.
+        .arg(format!(
+            "{}; exec /usr/sbin/nft --check --file \"$1\"",
+            atomos_testkit::oracle::laid_over()
+        ))
+        .arg("sh")
         .arg(path)
         .output()
-        .expect("unshare and nft are installed; the mechanism stage checks for them");
+        .expect("unshare runs");
 
     assert!(
         asked.status.success(),
@@ -1914,9 +1918,11 @@ fn nftables_accepts(what: &str, written: &str) {
 /// refuses everything. This one sends a client's question to the resolver
 /// and an echo through the router's ruleset, between two network
 /// namespaces of a user namespace of the test's own, and asks for the
-/// answers.
+/// answers: the ruleset loaded, the wires made and the echo sent by Debian's
+/// `nft`, `ip` and `ping`, pinned and laid over the machine's (decision
+/// 0077).
 #[test]
-#[ignore = "an oracle: needs nftables, ip, python3 and ping, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip, ping and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
     let written = router().rules();
     let asked = |ruleset: &str, mode: &str| {
@@ -1936,7 +1942,17 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
         let asked = atomos_testkit::run::command("timeout")
-            .args(["60", "unshare", "--map-root-user", "--net", "sh", script])
+            .args([
+                "60",
+                "unshare",
+                "--map-root-user",
+                "--net",
+                "--mount",
+                "sh",
+                "-c",
+            ])
+            .arg(common::oracle::laid_over_then_script())
+            .arg(script)
             .arg(temporary.path())
             .arg(mode)
             .arg(pipes.path())
@@ -2070,10 +2086,11 @@ fn an_hour_is_a_window_like_the_other_two() {
     assert!(baseline.contains("\t\trate over 500/hour\n"), "{baseline}");
 }
 
-/// What nftables answers, once it has loaded a ruleset, to each of the
-/// commands a claim would run on the machine — in the form the claims are
-/// answered against, which is not the form the file is written in: nftables
-/// drops the comments, sorts, and keeps what it understood.
+/// What nftables -- Debian's, pinned (decision 0077) -- answers, once it has
+/// loaded a ruleset, to each of the commands a claim would run on the
+/// machine — in the form the claims are answered against, which is not the
+/// form the file is written in: nftables drops the comments, sorts, and
+/// keeps what it understood.
 ///
 /// One namespace for all of them, because within one batch nftables lists
 /// what it had before the batch was committed.
@@ -2091,8 +2108,12 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
     // Each argument in single quotes, so that a set's braces reach nft as
     // one argument, the way the daemon in the image passes it.
     let quoted = |argument: &str| format!("'{}'", argument.replace('\'', r"'\''"));
-    // nft by name, as the claims on the machine call it, from /usr/sbin.
-    let mut script = String::from("PATH=/usr/sbin:/usr/bin:/bin\nnft --file \"$1\" || exit 1\n");
+    // nft by name, as the claims on the machine call it, from /usr/sbin --
+    // the environment's, laid over the machine's first (decision 0077).
+    let mut script = format!(
+        "PATH=/usr/sbin:/usr/bin:/bin\n{}\nnft --file \"$1\" || exit 1\n",
+        atomos_testkit::oracle::laid_over()
+    );
     for argv in commands {
         let (program, arguments) = argv.split_first().expect("a command has a program");
         assert!(
@@ -2109,10 +2130,18 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
     }
 
     let asked = atomos_testkit::run::command("unshare")
-        .args(["--map-root-user", "--net", "/bin/sh", "-c", &script, "sh"])
+        .args([
+            "--map-root-user",
+            "--net",
+            "--mount",
+            "/bin/sh",
+            "-c",
+            &script,
+            "sh",
+        ])
         .arg(path)
         .output()
-        .expect("unshare and nft are installed; the mechanism stage checks for them");
+        .expect("unshare runs");
     assert!(
         asked.status.success(),
         "nftables refused the ruleset:\n{}",
@@ -2158,7 +2187,7 @@ fn loaded(config: &atomos_config::schema::Config) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
 fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
     // A claim about the firewall runs nft on the machine and looks for a needle
     // in what it says. Matched against the file instead, a needle can pass for

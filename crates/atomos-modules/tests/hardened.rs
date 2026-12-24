@@ -231,17 +231,18 @@ fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
     temporary
 }
 
-/// What `systemd-analyze security` says of a unit in this tree: whether it is
-/// under the ceiling, the line with the score, and everything it said.
+/// What the image's `systemd-analyze security` -- Debian's, pinned
+/// (decision 0077) -- says of a unit in this tree: whether it is under the
+/// ceiling, the line with the score, and everything it said.
 fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, String) {
-    let out = atomos_testkit::run::command("systemd-analyze")
+    let out = atomos_testkit::run::pinned("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
         .arg(format!("--threshold={ceiling}"))
         .arg(unit)
         .output()
-        .expect("systemd-analyze runs");
+        .expect("unshare runs");
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     let score = said
         .lines()
@@ -252,7 +253,7 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
         BACKEND_EXPOSURE, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE,
@@ -337,7 +338,7 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
     // Decision 0220, measurement 0157: PipeWire's three user units under
     // their drop-ins -- each over its ceiling as Debian ships it, so that a
@@ -364,12 +365,12 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
                 .expect("a directory of the test's own");
             let file = directory.path().join(unit);
             std::fs::write(&file, text).expect("written");
-            let out = atomos_testkit::run::command("systemd-analyze")
+            let out = atomos_testkit::run::pinned("systemd-analyze")
                 .args(["security", "--offline=true"])
                 .arg(format!("--threshold={SOUND_EXPOSURE}"))
                 .arg(&file)
                 .output()
-                .expect("systemd-analyze runs");
+                .expect("unshare runs");
             let said = String::from_utf8_lossy(&out.stdout).into_owned();
             let score = said
                 .lines()
@@ -617,7 +618,7 @@ fn a_daemon_runs_as_its_user_with_the_capabilities_its_hardening_keeps() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() {
     // A unit of atomos's own, written through the unit module and so under
     // its baseline from the start: the ceiling the booted machine is held to
@@ -654,7 +655,7 @@ fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() 
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_service_that_fills_the_firewall_s_sets_under_its_ceiling() {
     // The loader of the firewall's sets (decision 0092), a unit of atomos's
     // own under the baseline: the ceiling the booted machine is held to
