@@ -23,9 +23,10 @@ harness = false
 name = "full"
 
 [dependencies]
-# The cost an early key is sealed at (decision 0001), the policy's; and
-# the TPM the keyring opens the vault's seal through itself (decision 0258
-# as amended 2026-12-23), the one binding (decision 0074).
+# The socket reads' bound (`tls::Uninterrupted`), and in tests the cost a
+# vault is made at (decision 0001); and the TPM the keyring opens the
+# vault's seal through itself (decision 0258 as amended 2026-12-23), the
+# one binding (decision 0074).
 atomos-cryptography = { features = ["tpm"], workspace = true }
 # NetworkManager asks for a profile's secret over D-Bus (decision 0032), and
 # systemd is asked over the system bus: atomos's own client, synchronous, on
@@ -43,7 +44,7 @@ atomos-namespace = { workspace = true }
 # a socket named by its pidfd, its control group read, and the process
 # still there after (decision 0216, amended 2026-12-22).
 atomos-peer = { workspace = true }
-# Every secret it holds -- a passphrase, a sealed key, the hypervisor's
+# Every secret it holds -- a passphrase, an unlock key, the hypervisor's
 # credential -- in the one box, wiped when it goes and never printed, and
 # read whole into a buffer made once at its bound (decision 0156).
 atomos-secret = { workspace = true }

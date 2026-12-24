@@ -3,7 +3,7 @@
 //! The vault a machine's TPM opens (decision 0258 as amended 2026-12-23,
 //! D-20261223-0242), stage 3: atomos Setup -- stood in for by the test
 //! image's program, at the first start alone -- seals the vault's
-//! passphrase once, in its final form, for the start after, and the machine
+//! unlock key once, in its final form, for the start after, and the machine
 //! starts again. From then on the keyring opens the seal itself, through
 //! the TPM, before `sysinit.target`, with nothing typed and no credential
 //! to open it by: at the first start of the installed system, which writes
@@ -30,9 +30,9 @@ use crate::acceptance::slots::{
 /// What the stand-in for atomos Setup says once the seal is on the ESP.
 const SEALED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_SEALED;
 
-/// What the keyring says of the passphrase it opened from the ESP's seal.
-fn opened_by_the_tpm() -> String {
-    format!("the vault's passphrase is opened by the TPM from {SEALED}")
+/// What the keyring says of the unlock key it opened from the ESP's seal.
+pub(super) fn opened_by_the_tpm() -> String {
+    format!("the vault's unlock key is opened by the TPM from {SEALED}")
 }
 
 /// The claims a machine the TPM opens makes of its vault, each held at
@@ -85,7 +85,7 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     let sealed = sealed_by_its_tpm(&at);
     let firmware = the_firmware(&at, false);
 
-    // Setup's start: the stand-in seals the passphrase once, on the ESP,
+    // Setup's start: the stand-in seals the unlock key once, on the ESP,
     // and the machine starts again -- which ends it here, so that what it
     // left is read before the installed system's first start.
     let setup = plain(&sealed.sealing_start(&at, &firmware));
@@ -194,7 +194,7 @@ fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
         },
     ));
     for line in [
-        "the TPM opened no passphrase of the vault at this start",
+        "the TPM opened no unlock key of the vault at this start",
         "each seal of the vault was refused",
         "is never asked for on the machine (Q-484): recover it through atomos Setup (M8.24)",
         "Failed to start atomos-keyring.service",

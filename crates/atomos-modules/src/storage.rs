@@ -44,9 +44,10 @@
 //!   once it is loaded.
 //! - **An encrypted state pool's early key too** (Q-399): the key of the
 //!   runtime vault's and the journal's datasets, which are needed before
-//!   the vault is open -- opened by the early unit the way the vault opens,
-//!   given to a unit of this module's before the local filesystems are
-//!   mounted, and written nowhere either. A key that does not load stops the
+//!   the vault is open -- derived by the early unit from the unlock key
+//!   that opened the vault, the same at every start, given to a unit of
+//!   this module's before the local filesystems are mounted, and written
+//!   nowhere either. A key that does not load stops the
 //!   machine, as a vault that does not open does.
 //! - **No `/etc/fstab`** (master prompt D-30): mount units, named as systemd
 //!   names them after their paths.
@@ -88,9 +89,9 @@ use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, POOL_PROPERTIES, Pool,
-    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit,
-    journal_reservation_said, key_unit, reserve_unit,
+    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, Key, POOL_PROPERTIES, Pool, RECORD,
+    ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit, journal_reservation_said,
+    key_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
     CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET, RUNTIME_DIRECTORY,
@@ -1365,8 +1366,8 @@ fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64) -> String {
 
 /// The early key's unit (Q-399), for the datasets of `pool` that `early`
 /// names, apart by spaces: before the local filesystems, given the key by
-/// the early unit -- and the key sealed, which it keeps on the pool where
-/// the pool keeps none yet, at its first start (Q-370).
+/// the early unit, which derives the same one at every start -- the first
+/// (Q-370) included, where the datasets are made with it.
 fn early_loaded(image: &mut Rootfs, pool: &str, early: &str) -> Result<(), Error> {
     let early: Vec<String> = early.split(' ').map(str::to_owned).collect();
     key_loaded(
@@ -1400,10 +1401,6 @@ struct Loading<'a> {
     early: bool,
 }
 
-/// The credential the early key's unit is given the key sealed as, which it
-/// keeps on a pool that keeps none yet (Q-370).
-const SEALED: &str = "sealed";
-
 /// A key loaded into each of the `datasets` that does not have it yet:
 /// given as a credential -- by the keyring, an encrypted pool's, or by the
 /// early unit, the early key (Q-399) -- in memory of the unit's own that
@@ -1414,10 +1411,9 @@ const SEALED: &str = "sealed";
 /// configuration added since (Q-370) -- is made with that key, its own
 /// encryption root, read from the credential and kept nowhere, never mounted
 /// by ZFS (`-u`) -- as root ([`Root::Storage`]), so that its root is root's.
-/// The early
-/// key's unit first keeps the early key sealed on the pool where the pool
-/// keeps none: before any dataset is made with it, so that a start cut
-/// short between the two opens the same key at the next.
+/// A start cut short after a dataset is made loads it at the next with the
+/// same key: the vault's derive it, and so does the unlock key the early
+/// key comes from.
 fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let script = load(loading);
     let import = import_unit(loading.pool);
@@ -1434,11 +1430,6 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs];
     program.credentials = vec![(KEY.to_owned(), socket.to_owned())];
-    if loading.early {
-        program
-            .credentials
-            .push((SEALED.to_owned(), socket.to_owned()));
-    }
     // A key that does not open stops the machine, the reason on its console,
     // as the keyring does (decision 0031); interim, until the image runs
     // without secrets instead (Q-499, roadmap M7.34).
@@ -1456,19 +1447,8 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
 /// What loads the key of [`key_loaded`], or makes a dataset with it, as
 /// `sh` runs it.
 fn load(loading: &Loading<'_>) -> String {
-    let keep = if loading.early {
-        format!(
-            "if [ \"$({ZFS} get -H -o value {EARLY_KEY_PROPERTY} {pool})\" = - ]; then \
-               {ZFS} set {EARLY_KEY_PROPERTY}=\"$(cat \"$CREDENTIALS_DIRECTORY/{SEALED}\")\" \
-               {pool} || exit 1; \
-             fi; ",
-            pool = loading.pool,
-        )
-    } else {
-        String::new()
-    };
     format!(
-        "{keep}for dataset in {}; do \
+        "for dataset in {}; do \
            if ! {ZFS} list -H -o name \"$dataset\" >/dev/null 2>&1; then \
              {ZFS} create -u -o encryption={ENCRYPTION} -o keyformat=raw -o keylocation=prompt \
              \"$dataset\" < \"$CREDENTIALS_DIRECTORY/{KEY}\" || exit 1; continue; \
@@ -2168,9 +2148,7 @@ case \"${0##*/} $*\" in
   'zfs set '*)
     changed || exit 137
     shift; target=$(last \"$@\"); for one; do [ \"$one\" = \"$target\" ] || \
-      echo \"$target $one\" >> \"$S/set\"; done
-    case \"$1\" in atomos:early-key=*) echo \"${1#atomos:early-key=}\" > \"$S/early\" ;; esac ;;
-  'zfs get -H -o value atomos:early-key data') cat \"$S/early\" 2>/dev/null || echo - ;;
+      echo \"$target $one\" >> \"$S/set\"; done ;;
   'zfs get -H -o value keystatus '*)
     [ -e \"$S/loaded/$(named \"$5\")\" ] && echo available || echo unavailable ;;
   'zfs list -H -o name '*) [ -e \"$S/datasets/$(named \"$5\")\" ] ;;
@@ -2199,23 +2177,18 @@ esac
     /// machine's state -- until one fails: whether every one ran. Only a
     /// change the stand-ins number `crash_at` fails one; any other failure
     /// fails the test.
-    fn booted(at: &Path, datasets: &Datasets, crash_at: Option<u32>, boot: u32) -> bool {
+    fn booted(at: &Path, datasets: &Datasets, crash_at: Option<u32>) -> bool {
         let state = at.join("state");
         stood_in(at);
         // What the kernel held is gone.
         let _ = std::fs::remove_file(state.join("imported"));
         let _ = std::fs::remove_dir_all(state.join("loaded"));
         std::fs::create_dir_all(state.join("loaded")).expect("made");
-        // The early unit's credentials: the key the pool keeps sealed, or a
-        // new one where it keeps none -- this boot's own.
+        // The early unit's credential: the key it derives, the same at every
+        // boot -- the first included.
         let early = at.join("early-credentials");
         std::fs::create_dir_all(&early).expect("made");
-        let key = std::fs::read_to_string(state.join("early")).map_or_else(
-            |_| format!("early-key-{boot}"),
-            |sealed| sealed.trim_end().trim_start_matches("sealed:").to_owned(),
-        );
-        std::fs::write(early.join(super::KEY), &key).expect("written");
-        std::fs::write(early.join(super::SEALED), format!("sealed:{key}")).expect("written");
+        std::fs::write(early.join(super::KEY), "early-key").expect("written");
         let keyed = at.join("pool-credentials");
         std::fs::create_dir_all(&keyed).expect("made");
         std::fs::write(keyed.join(super::KEY), "pool-key").expect("written");
@@ -2342,13 +2315,10 @@ esac
         for one in &datasets.keyed {
             assert_eq!(held(one), "pool-key", "{one}");
         }
-        if !datasets.early.is_empty() {
-            // Every early dataset with the one key the pool keeps sealed.
-            let early = std::fs::read_to_string(state.join("early")).expect("kept");
-            let key = early.trim_end().trim_start_matches("sealed:");
-            for one in &datasets.early {
-                assert_eq!(held(one), key, "{one} has a key the pool does not keep");
-            }
+        // Every early dataset with the one key the early unit derives at
+        // every start.
+        for one in &datasets.early {
+            assert_eq!(held(one), "early-key", "{one}");
         }
     }
 
@@ -2380,12 +2350,12 @@ esac
         for datasets in [plain_pool(), encrypted_pool()] {
             let directory = tempfile::tempdir().expect("a directory");
             let at = directory.path();
-            assert!(booted(at, &datasets, None, 1));
+            assert!(booted(at, &datasets, None));
             kept(at, &datasets);
             let changes = std::fs::read_to_string(at.join("state/changes")).expect("counted");
             let created = std::fs::read_to_string(at.join("state/created")).expect("created");
             // The next start: imported, opened, and nothing made again.
-            assert!(booted(at, &datasets, None, 2));
+            assert!(booted(at, &datasets, None));
             kept(at, &datasets);
             assert_eq!(
                 std::fs::read_to_string(at.join("state/created")).expect("created"),
@@ -2406,10 +2376,10 @@ esac
     fn a_first_start_cut_short_at_any_change_is_finished_by_the_next() {
         // Q-370: a crash anywhere leaves nothing, or what the next start
         // completes -- never a pool it refuses, nor a dataset with a key the
-        // pool does not keep.
+        // next start does not derive.
         for datasets in [plain_pool(), encrypted_pool()] {
             let whole = tempfile::tempdir().expect("a directory");
-            assert!(booted(whole.path(), &datasets, None, 1));
+            assert!(booted(whole.path(), &datasets, None));
             let changes: u32 = std::fs::read_to_string(whole.path().join("state/changes"))
                 .expect("counted")
                 .trim()
@@ -2420,10 +2390,10 @@ esac
                 let directory = tempfile::tempdir().expect("a directory");
                 let at = directory.path();
                 assert!(
-                    !booted(at, &datasets, Some(crash_at), 1),
+                    !booted(at, &datasets, Some(crash_at)),
                     "change {crash_at} cut nothing short"
                 );
-                assert!(booted(at, &datasets, None, 2), "after change {crash_at}");
+                assert!(booted(at, &datasets, None), "after change {crash_at}");
                 kept(at, &datasets);
             }
         }

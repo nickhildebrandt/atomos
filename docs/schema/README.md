@@ -1887,7 +1887,7 @@ vault:
 | `unlock` | Who opens it | Where |
 | --- | --- | --- |
 | `passphrase` | Somebody typing it at the console, at every boot | Any target |
-| `tpm` | The TPM — atomos Setup seals the passphrase to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine | Any target, a virtual machine's through its virtual TPM (Q-405) |
+| `tpm` | The TPM — atomos Setup seals the vault's unlock key to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine | Any target, a virtual machine's through its virtual TPM (Q-405) |
 | `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings | `target: vm` alone, and never a fallback after another way failed (Q-120) |
 
 The credential holds the **passphrase**, never the master key: a second secret

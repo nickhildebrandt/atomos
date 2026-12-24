@@ -40,8 +40,8 @@ use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
-    CHECKER, COMPATIBILITY, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted,
-    Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
+    CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Pool, RECORD, ZED,
+    ZED_RUNTIME, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
@@ -373,8 +373,8 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
 }
 
 /// What an encrypted state pool claims of its early key (Q-399): the
-/// datasets it opens encrypted, it sealed and in no file, and the order the
-/// machine opened everything in.
+/// datasets it opens encrypted, it kept in no file and held by no unit once
+/// loaded, and the order the machine opened everything in.
 fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::written(
@@ -425,23 +425,22 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
                 breaks: format!("zfs set keylocation=file:///run/atomos-broken.key {journal}"),
                 mends: format!("zfs set keylocation=prompt {journal}"),
             },
-            id: format!("storage:early_key_sealed/{name}"),
+            id: format!("storage:early_key_prompted/{name}"),
             level: Level::Three,
             origin: origin.clone(),
-            // What the pool keeps is the key sealed, never the key; no
-            // dataset reads it from a file; and nothing holds it any more --
-            // the unit that loaded it ended, and so did the early unit.
+            // Derived at every start from the unlock key that opened the
+            // vault (decision 0258, as amended 2026-12-23), so given at the
+            // prompt: every early dataset's key location is the prompt, and
+            // the units that held the key ended -- the unit that loaded it
+            // and the early unit.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "case \"$(zfs get -H -o value {EARLY_KEY_PROPERTY} {pool})\" in \
-                         'atomos-early-key $argon2id$'*) ;; *) exit 1 ;; esac; \
-                         for dataset in {listed}; do \
+                        "for dataset in {listed}; do \
                          [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
                          done; [ ! -e {credentials} ] && [ ! -e {EARLY_DIRECTORY} ]",
-                        pool = quoted(name),
                         credentials = quoted(&format!("/run/credentials/{EARLY_KEY_UNIT}")),
                     ),
                 ],

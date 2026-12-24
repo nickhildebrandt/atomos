@@ -3,7 +3,7 @@
 The one process on a running machine that holds its vault open (Q-115), in the
 image wherever the vault opens at boot. It starts before anything that needs a
 secret, opens the vault the image carries the way the configuration says — the
-passphrase its TPM keeps, which it opens itself from the seal on the ESP
+unlock key its TPM keeps, which it opens itself from the seal on the ESP
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
 as amended 2026-12-23), a passphrase asked through systemd's password agents,
 or the credential a virtual machine's hypervisor passes (Q-123) — and tells
@@ -213,38 +213,38 @@ keyring.
 ## The early key
 
 On a machine whose first pool is encrypted, the keyring is started once more
-before it opens the vault, as `atomos-keyring early <way> <sealed>`, by
-`atomos-early-unlock.service` (Q-399): it opens the machine's early key, which
-the pool keeps sealed in its property `atomos:early-key`, the way the vault
-opens — the passphrase asked through the password agents, asked again where
-it is wrong, or the hypervisor's credential tried once — and tells systemd it
-is ready. Then it answers at `/run/atomos-early/give`:
+before it opens the vault, as `atomos-keyring early <way>`, by
+`atomos-early-unlock.service` (Q-399): it opens the vault the image carries,
+`/usr/lib/atomos/vault`, the way the vault opens -- the unlock key it opens
+from the TPM's seal itself, as the keyring's unit does (below); the
+passphrase asked through the password agents, asked again where it is
+wrong; or the hypervisor's credential tried once -- derives the machine's
+early key from the unlock key that opened it (HKDF-SHA256 under the label
+`atomos early key`), and tells systemd it is ready. Nothing of the early key
+is kept anywhere: the pool holds no line of it, and the same key is derived
+at every start, the first included (Q-370), where `atomos-early-key.service`
+makes the datasets with it. Then it answers at `/run/atomos-early/give`:
 `atomos-early-key.service` alone is given the key, as the credential `key`
-its `LoadCredential=` names, and the key sealed, as `sealed`, and
-`atomos-keyring.service` alone the
-passphrase a person typed, which the keyring opens the vault with rather than
-asking again — trying it once, and asking where it does not open the vault.
-Each is given once; it ends when both are, or after five minutes, saying what
-was not taken. A key that does not open halts the machine with the reason on
-its console, as a vault that does not open does. Its unit is the keyring's,
-confined the same way, with `/dev/zfs` to read the property through, held
-under the same ceiling. Where the TPM opens the vault, the early unit opens
-the passphrase from the seal itself, as the keyring's unit does, and gives the
-keyring nothing: each opens it in its own process (below).
-
-At the machine's first start the pool is new and keeps no early key: `zfs
-get` says `-` (Q-370). The early unit then makes one -- 32 random bytes --
-once the passphrase opens the vault the image carries, `/usr/lib/atomos/vault`
-(asked again where it does not, as for the vault; the hypervisor's credential
-tried once), seals it with that passphrase, and gives it and the key sealed
-as it gives a key it opened. `atomos-early-key.service` keeps the sealed key
-in the pool's property before it makes a dataset with the key, so that a
-start cut short in between opens the same key at the next.
+its `LoadCredential=` names, and `atomos-keyring.service` alone the unlock
+key a passphrase gave -- a person's, or the hypervisor's -- which the keyring
+opens the vault with rather than asking or deriving again: a start derives
+from a passphrase once, and where the TPM opens the vault, never (decision
+0258, as amended 2026-12-23). Where the TPM opens it, the early unit gives
+the keyring nothing: each opens the seal in its own process. An unlock key
+handed over that does not open the vault is said and passed over for the
+way's own means: the hypervisor's credential read, or the passphrase asked.
+Each is given once; it ends when both are, or after five minutes, saying
+what was not taken. A vault that does not open halts the machine with the
+reason on its console. Its unit is the keyring's, confined the same way,
+with no device but the TPM where the TPM opens the vault, held under the
+same ceiling.
 
 ## Where the TPM opens the vault
 
-atomos Setup seals the vault's passphrase once, at installation, on every ESP
-of the boot set, as `EFI/atomos/vault/vault.tpm`
+atomos Setup seals the vault's unlock key K once, at installation -- 32
+bytes, from which the vault's wrapping key and the early key are derived by
+HKDF, so that no start derives anything from a passphrase (decision 0258 as
+amended 2026-12-23) -- on every ESP of the boot set, as `EFI/atomos/vault/vault.tpm`
 ([what atomos keeps in the TPM](tpm.md#the-vaults-seal)); nothing on the
 machine seals it again. The keyring's unit, and the early unit where the first
 pool is encrypted, each open it themselves: the seal read from the ESP
@@ -254,7 +254,7 @@ and unsealed in a policy session with the image's signature of PCR 11
 (`/run/systemd/tpm2-pcr-signature.json`) and its public key
 (`/run/systemd/tpm2-pcr-public-key.pem`). A seal that is not the vault's, or
 that the TPM does not open, is refused with its reason, and a place of the
-boot set that keeps no seal which reads is said as a warning. The passphrase
+boot set that keeps no seal which reads is said as a warning. The unlock key
 stays in the memory of the process that opened it: no file under `/run`
 carries it, and no unit hands it to another.
 
@@ -265,7 +265,7 @@ dependencies, after `tpm2.target` and systemd's early TPM and PCR units
 `systemd-pcrfs-root`), before `sysinit.target`, given `/dev/tpmrm0` and the
 group `tss` through the TPM role `VaultOpener`, with decision 0065's barrier.
 The program links the TPM Software Stack on every image (decision 0074 as
-amended 2026-12-23). The passphrase is never asked for on such a machine
+amended 2026-12-23). A passphrase is never asked for on such a machine
 (Q-484): where nothing opens, the keyring stops the machine and says that the
 vault is recovered through atomos Setup.
 

@@ -436,5 +436,12 @@ initramfs needs no ZFS and no key is unlocked early.
   encrypted pool lies on it in clear, and the claims say so
   (`storage:early_encrypted`, `storage:early_key_sealed`,
   `storage:early_order`).
+  *Amended 2026-12-23* (earlykeyhkdf; decision 0258 as amended that day):
+  the early key is derived, never kept -- HKDF-SHA256 of the vault's unlock
+  key under the label `atomos early key`, the same at every start, the
+  first included -- and the pool keeps no property of it; the early unit
+  opens the vault the way it opens and derives the key from the unlock key
+  that opened it, reaching no device. The claim of the key sealed on the
+  pool is `storage:early_key_prompted` now.
 - Reversing it means a filesystem of the pools again, a writer for VM pools
   and the migration of every pool's data.

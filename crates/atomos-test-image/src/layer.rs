@@ -654,7 +654,7 @@ fn setup_parts(program: &[u8]) -> Vec<(String, u32, Content)> {
 }
 
 /// The stand-in for atomos Setup's unit ([`TestFitting::setup`]): where the
-/// ESP keeps no seal -- the first start -- its program seals the passphrase
+/// ESP keeps no seal -- the first start -- its program seals the unlock key
 /// it is handed once, as Setup seals it, through `atomos-tpm`'s one seal
 /// function under the moment of the next start, puts it where Setup puts
 /// it, and the machine starts again, as Setup's installation ends:
@@ -668,7 +668,7 @@ fn setup_stand_in() -> String {
     use crate::fitting::SETUP_CREDENTIAL;
     format!(
         "[Unit]\n\
-         Description=Stand in for atomos Setup: seal the vault's passphrase to the TPM once\n\
+         Description=Stand in for atomos Setup: seal the vault's unlock key to the TPM once\n\
          DefaultDependencies=no\n\
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n\

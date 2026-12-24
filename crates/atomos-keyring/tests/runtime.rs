@@ -29,7 +29,7 @@ use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_secret::SecretBox;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::{EarlyKey, Runtime, Vault};
+use atomos_vault::{EarlyKey, Runtime, UNLOCK_KEY, UnlockKey, Vault};
 
 use crate::holding::holds_exactly;
 
@@ -1537,13 +1537,26 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     assert!(why.contains("before 1970"), "{why}");
 }
 
+/// An early key, as the early unit derives one from the unlock key that
+/// opened a vault.
+fn an_early_key() -> EarlyKey {
+    Vault::create(&SecretBox::new("p".into()), Cost::FLOOR)
+        .and_then(|vault| vault.early_key())
+        .expect("derived")
+}
+
+/// The unlock key of `byte`s.
+fn an_unlock_key(byte: u8) -> UnlockKey {
+    UnlockKey::unsealed(&[byte; UNLOCK_KEY]).expect("32 bytes")
+}
+
 /// The early unit, answering at `socket` until it has given all it holds or
 /// `until`: the unit of the asker read under `processes`, whatever the test
 /// says the kernel says of it ([`asking_as`]).
 fn early_unit(
     (socket, processes): (&Path, &Path),
     key: Option<EarlyKey>,
-    passphrase: Option<&str>,
+    unlock: Option<UnlockKey>,
     user: u32,
     until: std::time::Instant,
 ) -> std::thread::JoinHandle<std::io::Result<()>> {
@@ -1551,8 +1564,7 @@ fn early_unit(
     let listener = UnixListener::bind(socket).expect("bound");
     let giving = Giving {
         key,
-        sealed: None,
-        passphrase: passphrase.map(|one| SecretBox::new(one.into())),
+        unlock,
         user,
         processes: processes.to_owned(),
     };
@@ -1570,18 +1582,18 @@ fn asking_as(processes: &Path, unit: Option<&str>) {
 }
 
 #[test]
-fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
+fn the_early_key_and_the_unlock_key_are_given_once_each_to_their_units_alone() {
     let temporary = directory("early");
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
-    let key = EarlyKey::create().expect("a key");
+    let key = an_early_key();
     let expected = key.expose_secret().to_vec();
     let me = atomos_syscall::process::getuid().as_raw();
     let until = std::time::Instant::now() + Timeout::Answer.duration();
     let processes = temporary.path().join("proc");
     asking_as(&processes, None);
     let at = (socket.as_path(), processes.as_path());
-    let served = early_unit(at, Some(key), Some("typed once"), me, until);
+    let served = early_unit(at, Some(key), Some(an_unlock_key(7)), me, until);
 
     // A unit it gives nothing, a process in none, and the keyring naming
     // its end for the key: nothing, and nothing taken.
@@ -1616,44 +1628,29 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
         expected
     );
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
-    // The keyring: the passphrase, and then the early unit ends.
+    // The keyring: the unlock key, and then the early unit ends.
     asking_as(&processes, Some(early::KEYRING_UNIT));
-    let handed = early::fetch(&socket).expect("the passphrase");
-    assert_eq!(handed.expose_secret(), "typed once");
+    let handed = early::fetch(&socket).expect("the unlock key");
+    assert_eq!(handed.expose_secret(), &[7; UNLOCK_KEY]);
     served.join().expect("served").expect("all given");
     assert!(early::fetch(&socket).is_none(), "nothing answers any more");
 
-    // Its patience run out before anybody asked: the key, or the
-    // passphrase, is given to nobody, and it ends.
-    for (key, passphrase) in [
-        (Some(EarlyKey::create().expect("a key")), None),
-        (None, Some("p")),
-    ] {
-        early_unit(at, key, passphrase, me, std::time::Instant::now())
+    // Its patience run out before anybody asked: the key, or the unlock
+    // key, is given to nobody, and it ends.
+    for (key, unlock) in [(Some(an_early_key()), None), (None, Some(an_unlock_key(7)))] {
+        early_unit(at, key, unlock, me, std::time::Instant::now())
             .join()
             .expect("served")
             .expect("ended");
     }
-    // A passphrase nobody holds -- the hypervisor's, which the keyring takes
+    // An unlock key nobody holds -- the TPM's, which the keyring takes
     // itself -- is not given; and another user than root is given nothing.
     let until = std::time::Instant::now() + Timeout::Answer.duration();
-    let served = early_unit(
-        at,
-        Some(EarlyKey::create().expect("a key")),
-        None,
-        me.wrapping_add(1),
-        until,
-    );
+    let served = early_unit(at, Some(an_early_key()), None, me.wrapping_add(1), until);
     asking_as(&processes, Some(early::KEY_UNIT));
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
     drop(served);
-    let served = early_unit(
-        at,
-        Some(EarlyKey::create().expect("a key")),
-        None,
-        me,
-        until,
-    );
+    let served = early_unit(at, Some(an_early_key()), None, me, until);
     asking_as(&processes, Some(early::KEYRING_UNIT));
     assert!(early::fetch(&socket).is_none());
     asking_as(&processes, Some(early::KEY_UNIT));
@@ -1662,7 +1659,7 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
         atomos_vault::EARLY_KEY
     );
     served.join().expect("served").expect("all given");
-    // Nothing answering, or an answer of nothing, is no passphrase.
+    // Nothing answering, or an answer of nothing, is no unlock key.
     assert!(early::fetch(&temporary.path().join("absent")).is_none());
     let silent = UnixListener::bind(socket_in(&open, "silent")).expect("bound");
     let answered = std::thread::spawn(move || drop(silent.accept()));
@@ -1695,12 +1692,11 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
         run,
         &format!("/system.slice/{}", early::KEY_UNIT),
     );
-    let key = EarlyKey::create().expect("a key");
+    let key = an_early_key();
     let expected = key.expose_secret().to_vec();
     let giving = Giving {
         key: Some(key),
-        sealed: None,
-        passphrase: None,
+        unlock: None,
         user: atomos_syscall::process::getuid().as_raw(),
         processes,
     };
@@ -1735,9 +1731,8 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     )
     .expect("bound");
     let giving = Giving {
-        key: Some(EarlyKey::create().expect("a key")),
-        sealed: None,
-        passphrase: None,
+        key: Some(an_early_key()),
+        unlock: None,
         user: 0,
         processes: PathBuf::from("/nonexistent"),
     };
@@ -1749,12 +1744,11 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         )
         .is_err()
     );
-    // The key sealed, nobody asked for by its time: said, and the unit ends.
+    // The unlock key, nobody asked for by its time: said, and the unit ends.
     let listener = UnixListener::bind(socket_in(&open, "late")).expect("bound");
     let giving = Giving {
         key: None,
-        sealed: Some("$sealed$".to_owned()),
-        passphrase: None,
+        unlock: Some(an_unlock_key(7)),
         user: 0,
         processes: PathBuf::from("/nonexistent"),
     };

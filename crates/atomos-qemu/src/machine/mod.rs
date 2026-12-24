@@ -911,8 +911,9 @@ pub struct Handed {
 /// then -- and keeps under `/run/credentials/@system`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Credential {
-    /// From a file whose content is `io.systemd.credential:<name>=<value>`:
-    /// how a secret is handed, never on QEMU's command line, which every
+    /// From a file whose content is `io.systemd.credential:<name>=<value>`,
+    /// or `io.systemd.credential.binary:<name>=<base64>` for bytes: how a
+    /// secret is handed, never on QEMU's command line, which every
     /// user of the machine running it can read.
     File(PathBuf),
     /// Its value on the command line.
@@ -943,6 +944,26 @@ impl Credential {
     ///
     /// The file cannot be made -- it is there already -- or written.
     pub fn kept(file: &Path, name: &str, value: &str) -> Result<Self, std::io::Error> {
+        Self::written(file, &format!("io.systemd.credential:{name}={value}"))
+    }
+
+    /// Bytes handed as a credential, as [`Credential::kept`] hands text:
+    /// `io.systemd.credential.binary:<name>=<base64>`, `base64` the bytes
+    /// already encoded (systemd decodes them before the service reads
+    /// them).
+    ///
+    /// # Errors
+    ///
+    /// As [`Credential::kept`].
+    pub fn kept_binary(file: &Path, name: &str, base64: &str) -> Result<Self, std::io::Error> {
+        Self::written(
+            file,
+            &format!("io.systemd.credential.binary:{name}={base64}"),
+        )
+    }
+
+    /// `line` written into `file`, made new and read by this user alone.
+    fn written(file: &Path, line: &str) -> Result<Self, std::io::Error> {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;
         std::fs::OpenOptions::new()
@@ -950,7 +971,7 @@ impl Credential {
             .create_new(true)
             .mode(0o600)
             .open(file)?
-            .write_all(format!("io.systemd.credential:{name}={value}").as_bytes())?;
+            .write_all(line.as_bytes())?;
         Ok(Self::File(file.to_owned()))
     }
 }
@@ -1076,9 +1097,20 @@ mod tests {
         );
         // Made new: one there already is no file it writes over.
         assert!(Credential::kept(&file, "atomos.test.setup", "another").is_err());
+        assert!(Credential::kept_binary(&file, "atomos.test.setup", "AAEC").is_err());
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),
             "io.systemd.credential:atomos.test.setup=a secret"
+        );
+        // Bytes, already in base64, as systemd reads them.
+        let binary = directory.path().join("binary.credential");
+        assert_eq!(
+            Credential::kept_binary(&binary, "atomos.test.setup", "AAEC").expect("kept"),
+            Credential::File(binary.clone())
+        );
+        assert_eq!(
+            std::fs::read_to_string(&binary).expect("read"),
+            "io.systemd.credential.binary:atomos.test.setup=AAEC"
         );
     }
 

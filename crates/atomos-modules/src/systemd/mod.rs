@@ -692,14 +692,7 @@ fn who(out: &mut String, service: &Service) {
             // A user namespace of its own for a case that may open a local
             // socket: no other process's root opens to it (decision 0327).
             if case.local_sockets() {
-                match case.initial_user_namespace() {
-                    None => {
-                        let _ = writeln!(out, "PrivateUsers=yes");
-                    }
-                    Some(why) => {
-                        let _ = writeln!(out, "# PrivateUsers= left out: {why}.");
-                    }
-                }
+                let _ = writeln!(out, "PrivateUsers=yes");
             }
             match case.shares_processes() {
                 // Among the machine's processes, and why, where the build's

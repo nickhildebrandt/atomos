@@ -44,14 +44,13 @@ use crate::common;
 fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after() {
     // Q-399 and Q-370 on a booted machine: the kept machine's pool
     // encrypted, its vault opened by its hypervisor. Its first start creates
-    // the pool, makes the early key -- once the passphrase opens the vault
-    // the image carries -- keeps it sealed under the machine's own
-    // passphrase in the pool's property, and makes the journal's and the
-    // runtime vault's datasets with it, the rest with the key the vault
-    // derives for the pool. The start after opens the early key the pool
-    // keeps the way the vault opens, loads it and mounts its two datasets,
-    // opens the vault, and gives the rest its key. On both, every claim of
-    // the early key's holds, and every other.
+    // the pool, derives the early key from the unlock key that opened the
+    // vault the image carries -- kept nowhere (decision 0258 as amended
+    // 2026-12-23) -- and makes the journal's and the runtime vault's
+    // datasets with it, the rest with the key the vault derives for the
+    // pool. The start after derives the same key the same way, loads it and
+    // mounts its two datasets, opens the vault, and gives the rest its key.
+    // On both, every claim of the early key's holds, and every other.
     //
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
@@ -90,7 +89,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         let answers = reported(&said);
         for claim in [
             "storage:early_encrypted/data",
-            "storage:early_key_sealed/data",
+            "storage:early_key_prompted/data",
             "storage:early_order/data",
             "storage:encrypted/data",
             "storage:key_not_on_disk/data",
@@ -110,29 +109,33 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             );
         }
         every_claim_it_makes_about_itself(&said, &[], 20);
+        // The early datasets' key, available and read from no file, as
+        // ZFS says it: the one derived at this start.
         let key = at.join("keys/ssh-root");
         root_logs_in(&machine, port, &key);
-        let (read, sealed) = logged_in_as(
+        let (read, status) = logged_in_as(
             "root",
             port,
             &key,
-            "zfs get -H -o value atomos:early-key data",
+            "zfs get -H -o value keystatus,keylocation data/atomos-journal data/atomos-keyring",
         );
-        assert!(read, "{sealed}");
+        assert!(read, "{status}");
+        assert_eq!(
+            status.split_whitespace().collect::<Vec<_>>(),
+            ["available", "prompt", "available", "prompt"],
+            "{status}"
+        );
         machine
             .power_off(Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}"));
-        (said, sealed.trim().to_owned())
+        said
     };
-    let (first, sealed) = boot("first");
+    let first = boot("first");
     created_on_its_member(&first, "data", &file, "/dev/vda");
-    // Sealed under the machine's own passphrase, which opens it.
-    let early = atomos_vault::EarlyKey::open(&sealed, &atomos_secret::SecretBox::from(own.clone()))
-        .unwrap_or_else(|why| panic!("the early key the pool keeps: {why}"));
-    let (again, kept) = boot("again");
+    // The second start makes nothing: the datasets the first made with the
+    // key it derived open with the key this one derives -- the same.
+    let again = boot("again");
     assert!(!again.contains("creating the pool"), "{}", tail(&again));
-    assert_eq!(kept, sealed, "the second boot made another early key");
-    assert_eq!(early.expose_secret().len(), 32);
 }
 
 #[test]

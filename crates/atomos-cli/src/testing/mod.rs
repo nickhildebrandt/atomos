@@ -266,8 +266,9 @@ pub(crate) struct Neighbour {
     carried: Carried,
     /// The file its build placed, which it is booted from.
     path: PathBuf,
-    /// What its vault opens with: its own passphrase, which its build had.
-    passphrase: Option<SecretBox<str>>,
+    /// Its vault as its build wrote it, and its own passphrase, which its
+    /// build had.
+    vault: Option<VaultCopy>,
     /// Whether it is another device of the class under test, which that one
     /// is to be told apart from.
     another: bool,
@@ -529,10 +530,27 @@ impl Carried {
 /// what the machine is handed to open it -- and the operator's, open, for a
 /// provider's password.
 struct Shadow {
-    written: String,
-    passphrase: SecretBox<str>,
+    copy: VaultCopy,
     way: Unlock,
     vault: atomos_vault::Vault,
+}
+
+/// A machine's vault as its build wrote it, and the passphrase it opens
+/// with: what the machine is handed, as its way to open it asks
+/// ([`handing::vault_handed`]).
+struct VaultCopy {
+    written: String,
+    passphrase: SecretBox<str>,
+}
+
+impl VaultCopy {
+    /// The vault `written`, which opens with `passphrase`.
+    fn new(written: String, passphrase: SecretBox<str>) -> Self {
+        Self {
+            written,
+            passphrase,
+        }
+    }
 }
 
 /// Test the image at `path`.
@@ -758,11 +776,7 @@ impl Built {
             fixtures: fixtures::beside(&carried.world, &self.made.sources)?,
             carried,
             path: uki.clone(),
-            passphrase: self
-                .made
-                .vault
-                .as_ref()
-                .map(|(_, passphrase)| SecretBox::new(Box::from(passphrase.expose_secret()))),
+            vault: handing::copy_of(self.made.vault.as_ref())?,
             another: false,
             enrolled: enrolling::enrolled(Some(&self.keys), &file)?,
         })
@@ -1428,6 +1442,8 @@ mod tests {
         let uki = directory.join("image.efi");
         std::fs::write(&uki, uki_of("")).expect("written");
         let passphrase = atomos_secret::SecretBox::from(String::from("its build's own"));
+        // The vault its build wrote, which the copy beside it is read from.
+        std::fs::write(directory.join("vault"), "its build's vault").expect("written");
         let built = super::Built {
             place: crate::reading::Place::File(directory.join(format!("{name}.atomos.yaml"))),
             run: directory.join("run"),
@@ -1473,7 +1489,10 @@ mod tests {
         let at = directory.path();
         let mut neighbour = a_machine_beside(&at.join("db2"), &at.join("keys"), "db2");
         assert_eq!(neighbour.name, "db2");
-        assert!(neighbour.passphrase.is_some(), "its build's passphrase");
+        assert!(
+            neighbour.vault.is_some(),
+            "its build's vault and passphrase"
+        );
         neighbour.carried.networks = "wan\tprovider\t10.0.0.1/24\n".to_owned();
         let networks = "wan\tconsumer\tdhcp\t-\texposed\n";
         let mut image = wired(networks, "", vec![wire("52:54:00:00:00:02", "wan")]);

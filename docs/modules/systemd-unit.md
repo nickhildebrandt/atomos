@@ -372,10 +372,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   `X-AtomosManagerByBus=`: the keyring, which restarts a unit whose
   credential it renewed); and it runs in a user namespace of its own
   (`PrivateUsers=yes`), in which no other process's root, working
-  directory or descriptors open to it through `/proc/<pid>` -- but the
-  early key, whose start reads a pool's property, which ZFS answers in the
-  machine's user namespace alone (`Root::initial_user_namespace`, said in
-  its unit). The claim `hardening:manager_out_of_reach` asks it from inside
+  directory or descriptors open to it through `/proc/<pid>` -- the early
+  key too, which is derived from the vault's unlock key and reads no pool
+  (decision 0258 as amended 2026-12-23). The claim `hardening:manager_out_of_reach` asks it from inside
   each such unit running on the machine when it is asked. And **root
   signals nobody**: each process a root
   unit runs is the first of a PID namespace of its own (`PrivatePIDs=yes`,

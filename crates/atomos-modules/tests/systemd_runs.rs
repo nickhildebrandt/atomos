@@ -560,14 +560,11 @@ fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_calle
     );
     assert!(values_of(&early, "BindPaths").is_empty(), "{early}");
     // A user namespace of its own, in which no other process's root opens
-    // to it, but where it reads a pool's datasets.
+    // to it: the early key reads no pool's datasets since it is derived
+    // (decision 0258 as amended 2026-12-23).
     assert_eq!(values_of(&keyring, "PrivateUsers"), ["yes"], "{keyring}");
     assert_eq!(values_of(&agent, "PrivateUsers"), ["yes"], "{agent}");
-    assert!(values_of(&early, "PrivateUsers").is_empty(), "{early}");
-    assert!(
-        early.contains("\n# PrivateUsers= left out: zfs get reads the sealed early key"),
-        "{early}"
-    );
+    assert_eq!(values_of(&early, "PrivateUsers"), ["yes"], "{early}");
     // A case of root's that opens no socket sees the machine's /run where
     // its caller shows nothing: it cannot connect to anything there.
     let storage = unit_of(&Service::declared(of_root(Root::Storage, Kind::Oneshot)));

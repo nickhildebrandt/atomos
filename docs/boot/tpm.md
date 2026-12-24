@@ -103,7 +103,8 @@ the identity's to prove. Nothing signed in the moment is touched by it.
 
 ## The vault's seal
 
-The machine vault's passphrase, sealed once, at installation, by atomos
+The machine vault's unlock key K -- 32 bytes, from which the vault's and the
+early key's keys are derived by HKDF -- sealed once, at installation, by atomos
 Setup ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
 as amended 2026-12-23), through one function, `atomos_tpm::vault::seal`. It
 is a sealed data object of the TPM's, under the storage key:

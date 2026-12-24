@@ -672,6 +672,52 @@ pub(crate) fn signed_as_built(at: &Path, fitted: &[u8]) -> Vec<u8> {
         .unwrap_or_else(|why| panic!("the test image, signed: {why}"))
 }
 
+/// What the test's stand-in for atomos Setup is handed for a machine whose
+/// TPM opens its vault (decision 0258, as amended 2026-12-23): the unlock
+/// key its own vault -- kept in `keys` by its build -- gives under
+/// `passphrase`, derived here as Setup derives it, written into `file` anew,
+/// a file of the test's own read by this user alone, as a binary credential
+/// -- its bytes in base64, as systemd reads them -- and only its path on
+/// QEMU's command line. The machine derives nothing from a passphrase.
+pub(crate) fn staged_unlock_key(
+    file: &Path,
+    keys: &Path,
+    passphrase: &str,
+) -> atomos_qemu::machine::Credential {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let own = keys.join("vault");
+    let written =
+        std::fs::read_to_string(&own).unwrap_or_else(|why| panic!("{}: {why}", own.display()));
+    let unlock = atomos_vault::UnlockKey::derived(
+        &written,
+        &atomos_secret::SecretBox::from(passphrase.to_owned()),
+    )
+    .unwrap_or_else(|why| panic!("the unlock key of {}: {why}", own.display()));
+    if let Err(why) = std::fs::remove_file(file)
+        && why.kind() != std::io::ErrorKind::NotFound
+    {
+        panic!("{}: {why}", file.display());
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(file)
+        .and_then(|mut opened| {
+            opened.write_all(
+                format!(
+                    "io.systemd.credential.binary:{}={}",
+                    atomos_test_image::fitting::SETUP_CREDENTIAL,
+                    atomos_cryptography::base64::encode(unlock.expose_secret())
+                )
+                .as_bytes(),
+            )
+        })
+        .unwrap_or_else(|why| panic!("the stand-in's credential at {}: {why}", file.display()));
+    atomos_qemu::machine::Credential::File(file.to_path_buf())
+}
+
 /// The disk a machine [`built`] as a disk for a test starts from: an overlay
 /// of its own, written to as a machine's disk is -- the image beneath it
 /// never -- so that the ID it keeps on its ESP and its pools are there when

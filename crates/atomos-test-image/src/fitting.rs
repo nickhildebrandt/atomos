@@ -242,7 +242,7 @@ pub struct TestFitting<'a> {
     /// The stand-in for atomos Setup ([`Fitting::SetupStandIn`]),
     /// `atomos-test-setup`'s program, for an image whose TPM opens its vault
     /// (decision 0258 as amended 2026-12-23): at the machine's first start,
-    /// the passphrase of the test's copy of the vault, handed as the
+    /// the unlock key of the test's copy of the vault, handed as the
     /// credential [`SETUP_CREDENTIAL`], sealed once by the TPM under the
     /// moment of the next start, on the ESP, and the machine started again,
     /// so that the keyring opens it there at every start as it opens what
@@ -483,8 +483,11 @@ pub fn simulated_radio(index: usize) -> String {
 }
 
 /// The credential the test hands a machine whose TPM opens its vault, which
-/// it stands in for atomos Setup with ([`TestFitting::setup`]): the
-/// passphrase of the test's copy of the vault.
+/// it stands in for atomos Setup with ([`TestFitting::setup`]): the unlock
+/// key of the test's copy of the vault, its 32 bytes, as Setup seals it
+/// (decision 0258, as amended 2026-12-23) -- handed as a binary credential,
+/// derived on the test's side, so that the machine derives nothing from a
+/// passphrase.
 pub const SETUP_CREDENTIAL: &str = "atomos.test.setup";
 
 /// Whether a test stands in for atomos Setup ([`TestFitting::setup`]) for

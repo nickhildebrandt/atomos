@@ -563,12 +563,6 @@ fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> u64 {
 /// unit, [`super::vault::EARLY_UNIT`].
 pub const EARLY_KEY_UNIT: &str = "atomos-early-key.service";
 
-/// The property of an encrypted state pool -- of its root dataset, which
-/// holds nothing -- that keeps its early key, sealed (Q-399): the way the
-/// vault opens on the machine, never in the clear. A user property, as ZFS
-/// names them: a module, a colon, a name.
-pub const EARLY_KEY_PROPERTY: &str = "atomos:early-key";
-
 /// The dataset `name` of the pool `pool`, as ZFS names it.
 #[must_use]
 pub fn dataset(pool: &str, name: &str) -> String {
@@ -653,8 +647,8 @@ pub enum Key {
     /// The machine's early key (Q-399): for the datasets of the state pool
     /// that are needed before the vault is open -- the runtime vault's,
     /// which the keyring opens the vault beside, and the journal's, which
-    /// journald writes to before the keyring starts. Made with the pool,
-    /// kept sealed the way the vault opens, never by the vault.
+    /// journald writes to before the keyring starts. Derived at every start
+    /// from the unlock key that opens the vault, by HKDF, and kept nowhere.
     Early,
 }
 

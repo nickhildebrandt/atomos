@@ -23,15 +23,16 @@
 //!   before nothing the network is up by, and before the console's logins
 //!   where it asks a person there;
 //! - **the early key's**, where the first pool is encrypted (Q-399): the
-//!   key the pool keeps sealed, opened the same way before the local
-//!   filesystems are mounted, confined as the keyring is, with the one
-//!   device `zfs get` reads the sealed key through ([`Root::EarlyKey`]);
+//!   vault opened the same way before the local filesystems are mounted and
+//!   the early key derived from the unlock key that opened it, kept nowhere,
+//!   confined as the keyring is, with no device but the TPM where the TPM
+//!   opens the vault ([`Root::EarlyKey`]);
 //! - **systemd's password agent on the serial line**, beside the console's,
 //!   where the vault opens with a passphrase ([`Root::PasswordAgent`]).
 //!
 //! Where the TPM opens the vault (decision 0258 as amended 2026-12-23), the
-//! keyring and the early key each open the passphrase from its seal on the
-//! ESP themselves, through the TPM, and never ask for it (Q-484): each in
+//! keyring and the early unit each open the vault's unlock key from its seal
+//! on the ESP themselves, through the TPM, and never ask for it (Q-484): each in
 //! its own unit, given the TPM in its role ([`TpmRole::VaultOpener`]),
 //! before `sysinit.target` -- the one moment the image's signed PCR policy
 //! opens it (decision 0065) -- with decision 0065's barrier. No unit seals:
@@ -42,8 +43,8 @@
 //! atomos's carries (§12).
 
 use atomos_config::layers::Layer;
-use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
-use atomos_config::schema::vault::{EARLY_SEALED, EARLY_UNIT, KEYRING_UNIT, RUNTIME_MOUNT, Unlock};
+use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
+use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, RUNTIME_MOUNT, Unlock};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -279,7 +280,7 @@ fn holding_a_key(
             // role, and the image's signed PCR policy shown to read of its
             // `/run`. A TPM that does not answer holds `sysinit.target` up a
             // minute at most, then the unit fails, said, as `failing` says:
-            // the derivation has a minute, as the early key's has.
+            // the opening has a minute, as the early unit's has.
             program = TpmRole::VaultOpener.granted(program);
             program.start_patience = Some(Patience::Span("1min"));
             program.own_run = Some(PCR_POLICY.into_iter().map(Shown::read).collect());
@@ -396,24 +397,23 @@ fn manifest(way: Unlock, runtime: bool, failed: systemd::Failed) -> ProgramManif
     program
 }
 
-/// The early unit (Q-399): `atomos-keyring early`, opening the early key the
-/// pool `pool` keeps sealed the way the vault opens -- `way` -- before the
-/// local filesystems are mounted, and giving it to the unit that loads it.
-/// The sealed key read by `zfs get` through `/dev/zfs`, the one device it
-/// is granted, before the program starts, into its runtime directory. A
-/// passphrase the hypervisor handed over, or the TPM opened, needs no
-/// person: the derivation has a minute.
+/// The early unit (Q-399): `atomos-keyring early`, opening the vault the way
+/// it opens -- `way` -- before the local filesystems are mounted, deriving
+/// the early key from the unlock key that opened it, and giving it to the
+/// unit that loads it into the datasets of the pool `pool`, once that pool
+/// is imported. Nothing is read from the pool: the key is kept nowhere. A
+/// `/dev` of its own where it is granted no device: the TPM's way grants it
+/// the TPM, whose seal it opens itself. An unlock key the TPM opens, or a
+/// passphrase the hypervisor handed over, needs no person: the start has a
+/// minute.
 fn early_key(way: Unlock, pool: &str) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut program = holding_a_key(
         ProgramManifest::new(
             name,
-            "Open this machine's early key, which its vault needs first (Q-399)",
+            "Derive this machine's early key, which its vault needs first (Q-399)",
         )
-        .program(
-            &atomos_programs::KEYRING,
-            &["early", way.word(), EARLY_SEALED],
-        ),
+        .program(&atomos_programs::KEYRING, &["early", way.word()]),
         Root::EarlyKey,
         way,
         // The early key that does not load leaves the encrypted journal's
@@ -421,6 +421,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
         // own failure, which stops the machine (decision 0152, Consequences).
         Failing::Halts,
     );
+    program.private_devices = program.devices.is_empty();
     if way != Unlock::Passphrase {
         program.start_patience = Some(Patience::Span("1min"));
     }
@@ -429,15 +430,8 @@ fn early_key(way: Unlock, pool: &str) -> Service {
             .trim_start_matches("/run/")
             .to_owned(),
     ];
-    program.devices.push(Device::Zfs);
-    // The early key as the pool keeps it, sealed: never the key itself.
-    program.start_before = vec![vec![
-        "/bin/sh".to_owned(),
-        "-c".to_owned(),
-        format!("/usr/sbin/zfs get -H -o value {EARLY_KEY_PROPERTY} {pool} > {EARLY_SEALED}"),
-    ]];
-    // Before the local filesystems, once the pool is imported, which it
-    // needs.
+    // Started only where the pool it is for is there: a pool that is not
+    // asks nobody for a passphrase, nor holds a key for nothing.
     let imported = import_unit(pool);
     let mut service = holding(program, way).in_layer(Layer::Storage);
     service.after.push(imported.clone());
@@ -660,7 +654,7 @@ mod tests {
         None,
         /// One that is not encrypted: a runtime vault, no early key.
         Plain,
-        /// One that is: a runtime vault, and the early key it keeps sealed.
+        /// One that is: a runtime vault, and the early key derived for it.
         Encrypted,
     }
 
@@ -932,14 +926,15 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-399 -- the early key opens the way the vault does,
-    /// once its pool is imported, before the local filesystems and before
-    /// the unit that loads the key it gives, confined as the keyring is with
-    /// the one device the sealed key is read through. Technique: equivalence
-    /// partitioning over the ways a vault opens at boot. Oracle:
-    /// systemd.unit(5) (`DefaultDependencies=no`, ordering),
-    /// systemd.service(5) (`ExecStartPre=` word quoting, `TimeoutStartSec=`)
-    /// and systemd.exec(5) (`DeviceAllow=`, `RuntimeDirectoryMode=`).
+    /// Requirement: Q-399 as amended 2026-12-23 -- the early key is derived
+    /// as the vault opens, once its pool is imported, before the local
+    /// filesystems and before the unit that loads the key it gives, confined
+    /// as the keyring is, nothing read from the pool and no device but the
+    /// TPM where it opens the seal. Technique: equivalence partitioning over
+    /// the ways a vault opens at boot. Oracle: systemd.unit(5)
+    /// (`DefaultDependencies=no`, ordering), systemd.service(5)
+    /// (`TimeoutStartSec=`) and systemd.exec(5) (`DeviceAllow=`,
+    /// `PrivateDevices=`, `RuntimeDirectoryMode=`).
     #[test]
     fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
         for way in AT_BOOT {
@@ -961,23 +956,18 @@ mod tests {
                 "StandardError=journal+console".to_owned(),
                 "RuntimeDirectory=atomos-early".to_owned(),
                 "RuntimeDirectoryMode=0700".to_owned(),
-                // The sealed key read from the pool -- one word to the shell,
-                // quoted for systemd -- and opened.
-                "ExecStartPre=/bin/sh -c \"/usr/sbin/zfs get -H -o value atomos:early-key data \
-                 > /run/atomos-early/sealed\""
-                    .to_owned(),
+                // The vault opened and the early key derived: nothing read
+                // from the pool before it.
                 format!(
-                    "ExecStart=/usr/lib/atomos/atomos-keyring early {} /run/atomos-early/sealed",
+                    "ExecStart=/usr/lib/atomos/atomos-keyring early {}",
                     way.word()
                 ),
-                // Root, and nothing a root process could otherwise do but
-                // reach the one device the pool is read through.
+                // Root, and nothing a root process could otherwise do.
                 "User=root".to_owned(),
                 "CapabilityBoundingSet=".to_owned(),
                 "NoNewPrivileges=yes".to_owned(),
                 "ProtectSystem=strict".to_owned(),
                 "DevicePolicy=closed".to_owned(),
-                "DeviceAllow=/dev/zfs rw".to_owned(),
                 "PrivateNetwork=yes".to_owned(),
                 "IPAddressDeny=any".to_owned(),
                 "RestrictAddressFamilies=AF_UNIX".to_owned(),
@@ -989,16 +979,19 @@ mod tests {
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            // The one device the sealed key is read through -- and, for the
-            // TPM, the TPM, in its role, which opens the seal itself.
+            // No device but, for the TPM, the TPM, in its role, which opens
+            // the seal itself; a `/dev` of its own otherwise.
             let devices: Vec<&str> = match way {
-                Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw", "DeviceAllow=/dev/zfs rw"],
-                Unlock::Hypervisor | Unlock::Passphrase => vec!["DeviceAllow=/dev/zfs rw"],
+                Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw"],
+                Unlock::Hypervisor | Unlock::Passphrase => vec![],
             };
-            let mut allowed = set(&unit, "DeviceAllow");
-            allowed.sort();
-            assert_eq!(allowed, devices, "{unit}");
-            assert!(!holds(&unit, "PrivateDevices=yes"), "{unit}");
+            assert_eq!(set(&unit, "DeviceAllow"), devices, "{unit}");
+            assert_eq!(
+                holds(&unit, "PrivateDevices=yes"),
+                way != Unlock::Tpm,
+                "{unit}"
+            );
+            assert!(set(&unit, "ExecStartPre").is_empty(), "{unit}");
             assert_eq!(set(&unit, MACHINE_PIDS).len(), 1, "{unit}");
             // The machine's processes seen by number: hidepid= would hide them.
             assert!(set(&unit, "ProtectProc").is_empty(), "{unit}");
@@ -1016,8 +1009,8 @@ mod tests {
                 way == Unlock::Passphrase,
                 "{unit}"
             );
-            // No person for the hypervisor's or the TPM's: the derivation has
-            // a minute.
+            // No person for the hypervisor's or the TPM's: the start has a
+            // minute.
             let patience = match way {
                 Unlock::Hypervisor | Unlock::Tpm => "TimeoutStartSec=1min",
                 Unlock::Passphrase => "TimeoutStartSec=infinity",

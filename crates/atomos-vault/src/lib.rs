@@ -10,6 +10,11 @@
 //! The format and the reasoning are
 //! [decision 0012](../../../docs/decisions/0012-the-vault-format.md); the key
 //! derivation is [decision 0001](../../../docs/decisions/0001-argon2-parameters.md).
+//! The passphrase gives the vault's unlock key ([`UnlockKey`]), the key its
+//! master key is wrapped with is derived from that by HKDF, and so is the
+//! machine's early key ([`EarlyKey`]); where the TPM opens the vault, it
+//! seals the unlock key itself, and a start derives nothing from a
+//! passphrase (decision 0258).
 //!
 //! ```text
 //! atomos vault
@@ -38,6 +43,7 @@ mod early;
 mod format;
 pub mod project;
 pub mod ssh;
+mod unlock;
 mod wire;
 
 use std::collections::BTreeMap;
@@ -48,8 +54,9 @@ use atomos_secret::{KEY, Key, SecretBox};
 
 use format::Half;
 
-pub use early::{EARLY_KEY, EarlyKey, SealedEarlyKey};
+pub use early::{EARLY_KEY, EarlyKey};
 pub use format::Error;
+pub use unlock::{UNLOCK_KEY, UnlockKey};
 
 /// Whether a name is one a vault can hold — asked before anything is typed,
 /// so that a name that cannot be used is said before a passphrase and a
@@ -129,11 +136,11 @@ pub struct Vault {
     /// The header as it will be written, which is also what the master key was
     /// sealed against.
     header: String,
-    /// The key derived from the passphrase under that header, which the
-    /// master key is wrapped with. Kept from opening to writing: deriving it
-    /// is the one expensive thing a vault does, on purpose, and once a command
-    /// is enough.
-    opener: Key,
+    /// The unlock key it was opened or made with, which the key its master
+    /// key is wrapped with is derived from. Kept from opening to writing:
+    /// deriving it from a passphrase is the one expensive thing a vault
+    /// does, on purpose, and once a command is enough.
+    unlock: UnlockKey,
     /// Its entries, and the key they are sealed with.
     keyed: Keyed,
 }
@@ -170,10 +177,10 @@ impl Vault {
         // cannot derive a key is a vault that cannot be saved, and finding
         // that out after somebody has typed their secrets in would be finding
         // it out too late.
-        let opener = format::derive(passphrase, &header)?;
+        let unlock = UnlockKey::from_passphrase(passphrase, &header)?;
         Ok(Self {
             header,
-            opener,
+            unlock,
             keyed: Keyed::new()?,
         })
     }
@@ -188,14 +195,61 @@ impl Vault {
     /// a file that is wrong rather than a person who typed the wrong thing.
     pub fn open(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
         let file = format::read(written, Half::Build)?;
-        let opener = format::derive(passphrase, &file.header)?;
+        let unlock = UnlockKey::from_passphrase(passphrase, &file.header)?;
+        Self::opened(file, unlock, Error::Passphrase)
+    }
+
+    /// Open a vault that was written before with its unlock key -- the one
+    /// the TPM unsealed, or the one a passphrase gave at this start already
+    /// -- only if every line is the one its seal was made over. Nothing is
+    /// derived from a passphrase and no cost its header asks for is read:
+    /// opening costs the same, whatever the header says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unlock`] where `unlock` does not open it; everything else is
+    /// a file that is wrong.
+    pub fn open_with(written: &str, unlock: UnlockKey) -> Result<Self, Error> {
+        Self::opened(format::read(written, Half::Build)?, unlock, Error::Unlock)
+    }
+
+    /// The vault `file` holds, opened with `unlock`, `wrong` where that does
+    /// not open it.
+    fn opened(file: format::File, unlock: UnlockKey, wrong: Error) -> Result<Self, Error> {
         let header = file.header.clone();
-        let keyed = Keyed::open(file, &opener, Error::Passphrase)?;
+        let keyed = Keyed::open(file, &unlock.wrapping()?, wrong)?;
         Ok(Self {
             header,
-            opener,
+            unlock,
             keyed,
         })
+    }
+
+    /// The unlock key it was opened or made with: what the TPM seals for a
+    /// machine whose vault it opens (decision 0258).
+    #[must_use]
+    pub fn unlock_key(&self) -> &UnlockKey {
+        &self.unlock
+    }
+
+    /// The unlock key it was opened or made with, the vault closed: what the
+    /// early unit hands the keyring where a person's passphrase gave it, so
+    /// that a start derives it once.
+    #[must_use]
+    pub fn into_unlock_key(self) -> UnlockKey {
+        self.unlock
+    }
+
+    /// The machine's early key (Q-399): derived from the unlock key that
+    /// opened this vault, so that an early key is derived from no key the
+    /// vault the image carries does not open.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn early_key(&self) -> Result<EarlyKey, Error> {
+        EarlyKey::of(&self.unlock)
     }
 
     /// The names in a vault, without opening it.
@@ -260,10 +314,10 @@ impl Vault {
     pub fn under(&self, passphrase: &SecretBox<str>) -> Result<Self, Error> {
         let (cost, _) = format::parameters(&self.header)?;
         let header = format::header(cost, &format::salt()?);
-        let opener = format::derive(passphrase, &header)?;
+        let unlock = UnlockKey::from_passphrase(passphrase, &header)?;
         Ok(Self {
             header,
-            opener,
+            unlock,
             keyed: self.keyed.copied(),
         })
     }
@@ -275,8 +329,7 @@ impl Vault {
     /// with a nonce of its own, and so is the seal over the whole file, so two
     /// writes of the same content differ in those two lines and in no other.
     ///
-    /// Sealed with the passphrase it was opened or made with, whose key was
-    /// derived then.
+    /// Sealed with the unlock key it was opened or made with.
     ///
     /// # Errors
     ///
@@ -284,7 +337,8 @@ impl Vault {
     /// key's wrapping, which is rewritten on every write so that two files with
     /// the same content are not two files with the same wrapping.
     pub fn written(&self) -> Result<String, Error> {
-        self.keyed.written(Half::Build, &self.header, &self.opener)
+        self.keyed
+            .written(Half::Build, &self.header, &self.unlock.wrapping()?)
     }
 
     /// The key a machine built with this vault wraps its runtime vault's
@@ -328,15 +382,27 @@ impl Vault {
     /// that long -- `what` it is for said where the derivation refuses.
     fn derived(&self, label: &[u8], what: &str) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
         const _: () = assert!(KEY == POOL_KEY, "one derivation for both keys");
-        let mut derived = Ok(());
-        let key = SecretBox::init_with_mut(|key: &mut [u8; POOL_KEY]| {
-            derived = derive::subkey(self.keyed.master.expose_secret().as_slice(), label, key);
-        });
-        derived.map_err(|_| Error::Unusable {
-            what: format!("{what} could not be derived"),
-        })?;
-        Ok(key)
+        derived_under(self.keyed.master.expose_secret().as_slice(), label, what)
     }
+}
+
+/// The key of 32 bytes `from` gives under `label` by HKDF-SHA256 (RFC 5869,
+/// [`derive::subkey`]) -- the one derivation of every key a vault derives,
+/// from its master key or from its unlock key -- `what` it is for said
+/// where the derivation refuses, which it does for no key of this length.
+pub(crate) fn derived_under(
+    from: &[u8],
+    label: &[u8],
+    what: &str,
+) -> Result<SecretBox<[u8; KEY]>, Error> {
+    let mut derived = Ok(());
+    let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+        derived = derive::subkey(from, label, key);
+    });
+    derived.map_err(|_| Error::Unusable {
+        what: format!("{what} could not be derived"),
+    })?;
+    Ok(key)
 }
 
 /// How long a pool's key is: what `aes-256-gcm` takes, as ZFS reads a raw
@@ -569,7 +635,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_cryptography::password::Cost;
-    use atomos_cryptography::{random, seal};
+    use atomos_cryptography::{derive, random, seal};
     use atomos_secret::{KEY, Key, SecretBox};
 
     use crate::format::{self, Half};
@@ -586,8 +652,13 @@ mod tests {
         let sealed =
             |key: &Key, plain: &[u8], about: &[u8]| seal::seal(key, plain, about).expect("sealed");
         let header = format::header(Cost::FLOOR, &random::public_array::<16>().expect("a salt"));
-        let opener = format::derive(&phrase("the passphrase"), &header).expect("a key");
-        let wrapped = sealed(&opener, master, header.as_bytes());
+        let unlock =
+            crate::UnlockKey::from_passphrase(&phrase("the passphrase"), &header).expect("a key");
+        let wrapped = sealed(
+            &unlock.wrapping().expect("a key"),
+            master,
+            header.as_bytes(),
+        );
         let mut entries = BTreeMap::new();
         entries.insert("isp".to_owned(), sealed(entry, b"hunter2", b"isp"));
         let lines = format::write(Half::Build, &header, &wrapped, &entries);
@@ -634,6 +705,121 @@ mod tests {
                 if what.contains("wrapped in 72 bytes")),
             "{named:?}"
         );
+    }
+
+    /// A vault whose header asks `cost`, its master key wrapped with the
+    /// key the unlock key `unlock` gives: what no `Vault::create` writes
+    /// past the ceiling, made by hand. The wrapping key is derived here,
+    /// apart from the code under test -- HKDF-SHA256 of `unlock` under the
+    /// label decision 0258 names, through `derive::subkey` alone -- so that
+    /// a stretch put into the vault's own derivation opens none of these.
+    fn wrapped_for(unlock: &[u8; KEY], cost: Cost) -> String {
+        let header = format::header(cost, &[9; 16]);
+        let master = SecretBox::new(Box::new([5; KEY]));
+        let keyed = super::Keyed {
+            master,
+            entries: BTreeMap::new(),
+        };
+        let wrapping: Key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+            derive::subkey(unlock, b"atomos vault wrapping", key).expect("derived");
+        });
+        keyed
+            .written(Half::Build, &header, &wrapping)
+            .expect("written")
+    }
+
+    /// The sealed path is HKDF alone (keys review 5.11, roadmap M8.39):
+    /// boundary values of the header's cost -- the floor, the ceiling, and
+    /// one pass past it, which Argon2id refuses -- each open with the unlock
+    /// key the TPM unsealed, and give the same early key: nothing on that
+    /// path derives from a passphrase or reads the cost, so a header cannot
+    /// change a start's work. By construction first: the sealed path's
+    /// functions take the written vault and the unlock key, or the bytes
+    /// the TPM kept, and nothing a passphrase or a cost could come in by, so
+    /// a build that gave them one does not compile here. And a build that
+    /// stretched the unlock key inside them opens nothing, at the floor
+    /// already: these vaults are wrapped under HKDF of the key alone, by a
+    /// writer apart from the vault's own derivation ([`wrapped_for`]).
+    #[test]
+    fn a_vault_opened_with_its_unlock_key_reads_no_cost_from_its_header() {
+        let _: fn(&str, crate::UnlockKey) -> Result<Vault, Error> = Vault::open_with;
+        let _: fn(&[u8]) -> Result<crate::UnlockKey, Error> = crate::UnlockKey::unsealed;
+        let unlock = || crate::UnlockKey::unsealed(&[3; KEY]).expect("32 bytes");
+        let past = Cost::new(
+            Cost::CEILING.memory(),
+            Cost::CEILING.passes() + 1,
+            Cost::CEILING.lanes(),
+        );
+        let mut early = Vec::new();
+        for cost in [Cost::FLOOR, Cost::CEILING, past] {
+            let written = wrapped_for(&[3; KEY], cost);
+            let vault = Vault::open_with(&written, unlock()).expect("it opens");
+            early.push(*vault.early_key().expect("derived").expose_secret());
+            assert_eq!(vault.unlock_key().expose_secret(), &[3; KEY]);
+            // Written again, it opens again with the same key.
+            let again = vault.written().expect("written");
+            assert!(Vault::open_with(&again, unlock()).is_ok());
+        }
+        assert!(early.windows(2).all(|pair| pair[0] == pair[1]));
+        // The passphrase's way reads the same header, and refuses the cost
+        // past the ceiling before it derives anything (decision 0001).
+        assert!(matches!(
+            Vault::open(&wrapped_for(&[3; KEY], past), &phrase("any")),
+            Err(Error::Excessive { asked }) if asked == past
+        ));
+    }
+
+    #[test]
+    fn another_unlock_key_opens_nothing_and_is_said_as_no_passphrase() {
+        let written = wrapped_for(&[3; KEY], Cost::FLOOR);
+        let other = crate::UnlockKey::unsealed(&[4; KEY]).expect("32 bytes");
+        let refused = Vault::open_with(&written, other).expect_err("another key");
+        assert!(matches!(refused, Error::Unlock), "{refused:?}");
+        assert!(
+            refused
+                .to_string()
+                .contains("the unlock key does not open the vault")
+        );
+        // A file that is no vault is said as one, before any key is tried.
+        assert!(matches!(
+            Vault::open_with(
+                "atomos vault\n",
+                crate::UnlockKey::unsealed(&[3; KEY]).expect("32 bytes")
+            ),
+            Err(Error::Damaged { .. })
+        ));
+    }
+
+    #[test]
+    fn a_passphrase_and_the_unlock_key_it_gives_open_one_vault_alike() {
+        // Metamorphic: opening with the passphrase and opening with the
+        // unlock key it derives give one vault -- its entries, its early key.
+        let mut made = Vault::create(&phrase("the passphrase"), Cost::FLOOR).expect("made");
+        made.put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
+            .expect("put");
+        let written = made.written().expect("written");
+        let derived =
+            crate::UnlockKey::derived(&written, &phrase("the passphrase")).expect("derived");
+        assert_eq!(derived.expose_secret(), made.unlock_key().expose_secret());
+        let by_passphrase = Vault::open(&written, &phrase("the passphrase")).expect("opens");
+        let by_key = Vault::open_with(&written, derived).expect("opens");
+        assert_eq!(
+            by_passphrase.get("isp").expect("held").expose_secret(),
+            by_key.get("isp").expect("held").expose_secret()
+        );
+        assert_eq!(
+            by_passphrase.early_key().expect("derived").expose_secret(),
+            by_key.early_key().expect("derived").expose_secret()
+        );
+        // Another passphrase is the passphrase's refusal, as ever.
+        assert!(matches!(
+            Vault::open(&written, &phrase("another")),
+            Err(Error::Passphrase)
+        ));
+        assert!(matches!(
+            crate::UnlockKey::derived("not a vault", &phrase("the passphrase")),
+            Err(Error::Damaged { .. })
+        ));
     }
 
     #[test]

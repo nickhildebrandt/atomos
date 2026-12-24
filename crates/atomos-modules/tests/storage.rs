@@ -769,19 +769,14 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         early.contains("load-key -L \\\"file://$$CREDENTIALS_DIRECTORY/key\\\""),
         "{early}"
     );
-    // Given the key sealed as well, which it keeps on the pool at the first
-    // start, before it makes a dataset with the key (Q-370).
+    // Given the key alone, the same at every start (Q-370): the first makes
+    // the datasets with it, read from the credential and kept nowhere.
+    assert_eq!(early.matches("LoadCredential=").count(), 1, "{early}");
     assert!(
-        early.contains("LoadCredential=sealed:/run/atomos-early/give\n"),
+        early
+            .contains("create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt"),
         "{early}"
     );
-    let (kept, made) = (
-        early.find("set atomos:early-key=").expect("kept"),
-        early
-            .find("create -u -o encryption=aes-256-gcm")
-            .expect("made"),
-    );
-    assert!(kept < made, "{early}");
     // The journal's dataset waits for it, and stays among the local
     // filesystems: what gives its key waits for nothing that waits for them.
     let journal = text(&image, "/etc/systemd/system/var-log-journal.mount");

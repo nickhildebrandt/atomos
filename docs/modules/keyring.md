@@ -48,27 +48,31 @@ and the engine holds no unit text of them:
 | Unit | What it is |
 | --- | --- |
 | `atomos-keyring.service` | `atomos-keyring <way>` -- and the runtime vault's mount point where the machine keeps one. Root's (`Root::Vault`): the vault's keys are root's, and NetworkManager, which asks it for two of them, is root (Q-120). `Type=notify`, never restarted, its reason on the console where it fails; it halts nothing -- what needs a secret does not start and the rest of the machine runs on, and where an administrator signs the machine's versions a version on trial falls back (`OnFailure=atomos-update-fallback.service`; [decision 0152](../decisions/0152-layer-isolation.md) §7, amending 0031). In the trust layer, `base-trust.slice`. No capability, local sockets alone (`AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any`), `@privileged` and `@resources` refused beside the baseline's call set, `PrivateDevices=yes` where it is granted no device (the TPM's way grants it the TPM), its runtime directory its own (`RuntimeDirectoryMode=0700`), nothing of its memory swapped or dumped (`MemorySwapMax=0`, `MemoryZSwapMax=0`, `LimitCORE=0`). It reads which unit asks it from `/proc/<pid>`, so it runs among the machine's processes and says so (`X-AtomosMachinePIDs=`), and keeps running. Of `/run` one of its own ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)): its runtime directory, the notify socket, the bus's directory -- it restarts a unit whose credential it renewed and answers NetworkManager there, said as `X-AtomosManagerByBus=` -- the password agents' directory to write where a person types the passphrase -- the question and the socket it is answered on, root's alone, beside it -- and the early key's runtime directory, where what the person typed for the early key is given; where the TPM opens the vault the image's signed PCR policy, to read; never the manager's private socket. A user namespace of its own (`PrivateUsers=yes`). Where it asks a person at the console, before `getty-pre.target` and `systemd-ask-password-wall.service`, wanting the first; before nothing where the hypervisor hands the passphrase over -- nothing the network is up by waits for it (decision 0152 §7); where the TPM opens the vault, before `sysinit.target` and after every unit of systemd's that measures into a PCR before then, without default dependencies, with the TPM in its role (`DeviceAllow=/dev/tpmrm0 rw`, `SupplementaryGroups=tss`) and a minute to start ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); otherwise after `dbus.service`, so that it stops before the system bus, its secret agent never outliving it; wanted by `multi-user.target`; where the machine keeps a runtime vault, after its mount and wanting it -- never requiring it -- and `-/var/lib/atomos-keyring/vault` writable |
-| `atomos-early-unlock.service` | Where the first pool is encrypted (Q-399): `atomos-keyring early <way>`, confined as the keyring is (`Root::EarlyKey`), before the local filesystems (`DefaultDependencies=no`), requiring and after the pool's import, before `atomos-early-key.service`; first `zfs get` reads the early key the pool keeps sealed into its runtime directory, through `/dev/zfs`, its one device. Of `/run` one of its own, as the keyring's, without the bus; in the machine's user namespace, which alone ZFS shows a pool's datasets, said in its unit |
+| `atomos-early-unlock.service` | Where the first pool is encrypted (Q-399): `atomos-keyring early <way>`, confined as the keyring is (`Root::EarlyKey`), before the local filesystems (`DefaultDependencies=no`), requiring and after the pool's import, before `atomos-early-key.service`; it opens the vault the way it opens and derives the early key from the unlock key that opened it, which nothing keeps, reaching no device (`PrivateDevices=yes`) but, where the TPM opens the vault, the TPM in its role `VaultOpener`, whose seal it opens itself. Of `/run` one of its own, as the keyring's, without the bus -- where the TPM opens the vault, the image's signed PCR policy shown to read -- and a user namespace of its own |
 | `atomos-ask-password-serial.service` | Where a person types the passphrase: systemd's `systemd-tty-ask-password-agent --watch --console=/dev/ttyS0`, wanted by the keyring, where `/dev/ttyS0` is there and the kernel's console is not it (`ConditionKernelCommandLine=!console=ttyS0`). Root's (`Root::PasswordAgent`), the serial line its one device, local sockets alone, among the machine's processes as it asks whether the process behind a question is still there. Of `/run` one of its own: the password agents' directory alone, read-only -- the questions, and the sockets they name beside them; a user namespace of its own |
 
 Where the TPM opens the vault
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
 as amended 2026-12-23), the keyring's unit and the early unit each open the
-passphrase themselves from the seal atomos Setup put on the ESP at
+vault's unlock key themselves from the seal atomos Setup put on the ESP at
 installation, and hand it to no other unit; no unit of this module seals. For
 that way both run in decision 0065's moment: without default dependencies,
 after `tpm2.target` and systemd's early TPM and PCR units
 (`systemd-tpm2-setup-early`, `systemd-tpm2-setup`, `systemd-pcrmachine`,
 `systemd-pcrfs-root`), before `sysinit.target`, given `/dev/tpmrm0` and the
 group `tss` through the TPM role `VaultOpener` (`DeviceAllow=/dev/tpmrm0 rw`,
-`SupplementaryGroups=tss`). The passphrase is never asked for (Q-484).
+`SupplementaryGroups=tss`). A passphrase is never asked for (Q-484).
 
 A passphrase the hypervisor hands over is imported by systemd from its
-SMBIOS credentials and handed to the keyring alone (`ImportCredential=atomos.vault`),
-the early unit given a minute; a person at the console is given as long as
-they take (`TimeoutStartSec=infinity`), and the keyring writes the question
-into `/run/systemd/ask-password`, shown to it to write, beside the runtime
-vault. What asks the keyring orders itself after it:
+SMBIOS credentials (`ImportCredential=atomos.vault`), the early unit given a
+minute. Where the first pool is encrypted the early unit opens the vault
+with it and hands the keyring the unlock key it derived, so that a start
+stretches the passphrase once; the keyring opens with what it was handed,
+and where that does not open the vault it says so and reads the credential
+itself, as the passphrase's way asks again. A person at the console is
+given as long as they take (`TimeoutStartSec=infinity`), and the keyring
+writes the question into `/run/systemd/ask-password`, shown to it to write,
+beside the runtime vault. What asks the keyring orders itself after it:
 [networkmanager](networkmanager.md)'s drop-in, not a `Before=` of the
 keyring's that names NetworkManager.
 

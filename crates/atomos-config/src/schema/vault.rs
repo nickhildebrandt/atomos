@@ -9,11 +9,13 @@
 //! needs a vault says how it opens: no way is the default.
 //!
 //! The TPM's way, as the running machine keeps it (decision 0258 as amended
-//! 2026-12-23): the vault's passphrase sealed once, at installation, by the
+//! 2026-12-23): the vault's unlock key -- 32 bytes, from which the vault's
+//! wrapping key and the early key are derived by HKDF, so that a start
+//! derives nothing from a passphrase -- sealed once, at installation, by the
 //! TPM under the moment of the machine's next start, on every ESP of the
 //! boot set ([`SEALED`] on the one it started from), and opened by the
 //! keyring itself -- its unit and the early unit, each in its own -- before
-//! `sysinit.target`. The machine seals nothing and writes nothing of it. The
+//! `sysinit.target`. The machine seals nothing and writes nothing of it. A
 //! passphrase is never asked for on a machine the TPM opens (Q-484): a seal
 //! that no longer opens is recovered through atomos Setup (M8.24).
 
@@ -28,23 +30,20 @@ use serde::Deserialize;
 /// the runtime vault in it, and gives the pool its keys.
 pub const RUNTIME_DATASET: &str = "atomos-keyring";
 
-/// The early unit (Q-399): `atomos-keyring early`, which opens the early
-/// key the state pool keeps sealed the way the vault opens -- before the
-/// local filesystems are mounted -- and gives it to
-/// [`super::storage::EARLY_KEY_UNIT`], and the passphrase a person typed to
-/// the keyring. Root's, as the keyring is.
+/// The early unit (Q-399): `atomos-keyring early`, which opens the vault the
+/// way it opens -- before the local filesystems are mounted -- derives the
+/// early key from the unlock key that opened it, kept nowhere, and gives it
+/// to [`super::storage::EARLY_KEY_UNIT`] -- and, where a passphrase opened
+/// it, typed or the hypervisor's, the unlock key it gave to the keyring.
+/// Root's, as the keyring is.
 pub const EARLY_UNIT: &str = "atomos-early-unlock.service";
 
 /// The early unit's runtime directory: root's alone.
 pub const EARLY_DIRECTORY: &str = "/run/atomos-early";
 
-/// Where the early unit gives the early key, and the passphrase: what the
+/// Where the early unit gives the early key, and the unlock key: what the
 /// unit that loads the key names in its `LoadCredential=`.
 pub const EARLY_GIVE: &str = "/run/atomos-early/give";
-
-/// Where the early unit has the early key as the pool keeps it, sealed,
-/// read from the pool's property before the unit's program starts.
-pub const EARLY_SEALED: &str = "/run/atomos-early/sealed";
 
 /// The directory, root's alone, the runtime vault's dataset is mounted in.
 pub const RUNTIME_DIRECTORY: &str = "/var/lib/atomos-keyring";
@@ -131,7 +130,7 @@ pub fn receiver_public_file(machine: &str) -> String {
     format!("receiver-{machine}.pem")
 }
 
-/// Where the vault's passphrase is kept sealed to the TPM (decision 0258 as
+/// Where the vault's unlock key is kept sealed to the TPM (decision 0258 as
 /// amended 2026-12-23), on the ESP the running machine started from: the
 /// sealed data object `atomos_tpm::vault::Sealed` writes, its public area
 /// and its private part, as atomos Setup puts it on every ESP of the boot

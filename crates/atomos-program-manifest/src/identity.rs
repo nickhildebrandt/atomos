@@ -97,7 +97,7 @@ pub enum Root {
     /// the machine's processes, said in its unit, and opens local sockets
     /// alone -- the one it answers on, and the system bus.
     Vault,
-    /// The keyring's early half, which opens the key of the first pool's
+    /// The keyring's early half, which derives the key of the first pool's
     /// encrypted datasets before the local filesystems are mounted (Q-399):
     /// as [`Root::Vault`], it holds a key and tells who asks it by
     /// `/proc/<pid>`.
@@ -213,37 +213,6 @@ impl Root {
         }
     }
 
-    /// Why a case that may open a local socket runs in the machine's user
-    /// namespace rather than one of its own (`PrivateUsers=yes`), if it
-    /// does: said in its unit where the directive would be. In one of its
-    /// own, root is still root to everything it reaches -- the kernel maps
-    /// it to root -- but it may trace no process outside it, so that no
-    /// other process's root, working directory or descriptors open to it
-    /// through `/proc/<pid>` (ptrace's access check across user
-    /// namespaces): a process of root's that holds no capability and sees
-    /// the machine's `/run` would otherwise lead it to the manager's
-    /// private socket.
-    #[must_use]
-    pub fn initial_user_namespace(self) -> Option<&'static str> {
-        match self {
-            Self::EarlyKey => Some(
-                "zfs get reads the sealed early key in its start, and OpenZFS shows a pool's \
-                 datasets to the machine's user namespace alone (measured on 257.13: \"dataset \
-                 does not exist\")",
-            ),
-            Self::Vault
-            | Self::PasswordAgent
-            | Self::Storage
-            | Self::JournalRetention
-            | Self::HostKey
-            | Self::Update
-            | Self::Consoles
-            | Self::Sizing
-            | Self::ClusterAuthorities
-            | Self::ContainerHost => None,
-        }
-    }
-
     /// Why it reaches systemd's manager over the system bus, where systemd
     /// takes a process of root's for an administrator whatever its
     /// capabilities: said in its unit as `X-AtomosManagerByBus=`
@@ -280,7 +249,7 @@ impl Root {
                  NetworkManager, which is root"
             }
             Self::EarlyKey => {
-                "opens the early key of the first pool's encrypted datasets, which is root's, \
+                "derives the early key of the first pool's encrypted datasets, which is root's, \
                  before the local filesystems are mounted"
             }
             Self::PasswordAgent => {

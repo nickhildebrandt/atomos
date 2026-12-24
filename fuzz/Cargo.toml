@@ -1932,10 +1932,6 @@ name = "read_administrator_list"
 path = "targets/read_administrator_list.rs"
 
 [[bin]]
-name = "read_early_key"
-path = "targets/read_early_key.rs"
-
-[[bin]]
 name = "read_bss_ies"
 path = "targets/read_bss_ies.rs"
 

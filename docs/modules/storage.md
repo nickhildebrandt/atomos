@@ -440,8 +440,7 @@ signature says it, and is never cleared or taken. Everything after the creation 
 every start where it is not there yet: the import sets the root's properties
 again and creates each dataset that has no key; the key units create each
 encrypted dataset with their key, its own encryption root, read from the
-credential; and the early key's unit keeps the early key on the pool before
-it makes a dataset with it. A start cut short at any step leaves nothing, or
+credential, the early key derived the same at every start. A start cut short at any step leaves nothing, or
 what the next completes — a test cuts one short at every change it makes
 (`a_first_start_cut_short_at_any_change_is_finished_by_the_next`).
 
@@ -513,38 +512,35 @@ Two datasets of an encrypted first pool are needed before the vault is open:
 **the runtime vault's**, which the keyring needs as it opens the vault, and
 **the journal's**, which journald moves the journal onto while the machine
 starts. They are encrypted with a key of their own, the **early key** (Q-399),
-which is never one the vault derives and never opened by the vault: it is
-opened the way the vault is.
+which is never one the vault's master key derives: it is derived from the
+vault's unlock key, which the start has before the vault is open.
 
-- **The early key** is 32 random bytes of the machine's own, made at its first
-  start (Q-370), and never in an image. The pool
-  keeps it sealed, in the user property `atomos:early-key` of its root: where
-  a passphrase or the hypervisor opens the vault, as one line,
-  `atomos-early-key <Argon2id header> <the key sealed with AES-256-GCM-SIV>`,
-  under a key derived from that same passphrase with a salt of its own
-  (`atomos_vault::EarlyKey`) -- where the TPM opens the vault, the passphrase
-  its TPM keeps, a random secret of the machine's that nobody types and that
-  nothing but the TPM releases ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
+- **The early key** is HKDF-SHA256 of the vault's unlock key under the label
+  `atomos early key` (`atomos_vault::Vault::early_key`): the same at every
+  start, the first included, and kept nowhere -- the pool holds no line of
+  it, no header and no version, so nothing anyone holding the disk writes
+  reaches its derivation (decision 0258, as amended 2026-12-23). The unlock
+  key is what the TPM keeps where it opens the vault, and otherwise what the
+  passphrase gives -- Argon2id at the cost the vault's header in the
+  verity-protected image says, the one derivation the start makes.
 - **`atomos-early-unlock.service`** — `atomos-keyring early <way>`, written by
-  the [keyring](keyring.md) module, confined as the keyring is — reads the property once the pool is
-  imported, opens it the way the vault opens (the passphrase asked once,
-  asked again where it is wrong; the hypervisor's credential once; the
-  passphrase the TPM keeps, which the unit opens from its seal on the ESP
-  itself, in the moment before `sysinit.target`), and gives
-  the key to `atomos-early-key.service` alone, as the credential `key`
-  (`LoadCredential=key:/run/atomos-early/give`, named by the unit and the
-  credential in the address it connects from), and the key sealed, as the
-  credential `sealed`. Where the pool keeps none yet — `zfs get` says `-`, its
-  first start — it makes one, once the passphrase opens the vault the image
-  carries, and seals it with that passphrase. It gives the passphrase a
-  person typed to the keyring alone, so that nobody is asked twice; each is
-  given once, and it ends when both are, or after five minutes. Where the
-  TPM opens the vault it gives the keyring nothing: the keyring opens the
-  seal itself too.
-- **`atomos-early-key.service`** keeps the key sealed on the pool where the
-  pool keeps none, then loads it into both datasets — or creates them with
-  it — and ends, within a minute. Both stay among the local filesystems: what gives their key waits
-  for nothing that waits for them.
+  the [keyring](keyring.md) module, confined as the keyring is, with no
+  device but the TPM where the TPM opens the vault — once the pool is
+  imported opens the vault the way it opens (the unlock key the TPM keeps,
+  which the unit opens from its seal on the ESP itself, in the moment before
+  `sysinit.target`; the passphrase asked once, asked again where it is
+  wrong; the hypervisor's credential once), derives the early key from the
+  unlock key that opened it, and gives the key to `atomos-early-key.service`
+  alone, as the credential `key` (`LoadCredential=key:/run/atomos-early/give`,
+  named by the unit and the credential in the address it connects from). It
+  gives the unlock key a passphrase gave to the keyring alone, so that nobody
+  is asked twice and nothing is derived twice; each is given once, and it
+  ends when both are, or after five minutes. Where the TPM opens the vault it
+  gives the keyring nothing: the keyring opens the seal itself too.
+- **`atomos-early-key.service`** loads the key into both datasets — or, at
+  the first start, creates them with it — and ends, within a minute. Both
+  stay among the local filesystems: what gives their key waits for nothing
+  that waits for them.
 - A key that does not open, or does not load, stops the machine with the
   reason on its console (`FailureAction=halt`), as a vault that does not open
   does: no other way and no retry.
@@ -815,10 +811,10 @@ What was decided:
 | Stability | Safe against a crash by checking at the next start, not by a marker: labels that never committed are cleared, what is missing is made at every start | A marker is one more thing to be cut short; what ZFS itself commits says whether a pool is there |
 | Security | Never `zpool import -f` | A pool another machine imported last is another machine's until somebody says otherwise; forcing it is how two machines write one pool |
 | Security | An encrypted pool's key derived from the vault, given as a credential, written nowhere, `keylocation=prompt` | A key on a disk beside the pool it opens protects nothing; claimed (`storage:key_not_on_disk`) |
-| Security | The runtime vault's and the journal's datasets encrypted with an early key of the machine's own, opened the way the vault is and never by it, sealed in a property of the pool (Q-399) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_sealed`, `storage:early_order`) |
+| Security | The runtime vault's and the journal's datasets encrypted with an early key of the machine's own, derived from the vault's unlock key by HKDF at every start and kept nowhere (Q-399, decision 0258 as amended 2026-12-23) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_prompted`, `storage:early_order`) |
 | Stability | The journal's dataset reserves a tenth of the pool at most 4 GiB and at least 64 MiB; the runtime vault's 64 MiB; every place at least 64 MiB, what OpenZFS may charge one writer on a full pool (Kea's leases 64 MiB for each network it hands addresses out on, rounded up), and the threat zones 128 MiB; set at every boot (Q-287) | A pool filled by other data left journald with nowhere to write and the boot's journal lost; sized as journald sizes the journal, so its whole share is there, and the keyring's many times what it holds; claimed (`storage:reserved`, `journal:boot_kept`) |
 | Security | What a service keeps that protects somebody -- leases, threat zones, the scanners' keys a person confirmed -- kept on the first pool, each place a dataset of its own at the path its service knows, `noexec`; a service whose place is not mounted does not start (decision 0094) | Lost at every start, a lease is handed to another client and a listed domain answered; a place in memory over the pool's would lose what the pool keeps; claimed (`storage:owned`, `state:outlived`) |
-| Security | `aes-256-gcm`, `keyformat=raw` | ZFS's strongest cipher, authenticated; a key of 32 random bytes rather than a passphrase stretched |
+| Security | `aes-256-gcm`, `keyformat=raw` | ZFS's strongest cipher, authenticated; a key of 32 bytes derived by HKDF rather than a passphrase ZFS stretches |
 | Security | Every unit under the baseline; what makes a pool or a dataset as root with `CAP_SYS_ADMIN` alone, the rest as a user of the moment; `zed` confined, 9.4 to 2.0 ([measurement 0088](../measurements/0088-zed-confined.md)) | Root with everything root has is the exposure the baseline exists against; a dataset made by a user of the moment is left to whoever gets its uid next, a defect of ownership and of security at once; claimed (`storage:owned`) |
 | Stability | An import unit per pool, three minutes at most, an error said at `<3>` and the unit failed | A missing pool is a broken machine, said within the boot, not a boot that hangs |
 | Stability | A degraded pool imported after ten seconds, and said | Its data is there; refusing it would take a machine down for a disk the mirror exists to lose |
@@ -840,7 +836,7 @@ What was decided:
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; each dataset of no key made `zfs create -u`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot; the ARC's unit early, after modules-load and before every pool's creation and import, `atomos-pools arc`, root with no capability, `ReadWritePaths=` OpenZFS's parameter alone; the share at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
-| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, root, keeping the sealed key before it makes a dataset `-u`, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
+| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` alone, root, making a dataset `-u` with it where none is, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
 | The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool, the runtime vault's 64 MiB, Kea's leases' 32 MiB and the threat zones' 128 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
 | The kept state (golden `office-gateway`): each place's dataset made early and mounted at its path, its root its service's, with room of its own; nothing else. `systemd --test` loads Kea's unit as one that requires and is ordered after the mount of `/var/lib/kea` (`systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it`) | Decision 0094: the place mounted before its service starts, never over nothing |
 | Each pool's four services and timers: their commands, a dynamic user, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone; their calendars, persistent and enabled; no balance | Looked after |
@@ -908,7 +904,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | `storage:encrypted/<pool>` | each dataset atomos mounts from it: `aes-256-gcm`, its key available, `raw` — or `off` | not broken |
 | `storage:key_not_on_disk/<pool>` | each encrypted dataset's `keylocation=prompt`, and no credentials of the key's unit left | a `keylocation` of a file, set and taken back |
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and runtime vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |
-| `storage:early_key_sealed/<pool>` | the property `atomos:early-key` sealed as the early unit writes it, the journal's `keylocation=prompt`, and neither the key unit's credentials nor `/run/atomos-early` left | a `keylocation` of a file, set and taken back |
+| `storage:early_key_prompted/<pool>` | each early dataset's `keylocation=prompt` -- the key derived at every start and given there -- and neither the key unit's credentials nor `/run/atomos-early` left | a `keylocation` of a file, set and taken back |
 | `storage:early_order/<pool>` | the early unit ready, then the early key loaded, then the journal's and the runtime vault's mounts, then the keyring ready, then each pool key unit started, by systemd's own timestamps | not broken: the order is the units' |
 | `storage:reserved/<pool>` | the journal's dataset's `reservation` at least a tenth of what `zpool get size` says, at most 4 GiB and at least 64 MiB, the runtime vault's at least 64 MiB and the kept state's at least 128 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
 | `storage:scrubbed_monthly`, `trimmed_weekly`, `errors_watched`, `room_watched` | the timer active | stopping it |
@@ -992,8 +988,15 @@ The acceptance tests (QEMU) create real pools:
   Setup, whose reboot may come while the pool is created: nothing fails to
   start in either start (`a_configuration_becomes_a_machine_that_starts`);
 - **`an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`**
-  boots twice: the first start makes the early key and every encrypted
-  dataset, the second opens the key the pool keeps, the same one;
+  boots twice: the first start derives the early key and makes every
+  encrypted dataset, the second derives the same key and opens them, the
+  pool keeping none -- its vault opened by its hypervisor;
+- **`early_sealed::an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start`**
+  does the same where the TPM opens the vault: the gateway, its pool
+  encrypted, the stand-in for atomos Setup sealing its unlock key once and
+  the machine started again on that seal, the early unit and the keyring
+  each opening it themselves, the early key's claims holding at both starts
+  and nothing made at the second;
 - **`a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before`**
   holds `storage:block_cloning_off`, sees `cp --reflink=always` refused,
   clones a file with cloning turned on for the moment, and after a reboot
@@ -1021,10 +1024,11 @@ exists changes nothing on the machine: its creation finds the pool and
 leaves it as it is. Growing a pool is a person's, with `zpool add` or
 `zpool attach`.
 
-**The early key** is made by the machine at its first start, however the
-vault opens: where the TPM opens it, under the passphrase the TPM keeps,
-which the early unit opens from its seal itself
-([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+**The early key** is derived by the machine at every start, the first
+included, however the vault opens: from the unlock key that opened it --
+where the TPM opens it, the one the TPM keeps, which the early unit opens
+from its seal itself
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md),
 as amended 2026-12-23).
 
 **The backup takes ZFS's snapshots** of every dataset of a pool by one `zfs
