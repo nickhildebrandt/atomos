@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A new password judged by the project's policy (decision 0270): any text
-//! is normalised and judged against the shipped list, never a panic, under
+//! is normalised and judged against the common list, never a panic, under
 //! every minimum a project may write; a password taken is in its normal
 //! form, within the lengths, holds no control character and is not on the
 //! list; and the normal form of a normal form is itself.
@@ -21,7 +21,7 @@ fn exercise(data: &[u8]) {
     let policy = Policy::of(minimum).expect("a minimum in range");
     let text = String::from_utf8_lossy(rest);
     let (account, password) = text.split_once('\n').unwrap_or(("ada", &text));
-    let list = Blocklist::shipped().expect("the shipped list reads");
+    let list = Blocklist::common().expect("the common list reads");
     let normal = normalised(password);
     let normal = normal.expose_secret();
     assert_eq!(normalised(normal).expose_secret(), normal);
