@@ -92,6 +92,9 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 atomos-template = { workspace = true }
+# A notice of the sandbox's to the build that started it, one value on its
+# line in the one quoted form, and read back (archreview R26-9).
+atomos-terminal-text = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test
 # image hands it; and the slice a test's own units run in, which the daemon
 # reads (§5d rule 28).
@@ -147,6 +150,9 @@ syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+# What a sandbox's programs say heard as the display hears it: each line
+# logged as its bytes (archreview R26-9).
+tracing-subscriber = { features = ["registry", "std"], workspace = true }
 
 [build-dependencies]
 atomos-epoch = { workspace = true }

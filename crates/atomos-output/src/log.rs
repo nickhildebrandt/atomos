@@ -67,48 +67,145 @@ impl<S: Subscriber> Layer<S> for Log {
     }
 
     fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
-        let mut text = Text::default();
-        event.record(&mut text);
+        let mut record = Record::default();
+        event.record(&mut record);
         let metadata = event.metadata();
         self.output
-            .logged(*metadata.level(), metadata.target(), &text.finished());
+            .logged(*metadata.level(), metadata.target(), &record);
     }
 }
 
-/// A line's message and its other fields, as text.
-#[derive(Default)]
-struct Text {
-    message: String,
-    fields: String,
+/// A line something logged: its message and its other fields, each as it
+/// was given -- the fields data, by their names and typed values, not text
+/// -- until the line is said ([`Record::said`]).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Record {
+    /// The message, as its bytes: a program's line need not be UTF-8.
+    message: Vec<u8>,
+    /// The other fields, in the order they were given.
+    fields: Vec<(&'static str, Value)>,
 }
 
-impl Text {
-    fn finished(self) -> String {
-        if self.fields.is_empty() {
-            self.message
-        } else if self.message.is_empty() {
-            self.fields.trim_start().to_owned()
-        } else {
-            format!("{}{}", self.message, self.fields)
+/// A field's value, as the line gave it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Value {
+    /// A text.
+    Text(String),
+    /// Bytes, which need not be UTF-8.
+    Bytes(Vec<u8>),
+    /// A signed integer.
+    Signed(i64),
+    /// An unsigned integer.
+    Unsigned(u64),
+    /// A floating-point number.
+    Float(f64),
+    /// A truth value.
+    Truth(bool),
+    /// Anything else, as its `Debug` writes it.
+    Debugged(String),
+}
+
+impl Record {
+    /// The line as the display says it: its message, and each field as
+    /// `<name>=<value>` after it, every text in it escaped by the one
+    /// escape -- the message in the form that keeps its lines, a text or
+    /// bytes a field holds quoted, and what a value's `Debug` or `Display`
+    /// wrote quoted too unless it is a word of letters, digits and
+    /// `_-.:/+@%,` alone, so that each value ends where the next field
+    /// begins. What `Debug` wrote is shown as it wrote it, its own escapes
+    /// with their backslashes.
+    pub(crate) fn said(&self) -> String {
+        let mut said = crate::escaped(&self.message);
+        for (name, value) in &self.fields {
+            if !said.is_empty() {
+                said.push(' ');
+            }
+            let bytes = value.bytes();
+            let value = match value {
+                Value::Signed(_) | Value::Unsigned(_) | Value::Float(_) | Value::Truth(_) => {
+                    crate::escaped(&bytes)
+                }
+                Value::Debugged(_) if is_a_word(&bytes) => crate::escaped(&bytes),
+                Value::Text(_) | Value::Bytes(_) | Value::Debugged(_) => {
+                    atomos_terminal_text::Foreign::new(&bytes).quoted()
+                }
+            };
+            let _ = write!(said, "{}={value}", crate::escaped(name));
         }
+        said
     }
-}
 
-impl Visit for Text {
-    fn record_str(&mut self, field: &Field, value: &str) {
+    /// A field: the message where it is named so, another field else.
+    fn field(&mut self, field: &Field, value: Value) {
         if field.name() == "message" {
-            self.message.push_str(value);
+            self.message.extend(value.bytes());
         } else {
-            let _ = write!(self.fields, " {}={value:?}", field.name());
+            self.fields.push((field.name(), value));
         }
+    }
+}
+
+/// Whether `bytes` are a word that needs no quotes to end where the next
+/// field begins: one or more letters, digits and `_-.:/+@%,`.
+fn is_a_word(bytes: &[u8]) -> bool {
+    !bytes.is_empty()
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_-.:/+@%,".contains(byte))
+}
+
+#[cfg(test)]
+impl Record {
+    /// A line of `message` alone, as a test logs one.
+    pub(crate) fn of(message: &str) -> Self {
+        Self {
+            message: message.as_bytes().to_vec(),
+            fields: Vec::new(),
+        }
+    }
+}
+
+impl Value {
+    /// The value as the bytes of its text.
+    fn bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Text(text) | Self::Debugged(text) => text.as_bytes().to_vec(),
+            Self::Bytes(bytes) => bytes.clone(),
+            Self::Signed(number) => number.to_string().into_bytes(),
+            Self::Unsigned(number) => number.to_string().into_bytes(),
+            Self::Float(number) => number.to_string().into_bytes(),
+            Self::Truth(truth) => truth.to_string().into_bytes(),
+        }
+    }
+}
+
+impl Visit for Record {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.field(field, Value::Text(value.to_owned()));
+    }
+
+    fn record_bytes(&mut self, field: &Field, value: &[u8]) {
+        self.field(field, Value::Bytes(value.to_vec()));
+    }
+
+    fn record_i64(&mut self, field: &Field, value: i64) {
+        self.field(field, Value::Signed(value));
+    }
+
+    fn record_u64(&mut self, field: &Field, value: u64) {
+        self.field(field, Value::Unsigned(value));
+    }
+
+    fn record_f64(&mut self, field: &Field, value: f64) {
+        self.field(field, Value::Float(value));
+    }
+
+    fn record_bool(&mut self, field: &Field, value: bool) {
+        self.field(field, Value::Truth(value));
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        if field.name() == "message" {
-            let _ = write!(self.message, "{value:?}");
-        } else {
-            let _ = write!(self.fields, " {}={value:?}", field.name());
-        }
+        self.field(field, Value::Debugged(format!("{value:?}")));
     }
 }
 

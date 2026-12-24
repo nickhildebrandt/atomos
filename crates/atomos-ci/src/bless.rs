@@ -391,8 +391,8 @@ pub fn bless(
     output.note(&format!("ATOMOS_BLESS=1 {}", program.said()));
     let said = program.output(RUNNING)?;
     if !said.exit.success() {
-        output.relayed(&String::from_utf8_lossy(&said.output));
-        output.relayed(&String::from_utf8_lossy(&said.errors));
+        output.relayed(&said.output);
+        output.relayed(&said.errors);
     }
     Ok((listed_since(root, &before)?, said.exit.success()))
 }

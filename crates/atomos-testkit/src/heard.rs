@@ -81,25 +81,38 @@ impl tracing::Subscriber for Heard {
     fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
 
     fn event(&self, event: &tracing::Event<'_>) {
-        use std::fmt::Write as _;
-        let mut message = String::new();
-        event.record(
-            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
-                if field.name() == "message" {
-                    let _ = write!(message, "{value:?}");
-                }
-            },
-        );
+        let mut message = Message(String::new());
+        event.record(&mut message);
         HEARD
             .lock()
             .expect("what was heard")
-            .push((*event.metadata().level(), message));
+            .push((*event.metadata().level(), message.0));
         SAID.notify_all();
     }
 
     fn enter(&self, _: &tracing::span::Id) {}
 
     fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// A line's message as text: as it was written, or -- where it was logged
+/// as its bytes, as a sandbox's programs' lines are (`atomos-output`
+/// escapes them where they are shown, §6b) -- those bytes read as text.
+struct Message(String);
+
+impl tracing::field::Visit for Message {
+    fn record_bytes(&mut self, field: &tracing::field::Field, value: &[u8]) {
+        if field.name() == "message" {
+            self.0.push_str(&String::from_utf8_lossy(value));
+        }
+    }
+
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        use std::fmt::Write as _;
+        if field.name() == "message" {
+            let _ = write!(self.0, "{value:?}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -122,6 +135,10 @@ mod tests {
             tracing::info!(step = "apt", "heard: a line from inside a span");
         }
         tracing::debug!("heard: quiet, and still heard");
+        tracing::debug!(
+            said = b"unkept".as_slice(),
+            message = b"heard: said as its bytes".as_slice()
+        );
         tracing::trace!("heard: too quiet to keep");
         let said: Vec<(tracing::Level, String)> = heard()
             .split_off(before)
@@ -139,6 +156,7 @@ mod tests {
                     tracing::Level::DEBUG,
                     "heard: quiet, and still heard".to_owned()
                 ),
+                (tracing::Level::DEBUG, "heard: said as its bytes".to_owned()),
             ]
         );
     }
