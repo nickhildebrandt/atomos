@@ -1569,6 +1569,15 @@ fn where_the_system_is(work: &Path) {
     let built = finished(&built);
     let line = command_line(&on_a_disk);
     assert!(line.contains("roothash="), "{line}");
+    // The words that harden its kernel are the ones its configuration
+    // decides, the ptrace scope's among them: with no desktop session,
+    // nobody forces a write through /proc/<pid>/mem (Q-577).
+    let words: Vec<&str> = line.split(' ').collect();
+    let configured = atomos_config::expectations::kernel_command_line(&common::config(MACHINE));
+    for word in configured {
+        assert!(words.contains(&word), "{word} is missing: {line}");
+    }
+    assert!(words.contains(&"proc_mem.force_override=never"), "{line}");
     // And its version in its signed `.osrel`, the moment of its inputs --
     // the newest date among the release files of the archive's state it was
     // built from -- never the build's clock (Q-325 and decision 0078,

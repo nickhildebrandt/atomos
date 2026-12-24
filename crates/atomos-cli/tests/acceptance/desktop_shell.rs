@@ -192,12 +192,36 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
             lines.len() >= 2,
             "the compositor did not serve both connections of {unit} in its role"
         );
+        // Its ancestors, up to the system's service manager: each in its
+        // own unit's group, so that no process of hers is one of them --
+        // what Yama's scope 1 lets a process trace (below).
+        let ancestors = as_root(
+            port,
+            root,
+            &format!(
+                "p={pid}; while :; do p=$(awk '/^PPid:/ {{print $2}}' /proc/$p/status); \
+                 [ -n \"$p\" ] || exit 1; [ \"$p\" = 1 ] && break; cat /proc/$p/cgroup; done"
+            ),
+        );
+        println!("{READ} the groups of {unit}'s ancestors below PID 1:\n{ancestors}");
+        assert!(
+            ancestors
+                .lines()
+                .all(|group| group.ends_with(&format!("/{unit}"))),
+            "a process outside {unit} is an ancestor of its program:\n{ancestors}"
+        );
     }
-    // No process of hers may reach into a part's memory to act as it
-    // (Yama's mode 2, the hardening's): the grant by unit rests on it.
+    // No process of hers may reach into a part's memory to act as it: on a
+    // machine with a desktop session Yama's scope is 1 (Q-577), under which
+    // a process attaches -- `ptrace`, `/proc/<pid>/mem`, `process_vm_readv`,
+    // `pidfd_getfd` -- only to its own descendants or to one that named it
+    // its tracer, unless it holds `CAP_SYS_PTRACE`, which none of hers
+    // does; every part is started by the system's service manager, no
+    // process of hers among its ancestors (above), and names no tracer.
+    // The grant by unit rests on it.
     let traced = as_root(port, root, "cat /proc/sys/kernel/yama/ptrace_scope");
     println!("{READ} Yama's ptrace scope: {}", traced.trim());
-    assert_eq!(traced.trim(), "2");
+    assert_eq!(traced.trim(), "1");
     // The person's own process, asked to join the panel's group: refused by
     // the kernel, the group being root's.
     let group = format!(

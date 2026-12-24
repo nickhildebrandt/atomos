@@ -195,7 +195,7 @@ use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
     ALARMS_BUS_NAME, BROWSER, CLOCKS, COMPOSITOR_WATCHDOG, CONSOLES_UNIT, CONSOLES_WORD,
-    RESCUE_UNITS, SCHEMAS,
+    PERSON_DEVICES, RESCUE_UNITS, SCHEMAS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
@@ -675,6 +675,8 @@ impl Legacy for Desktop {
         }
         // JSON, which takes no comment at all.
         systemfile::install_value(build.image, &crate::browser::policy())?;
+        // The text the claim holds the machine to, its header in it.
+        systemfile::install_value(build.image, &person_devices())?;
         for unit in units(&programs) {
             person::install(build.image, person, &unit)?;
         }
@@ -1060,12 +1062,22 @@ fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
     files
 }
 
+/// The rules that hand the person at the seat the devices of their own
+/// work (Q-575): `/dev/kvm` and a USB serial adapter.
+fn person_devices() -> SystemFile {
+    SystemFile {
+        path: PERSON_DEVICES.to_owned(),
+        contents: atomos_config::schema::desktop::person_devices(),
+        because: "the devices of the person's own work, at the seat (desktop)".to_owned(),
+    }
+}
+
 /// Every place the step of `programs` writes, the packages it installs
 /// aside.
 fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
     let mut places: Vec<Place> = files(programs)
         .into_iter()
-        .chain([crate::browser::policy()])
+        .chain([crate::browser::policy(), person_devices()])
         .map(|file| Place::path(file.path))
         .collect();
     places.extend(units(programs).iter().flat_map(person::written_by));
