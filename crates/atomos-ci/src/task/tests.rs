@@ -376,7 +376,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         "ATOMOS_CI_TIER" => Some("commit".into()),
         "ATOMOS_CI_STRICT" => Some("0".into()),
         "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
-        crate::repository::BASE => Some("develop".into()),
+        crate::base::VARIABLE => Some("develop".into()),
         _ => None,
     });
     assert_eq!(

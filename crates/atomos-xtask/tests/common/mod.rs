@@ -7,7 +7,11 @@
 
 pub(crate) mod driver;
 
+use std::path::Path;
 use std::process::Output;
+
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 /// What a run of the program came to.
 #[derive(Debug)]
@@ -35,4 +39,16 @@ impl Said {
     pub(crate) fn all(&self) -> String {
         format!("{}{}", self.output, self.errors)
     }
+}
+
+/// The commit `revision` names in the repository at `root`, in full.
+pub(crate) fn commit_of(root: &Path, revision: &str) -> String {
+    let said = Run::new("git")
+        .args(["rev-parse", "--verify", revision])
+        .current_dir(root)
+        .timeout(Timeout::Start)
+        .output()
+        .expect("git ran");
+    assert!(said.status.success(), "git rev-parse {revision}: {said:?}");
+    String::from_utf8_lossy(&said.stdout).trim().to_owned()
 }

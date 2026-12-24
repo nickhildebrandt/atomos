@@ -19,7 +19,7 @@
 //!   cannot tell apart, so that a change exact against either passes;
 //! - **a range**, named: each of its commits, against its parent;
 //! - **the block**, by default: its commits since its base
-//!   ([`crate::repository::base`]), each against its parent -- never a
+//!   ([`crate::base`]), each against its parent -- never a
 //!   commit develop already has, which was judged when it landed; a block
 //!   with no commit yet and a change in the tree has its staged change
 //!   judged against `HEAD` without a message, so that a staged drop of
@@ -28,8 +28,8 @@
 //!   `LINGUAS` changed and not staged is a finding of its own: the index
 //!   is what is judged, and what will be committed.
 //!
-//! A change Git cannot read fails: the stage never passes what it did not
-//! see.
+//! A change Git cannot read fails, and so does a block without a base:
+//! the stage never passes what it did not see.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -38,6 +38,7 @@ use std::path::Path;
 use atomos_conformance::commits::{self as rules, Changed, ListChange, PinChange, Pinned, Verdict};
 use atomos_conformance::domains::InCrate;
 
+use crate::base;
 use crate::repository::{self, Error};
 use crate::run::Outcome;
 
@@ -84,7 +85,7 @@ impl Said {
 /// The commit stage over the repository at `root`, handed `arguments` --
 /// a message's file, a range, or nothing for the block -- what it found
 /// written to `log`, and how the job came out; `named` the base the run was
-/// given ([`repository::BASE`]), none for the repository's own.
+/// given ([`base::VARIABLE`]), none for the repository's own.
 #[must_use]
 pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) -> Outcome {
     let said = judged(root, arguments, named);
@@ -158,41 +159,31 @@ fn told(root: &Path, said: &mut Said, arguments: &[&str], what: &str) -> Option<
 
 /// The block's commits since its base, or its staged change.
 fn block(root: &Path, said: &mut Said, named: Option<&str>) {
-    if revision(root, said, "HEAD").is_none() {
-        // No commit, or one Git could not look for, which is a finding.
-        if said.findings == 0 {
-            said.note("no commits yet");
-        }
-        return;
-    }
-    let base = match repository::base(root, named) {
+    let base = match base::resolved(root, named) {
         Ok(base) => base,
-        Err(error) => {
+        Err(baseless) => {
             said.fail(
                 &format!(
-                    "the block's base could not be found: {} (\u{a7}9, \u{a7}10)",
-                    atomos_error::said(&error)
+                    "the block has no base to compare with: {} (\u{a7}9, \u{a7}10)",
+                    atomos_error::said(&baseless)
                 ),
                 None,
-                "make the repository readable (git status says why) and run the stage again",
+                &baseless.remedy(),
             );
             return;
         }
     };
-    let short = short(root, &base);
-    // The root commit, where there is no last but one.
-    let range = if base == "HEAD~1" && revision(root, said, "HEAD~1").is_none() {
-        "HEAD".to_owned()
-    } else {
-        format!("{base}..HEAD")
+    let Some(range) = base.commits() else {
+        said.note("no commits yet");
+        return;
     };
+    let since = base.commit().unwrap_or("the root").to_owned();
     let Some(judged) = commits_of(root, said, &range) else {
         return;
     };
     if judged > 0 {
         said.note(&format!(
-            "{judged} commit(s) of the block, since {}, judged",
-            short.as_deref().unwrap_or("the root")
+            "{judged} commit(s) of the block, since {since}, judged"
         ));
         return;
     }
@@ -206,8 +197,7 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
     };
     if status.is_empty() {
         said.note(&format!(
-            "no commit of the block since {}, and no change",
-            short.as_deref().unwrap_or(&base)
+            "no commit of the block since {since}, and no change"
         ));
         return;
     }
@@ -256,8 +246,8 @@ fn commits_of(root: &Path, said: &mut Said, range: &str) -> Option<usize> {
                     atomos_error::said(&error)
                 ),
                 None,
-                "name a range that exists; for the tiers, a base that exists in \
-                 ATOMOS_AFFECTED_BASE",
+                "name a range that exists; for the block's, mend what Git says (git status \
+                 says more)",
             );
             return None;
         }
@@ -669,14 +659,6 @@ fn is_list(path: &str) -> bool {
     list_of(path).is_some()
 }
 
-/// The commit `name` names, short, where it names one.
-fn short(root: &Path, name: &str) -> Option<String> {
-    repository::asked(root, &["rev-parse", "--short", name], None)
-        .ok()
-        .map(|said| String::from_utf8_lossy(&said).trim().to_owned())
-        .filter(|said| !said.is_empty())
-}
-
 /// A message as the shell's `$(...)` read it: its trailing line ends
 /// gone.
 fn trimmed(message: &str) -> String {
@@ -1045,6 +1027,25 @@ mod tests {
         assert!(
             said.lines[0].starts_with("  FAIL  the commits of nowhere..HEAD could not be listed")
         );
+        // No develop and no base named: no base, never the last commit
+        // alone, which is right.
+        git(root, &["branch", "-q", "-m", "develop", "elsewhere"]);
+        let said = judged(root, &[], None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert_eq!(
+            said.lines[0],
+            "  FAIL  the block has no base to compare with: ATOMOS_AFFECTED_BASE is not set, and \
+             the repository has no branch develop to part from (\u{a7}9, \u{a7}10)"
+        );
+        assert!(said.lines[1].contains("git fetch <remote> develop:develop"));
+        // The base given: the block's three commits, the wrong one found.
+        let said = judged(root, &[], Some("elsewhere"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            text(&said).contains("3 commit(s) of the block, since "),
+            "{}",
+            text(&said)
+        );
     }
 
     /// Verifies: REQ-CI-23. Technique: partition. Oracle: specification.
@@ -1106,7 +1107,10 @@ mod tests {
         std::fs::write(root.join(".git/index"), "no index").expect("written");
         let said = judged(root, &[], None);
         assert!(
-            said.lines[0].starts_with("  FAIL  the block's base could not be found: "),
+            said.lines[0].starts_with(
+                "  FAIL  the block has no base to compare with: Git could not say where the \
+                 change begins: "
+            ),
             "{}",
             text(&said)
         );
@@ -1121,13 +1125,50 @@ mod tests {
             outcome,
             Outcome::Failed("1 finding(s) of the commit messages".to_owned())
         );
-        // A base that names no commit: its range cannot be listed.
+        // A base that names no commit: no base.
         let said = judged(root, &[], Some("nowhere"));
-        assert!(
-            said.lines[0].starts_with("  FAIL  the commits of nowhere..HEAD could not be listed"),
+        assert_eq!(
+            said.lines[0],
+            "  FAIL  the block has no base to compare with: ATOMOS_AFFECTED_BASE names nowhere, \
+             which is no commit of the repository (\u{a7}9, \u{a7}10)",
             "{}",
             text(&said)
         );
+        // A history Git cannot list once the base is found: a replacement
+        // of HEAD that names nothing, which the base, read as its commits
+        // are written, passes by.
+        let head = git(root, &["rev-parse", "HEAD"]);
+        let replaced = root.join(format!(".git/refs/replace/{head}"));
+        std::fs::create_dir_all(root.join(".git/refs/replace")).expect("made");
+        std::fs::write(&replaced, "1111111111111111111111111111111111111111\n").expect("written");
+        let said = judged(root, &[], Some("HEAD"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(&format!(
+                "  FAIL  the commits of {head}..HEAD could not be listed: "
+            )),
+            "{}",
+            text(&said)
+        );
+        std::fs::remove_file(&replaced).expect("removed");
+        // A message's file whose HEAD cannot be looked for: its commit's
+        // object corrupt, which Git says rather than name no commit.
+        let message = root.join("message");
+        std::fs::write(&message, "feat: a message\n").expect("written");
+        let object = root.join(format!(".git/objects/{}/{}", &head[..2], &head[2..]));
+        let kept = std::fs::read(&object).expect("read");
+        std::fs::remove_file(&object).expect("removed");
+        std::fs::write(&object, "not an object").expect("written");
+        let said = judged(root, &[message.to_string_lossy().into_owned()], None);
+        assert!(
+            said.lines
+                .iter()
+                .any(|line| line.starts_with("  FAIL  HEAD could not be looked for: ")),
+            "{}",
+            text(&said)
+        );
+        std::fs::remove_file(&object).expect("removed");
+        std::fs::write(&object, kept).expect("written");
         // A repository Git cannot read is no repository without commits:
         // its configuration broken, which Git refuses rather than look for
         // another repository above it.
@@ -1135,7 +1176,10 @@ mod tests {
         let said = judged(root, &[], None);
         assert_eq!(said.findings, 1, "{}", text(&said));
         assert!(
-            said.lines[0].starts_with("  FAIL  HEAD could not be looked for: "),
+            said.lines[0].starts_with(
+                "  FAIL  the block has no base to compare with: Git could not say where the \
+                 change begins: "
+            ),
             "{}",
             text(&said)
         );
