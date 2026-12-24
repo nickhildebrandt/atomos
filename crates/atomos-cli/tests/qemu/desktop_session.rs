@@ -16,7 +16,8 @@
 //! (M12.1), and its time from the kernel's start to the compositor serving
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); and a secret an app keeps that no monitor of the
-//! session bus reads (decision 0242).
+//! session bus reads (decision 0242). And a file made in the person's home
+//! found by the shell's search provider (decision 0205, roadmap M22.48).
 
 use std::path::Path;
 use std::time::Duration;
@@ -435,4 +436,25 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
             spread(&quiet)
         );
     }
+}
+
+#[test]
+fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
+    // Decision 0205 and roadmap M22.48: `ada`'s search service started by
+    // its name, as the shell's first search starts it; the home, no home
+    // dataset on this image, is refused the privileged feed (the breaker:
+    // no other mount is granted the mark of a whole file system) and is
+    // followed by the service's own marks; a file made there after the
+    // walk is found by the provider, asked on the person's session bus as
+    // the shell asks it.
+    use acceptance::alarms::a_desktop_to_log_in_to;
+    use acceptance::search::{
+        a_file_made_in_the_home_is_found_by_the_shell_s_search,
+        the_home_is_refused_the_feed_and_followed_by_its_own_marks,
+    };
+
+    let at = workspace();
+    let desktop = a_desktop_to_log_in_to(&at);
+    the_home_is_refused_the_feed_and_followed_by_its_own_marks(&desktop);
+    a_file_made_in_the_home_is_found_by_the_shell_s_search(&desktop);
 }
