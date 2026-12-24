@@ -826,14 +826,14 @@ mod tests {
         let pooled = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
                       datasets:\n      - name: srv\n        path: /srv\n";
         let with = config(&format!("hardware: [bluetooth, audio]\n{pooled}"));
-        assert_eq!(with.state_places(), [&CLOCK, &BONDS]);
+        assert_eq!(with.state_places(), [&CLOCK, &BONDS, &TIMERS]);
         assert_eq!(
             with.state_holder().map(|pool| pool.name.value.as_str()),
             Some("data")
         );
         assert_eq!(
             config(&format!("hardware: [audio]\n{pooled}")).state_places(),
-            [&CLOCK]
+            [&CLOCK, &TIMERS]
         );
     }
 
