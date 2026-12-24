@@ -14,11 +14,16 @@
 //!   length, no control character, no word of its context made into a
 //!   password, and not on the list of compromised passwords. No rule of
 //!   composition and no expiry.
-//! - [`blocklist`]: the list of compromised passwords, as every release of
-//!   atomos ships it
-//!   ([`Blocklist::shipped`](blocklist::Blocklist::shipped)): local,
-//!   offline, a fingerprint a password, read and searched without a
-//!   network.
+//! - [`blocklist`]: the lists of compromised passwords, as every release
+//!   of atomos ships them -- the common list every machine carries
+//!   ([`Blocklist::common`](blocklist::Blocklist::common)), Identity's of
+//!   the ten million most frequent
+//!   ([`Blocklist::extensive`](blocklist::Blocklist::extensive)) and
+//!   their passwords a policy of the standard can be given, the `atomos`
+//!   tool's
+//!   ([`Blocklist::extensive_standard`](blocklist::Blocklist::extensive_standard)):
+//!   local, offline, a fingerprint a password, read and searched without a
+//!   network, each in a program only where it is asked for.
 //! - [`throttle`]: the growing wait after failed attempts, an account at a
 //!   time, never a lock that lasts -- kept on the disk, so that whichever
 //!   way a person comes to the machine counts against the same account.
