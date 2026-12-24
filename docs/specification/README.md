@@ -46,6 +46,7 @@ source that owes them named in the inventory.
 | CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | -- | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
 | OUT | How another's text is shown on a terminal: its escape and its columns | `REQ-OUT-<n>` | [output.md](output.md) | `atomos-output`, `atomos-terminal-text` |
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | -- | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
+| ENGINE | The build engine: the library that plans, runs and records a build, and its readers of a moment | `REQ-ENGINE-<n>` | [engine.md](engine.md) | `atomos-engine` |
 | IMAGE | Image formats and the disk's layout | `REQ-IMAGE-<n>` | -- | `atomos-image`, `atomos-hardware` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
