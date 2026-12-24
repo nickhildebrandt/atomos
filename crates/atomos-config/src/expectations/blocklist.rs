@@ -131,7 +131,7 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
         "old filesystems a machine has no reason to mount, and whose parsers are \
          a way in for a crafted disk. squashfs is not here: the image is one. \
          Nor is udf: DVDs, Blu-ray discs and Windows' installation media are \
-         UDF, and udisks mounts it read-only alone (Q-636)",
+         UDF, and udisks, where a machine has it, mounts it read-only alone (Q-636)",
         &[
             // Not built in Debian's kernel today; listed so that it stays out
             // if it ever is.

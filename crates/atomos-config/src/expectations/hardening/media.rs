@@ -7,9 +7,44 @@
 
 use std::fmt::Write as _;
 
+use atomos_yaml::Spanned;
+
+use crate::schema::Config;
+
 /// Where udisks reads the mount options it is given beside its built-in
 /// ones: the one file of its configuration level, read at every mount.
 pub const UDISKS_MOUNT_OPTIONS: &str = "/etc/udisks2/mount_options.conf";
+
+/// The package udisks's daemon comes in, the one reader of
+/// [`UDISKS_MOUNT_OPTIONS`].
+pub const UDISKS_PACKAGE: &str = "udisks2";
+
+/// The package polkit's daemon comes in: what lets a person ask udisks for
+/// more than its own root allows.
+pub const POLKIT_PACKAGE: &str = "polkitd";
+
+/// Why no image holds udisks beside polkit's daemon (decision 0203, the
+/// coordinator's ruling of 2026-12-24): udisks asks polkit one action for a
+/// check, a repair and a label alike, so nothing but its prompt's wording
+/// could refuse the first two alone, and wording is no wall.
+pub const UDISKS_BESIDE_POLKIT: &str = "with both, a person in a seated session checks and \
+     repairs a medium through udisks as root, unconfined -- e2fsck and fsck.exfat run in \
+     udisksd's own context, and a repair writes with nothing shown first (decision 0203) -- \
+     until Files' host-access profile brings the services' own way (M22.23)";
+
+/// Where the configuration installs udisks: its package named in
+/// `packages`, the one way it enters an image -- the build refuses an image
+/// that would hold it by any other, a dependency of another package or a
+/// module's list (decision 0203). Its mount options and their claim follow
+/// this declaration, so that a machine without udisks carries no file only
+/// udisks reads.
+#[must_use]
+pub fn udisks_declared(config: &Config) -> Option<&Spanned<String>> {
+    config
+        .packages
+        .iter()
+        .find(|package| package.value == UDISKS_PACKAGE)
+}
 
 /// What udisks is given: UDF mounted read-only alone (Q-636).
 ///
@@ -25,10 +60,10 @@ pub const UDISKS_MOUNT_OPTIONS: &str = "/etc/udisks2/mount_options.conf";
 /// `signature:named`, so UDF's are laid under every signature a medium can
 /// be found as ([`UDF_SIGNATURES`]).
 ///
-/// Laid on every machine by the hardening module, as its kernel settings
-/// are, whether or not udisks is there: a package that brings it later finds
-/// its rule waiting. One text for the module that writes it and the claim
-/// that holds the machine to it, its header in it.
+/// Laid by the hardening module where udisks is: where the configuration
+/// names its package ([`udisks_declared`]), the one way it enters an image. One text
+/// for the module that writes it and the claim that holds the machine to
+/// it, its header in it.
 #[must_use]
 pub fn udisks_mount_options() -> String {
     let mut out = String::from(
