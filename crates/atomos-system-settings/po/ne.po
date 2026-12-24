@@ -94,8 +94,8 @@ msgstr ""
 msgid "System"
 msgstr "प्रणाली"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "तपाईँको प्रणाली बारेको सूचना हेर्नुहोस्"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -103,8 +103,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "मिति र समय"
 
-msgid "Change the date and time, including time zone"
-msgstr "समय क्षेत्र सहित मिति र समय परिवर्तन गर्नुहोस"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "घडी;समय क्षेत्र;स्थान;"
@@ -112,8 +112,8 @@ msgstr "घडी;समय क्षेत्र;स्थान;"
 msgid "Users"
 msgstr "प्रयोगकर्ता"
 
-msgid "Add or remove users and change your password"
-msgstr "प्रयोगकर्ता थप्नुहोस् वा हटाउनुहोस् र तपाईँको पासवर्ड परिवर्तन गर्नुहोस्"
+msgid "Your Account"
+msgstr "तपाईको खाता"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -121,8 +121,8 @@ msgstr ""
 msgid "About"
 msgstr "बारेमा"
 
-msgid "View information about your system"
-msgstr "तपाईँको प्रणाली बारेको सूचना हेर्नुहोस्"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -226,20 +226,11 @@ msgstr "जडान असफल"
 msgid "_Date &amp; Time"
 msgstr "मिति र समय"
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr "प्रयोगकर्ता"
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
 msgstr "_बारेमा"
-
-msgid "Hardware details and software versions"
-msgstr ""
 
 msgid "Software Information"
 msgstr ""

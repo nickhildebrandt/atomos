@@ -91,8 +91,8 @@ msgstr "Lasterbidea;Laneko area;Leihoa;Tamaina aldatzea;Zooma;Kontrastea;Sarrera
 msgid "System"
 msgstr "Sistema"
 
-msgid "Language and time settings, system information"
-msgstr "Hizkuntzaren eta orduaren ezarpenak, sistemaren informazioa"
+msgid "View information about your system"
+msgstr "Ikusi sistemari buruzko informazioa"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "gailua;sistema;informazioa;xehetasunak;ostalari-izena;memoria;prozesadorea;bertsioa;softwarea;eragilea;se;modeloa;hizkuntza;eskualdea;herrialdea;formatuak;zenbakiak;unitateak;erlojua;ordu-zona;data;kokalekua;urrunekoa;mahaigaina;rdp;vnc;ssh;"
@@ -100,8 +100,8 @@ msgstr "gailua;sistema;informazioa;xehetasunak;ostalari-izena;memoria;prozesador
 msgid "Date & Time"
 msgstr "Data eta ordua"
 
-msgid "Change the date and time, including time zone"
-msgstr "Aldatu data eta ordua, ordu-zona barne"
+msgid "Time zone and clock settings"
+msgstr "Ordu-zonaren eta ordulariaren ezarpenak"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Erlojua;Ordu-zona;Kokalekua;"
@@ -109,8 +109,8 @@ msgstr "Erlojua;Ordu-zona;Kokalekua;"
 msgid "Users"
 msgstr "Erabiltzaileak"
 
-msgid "Add or remove users and change your password"
-msgstr "Gehitu edo kendu erabiltzaileak eta aldatu zure pasahitza"
+msgid "Your Account"
+msgstr "Zure kontua"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Saio-hasiera;Izena;Hatz-marka;Avatarra;Logotipoa;Aurpegia;Pasahitza;Guraso-kontrolak;Mugak;Erabilera;Gaztea;Haurra;"
@@ -118,8 +118,8 @@ msgstr "Saio-hasiera;Izena;Hatz-marka;Avatarra;Logotipoa;Aurpegia;Pasahitza;Gura
 msgid "About"
 msgstr "Honi buruz"
 
-msgid "View information about your system"
-msgstr "Ikusi sistemari buruzko informazioa"
+msgid "Hardware details and software versions"
+msgstr "Hardwarearen xehetasunak eta softwarearen bertsioak"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "gailua;sistema;informazioa;ostalari-izena;memoria;prozesadorea;bertsioa;lehenetsia;aplikazioa;hobetsia;cd;dvd;usb;audioa;bideoa;diskoa;aldagarria;euskarria;auto-exekuzioa;winver;"
@@ -223,20 +223,11 @@ msgstr "Konexioak huts egin du"
 msgid "_Date &amp; Time"
 msgstr "_Data eta ordua"
 
-msgid "Time zone and clock settings"
-msgstr "Ordu-zonaren eta ordulariaren ezarpenak"
-
 msgid "_Users"
 msgstr "E_rabiltzaileak"
 
-msgid "Add and remove accounts, change password"
-msgstr "Gehitu eta kendu kontuak, aldatu pasahitza"
-
 msgid "_About"
 msgstr "Honi _buruz"
-
-msgid "Hardware details and software versions"
-msgstr "Hardwarearen xehetasunak eta softwarearen bertsioak"
 
 msgid "Software Information"
 msgstr "Softwarearen informazioa"

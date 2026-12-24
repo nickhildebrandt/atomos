@@ -92,8 +92,8 @@ msgstr "शॉर्टकट;कार्यस्थान;विंडो;आ
 msgid "System"
 msgstr "सिस्टम"
 
-msgid "Language and time settings, system information"
-msgstr "भाषा और समय सेटिंग्स, सिस्टम जानकारी"
+msgid "View information about your system"
+msgstr "अपने सिस्टम के बारे में जानकारी देखें"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "उपकरण;सिस्टम;जानकारी;विवरण;होस्टनाम;मेमोरी;प्रोसेसर;संस्करण; सॉफ्टवेयर;ऑपरेटिंग;OS;मॉडल;भाषा;क्षेत्र;देश;प्रारूप;संख्याएं;इकाइयां;घड़ी;समय क्षेत्र;तिथि;स्थान;रिमोट;डेस्कटॉप;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "उपकरण;सिस्टम;जानकारी;विवरण
 msgid "Date & Time"
 msgstr "तिथि एवं समय"
 
-msgid "Change the date and time, including time zone"
-msgstr "समय क्षेत्र सहित तिथि और समय बदलें"
+msgid "Time zone and clock settings"
+msgstr "समय क्षेत्र और घड़ी सेटिंग"
 
 msgid "Clock;Timezone;Location;"
 msgstr "घड़ी;समय क्षेत्र;स्थान;"
@@ -110,8 +110,8 @@ msgstr "घड़ी;समय क्षेत्र;स्थान;"
 msgid "Users"
 msgstr "उपयोक्ता"
 
-msgid "Add or remove users and change your password"
-msgstr "उपयोक्ताओं को जोड़ें या हटाएं और अपना पासवर्ड बदलें"
+msgid "Your Account"
+msgstr "आपका खाता"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "लॉगिन;नाम;फिंगरप्रिंट;अवतार;लोगो;चेहरा;पासवर्ड;अभिभावकीय;प्रतिबंध;प्रयोग;बच्चा;"
@@ -119,8 +119,8 @@ msgstr "लॉगिन;नाम;फिंगरप्रिंट;अवता
 msgid "About"
 msgstr "परिचय"
 
-msgid "View information about your system"
-msgstr "अपने सिस्टम के बारे में जानकारी देखें"
+msgid "Hardware details and software versions"
+msgstr "हार्डवेयर विवरण और सॉफ्टवेयर संस्करण"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -224,20 +224,11 @@ msgstr "कनेक्शन विफल"
 msgid "_Date &amp; Time"
 msgstr "तिथि &amp; समय (_D)"
 
-msgid "Time zone and clock settings"
-msgstr "समय क्षेत्र और घड़ी सेटिंग"
-
 msgid "_Users"
 msgstr "उपयोक्तानाम (_U)"
 
-msgid "Add and remove accounts, change password"
-msgstr "खाते जोड़ें और हटाएं, पासवर्ड बदलें"
-
 msgid "_About"
 msgstr "परिचय (_A)"
-
-msgid "Hardware details and software versions"
-msgstr "हार्डवेयर विवरण और सॉफ्टवेयर संस्करण"
 
 msgid "Software Information"
 msgstr "सॉफ्टवेयर जानकारी"

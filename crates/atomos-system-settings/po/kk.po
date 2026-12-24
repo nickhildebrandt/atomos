@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Жүйелік"
 
-msgid "Language and time settings, system information"
-msgstr "Тіл және уақыт баптаулары, жүйелік ақпарат"
+msgid "View information about your system"
+msgstr "Жүйеңіз туралы ақпаратты қараңыз"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;құрылғы;жүйе;ақпарат;мәліметтер;хост;жады;процессор;нұсқасы;бағдарламалық қамтама;БҚ;операциялық;ОЖ;модель;тіл;аймақ;ел;пішімдер;сандар;бірліктер;сағат;уақыт белдеуі;күн;ораласу;қашықтағы;жүмыс үстел;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Күн және уақыт"
 
-msgid "Change the date and time, including time zone"
-msgstr "Күн мен уақытты (уақыт белдеуімен қоса) өзгерту"
+msgid "Time zone and clock settings"
+msgstr "Уақыт белдеуі және сағат баптаулары"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;Сағат;Уақыт белдеуі;Орналасу;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Location;Сағат;Уақыт белдеуі;Орнал�
 msgid "Users"
 msgstr "Пайдаланушылар"
 
-msgid "Add or remove users and change your password"
-msgstr "Пайдаланушыларды қосу/өшіру және пароліңізді өзгерту"
+msgid "Your Account"
+msgstr "Сіздің тіркелгіңіз"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Логин;Аты;Саусақ ізі;Аватар;Лого;Бет;Пароль;Ата-ана;Шектеулер;Қолдану;Қолдануды шектеу;Бала;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Осы туралы"
 
-msgid "View information about your system"
-msgstr "Жүйеңіз туралы ақпаратты қараңыз"
+msgid "Hardware details and software versions"
+msgstr "Құрылғылық ақпарат және БҚ нұсқалары"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "құрылғы;жүйе;ақпарат;хост аты;жады;процессор;нұсқасы;әдепкі;қолданба;таңдаулы;cd;dvd;usb;аудио;видео;диск;алынбалы;тасушы;автожөнелту;winver;"
@@ -224,20 +224,11 @@ msgstr "Байланыс орнату сәтсіз"
 msgid "_Date &amp; Time"
 msgstr "_Күн және уақыт"
 
-msgid "Time zone and clock settings"
-msgstr "Уақыт белдеуі және сағат баптаулары"
-
 msgid "_Users"
 msgstr "_Пайдаланушылар"
 
-msgid "Add and remove accounts, change password"
-msgstr "Тіркелгілерді қосу және өшіру, парольдерді өзгерту"
-
 msgid "_About"
 msgstr "Осы тур_алы"
-
-msgid "Hardware details and software versions"
-msgstr "Құрылғылық ақпарат және БҚ нұсқалары"
 
 msgid "Software Information"
 msgstr "БҚ ақпараты"
