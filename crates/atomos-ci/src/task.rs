@@ -1956,7 +1956,13 @@ mod tests {
         let status = |plan: &plan::Plan, done: &[Done]| {
             format!(
                 "{:?}",
-                summarised(plan, done, &output, (&Said::default(), 0), directory)
+                summarised(
+                    plan,
+                    done,
+                    &output,
+                    (&Said::default(), 0, Duration::from_mins(4)),
+                    directory,
+                )
             )
         };
         let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
