@@ -342,10 +342,13 @@ impl Run {
         self
     }
 
-    /// With `input` typed on standard input, which is closed after it.
+    /// With `input` typed on standard input, which is closed after it: in a
+    /// QEMU test, each of its lines that may be a passphrase withheld from
+    /// the test's record ([`crate::evidence::TYPED_SECRET`]).
     #[must_use]
     pub fn stdin(mut self, input: impl Into<Vec<u8>>) -> Self {
         self.input = input.into();
+        crate::evidence::typed(&self.input);
         self
     }
 
