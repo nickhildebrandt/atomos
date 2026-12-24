@@ -312,7 +312,8 @@ mod tests {
         // Technique: state transitions of the cache -- empty, holding the
         // recipe, told to be fresh -- and a recipe whose build fails, through
         // the whole of `--recipes-only` but the modules and the sandbox.
-        // Oracle: docs/cli.md's `--recipes-only` and `said`'s rows.
+        // Oracle: the manual's "What a build delivers", "Its recipes alone",
+        // and `said`'s rows.
         let (directory, file) = project();
         let cache = directory.path().join("cache");
         let place = Place::File(file);

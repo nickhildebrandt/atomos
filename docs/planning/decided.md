@@ -14,7 +14,7 @@ Answered 2026-10-07 unless an entry says otherwise.
 
 **Built:** the formats `uki`, `qcow2`, `vmdk`, `vhd` and `raw`, several per build,
 written in parallel (Q-110) — [decision 0027](../decisions/0027-every-disk-from-one-layout.md) —
-and `atomos write-image` ([the CLI](../cli.md)). **Left:** `live_installer`,
+and `atomos write-image` ([the CLI](../../manual/src/reference/commands.md)). **Left:** `live_installer`,
 which waits for the installer and the live image.
 
 **Superseded in part (2026-12-09):** the live installer is the project's,
@@ -196,7 +196,7 @@ to a new vault is the updater's.
 
 ## Q-132 — How WireGuard and the exposure block are written
 
-**Superseded in part, further** (reconciliation R-52, 2026-12-20): 2a, the `exposure` block, is gone with [Q-336](../QUESTIONS.md#settled) and the reverse proxy it named (M1.6); 3a's `atomos vault wireguard` is gone with M3.5 -- the build makes a WireGuard key, and `atomos vault rotate` makes it anew ([the command](../cli.md#atomos-vault-verb-config)); a peer atomos does not build is a runtime device of the device directory ([Q-487](../QUESTIONS.md#settled)). 1a stands.
+**Superseded in part, further** (reconciliation R-52, 2026-12-20): 2a, the `exposure` block, is gone with [Q-336](../QUESTIONS.md#settled) and the reverse proxy it named (M1.6); 3a's `atomos vault wireguard` is gone with M3.5 -- the build makes a WireGuard key, and `atomos vault rotate` makes it anew ([the command](../../manual/src/concepts/trust-and-keys.md#the-vault)); a peer atomos does not build is a runtime device of the device directory ([Q-487](../QUESTIONS.md#settled)). 1a stands.
 
 **Superseded in part by Q-336 (2026-12-10):** "nothing but WireGuard is
 reached from the internet" no longer holds. The network the internet reaches
@@ -503,7 +503,7 @@ no socket, no group `atomos-admin`, no addition at run time —
 tests — [the prober](the-prober.md), [the daemon as the
 prober](../boot/testd.md#as-the-prober), the world's resolvers on the public
 network among it, `ssh-audit` from every network SSH answers on — and
-[`atomos test <image>`](../cli.md#atomos-test-file), under the ninth
+[`atomos test <image>`](../../manual/src/concepts/how-a-machine-is-tested.md), under the ninth
 exception of §15 — a trunk among the wires; `testssl.sh` against every site
 (W5); a provider dialed by PPPoE, [`atomos-provider-simulator`](../../crates/atomos-provider-simulator/src/lib.rs),
 and `atomos build --test` (Q-185).
@@ -828,11 +828,11 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **A shadow test vault** (Q-170): derived from the user's real vault plus the
   test's data — the provider's secret for the prober, among others — under a
   passphrase of the run's own. The real vault is neither changed nor used.
-  **Built for the image** ([`atomos test`](../cli.md#a-vault)): the same master
+  **Built for the image** ([`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-vault-opened-at-boot)): the same master
   key under the run's passphrase, laid over the vault the image carries,
   handed by credential or typed; **and for the prober**, which stands for the
   provider of the domain with the password or the key the copy holds
-  ([the domain's provider](../cli.md#the-domains-provider)).
+  ([the domain's provider](../../manual/src/concepts/how-a-machine-is-tested.md#the-domains-provider)).
 
 ### Time and names
 
@@ -939,9 +939,9 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   while, presses the reset button and reboots the machine cleanly, once
   every claim held, each by default where the machine depends on it and
   followed by every claim asked again on both machines; `--leave-out`
-  leaves out all or one ([disturbing it](../cli.md#disturbing-it)), and
+  leaves out all or one ([disturbing it](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)), and
   claims too: an id, a kind or a family, which neither machine asks
-  ([leaving out what it asks](../cli.md#leaving-out-what-it-asks)). A full
+  ([leaving out what it asks](../../manual/src/concepts/how-a-machine-is-tested.md#leaving-out-what-is-asked)). A full
   disk waits for Q-265.
   The cables found their first fault at once: a served network's resolver
   that did not answer again, as its address went with the carrier and dnsmasq
@@ -977,7 +977,7 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   acceptance tests and `atomos test`, forwarding IP over a second wire to the
   prober, with the ugly cases. **Built**: `atomos-provider-simulator`, the account and the
   password the image's world and the test's copy of its vault give, IP to the
-  prober and back ([`atomos test`](../cli.md#a-provider)); PAP or CHAP, the
+  prober and back ([`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-provider)); PAP or CHAP, the
   other taken where a machine asks for it; and the ugly cases — it hangs up,
   its line goes dead and comes back, and every session after the first is a
   new one with the next address. A machine is held to dialing again after
@@ -1296,10 +1296,10 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   download line too (Q-221): the line shows the bytes in words, "12.3 MiB of
   40.1 MiB", with the spinner.
 - **Every test's result as it comes**, the summary kept. **Built**: a line per
-  claim as its answer arrives ([`atomos test`](../cli.md#atomos-test-file)).
+  claim as its answer arrives ([`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md)).
 - **`atomos test <configuration>`** builds the test image itself. **Built**:
   it builds the image into the run's directory in the cache and tests the
-  image made from it ([the command](../cli.md#a-configuration)).
+  image made from it ([the command](../../manual/src/concepts/how-a-machine-is-tested.md#a-configuration)).
 - **The configuration in the working directory** (Q-222): exactly one
   `*.atomos.yaml` is taken; with none or several the command says what it
   found and asks for a name.
@@ -1324,7 +1324,7 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   **Changed** (reconciliation R-52, 2026-12-20): `passphrase` is gone with the passphrase
   ([Q-350](../QUESTIONS.md#settled), M18.25); `ca --renew` and `wireguard`
   are gone with M3.5, for `rotate`, which makes anew what the project
-  derives ([the command](../cli.md#atomos-vault-verb-config)).
+  derives ([the command](../../manual/src/concepts/trust-and-keys.md#the-vault)).
 
 ### Warnings
 
@@ -1373,7 +1373,7 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   [measurement 0060](../measurements/0060-every-port-from-every-network.md)),
   the audits of every site and SSH server, and the run's traffic captured
   and looked through for plaintext (`traffic:encrypted`,
-  [what crossed the wires](../cli.md#what-crossed-the-wires)) -- and a report
+  [what crossed the wires](../../manual/src/concepts/how-a-machine-is-tested.md#what-crossed-the-wires)) -- and a report
   for a CI
   (`--report junit`, **built** as `--report junit=<file>`);
   A2 as P-15, P-27 and P-28 changed it; A4 with P-02's and P-03's corrections.

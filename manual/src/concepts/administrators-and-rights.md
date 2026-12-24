@@ -68,6 +68,50 @@ beside `full` (which already holds them all), `full` narrowed to some
 machines, a scope that names nothing or a machine or site the project does
 not have.
 
+An administrator who holds `full` is an *owner*. Only an owner admits
+another administrator, appoints one anew, removes another and publishes a
+version.
+
+## Your administrator key
+
+Each administrator has one key of their own, an Ed25519 key in OpenSSH's
+format. It signs what they do in a project -- an admission, a version,
+an approval and, where they choose, their Git commits -- and it opens the vault
+where they are an owner.
+
+`atomos admin init` lists you in a project. Where you have no key, it makes
+one, at the path `ATOMOS_ADMIN_KEY` names or at `~/.ssh/id_atomos`, beside
+OpenSSH's own keys, under a passphrase it asks for twice. The key is yours
+for every project you administer, so whoever comes by its file -- from a
+backup, or a laptop left behind -- can try passphrases against it offline
+for as long as they like. The passphrase is therefore held to the password
+policy's standard, whatever a project sets for its users:
+
+- At least fifteen characters.
+- Not on the list of compromised passwords that each release of atomos
+  ships, and not made of the word atomos.
+- Typed in its normal form. OpenSSH reads the key too and normalises
+  nothing, so a passphrase that changes under normalisation, with
+  full-width letters or a ligature in it, would open the key in one program
+  and not in the other.
+
+Where you have a key already, `atomos admin init` asks for its passphrase
+once and makes nothing. Your entry in the project file holds your name, your
+mail address, your public key, the day the key was made and the day it
+expires, a year later.
+
+In a project with no administrator yet, you are its first: admitted by
+yourself, holding `full`, with the vault made for your key. A vault that is
+already there with no administrator listed to open it is refused. In a
+project that has administrators, your entry asks to be admitted: commit it,
+and an owner admits you with `atomos admin add`.
+
+With `--sign-commits`, `atomos admin init` also sets up the project's Git
+repository to sign every commit and tag with your key: it writes
+`gpg.format ssh`, `user.signingKey`, `commit.gpgSign` and `tag.gpgSign`
+into the repository's configuration -- for a worktree, into its
+repository's. It finds the repository before it makes anything.
+
 ## Signed when an administrator is admitted
 
 An administrator holding `full` admits another with `atomos admin add
@@ -77,9 +121,90 @@ they are external, and every right with its scope. A right edited into the
 file by hand, or copied from another entry, no longer matches its signature,
 and atomos refuses the project wherever it reads it.
 
+Before it signs anything, `atomos admin add` names the key the file lists
+for the person by its fingerprint, and you vouch for it: you type `yes` at
+the terminal or, where nobody is asked or under `--yes`, you give
+`--fingerprint` as the person reads it to you. A key that somebody swapped
+into their entry is refused there. A person who is not listed yet can be
+listed and admitted in one step, with their public key and mail address. An
+admission is refused for a key that is not an administrator's of the
+project or that has expired, and for you where you do not hold `full`.
+
 Renewing a key signs the key alone, so renewing never changes what one
 holds. An owner changes an administrator's rights with `atomos admin rights`,
-which signs the appointment anew.
+which signs the appointment anew. Gaining `full` seals the vault for their
+key as well. Losing it seals the vault under a new key without them, and
+names every entry they could read, as removing them does.
+
+## Renewing a key
+
+An administrator's key expires a year after it was made. `atomos admin
+renew` renews yours, before it expires or within the month after:
+
+- It makes a new key under the same passphrase, signs the new key's entry
+  with the old key and keeps the old one in the entry under `renewed`.
+- It signs every admission you made again, with the new key.
+- It seals the vault for the new key in place of the old. There is no
+  fingerprint to vouch for, because the key is the one just made.
+- It keeps the old key file as `<key>.previous`. Running `atomos admin
+  renew` in each other project you administer carries the new key there,
+  signed by the old one. Once every project is renewed, `atomos admin renew
+  --forget-previous` removes the old key; it is refused while this project
+  still lists it.
+- Where the repository signs commits with your key's file, it goes on doing
+  so.
+
+Everything is checked before anything is written. Each file is written
+next to itself and renamed into place, and a failure puts back what was
+written before it. A renewal cut short is finished by the next run.
+
+Past the month after the key's day, renewing is refused: another
+administrator admits you again with a new key. A key you believe stolen is
+not renewed either, because a renewal is signed by the very key that was
+stolen. Another administrator removes its holder and admits them again.
+
+`atomos validate`, `atomos build` and `atomos test` warn of a key's day
+before it comes, with their other warnings at the end. They name each
+administrator whose key expires within thirty days,
+`administrator-key-expiring`, or has expired and can still be renewed,
+`administrator-key-expired`, with the person and the day. Your own key,
+which they find by the `.pub` file beside it, gets a warning of its own, in
+capitals: `own-administrator-key-expiring`. A key past the month after its
+day is refused by them, at its `expires` line, until another administrator
+acts.
+
+## Removing an administrator
+
+`atomos admin remove` takes an administrator out of the project. An owner
+removes another administrator. You can remove yourself, without anybody
+else's key, only where you admitted nobody, did not found the project and
+signed nothing of the recovery key.
+
+Where the person who leaves held `full`, the vault is sealed under a new
+key, for those who stay and the recovery key. Everyone they admitted is
+admitted again by you, and where they were the project's first
+administrator, you become the first.
+
+Sealing the vault anew stops future reads; it does not take back what the
+person could read, and a copy of the vault they kept still opens with their
+key. So the summary names every entry, with how to change it:
+
+- **A key the project derives** is made anew with `atomos vault rotate`.
+  For the SSH host authority that is `--at-once`, never through a
+  transition; then every machine is built again, and every remaining
+  administrator runs `atomos ssh trust`.
+- **A machine's own vault passphrase** is made anew when the machine is
+  installed anew.
+- **A secret a person put in** is changed where it is used, and then put
+  in again with `atomos vault set`.
+
+A person who vouched for the recovery key may still hold its paper. They
+are removed only with `--rotate-recovery`, which replaces the recovery key
+first: shown, or written to a file, and typed back from the paper. Every
+other removal reminds you to replace the recovery key if the
+person ever saw it. What they signed of the recovery key, its replacements,
+is signed again by you, and their acknowledgements of the recovery key's
+uses leave with them.
 
 A signature cannot be taken back, though. An admission an owner removed, or
 replaced with a narrower one, is still validly signed, and anyone who can
@@ -110,6 +235,126 @@ The vault is encrypted to every administrator holding `full`, and to the
 recovery key. An administrator who holds only scoped rights is never a
 recipient: none of those rights needs a secret today. Taking `full` from
 someone seals the vault under a new key, as removing them would.
+
+Whom the vault is sealed for is the vault's to say, not the project
+file's. The file is anyone's who can write to the repository; the vault's
+recipients change only by the hand of someone who holds its key. So
+`atomos admin add`, `remove`, `renew` and `recovery-key` compare the two
+before they change anything: the administrators the file admits and its
+recovery key on one side, the keys the vault is sealed for on the other. An
+administrator the vault is not sealed for, or a key the vault is sealed for
+that the file does not admit, is refused and named with its fingerprint. A
+list changed behind the vault's back is never signed, and the vault is never
+sealed for it. `atomos admin remove` seals the vault anew for the vault's
+own recipients, without the one who leaves, the recovery key among them.
+
+## The recovery key
+
+Every project has one recovery key. It is the way back in when no
+administrator is left: when the only owner's laptop is wiped, or the last
+owner leaves without handing over.
+
+`atomos init` makes it with the project, and `atomos admin recovery-key`
+makes one for a project that has none. Its 27 words are shown once, in
+nine numbered rows of three under the title "PROJECT RECOVERY KEY", or
+written to a file that must not exist yet, and atomos keeps it nowhere
+else: not in the vault and not in the project. Write the words on paper by
+hand, word by word as numbered, and keep the paper where you keep other
+documents that must not be lost. Then type them back from the paper: only
+once they match is the key derived, for the scope its block records, the
+project's name that day. An administrator vouches for it with their key,
+and the vault is sealed for it as well. A mistake typed back names its
+place, never a word; nothing typed, or a third mistake, ends the command
+with nothing made. If the project file or the vault cannot be written, the
+file is removed again and both are put back as they were.
+
+`atomos admin recovery-key --blank-sheet <file>` writes a blank sheet for
+the words to a file that must not exist yet -- the title and 27 numbered
+boxes, no word -- for any printer, and does nothing else. The words go in
+by hand, never through a printer, as a printer's spool keeps what it
+prints. Nobody and no window will ask you for them: to recover, an
+administrator types them into `atomos admin add --recovery` on their own
+computer.
+
+### Admitting an administrator with it
+
+Where no administrator is left to admit anyone, `atomos admin add
+--recovery` admits one with the recovery key. You type its 27 words as the
+paper shows them, on one line or several, in upper or lower case, with the
+rows' numbers or without; each word is known by its first four letters. A
+word that is none is refused at its place. One word miscopied is corrected
+and said -- "word 14 is probably 'alarm'; correct your paper too" -- and
+two are refused by the check words. The words can be read from a file
+instead, with `--recovery-key-file`. Words that are not the project's
+recovery key are refused: a code of another kind, or the key of another
+project, as the key is derived for the scope its block records. The
+person's key is vouched for by its fingerprint, as for any
+admission. The recovery key then signs their entry and appointment, which
+then say `admitted.by: recovery`. The vault is opened with the recovery
+key, without any administrator's key, and sealed for the new administrator
+too where they hold `full`.
+
+### Every use is said
+
+Each use is recorded in the project file under `recovery.used`, signed by
+the recovery key and naming the admission by its digest. `atomos
+validate`, `atomos build` and `atomos test` say it, with their other
+warnings at the end, as `recovery-key-used`, until another administrator
+acknowledges it with `atomos admin recovery-key --acknowledge <name>
+--because <why>`. That signs the use and the reason, on one line, under the
+use's `acknowledged`.
+
+The warning cannot be silenced like other warnings. An entry in the
+`acknowledge` block would silence the next use too, before anyone read it,
+and a line written by hand in the file is anyone's. The acknowledgement is
+refused where the use admitted you, or where your own admission leads back
+through that use or through another use that nobody acknowledged: nobody
+vouches for their own admission, directly or by way of another. Where
+nobody can acknowledge it, the use stays said, and says why. An
+acknowledgement is its administrator's word: when they are removed, it
+leaves with them, and the use is said again.
+
+### Replacing it
+
+`atomos admin recovery-key --rotate` replaces the recovery key, for example
+where the old paper may have been seen:
+
+- You vouch for the new key with yours.
+- The old key is kept under `recovery.rotated`, with the day, your name,
+  how many uses stood and your signature over the old key, the new key and
+  those uses. What the old key signed counts only where the replacement
+  covers it.
+- The vault is sealed anew, under a new key, for the administrators and
+  the new recovery key.
+- The summary names every entry of the vault with how to make it anew,
+  because whoever saw the old paper could open the vault.
+
+## Approving what the velocity brake holds
+
+[The velocity brake](the-velocity-brake.md) holds back a publication that
+goes too far or needs a second pair of eyes, and `atomos approve` releases
+it with an administrator's signature. What an administrator signs there,
+and when a signature counts:
+
+- **Every act is shown before anything is signed**: the version
+  published, each administrator added or removed, each limit raised. Without
+  `--yes`, you are asked to type `yes` once every act was shown. The
+  approval names the project, the reason and, for each publication, its
+  signer and every act it makes.
+- **The approval lies beside the version it approves**, as
+  `approval.<SHA-256>` in the versions kept of the machine, beside its keys.
+  `atomos publish` hands it to the machine when the machine asks for it.
+- **The second signature confirms, it does not change.** A second
+  administrator runs the same command without a reason of their own, is
+  shown the acts the first signed, counted again, and then signs the
+  first's reason. An approval that names other acts than the publications make
+  now, or another reason, is refused.
+- **The same key twice is one pair of eyes**, and refused. A key the
+  project does not admit, or one that is not valid today, signs nothing.
+- **Nothing waits.** An approval is complete the moment its last signature
+  is made. A publication that was held back is then put in place, with the
+  approval beside it, for `atomos publish` to push, and the project's record
+  of what was published names the acts approved and by whom.
 
 ## External administrators
 
@@ -145,4 +390,6 @@ contract needs, and let their key expire when the contract ends.
 ## Related
 
 - [Trust and keys](trust-and-keys.md)
+- [The velocity brake](the-velocity-brake.md)
+- [Projects, machines and settings](projects-machines-and-settings.md)
 - [Manage administrators and the recovery key](../guides/users/manage-administrators.md)

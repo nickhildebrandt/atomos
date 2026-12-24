@@ -594,7 +594,7 @@ consoles too only after a red one. It holds
   harness's machines', and any serial log in the workspace, among them
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
-  [the command's](cli.md#its-machines-consoles)), passed or failed;
+  [the command's](../manual/src/concepts/how-a-machine-is-tested.md#the-machines-consoles)), passed or failed;
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
@@ -671,7 +671,7 @@ the cache and a command. Each version first builds each project once from an
 empty cache, its **seed**: that run fetches everything, and its time is said,
 never judged. The seed also writes the project's lock list, and every
 measured build takes it and nothing beyond it
-([`--locked`](cli.md#taken-from-the-lock-list)); where the two versions'
+([`--locked`](../manual/src/concepts/debian-underneath.md#the-lock-list)); where the two versions'
 lock lists pin different states of the archive -- which the bench's archive
 now keeps from happening -- the project is not compared. Every measured run
 then starts from a copy of part of the seed, by the places [the
@@ -737,7 +737,7 @@ entry to a row of the roadmap that is not done and turns red once it is,
 so that the entry cannot outlive its reason.
 
 **Each run** is the version's `atomos` started in its project, as a person
-starts it, with `ATOMOS_TIMINGS` naming its [timeline](cli.md#its-timeline):
+starts it, with `ATOMOS_TIMINGS` naming its [timeline](../manual/src/concepts/how-atomos-speaks.md#the-timeline):
 
 - its wall time;
 - its processor time, user and system, of the program and of every program
@@ -754,7 +754,7 @@ starts it, with `ATOMOS_TIMINGS` naming its [timeline](cli.md#its-timeline):
   `pack`, `boot` (the initramfs and the unified kernel image), `sign` (the
   signing, inside `boot` and the recipes' steps), `output`, `record`,
   `cache`; a test's `prober`, `start`, `asked-inside`, `asked-outside`
-  and the rest ([its timeline](cli.md#its-timeline)); a version from
+  and the rest ([its timeline](../manual/src/concepts/how-atomos-speaks.md#the-timeline)); a version from
   before the timeline has none, and its whole times are compared all the
   same.
 

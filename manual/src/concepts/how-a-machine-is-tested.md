@@ -1,0 +1,825 @@
+---
+type: explanation
+area: testing
+---
+
+# How a machine is tested
+
+`atomos test` boots an image in a virtual machine and asks it every claim it
+carries: the claims its configuration implies, which `atomos validate
+--expectations` lists, and the tests the project adds of its own. Around the
+image it stands up the world the image expects -- a second machine on every
+one of its networks, and where the image needs them, a provider, an access
+point and the provider of its domain. Once every claim held, it disturbs the
+machine as the world it runs in does, and then boots it again to break each
+claim, to show that each could have failed. This page explains how that
+world is set up, what is asked from where and what a run proves.
+
+Each claim is asked by the test daemon inside the image, by the prober
+beside it or by the run itself, as [expectations and
+claims](expectations-and-claims.md#who-asks-each-claim) explains. Each
+comes out held, failed, not asked or not built, and a claim that failed
+fails the command, which exits with 1.
+
+## What you can test
+
+`atomos test` takes an image or a configuration. It tells the two apart by
+what the file is, never by its name: a configuration is text, and every
+image has a zero byte among its first bytes.
+
+An image is any file a build or the installer wrote, on this machine or
+another: the unified kernel image a build wrote, or a virtual machine's raw
+disk in either sector size. A VMDK descriptor holds no disk, so it is
+refused, and the refusal says to give the raw file it names instead. A
+disk's format is what the file holds, never what its name ends in.
+
+Every image is held to the build record beside it, `<image>.manifest.json`:
+the one its build writes, or the one `atomos install` lays beside a disk
+that is a file. The record says which libraries the test's daemon is
+linked against. An image with no record beside it is refused, and so is
+one whose record says the image keeps no package of one of them.
+
+What is asked travels in the image. Its unified kernel image carries the
+claims, its networks and what it expects of the world in sections of their
+own, and a disk's unified kernel image is read off its EFI System
+Partition. **Nothing is written to the image**: a disk is booted beneath a
+snapshot that QEMU throws away, and a unified kernel image is booted from a
+disk the test lays out around it.
+
+### A configuration
+
+A configuration is built first, as `atomos build` builds it, with its route,
+its summary and its keys. The build writes into the run's own directory in
+the cache rather than beside the configuration, and the test boots the first
+file it wrote. Every file the build wrote is in that directory, so every
+claim that the build wrote a file holds. Nothing is placed beside the
+configuration: the image is removed with the run's other files when the test
+passed, and kept with them when it failed.
+
+### A project
+
+A test of a project builds each machine once, and asks for the passphrase
+of your administrator key once for all of them. Then it tests each machine
+**with the other machines booted beside it**:
+
+- On each network that another machine is on, a switch of the test's own
+  joins that machine's card, the card of the machine under test and the
+  prober's.
+- On a network that another machine runs, the prober does not stand for
+  it. The machine under test takes its address from that machine. The
+  prober takes an address there too, finds the machine under test by its
+  name, and stands for nothing that machine provides.
+- On a network that another machine reaches the internet by, the prober
+  stands as the world behind it, with that machine's resolvers and clocks.
+  A desk asks its names and its time through the router it goes out by, as
+  it does in the office, and the world serves the pages the project's
+  tests ask it for, as they are to be answered.
+
+Each machine beside another is booted as its own test boots it, from the
+image made for its test. Each machine's test is shown as a test of one
+machine, under its own file's name. The builds are kept until the last test
+is done, and a failure of one machine does not keep the others from being
+tested. The cache is collected once, when the command ends, as a build of
+the project collects it.
+
+A test of one machine of the project, by its name or by its file, tests
+that machine alone, with the other machines built and booted beside it as
+in the project's test: what it asks of them is there to be asked, such as a
+router's time over NTS, by its name and its certificate, and the project's
+own tests.
+
+A class, a machine with `instances: many`, is tested as a sample of two:
+another device of the same image is booted before the one under test, so
+that two devices of one class that get in each other's way, with the same
+address or the same name, fail the second device's claims. This holds only
+where a machine of the project runs every network the device is on;
+elsewhere the test says that it boots one.
+
+### A test's files and request bodies
+
+Some of the project's own tests need content from the project: a request's
+`body`, or the `files` a test places on the machine. The test reads each
+from the build machine before anything boots, relative to the file that
+names the test: the machine's file, or the project file for a test the
+project file holds.
+
+- **A request's body** must be a regular file of a mebibyte at most. It is
+  refused by its size before it is read, and a link is not followed. A file
+  that does not meet this fails the run before anything boots, naming the
+  test and the file. The body is handed to the prober with its claims and
+  is never put into the image, which carries its claims wherever it goes.
+- **A test's files** are each shown as a note of the machine, with the
+  mode, the owner and the source of each. They go into the test's layer
+  alone, below the test daemon's directory. The daemon copies each into
+  place just before it asks its test, and removes it after. The image that
+  ships holds none of them.
+
+An image made for a test with such files is the run's own. It is written
+only into the run's directory, which only you can read, and never kept in
+the cache, because a file a test places may be one of the project's
+secrets.
+
+An image tested on its own, without its project, has no project to read
+them from. A test with a request body is then not asked, and the summary
+counts it among the claims nobody asked. A test that places files is
+failed by the daemon, which says why, and the run names each file it
+could not hand to the test and tells you to test the project rather than
+its image. `atomos build --test` reads both as `atomos test` does.
+
+## The image made for a test
+
+What boots is not the image that ships but **the image made from it for a
+test**. Its stub, its kernel and its root file system are the image's as
+they are. Its kernel command line adds the serial console, the journal on
+that console and a rescue shell. After the image's own archive comes an
+archive of the test's parts, which `atomos-init` lays over the root: the
+test daemon, the claims it reads and its unit.
+
+The image made for a test is kept in the cache, under `tests/`, named by the
+SHA-256 of the image and the daemon's, and made again only when it is not
+there. It is never placed beside the image. It is kept for as long as the
+image it was made from is there, and collected like anything else in the
+cache once it is not: see [the build cache](the-build-cache.md).
+
+**A disk image is started from its own disk**, the one disk the machine
+has, as if installed. Beneath it lies a qcow2 overlay in the run's
+directory. The overlay holds the EFI System Partition written again: every
+file as it was, the image made for a test under the name the version has
+there, its boot counter and the list of its pools' members that the test
+uses. The partition table, both system slots and the pools' partitions are
+read from the image, which QEMU opens read-only. So the firmware names the
+EFI System Partition of the disk the system slot is on, as `atomos-init`
+requires, and systemd-boot starts, counts and blesses the version as it
+does on the machine.
+
+**A unified kernel image is started from a disk the test writes around
+it**, its system in the first slot, and a virtual machine's pools as
+partitions of that disk, as the installer lays them out.
+
+## The virtual machine
+
+The machine under test gets the hardware its image expects:
+
+- **A card on each socket its bindings look for**, by the hardware address
+  a network is bound to or by the PCI slot, with every network the socket
+  carries on it, tagged as the image expects.
+- **The memory it needs to boot and run**: the minimum its build's record
+  says, which the machine holds its hardware to -- three times the size of
+  its unified kernel image, the rest of the machine and each part it
+  carries, as [How a configuration is
+  checked](how-a-configuration-is-checked.md#what-the-image-needs)
+  explains. A disk, which carries no record, is given three times its
+  unified kernel image and the rest of the machine, the system read from
+  its slot. A machine held to a hardware floor higher than that, such as the one
+  that runs the atomos Management Plane, gets that floor's memory, and a
+  blank NVMe disk of the floor's size beside its own.
+  `--memory` sets another amount.
+- **The processor of the build machine**, with KVM.
+- **A display adapter** for a machine that shows something on its screen,
+  such as a kiosk or a desktop, so that its claims about the screen are
+  asked of a machine that has one. Every other machine starts without one.
+- **A TPM**, from swtpm, manufactured as a PC's TPM is.
+- **A disk of the test's own** for a file system the image mounts by its
+  label or its UUID.
+
+A network that a virtual machine cannot wire the way the image expects is
+refused before anything starts, and the refusal names the network:
+
+- A network bound to no socket, whose card the image would not know
+- A network bound to a slot that is not on the first bus
+- A network on a bond
+- Two networks that both arrive untagged on one socket
+
+A test needs QEMU, Debian's OVMF firmware, KVM, swtpm and the
+`swtpm_setup` program of swtpm-tools. It says what is missing before it builds
+anything.
+
+## Under Secure Boot
+
+Every machine a test starts -- the one under test, each machine of its
+project beside it and the prober -- starts under Secure Boot, enforced. It
+runs Debian's OVMF firmware built for Secure Boot, on QEMU's Q35 machine,
+from firmware variables atomos writes itself, with the machine's signature
+database certificate as its Platform Key, its key exchange key and its
+signature database. So the machine starts as on hardware that trusts its
+project's key. Its kernel enforces module signatures, and loads the modules
+its build signed: an image with ZFS loads its ZFS module, and what its pools
+do is asked. The test says so before it boots.
+
+- **A machine whose keys hold no signature database key is refused** before
+  anything is built. The refusal says that `secure-boot-db.key` and
+  `secure-boot-db.crt` belong in its keys directory. An image tested
+  without `--keys`, or without the certificate in that directory, is
+  refused too.
+- **The test reads the certificate alone, never the key.** It holds the boot
+  loader the image starts by to that certificate before anything boots, and
+  refuses one signed by another key, which the firmware would never start.
+- **The image made for a test is never signed with the project's key.** It
+  carries a rescue shell and a daemon that runs what it is asked, and every
+  machine that trusts the project's key would start it. It is signed with a
+  key of the run's own, made in memory and gone with the run, which the
+  firmware's signature database holds beside the project's certificate and
+  which nothing else trusts.
+- **The prober has keys of its own**, never the project's: its firmware
+  enrols its own certificate, which signed its systemd-boot, and a run key
+  of its own signs the image made for its test.
+
+An image that was made for a test already is started as it is, and boots
+only where its build signed it.
+
+## The prober
+
+The prober stands at the other end of every wire, for whatever the image
+expects there: the DHCP server where the image takes an address, a client
+where it hands addresses out, the world's resolvers on its public network.
+A wire is a Unix socket in a directory that only the user who runs the
+command can open.
+
+The prober is a machine atomos builds too. Its configuration is compiled
+into `atomos`, and the first test builds it into `prober/` under the cache,
+on a route of its own before the test's. It has a cache of its own there,
+`prober/cache`, which shares its downloads with the main cache. Its steps
+are never a machine's, so a machine built from nothing still finds the
+prober built, and several caches can share one `prober/`. A second test that
+needs the prober while the first is building it waits, and says so.
+
+**The prober is built from a lock list of its own**,
+`prober/prober.atomos.lock`, which its first build writes and every later
+build takes, as a project's lock list is taken: the archive's state and
+every package it installs, resolved once. A new publication of Debian's
+archive therefore leaves its steps in the cache and the test's inputs as
+they were. A new version of atomos that brings another prober removes the
+lock list with the configuration it writes anew, and the prober's next
+build resolves it against the archive as it is then. Removing the file does
+the same.
+
+The prober is started as the image is: from the image made from it for a
+test, with the daemon that asks laid over it.
+
+### What the keys directory hands the prober
+
+The prober asks some claims as one of the image's own clients would. It
+takes what it needs from the machine's keys directory:
+
+- `ca-root.crt`, the root of the project's internal certificate authority,
+  by which the prober asks every server of that authority, as a device given
+  the root does.
+- The files the build wrote there for the machine's WireGuard devices,
+  `wireguard/<peer>/<network>.conf`, as which the prober joins.
+- The SSH keys the build made for the machine's accounts, `ssh-<account>`,
+  with which the prober logs in.
+
+Without them those claims are not asked, and the summary says why.
+
+`--peer` gives the prober a device's own WireGuard file to stand on that
+network as, instead of the test's own device there. Its key has to be the
+one the image lets in for that device, at the address it lets it in at, or
+the test is refused before anything boots. The keys directory then need not
+hold anything for that network.
+
+## The world the test stands up
+
+Beyond the prober, the test stands in for each part of the world the image
+depends on. Each reads what it needs from the configuration the image
+carries.
+
+### A vault opened at boot
+
+An image whose vault opens at boot, by its hypervisor or by a person at its
+console, is tested with a copy of its vault. The test opens the vault the
+image was built with -- the one beside the configuration, or the one
+`--vault` names for an image -- with its passphrase, asked for once, or
+read from standard input under `--yes`. It seals the copy again under a
+passphrase of the run's own. The master key stays the same, so the copy
+holds the same entries and the same key the machine's runtime vault is
+wrapped with, under another wrapping.
+
+The copy is laid over the vault the image carries, in the test's archive.
+The machine is handed the run's passphrase as its hypervisor would hand it
+the operator's: as the credential `atomos.vault`, from a file only you can
+read and never on QEMU's command line, which every user of the build machine
+can read. Or the passphrase is typed at its console each time the machine
+asks. Which of the two the image expects, it carries in what it expects of
+the world.
+
+Your vault is neither changed nor handed to anything, and its passphrase
+goes nowhere. An image made with a copy of the vault is the run's own, and
+is not kept in the cache.
+
+### A provider
+
+A network the image dials by PPPoE is tested with a provider in front of it,
+which the test stands on that network's wire. The provider lets in the
+account the image's configuration names, with the password the vault holds
+for it, and nothing else. It reads the password from the test's copy of the
+vault, so it needs the vault as [a vault opened at
+boot](#a-vault-opened-at-boot) does. It carries what the session carries to
+the prober, which stands beyond it as the world and its name server.
+
+The provider first offers EAP-MD5, which every image must decline, as an
+atomos machine always refuses EAP and MS-CHAPv1. An image that agrees never gets its
+session, and the provider says so. Then the provider asks for the password
+by PAP where the image asks for that, and by CHAP otherwise, as a provider's
+access concentrator takes either.
+
+What the provider saw is kept beside what both machines said when a claim
+does not hold. A network that dials on a wire it shares with another network
+is refused: the provider stands on a wire of its own.
+
+### A WLAN
+
+A network the image joins over the air is tested through an access point
+that the test runs inside the machine, as an access point is on a network:
+a bridge from the air to a wire of its own, on whose other end the prober
+stands as on any wire. The air is the kernel's `mac80211_hwsim`:
+
+- The machine's radio is a simulated one, bound to the network as the image
+  ships, with the hardware address the network names.
+- The access point's radio is the next simulated radio. It is moved, with
+  the card of the access point's wire, into a network namespace of its own,
+  so that the machine reaches the world through the air alone.
+
+The access point broadcasts the name the image's configuration gives the
+network, and lets in with the passphrase the vault holds for it. It reads
+the passphrase from the test's copy of the vault, so it needs the vault as
+[a vault opened at boot](#a-vault-opened-at-boot) does, and the test hands
+it to the machine's daemon in a file only root can read.
+
+A WLAN bound by its radio's slot, or bound to nothing, is refused, as a wire
+is: a simulated radio sits in no slot. Bind the network by its hardware
+address to test it.
+
+### The domain's provider
+
+An image that keeps its domain up to date with a dynamic DNS provider
+(`dyndns`) is tested with the prober as that provider, on the side of the
+public network, where it is asked as the image's configuration names it:
+
+- The dyndns2 update and `address_from` over HTTPS, under a certificate of
+  the test world's own authority, which only the image made for a test is
+  told to trust
+- The zone's primary server, for an RFC 2136 update
+
+The provider takes an update made with the password or the key the vault
+holds for the image, read from the test's copy of the vault as [a
+provider's](#a-provider) password is, and nothing else. The claim
+`dyndns:kept` asks it for the domain, and expects the image's address as
+the world sees it, and nothing else.
+
+An image whose vault the test does not open, because it was made for a test
+already, is refused: the provider would stand for nobody. An image whose
+vault a TPM opens is opened by the test's stand-in for atomos Setup.
+
+## The project's own tests
+
+The tests a project writes of its own are asked as the claims atomos
+derives are, with one difference: **each is asked once**. A test asked from
+inside, such as one that reads a unit's journal, is answered by the test
+daemon. The tests the daemon leaves to the prober -- a port, a route, an
+echo, a name, a page, a certificate, the time, an address -- are asked in a
+step of their own, once both machines have answered: that is when the
+machine has come up. A page is asked with its method and its body, or held
+to a node of its JSON answer, and a certificate is held to its horizon too.
+
+## What a run says
+
+The run first says how many claims the machines answer, which it knows
+before anything boots, because the claims are derived when the image is
+built. Then each answer is a line of its own as it arrives, under the step
+that waits for it:
+
+- `✓` for a claim that holds
+- `✗` and why, for one that does not
+- `-` and why, for one about what is not built yet
+
+Each line names the declaration the claim came from, and how many of how
+many it is. On a terminal a long line wraps where the terminal ends, its
+later lines under its first, and nothing of it is cut.
+
+A summary ends the test. It names the image, says from where it was asked --
+from inside, by its daemon, and from each of its networks -- and counts the
+claims, those that held, failed, were not asked and are about what is not
+built. It lists again every claim that did not hold, with what was found and
+the declaration it came from: the field and the line of the
+configuration. The command then exits with 1, and says where what both machines
+printed on their serial consoles is kept: under `test/` in the cache. When
+nothing fails, that is removed.
+
+With `--report`, the whole of the run is written for a continuous
+integration service or an agent to read, whether the test passed or not:
+see [the test record and its reports](the-test-record.md). With
+`--coverage`, the run is [a coverage run](#a-coverage-run): the code of the
+machine's own services is measured as its tests ask them.
+
+## Disturbing the machine
+
+Once every claim held, the machine is disturbed, as the world it runs in
+disturbs it. Each disturbance is done only where the machine depends on
+what it disturbs:
+
+| Disturbance | What is done | To which machine |
+| --- | --- | --- |
+| `time` | The long run: the machine is left to itself for 45 minutes of the build machine's time, which is some eight hours of its own; then every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
+| `delay` | Every frame on every wired segment it is on is held 75 ms and up to 50 ms more while every claim is asked; then the links are cleared and every claim is asked again (see [a degraded link](#a-degraded-link)) | A machine on a wire; its WLANs are not degraded |
+| `loss` | Every frame on every wired segment it is on is lost with a chance of one in a hundred while every claim is asked; then the links are cleared and every claim is asked again | A machine on a wire; its WLANs are not degraded |
+| `cables` | Every cable is pulled out, and plugged back after ten seconds | Every machine |
+| `provider` | Every provider it dials hangs up, and its line stays dead for 45 seconds, longer than the machine's keepalive takes to notice, before it is back | A machine that dials PPPoE |
+| `air` | The access point of every WLAN it joins is off the air for a minute, nothing broadcast and nothing joined, and then on the air again | A machine that joins a WLAN |
+| `uplink` | The cable of its first uplink is pulled out (see [losing an uplink](#losing-an-uplink)) | A machine with several uplinks, each on a socket of its own, that forwards to the world's resolvers |
+| `dhcp` | The DHCP server of every network it joins by DHCP is gone for a minute and a half, longer than the prober's one-minute lease, and comes back with the leases it kept | A machine that joins a network by DHCP |
+| `dns` | The world's resolvers, and the one each such network names, are gone for half a minute, and come back | A machine that joins a network by DHCP or PPPoE |
+| `disk` | Each place it writes to is filled until a write is refused, held full for five seconds and emptied (see [a full disk](#a-full-disk)) | Every machine |
+| `reset` | Its reset button is pressed: it starts again at once and nothing shuts down, as a machine that lost its power for a moment | Every machine |
+| `reboot` | A clean reboot, as an operator restarts it | Every machine |
+
+After each disturbance both machines answer every claim again: the image's
+daemon in a round of its own, or in the first round of the boot after a
+reset or a reboot; the prober in its round; and the project's own tests
+once more. **Every claim that held before has to hold again, within five
+minutes.** The disturbances have a route of their own, a step each, and a
+summary of their own.
+
+A claim that does not hold again fails the command, named with the line it
+came from and what was done before it. A machine whose claims did not all
+hold the first time is not disturbed: it fails as it is. Every disturbance
+runs unless you leave it out: see [leaving out what is
+asked](#leaving-out-what-is-asked).
+
+A machine that dials its provider dials again after a reset or a reboot,
+and a provider hands a session dialed again the next address, as providers
+do. The test reads where the session now is from the provider it stands up,
+and tells the prober, so that the world asks the machine there, holds the
+record the machine keeps with its domain's provider to the new address, and
+each device that joins from the internet sends to it, as a device that
+reaches the machine by its name looks the name up again.
+
+### Losing an uplink
+
+With the cable of its first uplink pulled out, the machine is asked once a
+second which uplink reaches the world's resolver, by a TCP handshake with
+the resolver in which nothing is said, until it is the next uplink. That
+has to happen within 30 seconds. Where the machine is an end of a link
+between sites, the link's echo is then asked until it holds over the next
+uplink, within a minute. With the cable plugged back, the machine is asked
+until the first uplink reaches the resolver again, within a minute. How long
+each took is shown beside the summary's row.
+
+### A full disk
+
+The `disk` disturbance fills the root's writable layer first, and then
+every pool: through the first dataset the configuration declares in it, or
+where it declares none, through a dataset of the daemon's own made for it
+and destroyed after. Each place is filled as root, with data that does not
+compress, until a write is refused; held full for five seconds; and emptied.
+These are the places the machine writes to; the EFI System Partition and
+the datasets atomos reserves for itself are never filled.
+
+A place that cannot be filled, or is not full within five minutes, fails the
+disturbance, and so does a pool the configuration declares that the daemon
+said nothing of. The summary names each place filled.
+
+### A degraded link
+
+Every wire the machine is on runs through a switch of the test's own: a
+segment of it where other machines of the project share the network, one
+of two ports where only the prober is beside the machine, and a port
+patched into the provider's end where a provider stands on the network.
+`delay` and `loss` degrade the links of all of them at once, inside that
+switch, with no `tc netem` and no other program of the build machine's.
+
+Every claim of both machines, the project's own tests among them, is asked
+**while** the links are degraded, as after any other disturbance. Then the
+links are cleared, and every claim is asked again. A claim that held before
+has to hold meanwhile, and again. Both machines are asked side by side, as
+in the first round: the image's daemon answers what it reads of the machine
+while the prober asks across its wires, so a round lasts as long as the
+longer of the two, the prober's.
+
+A WLAN the machine joins is not degraded: its air runs through no switch of
+the test's, so what the machine says of its WLANs is asked over a clear
+link.
+
+Each profile is a published one, at the bound a conforming network may
+reach: degraded, and still usable.
+
+| Disturbance | Profile | Source |
+| --- | --- | --- |
+| `delay` | Each frame held 75 ms and up to 50 ms more: a mean of 100 ms and a variation of 50 ms at the most, for each segment and direction | ITU-T Y.1541 (12/2011), table 1, class 0, for real-time, jitter-sensitive, highly interactive traffic: a mean transfer delay of 100 ms at the most, and a delay variation of 50 ms |
+| `loss` | Each frame lost with a chance of one in a hundred, independently of the others | 3GPP TS 23.203, table 6.1.7, QCI 1, for conversational voice, the standardised class that tolerates the most loss: a packet error loss rate of one in a hundred |
+
+Y.1541's own loss ratio, one in a thousand in every bounded class, would
+lose only a few frames in a round of claims and test little, so the loss is
+the 3GPP class's.
+
+**The delay follows a course in time**, as a real link's queue makes it,
+rather than a draw for each frame. A delay between 75 and 125 ms is drawn
+afresh every 50 ms, and followed in a straight line from one draw to the
+next. So the delay never falls faster than time passes, and a port's frames
+leave in the order they came. Real links rarely reorder frames, and TCP
+takes a reordering for a loss. A separate draw for each frame cannot do
+both: kept in order, a frame waits behind the longest draw of the frames
+just before it, and a stream of frames is held longer than the profile
+allows.
+
+**Each loss is drawn for its frame alone.** The draws are SplitMix64's,
+each port's sequence seeded from the system's randomness, so that no
+machine under test can know which of its frames are lost.
+
+The profiles are each segment's. A test asked across two segments the
+machine is on -- through a router, from one of its networks to another --
+crosses two delayed links, up to 250 ms one way, beyond class 0's figures
+for a whole path.
+
+The summary says what the links did -- how many frames they were handed,
+and how long they held them or how many they lost -- beside what held.
+
+### Tests that cannot hold on a degraded link
+
+A test of the project's own that by its nature cannot hold on such a link
+is not failed. It is listed under **Not to hold on a degraded link**, with
+why. This applies only to the project's own tests, because each is asked
+once and never again, while the prober asks atomos's own claims until they
+hold.
+
+Each pairing of a kind and a profile is derived from the kind's bound and
+the profile's, where a frame may cross one segment in 125 ms and the
+switch's own 5 ms at the most:
+
+| Kind | `delay` | `loss` |
+| --- | --- | --- |
+| `latency` | Listed, not failed, where `within` is below 260 ms: the SYN and its answer each cross the machine's segment once | Held to it: the test takes the median of five connections, and a lost SYN costs one of them a second |
+| `http` | Listed, not failed, where its `timeout` is no longer than its round trips there and back -- the connection's, TLS's for an `https` address and the request's: 520 or 780 ms. So never, as a page is given a second at the least | Listed, not failed, where its `timeout` is a second, as TCP sends a lost frame again only after a second (RFC 6298) |
+| `ntp` | Held to it | Listed, not failed: the time request is one datagram, never sent again, so one lost frame of the two fails it |
+| Every other kind, and atomos's own claims | Held to it: none of their bounds is below a few seconds | Held to it: each of their probes sends again what is lost, or runs over TCP, and atomos's own claims are asked until they hold |
+
+In the record, a degraded link's phase, `after:delay` or `after:loss`,
+holds both its rounds, as [the test record and its
+reports](the-test-record.md) explains.
+
+### The long run on the virtual clock
+
+`ATOMOS_TEST_CLOCK=virtual` runs the machine on QEMU's virtual clock instead
+of the real one. The virtual clock leaps to the machine's next timer
+whenever the machine is idle, and the processor is emulated, so every wait
+of the test's is twenty times as long. `ATOMOS_TEST_CLOCK=real` is the same
+as leaving the variable out, and any other value is refused.
+
+The prober keeps the real clock whatever is chosen. On the virtual clock no
+clock outside the machine keeps its time, which leaps while it idles, so the
+world keeps the machine's time: the test reads from the machine's QEMU how
+far the machine is behind the build machine, and gives the prober that
+time, which its time servers serve and by which a DHCP flood's budget is
+counted.
+
+The `time` disturbance runs only on the virtual clock. It leaves the machine
+to itself for 45 minutes of the build machine's time, which is some eight
+hours of the machine's own, with the periods of what it renews shortened,
+so that its keyring renews its intermediate certificate every hour. Then
+every claim is asked again.
+
+## What crossed the wires
+
+Every frame of the image's cards is kept while it is tested, from its first
+boot to its last round, the disturbances included and the breaking run not.
+QEMU writes the first 128 bytes of each frame: its headers and the first
+bytes of what it carries. Once every round is over, the test looks through
+what the machine said for plaintext, and answers the claim every image with
+a network makes, `traffic:encrypted`:
+
+- **What it answers on its own ports** is in the protocol that the opening
+  of each port declares -- SSH, TLS, where a refusal is a TLS record too,
+  or WireGuard. The resolver, DHCP and the time server are exempt by protocol,
+  and a service of the operator's speaks its own protocol. A port that no
+  opening names answers nothing.
+- **What it opens itself** is encrypted -- TLS, SSH, WireGuard or NTP with
+  NTS -- or is DHCP, or is a name asked in the clear of a resolver it may ask
+  so. That is the resolver a network it joins names to it, where it runs no
+  resolver of its own, or its project's router on a network the two share,
+  which the configuration names with `networks.named_by`, for the project's
+  names alone where it runs a resolver of its own. Both are debts with an
+  end date, listed in [the protection matrix](../reference/protection-matrix.md).
+  A name asked in the clear of any other resolver, a declared upstream
+  among them, is a finding.
+- **The link's discovery that a reflector passes on** has no encrypted form:
+  multicast DNS from port 5353, SSDP from port 1900 and a search from the
+  reflector's search port, each a port the configuration declares the
+  reflector's. It may go only to the protocol's group, or to a peer on a
+  network the machine provides, by the address and prefix the configuration
+  gives it there; a tunnel has none. The same ports toward anywhere else --
+  a peer beyond the machine's links, or on a network it is only a client
+  of -- are judged as any datagram is, and a machine that declares no
+  reflector sends none of it. Multicast DNS to its own group and port is
+  the link's on any machine, as RFC 6762 has it: a query from any port
+  (section 5.1), and a response from port 5353 alone (section 6).
+- **What it only passes on** is not its own. A conversation is the
+  machine's where one end is an address it says it has, to ARP or in a
+  PPPoE session; what it masquerades for a client, from the client's port,
+  is the client's.
+- **Its frames** are those it sends from its card on a wire, and from its
+  radio on a WLAN. The access point the test stands up bridges the radio's
+  frames onto a card of its own, whose frames are the test's, except for
+  the layer 2 update it sends in the machine's name as it lets it in, which
+  is the link's own. A card on whose capture the machine said nothing is a
+  finding: every wire carries a network the machine joins, so the address
+  judged there was somebody else's.
+
+A finding names the port, the other end and the first line of what was
+said in the clear. The captures are `card<N>.pcap` in the run's directory,
+which a failed run keeps. Any tool that reads pcap files reads them.
+
+## A coverage run
+
+`--coverage` measures the code of the machine's own services as its tests
+ask them. It is done on request, and before a publication, in a run of its
+own beside the run that asks every claim in full -- never the one in place
+of the other. It changes no verdict: how much ran is reported, and holds
+nothing back. It measures only a machine the test builds from its
+configuration, whose services and files it knows; an image named with it
+is refused before anything starts:
+
+```text
+--coverage measures a machine the test builds from its configuration: gw.efi is an image, whose services and project files the run does not know
+```
+
+The image it boots is made for measuring, and never kept for another run:
+a drop-in of the test's tells each service where its runtime writes what
+of its code ran. Once every claim was asked, the machine's daemon stops
+each service -- the runtimes write as their process exits -- and what the
+runtime wrote of the scripts at the places the machine's `files:` entries
+fill is converted in the machine, where its sources are, and read on the
+build machine by atomos's own LCOV reader. atomos runs no coverage tool on
+the build machine.
+
+Of what a service ran, the **project's own files** count. Each path on the
+machine is mapped to the project's by the machine's `files:` entries -- a
+file's own entry, or the deepest tree that holds it -- and its `from`,
+relative to the project's directory. A file that no entry copies from the
+project, a package's or the runtime's own, is none of them. Each service is
+said in a summary of the machine's, here of the QEMU test's machine
+`measured`, in a run that disturbs it:
+
+```text
+┌─ The code of measured's services ───────────────────────────────────────────┐
+│ greeter   19 of 25 lines and 3 of 4 functions of the project's files ran    │
+│ stubborn  no coverage recorded: the service does not exit on SIGTERM        │
+│ answers   no coverage recorded: it runs /usr/bin/socat1, which is not       │
+│           measured: only Node.js is, and compiled software atomos does not  │
+│           build carries no counters                                         │
+│ left out  reset, reboot: each starts the machine again, which ends its      │
+│           services without the exit their runtimes write at and takes what  │
+│           they wrote with its memory -- a run without --coverage asks the   │
+│           claims after them                                                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+A service of which nothing was recorded says why, never 0 %. A machine that
+runs no service of its own has no such summary: a note says that a coverage
+run measures nothing of it. With `--report coverage=<file>`, each service's
+shares, or why it has none, are in the coverage record beside the ports the
+run saw, which `atomos coverage show --record` shows beside the surface.
+`--report lcov=<file>` and `--report cobertura=<file>` write the code that
+ran, by the project's paths, every service and machine joined: a line ran
+where it ran in any. Either is refused without `--coverage`, and by `atomos
+build --test`, whose test measures nothing. [The test record and its
+reports](the-test-record.md#the-reports) explains them.
+
+What is measured, and what is not:
+
+| Software | Measured |
+| --- | --- |
+| A Node.js service, its scripts copied from the project | Yes: V8's coverage, by `NODE_V8_COVERAGE`. Where the service exits on `SIGTERM` -- a handler of its own that ends the process -- as a service's graceful stop should: Node.js writes its coverage only as its process exits, and no script of atomos's is handed to it to add one |
+| A Python service | Not yet: by coverage.py's own runner, which waits for the owner's decision |
+| A Java or Kotlin service | Not yet: by JaCoCo, whose command line is no tool of the test yet |
+| Compiled software atomos does not build -- a Debian or a vendor's package | **Not feasible**: it carries no counters, and cannot be instrumented |
+| A binary without its source, a foreign image | **Not feasible**: what it ran is addresses, never lines |
+| A browser's code -- what a service serves to a page | **Not feasible** without an instrumented bundle: it runs in the browser, not in the service |
+| A workload in k3s | **A gap**: the drop-in does not reach a pod; it is designed with the workload core |
+
+A service that was stopped is not started again: the run asks each last,
+once every claim was asked, and the breaking run that follows boots the
+image again and measures nothing. A coverage run leaves out the
+disturbances that start the machine again, `reset` and `reboot`, and its
+summary names them: each ends the services without the exit their runtimes
+write their coverage at, and takes what was written with the memory it lies
+in -- a measure of a part, said as the whole, is none. Their claims are
+asked by a run without `--coverage`. A machine that stops answering is not
+asked for its other services: each is said with the first line of what
+went wrong, and the console's last lines are left in the run's directory.
+
+## Breaking what it claims
+
+Once every claim held, the image is booted a second time to show that each
+could have failed, as [expectations and
+claims](expectations-and-claims.md#showing-that-a-claim-can-fail) explains.
+This breaking run runs by default.
+
+The image made for this boot carries `atomos.break` on its kernel command
+line. Its daemon answers every claim as before, and then, for each claim
+that held, it breaks it with its breaker -- as its kind is broken, or by
+the commands its module wrote beside it -- asks it again, which must fail,
+mends it, and asks it a third time, which must hold.
+
+The prober stands on every wire, but asks no round of its own: what it
+answered as holding at the first boot is what is broken, and its round
+there is the one this boot would only ask again. Each such claim is broken
+one at a time: the image breaks it, the prober asks it, the image mends it,
+and the prober asks it again, the two taking turns on a line each machine
+has to its daemon. Only then are the claims asked from inside broken,
+because those dial a session again, whose new address the prober does not
+know.
+
+How many claims are broken is said once both machines have answered: every
+claim that held, from the networks and from inside. Each is then a line as
+it comes:
+
+- `✓` for a claim that failed while broken and held again once mended, as
+  it should, with why it failed while broken: what was asked found instead
+- `✗` for a claim that held while broken, or did not hold again once
+  mended; either fails the command
+- `-` for a claim that nothing broke, and why
+
+Each `✗` is shown again once the run has broken everything, with what the
+image's console said while the claim was broken: the last 40 journal lines
+of every unit, the daemon's own left out. So a breaker that went wrong
+shows who started, stopped or asked for what, and when, wherever the
+command's output is kept. The record holds each claim as an entry of the
+phase `breaking`.
+
+The project's own tests the prober asks are broken too. A page is broken by
+a TCP reset at its port. A certificate is held to its horizon first, asked
+one second past the last instant it is valid, where it must fail, and is
+then broken by its port, as a page is. A page that is to be answered
+otherwise -- a sensor that is not faulty, a state that is not deleted --
+nothing in the test can break without serving the page itself, and the run
+says so.
+
+`--unbroken` names claims the breaking run answers but does not break, by
+their ids or by how their ids begin: for a run that leaves to another run
+the proof that they can fail. Each is listed among what was not broken,
+with the option that said so. A slow family, such as the scan of every
+port twice on each network that `firewall:answers/` asks, can so be broken
+in one test and left unbroken in the others.
+
+An image that was made for a test already is booted as it is and not
+broken, and the run says so.
+
+## Leaving out what is asked
+
+`--leave-out` leaves out what the test does once every claim held:
+`breaking`, the breaking run; `disturbing`, every disturbance; or one
+disturbance by its word. It also leaves out claims, which neither machine
+then asks: one claim by its id, or every claim whose id begins so where the
+value ends in `:` or `/` -- `time:` for a whole kind, `time:nts_audited/`
+for a family, here the audits of the time servers' keys on every network,
+which are among the slow ones. Anything with a colon in it is taken as
+claims, as every claim's id has one.
+
+The image is handed the ids as a system credential, `atomos.left-out`,
+which its daemon reads before it asks anything, and the prober as a file
+beside its claims. The summary lists each claim left out under **Not
+asked**, with the `--leave-out` that left it out. A claim left out is never
+one that failed.
+
+A `--leave-out` that leaves out none of the claims the image makes is
+refused before anything boots: a mistyped id would otherwise leave out
+nothing. The same holds for an `--unbroken` that names no claim the image
+makes, and `--unbroken` beside `--leave-out breaking` is refused.
+
+## The machines' consoles
+
+With the environment variable `ATOMOS_TEST_CONSOLES` set to a directory,
+`atomos test` keeps its machines' consoles there: every serial log of a
+run -- the machine under test's, the prober's, a neighbour's under
+`beside/` -- is copied into `<directory>/<run>` at its path in the run,
+whether the run passed or failed, before a passed run's directory is taken
+away. It is how a caller keeps what the machines said where the run keeps
+nothing: a test harness names a directory of its own, and its record of
+the test takes the consoles from there. Without the variable nothing is
+copied; an empty value names no directory, and a console that cannot be
+copied fails the test.
+
+## Caveats
+
+- **Some projects cannot be booted together yet.** Machines on a bond, and
+  a network dialed through a provider that another machine of the project
+  is on too, are not booted side by side.
+- **A WLAN is not degraded.** `delay` and `loss` degrade the wires alone.
+- **One claim cannot be asked alone.** A run asks every claim of the
+  machine; only `--leave-out` narrows it.
+- **The captures stop before the breaking run.** What the machine sends
+  while its claims are broken is not judged for plaintext.
+- **An image tested without its project asks less.** Requests with a body
+  from the project are not asked, and tests that place files fail.
+
+## Related
+
+- [Expectations and claims](expectations-and-claims.md) -- what a claim is,
+  and how atomos derives the claims of a configuration
+- [The test record and its reports](the-test-record.md) -- what a run keeps
+  of each claim, and the reports written from it
+- [Test your project](../guides/testing/test-your-project.md) -- running the
+  test and reading its reports
+- [Write tests of your own](../guides/testing/write-tests-of-your-own.md) --
+  the tests a project adds
+- [The build cache](the-build-cache.md) -- where the images made for a test
+  and the prober are kept
