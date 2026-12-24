@@ -160,7 +160,7 @@ entered by the block that adds it.
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
-| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SERVICES-14; owed: BUILD, CONFIG |
+| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SEC-28, REQ-SERVICES-14; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
 | [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | owed: DATABASE |
@@ -592,7 +592,7 @@ entered by the block that adds it.
 | Q-353 | amended by Q-384 | in force in part; superseded in part by Q-384 | REQ-LOGIN-121, REQ-LOGIN-122, REQ-LOGIN-123, REQ-LOGIN-124, REQ-LOGIN-138, REQ-PERM-143, REQ-PERM-162 |
 | Q-354 | - | in force | owed: FLEET, CLI |
 | Q-355 | - | in force | owed: FLEET |
-| Q-356 | amended by Q-491 | in force | REQ-PERM-15, REQ-PERM-164; owed: CONFIG, FLEET |
+| Q-356 | amended by Q-491 | in force | REQ-PERM-15, REQ-PERM-164, REQ-SEC-27, REQ-SEC-28; owed: CONFIG, FLEET |
 | Q-357 | amended by Q-487 | in force | owed: CONFIG, FLEET |
 | Q-358 | amended by Q-480 | in force | owed: FLEET |
 | Q-359 | - | in force | owed: OBSERVE |
@@ -628,7 +628,7 @@ entered by the block that adds it.
 | Q-389 | - | in force | REQ-SIGN-90, REQ-SIGN-124, REQ-VAULT-200, REQ-VAULT-201, REQ-VAULT-202, REQ-VAULT-203 |
 | Q-390 | amended by Q-471 | in force | REQ-UPDATE-166, REQ-UPDATE-167 |
 | Q-391 | amended by Q-613 | in force | owed: OBSERVE, STORAGE |
-| Q-392 | amended by [0096](../decisions/0096-the-administrators-rights.md) | in force in part; superseded in part by Q-483 | REQ-LOGIN-115, REQ-PERM-128, REQ-PERM-163 |
+| Q-392 | amended by [0096](../decisions/0096-the-administrators-rights.md) | in force in part; superseded in part by Q-483 | REQ-LOGIN-115, REQ-PERM-128, REQ-PERM-163, REQ-SEC-26, REQ-SEC-27 |
 | Q-393 | amended by Q-491 | in force | REQ-PERM-136, REQ-PERM-137, REQ-VAULT-169, REQ-VAULT-170, REQ-VAULT-183 |
 | Q-394 | amended by Q-471 | in force | none: carried by 0057 |
 | Q-395 | - | in force | owed: IDENTITY, CLUSTER |
@@ -718,7 +718,7 @@ entered by the block that adds it.
 | Q-479 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-FIREWALL-41, REQ-SERVICES-1, REQ-SERVICES-13, REQ-SERVICES-14; owed: CONFIG, CLI |
 | Q-480 | - | in force | REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97; owed: FLEET, IDENTITY |
 | Q-481 | amended 2026-12-20 | in force | REQ-VAULT-185; owed: FLEET, IDENTITY |
-| Q-482 | - | in force | REQ-PERM-127, REQ-PERM-129, REQ-PERM-134, REQ-VAULT-186; owed: IDENTITY |
+| Q-482 | - | in force | REQ-PERM-127, REQ-PERM-129, REQ-PERM-134, REQ-SEC-26, REQ-VAULT-186; owed: IDENTITY |
 | Q-483 | - | in force | REQ-PERM-14, REQ-PERM-127, REQ-PERM-142, REQ-PERM-163; owed: IDENTITY |
 | Q-484 | - | in force | REQ-BOOT-130, REQ-BOOT-131, REQ-BOOT-133, REQ-VAULT-125, REQ-VAULT-126; owed: INSTALL, IDENTITY |
 | Q-485 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force in part; superseded in part by Q-511 | REQ-LOGIN-107, REQ-LOGIN-109, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-153, REQ-VAULT-219, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223; owed: IDENTITY |
