@@ -50,7 +50,10 @@ pub enum User {
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
 /// but a local one where its case answers or asks over one, netlink beside
 /// it where its case hears the kernel's announcements, and never the
-/// network (`Root::local_sockets`, `Root::hears_the_kernel`).
+/// network (`Root::local_sockets`, `Root::hears_the_kernel`). Such a case
+/// sees a `/run` of its own, in which the manager's private socket and its
+/// Varlink services are not, and the bus only where its case says why it
+/// acts on the manager (`Root::acts_on_the_manager`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -153,12 +156,14 @@ pub enum Root {
     /// firmware's settings under `/sys` are root's files, which a user of
     /// the moment cannot write without `CAP_DAC_OVERRIDE` -- which would
     /// let it write every file -- and systemd's manager takes the empty
-    /// battery's power-off on its private socket from root alone. It holds
-    /// no capability, answers on its socket, asks systemd's manager on its
-    /// own, and hears the kernel's announcements of a power supply over
-    /// netlink, whose groups a process without privilege may join. It keeps
-    /// running, among no other process but its own: `SIGTERM`, read from a
-    /// descriptor of its own, ends it.
+    /// battery's power-off over the system bus from root at once, where it
+    /// would ask polkit of any other user, and no atomos image runs polkit.
+    /// It holds no capability, answers on its socket, asks systemd's
+    /// manager over the bus (`Root::acts_on_the_manager`), and hears the
+    /// kernel's announcements of a power supply over netlink, whose groups
+    /// a process without privilege may join. It keeps running, among no
+    /// other process but its own: `SIGTERM`, read from a descriptor of its
+    /// own, ends it.
     Power,
     /// What sizes one of the kernel's tables by the machine's memory at
     /// every start -- the ARC's most (decision 0054), the connection table
@@ -234,6 +239,13 @@ impl Root {
 
     /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
     /// that answers or asks over one, argued above. Never the network.
+    ///
+    /// Such a case sees a `/run` of its own whatever its caller says
+    /// ([`crate::ProgramManifest::own_run`]): systemd takes any process of
+    /// root's that reaches `/run/systemd/private` for an administrator and
+    /// starts what it asks outside every confinement, and so it does over
+    /// each of its Varlink services that acts. What it is shown of the
+    /// machine's `/run` is named; what a later systemd adds there is not.
     #[must_use]
     pub fn local_sockets(self) -> bool {
         match self {
@@ -270,6 +282,75 @@ impl Root {
     #[must_use]
     pub fn ends_at_its_stop(self) -> bool {
         self == Self::Power
+    }
+
+    /// Why a case that may open a local socket runs in the machine's user
+    /// namespace rather than one of its own (`PrivateUsers=yes`), if it
+    /// does: said in its unit where the directive would be. In one of its
+    /// own, root is still root to everything it reaches -- the kernel maps
+    /// it to root -- but it may trace no process outside it, so that no
+    /// other process's root, working directory or descriptors open to it
+    /// through `/proc/<pid>` (ptrace's access check across user
+    /// namespaces): a process of root's that holds no capability and sees
+    /// the machine's `/run` would otherwise lead it to the manager's
+    /// private socket.
+    #[must_use]
+    pub fn initial_user_namespace(self) -> Option<&'static str> {
+        match self {
+            Self::EarlyKey => Some(
+                "zfs get reads the sealed early key in its start, and OpenZFS shows a pool's \
+                 datasets to the machine's user namespace alone (measured on 257.13: \"dataset \
+                 does not exist\")",
+            ),
+            Self::Vault
+            | Self::PasswordAgent
+            | Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::ConsoleHolder
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost
+            | Self::Power
+            | Self::Install => None,
+        }
+    }
+
+    /// Why it reaches systemd's manager over the system bus, where systemd
+    /// takes a process of root's for an administrator whatever its
+    /// capabilities: said in its unit as `X-AtomosManagerByBus=`
+    /// (`atomos_config::accounts::MANAGER_BY_BUS`), which the claim
+    /// `hardening:manager_out_of_reach` reads, and the bus's directory
+    /// shown to it ([`crate::BUS_DIRECTORY`]). `None` for a case shown no
+    /// bus.
+    #[must_use]
+    pub fn acts_on_the_manager(self) -> Option<&'static str> {
+        match self {
+            Self::Vault => Some(
+                "it restarts a unit whose credential it renewed (TryRestartUnit), and answers \
+                 NetworkManager, over the system bus",
+            ),
+            Self::Power => Some(
+                "it starts poweroff.target (StartUnit, replace-irreversibly) at an empty \
+                 battery, over the system bus",
+            ),
+            Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::ConsoleHolder
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost
+            | Self::Install => None,
+        }
     }
 
     /// Why, in the unit, for whoever reads it there.
@@ -334,8 +415,9 @@ impl Root {
             }
             Self::Power => {
                 "writes the power profiles to the processors' and the firmware's settings, root's \
-                 files under /sys, and asks systemd's manager, which takes a power-off from root \
-                 alone, to power the machine off at an empty battery"
+                 files under /sys, and asks systemd's manager over the system bus, which takes a \
+                 power-off from root without asking polkit, to power the machine off at an empty \
+                 battery"
             }
             Self::ClusterAuthorities => {
                 "lays the cluster's authorities down, which k3s reads and nobody else may: \

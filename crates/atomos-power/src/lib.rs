@@ -17,7 +17,8 @@
 //!   battery -- decided, nothing done;
 //! - [`critical`]: the empty battery's power-off -- held a moment, then
 //!   done -- decided, nothing done;
-//! - [`poweroff`]: the machine powered off, by systemd's manager;
+//! - [`poweroff`]: the machine powered off, by systemd's manager over the
+//!   system bus;
 //! - [`interface`]: the calls of `de.ts13.atomos.Power`, read, and the state
 //!   it carries;
 //! - [`server`]: the socket and its connections;
