@@ -347,11 +347,9 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
         "/usr/lib/systemd/system/zfs-zed.service",
         "/usr/lib/udev/rules.d/90-zfs.rules",
         &format!("/usr/lib/modules/{kernel}/extra/zfs.ko.xz"),
-        // All that OpenZFS has, but its Python diagnostics (the owner,
-        // 2026-12-20).
+        // All that OpenZFS has, but its Python diagnostics and its test
+        // suite (the owner, 2026-12-20).
         "/usr/sbin/zhack",
-        "/usr/sbin/ztest",
-        "/usr/share/zfs/zfs-tests.sh",
         "/usr/lib/x86_64-linux-gnu/security/pam_zfs_key.so",
         "/usr/lib/systemd/system-preset/50-zfs.preset",
         "/usr/lib/systemd/system-generators/zfs-mount-generator",

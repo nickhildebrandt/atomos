@@ -175,7 +175,7 @@ atomos-password-policy = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the
 # disk's member, through atomos-hardware -- one reading on both sides.
-atomos-pools = { workspace = true }
+atomos-pools-model = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

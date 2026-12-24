@@ -353,9 +353,6 @@ pub enum Makeshift {
     /// The vault's seal, its mark, the check of PCR 12 before it opens and the early unlock's
     /// dataset key, read and written in shells (F4, F8).
     Vault,
-    /// The pools created, imported, kept roomy, trimmed and watched for errors, by `zpool` and
-    /// `zfs` in shells (F8).
-    Pools,
     /// The backup's ten programs, shell scripts around `zfs` and `ssh`, one of them an account's
     /// login shell at the network's edge, and the keys that force that shell's commands (F1).
     Backup,
@@ -469,7 +466,6 @@ impl Makeshift {
         Self::Sensors,
         Self::SshHostKey,
         Self::Vault,
-        Self::Pools,
         Self::Backup,
         Self::LeaseNames,
         Self::OpenZfs,
@@ -521,7 +517,6 @@ impl Makeshift {
             Self::Sensors => SENSORS,
             Self::SshHostKey => SSH_HOST_KEY,
             Self::Vault => VAULT,
-            Self::Pools => POOLS,
             Self::Backup => BACKUP,
             Self::LeaseNames => LEASE_NAMES,
             Self::OpenZfs => OPEN_ZFS,
@@ -650,23 +645,6 @@ const VAULT: Record = Record {
     what: "the vault's seal, mark and early key, in shells",
     until: "2027-01-15",
     carriers: &["M8.30", "M8.20", "M8.39", "M18.4"],
-};
-
-/// The record of [`Makeshift::Pools`].
-const POOLS: Record = Record {
-    places: &[
-        "etc/systemd/system/atomos-pool-create-*.service",
-        "etc/systemd/system/atomos-pool-import-*.service",
-        "etc/systemd/system/atomos-pool-key-*.service",
-        "etc/systemd/system/atomos-pool-reserve-*.service",
-        "etc/systemd/system/atomos-pool-room-*.service",
-        "etc/systemd/system/atomos-trim-*.service",
-        "etc/systemd/system/atomos-device-errors-*.service",
-    ],
-    kinds: &[Kind::Interpreted],
-    what: "the pools kept by zpool and zfs in shells",
-    until: "2027-01-15",
-    carriers: &["M19.49", "M19.34", "M8.24", "M7.16"],
 };
 
 /// The record of [`Makeshift::Backup`].

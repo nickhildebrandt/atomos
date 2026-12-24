@@ -218,7 +218,7 @@ atomos-pgwire = { path = "../crates/atomos-pgwire" }
 # judged with its subject placed and its identities named
 # (`read_polkit_helper`, `check_polkit_request`).
 atomos-polkit-agent-model = { path = "../crates/atomos-polkit-agent-model" }
-atomos-pools = { path = "../crates/atomos-pools" }
+atomos-pools-model = { path = "../crates/atomos-pools-model" }
 # A pin of a component of atomos's sysroot, as every build script that links
 # against it reads it (`read_sysroot_pin`, roadmap M24.8).
 atomos-sysroot = { path = "../crates/atomos-sysroot" }
@@ -330,6 +330,9 @@ atomos-places = { path = "../crates/atomos-places" }
 # The forecast service's answer as the Weather's model reads it
 # (`read_weather_forecast`).
 atomos-weather-model = { path = "../crates/atomos-weather-model" }
+# A name-value list in its packed form, as ZFS's libraries pack it, and the
+# readers of a pool's state and history over it (`read_nvlist`).
+atomos-zfs-model = { path = "../crates/atomos-zfs-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
 # The kernel's files under /proc and the accounts the System Monitor reads
@@ -1801,3 +1804,7 @@ path = "targets/read_ntp_request.rs"
 [[bin]]
 name = "read_sysroot_pin"
 path = "targets/read_sysroot_pin.rs"
+
+[[bin]]
+name = "read_nvlist"
+path = "targets/read_nvlist.rs"

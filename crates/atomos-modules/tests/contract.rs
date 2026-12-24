@@ -485,12 +485,18 @@ const ROWS: &[Row] = &[
         oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),
         scenario: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
         // Its power lost with the pool mounted -- the reset button -- and
-        // every claim of the pool's asked again; a reboot asked while the
-        // pool is created, the start after importing it; and a mirror
-        // started with a member absent, then with it back, and filled.
+        // every claim of the pool's asked again; its power cut with the pool
+        // imported and never exported, and the pool imported again as its
+        // own (M19.51); and that pool started as another host's, refused and
+        // nothing of it mounted (M19.52); a reboot asked while the pool is
+        // created, waiting for it and failing nothing, the start after
+        // importing it (M19.58); and a mirror started with a member absent,
+        // then with it back, and filled.
         faults: Tests(&[
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
-            "a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start",
+            "a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force",
+            "a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted",
+            "a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it",
             "a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back",
         ]),
     },

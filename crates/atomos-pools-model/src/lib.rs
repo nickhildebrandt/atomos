@@ -5,10 +5,10 @@
 //! is there, empty and the right size, and what `zpool create` is to be
 //! given -- or why it is not to be created.
 //!
-//! `atomos-pools <pool> <disks> <survives> <internal|external>` is
-//! what the pool's
-//! creating unit runs before it creates anything: it reads the disks it is
-//! shown and decides, and creates nothing itself. A partition is a member of
+//! `atomos-pools create <pool> <disks> <survives>
+//! <internal|external>` is what the pool's creating unit runs at every
+//! start: this crate decides ([`creation`]), and the program creates
+//! through ZFS's libraries. A partition is a member of
 //! the pool `data` only where the build or the installer marked it so -- the
 //! GPT type [`MEMBER_TYPE`], atomos's own, and the name `data:<n>`, its
 //! number among the pool's [`member`]s -- and listed it, by its partition
@@ -26,19 +26,20 @@
 //! the partition never read, whatever the list says of it; one that does
 //! takes it and says so at the journal's notice level. One marked
 //! and not listed is named at its warning level and never read. A member is
-//! taken only where it is empty. What it says on its standard output is one
-//! line:
+//! taken only where it is empty. What becomes of the pool is one of three
+//! ([`Creation`]):
 //!
-//! - `recorded <guid> <device>...`: the machine created the pool already,
-//!   and keeps its GUID ([`record`]): the import takes that pool from the
-//!   members' devices said and no other, each a listed member every look of
-//!   the creation's takes, once no other partition carries the pool's
-//!   labels of that GUID;
-//! - `made <guid>`: no GUID is kept, and a member carries the pool, of its
-//!   name and last had by this machine's host ID -- created here, the GUID
-//!   not kept before the start ended -- whose GUID is kept now;
-//! - `create <vdevs>`: every member is there and empty, and the pool is
-//!   created on them, laid out as [`laid_out`] lays it out.
+//! - recorded: the machine created the pool already, and keeps its GUID
+//!   ([`record`]): nothing is done, and the import takes that pool from the
+//!   members' devices and no other, each a listed member every look of the
+//!   creation's takes, once no other partition carries the pool's labels of
+//!   that GUID;
+//! - made: no GUID is kept, and a member carries the pool, of its name and
+//!   last had by this machine's host ID -- created here, the GUID not kept
+//!   before the start ended -- whose GUID is kept now;
+//! - create: every member is there and empty, and the pool is created on
+//!   them, laid out as [`layout`] lays it out, and its GUID kept
+//!   ([`kept`]) before it is imported.
 //!
 //! Anything else is said at the journal's error level and fails the unit:
 //! a member missing once [`PATIENCE`] has passed -- a pool is never created
@@ -48,13 +49,21 @@
 //! rest, a machine without a host ID, or one whose ESP is not there to keep
 //! the GUID on.
 //!
-//! Once the pool is created, its unit gives the GUID `zpool` drew for it,
-//! `atomos-pools <pool> <disks> <survives> <internal|external>
-//! <guid>`, which is kept before the pool is imported; and its import asks
-//! `atomos-pools <pool> <internal|external>` for the GUID kept and the
-//! members' devices, which it imports by and from, and by and from nothing
-//! else -- a pool there of that name with another GUID is never imported,
-//! and one whose GUID is kept is never created again.
+//! `atomos-pools recorded <pool> <internal|external>` says the GUID kept
+//! and the members' devices ([`importable`]), as a claim of the pool's asks
+//! it -- a verb of its own, as an act's, so that no pool's name, `internal`
+//! or `external` among them, reads as another question.
+//!
+//! The pool's units ask the program for an act ([`acts`]) -- its creation,
+//! its import, by the GUID kept and from the members' devices
+//! ([`importable`]) and from nothing else, the room its datasets keep, its
+//! keys, its scrub, its trim, the check of its health and of its room --
+//! which it does through ZFS's own libraries (`atomos-zfs`), never a shell
+//! and never `zpool` or `zfs`. Those calls are the program's own crate,
+//! `atomos-pools`: this library decides, and links no ZFS, so that the
+//! build and the installer, which link it for its names and its list, link
+//! none either -- nor need the sysroot ZFS's libraries are linked from,
+//! which the build lays.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -64,7 +73,8 @@
 //! never OpenSSL. So the check is a program of its own, on the target side
 //! (§5), linked against Debian's OpenSSL as the keyring is, and reading a
 //! table's entries with `atomos-init`'s own reader. It runs no other program
-//! (§3): what libblkid would say of a member, it says itself ([`signatures`]).
+//! (§3): what libblkid would say of a member, it says itself ([`signatures`]);
+//! what `zpool` and `zfs` would do, it asks ZFS's libraries.
 //!
 //! ## A creation a crash cut short
 //!
@@ -90,11 +100,16 @@
 //! file system, encrypted volume, RAID member, swap area or partition table
 //! of a format it knows is on the member, by its magic where libblkid looks
 //! for it. Either finding anything else makes the member
-//! [`Content::Other`], never cleared and never taken.
+//! [`Content::Other`], never cleared and never taken. The clearing is cut
+//! short safely too: a marker of atomos's own first, then noughts, then the
+//! marker gone, each step flushed, so that whatever a lost power leaves is
+//! read as a creation cut short again ([`cleared`]).
 
 #![forbid(unsafe_code)]
 
+pub mod acts;
 pub mod configuration;
+mod creating;
 mod labels;
 pub mod members;
 pub mod record;
@@ -102,15 +117,16 @@ pub mod signatures;
 mod tables;
 
 use std::collections::BTreeSet;
-use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_hardware::redundancy::{self, Layout};
+use atomos_zfs_model::vdev::Tree;
 
 use configuration::Identity;
 use tables::{Shown, shown};
 
+pub use creating::{Creation, creation, kept, layout, unmarked};
 pub use labels::{Content, LABEL, content, label_places};
 pub use tables::{Entry, entry};
 
@@ -195,27 +211,31 @@ fn carried(word: &str) -> Option<bool> {
     }
 }
 
-/// The arguments a unit gives, not as [`Asked::of`] takes them.
+/// The arguments a unit gives, not as the program takes them.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "asked {0:?}; the pool is asked about as `<name> <disks> <survives> \
-     <internal|external>`, that and the GUID it was created with, or `<name> \
-     <internal|external>`, the name at most 32 characters, between 1 and 64 disks and \
-     surviving from none to one less than its disks, three at most"
+    "asked {0:?}; an act is asked for, as the crate's page names each -- the pool created \
+     at the first start as `create <name> <disks> <survives> <internal|external>`, \
+     the name at most 32 characters, between 1 and 64 disks and surviving from none to \
+     one less than its disks, three at most -- or the GUID kept, as \
+     `recorded <name> <internal|external>`"
 )]
 pub struct Unasked(pub Vec<String>);
 
-/// What a unit asks.
+/// What a claim of the pool's asks: the GUID kept for the pool of this
+/// name, and the members its import may take, whether its members may be
+/// on disks anybody can take out ([`importable`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Asked {
-    /// The creating unit's question: what is to become of the pool.
-    Decide(Pool),
-    /// The creating unit's, once it created the pool: its GUID, to keep.
-    Created(Pool, u64),
-    /// The import's: the GUID kept for the pool of this name, and whether
-    /// its members may be on disks anybody can take out.
-    Recorded(String, bool),
+pub struct Asked {
+    /// The pool's name.
+    pub pool: String,
+    /// Whether its members may be on disks anybody can take out.
+    pub external: bool,
 }
+
+/// The verb of the question a claim asks: the GUID kept and the members'
+/// devices ([`Asked`]).
+pub const RECORDED: &str = "recorded";
 
 /// Whether `name` is a pool's that a member's name can hold.
 fn named(name: &str) -> bool {
@@ -223,25 +243,21 @@ fn named(name: &str) -> bool {
 }
 
 impl Asked {
-    /// What `arguments` -- the program's, after its name -- ask.
+    /// What `arguments` -- the program's, after its name -- ask, where they
+    /// ask the claim's question.
     ///
     /// # Errors
     ///
-    /// [`Unasked`] for arguments that ask nothing of these.
+    /// [`Unasked`] for arguments that ask nothing of it.
     pub fn of(arguments: &[String]) -> Result<Self, Unasked> {
         match arguments {
-            [name, on] if named(name) => carried(on)
-                .map(|external| Self::Recorded(name.clone(), external))
+            [verb, name, on] if verb == RECORDED && named(name) => carried(on)
+                .map(|external| Self {
+                    pool: name.clone(),
+                    external,
+                })
                 .ok_or_else(|| Unasked(arguments.to_vec())),
-            [asked @ .., guid] if arguments.len() == 5 => {
-                let pool = Pool::of(asked).map_err(|_| Unasked(arguments.to_vec()))?;
-                guid.parse::<u64>()
-                    .ok()
-                    .filter(|number| *number != 0 && number.to_string() == *guid)
-                    .map(|guid| Self::Created(pool, guid))
-                    .ok_or_else(|| Unasked(arguments.to_vec()))
-            }
-            _ => Pool::of(arguments).map(Self::Decide),
+            _ => Err(Unasked(arguments.to_vec())),
         }
     }
 }
@@ -372,8 +388,8 @@ pub enum Verdict {
     /// A member carries the pool already, of its name and this machine's
     /// host ID: the import's to take, by this GUID.
     Made(u64),
-    /// Every member is there and empty: created with these arguments.
-    Create(Vec<String>),
+    /// Every member is there and empty: created, laid out as this.
+    Create(Tree),
     /// Not every member is there yet.
     Waiting(Vec<u32>),
     /// Never to be created as it is, and why.
@@ -465,32 +481,19 @@ pub fn verdict(pool: &Pool, hostid: u32, seen: &[Seen]) -> Verdict {
     let (least, most) = members.iter().fold((u64::MAX, 0), |(least, most), one| {
         (least.min(one.bytes), most.max(one.bytes))
     });
-    let layout = Layout::of(pool.disks, pool.survives);
-    if layout.survives() > 0 && most - least > MEMBERS_APART {
+    let laid = Layout::of(pool.disks, pool.survives);
+    if laid.survives() > 0 && most - least > MEMBERS_APART {
         return Verdict::Refused(format!(
             "the members of the pool {name}, {}, are {least} to {most} bytes, and the disks of \
              a mirror or a RAIDZ are {MEMBERS_APART} bytes apart at most",
-            layout.said()
+            laid.said()
         ));
     }
     let devices: Vec<String> = members
         .iter()
         .map(|one| format!("/dev/{}", one.device))
         .collect();
-    Verdict::Create(laid_out(&devices, layout))
-}
-
-/// The members `devices`, in their order, as `zpool create` takes them
-/// for `layout`: each its own for a stripe, else after the word of their one
-/// top-level device -- `mirror`, or `raidz1` to `raidz3` -- so that the pool
-/// survives what it is asked to, every member in it and none left over.
-#[must_use]
-pub fn laid_out(devices: &[String], layout: Layout) -> Vec<String> {
-    layout
-        .word()
-        .into_iter()
-        .chain(devices.iter().cloned())
-        .collect()
+    Verdict::Create(layout(&devices, laid))
 }
 
 /// Where the machine shows its disks -- the kernel's block devices, and the
@@ -524,6 +527,18 @@ impl Machine {
             members: PathBuf::from(members::FILE),
         }
     }
+}
+
+/// The host ID of `machine`, which ZFS's module reads from the same file:
+/// whose a pool found on its devices is, as the import asks it.
+///
+/// # Errors
+///
+/// [`Unanswered::NoHostId`].
+pub fn hostid(machine: &Machine) -> Result<u32, Unanswered> {
+    hostid_in(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
+        path: machine.hostid.clone(),
+    })
 }
 
 /// The host ID in the file at `path`, as `gethostid(3)` reads it: four
@@ -725,28 +740,21 @@ fn content_of(device: &Path, bytes: u64) -> Result<Content, Unread> {
 }
 
 /// The labels of each member in `seen` that a creation cut short left --
-/// [`Content::Unfinished`] -- cleared: the four places written with noughts,
-/// and the device flushed. Each such member is empty after.
+/// [`Content::Unfinished`] -- cleared, in the steps of
+/// `labels::clearing`, the device flushed after each, so that a power
+/// lost during it leaves what the next start clears again. Each such member
+/// is empty after.
 ///
 /// # Errors
 ///
 /// [`Unread`] for a device that could not be written.
 pub fn cleared(machine: &Machine, seen: &mut [Seen]) -> Result<(), Unread> {
-    let nothing = vec![0u8; usize::try_from(LABEL).unwrap_or(0)];
     for one in seen
         .iter_mut()
         .filter(|one| one.content == Content::Unfinished)
     {
-        let device = machine.dev.join(&one.device);
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&device)
-            .map_err(at(&device))?;
-        for place in label_places(one.bytes).unwrap_or_default() {
-            file.seek(SeekFrom::Start(place)).map_err(at(&device))?;
-            file.write_all(&nothing).map_err(at(&device))?;
-        }
-        file.sync_all().map_err(at(&device))?;
+        let places = label_places(one.bytes).unwrap_or_default();
+        labels::written(&machine.dev.join(&one.device), &labels::clearing(places))?;
         one.content = Content::Empty;
     }
     Ok(())
@@ -757,10 +765,13 @@ pub fn cleared(machine: &Machine, seen: &mut [Seen]) -> Result<(), Unread> {
 pub enum Decided {
     /// A member carries the pool already, this machine's, of this GUID.
     Made(u64),
-    /// Created with these arguments.
-    Create(Vec<String>),
+    /// Created, laid out as this.
+    Create(Tree),
     /// Not created, and why.
     Refused(String),
+    /// Not created yet: the unit was asked to stop while a member was
+    /// waited for, and nothing was written.
+    Stopped,
 }
 
 /// The list on the ESP names no member of a number the pool has.
@@ -800,8 +811,11 @@ pub fn listed_for(
 /// What is to become of `pool` on `machine`, of the host ID `hostid`, its
 /// members the partitions `listed` gives: looked at once a second until each
 /// is there, or one carries the pool, or `until` -- what a creation cut
-/// short left cleared before it is created. A member still missing then is a
-/// refusal: never created degraded; and so is a listed partition that is
+/// short left cleared, and every member marked, before it is created; a
+/// pool made, its members' markers taken away before its GUID is kept. A member still missing then is a
+/// refusal: never created degraded; and where `stopped`, asked once a round
+/// while a member is waited for and never while anything is written, says
+/// the unit is to stop, the wait ends with nothing written; and so is a listed partition that is
 /// not what the list says. What is passed over, and each member on a disk
 /// anybody can put in or take out, is put in `noticed`, once each.
 ///
@@ -811,7 +825,7 @@ pub fn listed_for(
 pub fn decided(
     machine: &Machine,
     (pool, hostid, listed): (&Pool, u32, &[members::Listed]),
-    until: Instant,
+    (until, stopped): (Instant, &mut dyn FnMut() -> bool),
     noticed: &mut Noticed,
 ) -> Result<Decided, Unread> {
     loop {
@@ -827,6 +841,7 @@ pub fn decided(
         }
         let mut seen = found.members;
         match verdict(pool, hostid, &seen) {
+            Verdict::Waiting(_) if stopped() => return Ok(Decided::Stopped),
             Verdict::Waiting(missing) if Instant::now() >= until => {
                 let numbers: Vec<String> = missing.iter().map(u32::to_string).collect();
                 return Ok(Decided::Refused(format!(
@@ -845,9 +860,13 @@ pub fn decided(
             Verdict::Waiting(_) => std::thread::sleep(AGAIN),
             Verdict::Create(layout) => {
                 cleared(machine, &mut seen)?;
+                labels::each(machine, &seen, labels::marking)?;
                 return Ok(Decided::Create(layout));
             }
-            Verdict::Made(guid) => return Ok(Decided::Made(guid)),
+            Verdict::Made(guid) => {
+                labels::each(machine, &seen, labels::unmarking)?;
+                return Ok(Decided::Made(guid));
+            }
             Verdict::Refused(why) => return Ok(Decided::Refused(why)),
         }
     }
@@ -913,7 +932,7 @@ pub enum Unanswered {
     /// The list names no member of a number the pool has.
     #[error(transparent)]
     Unlisted(#[from] Unlisted),
-    /// The import asked for a pool the machine never created.
+    /// The import was asked for a pool the machine never created.
     #[error(
         "the pool {pool} is not among the pools this machine created, in {}: none of that name \
          is imported",
@@ -927,60 +946,18 @@ pub enum Unanswered {
     },
 }
 
-/// What the program says, asked `arguments`: a line for its standard
-/// output where it decided -- `recorded`, `made` or `create`, as the
-/// crate's own page says -- and what it passed or took from a disk anybody
-/// can put in, put in `noticed`.
+/// What the program says, asked `arguments` -- the claim's question
+/// ([`Asked`]): `recorded <guid> <device>...`, the GUID kept and the
+/// members' devices ([`importable`]).
 ///
 /// # Errors
 ///
-/// [`Unanswered`], for the journal's error level: the arguments ask about no
-/// pool, the pool is not to be created as it is, its disks could not be
-/// read, its GUID could not be read or kept, the machine has no host ID, or
-/// the import asks for a pool the machine never created.
-pub fn answered(
-    arguments: &[String],
-    machine: &Machine,
-    until: Instant,
-    noticed: &mut Noticed,
-) -> Result<String, Unanswered> {
-    let pool = match Asked::of(arguments)? {
-        Asked::Recorded(pool, external) => {
-            let Some(guid) = record::recorded(&machine.record, &pool)? else {
-                return Err(Unanswered::Unknown {
-                    pool,
-                    path: machine.record.clone(),
-                });
-            };
-            return importable(machine, (&pool, external), guid)
-                .map(|devices| recorded(guid, &devices));
-        }
-        Asked::Created(pool, guid) => {
-            record::record(&machine.record, &pool.name, guid)?;
-            return Ok(format!("recorded {guid}"));
-        }
-        Asked::Decide(pool) => pool,
-    };
-    if let Some(guid) = record::recorded(&machine.record, &pool.name)? {
-        return importable(machine, (&pool.name, pool.external), guid)
-            .map(|devices| recorded(guid, &devices));
-    }
-    let hostid = hostid_in(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
-        path: machine.hostid.clone(),
-    })?;
-    let listed = listed_for(&pool, &list(machine)?)?;
-    match decided(machine, (&pool, hostid, &listed), until, noticed) {
-        Ok(Decided::Made(guid)) => {
-            record::record(&machine.record, &pool.name, guid)?;
-            Ok(format!("made {guid}"))
-        }
-        Ok(Decided::Create(layout)) => Ok(format!("create {}", layout.join(" "))),
-        Ok(Decided::Refused(why)) => Err(Unanswered::Refused(why)),
-        Err(source) => Err(Unanswered::Unread {
-            pool: pool.name,
-            source,
-        }),
-    }
+/// [`Unanswered`], for the journal's error level: the arguments ask nothing
+/// of it, or [`importable`]'s.
+pub fn answered(arguments: &[String], machine: &Machine) -> Result<String, Unanswered> {
+    let asked = Asked::of(arguments)?;
+    importable(machine, (&asked.pool, asked.external))
+        .map(|(guid, devices)| recorded(guid, &devices))
 }
 
 /// The list of the members on `machine`'s ESP.
@@ -1001,11 +978,37 @@ fn list(machine: &Machine) -> Result<Vec<members::Listed>, Unanswered> {
     members::read(&text).map_err(|source| Unanswered::ListMalformed { path, source })
 }
 
+/// The GUID kept for the pool `pool`, which the machine created it with,
+/// and the members its import may take, by their devices -- `/dev/<name>`,
+/// each a partition the list on the ESP gives the pool and every look of
+/// the creation's takes, where no other partition carries the pool's labels
+/// of that GUID: what the import asks again each time a disk comes or goes.
+///
+/// # Errors
+///
+/// [`Unanswered::Unknown`] for a pool the machine never created;
+/// [`Unanswered::Unrecorded`] where the GUIDs kept cannot be read;
+/// [`Unanswered::Refused`], naming what the creation would refuse or the
+/// partition that carries the pool beside its members; the list's errors;
+/// or [`Unanswered::Unread`], for a member, or any partition, whose labels
+/// cannot be read.
+pub fn importable(
+    machine: &Machine,
+    (pool, external): (&str, bool),
+) -> Result<(u64, Vec<String>), Unanswered> {
+    let Some(guid) = record::recorded(&machine.record, pool)? else {
+        return Err(Unanswered::Unknown {
+            pool: pool.to_owned(),
+            path: machine.record.clone(),
+        });
+    };
+    takeable(machine, (pool, external), guid).map(|devices| (guid, devices))
+}
+
 /// The members of the pool `pool` that its import may take, by their
 /// devices -- `/dev/<name>`, each a partition the list on `machine`'s ESP
 /// gives the pool and every look of the creation's ([`seen`]) takes, which
-/// the import names to `zpool import -d` one by one, so that ZFS sees no
-/// other -- where no partition but those carries the pool's labels of the
+/// the import hands ZFS one by one, so that it looks at no other -- where no partition but those carries the pool's labels of the
 /// GUID `guid` kept for it ([`labels::elsewhere`]). None where no member is there
 /// yet: the import waits, and never looks anywhere else.
 ///
@@ -1015,7 +1018,7 @@ fn list(machine: &Machine) -> Result<Vec<members::Listed>, Unanswered> {
 /// partition that carries the pool beside its members; the list's errors
 /// ([`list`]); or [`Unanswered::Unread`], for a member, or any partition,
 /// whose labels cannot be read -- never taken as one that holds none.
-fn importable(
+fn takeable(
     machine: &Machine,
     (pool, external): (&str, bool),
     guid: u64,
@@ -1042,52 +1045,13 @@ fn importable(
         .collect())
 }
 
-/// The import's answer: the GUID kept, and the devices it is taken from.
+/// The creating unit's answer for a pool created already: the GUID kept,
+/// and the devices it is taken from.
 fn recorded(guid: u64, devices: &[String]) -> String {
     std::iter::once(format!("recorded {guid}"))
         .chain(devices.iter().cloned())
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// What the program says of what it `answered`, and how it exits: what it
-/// `noticed`, in `journal` -- what it passed at the journal's warning level,
-/// what it took from a disk anybody can put in at its notice level -- and
-/// then the line for its standard output and 0, or why not, in `journal`,
-/// and 1.
-#[must_use]
-pub fn told(
-    noticed: &Noticed,
-    answered: Result<String, Unanswered>,
-    journal: &mut dyn atomos_journal::Journal,
-) -> (String, i32) {
-    for line in &noticed.passed {
-        say(journal, atomos_journal::Priority::Warning, line);
-    }
-    for line in &noticed.transported {
-        say(journal, atomos_journal::Priority::Notice, line);
-    }
-    match answered {
-        Ok(line) => (format!("{line}\n"), 0),
-        Err(why) => {
-            say(
-                journal,
-                atomos_journal::Priority::Error,
-                &atomos_error::said(&why),
-            );
-            (String::new(), 1)
-        }
-    }
-}
-
-/// Says `line` in `journal` at `priority`, from the line that calls it: the
-/// one place the program says a line (§5d rule 27).
-#[track_caller]
-fn say(journal: &mut dyn atomos_journal::Journal, priority: atomos_journal::Priority, line: &str) {
-    journal.record(&atomos_journal::entry::Entry::new(
-        priority,
-        &format!("atomos-pools: {line}"),
-    ));
 }
 
 #[cfg(test)]
@@ -1097,11 +1061,13 @@ mod tests {
     use std::time::Instant;
 
     use atomos_hardware::redundancy::Layout;
+    use atomos_journal::Priority;
+    use atomos_zfs_model::vdev::{Top, Tree};
 
     use super::configuration::Identity;
     use super::{
-        AGAIN, Asked, Content, Decided, Entry, LABEL, MEMBER_TYPE, MEMBER_TYPE_STORED, Machine,
-        Passed, Pool, Seen, Unanswered, Unasked, Verdict, content, entry, label_places, laid_out,
+        AGAIN, Content, Creation, Decided, Entry, LABEL, MEMBER_TYPE, MEMBER_TYPE_STORED, Machine,
+        Passed, Pool, Seen, Unanswered, Unasked, Verdict, content, entry, label_places, layout,
         member, member_of, verdict,
     };
 
@@ -1112,7 +1078,7 @@ mod tests {
     const GUID: u64 = 0x1111_2222_3333_4444;
 
     /// The pool of the test's machine, as its labels say it.
-    fn ours() -> Identity {
+    pub(crate) fn ours() -> Identity {
         Identity {
             name: "data".to_owned(),
             guid: GUID,
@@ -1126,7 +1092,7 @@ mod tests {
         super::decided(
             machine,
             (pool, HOSTID, &listed),
-            until,
+            (until, &mut || false),
             &mut super::Noticed::default(),
         )
     }
@@ -1142,7 +1108,7 @@ mod tests {
     }
 
     /// The members of `pool` seen on `machine`, none passed.
-    fn seen(machine: &Machine, pool: &Pool) -> Result<Vec<Seen>, super::Unread> {
+    pub(crate) fn seen(machine: &Machine, pool: &Pool) -> Result<Vec<Seen>, super::Unread> {
         let found = super::seen(machine, pool, &listed_on(machine, pool))?;
         assert_eq!(found.passed, []);
         assert_eq!(found.unlike, Vec::<String>::new());
@@ -1168,14 +1134,62 @@ mod tests {
         )
     }
 
-    /// What the program answers `arguments` on `machine`, nothing noticed.
-    fn answered(
+    /// The tree `zpool create`'s command line `said` lays out, the oracle's
+    /// form: `mirror` or `raidz<n>` and every partition after it as one
+    /// device, else each partition alone.
+    fn laid(said: Vec<String>) -> Tree {
+        let mut said = said.into_iter();
+        let Some(first) = said.next() else {
+            return Tree { top: Vec::new() };
+        };
+        let rest: Vec<String> = said.collect();
+        let top = if first == "mirror" {
+            vec![Top::Mirror(rest)]
+        } else if let Some(parity) = first.strip_prefix("raidz") {
+            vec![Top::Raidz {
+                parity: parity.parse().expect("a parity"),
+                members: rest,
+            }]
+        } else {
+            std::iter::once(first)
+                .chain(rest)
+                .map(Top::Partition)
+                .collect()
+        };
+        Tree { top }
+    }
+
+    /// What `arguments` ask on `machine`, nothing noticed, as the units'
+    /// words said it before the creation was an act -- the oracle's form:
+    /// `<pool> <disks> <layout> <carried>` the creation, its answer
+    /// `recorded <guid> <device>...`, `made <guid>` or `create <tree>`;
+    /// the same and a GUID, the GUID kept, `recorded <guid>`; and the
+    /// claim's question.
+    pub(crate) fn answered(
         arguments: &[String],
         machine: &Machine,
         until: Instant,
     ) -> Result<String, Unanswered> {
         let mut noticed = super::Noticed::default();
-        let answered = super::answered(arguments, machine, until, &mut noticed);
+        let answered = match arguments.len() {
+            4 => {
+                let pool = Pool::of(arguments)?;
+                super::creation(&pool, machine, (until, &mut || false), &mut noticed).map(
+                    |creation| match creation {
+                        Creation::Recorded(guid, devices) => super::recorded(guid, &devices),
+                        Creation::Made(guid) => format!("made {guid}"),
+                        Creation::Create(tree) => format!("create {}", tree.words().join(" ")),
+                        Creation::Stopped => "stopped".to_owned(),
+                    },
+                )
+            }
+            5 => {
+                let pool = Pool::of(&arguments[..4])?;
+                let guid = arguments[4].parse().expect("a GUID");
+                super::kept(machine, &pool.name, guid).map(|()| format!("recorded {guid}"))
+            }
+            _ => super::answered(arguments, machine),
+        };
         assert_eq!(noticed, super::Noticed::default());
         answered
     }
@@ -1201,16 +1215,6 @@ mod tests {
             proptest::prop_assert!(name.encode_utf16().count() <= 36);
             proptest::prop_assert_eq!(member_of(&name), Some((pool.as_str(), number)));
         }
-    }
-
-    /// [`super::told`], with what it says in the journal as its text.
-    fn told(
-        noticed: &super::Noticed,
-        answered: Result<String, Unanswered>,
-    ) -> (String, String, i32) {
-        let mut journal = Vec::new();
-        let (out, code) = super::told(noticed, answered, &mut journal);
-        (out, String::from_utf8_lossy(&journal).into_owned(), code)
     }
 
     #[test]
@@ -1244,7 +1248,7 @@ mod tests {
     }
 
     /// A GPT entry of `kind`, named `name`.
-    fn written_entry(kind: [u8; 16], name: &str) -> Vec<u8> {
+    pub(crate) fn written_entry(kind: [u8; 16], name: &str) -> Vec<u8> {
         let mut entry = vec![0u8; 128];
         entry[..16].copy_from_slice(&kind);
         for (index, unit) in name.encode_utf16().enumerate() {
@@ -1431,7 +1435,7 @@ mod tests {
 
     /// The four labels of a member of `bytes` a creation cut short left,
     /// each at its place: their configuration of `txg`.
-    fn cut_short(bytes: u64, txg: u64) -> Vec<(u64, Vec<u8>)> {
+    pub(crate) fn cut_short(bytes: u64, txg: u64) -> Vec<(u64, Vec<u8>)> {
         cut_short_of(bytes, &ours(), txg)
     }
 
@@ -1446,19 +1450,29 @@ mod tests {
 
     /// The four labels of a member of `bytes` of the pool `whose`, one of
     /// them committed.
-    fn committed_of(bytes: u64, whose: &Identity) -> Vec<(u64, Vec<u8>)> {
+    pub(crate) fn committed_of(bytes: u64, whose: &Identity) -> Vec<(u64, Vec<u8>)> {
         let mut labels = cut_short_of(bytes, whose, 4);
-        synced(&mut labels[0].1, 4, 4);
+        let place = labels[0].0;
+        synced(&mut labels[0].1, place, (4, 4), true);
         labels
     }
 
     /// The uberblock of the transaction group `txg` in the slot `slot` of
-    /// `label`'s ring, as a pool's sync writes one.
-    fn synced(label: &mut [u8], slot: usize, txg: u64) {
+    /// `label`'s ring, the label at `place`, as a pool's sync writes one: a
+    /// slot of 4 KiB, checksummed at its end, by a machine of either order.
+    fn synced(label: &mut [u8], place: u64, (slot, txg): (usize, u64), little: bool) {
         let at = (128 << 10) + slot * 4096;
+        let ordered = |word: u64| {
+            if little {
+                word.to_le_bytes()
+            } else {
+                word.to_be_bytes()
+            }
+        };
         label[at..at + 4096].fill(0);
-        label[at..at + 8].copy_from_slice(&0x00ba_b10c_u64.to_le_bytes());
-        label[at + 16..at + 24].copy_from_slice(&txg.to_le_bytes());
+        label[at..at + 8].copy_from_slice(&ordered(0x00ba_b10c));
+        label[at + 16..at + 24].copy_from_slice(&ordered(txg));
+        embedded(&mut label[at..at + 4096], place + at as u64, little);
     }
 
     /// What `labels` hold, as the checker reads them.
@@ -1540,17 +1554,19 @@ mod tests {
         // An uberblock past the first transaction group, in a label whose
         // configuration's checksum holds: a pool -- in either byte order.
         let mut committed = unfinished.clone();
-        synced(&mut committed[2].1, 5, 5);
+        let place = committed[2].0;
+        synced(&mut committed[2].1, place, (5, 5), true);
         assert_eq!(read(&committed), Content::Pool(ours()));
         let mut committed_big = uncommitted(0, 4, false);
-        let at = (128 << 10) + 4096;
-        committed_big[at..at + 8].copy_from_slice(&0x00ba_b10c_u64.to_be_bytes());
-        committed_big[at + 16..at + 24].copy_from_slice(&9u64.to_be_bytes());
-        assert_eq!(read(&[(0, committed_big)]), Content::Pool(ours()));
+        synced(&mut committed_big, 0, (1, 9), false);
+        assert_eq!(read(&[(0, committed_big.clone())]), Content::Pool(ours()));
+        // Torn -- its checksum not holding -- it committed nothing.
+        committed_big[(128 << 10) + 4096 + 512] ^= 1;
+        assert_eq!(read(&[(0, committed_big)]), Content::Other(None));
         // One in a place whose configuration does not hold: something
         // else, not a pool.
         let mut stray = nothing.clone();
-        synced(&mut stray, 3, 7);
+        synced(&mut stray, 0, (3, 7), true);
         assert_eq!(read(&[(0, stray.clone())]), Content::Other(None));
         let mut stray_beside = unfinished.clone();
         stray_beside[0].1 = stray;
@@ -1564,16 +1580,17 @@ mod tests {
         };
         let mut two = committed.clone();
         two[3].1 = uncommitted_of(two[3].0, &configured(&theirs, 4), true);
-        synced(&mut two[3].1, 2, 6);
+        let place = two[3].0;
+        synced(&mut two[3].1, place, (2, 6), true);
         assert_eq!(read(&two[3..]), Content::Pool(theirs));
         assert_eq!(read(&two), Content::Other(None));
         let mut nameless =
             uncommitted_of(0, &[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], true);
-        synced(&mut nameless, 2, 6);
+        synced(&mut nameless, 0, (2, 6), true);
         assert_eq!(read(&[(0, nameless)]), Content::Other(None));
     }
 
-    fn arguments(words: &[&str]) -> Vec<String> {
+    pub(crate) fn arguments(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
@@ -1627,11 +1644,11 @@ mod tests {
         assert!(
             Unasked(Vec::new())
                 .to_string()
-                .contains("`<name> <disks> <survives> <internal|external>`")
+                .contains("`create <name> <disks> <survives> <internal|external>`")
         );
     }
 
-    fn pool(disks: u32, survives: u8) -> Pool {
+    pub(crate) fn pool(disks: u32, survives: u8) -> Pool {
         Pool {
             name: "data".to_owned(),
             disks,
@@ -1667,11 +1684,11 @@ mod tests {
         ];
         assert_eq!(
             verdict(&pool(2, 1), HOSTID, &both),
-            Verdict::Create(vec![
+            Verdict::Create(laid(vec![
                 "mirror".to_owned(),
                 "/dev/vdb1".to_owned(),
                 "/dev/vdc1".to_owned()
-            ])
+            ]))
         );
         // One there: waited for. One a pool already: made.
         assert_eq!(
@@ -1716,7 +1733,7 @@ mod tests {
         // Surviving none, two sizes are two disks of the pool.
         assert_eq!(
             verdict(&pool(2, 0), HOSTID, &apart),
-            Verdict::Create(vec!["/dev/vdb1".to_owned(), "/dev/vdc1".to_owned()])
+            Verdict::Create(laid(vec!["/dev/vdb1".to_owned(), "/dev/vdc1".to_owned()]))
         );
     }
 
@@ -1733,23 +1750,21 @@ mod tests {
             (4, 2, "raidz2 /dev/d1 /dev/d2 /dev/d3 /dev/d4"),
             (5, 3, "raidz3 /dev/d1 /dev/d2 /dev/d3 /dev/d4 /dev/d5"),
         ] {
-            let layout = Layout::of(members, survives);
-            assert_eq!(
-                laid_out(&devices[..members as usize], layout).join(" "),
-                said
-            );
+            let tree = layout(&devices[..members as usize], Layout::of(members, survives));
+            assert_eq!(tree.words().join(" "), said);
+            assert_eq!(laid(tree.words()), tree);
         }
     }
 
     /// A machine of the test's own: a disk `disk` with a GPT of 512-byte
     /// blocks whose entries are `entries`, and a partition of it per
     /// `(name, number, bytes, labels)`, its labels' places holding those.
-    struct Faked {
+    pub(crate) struct Faked {
         directory: tempfile::TempDir,
     }
 
     impl Faked {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let directory = tempfile::tempdir().expect("a directory");
             for place in ["sys", "dev", "etc", "efi/EFI/atomos"] {
                 std::fs::create_dir_all(directory.path().join(place)).expect("made");
@@ -1798,7 +1813,7 @@ mod tests {
             out
         }
 
-        fn machine(&self) -> Machine {
+        pub(crate) fn machine(&self) -> Machine {
             Machine {
                 block: self.directory.path().join("sys"),
                 dev: self.directory.path().join("dev"),
@@ -1814,7 +1829,7 @@ mod tests {
         }
 
         /// The partition `name` with `labels` written at their places.
-        fn labelled(&self, name: &str, labels: &[(u64, Vec<u8>)]) {
+        pub(crate) fn labelled(&self, name: &str, labels: &[(u64, Vec<u8>)]) {
             let mut file = std::fs::OpenOptions::new()
                 .write(true)
                 .open(self.device(name))
@@ -1828,7 +1843,7 @@ mod tests {
         /// The disk `disk` with `entries`, each a partition GUID of its own,
         /// every member it marks listed on the ESP -- but one of a member
         /// listed already -- as the build lists what it marks.
-        fn disk(&self, disk: &str, entries: &[Vec<u8>]) {
+        pub(crate) fn disk(&self, disk: &str, entries: &[Vec<u8>]) {
             self.disk_under(disk, None, entries);
         }
 
@@ -1894,7 +1909,13 @@ mod tests {
             std::fs::write(self.directory.path().join("dev").join(disk), bytes).expect("written");
         }
 
-        fn partition(&self, disk: &str, (name, number): (&str, u32), bytes: u64, first: &[u8]) {
+        pub(crate) fn partition(
+            &self,
+            disk: &str,
+            (name, number): (&str, u32),
+            bytes: u64,
+            first: &[u8],
+        ) {
             let sys = self.directory.path().join("sys");
             let real = std::fs::canonicalize(sys.join(disk))
                 .unwrap_or_else(|_| sys.join(disk))
@@ -1912,12 +1933,12 @@ mod tests {
                 .expect("sized");
         }
 
-        fn device(&self, name: &str) -> std::path::PathBuf {
+        pub(crate) fn device(&self, name: &str) -> std::path::PathBuf {
             self.directory.path().join("dev").join(name)
         }
     }
 
-    const MIB: u64 = 1 << 20;
+    pub(crate) const MIB: u64 = 1 << 20;
 
     #[test]
     fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
@@ -1976,16 +1997,15 @@ mod tests {
         let past = Instant::now();
         assert_eq!(
             decided(&faked.machine(), &pool(2, 1), past).expect("decided"),
-            Decided::Create(vec![
+            Decided::Create(laid(vec![
                 "mirror".to_owned(),
                 "/dev/vdb1".to_owned(),
                 "/dev/vdb2".to_owned()
-            ])
+            ]))
         );
-        let cleared = std::fs::read(faked.device("vdb1")).expect("read");
         assert!(
-            cleared.iter().all(|byte| *byte == 0),
-            "the labels were cleared"
+            super::labels::tests::readied(&faked.device("vdb1")),
+            "cleared and marked"
         );
         assert_eq!(
             answered(
@@ -2019,6 +2039,41 @@ mod tests {
         std::fs::remove_file(faked.device("vdb1")).expect("removed");
         let why = answered(&asked, &faked.machine(), past).expect_err("unread");
         assert!(matches!(why, Unanswered::Unread { .. }), "{why:?}");
+    }
+
+    #[test]
+    fn a_stop_ends_the_wait_for_a_member_and_never_a_clearing() {
+        // Member 1 carries labels a creation cut short left, member 2 is on
+        // no disk: asked to stop, the wait ends at its first round, nothing
+        // cleared; with both there, the question is never asked.
+        let faked = Faked::new();
+        let entries = [1, 2].map(|n| written_entry(MEMBER_TYPE_STORED, &format!("data:{n}")));
+        faked.disk("vdb", &entries);
+        faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
+        let labels = cut_short(80 * MIB, 4);
+        faked.labelled("vdb1", &labels);
+        let pool = pool(2, 1);
+        let asked = std::cell::Cell::new(0);
+        let stopped = || {
+            let started = Instant::now();
+            let mut ask = || asked.replace(asked.get() + 1) < u32::MAX;
+            let waited = (
+                started + super::PATIENCE,
+                &mut ask as &mut dyn FnMut() -> bool,
+            );
+            let noticed = &mut super::Noticed::default();
+            let created = super::creation(&pool, &faked.machine(), waited, noticed);
+            (created.expect("decided"), started.elapsed())
+        };
+        let (created, took) = stopped();
+        assert_eq!((created, asked.take()), (Creation::Stopped, 1));
+        assert!(took < AGAIN, "never slept a round");
+        let still = std::fs::read(faked.device("vdb1")).expect("read");
+        assert!(still.starts_with(&labels[0].1), "nothing cleared");
+        faked.partition("vdb", ("vdb2", 2), 80 * MIB, &[]);
+        let (created, _) = stopped();
+        assert!(matches!(created, Creation::Create(_)), "{created:?}");
+        assert_eq!(asked.get(), 0, "never asked while nothing is waited for");
     }
 
     #[test]
@@ -2076,14 +2131,11 @@ mod tests {
         faked.labelled("vdb2", &[(superblock, vec![0; 4])]);
         assert_eq!(
             decided(&faked.machine(), &pool(2, 0), Instant::now()).expect("decided"),
-            Decided::Create(vec!["/dev/vdb1".to_owned(), "/dev/vdb2".to_owned()])
+            Decided::Create(laid(vec!["/dev/vdb1".to_owned(), "/dev/vdb2".to_owned()]))
         );
         for device in ["vdb1", "vdb2"] {
             assert!(
-                std::fs::read(faked.device(device))
-                    .expect("read")
-                    .iter()
-                    .all(|byte| *byte == 0),
+                super::labels::tests::readied(&faked.device(device)),
                 "{device}"
             );
         }
@@ -2095,87 +2147,6 @@ mod tests {
             found[1].content,
             Content::Other(Some("a Linux RAID member (md 1.0)"))
         );
-    }
-
-    #[test]
-    fn what_is_answered_is_told_on_its_stream_with_its_exit() {
-        let none = super::Noticed::default();
-        assert_eq!(
-            told(&none, Ok("made 1".to_owned())),
-            ("made 1\n".to_owned(), String::new(), 0)
-        );
-        let (out, error, code) = told(&none, Err(Unanswered::Refused("no".to_owned())));
-        assert_eq!(
-            (out.as_str(), error.as_str(), code),
-            ("", "<3>atomos-pools: no\n", 1)
-        );
-        // What was passed, at the warning level, and what was taken from a
-        // disk anybody can put in, at the notice level, before either.
-        let passed = super::Noticed {
-            passed: BTreeSet::from(["a".to_owned(), "b".to_owned()]),
-            transported: BTreeSet::from(["c".to_owned()]),
-        };
-        assert_eq!(
-            told(&passed, Ok("create /dev/vda2".to_owned())),
-            (
-                "create /dev/vda2\n".to_owned(),
-                "<4>atomos-pools: a\n<4>atomos-pools: b\n<5>atomos-pools: c\n".to_owned(),
-                0
-            )
-        );
-        let (_, error, _) = told(&passed, Err(Unanswered::Refused("no".to_owned())));
-        assert_eq!(
-            error,
-            "<4>atomos-pools: a\n<4>atomos-pools: b\n<5>atomos-pools: c\n<3>atomos-pools: no\n"
-        );
-    }
-
-    #[test]
-    fn what_is_asked_is_a_decision_a_guid_to_keep_or_the_guid_kept() {
-        let data = Pool {
-            name: "data".to_owned(),
-            disks: 2,
-            survives: 1,
-            external: false,
-        };
-        assert_eq!(
-            Asked::of(&arguments(&["data", "2", "1", "internal"])),
-            Ok(Asked::Decide(data.clone()))
-        );
-        assert_eq!(
-            Asked::of(&arguments(&["data", "2", "1", "internal", "17"])),
-            Ok(Asked::Created(data, 17))
-        );
-        assert_eq!(
-            Asked::of(&arguments(&["data", "internal"])),
-            Ok(Asked::Recorded("data".to_owned(), false))
-        );
-        assert_eq!(
-            Asked::of(&arguments(&["data", "external"])),
-            Ok(Asked::Recorded("data".to_owned(), true))
-        );
-        let long = "l".repeat(33);
-        for refused in [
-            vec![],
-            vec!["data"],
-            vec!["", "internal"],
-            vec!["da:ta", "internal"],
-            vec![&long, "internal"],
-            vec!["data", "usb"],
-            vec!["data", "2", "1", "internal", "0"],
-            vec!["data", "2", "1", "internal", "017"],
-            vec!["data", "2", "1", "internal", "+17"],
-            vec!["data", "2", "1", "internal", "x"],
-            vec!["data", "2", "raidz", "internal", "17"],
-            vec!["data", "2", "1", "internal", "17", "18"],
-        ] {
-            let asked = arguments(&refused);
-            assert_eq!(
-                Asked::of(&asked),
-                Err(Unasked(asked.clone())),
-                "{refused:?}"
-            );
-        }
     }
 
     /// A machine whose disk `vdb` holds the member 1 of the pool `data`,
@@ -2382,14 +2353,14 @@ mod tests {
         // The pool is created on all eight, and each member anybody can put
         // in said once, at the notice level.
         let mut noticed = super::Noticed::default();
-        let answered = super::answered(
-            &arguments(&["data", "8", "0", "external"]),
+        let answered = super::creation(
+            &Pool::of(&arguments(&["data", "8", "0", "external"])).expect("a pool"),
             &faked.machine(),
-            Instant::now(),
+            (Instant::now(), &mut || false),
             &mut noticed,
         )
         .expect("decided");
-        assert!(answered.starts_with("create "), "{answered}");
+        assert!(matches!(answered, Creation::Create(_)), "{answered:?}");
         assert_eq!(noticed.passed, BTreeSet::new());
         let noticed: Vec<String> = noticed.transported.into_iter().collect();
         assert_eq!(noticed.len(), 7, "{noticed:?}");
@@ -2398,14 +2369,12 @@ mod tests {
             "/dev/sdap1 is the member 1 of the pool data, and its disk is on USB: it is taken as \
              the list on the ESP names it"
         );
-        let (_, said, _) = told(
-            &super::Noticed {
-                passed: BTreeSet::new(),
-                transported: BTreeSet::from([noticed[2].clone()]),
-            },
-            Ok(answered),
-        );
-        assert!(said.starts_with("<5>atomos-pools: /dev/sdap1 "), "{said}");
+        let mut told = super::acts::Told::default();
+        told.noticed(&super::Noticed {
+            passed: BTreeSet::new(),
+            transported: BTreeSet::from([noticed[2].clone()]),
+        });
+        assert_eq!(told.lines(), [(Priority::Notice, noticed[2].clone())]);
     }
 
     #[test]
@@ -2521,19 +2490,21 @@ mod tests {
         let why = answered(&internal, &faked.machine(), Instant::now()).expect_err("refused");
         assert_eq!(why.to_string(), said);
         assert_eq!(faked.recorded(), "");
-        let (_, error, code) = told(&super::Noticed::default(), Err(why));
+        let mut journal = Vec::new();
+        let (_, code) = crate::acts::told(Err(why), &mut journal);
+        let error = String::from_utf8_lossy(&journal).into_owned();
         assert_eq!((error, code), (format!("<3>atomos-pools: {said}\n"), 1));
         // Created already, by an image that said external: imported by none
         // that does not.
         std::fs::write(faked.machine().record, "data 17\n").expect("written");
-        for asked in [internal, arguments(&["data", "internal"])] {
+        for asked in [internal, arguments(&["recorded", "data", "internal"])] {
             let why = answered(&asked, &faked.machine(), Instant::now()).expect_err("refused");
             assert_eq!(why.to_string(), said);
         }
         // Said external, the same member is the pool's.
         assert_eq!(
             answered(
-                &arguments(&["data", "external"]),
+                &arguments(&["recorded", "data", "external"]),
                 &faked.machine(),
                 Instant::now()
             )
@@ -2542,14 +2513,14 @@ mod tests {
         );
         std::fs::write(faked.machine().record, "").expect("written");
         let mut noticed = super::Noticed::default();
-        let created = super::answered(
-            &arguments(&["data", "1", "0", "external"]),
+        let created = super::creation(
+            &Pool::of(&arguments(&["data", "1", "0", "external"])).expect("a pool"),
             &faked.machine(),
-            Instant::now(),
+            (Instant::now(), &mut || false),
             &mut noticed,
         )
         .expect("decided");
-        assert!(created.starts_with("create "), "{created}");
+        assert!(matches!(created, Creation::Create(_)), "{created:?}");
         assert_eq!(noticed.transported.len(), 1, "{noticed:?}");
     }
 
@@ -2576,7 +2547,7 @@ mod tests {
         assert_eq!(why.to_string(), said);
         assert_eq!(faked.recorded(), "");
         std::fs::write(faked.machine().record, "data 17\n").expect("written");
-        for asked in [single, arguments(&["data", "internal"])] {
+        for asked in [single, arguments(&["recorded", "data", "internal"])] {
             let why = answered(&asked, &faked.machine(), Instant::now()).expect_err("refused");
             assert_eq!(why.to_string(), said);
         }
@@ -2585,7 +2556,7 @@ mod tests {
         std::fs::remove_file(faked.directory.path().join("sys/vdc1")).expect("removed");
         assert_eq!(
             answered(
-                &arguments(&["data", "internal"]),
+                &arguments(&["recorded", "data", "internal"]),
                 &faked.machine(),
                 Instant::now()
             )
@@ -2602,7 +2573,7 @@ mod tests {
         // names the members alone, and is refused while such a copy is there.
         let faked = with_one_member(&committed_of(80 * MIB, &ours()));
         std::fs::write(faked.machine().record, format!("data {GUID}\n")).expect("written");
-        let import = arguments(&["data", "internal"]);
+        let import = arguments(&["recorded", "data", "internal"]);
         let asked = |faked: &Faked| answered(&import, &faked.machine(), Instant::now());
         assert_eq!(
             asked(&faked).ok(),
@@ -2737,7 +2708,7 @@ mod tests {
         );
         std::fs::write(faked.machine().record, "data 17\n").expect("written");
         let why = answered(
-            &arguments(&["data", "internal"]),
+            &arguments(&["recorded", "data", "internal"]),
             &faked.machine(),
             Instant::now(),
         )
@@ -2863,8 +2834,12 @@ mod tests {
         let faked = with_one_member(&[]);
         let machine = faked.machine();
         // Asked by the import before it was ever created: none imported.
-        let why = answered(&arguments(&["data", "internal"]), &machine, Instant::now())
-            .expect_err("never created");
+        let why = answered(
+            &arguments(&["recorded", "data", "internal"]),
+            &machine,
+            Instant::now(),
+        )
+        .expect_err("never created");
         assert!(
             why.to_string()
                 .starts_with("the pool data is not among the pools this machine created, in "),
@@ -2884,7 +2859,12 @@ mod tests {
         assert_eq!(faked.recorded(), "data 17\n");
         // Said to the import with the one device it is taken from.
         assert_eq!(
-            answered(&arguments(&["data", "internal"]), &machine, Instant::now()).ok(),
+            answered(
+                &arguments(&["recorded", "data", "internal"]),
+                &machine,
+                Instant::now()
+            )
+            .ok(),
             Some("recorded 17 /dev/vdb1".to_owned())
         );
         // Kept, it is never created again, whatever its member holds now --
@@ -2896,8 +2876,12 @@ mod tests {
         std::fs::remove_file(faked.device("vdb")).expect("removed");
         // A disk the kernel shows and that cannot be read: not imported,
         // as no copy of a member can be ruled out on it.
-        let why = answered(&arguments(&["data", "internal"]), &machine, Instant::now())
-            .expect_err("unread");
+        let why = answered(
+            &arguments(&["recorded", "data", "internal"]),
+            &machine,
+            Instant::now(),
+        )
+        .expect_err("unread");
         assert!(matches!(why, Unanswered::Unread { .. }), "{why:?}");
         std::fs::remove_file(faked.directory.path().join("sys/vdb1")).expect("removed");
         std::fs::remove_dir_all(faked.directory.path().join("sys/vdb")).expect("removed");
@@ -2915,7 +2899,11 @@ mod tests {
         assert!(matches!(why, Unanswered::Unrecorded(_)), "{why:?}");
         // Without the ESP, nothing is created, kept or said.
         std::fs::remove_dir_all(faked.directory.path().join("efi")).expect("removed");
-        for asked in [&single, &created, &arguments(&["data", "internal"])] {
+        for asked in [
+            &single,
+            &created,
+            &arguments(&["recorded", "data", "internal"]),
+        ] {
             let why = answered(asked, &machine, Instant::now()).expect_err("no ESP");
             assert!(
                 atomos_error::said(&why)
@@ -2933,7 +2921,7 @@ mod tests {
         faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
         faked.list(&format!("data:1 {} internal", written_guid([1; 16])));
         faked.list(&format!("data:3 {} internal", written_guid([3; 16])));
-        let asked = arguments(&["data", "3", "1", "internal"]);
+        let asked = arguments(&["data", "3", "2", "internal"]);
         let why = answered(&asked, &faked.machine(), Instant::now())
             .expect_err("missing")
             .to_string();

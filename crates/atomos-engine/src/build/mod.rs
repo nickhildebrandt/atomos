@@ -1905,7 +1905,7 @@ mod tests {
                               path: /srv\n";
 
         /// A module that runs `atomos-pools` for a machine with a pool, root's
-        /// alone, as the storage module does, and does nothing else.
+        /// alone, and does nothing else.
         struct Pooling;
 
         impl Module for Pooling {

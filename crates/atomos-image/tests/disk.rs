@@ -172,12 +172,12 @@ fn a_member_is_named_as_the_machine_reads_it_and_typed_as_it_looks_for() {
     for (pool, number) in [("data", 1), ("backup-2", 64)] {
         assert_eq!(
             disk::member(pool, number),
-            atomos_pools::member(pool, number)
+            atomos_pools_model::member(pool, number)
         );
     }
     assert_eq!(
         Kind::PoolMember.guid().bytes(),
-        atomos_pools::MEMBER_TYPE_STORED
+        atomos_pools_model::MEMBER_TYPE_STORED
     );
 }
 
@@ -230,7 +230,7 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
         [guid(2).bytes(), layout.data[1].guid.bytes()]
     );
     let text = String::from_utf8(read.members.expect("a list")).expect("text");
-    let listed = atomos_pools::members::read(&text).expect("as the machine reads it");
+    let listed = atomos_pools_model::members::read(&text).expect("as the machine reads it");
     let read: Vec<(String, u32, [u8; 16], &str)> = listed
         .into_iter()
         .map(|one| (one.pool, one.number, one.partition, one.transport.word()))

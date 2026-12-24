@@ -134,7 +134,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |
 | atomos-pgwire | yes | yes | yes | yes |
 | atomos-pooler | yes | yes | yes | yes |
-| atomos-pools | yes | yes | yes | yes |
+| atomos-pools | no -- every module of it calls ZFS's libraries, which a pool on a machine answers: held by the pools' QEMU tests, and what it decides by the model's unit tests | yes | no -- what it decides is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-pools-model |
+| atomos-pools-model | yes | yes | yes | yes |
+| atomos-zfs | yes | no -- every call is one into ZFS's libraries, which a pool on a machine answers: its integration is the pools' QEMU tests, which run atomos-pools on machines with real pools | no -- what crosses is the model's to read and write, held by its property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-zfs-model |
+| atomos-zfs-model | yes | no -- pure over the bytes and lists it is handed, held through atomos-zfs against libnvpair itself | yes | yes |
 | atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codec it reads with is atomos-pppoe's, held by its property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's fuzzed readers |
 | atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |
 | atomos-realtime | yes | yes | yes | yes |

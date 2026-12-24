@@ -205,7 +205,7 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
 }
 
 /// Whether the pool's members are on the disks its configuration allows
-/// (Q-370): `atomos-pools`, asked as the import asks it -- `internal`, or
+/// (Q-370): `atomos-pools recorded`, asked as the import asks it -- `internal`, or
 /// `external` where the pool says so -- answers that the pool kept is the
 /// machine's, which it refuses where a member of a pool that does not say
 /// `external` is on a disk anybody can take out, or a member's GUID is on
@@ -229,7 +229,7 @@ fn carried(pool: &Pool) -> Expectation {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "case \"$({CHECKER} {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
+                    "case \"$({CHECKER} recorded {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
                     quoted(name),
                     if pool.is_external() {
                         "external"

@@ -38,7 +38,7 @@ zstd = { workspace = true }
 atomos-error = { workspace = true }
 # What reads the pools' members the disk writer marks (Q-370): one name and
 # one type on both sides.
-atomos-pools = { workspace = true }
+atomos-pools-model = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }

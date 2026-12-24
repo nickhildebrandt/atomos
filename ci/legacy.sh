@@ -2503,6 +2503,7 @@ check_version_identity() {
     # journal (atomos-init's identity()).
     local -A unasked=([atomos-init]="PID 1, whose arguments are the kernel's")
     local shipped package program programs=() packages=()
+    local -A package_of=()
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     if ! shipped="$(release_programs "$REPO_ROOT")"; then
@@ -2520,6 +2521,7 @@ check_version_identity() {
         [ -n "${unasked[$program]:-}" ] && continue
         programs+=("$program")
         packages+=(-p "$package")
+        package_of[$program]="$package"
     done <<<"$shipped"
     if [ -z "${ATOMOS_COMMIT:-}" ] || [ -z "${ATOMOS_COMMIT_DATE:-}" ]; then
         fail "version identity: the run stated no revision (the driver states it by ci/revision.py, decision 0068)"
@@ -2553,7 +2555,10 @@ check_version_identity() {
         return
     fi
     for program in "${programs[@]}"; do
-        said="$("$REPO_ROOT/target/debug/$program" --version)"
+        # Run as Cargo runs what it built: with the libraries a build script
+        # links from within the target directory -- atomos-pools', OpenZFS's
+        # of the project's sysroot -- where the loader finds them.
+        said="$(cargo run --quiet --package "${package_of[$program]}" --bin "$program" -- --version)"
         expected="$program $version ($ATOMOS_COMMIT $ATOMOS_COMMIT_DATE)"
         if [ "$said" != "$expected" ]; then
             fail "$program --version says another revision than the run stated (decision 0068)"

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP"
+description = "The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
@@ -15,30 +15,32 @@ description = "The members of a pool the machine creates at its first start (Q-3
 role = "service"
 
 [dependencies]
-# A label's checksum is a SHA-256: the policy's (decision 0074).
-atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
-# What carries a member's disk: the one definition the installer and the
-# machine's inventory share (Q-370, decision 0099).
-atomos-hardware = { workspace = true }
-# A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
-atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
-# The record's lock, let go by name the moment it is dropped (§5d rule 42).
+# What the program decides, without ZFS's libraries: the members, the
+# record, the acts' words and what each makes of ZFS's answers.
+atomos-pools-model = { workspace = true }
+# The keys of an encrypted pool, read from the credentials systemd hands the
+# program into memory that is wiped as it goes (decision 0031), and handed
+# to ZFS from there.
+atomos-secret = { workspace = true }
+# The calls that watch /dev for the disks the import waits on, told by
+# inotify.
+atomos-syscall = { workspace = true }
+# Their errors.
 atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
+# ZFS through its own libraries, the one crate that links them (decision
+# 0054, §3).
+atomos-zfs = { workspace = true }
+# A pool's layout and state, as the wrapper takes and gives them.
+atomos-zfs-model = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
-# Its readers held to any input (§7).
-proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

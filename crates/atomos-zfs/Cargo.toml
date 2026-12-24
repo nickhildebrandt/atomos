@@ -1,0 +1,27 @@
+[package]
+name = "atomos-zfs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# The one crate that links OpenZFS's libraries: cargo refuses a second.
+links = "zfs"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, datasets made and their keys loaded from memory -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22)"
+
+[dependencies]
+atomos-error = { workspace = true }
+# What crosses the boundary, typed and read without the libraries: the
+# packed name-value lists, the vdev tree, a pool's state and history, the
+# pin.
+atomos-zfs-model = { workspace = true }
+thiserror = { workspace = true }
+
+[build-dependencies]
+# The pinned libraries of the project's sysroot, held to their pins and
+# linked from there alone, never a host's (docs/build/sysroot.md).
+atomos-sysroot = { workspace = true }
+
+[lints]
+workspace = true

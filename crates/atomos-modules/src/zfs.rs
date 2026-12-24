@@ -102,12 +102,13 @@ use crate::deb::{Control, Scripts};
 /// The name the configuration and the build log use.
 pub const ID: &str = "zfs";
 
-/// The OpenZFS release this atomos builds: the newest of the current stable
-/// series, 2.4, released on 2026-12-03.
-pub const VERSION: &str = "2.4.5";
+/// The OpenZFS release this atomos builds: the one pin the binding's
+/// headers and libraries are of too ([`atomos_zfs_model::pin::VERSION`]).
+pub const VERSION: &str = atomos_zfs_model::pin::VERSION;
 
-/// Its release tarball's SHA-256, as its signed list of checksums names it.
-const SHA256: &str = "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec";
+/// Its release tarball's SHA-256, as its signed list of checksums names it
+/// ([`atomos_zfs_model::pin::SHA256`]).
+const SHA256: &str = atomos_zfs_model::pin::SHA256;
 
 /// Its release tarball's size, in bytes.
 const SIZE: u64 = 35_165_348;
@@ -211,13 +212,13 @@ const LIMIT: Limit = Limit::minutes(21);
 
 /// What the package leaves out of what `make install` wrote, each with why.
 /// **Everything else it wrote is shipped** (the owner, 2026-12-20: all that
-/// OpenZFS has, but the Python diagnostics): the programs, the libraries
-/// and what a compiler reads of them, the units, their presets, the mount
-/// generator and `modules-load.d`, the `udev` rules, `zed`'s scripts, the
-/// manual pages, the `zpool status -c` scripts of `zpool.d`, the feature
-/// sets of `compatibility.d`, `zpool_influxdb`, `zhack`, OpenZFS's own test
-/// suite with `ztest` and `raidz_test`, the PAM module, the shell's
-/// completions, `/etc/default/zfs` and the example configurations. A list
+/// OpenZFS has, but the Python diagnostics and its test suite): the
+/// programs, the libraries and what a compiler reads of them, the units,
+/// their presets, the mount generator and `modules-load.d`, the `udev`
+/// rules, `zed`'s scripts, the manual pages, the `zpool status -c` scripts
+/// of `zpool.d`, the feature sets of `compatibility.d`, `zpool_influxdb`,
+/// `zhack`, the PAM module, the shell's completions, `/etc/default/zfs` and
+/// the example configurations. A list
 /// of what goes out, never of what goes in, so that nothing a release adds
 /// goes missing without a reason here; the first rule a path meets is the
 /// one the build log says it went by.
@@ -256,6 +257,29 @@ const LEFT_OUT: &[(&[Place], &str)] = &[
          run while the image is built would put `pam_zfs_key` into every \
          login's stack; a dataset's key is the vault's (the coordinator, \
          2026-12-20)",
+    ),
+    (
+        &[
+            Place::Under("usr/share/zfs/zfs-tests/"),
+            Place::Under("usr/share/zfs/test-runner/"),
+            Place::Under("usr/share/zfs/runfiles/"),
+            Place::Exactly("usr/share/zfs/zfs-tests.sh"),
+            Place::Exactly("usr/share/zfs/zfs.sh"),
+            Place::Exactly("usr/share/zfs/zimport.sh"),
+            Place::Exactly("usr/share/zfs/zloop.sh"),
+            Place::Exactly("usr/share/zfs/zfs-helpers.sh"),
+            Place::Exactly("usr/share/zfs/common.sh"),
+            Place::Exactly("usr/share/man/man1/test-runner.1"),
+            Place::Exactly("usr/sbin/ztest"),
+            Place::Exactly("usr/bin/raidz_test"),
+            Place::Exactly("usr/share/man/man1/ztest.1"),
+            Place::Exactly("usr/share/man/man1/raidz_test.1"),
+        ],
+        "OpenZFS's own test suite -- what its packages put in their test \
+         package, `ztest` and `raidz_test` among it -- and the pages of its \
+         programs: no part of the suite is in an image (the owner, \
+         2026-12-20, Q-598 amending Q-519's \"the test suite with `ztest` \
+         and `raidz_test`\"; D-20261220-2110-2)",
     ),
 ];
 
@@ -2023,9 +2047,10 @@ mod tests {
         // All that OpenZFS has (the owner, 2026-12-20): `man zpool` and
         // `man zfsprops`, `zpool status -c`'s scripts and their links,
         // `-o compatibility=`'s feature sets, the exporter, the defaults the
-        // units read, the shell's completions, the pool repair tool, the
-        // test suite, what a compiler reads, the presets, the generator,
-        // `modules-load.d` and the PAM module.
+        // units read, the shell's completions, the pool repair tool, what a
+        // compiler reads, the presets, the generator, `modules-load.d` and
+        // the PAM module; but not its test suite, the stress and raidz tools
+        // among it (Q-598).
         for path in [
             "usr/sbin/zpool",
             "usr/sbin/zfs",
@@ -2050,9 +2075,6 @@ mod tests {
             "usr/lib/x86_64-linux-gnu/libzfs.so.7",
             "usr/lib/systemd/system/zfs-zed.service",
             "usr/lib/udev/rules.d/90-zfs.rules",
-            "usr/share/zfs/zfs-tests.sh",
-            "usr/sbin/ztest",
-            "usr/bin/raidz_test",
             "usr/include/libzfs/libzfs.h",
             "usr/lib/x86_64-linux-gnu/libzfs.so",
             "usr/lib/x86_64-linux-gnu/libzfs.a",
@@ -2075,6 +2097,16 @@ mod tests {
             "lib/modules/6.12.121+deb13-amd64/extra/zfs.ko",
             "usr/share/initramfs-tools/hooks/zfs",
             "usr/share/man/man7/dracut.zfs.7",
+            "usr/share/zfs/zfs-tests.sh",
+            "usr/share/zfs/zloop.sh",
+            "usr/share/zfs/common.sh",
+            "usr/share/zfs/runfiles/sanity.run",
+            "usr/share/zfs/test-runner/bin/test-runner.py",
+            "usr/share/man/man1/test-runner.1",
+            "usr/sbin/ztest",
+            "usr/bin/raidz_test",
+            "usr/share/man/man1/ztest.1",
+            "usr/share/man/man1/raidz_test.1",
         ] {
             assert!(installed.contains(&path), "{path} is not installed at all");
             assert!(!shipped(path), "{path} is shipped");

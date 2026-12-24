@@ -1,0 +1,36 @@
+[package]
+name = "atomos-pools-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot)"
+
+[dependencies]
+# A label's checksum is a SHA-256: the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
+# What carries a member's disk: the one definition the installer and the
+# machine's inventory share (Q-370, decision 0099).
+atomos-hardware = { workspace = true }
+# A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
+atomos-init = { workspace = true }
+atomos-journal = { workspace = true }
+# The record's lock, let go by name the moment it is dropped (§5d rule 42).
+atomos-syscall-process = { workspace = true }
+# A pool's layout as ZFS takes it, and its state as ZFS answers it, read
+# without ZFS's libraries.
+atomos-zfs-model = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Its readers held to any input (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

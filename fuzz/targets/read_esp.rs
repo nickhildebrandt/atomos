@@ -14,7 +14,7 @@
 //! stops before it can say why.
 
 use atomos_init::esp;
-use atomos_pools as pools;
+use atomos_pools_model as pools;
 
 /// One run: every reader, on the same bytes.
 fn exercise(data: &[u8]) {
@@ -66,7 +66,7 @@ fn exercise(data: &[u8]) {
         let _ = pools::member_of(text);
         let arguments: Vec<String> = text.split(' ').map(str::to_owned).collect();
         if let Ok(pool) = pools::Pool::of(&arguments) {
-            let _ = pools::laid_out(
+            let _ = pools::layout(
                 &arguments,
                 atomos_hardware::redundancy::Layout::of(pool.disks, pool.survives),
             );

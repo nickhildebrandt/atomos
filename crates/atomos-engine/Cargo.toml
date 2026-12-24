@@ -139,7 +139,7 @@ atomos-journal = { workspace = true }
 atomos-keyring = { workspace = true }
 # The name `atomos-pools` finds a pool's member by as the machine starts,
 # held equal to the one the build writes and the one a claim finds it by.
-atomos-pools = { workspace = true }
+atomos-pools-model = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the

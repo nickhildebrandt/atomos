@@ -1210,7 +1210,8 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `atomos-graphics/src/raw.rs` and, since 2026-12-20,
   `atomos-textdomain/src/raw.rs` (decision 0120) and
   `atomos-multiprecision/src/raw.rs` (decision 0131) and
-  `atomos-giac/src/raw.rs` (decision 0204), the five exceptions
+  `atomos-giac/src/raw.rs` (decision 0204) and
+  `atomos-zfs/src/raw/` (decision 0054), the six exceptions
   CONTRIBUTING §3 now names.
 - **R22.2** [A] GObject practice is §6; the gtk-rs macro allow-list is R6.5
   (US-16).

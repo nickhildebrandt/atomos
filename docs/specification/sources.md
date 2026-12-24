@@ -72,7 +72,7 @@ entered by the block that adds it.
 | [0051](../decisions/0051-every-step-has-a-time-limit.md) | - | in force | REQ-CI-66, REQ-CI-397, REQ-CI-399; owed: BUILD, MODULE |
 | [0052](../decisions/0052-tempfile.md) | amended 2026-12-21 | in force | REQ-CI-552, REQ-CI-553, REQ-CI-567; owed: TEST |
 | [0053](../decisions/0053-hex.md) | - | in force | owed: DEP |
-| [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-20 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111; owed: STORAGE, BUILD |
+| [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-20 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111, REQ-ZFS-1, REQ-ZFS-2, REQ-ZFS-5, REQ-ZFS-6, REQ-ZFS-7, REQ-ZFS-10; owed: STORAGE, BUILD |
 | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | - | in force | REQ-PERM-41, REQ-SIGN-2, REQ-SIGN-28, REQ-SIGN-31; owed: BUILD, DEP |
 | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md) | amended 2026-12-13 | in force | REQ-SIGN-33, REQ-SIGN-35, REQ-SIGN-36; owed: BUILD, CONTAINER |
 | [0057](../decisions/0057-the-administrators-trust-model.md) | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-LOGIN-115, REQ-LOGIN-116, REQ-PERM-127, REQ-PERM-135, REQ-PERM-136, REQ-PERM-139, REQ-PERM-144, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-124, REQ-VAULT-168, REQ-VAULT-170, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-183, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-272; owed: IDENTITY |
@@ -515,7 +515,7 @@ entered by the block that adds it.
 | Q-284 | - | superseded by Q-400 | REQ-SIGN-141; owed: BUILD |
 | Q-285 | - | in force | none: deferred to the builder's re-check, no requirement stated |
 | Q-286 | - | in force | REQ-CI-392; owed: TEST |
-| Q-287 | - | in force | REQ-VAULT-274; owed: STORAGE, OBSERVE |
+| Q-287 | - | in force | REQ-VAULT-274, REQ-ZFS-11; owed: STORAGE, OBSERVE |
 | Q-288 | - | in force | REQ-CI-490; owed: TEST |
 | Q-289 | amended by Q-505 | in force | REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-290 | - | superseded by Q-370 | owed: STORAGE, INSTALL |
@@ -524,7 +524,7 @@ entered by the block that adds it.
 | Q-293 | - | in force | none: left to the builder, no requirement stated |
 | Q-294 | - | in force | owed: OBSERVE |
 | Q-295 | amended 2026-12-20 | in force in part; superseded in part by Q-366 | owed: OBSERVE |
-| Q-296 | - | in force | owed: OBSERVE, STORAGE, SEC |
+| Q-296 | - | in force | REQ-ZFS-8, REQ-ZFS-11; owed: OBSERVE, STORAGE, SEC |
 | Q-297 | - | in force | owed: BACKUP, CONFIG |
 | Q-298 | amended 2026-12-16 | in force | owed: BACKUP, SEC |
 | Q-299 | - | superseded by Q-360 | owed: BACKUP |
@@ -598,8 +598,8 @@ entered by the block that adds it.
 | Q-367 | amended by Q-371 | in force | none: carried by 0054 |
 | Q-368 | - | in force | none: carried by 0054 |
 | Q-369 | - | in force | REQ-VAULT-75, REQ-VAULT-273 |
-| Q-370 | amended 2026-12-20 | in force in part; superseded in part by Q-370, as amended 2026-12-20 | REQ-BOOT-19, REQ-BOOT-80, REQ-BOOT-103, REQ-BOOT-134 |
-| Q-371 | - | in force | REQ-SIGN-33, REQ-SIGN-37 |
+| Q-370 | amended 2026-12-20 | in force in part; superseded in part by Q-370, as amended 2026-12-20 | REQ-BOOT-19, REQ-BOOT-80, REQ-BOOT-103, REQ-BOOT-134, REQ-ZFS-10 |
+| Q-371 | - | in force | REQ-SIGN-33, REQ-SIGN-37, REQ-ZFS-5 |
 | Q-372 | amended by Q-471 | in force | none: carried by 0055 |
 | Q-373 | - | in force | none: carried by 0054 |
 | Q-374 | - | in force | owed: BUILD, DEP |
@@ -2037,7 +2037,7 @@ entered by the block that adds it.
 | M19.15 | amended 2026-12-21 | in force | REQ-UPDATE-85; owed: STORAGE |
 | M19.16 | - | in force | owed: STORAGE, INSTALL |
 | M19.17 | amended 2026-12-20 | in force | owed: STORAGE |
-| M19.18 | - | in force | owed: STORAGE |
+| M19.18 | - | in force | REQ-ZFS-2; owed: STORAGE |
 | M19.19 | amended 2026-12-20 | in force | owed: STORAGE, CONFIG |
 | M19.20 | amended 2026-12-20 | in force | owed: STORAGE |
 | M19.21 | amended 2026-12-22 | in force | owed: STORAGE |

@@ -18,7 +18,7 @@
 //!
 //! The rules so far:
 //!
-//! - **§3**, `unsafe` only in the six exceptions' `raw` modules (§15.1):
+//! - **§3**, `unsafe` only in the seven exceptions' `raw` modules (§15.1):
 //!   each use under a `// SAFETY:` comment, the lint lifted exactly once on
 //!   each module, every other crate root forbidding it and the exceptions'
 //!   denying it (Q-004) ([`unsafety`](self)).

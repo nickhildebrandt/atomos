@@ -651,3 +651,4 @@ crates/atomos-monotonic/src/lib.rs	Duration::from_secs(15)	a pause handed to a m
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(45)	what a test says its asking took, handed to a moved clock: the subject, the clock moves by it exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_nanos(1)	the least a clock tells, a pause handed to a moved clock: the subject, the clock moves by it exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(60)	the sum the moved clock is asserted at, the subject: its pauses and advances, exactly
+crates/atomos-pools-model/src/acts/import.rs	Duration::from_nanos(1)	the least moment before a patience ends, the boundary the import's watch is tested at

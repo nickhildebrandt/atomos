@@ -230,7 +230,7 @@ pub enum Kind {
     /// atomos's own type, which marks it as one and says its name is the
     /// pool's and the member's number, [`crate::disk::member`]. The machine
     /// creates the pool only on partitions of this type, and only where
-    /// they are empty (`atomos_pools`).
+    /// they are empty (`atomos_pools_model`).
     PoolMember,
     /// A root filesystem for x86-64, as the Discoverable Partitions
     /// Specification names it: a slot of the system image (decision 0061).

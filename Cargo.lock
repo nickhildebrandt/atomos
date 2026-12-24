@@ -416,7 +416,7 @@ dependencies = [
  "atomos-palette",
  "atomos-password-policy",
  "atomos-peer",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-programs",
  "atomos-provider-simulator",
  "atomos-qemu",
@@ -914,7 +914,7 @@ dependencies = [
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
@@ -1242,7 +1242,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-init",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -1583,6 +1583,7 @@ dependencies = [
  "atomos-vault",
  "atomos-wake",
  "atomos-yaml",
+ "atomos-zfs-model",
  "hex",
  "liblzma",
  "proptest",
@@ -1973,14 +1974,29 @@ dependencies = [
 name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "atomos-pools-model",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "atomos-zfs",
+ "atomos-zfs-model",
+]
+
+[[package]]
+name = "atomos-pools-model"
+version = "0.1.0"
+dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
  "atomos-syscall-process",
- "atomos-testkit",
- "atomos-version",
+ "atomos-zfs-model",
  "proptest",
  "tempfile",
  "thiserror",
@@ -2992,6 +3008,24 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-zfs"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-sysroot",
+ "atomos-zfs-model",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-zfs-model"
+version = "0.1.0"
+dependencies = [
+ "proptest",
  "thiserror",
 ]
 
