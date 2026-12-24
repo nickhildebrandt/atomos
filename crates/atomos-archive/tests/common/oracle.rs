@@ -62,6 +62,41 @@ pub(crate) const SEVENZIP: Program = Program {
 /// pinned environment laid over the machine's; the test fails where it
 /// fails, with how it ended and what it said.
 pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> String {
+    let (output, bound) = ran(program, arguments, folder);
+    assert!(
+        output.status.success(),
+        "{} {arguments:?} ended with {} (timeout's 124: past {bound} s): {}{}",
+        program.name,
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// How `program` ended when run with `arguments` in `folder` as
+/// [`asked`] runs it, and what it said, for a program that may refuse a
+/// part of what it is asked -- 7-Zip ends in 2 where it cannot decode one
+/// member and extracts the others. A program that did not run through
+/// within its category's bound (timeout's 124) or was ended by a signal
+/// fails the test all the same.
+pub(crate) fn tried(program: &Program, arguments: &[&str], folder: &Path) -> std::process::Output {
+    let (output, bound) = ran(program, arguments, folder);
+    assert!(
+        output.status.code().is_some_and(|code| code != 124),
+        "{} {arguments:?} ended with {} (timeout's 124: past {bound} s): {}{}",
+        program.name,
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+/// `program` run with `arguments` in `folder`, in its namespaces with the
+/// pinned environment laid over the machine's: how it ended, and the bound
+/// it ran within, in seconds.
+fn ran(program: &Program, arguments: &[&str], folder: &Path) -> (std::process::Output, String) {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
         atomos_testkit::oracle::laid_over()
@@ -115,13 +150,5 @@ pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> Str
                 atomos_error::said(&error)
             )
         });
-    assert!(
-        output.status.success(),
-        "{} {arguments:?} ended with {} (timeout's 124: past {bound} s): {}{}",
-        program.name,
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    (output, bound)
 }

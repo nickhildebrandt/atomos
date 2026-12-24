@@ -83,7 +83,8 @@ impl Limits {
     /// what any writer writes -- a central directory of 4 MiB, which ten
     /// thousand such names fill, each entry's expansion and all of
     /// theirs, and deflate's own ratio, which is all a ratio bounds that
-    /// the sizes do not.
+    /// the sizes do not; a decoder's memory and a set's volumes, which a
+    /// ZIP reader has none of, as the reader's own.
     #[must_use]
     pub fn archive(&self) -> Archive {
         Archive {
@@ -93,6 +94,7 @@ impl Limits {
             entry_bytes: self.entry_bytes,
             expanded_bytes: self.expanded_bytes,
             ratio: DEFLATE_RATIO,
+            ..Archive::default()
         }
     }
 }
